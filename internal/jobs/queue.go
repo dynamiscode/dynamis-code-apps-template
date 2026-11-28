@@ -185,7 +185,7 @@ func (queue *Queue) Process(ctx context.Context, limit int) (int, error) {
 	defer queue.process.Unlock()
 	processed := 0
 	for processed < limit {
-		job, ok, err := queue.claim(ctx)
+		job, ok, err := queue.claim(ctx, time.Now().UTC())
 		if err != nil || !ok {
 			return processed, err
 		}
@@ -260,8 +260,10 @@ func (queue *Queue) exhaustedHandler(kind string) (Handler, bool) {
 	return handler, exists
 }
 
-func (queue *Queue) claim(ctx context.Context) (Job, bool, error) {
-	now := time.Now().UTC()
+func (queue *Queue) claim(ctx context.Context, now time.Time) (Job, bool, error) {
+	now = now.UTC()
+	nowStamp := stamp(now)
+	comparisonTime := strings.TrimSuffix(nowStamp, "Z")
 	leaseToken, err := id.New()
 	if err != nil {
 		return Job{}, false, err
@@ -271,21 +273,22 @@ func (queue *Queue) claim(ctx context.Context) (Job, bool, error) {
 		return Job{}, false, err
 	}
 	defer tx.Rollback()
+	// RFC3339Nano omits trailing fractional zeroes; removing Z preserves time order.
 	query := `
 		UPDATE background_jobs SET status = 'running', attempt_count = attempt_count + 1,
 			lease_token = ?, leased_until = ?, started_at = ?,
 			completed_at = NULL
 		WHERE id = (
 			SELECT id FROM background_jobs
-			WHERE (status = 'pending' AND available_at <= ?)
-				OR (status = 'running' AND leased_until IS NOT NULL AND leased_until <= ?)
-			ORDER BY available_at, created_at, id LIMIT 1
+			WHERE (status = 'pending' AND rtrim(available_at, 'Z') <= ?)
+				OR (status = 'running' AND leased_until IS NOT NULL AND rtrim(leased_until, 'Z') <= ?)
+			ORDER BY rtrim(available_at, 'Z'), rtrim(created_at, 'Z'), id LIMIT 1
 		)
-		AND (status = 'pending' OR (status = 'running' AND leased_until IS NOT NULL AND leased_until <= ?))
+		AND (status = 'pending' OR (status = 'running' AND leased_until IS NOT NULL AND rtrim(leased_until, 'Z') <= ?))
 	`
 	result, err := tx.ExecContext(ctx, database.Rebind(queue.driver, query),
-		leaseToken, stamp(now.Add(leaseDuration)), stamp(now),
-		stamp(now), stamp(now), stamp(now))
+		leaseToken, stamp(now.Add(leaseDuration)), nowStamp,
+		comparisonTime, comparisonTime, comparisonTime)
 	if err != nil {
 		return Job{}, false, err
 	}

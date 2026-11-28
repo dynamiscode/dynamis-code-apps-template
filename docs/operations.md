@@ -47,6 +47,8 @@ claims use a one-minute lease and handlers receive at most five attempts with
 exponential retry. Metrics and logs contain only handler kind, status, attempt,
 and redacted failure category; they never contain payloads, URLs, secrets, or
 authorization values.
+Queue claims compare UTC RFC3339Nano timestamps in chronological order,
+including timestamps already stored before this fix.
 
 Email jobs use workspace mail settings and persist the recipient, subject, and
 body in the job payload. A worker crash after delivery can result in a duplicate
