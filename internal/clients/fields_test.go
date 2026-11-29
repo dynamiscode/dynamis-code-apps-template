@@ -30,7 +30,7 @@ func TestOwnerAndAdminDefineTextFieldsMembersAndViewersAreRefused(t *testing.T) 
 	}
 }
 
-func TestDefinedFieldsTakeDistinctSlotsInOrder(t *testing.T) {
+func TestDefinedFieldsKeepValuesIndependent(t *testing.T) {
 	f := newFixture(t)
 	var ids []FieldID
 	for _, label := range []string{"First", "Second", "Third"} {
@@ -40,14 +40,18 @@ func TestDefinedFieldsTakeDistinctSlotsInOrder(t *testing.T) {
 		}
 		ids = append(ids, field.ID)
 	}
-	want := []int{1, 2, 3}
+	client := createClientForValues(t, f, "Ada")
+	values := []string{"one", "two", "three"}
 	for i, id := range ids {
-		var slot int
-		if err := f.db.QueryRowContext(f.ctx, "SELECT slot FROM client_fields WHERE id = ?", int64(id)).Scan(&slot); err != nil {
+		updated, err := f.service.SetValue(f.ctx, f.member, f.workspaceID, client.ID, client.Version, id, values[i], identity.AuditContext{})
+		if err != nil {
 			t.Fatal(err)
 		}
-		if slot != want[i] {
-			t.Fatalf("field %d slot = %d, want %d", i, slot, want[i])
+		client = updated
+	}
+	for i, id := range ids {
+		if got, ok := valueOf(t, f, f.viewer, client.ID, id); !ok || got != values[i] {
+			t.Fatalf("field %d value = %q (set=%v), want %q", i, got, ok, values[i])
 		}
 	}
 }
@@ -100,7 +104,7 @@ func TestArchiveHidesFieldFromFormsKeepsValuesAndRestoreBringsItBack(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.db.ExecContext(f.ctx, `UPDATE clients SET custom_values = ? WHERE id = ?`, `{"f01":"Friend"}`, int64(client.ID)); err != nil {
+	if _, err := f.service.SetValue(f.ctx, f.member, f.workspaceID, client.ID, client.Version, field.ID, "Friend", identity.AuditContext{}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -122,10 +126,6 @@ func TestArchiveHidesFieldFromFormsKeepsValuesAndRestoreBringsItBack(t *testing.
 	if err != nil || len(all) != 1 || all[0].ArchivedAt == nil {
 		t.Fatalf("management fields after archive = %+v, %v", all, err)
 	}
-	var values string
-	if err := f.db.QueryRowContext(f.ctx, `SELECT custom_values FROM clients WHERE id = ?`, int64(client.ID)).Scan(&values); err != nil || values != `{"f01":"Friend"}` {
-		t.Fatalf("custom_values after archive = %q, %v; want untouched", values, err)
-	}
 
 	restored, err := f.service.RestoreField(f.ctx, f.owner, f.workspaceID, field.ID, identity.AuditContext{})
 	if err != nil || restored.ArchivedAt != nil {
@@ -134,6 +134,9 @@ func TestArchiveHidesFieldFromFormsKeepsValuesAndRestoreBringsItBack(t *testing.
 	forms, err = f.service.ListFields(f.ctx, f.member, f.workspaceID, ListFieldsInput{})
 	if err != nil || len(forms) != 1 || forms[0].ID != field.ID {
 		t.Fatalf("form fields after restore = %+v, %v", forms, err)
+	}
+	if got, ok := valueOf(t, f, f.viewer, client.ID, field.ID); !ok || got != "Friend" {
+		t.Fatalf("restored field value = %q (set=%v), want Friend", got, ok)
 	}
 }
 

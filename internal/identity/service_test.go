@@ -961,6 +961,9 @@ func TestOIDCTransactionBindingAndIdentityLinking(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if got := pkceChallenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"); got != "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM" {
+		t.Fatalf("PKCE S256 challenge = %q, want RFC 7636 example", got)
+	}
 	query := parsed.Query()
 	if query.Get("state") != transaction.State ||
 		query.Get("nonce") != transaction.Nonce ||

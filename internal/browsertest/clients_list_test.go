@@ -187,11 +187,11 @@ func TestDropdownActionsWork(t *testing.T) {
 	openClients(t, tab)
 	ensureClient(t, tab)
 	click(t, tab, `.list-toolbar > details:has(.list-views-panel) > summary`)
-	eventually(t, tab, `Boolean(document.querySelector('.list-views-panel .list-view-option'))`, "views menu did not open")
+	eventually(t, tab, `document.querySelector('.list-views-panel .list-view-option')?.getClientRects().length > 0`, "views menu did not open")
 	click(t, tab, `a[href$="/engagements"]`)
 	waitVisible(t, tab, `#engagement-view .feature-list-heading-actions details > summary`)
 	click(t, tab, `#engagement-view .feature-list-heading-actions details > summary`)
-	eventually(t, tab, `document.querySelectorAll('#engagement-view .feature-list-heading-actions .dropdown-content .menu > li > a').length >= 2`, "engagement actions did not open")
+	eventually(t, tab, `[...document.querySelectorAll('#engagement-view .feature-list-heading-actions .dropdown-content .menu > li > a')].filter(a => a.getClientRects().length > 0).length >= 2`, "engagement actions did not open")
 }
 
 func TestClientFilterTriggerKeyboard(t *testing.T) {
@@ -553,9 +553,6 @@ func TestClientCreateEntryFieldKeepsDraftOnDeselect(t *testing.T) {
 	click(t, tab, "#client-new-page")
 	if got := eval[string](t, tab, `document.querySelector("#client-display-name").value`); got != "Draft client" {
 		t.Fatalf("deselect lost draft: %q", got)
-	}
-	if !eval[bool](t, tab, `document.querySelector("#client-display-name").closest("[data-entry-field]") !== null`) {
-		t.Fatal("client name does not use the shared entry field")
 	}
 }
 

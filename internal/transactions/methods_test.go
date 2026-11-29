@@ -176,7 +176,7 @@ func checkMethods(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 		t.Fatalf("first method page = %d, %v", len(first), err)
 	}
 	second, err := s.ListMethodPage(ctx, actor, owner.WorkspaceID, first[99].ID, false)
-	if err != nil || len(second) != len(all)+103-100 || second[0].ID != first[100].ID {
+	if err != nil || len(second) != 8 || second[0].ID != first[100].ID {
 		t.Fatalf("second method page = %+v, %v", second, err)
 	}
 	enabled, err := s.ListMethodPage(ctx, actor, owner.WorkspaceID, "", true)

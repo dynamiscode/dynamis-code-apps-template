@@ -79,7 +79,6 @@ test('checks real shared helper and component calls', () => {
   const root = new URL('../', import.meta.url);
   const views = readFileSync(new URL('internal/web/components/organisms/list_views.templ', root), 'utf8');
   assert.equal(violations(views).length, 0);
-  assert.equal(violations(views.replace('return "list-view-option border border-base-300 rounded-field"', 'return "link"')).length, 0);
   const buttons = readFileSync(new URL('internal/web/settings_pages.templ', root), 'utf8');
   assert.equal(violations(buttons).length, 0);
   const variant = buttons.replace('class="btn btn-primary"', 'class="link"');

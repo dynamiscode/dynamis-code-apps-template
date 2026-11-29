@@ -108,11 +108,6 @@ func runWebMCPChrome(label, base, email, password string) error {
 	if native.Error != "" || !native.Redacted || !contains(native.Names, "workspace-export-v1") {
 		return fmt.Errorf("native WebMCP check failed: %+v", native)
 	}
-	for _, name := range native.Names {
-		if strings.HasPrefix(name, "item-") {
-			return fmt.Errorf("removed item tool remains: %s", name)
-		}
-	}
 	exported, err := eval[exportNativeResult](b, `new Promise((done) => {
 		const context = document.modelContext;
 		const link = document.querySelector("[data-webmcp-export]");

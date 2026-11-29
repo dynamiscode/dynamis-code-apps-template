@@ -76,17 +76,13 @@ function respond(xhr, outcome) {
   xhr.emit("load");
 }
 
-const IN_FLIGHT = new Set(["UPLOADING", "SUCCESS"]);
-
-function checkRules(u, f, label) {
-  assert.equal(f.button.disabled, IN_FLIGHT.has(u.phase), `${label}: button disabled in ${u.phase}`);
-  assert.equal(f.file.disabled, IN_FLIGHT.has(u.phase), `${label}: file input disabled in ${u.phase}`);
-  if (u.phase !== "IDLE") {
-    assert.ok(f.status.textContent, `${label}: empty status in ${u.phase}`);
-    assert.ok(!("hidden" in f.status.attributes), `${label}: status hidden in ${u.phase}`);
-  }
-  assert.equal(f.status.classes.has("error"), u.phase === "ERROR", `${label}: error style in ${u.phase}`);
-  assert.equal("hidden" in f.progress.attributes, u.phase !== "UPLOADING" || f.progress.value === 0, `${label}: progress visibility in ${u.phase}`);
+function checkRules(f, { disabled, error, progressHidden }, label) {
+  assert.equal(f.button.disabled, disabled, `${label}: button disabled`);
+  assert.equal(f.file.disabled, disabled, `${label}: file input disabled`);
+  assert.ok(f.status.textContent, `${label}: empty status`);
+  assert.ok(!("hidden" in f.status.attributes), `${label}: status hidden`);
+  assert.equal(f.status.classes.has("error"), error, `${label}: error style`);
+  assert.equal("hidden" in f.progress.attributes, progressHidden, `${label}: progress visibility`);
 }
 
 const flush = () => new Promise((r) => setImmediate(r));
@@ -113,13 +109,14 @@ for (const outcomes of paths()) {
         assert.ok(calls[stage].body instanceof FormData, `${label}: multipart request body`);
         assert.equal(calls[stage].body.get("csrf"), "csrf", `${label}: CSRF token`);
         assert.equal(calls[stage].body.get("file").name, "a.pdf", `${label}: selected file`);
-        assert.ok(IN_FLIGHT.has(u.phase), `${label}: phase ${u.phase} while request ${stage} is in flight`);
-        checkRules(u, f, label);
+        checkRules(f, { disabled: true, error: false, progressHidden: true }, label);
         calls[stage].progress(25, 100);
         assert.equal(f.progress.value, 25, `${label}: byte progress value`);
+        checkRules(f, { disabled: true, error: false, progressHidden: false }, label);
         assert.match(f.status.textContent, /25%/, `${label}: visible percentage`);
         calls[stage].progress(30, 100);
         assert.equal(f.progress.value, 30, `${label}: progress bar tracks each computable event`);
+        checkRules(f, { disabled: true, error: false, progressHidden: false }, label);
         assert.match(f.status.textContent, /25%/, `${label}: live status only announces each quarter`);
         if (presses & (1 << stage)) {
           u.handleSubmit({ preventDefault() {} });
@@ -127,20 +124,19 @@ for (const outcomes of paths()) {
         }
         release[stage]();
         await flush();
-        checkRules(u, f, label);
+        checkRules(f, { disabled: outcomes[stage] === "ok", error: outcomes[stage] !== "ok", progressHidden: true }, label);
       }
       await run;
-      checkRules(u, f, label);
       const success = outcomes[0] === "ok";
-      assert.equal(u.phase, success ? "SUCCESS" : "ERROR", label);
+      checkRules(f, { disabled: success, error: !success, progressHidden: true }, label);
+      if (success) assert.equal(f.status.textContent, "Carga completa.", label);
       assert.deepEqual(window.location.assigned, success ? ["/w/files"] : [], label);
       if (!success) {
         if (outcomes[0] === "http") assert.equal(f.status.textContent, "Archivo demasiado grande.", label);
         const before = calls.length;
         const retry = u.handleSubmit({ preventDefault() {} });
         assert.equal(calls.length, before + 1, `${label}: retry did not start a new upload`);
-        assert.equal(u.phase, "UPLOADING", label);
-        checkRules(u, f, label);
+        checkRules(f, { disabled: true, error: false, progressHidden: true }, label);
         respond(calls.at(-1), "ok");
         await retry;
       }
@@ -154,18 +150,19 @@ test("upload form: pressing with no file shows a localized error and sends nothi
   f.file.files = [];
   const u = new window.FileUploader(f.el);
   await u.handleSubmit({ preventDefault() {} });
-  assert.equal(u.phase, "ERROR");
   assert.equal(f.status.textContent, "Elige un archivo.");
-  checkRules(u, f, "no file");
+  checkRules(f, { disabled: false, error: true, progressHidden: true }, "no file");
 });
 
-test("upload form: fallback phase copy remains available without localized page data", () => {
-  const window = load(() => assert.fail("phase transition started a request"));
+test("upload form: fallback phase copy remains available without localized page data", async () => {
+  let request;
+  const window = load((xhr) => { request = xhr; });
   const f = form();
   f.el.dataset = {};
   const u = new window.FileUploader(f.el);
-  u.transition("UPLOADING");
+  const pending = u.handleSubmit({ preventDefault() {} });
   assert.equal(f.status.textContent, "Uploading file...");
-  u.transition("ERROR");
+  request.emit("error");
+  await pending;
   assert.equal(f.status.textContent, "Upload failed. Please try again.");
 });

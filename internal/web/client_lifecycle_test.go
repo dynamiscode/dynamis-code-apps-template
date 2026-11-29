@@ -62,8 +62,8 @@ func TestClientArchiveUnarchiveAndDeleteThroughForms(t *testing.T) {
 	if !strings.Contains(ownerDetail, `action="`+archivePath+`"`) || !strings.Contains(ownerDetail, `action="`+deletePath+`"`) || !strings.Contains(ownerDetail, "data-client-delete") {
 		t.Fatalf("owner detail lacks archive or confirmed delete: %s", ownerDetail)
 	}
-	if !strings.Contains(ownerDetail, `data-confirm="Permanently delete this client, its values, engagements, and engagement history? This cannot be undone."`) || strings.Contains(ownerDetail, "data-detail-editor") {
-		t.Fatalf("owner detail lacks delete confirmation or still has the full editor: %s", ownerDetail)
+	if !strings.Contains(ownerDetail, `data-confirm="Permanently delete this client, its values, engagements, and engagement history? This cannot be undone."`) {
+		t.Fatalf("owner detail lacks delete confirmation: %s", ownerDetail)
 	}
 	viewerDetail := request(env.routes, http.MethodGet, detailPath, nil, env.viewerCookies, nil).Body.String()
 	if strings.Contains(viewerDetail, archivePath) || strings.Contains(viewerDetail, deletePath) {

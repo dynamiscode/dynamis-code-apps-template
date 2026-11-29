@@ -5,9 +5,9 @@ import { createRequire } from "node:module";
 const { entryPickerSearchable, wireEntryFields } = createRequire(import.meta.url)("./alpine-components.js");
 
 test("search appears only when the full choice list exceeds five", () => {
-	for (let count = 0; count <= 10; count++) {
-		assert.equal(entryPickerSearchable(0, count), count > 5);
-		assert.equal(entryPickerSearchable(String(count), 0), count > 5);
+	for (const [count, searchable] of [[0, false], [1, false], [2, false], [3, false], [4, false], [5, false], [6, true], [7, true], [8, true], [9, true], [10, true]]) {
+		assert.equal(entryPickerSearchable(0, count), searchable);
+		assert.equal(entryPickerSearchable(String(count), 0), searchable);
 	}
 	assert.equal(entryPickerSearchable("100", 5), true);
 });

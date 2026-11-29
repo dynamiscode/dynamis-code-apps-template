@@ -124,9 +124,12 @@ func TestPostmarkServerCheckSendsNothingAndRejectsBadToken(t *testing.T) {
 }
 
 func TestPostmarkDomainsReadsWithAccountToken(t *testing.T) {
-	var gotToken, gotQuery string
+	var gotToken string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		gotToken, gotQuery = r.Header.Get("X-Postmark-Account-Token"), r.URL.RawQuery
+		gotToken = r.Header.Get("X-Postmark-Account-Token")
+		if query := r.URL.Query(); query.Get("count") != "100" || query.Get("offset") != "0" {
+			t.Errorf("query = %v, want count=100 and offset=0", query)
+		}
 		if gotToken != "pm_account_good" {
 			w.WriteHeader(http.StatusForbidden)
 			return
@@ -139,9 +142,9 @@ func TestPostmarkDomainsReadsWithAccountToken(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PostmarkDomains() error = %v", err)
 	}
-	if gotQuery != "count=100&offset=0" || len(domains) != 1 || domains[0].Name != "example.com" ||
+	if len(domains) != 1 || domains[0].Name != "example.com" ||
 		!domains[0].DKIMVerified || !domains[0].ReturnPathDomainVerified {
-		t.Fatalf("query=%q domains=%+v", gotQuery, domains)
+		t.Fatalf("domains=%+v", domains)
 	}
 	if _, err := PostmarkDomains(context.Background(), server.URL, "pm_account_bad"); err == nil ||
 		strings.Contains(err.Error(), "pm_account_bad") {

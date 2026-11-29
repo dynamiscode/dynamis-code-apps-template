@@ -9,10 +9,10 @@ import (
 	"testing"
 )
 
-func TestRunRejectsRemovedItemsCommand(t *testing.T) {
+func TestRunRejectsUnknownResource(t *testing.T) {
 	var stdout, stderr bytes.Buffer
-	if exit := Run([]string{"items", "list"}, func(string) string { return "" }, &stdout, &stderr); exit != 2 || stdout.Len() != 0 {
-		t.Fatalf("removed items command: exit=%d stdout=%q stderr=%q", exit, stdout.String(), stderr.String())
+	if exit := Run([]string{"unknown-resource", "list"}, func(string) string { return "" }, &stdout, &stderr); exit != 2 || stdout.Len() != 0 || !strings.Contains(stderr.String(), "usage: appctl") {
+		t.Fatalf("unknown resource: exit=%d stdout=%q stderr=%q", exit, stdout.String(), stderr.String())
 	}
 }
 

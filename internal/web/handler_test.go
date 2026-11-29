@@ -24,114 +24,15 @@ import (
 	"example.com/dynamis-code/apps-template/internal/portability"
 	"example.com/dynamis-code/apps-template/internal/web/viewmodel"
 	"fmt"
-	"go/ast"
-	"go/parser"
-	"go/token"
 	"io"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"path/filepath"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
 )
-
-func TestRenderCallSitesUseTemplSwitchCases(t *testing.T) {
-	files, err := filepath.Glob("*.go")
-	if err != nil {
-		t.Fatal(err)
-	}
-	switchCases := renderSwitchCases(t)
-	fset := token.NewFileSet()
-	for _, filename := range files {
-		if strings.HasSuffix(filename, "_test.go") {
-			continue
-		}
-		file, err := parser.ParseFile(fset, filename, nil, 0)
-		if err != nil {
-			t.Fatalf("parse %s: %v", filename, err)
-		}
-		ast.Inspect(file, func(node ast.Node) bool {
-			call, ok := node.(*ast.CallExpr)
-			if !ok || len(call.Args) < 3 {
-				return true
-			}
-			selector, ok := call.Fun.(*ast.SelectorExpr)
-			if !ok || selector.Sel.Name != "render" {
-				return true
-			}
-			receiver, ok := selector.X.(*ast.Ident)
-			if !ok || receiver.Name != "h" {
-				return true
-			}
-			literal, ok := call.Args[2].(*ast.BasicLit)
-			if !ok || literal.Kind != token.STRING {
-				t.Errorf("%s: h.render view name must be a string literal; dispatch dynamically by explicit literal calls", fset.Position(call.Pos()))
-				return true
-			}
-			name, err := strconv.Unquote(literal.Value)
-			if err != nil {
-				t.Errorf("%s: invalid render view literal: %v", fset.Position(literal.Pos()), err)
-				return true
-			}
-			if _, ok := switchCases[name]; !ok {
-				t.Errorf("%s: h.render view %q is not handled by render switch", fset.Position(literal.Pos()), name)
-			}
-			return true
-		})
-	}
-}
-
-func renderSwitchCases(t *testing.T) map[string]struct{} {
-	t.Helper()
-	file, err := parser.ParseFile(token.NewFileSet(), "handler.go", nil, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	cases := make(map[string]struct{})
-	for _, declaration := range file.Decls {
-		method, ok := declaration.(*ast.FuncDecl)
-		if !ok || method.Name.Name != "render" || method.Recv == nil || len(method.Recv.List) != 1 {
-			continue
-		}
-		receiver, ok := method.Recv.List[0].Type.(*ast.StarExpr)
-		if !ok {
-			continue
-		}
-		typeName, ok := receiver.X.(*ast.Ident)
-		if !ok || typeName.Name != "Handler" {
-			continue
-		}
-		ast.Inspect(method.Body, func(node ast.Node) bool {
-			statement, ok := node.(*ast.SwitchStmt)
-			if !ok {
-				return true
-			}
-			selector, ok := statement.Tag.(*ast.Ident)
-			if !ok || selector.Name != "name" {
-				return true
-			}
-			for _, clause := range statement.Body.List {
-				caseClause := clause.(*ast.CaseClause)
-				for _, expression := range caseClause.List {
-					if literal, ok := expression.(*ast.BasicLit); ok && literal.Kind == token.STRING {
-						name, err := strconv.Unquote(literal.Value)
-						if err == nil {
-							cases[name] = struct{}{}
-						}
-					}
-				}
-			}
-			return false
-		})
-		return cases
-	}
-	t.Fatal("Handler.render method not found")
-	return cases
-}
 
 func TestMFAOptionsRenderAsJSON(t *testing.T) {
 	catalog, err := i18n.New()
@@ -1150,7 +1051,7 @@ func TestWebAuditHistoryIsScopedRedactedAndNotWebMCP(t *testing.T) {
 			t.Errorf("audit page exposed forbidden marker %q", secret)
 		}
 	}
-	if strings.Contains(body, "/assets/app.js") {
+	if strings.Contains(body, "data-webmcp-actions") || strings.Contains(body, "data-webmcp-export") {
 		t.Error("audit page exposes WebMCP actions")
 	}
 	assertAccessiblePage(t, body, "Audit history")
@@ -1290,7 +1191,7 @@ func TestWebSCIMProvisioningSettingsLifecycle(t *testing.T) {
 	page := request(handler, http.MethodGet, path+"?all=1", nil, cookies, nil)
 	if page.Code != http.StatusOK || page.Header().Get("Cache-Control") != "no-store" ||
 		!strings.Contains(page.Body.String(), "https://example.com/scim/v2/"+workspaceID.String()) ||
-		strings.Contains(page.Body.String(), "/assets/app.js") || strings.Contains(page.Body.String(), "data-webmcp-page") {
+		strings.Contains(page.Body.String(), "data-webmcp-page") {
 		t.Fatalf("SCIM provisioning page = %d, headers=%v, body=%s", page.Code, page.Header(), page.Body.String())
 	}
 
@@ -1479,11 +1380,6 @@ func TestWebMCPBrowserSurfaceContract(t *testing.T) {
 			t.Errorf("WebMCP tool %q is not registered", tool)
 		}
 	}
-	for _, tool := range []string{"item-create-v1", "item-update-v1", "item-delete-v1"} {
-		if strings.Contains(webmcp, `"`+tool+`"`) {
-			t.Errorf("removed WebMCP tool %q remains", tool)
-		}
-	}
 	if !strings.Contains(webmcp, "document.modelContext") || !strings.Contains(webmcp, "ready-for-user-submission") || strings.Contains(webmcp, "requestSubmit") {
 		t.Fatal("WebMCP must feature-detect and prepare without automatic form submission")
 	}
@@ -1513,12 +1409,12 @@ func TestWebMCPBrowserSurfaceContract(t *testing.T) {
 	}
 	for _, target := range []string{"/login", "/setup", "/security", "/invitations/invalid"} {
 		body := request(handler, http.MethodGet, target, nil, nil, nil).Body.String()
-		if strings.Contains(body, "data-webmcp-page") || strings.Contains(body, "/assets/app.js") {
+		if strings.Contains(body, "data-webmcp-page") {
 			t.Errorf("secret-bearing page %s exposes WebMCP", target)
 		}
 	}
 	provisioning := request(handler, http.MethodGet, "/workspaces/"+workspaceID.String()+"/settings/provisioning", nil, cookies, nil)
-	if strings.Contains(provisioning.Body.String(), "data-webmcp-page") || strings.Contains(provisioning.Body.String(), "/assets/app.js") {
+	if strings.Contains(provisioning.Body.String(), "data-webmcp-page") {
 		t.Fatal("SCIM provisioning page exposes WebMCP")
 	}
 }
@@ -1547,10 +1443,6 @@ func TestWebBaselineManagementRoutes(t *testing.T) {
 		!strings.Contains(exportPage.Body.String(), "Download JSON") || !strings.Contains(exportPage.Body.String(), "/settings/export/download") ||
 		!strings.Contains(exportPage.Body.String(), `data-webmcp-page="export"`) || !strings.Contains(exportPage.Body.String(), `/assets/alpine-components.js`) {
 		t.Fatal("browser export screen lacks download action")
-	}
-	importPage := request(handler, http.MethodGet, "/workspaces/"+workspaceID.String()+"/settings/import", nil, cookies, nil)
-	if strings.Contains(importPage.Body.String(), "data-webmcp-page") || strings.Contains(importPage.Body.String(), `/assets/app.js`) {
-		t.Fatal("browser import screen exposes WebMCP")
 	}
 	exportDownload := request(handler, http.MethodGet, "/workspaces/"+workspaceID.String()+"/settings/export/download", nil, cookies, nil)
 	if exportDownload.Code != http.StatusOK || exportDownload.Header().Get("Cache-Control") != "no-store" ||

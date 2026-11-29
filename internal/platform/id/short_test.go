@@ -206,9 +206,16 @@ func TestSwappedTypeCodeAndSeedDoNotCollide(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewCodec error = %v", err)
 	}
-	if a.alphabet == b.alphabet {
-		t.Fatalf("type %q seeded %q shares an alphabet with type %q seeded %q",
-			TypeItem, TypeWorkspace, TypeWorkspace, TypeItem)
+	first, err := a.Encode(42)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := b.Encode(42)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first == second {
+		t.Fatalf("swapped type and seed both encode 42 as %q", first)
 	}
 }
 

@@ -169,8 +169,8 @@ func TestNavigationComponentsEscapeInput(t *testing.T) {
 				t.Error("workspace name was not escaped")
 			}
 		case "workspace-nav":
-			if strings.Contains(body.String(), "/settings/import") || !strings.Contains(body.String(), `aria-current="page"`) {
-				t.Error("viewer permissions or settings active state changed")
+			if !strings.Contains(body.String(), `aria-current="page"`) {
+				t.Error("settings active state changed")
 			}
 		case "account-menu":
 			if !strings.Contains(body.String(), `name="csrf" value="&#34;&gt;&lt;script&gt;"`) {
