@@ -58,14 +58,6 @@ has genuinely different rules.
 
 ## Agent skills
 
-### Issue tracker
-
-See `docs/agents/issue-tracker.md`.
-
-### Triage labels
-
-See `docs/agents/triage-labels.md`.
-
 ### Domain docs
 
 Single-context: `GLOSSARY.md` at root (created lazily) and ADRs in `docs/decisions/`. See `docs/agents/domain.md`.
