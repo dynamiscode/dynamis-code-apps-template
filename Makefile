@@ -109,6 +109,14 @@ css-check:
 	npm exec -- tailwindcss -i internal/web/tailwind.css -o "$$tmp" --minify; \
 	cmp "$$tmp" internal/web/assets/components.css
 
+.PHONY: notes-check
+notes-check:
+	set -e; tmp="$$(mktemp -d)"; \
+	trap 'rm -rf "$$tmp"' EXIT; \
+	npm exec -- esbuild internal/web/assets/notes-editor-source.mjs --bundle --minify --format=iife --outfile="$$tmp/notes-editor.js"; \
+	cmp "$$tmp/notes-editor.js" internal/web/assets/notes-editor.js; \
+	cmp "$$tmp/notes-editor.css" internal/web/assets/notes-editor.css
+
 build:
 	go build ./cmd/...
 
@@ -144,6 +152,6 @@ template-smoke:
 # race (go test -race ./...) replaces plain go test to avoid running the suite twice.
 # Excluded (CI-only): workflow-check, vuln-check, docker-smoke, accessibility-smoke,
 # webmcp-smoke, template-smoke, and the Postgres job. See docs/development.md.
-ci-local: lint test-unit race deps-check generate-check templ-check css-check build secret-check
+ci-local: lint test-unit race deps-check generate-check templ-check css-check notes-check build secret-check
 
-verify: lint test race deps-check workflow-check generate-check templ-check css-check build template-smoke
+verify: lint test race deps-check workflow-check generate-check templ-check css-check notes-check build template-smoke
