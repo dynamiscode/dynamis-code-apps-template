@@ -83,6 +83,12 @@ remote=$work/remote.git
 mkdir -p "$push_repo/scripts" "$push_repo/internal/web" "$push_repo/docs"
 cp "$template/Makefile" "$push_repo/Makefile"
 cp "$script" "$push_repo/scripts/profile-preflight.sh"
+cat > "$push_repo/scripts/check-js-actions.mjs" <<'EOF'
+import { appendFileSync, existsSync } from 'node:fs';
+appendFileSync(process.env.CHECK_CALLS, 'checked\n');
+if (existsSync(process.env.CHECK_FAIL)) process.exitCode = 1;
+EOF
+export CHECK_CALLS="$work/check-calls" CHECK_FAIL="$work/check-fail"
 printf 'base\n' > "$push_repo/internal/web/handler.go"
 printf 'base\n' > "$push_repo/docs/guide.md"
 git -C "$push_repo" init -q
@@ -102,6 +108,7 @@ git -C "$push_repo" add docs/guide.md
 git -C "$push_repo" -c core.hooksPath=/dev/null commit -qm docs
 git -C "$push_repo" -c core.hooksPath="$template/.githooks" push "$remote" HEAD:refs/heads/main > "$work/output" 2>&1
 contains 'skipped' "$work/output"
+test -s "$CHECK_CALLS"
 if [ -e "$GO_CALLS" ]; then
 	echo 'unrelated push unexpectedly ran Go tests' >&2; exit 1
 fi
@@ -132,4 +139,29 @@ git -C "$push_repo" update-ref refs/remotes/origin/main "$push_base"
 stage='pre-push accepts passing matrix'
 git -C "$push_repo" -c core.hooksPath="$template/.githooks" push "$remote" HEAD:refs/heads/main > "$work/output" 2>&1
 contains 'testing generated profile matrix' "$work/output"
+
+stage='pre-push rejects a failed reviewed asset check'
+rm "$CHECK_CALLS"
+touch "$CHECK_FAIL"
+calls_before=$(wc -l < "$GO_CALLS" | tr -d ' ')
+if (cd "$push_repo" && sh "$template/.githooks/pre-push") > "$work/output" 2>&1; then
+	echo 'failed reviewed asset check unexpectedly passed' >&2; exit 1
+fi
+test -s "$CHECK_CALLS"
+if [ "$(wc -l < "$GO_CALLS" | tr -d ' ')" != "$calls_before" ]; then
+	echo 'matrix ran after failed reviewed asset check' >&2; exit 1
+fi
+
+stage='pre-push accepts a passing reviewed asset check'
+rm "$CHECK_FAIL"
+(cd "$push_repo" && sh "$template/.githooks/pre-push") > "$work/output" 2>&1
+if [ "$(wc -l < "$CHECK_CALLS" | tr -d ' ')" != 2 ]; then
+	echo 'expected both reviewed asset checks to run' >&2; exit 1
+fi
+
+stage='pre-push rejects a missing reviewed asset checker'
+mv "$push_repo/scripts/check-js-actions.mjs" "$work/check-js-actions.mjs"
+if (cd "$push_repo" && sh "$template/.githooks/pre-push") > "$work/output" 2>&1; then
+	echo 'missing reviewed asset checker unexpectedly passed' >&2; exit 1
+fi
 echo 'profile preflight checks passed'

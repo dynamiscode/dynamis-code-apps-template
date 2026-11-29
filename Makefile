@@ -40,6 +40,7 @@ test-unit:
 	node --test internal/web/assets/*.test.mjs
 	node --test scripts/pr-security-inventory.test.mjs
 	node --test scripts/check-action-links.test.mjs
+	node --test scripts/watch-ci.test.mjs
 	sh scripts/test-postgres-routing.sh
 
 test-postgres:

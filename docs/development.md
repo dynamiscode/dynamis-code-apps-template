@@ -70,8 +70,9 @@ New browser journeys and meaningful interaction or visual changes require
 [rendered UX review](ux-review.md). Report missing browser evidence as blocked;
 a passing automated check does not substitute for the review.
 
-The checked-in pre-push hook runs `make profile-preflight` after `make setup`
-or `make setup-hooks` configures Git to use `.githooks`. It compares committed,
+The checked-in pre-push hook checks reviewed browser scripts and runs
+`make profile-preflight` after `make setup` or `make setup-hooks` configures Git
+to use `.githooks`. The profile preflight compares committed,
 staged, unstaged, and untracked application code against `origin/main` and
 runs the existing generated-profile matrix when affected. Shared code can
 affect any profile, so the complete matrix runs rather than guessing individual
@@ -79,13 +80,21 @@ profiles. Documentation-only and other unrelated changes skip the matrix.
 
 Fetch the intended base first; a missing base blocks the push. For another
 integration base, use `BASE=<commit> git push` or run
-`make profile-preflight BASE=<commit>` manually. The tests use the current
-working tree, including uncommitted files, not the exact pushed commits; rerun
+`make profile-preflight BASE=<commit>` manually. Both checks use the current
+working tree, including uncommitted files, not the exact pushed commits. Rerun
 after changes and check other pushed branches separately. The hook does not
 replace `make verify` or CI. Git hooks execute code from the checkout: enable
 them only for trusted checkouts, and note that `git push --no-verify` bypasses
 the local gate. Run `make test-profile-preflight` for its offline deterministic
 self-check, including the push hook.
+
+For SSH connections that close during preflight, enable keepalives when pushing:
+
+```sh
+GIT_SSH_COMMAND='ssh -o ServerAliveInterval=30 -o ServerAliveCountMax=10' git push
+```
+
+If you already set `GIT_SSH_COMMAND`, add the options to that command instead.
 
 ## Catalog verification ladder
 
@@ -173,10 +182,12 @@ conformance test fails if the link changes.
    finding against the latest diff. Recheck fixes against the finding; add and
    run a focused regression check for behavior fixes. State why any finding
    remains unresolved.
-3. Watch the checks until they finish, and stop at the first failure:
+3. Watch the current PR checks until they finish:
    ```sh
-   gh pr checks <pr-number> --watch --fail-fast
+   node scripts/watch-ci.mjs
    ```
+   The watcher needs read access to branch protection and rulesets. It reports
+   an inconclusive result when it cannot establish the required checks.
 4. When merging via CLI, enable auto-merge so squashing occurs automatically
    once all required checks succeed:
    ```sh

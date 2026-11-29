@@ -13,7 +13,22 @@ const validLink = (value) => (value.match(/https:\/\/[^\s)>]+/gi) ?? []).some((l
   }
 });
 
-export function checkReview(body, head, resolveRevision = (revision) => execFileSync("git", ["rev-parse", "--verify", `${revision}^{commit}`], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim()) {
+const git = (args) => execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+
+function changedPaths(reviewed, head) {
+  try {
+    const paths = execFileSync("git", ["diff", "--name-only", "-z", "--no-renames", reviewed, head, "--"], {
+      encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 1024 * 1024,
+    }).split("\0").filter(Boolean);
+    // Do not put control characters, terminal escapes, or arbitrary PR text in CI logs.
+    const safe = paths.filter((path) => path.length <= 200 && /^[a-zA-Z0-9_./-]+$/.test(path));
+    return safe.length ? `\nChanged paths (safe names only):\n${safe.slice(0, 100).join("\n")}` : "";
+  } catch {
+    return "";
+  }
+}
+
+export function checkReview(body, head, resolveRevision = (revision) => git(["rev-parse", "--verify", `${revision}^{commit}`]), describeChanges = changedPaths) {
   const section = (body ?? "").match(/^## Browser UX review\s*$([\s\S]*?)(?=^## |$(?![\s\S]))/m)?.[1]
     ?.replace(/<!--[\s\S]*?-->/g, "") ?? "";
   const fields = new Map();
@@ -43,10 +58,15 @@ export function checkReview(body, head, resolveRevision = (revision) => execFile
   if (status === "reviewed") {
     const revision = fields.get("revision").toLowerCase();
     if (!/^[0-9a-f]{7,40}$/.test(revision) || !/^[0-9a-f]{40}$/.test(head ?? "")) return "UX review revision must identify the current PR head commit";
+    let reviewed;
     try {
-      if (resolveRevision(revision) !== head) return "UX review revision must identify the current PR head commit";
+      reviewed = resolveRevision(revision);
+      if (!/^[0-9a-f]{40}$/.test(reviewed)) throw new Error("Invalid resolved revision");
     } catch {
       return "UX review revision is unknown or ambiguous";
+    }
+    if (reviewed !== head) {
+      return `UX review revision must identify the current PR head commit\nReviewed SHA: ${reviewed}\nCurrent SHA: ${head}${describeChanges(reviewed, head)}`;
     }
     if (!validLink(fields.get("evidence"))) return "UX review evidence must include a valid HTTPS link";
     if (!journeys.length) return "Missing UX review field: journey";
