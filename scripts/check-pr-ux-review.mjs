@@ -86,7 +86,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const error = checkReview(event.pull_request?.body, event.pull_request?.head?.sha);
     if (error) throw new Error(error);
   } catch (error) {
-    console.error(`UX review gate: ${error.message}`);
+    console.error(`UX review gate: ${error.message}\nReview the affected journeys and record evidence as described in docs/ux-review.md. To reproduce, run: node scripts/check-pr-ux-review.mjs "$GITHUB_EVENT_PATH" using the pull request event payload.`);
     process.exitCode = 1;
   }
 }

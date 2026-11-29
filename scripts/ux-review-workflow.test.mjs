@@ -7,7 +7,8 @@ test("body edits validate UX separately without replacing required CI", () => {
   const edits = readFileSync(new URL("../.github/workflows/ux-review.yml", import.meta.url), "utf8");
   assert.match(ci, /types: \[opened, synchronize, reopened\]/);
   assert.match(edits, /types: \[opened, synchronize, reopened, edited\]/);
-  assert.match(ci, /accessibility:[\s\S]*?node scripts\/check-pr-ux-review\.mjs "\$GITHUB_EVENT_PATH"/);
+  assert.match(ci, /accessibility:[\s\S]*?node scripts\/check-pr-ux-review\.mjs "\$RUNNER_TEMP\/ux-review-event\.json"/);
+  assert.match(ci, /if \.head\.sha == \$head/);
   assert.match(edits, /node scripts\/check-pr-ux-review\.mjs "\$GITHUB_EVENT_PATH"/);
   const uxFilter = /grep -E '(.*?)' >\/dev\/null; then\n\s+ux=true/;
   const ciFilter = ci.match(uxFilter);
