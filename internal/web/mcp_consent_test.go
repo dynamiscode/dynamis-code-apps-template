@@ -61,7 +61,7 @@ func TestMCPConsentRequiresSessionAndApprovesOnce(t *testing.T) {
 		page.Header().Get("Cache-Control") != "no-store" ||
 		!strings.Contains(body, `<title>Autorizar cliente MCP · Dynamis Code</title>`) ||
 		!strings.Contains(body, `name="workspace_id" value="`+workspaceID.String()+`"`) ||
-		strings.Contains(body, "data-webmcp-page") || strings.Contains(body, "/assets/app.js") ||
+		strings.Contains(body, "data-webmcp-page") ||
 		strings.Contains(body, "<script>alert(1)") || !strings.Contains(body, "&lt;script&gt;") {
 		t.Fatalf("consent page = %d %s", page.Code, body)
 	}

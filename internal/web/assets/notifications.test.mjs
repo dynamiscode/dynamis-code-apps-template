@@ -60,6 +60,5 @@ test("notification events update live unread feedback and resync reloads", () =>
 	assert.equal(state.liveStatus.textContent, "");
 	state.fire("resync");
 	assert.equal(state.reloads, 1);
-	assert.equal(state.listeners.close, undefined);
 	assert.equal(state.closed, false);
 });

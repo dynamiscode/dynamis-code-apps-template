@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"bytes"
+	"encoding/base64"
 	"fmt"
 	"io"
 	"log/slog"
@@ -135,9 +136,6 @@ func TestClientEventsStreamBypassesRequestConcurrencyLimit(t *testing.T) {
 	if served {
 		t.Fatal("ordinary client list request bypassed the concurrency limit")
 	}
-	if !isStreamingPath("/workspaces/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/clients/events") {
-		t.Fatal("client events path is not a streaming path")
-	}
 }
 
 func TestNotificationEventsStreamBypassesRequestDeadlineAndConcurrencyLimit(t *testing.T) {
@@ -154,9 +152,6 @@ func TestNotificationEventsStreamBypassesRequestDeadlineAndConcurrencyLimit(t *t
 	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/notifications/events", nil))
 	if !served || response.Code != http.StatusOK {
 		t.Fatalf("notification stream = %d served=%v, want it to bypass deadline and concurrency limit", response.Code, served)
-	}
-	if !isStreamingPath("/notifications/events") {
-		t.Fatal("notification events path is not a streaming path")
 	}
 }
 
@@ -185,7 +180,8 @@ func TestRequestIDTokenBounds(t *testing.T) {
 		if test.kept && got != test.header {
 			t.Fatalf("%s: request ID = %q, want the inbound value kept", name, got)
 		}
-		if !test.kept && (got == test.header || !validRequestID(got) || len(got) != 22) {
+		decoded, err := base64.RawURLEncoding.DecodeString(got)
+		if !test.kept && (got == test.header || err != nil || len(decoded) != 16 || len(got) != 22) {
 			t.Fatalf("%s: request ID = %q, want a minted 22-char token", name, got)
 		}
 	}

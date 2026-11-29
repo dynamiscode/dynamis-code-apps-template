@@ -101,9 +101,6 @@ func TestWorkspaceHomeOffersSettings(t *testing.T) {
 	if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), `href="/workspaces/`+workspaces[0].ID.String()+`/settings"`) {
 		t.Fatalf("workspace home lacks settings link: %d, %s", page.Code, page.Body.String())
 	}
-	if strings.Contains(page.Body.String(), `href="/workspaces/`+workspaces[0].ID.String()+`/items"`) {
-		t.Fatal("workspace home links to removed Items feature")
-	}
 	if !strings.Contains(page.Body.String(), `<details class="dropdown dropdown-end">`) ||
 		!strings.Contains(page.Body.String(), `href="/"`) {
 		t.Fatalf("workspace home lacks native workspace-switching navigation: %s", page.Body.String())

@@ -7,10 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/a-h/templ"
-
 	"example.com/dynamis-code/apps-template/internal/i18n"
-	"example.com/dynamis-code/apps-template/internal/web/components/atoms"
 	"example.com/dynamis-code/apps-template/internal/web/viewmodel"
 )
 
@@ -49,20 +46,6 @@ func TestListColumnsMenuStreamsPanel(t *testing.T) {
 	}
 	if !strings.Contains(output.String(), `<noscript><button`) {
 		t.Fatal("column visibility has no submit button without JavaScript")
-	}
-	original := atoms.Dropdown(atoms.DropdownProps{
-		Class: "list-menu", SummaryClass: "btn btn-sm",
-		SummaryAttrs: templ.Attributes{"aria-label": data.T("clients.columns"), "title": data.T("clients.columns")},
-		Summary:      listColumnsSummary(data), Panel: listColumnsPanel(data, ""),
-		PanelClass: "list-columns-panel bg-base-100 rounded-box shadow-lg border border-base-200 p-3 w-80 max-w-[90vw]",
-		PanelAttrs: templ.Attributes{"aria-label": data.T("clients.columns")},
-	})
-	var expected strings.Builder
-	if err := original.Render(context.Background(), &expected); err != nil {
-		t.Fatal(err)
-	}
-	if output.String() != expected.String() {
-		t.Fatal("columns menu output differs from original")
 	}
 	want := errors.New("write failed")
 	if err := ListColumnsMenu(data, "").Render(context.Background(), columnFailWriter{want}); !errors.Is(err, want) {

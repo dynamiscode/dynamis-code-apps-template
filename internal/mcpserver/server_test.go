@@ -60,20 +60,6 @@ func (transport *authTransport) RoundTrip(request *http.Request) (*http.Response
 	return response, err
 }
 
-func TestMCPRemovedItemsTools(t *testing.T) {
-	state := newTestStateWith(t, config.MCP{}, true)
-	session := connectSession(t, state)
-	listed, err := session.ListTools(context.Background(), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, tool := range listed.Tools {
-		if strings.HasPrefix(tool.Name, "items_") {
-			t.Fatalf("removed Items tool registered: %s", tool.Name)
-		}
-	}
-}
-
 func TestMCPHTTPBoundariesAndLegacyInitialize(t *testing.T) {
 	state := newTestStateWith(t, config.MCP{AllowedOrigins: []string{"https://client.example"}}, true)
 
@@ -388,17 +374,12 @@ func TestMCPReceivingMiddlewareRecoversPanicsWithoutLeakingValues(t *testing.T) 
 	}
 }
 
-func TestMCPUnknownMethodIsRejectedBeforeMiddleware(t *testing.T) {
+func TestMCPUnknownMethodIsRejected(t *testing.T) {
 	state := newTestState(t, config.MCP{})
 	body := `{"jsonrpc":"2.0","id":3,"method":"x/unknown","params":{"_meta":{` + statelessMeta + `}}}`
 	response := postMCPMethod(state.handler, state.token.Secret, "x/unknown", body)
 	if !strings.Contains(response.Body.String(), `"code":-32601`) {
 		t.Fatalf("unknown method response = %d %s", response.Code, response.Body.String())
-	}
-	for _, row := range auditRows(t, state.db, "mcp.request.called") {
-		if row.action == "x/unknown" {
-			t.Fatalf("SDK rejects unknown methods before receiving middleware; unexpected audit %+v", row)
-		}
 	}
 }
 

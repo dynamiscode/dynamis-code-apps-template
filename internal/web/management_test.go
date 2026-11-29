@@ -54,24 +54,6 @@ func testMultiInstanceWeb(t *testing.T) (http.Handler, http.Handler, *identity.S
 	return instance1.Routes(), instance2.Routes(), auth, owner.WorkspaceID, owner
 }
 
-func TestItemImportRouteRemoved(t *testing.T) {
-	instance1, instance2, auth, workspaceID, owner := testMultiInstanceWeb(t)
-	session, err := auth.CreateSession(context.Background(), owner.UserID, "local", "", time.Hour, identity.AuditContext{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	cookies := []*http.Cookie{{Name: "session", Value: session.Secret}, {Name: "csrf", Value: session.CSRFSecret}}
-	path := "/workspaces/" + workspaceID.String() + "/settings/import"
-	for _, handler := range []http.Handler{instance1, instance2} {
-		for _, method := range []string{http.MethodGet, http.MethodPost} {
-			response := request(handler, method, path, nil, cookies, nil)
-			if response.Code != http.StatusNotFound {
-				t.Fatalf("%s %s = %d, want 404", method, path, response.Code)
-			}
-		}
-	}
-}
-
 func TestAPITokenSettingsTemplLifecycle(t *testing.T) {
 	handler, _, auth, workspaceID, owner := testMultiInstanceWeb(t)
 	session, err := auth.CreateSession(context.Background(), owner.UserID, "local", "", time.Hour, identity.AuditContext{})

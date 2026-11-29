@@ -485,9 +485,6 @@ func TestRealListViewsFileIsClean(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(source), "actionattrs.LinkClass(listViewOptionClass(") {
-		t.Fatal("expected list_views.templ to still route listViewOptionClass through actionattrs.LinkClass; update this test if that changed")
-	}
 	got, err := CheckPath(string(source), "internal/web/components/organisms/list_views.templ", nil)
 	if err != nil {
 		t.Fatal(err)

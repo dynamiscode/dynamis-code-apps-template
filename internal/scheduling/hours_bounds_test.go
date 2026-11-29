@@ -12,27 +12,7 @@ import (
 	"example.com/dynamis-code/apps-template/internal/platform/database"
 )
 
-func TestWorkingHoursBoundsTransitions(t *testing.T) {
-	location, err := time.LoadLocation("America/New_York")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, tc := range []struct{ name, start, end, min, max string }{
-		{"fall back", "2024-11-03T05:30:00Z", "2024-11-03T06:30:00Z", "01:00:00.000000000", "01:59:59.999999999"},
-		{"spring forward", "2024-03-10T06:30:00Z", "2024-03-10T07:30:00Z", "01:30:00.000000000", "03:30:00.000000000"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			start, _ := time.Parse(time.RFC3339, tc.start)
-			end, _ := time.Parse(time.RFC3339, tc.end)
-			min, max, valid := workingHoursBounds(start, end, location)
-			if !valid || min.Format("15:04:05.000000000") != tc.min || max.Format("15:04:05.000000000") != tc.max {
-				t.Fatalf("bounds = %v, %v, %v", min, max, valid)
-			}
-		})
-	}
-}
-
-func TestBookingAndMoveRejectFallBackOutsideHours(t *testing.T) {
+func TestBookingAndMoveAcrossDaylightSavingTransitions(t *testing.T) {
 	ctx := context.Background()
 	db, err := database.Open(ctx, config.Database{Driver: config.SQLite, SQLitePath: ":memory:", MaxOpenConns: 1, MaxIdleConns: 1})
 	if err != nil {
@@ -80,5 +60,18 @@ func TestBookingAndMoveRejectFallBackOutsideHours(t *testing.T) {
 	}
 	if err := s.MoveBooking(ctx, actor, owner.WorkspaceID, r.ID, booking.ID, fall); !errors.Is(err, ErrOutsideHours) {
 		t.Fatalf("move: %v", err)
+	}
+	if err := s.SetWorkingHours(ctx, actor, owner.WorkspaceID, r.ID, []WorkingHours{{Weekday: 0, Start: "01:30", End: "03:00"}}); err != nil {
+		t.Fatal(err)
+	}
+	spring := time.Date(2024, 3, 10, 6, 30, 0, 0, time.UTC)
+	if _, err := s.Book(ctx, actor, owner.WorkspaceID, r.ID, entry.ID, spring); !errors.Is(err, ErrOutsideHours) {
+		t.Fatalf("spring booking outside hours: %v", err)
+	}
+	if err := s.SetWorkingHours(ctx, actor, owner.WorkspaceID, r.ID, []WorkingHours{{Weekday: 0, Start: "01:30", End: "03:30"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Book(ctx, actor, owner.WorkspaceID, r.ID, entry.ID, spring); err != nil {
+		t.Fatalf("spring booking within hours: %v", err)
 	}
 }

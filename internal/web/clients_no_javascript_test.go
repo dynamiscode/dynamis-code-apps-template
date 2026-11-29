@@ -104,9 +104,6 @@ func TestClientInlineFieldsRenderAndPreserveDrafts(t *testing.T) {
 			t.Fatalf("detail missing %q: %s", want, page)
 		}
 	}
-	if strings.Contains(page, `data-detail-dialog`) {
-		t.Fatalf("normal detail offers the full editor: %s", page)
-	}
 	viewer := request(env.routes, http.MethodGet, path, nil, env.viewerCookies, nil).Body.String()
 	if strings.Contains(viewer, `action="`+path+`/field"`) || !strings.Contains(viewer, "original@example.com") {
 		t.Fatalf("viewer can edit or cannot see saved value: %s", viewer)

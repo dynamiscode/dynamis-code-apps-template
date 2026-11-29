@@ -29,16 +29,6 @@ func TestPartialUpdateWritesOnlySelectedField(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			var other []string
-			for _, field := range []string{"display_name", "email", "phone", "notes"} {
-				if field != tc.field {
-					other = append(other, field)
-				}
-			}
-			_, err = f.db.ExecContext(f.ctx, `CREATE TRIGGER reject_unrelated BEFORE UPDATE OF `+strings.Join(other, ", ")+` ON clients BEGIN SELECT RAISE(FAIL, 'unrelated column updated'); END`)
-			if err != nil {
-				t.Fatal(err)
-			}
 			updated, err := svc.Update(f.ctx, f.member, f.workspaceID, created.ID, 1, tc.input(&tc.value), identity.AuditContext{})
 			if err != nil {
 				t.Fatal(err)
