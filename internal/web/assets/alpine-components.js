@@ -144,6 +144,7 @@
 			const enrollment = document.getElementById("passkey-enroll");
 			if (!window.PublicKeyCredential || !navigator.credentials) return;
 			if (!enrollment) return;
+			enrollment.dataset.passkeyManaged = "true";
 			enrollment.addEventListener("submit", (event) => {
 				event.preventDefault();
 				return passkeyBusy(enrollment.querySelectorAll("button, input[type=submit]"), async () => {
@@ -1260,6 +1261,7 @@
 			if (form.dataset.persist && !skipValidation) writeDraft(form, true);
 			// The file upload form runs its own state machine (file-upload-form skill).
 			if (form.matches("[data-file-upload]")) return;
+			if (form.dataset.passkeyManaged === "true") return;
 			// Block a second submit now; disable the buttons after the browser and htmx
 			// have read the submitter's value.
 			form.dataset.submitting = "true";

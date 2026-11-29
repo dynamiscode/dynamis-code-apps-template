@@ -73,6 +73,9 @@ func TestPasskeyEnrollmentAndLogin(t *testing.T) {
 
 	run(t, tab, chromedp.Navigate(base+"/security"))
 	waitVisible(t, tab, "#passkey-enroll")
+	fill(t, tab, "#passkey-password", "incorrect-password")
+	click(t, tab, `#passkey-enroll button[type="submit"]`)
+	eventually(t, tab, `document.querySelector('p.error[role=alert]')?.textContent.includes("Reauthentication failed") && !document.querySelector('#passkey-enroll button[type=submit]').disabled`, "passkey enrollment did not recover after reauthentication failure")
 	fill(t, tab, "#passkey-password", password)
 	ctx, cancel := context.WithTimeout(tab, actionWait)
 	defer cancel()
