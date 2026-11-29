@@ -43,13 +43,9 @@ visual identity for the application; keep the task and accessibility criteria.
       Each remaining hit is either a change to make or a deliberate keep.
 2. **Set up agent docs (must).** Follow the
    [lifecycle steps](../../../docs/template-lifecycle.md#set-up-agent-docs-in-a-generated-application).
-   1. Change the tracker repository in `AGENTS.md` and
-      `docs/agents/issue-tracker.md` to your repository. The generator does not
-      set it.
-   2. Create the five triage labels: `needs-triage`, `needs-info`,
-      `ready-for-agent`, `ready-for-human`, `wontfix`.
-   3. Add your product terms to the app-owned part of `GLOSSARY.md`.
-   4. Commit `AGENTS.md`, `docs/agents/`, and `GLOSSARY.md`.
+   1. Set up repository-specific domain documentation.
+   2. Add your product terms to the app-owned part of `GLOSSARY.md`.
+   3. Commit `AGENTS.md`, `docs/agents/`, and `GLOSSARY.md`.
 3. **Define your product resource (must).** Add your feature through the shared application services and update routes, contracts, tests, navigation, and documentation together.
 
 4. **Fix the verify gate (must).** `make verify` runs `template-smoke`, which

@@ -48,13 +48,11 @@ skill. The steps below cover its agent-docs part.
 `template-init` does not copy the agent setup. After generation, before the
 first feature change:
 
-1. Run the `setup-matt-pocock-skills` procedure, or copy `docs/agents/` and the
-   `## Agent skills` block from this template by hand.
-2. Update `docs/agents/issue-tracker.md` for the generated repository.
-3. Create the triage labels in the generated repository (`gh label create`).
-4. Add the application's product terms to the application-owned section of
+1. Set up repository-specific domain documentation and the `## Agent skills`
+   domain-docs block.
+2. Add the application's product terms to the application-owned section of
    `GLOSSARY.md`. Keep the template terms unchanged.
-5. Commit `AGENTS.md`, `docs/agents/`, and `GLOSSARY.md` with the generated
+3. Commit `AGENTS.md`, `docs/agents/`, and `GLOSSARY.md` with the generated
    application.
 
 ## Update without overwriting customization
