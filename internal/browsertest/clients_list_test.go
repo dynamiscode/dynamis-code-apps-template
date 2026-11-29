@@ -522,9 +522,9 @@ func TestClientFieldLifecycleSurvivesRefresh(t *testing.T) {
 	navigate(t, tab, path)
 	for _, label := range []string{"First", "Second", "Third"} {
 		eventually(t, tab, fmt.Sprintf(`(() => {
-			const card = [...document.querySelectorAll(".client-field-card")].find((c) => c.textContent.includes("Browser multi-select"));
-			return card && [...card.querySelectorAll(".client-field-option-list li")].some((li) => li.textContent.includes(%s));
-		})()`, jsString(label)), "option "+label+" missing after refresh")
+			const row = [...document.querySelectorAll("#client-field-list tbody tr")].find((row) => row.querySelector("th")?.textContent.includes(%s));
+			return row && [...row.nextElementSibling.querySelectorAll(".client-field-option-list li")].some((li) => li.textContent.includes(%s));
+		})()`, jsString(fieldLabel), jsString(label)), "option "+label+" missing after refresh")
 	}
 	clickByText(t, tab, "Back to clients")
 	eventually(t, tab, `/\/clients$/.test(location.pathname)`, "back link did not return to clients")

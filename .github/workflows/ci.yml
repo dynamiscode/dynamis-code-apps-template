@@ -287,7 +287,16 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/browser-smoke-bin"
           go build -o "$RUNNER_TEMP/browser-smoke-bin/" ./cmd/server ./cmd/bootstrap-admin ./cmd/browsersmoke
-      - run: make browser-smoke
+      - name: Run browser smoke
+        run: |
+          chrome="$(command -v google-chrome)"
+          mkdir -p "$RUNNER_TEMP/chrome-bin"
+          printf '#!/bin/sh\nexec "%s" --no-sandbox "$@"\n' "$chrome" > "$RUNNER_TEMP/chrome-bin/chrome-wrapper"
+          chmod +x "$RUNNER_TEMP/chrome-bin/chrome-wrapper"
+          for name in headless_shell headless-shell chromium chromium-browser google-chrome; do
+            ln -s chrome-wrapper "$RUNNER_TEMP/chrome-bin/$name"
+          done
+          PATH="$RUNNER_TEMP/chrome-bin:$PATH" make browser-smoke
       - run: make accessibility-smoke
         env:
           BROWSER_SMOKE_BIN_DIR: ${{ runner.temp }}/browser-smoke-bin
