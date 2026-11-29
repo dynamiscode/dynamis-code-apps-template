@@ -18,7 +18,9 @@ The lightweight `ux-review` check runs on pull request creation, updates,
 reopening, and body edits without restarting CI. Configure branch protection to
 require `ux-review` before relying on it to enforce body edits. If the original
 CI accessibility job failed because the record was incomplete, rerun that job
-after correcting the record; the lightweight check does not replace it.
+after correcting the record; the lightweight check does not replace it. The
+accessibility job fetches the current PR record and fails if its head changed
+since the workflow run began.
 
 1. **Inventory.** List affected journeys, entry and return paths, roles, and
    relevant states. Identify task, success, failure and realistic data, including
