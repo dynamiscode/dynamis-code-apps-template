@@ -122,9 +122,9 @@ jobs:
           test "$(make -n race)" = 'go test -race ./...'
           verify=$(make -n verify ACTIONCHECK_TEST=true)
           # template-smoke runs in its own path-filtered job.
-          remaining=$(make -n lint test-unit deps-check workflow-check generate-check templ-check css-check build ACTIONCHECK_TEST=true; make -n template-smoke ACTIONCHECK_TEST=true)
+          remaining=$(make -n lint test-unit deps-check workflow-check generate-check templ-check css-check notes-check build ACTIONCHECK_TEST=true; make -n template-smoke ACTIONCHECK_TEST=true)
           diff -u <(printf '%s\n' "$verify" | sed '/^go test -race \.\/\.\.\.$/d') <(printf '%s\n' "$remaining")
-      - run: make deps-check workflow-check generate-check templ-check css-check
+      - run: make deps-check workflow-check generate-check templ-check css-check notes-check
 
   template-changes:
     runs-on: ubuntu-24.04
