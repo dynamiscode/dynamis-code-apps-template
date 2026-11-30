@@ -766,6 +766,7 @@ func clientsPath(relative string) bool {
 		relative == "internal/web/public_intake.go" || relative == "internal/web/public_intake.templ" || relative == "internal/web/public_intake_templ.go" ||
 		relative == "internal/platform/database/migrations/000042_public_intake.sql" || relative == "internal/platform/database/migrations/000055_public_intake_encrypted_token.sql" ||
 		relative == "internal/identity/engagement_membership_test.go" ||
+		relative == "internal/identity/mcp_oauth_conditional_test.go" ||
 		relative == "internal/engagement/engagement.go" || relative == "internal/engagement/list.go" || relative == "internal/engagement/list_test.go" ||
 		relative == "internal/engagement/action_queue.go" || relative == "internal/engagement/action_queue_test.go" || relative == "internal/engagement/dashboard.go" ||
 		relative == "internal/engagement/agreement.go" ||
@@ -817,6 +818,7 @@ func clientsPath(relative string) bool {
 		relative == "internal/platform/database/migrations/000044_client_possible_duplicate.sql" ||
 		relative == "internal/platform/database/migrations/000023_client_fields.sql" ||
 		relative == "internal/platform/database/migrations/000024_client_events.sql" ||
+		relative == "internal/platform/database/migrations/000070_client_event_creator.sql" ||
 		relative == "internal/platform/database/migrations/000031_client_timeline.sql" ||
 		relative == "internal/web/clients_events.go" || relative == "internal/web/clients_events_test.go" ||
 		relative == "internal/web/client_bulk.go" || relative == "internal/web/client_bulk_test.go" ||
@@ -845,6 +847,29 @@ func clientsPath(relative string) bool {
 func disableClientsSource(relative string, raw []byte) []byte {
 	value := string(raw)
 	switch relative {
+	case "internal/identity/workspace_roles.go":
+		for _, group := range []string{`{"clients",`, `{"client_fields",`, `{"engagements",`, `{"public_intake",`} {
+			value = removeLinesContaining(value, group)
+		}
+	case "internal/identity/workspace_role_catalog_test.go":
+		value = strings.ReplaceAll(value, `"clients:read", "engagements:update", `, "")
+		value = strings.ReplaceAll(value, `"public_intake:manage", `, "")
+		value = removeText(value, `	if len(found["clients:read"].SupportedConditions)`, `	if len(found[RolesAssign].SupportedConditions)`)
+		value = strings.Replace(value, `	if len(found[RolesAssign].SupportedConditions)`, "\tfor _, permission := range []Permission{\"clients:read\", \"client_fields:read\", \"engagements:update\", \"public_intake:manage\"} {\n\t\tif _, ok := found[permission]; ok {\n\t\t\tt.Errorf(\"disabled catalog retains %q\", permission)\n\t\t}\n\t}\n\tif len(found[RolesAssign].SupportedConditions)", 1)
+	case "internal/identity/mcp_oauth.go":
+		value = strings.Replace(value, "case ResourcesRead, ResourcesWrite,", "case ResourcesRead, ResourcesWrite:", 1)
+		value = removeLinesContaining(value, `"clients:read",`)
+		value = removeLinesContaining(value, `"clients:archive",`)
+		value = removeLinesContaining(value, `"client_fields:read",`)
+	case "internal/mcpserver/oauth.go":
+		value = removeLinesContaining(value, `"clients:read",`)
+		value = removeLinesContaining(value, `"client_fields:read",`)
+	case "internal/web/mcp_consent.go":
+		value = strings.Replace(value, "case identity.ResourcesRead, identity.ResourcesWrite,", "case identity.ResourcesRead, identity.ResourcesWrite:", 1)
+		value = removeLinesContaining(value, `"clients:read",`)
+		value = removeLinesContaining(value, `"client_fields:read",`)
+	case "internal/portability/service.go":
+		value = removeText(value, "\tif s.clients != nil {\n\t\tpermissions = append(permissions, \"clients:read\"", "\tfor _, entry := range catalog {")
 	case "internal/platform/database/migrate.go":
 		value = removeLinesContaining(value, `/internal/platform/id"`)
 		value = removeText(value, "\t\tif migration.version == 51 {", "\t\tif migration.version == 63 {")
@@ -1080,6 +1105,10 @@ func disableClientsSource(relative string, raw []byte) []byte {
 		value = removeLinesContaining(value, "/workspaces/{workspaceId}/engagements/bulk-move")
 		value = removeLinesContaining(value, "h.changeQueuedAction")
 	case "internal/web/clients_scope.go":
+		value = removeLinesContaining(value, `"errors"`)
+		value = removeLinesContaining(value, `"net/http"`)
+		value = removeLinesContaining(value, `/internal/clients"`)
+		value = removeText(value, "func (h *Handler) clientMutationPrincipal(", "func clientDetailHref(")
 		value = removeLinesContaining(value, `"strconv"`)
 		value = removeText(value, "func clientTimelineURL(", "func clientReturnHref(")
 	case "internal/web/workspace.templ":

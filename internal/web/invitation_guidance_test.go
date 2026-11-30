@@ -327,7 +327,7 @@ func TestInvitationNewAccountRequiresEmailedProof(t *testing.T) {
 	}
 	link := strings.TrimPrefix(mailer.body, "Verify your email with this link: ")
 	parsed, err := url.Parse(link)
-	if err != nil || !strings.HasPrefix(parsed.Path, "/invitations/verify/") {
+	if err != nil || !strings.HasPrefix(parsed.Path, "/invitations/") || !strings.HasSuffix(parsed.Path, "/verify") {
 		t.Fatal("email did not contain a valid verification link")
 	}
 	proofPage := request(handler, http.MethodGet, parsed.Path, nil, nil, nil)

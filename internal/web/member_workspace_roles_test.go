@@ -118,7 +118,11 @@ func TestRoleAssignerCanOpenMembersWithoutResourceRead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	userID, _, err := auth.CreateInvitedLocalUser(ctx, invitation.Secret, "long-enough-password", identity.AuditContext{})
+	proof, err := auth.BeginInvitationEmailVerification(ctx, invitation.Secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	userID, _, err := auth.CreateInvitedLocalUser(ctx, proof.Secret, "long-enough-password", identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
 	}

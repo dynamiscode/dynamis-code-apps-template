@@ -64,6 +64,8 @@ const (
 	WorkspaceExport   Permission = "workspace:export"
 	OwnershipTransfer Permission = "ownership:transfer"
 	MembersRead       Permission = "members:read"
+	MembersCreate     Permission = "members:create"
+	MembersDelete     Permission = "members:delete"
 	MembersManage     Permission = "members:manage"
 	InvitationsManage Permission = "invitations:manage"
 	WebhooksRead      Permission = "webhooks:read"

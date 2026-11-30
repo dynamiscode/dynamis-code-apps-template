@@ -54,15 +54,49 @@ func seedMember() error {
 	`, ownerEmail, identity.Owner).Scan(&ownerID, &workspaceID); err != nil {
 		return fmt.Errorf("find Playwright workspace owner: %w", err)
 	}
-	principal, err := auth.Authorize(ctx, ownerID, workspaceID, identity.InvitationsManage)
+	principal, err := auth.Authorize(ctx, ownerID, workspaceID, identity.RolesCreate)
 	if err != nil {
-		return fmt.Errorf("authorize Playwright workspace invitation: %w", err)
+		return fmt.Errorf("authorize Playwright workspace roles: %w", err)
 	}
-	invitation, err := auth.CreateInvitation(ctx, principal, memberEmail, identity.Member, time.Hour, identity.AuditContext{})
+	change := identity.RoleChange{Kind: identity.RoleChangeCreate, Draft: identity.WorkspaceRoleDraft{
+		Name: "Browser member",
+		Grants: []identity.RoleGrant{
+			{Permission: identity.WorkspaceRead},
+			{Permission: "clients:read"}, {Permission: "clients:create"}, {Permission: "clients:update"},
+			{Permission: "clients:archive"}, {Permission: "clients:restore"}, {Permission: "client_fields:read"},
+			{Permission: "engagements:read"}, {Permission: "engagements:create"}, {Permission: "engagements:update"},
+		},
+	}}
+	preview, err := auth.PreviewWorkspaceRoleChange(ctx, principal, change, identity.RoleImpactQuery{})
+	if err != nil {
+		return fmt.Errorf("preview Playwright member role: %w", err)
+	}
+	if err := auth.ApplyWorkspaceRoleChange(ctx, principal, change, preview.PreviewToken, identity.AuditContext{}); err != nil {
+		return fmt.Errorf("create Playwright member role: %w", err)
+	}
+	roles, err := auth.ListWorkspaceRoles(ctx, principal)
+	if err != nil {
+		return fmt.Errorf("list Playwright workspace roles: %w", err)
+	}
+	var memberRole identity.WorkspaceRoleID
+	for _, role := range roles {
+		if role.Name == change.Draft.Name {
+			memberRole = role.ID
+			break
+		}
+	}
+	if memberRole == "" {
+		return errors.New("Playwright member role was not created")
+	}
+	invitation, err := auth.CreateInvitation(ctx, principal, memberEmail, identity.Member, time.Hour, identity.AuditContext{}, memberRole)
 	if err != nil {
 		return fmt.Errorf("create Playwright member invitation: %w", err)
 	}
-	memberID, joinedWorkspaceID, err := auth.CreateInvitedLocalUser(ctx, invitation.Secret, memberPassword, identity.AuditContext{})
+	proof, err := auth.BeginInvitationEmailVerification(ctx, invitation.Secret)
+	if err != nil {
+		return fmt.Errorf("verify Playwright member invitation: %w", err)
+	}
+	memberID, joinedWorkspaceID, err := auth.CreateInvitedLocalUser(ctx, proof.Secret, memberPassword, identity.AuditContext{})
 	if err != nil {
 		return fmt.Errorf("accept Playwright member invitation: %w", err)
 	}

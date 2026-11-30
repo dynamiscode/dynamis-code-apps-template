@@ -408,7 +408,7 @@
     "/api/v1/workspaces/{workspaceId}/clients": {
         "get": {
           "operationId": "listClients",
-          "description": "Returns a deterministic page. Archived clients are excluded. Without sort, the page is newest first. Sort orders by one field, with empty values last and ties broken by client ID in the sort direction. Filters combine with AND. Total counts every client the filters and archived selector match. Clients have no free-text search in v1.",
+          "description": "Requires clients:read. Returns a deterministic page and total of visible clients. Archived clients are excluded by default. Sort orders by one field, with empty values last and ties broken by client ID in the sort direction. Filters combine with AND. Clients have no free-text search in v1.",
           "security": [
             {
               "bearerAuth": []
@@ -461,7 +461,7 @@
         },
         "post": {
           "operationId": "createClient",
-          "description": "Creates a client. Members and above may write; viewers are refused.",
+          "description": "Requires clients:create. A caller without access to the created client receives no identifying response.",
           "security": [
             {
               "bearerAuth": []
@@ -505,6 +505,7 @@
                 }
               }
             },
+            "204": {"description": "Client created without disclosing its identifier."},
             "400": {
               "$ref": "#/components/responses/Problem"
             },
@@ -526,7 +527,7 @@
       "/api/v1/workspaces/{workspaceId}/client-fields": {
         "get": {
           "operationId": "listClientFields",
-          "description": "Lists the workspace's custom fields. Archived fields are omitted unless includeArchived is true.",
+          "description": "Requires client_fields:read. Lists the workspace's custom fields. Archived fields are omitted unless includeArchived is true.",
           "security": [
             {
               "bearerAuth": []
@@ -573,7 +574,7 @@
         },
         "post": {
           "operationId": "createClientField",
-          "description": "Defines a text custom field at the lowest free slot. Owners and admins only.",
+          "description": "Requires client_fields:create. A caller without field read access receives no identifying response.",
           "security": [
             {
               "bearerAuth": []
@@ -612,6 +613,7 @@
                 }
               }
             },
+            "204": {"description": "Custom field created without disclosing its identifier."},
             "400": {
               "$ref": "#/components/responses/Problem"
             },
@@ -636,7 +638,7 @@
       "/api/v1/workspaces/{workspaceId}/client-fields/{fieldId}/archive": {
         "post": {
           "operationId": "archiveClientField",
-          "description": "Hides a custom field from forms and keeps its values. Owners and admins only.",
+          "description": "Requires client_fields:archive. Hides a custom field from forms and keeps its values.",
           "security": [
             {
               "bearerAuth": []
@@ -661,6 +663,7 @@
                 }
               }
             },
+            "204": {"description": "Request processed without disclosing whether the target changed."},
             "401": {
               "$ref": "#/components/responses/Problem"
             },
@@ -679,7 +682,7 @@
       "/api/v1/workspaces/{workspaceId}/client-fields/{fieldId}/restore": {
         "post": {
           "operationId": "restoreClientField",
-          "description": "Restores an archived custom field. Owners and admins only.",
+          "description": "Requires client_fields:restore. Restores an archived custom field.",
           "security": [
             {
               "bearerAuth": []
@@ -704,6 +707,7 @@
                 }
               }
             },
+            "204": {"description": "Request processed without disclosing whether the target changed."},
             "401": {
               "$ref": "#/components/responses/Problem"
             },
@@ -722,7 +726,7 @@
       "/api/v1/workspaces/{workspaceId}/client-fields/{fieldId}": {
         "delete": {
           "operationId": "deleteClientField",
-          "description": "Permanently deletes an archived custom field. Its value is cleared from every client, its choice options are removed, and its slot is freed, all in one transaction. Active fields are refused with 409. Owners and admins only.",
+          "description": "Requires client_fields:delete and applicable access to affected values. Permanently deletes an archived custom field, clears its values and options, and frees its slot. Active fields are refused with 409.",
           "security": [{"bearerAuth": []}],
           "parameters": [{"$ref": "#/components/parameters/WorkspaceId"}, {"$ref": "#/components/parameters/FieldId"}],
           "responses": {
@@ -738,7 +742,7 @@
       "/api/v1/workspaces/{workspaceId}/client-fields/{fieldId}/options": {
         "get": {
           "operationId": "listClientFieldOptions",
-          "description": "Choices of a single-choice field in slot order. Any role may read.",
+          "description": "Requires client_fields:read. Lists choices of a single-choice field in slot order.",
           "security": [{"bearerAuth": []}],
           "parameters": [{"$ref": "#/components/parameters/WorkspaceId"}, {"$ref": "#/components/parameters/FieldId"}],
           "responses": {
@@ -751,7 +755,7 @@
         },
         "post": {
           "operationId": "createClientFieldOption",
-          "description": "Adds a choice to a single-choice field. A field has at most 100 choices. Owners and admins only.",
+          "description": "Requires client_fields:create and field read access. Adds a choice to a single-choice field, up to 100 choices.",
           "security": [{"bearerAuth": []}],
           "parameters": [{"$ref": "#/components/parameters/WorkspaceId"}, {"$ref": "#/components/parameters/FieldId"}],
           "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/CreateClientFieldOptionRequest"}}}},
@@ -769,7 +773,7 @@
       "/api/v1/workspaces/{workspaceId}/client-fields/{fieldId}/options/{optionId}": {
         "delete": {
           "operationId": "deleteClientFieldOption",
-          "description": "Deletes a choice and clears it from every client that holds it, in one transaction. Owners and admins only.",
+          "description": "Requires client_fields:delete, field read access, and applicable client update access. Deletes a choice and clears it from clients that hold it.",
           "security": [{"bearerAuth": []}],
           "parameters": [{"$ref": "#/components/parameters/WorkspaceId"}, {"$ref": "#/components/parameters/FieldId"}, {"$ref": "#/components/parameters/OptionId"}],
           "responses": {
@@ -784,7 +788,7 @@
     "/api/v1/workspaces/{workspaceId}/clients/{clientId}/timeline": {
       "get": {
         "operationId": "listClientTimeline",
-        "description": "Lists a page of manual entries in ascending date order. Requires client read permission. Continue until a page contains fewer entries than the limit.",
+        "description": "Requires clients:read. Lists a page of visible manual entries in ascending date order. Continue until a page contains fewer entries than the limit.",
         "security": [{"bearerAuth": []}],
         "parameters": [{"$ref": "#/components/parameters/WorkspaceId"}, {"$ref": "#/components/parameters/ClientId"}, {"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 100, "default": 50}}, {"name": "page", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 1000000, "default": 1}}],
         "responses": {
@@ -794,12 +798,13 @@
       },
       "post": {
         "operationId": "addClientTimelineEntry",
-        "description": "Appends a manual entry. Requires client write permission. Corrections must reference an entry of this client.",
+        "description": "Requires clients:update. Appends a manual entry. Corrections must reference an entry of this client.",
         "security": [{"bearerAuth": []}],
         "parameters": [{"$ref": "#/components/parameters/WorkspaceId"}, {"$ref": "#/components/parameters/ClientId"}],
         "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AddClientTimelineEntryRequest"}}}},
         "responses": {
           "201": {"description": "Created entry", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ClientTimelineEntry"}}}},
+          "204": {"description": "Request processed without disclosing whether the target changed."},
           "400": {"$ref": "#/components/responses/Problem"}, "401": {"$ref": "#/components/responses/Problem"}, "403": {"$ref": "#/components/responses/Problem"}, "404": {"$ref": "#/components/responses/Problem"}, "429": {"$ref": "#/components/responses/RateLimited"}
         }
       }
@@ -807,7 +812,7 @@
     "/api/v1/workspaces/{workspaceId}/clients/{clientId}/values": {
       "get": {
         "operationId": "listClientValues",
-        "description": "Values for the workspace's active custom fields, in creation order. Any role may read.",
+        "description": "Requires clients:read and applicable field access. Lists values for the workspace's active custom fields in creation order.",
         "security": [{"bearerAuth": []}],
         "parameters": [{"$ref": "#/components/parameters/WorkspaceId"}, {"$ref": "#/components/parameters/ClientId"}],
         "responses": {
@@ -822,7 +827,7 @@
     "/api/v1/workspaces/{workspaceId}/clients/{clientId}/values/{fieldId}": {
       "put": {
         "operationId": "setClientValue",
-        "description": "Stores a text value under the field. Send the client ETag from the latest read in If-Match. Members and above.",
+        "description": "Requires clients:update and applicable field access. Stores a text value. Send the client ETag in If-Match.",
         "security": [{"bearerAuth": []}],
         "parameters": [
           {"$ref": "#/components/parameters/WorkspaceId"},
@@ -833,6 +838,7 @@
         "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SetClientValueRequest"}}}},
         "responses": {
           "200": {"description": "Updated client", "headers": {"ETag": {"schema": {"type": "string"}}}, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Client"}}}},
+          "204": {"description": "Request processed without disclosing whether the target changed."},
           "400": {"$ref": "#/components/responses/Problem"},
           "401": {"$ref": "#/components/responses/Problem"},
           "403": {"$ref": "#/components/responses/Problem"},
@@ -844,7 +850,7 @@
       },
       "delete": {
         "operationId": "clearClientValue",
-        "description": "Removes the value from the field. Send the client ETag from the latest read in If-Match. Members and above.",
+        "description": "Requires clients:update and applicable field access. Removes a value. Send the client ETag in If-Match.",
         "security": [{"bearerAuth": []}],
         "parameters": [
           {"$ref": "#/components/parameters/WorkspaceId"},
@@ -854,6 +860,7 @@
         ],
         "responses": {
           "200": {"description": "Updated client", "headers": {"ETag": {"schema": {"type": "string"}}}, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Client"}}}},
+          "204": {"description": "Request processed without disclosing whether the target changed."},
           "400": {"$ref": "#/components/responses/Problem"},
           "401": {"$ref": "#/components/responses/Problem"},
           "403": {"$ref": "#/components/responses/Problem"},
@@ -867,6 +874,7 @@
     "/api/v1/workspaces/{workspaceId}/clients/{clientId}": {
         "get": {
           "operationId": "getClient",
+          "description": "Requires clients:read for this client.",
           "security": [
             {
               "bearerAuth": []
@@ -914,7 +922,7 @@
         },
         "patch": {
           "operationId": "updateClient",
-          "description": "Changes only the fields sent. Send the ETag from the latest read in If-Match.",
+          "description": "Requires clients:update. Changes only the fields sent. Send the client ETag in If-Match.",
           "security": [
             {
               "bearerAuth": []
@@ -965,6 +973,7 @@
                 }
               }
             },
+            "204": {"description": "Request processed without disclosing whether the target changed."},
             "400": {
               "$ref": "#/components/responses/Problem"
             },
@@ -993,7 +1002,7 @@
         },
       "delete": {
         "operationId": "deleteClient",
-        "description": "Permanently deletes a client, its custom values, engagements, next actions and engagement stage history in one transaction. Owners and admins only.",
+        "description": "Requires clients:delete. Permanently deletes a client, its custom values, engagements, next actions and engagement stage history.",
         "security": [{"bearerAuth": []}],
         "parameters": [{"$ref": "#/components/parameters/WorkspaceId"}, {"$ref": "#/components/parameters/ClientId"}],
         "responses": {
@@ -1009,7 +1018,7 @@
     "/api/v1/workspaces/{workspaceId}/clients/{clientId}/archive": {
       "post": {
         "operationId": "archiveClient",
-        "description": "Sets archivedAt. An archived client leaves the default list and shows with archived=archived or archived=all. Archiving an archived client changes nothing. Members and above only.",
+        "description": "Requires clients:archive. Sets archivedAt; archived clients leave the default list. Archiving an archived client changes nothing.",
         "security": [{"bearerAuth": []}],
         "parameters": [{"$ref": "#/components/parameters/WorkspaceId"}, {"$ref": "#/components/parameters/ClientId"}],
         "responses": {
@@ -1018,6 +1027,7 @@
             "headers": {"ETag": {"schema": {"type": "string"}}},
             "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Client"}}}
           },
+          "204": {"description": "Request processed without disclosing whether the target changed."},
           "401": {"$ref": "#/components/responses/Problem"},
           "403": {"$ref": "#/components/responses/Problem"},
           "404": {"$ref": "#/components/responses/Problem"},
@@ -1028,7 +1038,7 @@
     "/api/v1/workspaces/{workspaceId}/clients/{clientId}/unarchive": {
       "post": {
         "operationId": "unarchiveClient",
-        "description": "Clears archivedAt so the client returns to the default list. Unarchiving an active client changes nothing. Members and above only.",
+        "description": "Requires clients:restore. Clears archivedAt so the client returns to the default list. Unarchiving an active client changes nothing.",
         "security": [{"bearerAuth": []}],
         "parameters": [{"$ref": "#/components/parameters/WorkspaceId"}, {"$ref": "#/components/parameters/ClientId"}],
         "responses": {
@@ -1037,6 +1047,7 @@
             "headers": {"ETag": {"schema": {"type": "string"}}},
             "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Client"}}}
           },
+          "204": {"description": "Request processed without disclosing whether the target changed."},
           "401": {"$ref": "#/components/responses/Problem"},
           "403": {"$ref": "#/components/responses/Problem"},
           "404": {"$ref": "#/components/responses/Problem"},
@@ -1079,8 +1090,9 @@
       },
       "delete": {
         "operationId": "removeMember", "security": [{"bearerAuth": []}],
+        "description": "Requires members:delete; protected owners and administrators remain subject to owner-only boundaries.",
         "parameters": [{"$ref": "#/components/parameters/WorkspaceId"}, {"$ref": "#/components/parameters/MemberId"}],
-        "responses": {"200": {"description": "Member removed, but notification failed", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/MembershipNotificationWarning"}}}}, "204": {"description": "Member removed"}, "401": {"$ref": "#/components/responses/Problem"}, "403": {"$ref": "#/components/responses/Problem"}, "409": {"$ref": "#/components/responses/Problem"}}
+        "responses": {"200": {"description": "Member removed, but notification failed", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/MembershipNotificationWarning"}}}}, "204": {"description": "Request processed; callers without member read access are not told whether a member changed."}, "401": {"$ref": "#/components/responses/Problem"}, "403": {"$ref": "#/components/responses/Problem"}, "409": {"$ref": "#/components/responses/Problem"}}
       }
     },
     "/api/v1/workspaces/{workspaceId}/ownership": {
@@ -1094,28 +1106,32 @@
     "/api/v1/workspaces/{workspaceId}/invitations": {
       "get": {
         "operationId": "listInvitations", "security": [{"bearerAuth": []}],
+        "description": "Requires invitations:read.",
         "parameters": [{"$ref": "#/components/parameters/WorkspaceId"}],
         "responses": {"200": {"description": "Workspace invitations", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/InvitationPage"}}}}, "401": {"$ref": "#/components/responses/Problem"}, "403": {"$ref": "#/components/responses/Problem"}}
       },
       "post": {
         "operationId": "createInvitation", "security": [{"bearerAuth": []}],
+        "description": "Requires invitations:create and authority over the offered roles. Replacement also requires invitations:delete.",
         "parameters": [{"$ref": "#/components/parameters/WorkspaceId"}],
         "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/CreateInvitationRequest"}}}},
-        "responses": {"201": {"description": "Invitation created", "headers": {"Cache-Control": {"schema": {"type": "string", "const": "no-store"}}}, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/InvitationLinkResponse"}}}}, "400": {"$ref": "#/components/responses/Problem"}, "401": {"$ref": "#/components/responses/Problem"}, "403": {"$ref": "#/components/responses/Problem"}, "409": {"$ref": "#/components/responses/Problem"}}
+        "responses": {"201": {"description": "Invitation created and visible to the caller", "headers": {"Cache-Control": {"schema": {"type": "string", "const": "no-store"}}}, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/InvitationLinkResponse"}}}}, "204": {"description": "Request processed without disclosing whether an invitation was created."}, "400": {"$ref": "#/components/responses/Problem"}, "401": {"$ref": "#/components/responses/Problem"}, "403": {"$ref": "#/components/responses/Problem"}, "409": {"$ref": "#/components/responses/Problem"}}
       }
     },
     "/api/v1/workspaces/{workspaceId}/invitations/{invitationId}/resend": {
       "post": {
         "operationId": "resendInvitation", "security": [{"bearerAuth": []}],
+        "description": "Requires invitations:resend and current authority over the offered roles.",
         "parameters": [{"$ref": "#/components/parameters/WorkspaceId"}, {"$ref": "#/components/parameters/InvitationId"}],
-        "responses": {"200": {"description": "Invitation resent", "headers": {"Cache-Control": {"schema": {"type": "string", "const": "no-store"}}}, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/InvitationLinkResponse"}}}}, "401": {"$ref": "#/components/responses/Problem"}, "403": {"$ref": "#/components/responses/Problem"}, "409": {"$ref": "#/components/responses/Problem"}}
+        "responses": {"200": {"description": "Invitation resent and visible to the caller", "headers": {"Cache-Control": {"schema": {"type": "string", "const": "no-store"}}}, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/InvitationLinkResponse"}}}}, "204": {"description": "Request processed without disclosing whether an invitation was resent."}, "401": {"$ref": "#/components/responses/Problem"}, "403": {"$ref": "#/components/responses/Problem"}, "409": {"$ref": "#/components/responses/Problem"}}
       }
     },
     "/api/v1/workspaces/{workspaceId}/invitations/{invitationId}": {
       "delete": {
         "operationId": "revokeInvitation", "security": [{"bearerAuth": []}],
+        "description": "Requires invitations:delete.",
         "parameters": [{"$ref": "#/components/parameters/WorkspaceId"}, {"$ref": "#/components/parameters/InvitationId"}],
-        "responses": {"204": {"description": "Invitation revoked"}, "401": {"$ref": "#/components/responses/Problem"}, "403": {"$ref": "#/components/responses/Problem"}, "409": {"$ref": "#/components/responses/Problem"}}
+        "responses": {"204": {"description": "Request processed; callers without read access are not told whether an invitation changed."}, "401": {"$ref": "#/components/responses/Problem"}, "403": {"$ref": "#/components/responses/Problem"}, "409": {"$ref": "#/components/responses/Problem"}}
       }
     },
     "/api/v1/workspaces/{workspaceId}/tokens": {

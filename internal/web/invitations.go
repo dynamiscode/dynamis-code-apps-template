@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"errors"
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
@@ -17,8 +18,8 @@ const (
 )
 
 func (h *Handler) registerInvitationProofRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("GET /invitations/verify/{secret}", h.serveInvitation(h.invitationProofPage))
-	mux.HandleFunc("POST /invitations/verify/{secret}", h.serveInvitation(h.invitationProofPost))
+	mux.HandleFunc("GET /invitations/{secret}/verify", h.serveInvitation(h.invitationProofPage))
+	mux.HandleFunc("POST /invitations/{secret}/verify", h.serveInvitation(h.invitationProofPost))
 }
 
 func (h *Handler) invitationReturnActive(request *http.Request) bool {
@@ -123,7 +124,7 @@ func (h *Handler) invitationContinuePost(request *http.Request) invitationOutput
 		request.Context(), token, binding, session.UserID, auditContext(request),
 	)
 	if errors.Is(err, identity.ErrMembershipNotification) {
-		return invitationOutput{kind: invitationNotice, target: "/workspaces/" + workspaceID.String()}
+		return invitationOutput{kind: invitationNotice, target: h.invitationDestination(request.Context(), cookieValue(request, "session"), workspaceID)}
 	}
 	if err != nil {
 		return invitationOutput{kind: invitationContinueMarkup, status: http.StatusUnprocessableEntity, data: viewmodel.PageData{
@@ -132,7 +133,7 @@ func (h *Handler) invitationContinuePost(request *http.Request) invitationOutput
 			ErrorKey: "invitations.accept_failed",
 		}}
 	}
-	return invitationOutput{kind: invitationAccepted, target: "/workspaces/" + workspaceID.String()}
+	return invitationOutput{kind: invitationAccepted, target: h.invitationDestination(request.Context(), cookieValue(request, "session"), workspaceID)}
 }
 
 func (h *Handler) invitationProofPage(request *http.Request) invitationOutput {
@@ -176,7 +177,21 @@ func (h *Handler) invitationProofPost(request *http.Request) invitationOutput {
 		return invitationOutput{status: http.StatusInternalServerError}
 	}
 	if notificationFailed {
-		return invitationOutput{kind: invitationNotice, session: session, target: "/workspaces/" + workspaceID.String()}
+		return invitationOutput{kind: invitationNotice, session: session, target: h.invitationDestination(request.Context(), session.Secret, workspaceID)}
 	}
-	return invitationOutput{kind: invitationRegistered, session: session, target: "/workspaces/" + workspaceID.String()}
+	return invitationOutput{kind: invitationRegistered, session: session, target: h.invitationDestination(request.Context(), session.Secret, workspaceID)}
+}
+
+func (h *Handler) invitationDestination(ctx context.Context, sessionSecret string, workspaceID identity.WorkspaceID) string {
+	principal, err := h.identity.AuthenticateSessionForWorkspace(ctx, sessionSecret, workspaceID, "")
+	if err != nil {
+		return "/"
+	}
+	if principal.Permissions[identity.WorkspaceRead] {
+		return "/workspaces/" + workspaceID.String()
+	}
+	if path := h.clientNavigationPath(ctx, principal, workspaceID); path != "" {
+		return path
+	}
+	return "/"
 }

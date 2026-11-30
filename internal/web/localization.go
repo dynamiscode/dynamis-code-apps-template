@@ -99,6 +99,7 @@ func (h *Handler) localizePage(writer http.ResponseWriter, data *viewmodel.PageD
 					break
 				}
 			}
+			data.ClientsNavPath = h.clientNavigationPath(state.context, state.principal, data.Workspace.ID)
 		}
 		if state.engagementLoaded && state.engagementWorkspace == data.Workspace.ID {
 			data.EngagementLabel = state.engagementLabel
@@ -114,6 +115,26 @@ func (h *Handler) localizePage(writer http.ResponseWriter, data *viewmodel.PageD
 	data.Error = localizedLegacy(h.catalog, locale, data.Error)
 	data.MFAError = localizedLegacy(h.catalog, locale, data.MFAError)
 	data.DeliveryWarning = localizedLegacy(h.catalog, locale, data.DeliveryWarning)
+}
+
+func (h *Handler) clientNavigationPath(ctx context.Context, principal identity.Principal, workspaceID identity.WorkspaceID) string {
+	if !h.clientsEnabled || workspaceID == 0 {
+		return ""
+	}
+	for _, destination := range []struct {
+		permission identity.Permission
+		path       string
+	}{
+		{"clients:read", "/clients"},
+		{"clients:create", "/clients/new"},
+		{"client_fields:read", "/client-fields"},
+		{"client_fields:create", "/client-fields"},
+	} {
+		if _, err := h.identity.PlanResourceAccess(ctx, principal, workspaceID, destination.permission); err == nil {
+			return "/workspaces/" + workspaceID.String() + destination.path
+		}
+	}
+	return ""
 }
 
 func localizedLegacy(catalog *i18n.Catalog, locale i18n.Locale, value string) string {

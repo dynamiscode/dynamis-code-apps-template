@@ -23,8 +23,24 @@ func memberListColumns() []viewmodel.ListColumn {
 
 func (h *Handler) renderMembersList(writer http.ResponseWriter, request *http.Request) {
 	workspaceID := identity.ParseWorkspaceIDOrZero(request.PathValue("workspaceId"))
-	principal, session, csrf, ok := h.workspaceSession(writer, request, workspaceID, identity.MembersRead)
+	principal, session, csrf, ok := h.workspaceSession(writer, request, workspaceID, "")
 	if !ok {
+		return
+	}
+	if !principal.Permissions[identity.MembersRead] {
+		if !principal.Permissions[identity.MembersDelete] {
+			h.renderError(writer, http.StatusForbidden)
+			return
+		}
+		workspaces, err := h.identity.ListWorkspaces(request.Context(), session.UserID)
+		if err != nil {
+			h.renderError(writer, http.StatusInternalServerError)
+			return
+		}
+		h.render(writer, http.StatusOK, "members-blind.html", viewmodel.PageData{
+			Title: "Members", NavPage: "members", NavSection: "settings", CSRF: csrf,
+			Workspace: workspaceByID(workspaces, workspaceID), Workspaces: workspaces,
+		})
 		return
 	}
 	query, valid := parseMemberListQuery(request.URL.Query(), h.cfg.DefaultPageSize)
@@ -116,11 +132,19 @@ func (h *Handler) renderMembersList(writer http.ResponseWriter, request *http.Re
 	if h.openDefaultListView(writer, request, listviews.ListMembers, principal, workspaceID) {
 		return
 	}
+	var transfers []identity.OwnershipTransferRequest
+	pending, pendingErr := h.identity.PendingOwnershipTransfer(request.Context(), session.UserID, workspaceID)
+	if pendingErr == nil {
+		transfers = append(transfers, pending)
+	} else if !errors.Is(pendingErr, identity.ErrNotFound) {
+		h.renderError(writer, http.StatusInternalServerError)
+		return
+	}
 	view := h.listViewState(request, principal, workspaceID, listviews.ListMembers, false)
 	h.render(writer, http.StatusOK, "members.html", viewmodel.PageData{
 		Title: "Members", TopbarTitleKey: "members.members", NavPage: "members", NavSection: "settings", CSRF: csrf,
-		Workspace: workspaceByID(workspaces, workspaceID), Workspaces: workspaces, Members: members,
-		CanManage: principal.Permissions[identity.MembersManage], CanTransfer: principal.Permissions[identity.OwnershipTransfer], CanAssignWorkspaceRoles: principal.Permissions[identity.RolesAssign], MemberWorkspaceRoles: memberRoles,
+		Workspace: workspaceByID(workspaces, workspaceID), Workspaces: workspaces, Members: members, CurrentUserID: session.UserID, OwnershipTransfers: transfers, NotificationWarning: request.URL.Query().Get("notification_warning") == "1",
+		CanManage: principal.Permissions[identity.MembersDelete], CanTransfer: principal.Permissions[identity.OwnershipTransfer], CanAssignWorkspaceRoles: principal.Permissions[identity.RolesAssign], MemberWorkspaceRoles: memberRoles,
 		CurrentPath: request.URL.Path, MemberTotal: total, ListPager: pager,
 		ListColumns: columns, ListRows: rows, ListTotal: total, ListStart: start, Filter: filterView,
 		HasVisibleClientColumns: hasVisibleClientColumns(visible), HasClientFilters: len(query.Filter.Filters) > 0,

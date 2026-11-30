@@ -43,8 +43,12 @@ func TestInvitationCreateOnlyBrowserFlow(t *testing.T) {
 	}
 	form := url.Values{"csrf": {session.CSRFSecret}, "action": {"create"}, "email": {"invitee@example.com"}, "role": {"member"}, "role_ids": {"offered"}}
 	created := request(handler, http.MethodPost, path, form, cookies, nil)
-	if created.Code != http.StatusOK || !strings.Contains(created.Body.String(), "Copy this invitation link") {
-		t.Fatalf("create-only submission = %d", created.Code)
+	if created.Code != http.StatusOK || !strings.Contains(created.Body.String(), "The request was processed.") || strings.Contains(created.Body.String(), "Copy this invitation link") || strings.Contains(created.Body.String(), "/invitations/") {
+		t.Fatalf("create-only submission disclosed invitation details: %d", created.Code)
+	}
+	duplicate := request(handler, http.MethodPost, path, form, cookies, nil)
+	if duplicate.Code != created.Code || !strings.Contains(duplicate.Body.String(), "The request was processed.") || strings.Contains(duplicate.Body.String(), "Copy this invitation link") {
+		t.Fatalf("duplicate create-only submission disclosed invitation state: %d", duplicate.Code)
 	}
 }
 
@@ -84,7 +88,12 @@ func TestInvitationResendOnlyBrowserFlow(t *testing.T) {
 	path := "/workspaces/" + workspace.String() + "/settings/invitations"
 	form := url.Values{"csrf": {session.CSRFSecret}, "action": {"resend"}, "invitation_id": {invite.ID.String()}}
 	resent := request(handler, http.MethodPost, path, form, cookies, nil)
-	if resent.Code != http.StatusOK || !strings.Contains(resent.Body.String(), "Copy this invitation link") || strings.Contains(resent.Body.String(), `id="invitation-list-title"`) {
-		t.Fatalf("resend-only submission = %d", resent.Code)
+	if resent.Code != http.StatusOK || !strings.Contains(resent.Body.String(), "The request was processed.") || strings.Contains(resent.Body.String(), "Copy this invitation link") || strings.Contains(resent.Body.String(), `id="invitation-list-title"`) {
+		t.Fatalf("resend-only submission disclosed invitation details: %d", resent.Code)
+	}
+	form.Set("invitation_id", "23456789abcd")
+	missing := request(handler, http.MethodPost, path, form, cookies, nil)
+	if missing.Code != resent.Code || !strings.Contains(missing.Body.String(), "The request was processed.") || strings.Contains(missing.Body.String(), "Copy this invitation link") {
+		t.Fatalf("missing resend disclosed invitation state: %d", missing.Code)
 	}
 }

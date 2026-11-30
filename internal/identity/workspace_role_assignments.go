@@ -78,7 +78,13 @@ func (s *Service) ListMemberWorkspaceRoles(ctx context.Context, actor Principal,
 	return s.memberWorkspaceRoleIDs(ctx, s.db, actor.WorkspaceID, memberID)
 }
 
-func (s *Service) SetMemberWorkspaceRoles(ctx context.Context, actor Principal, memberID MemberID, roles []WorkspaceRoleID, audit AuditContext) error {
+func (s *Service) SetMemberWorkspaceRoles(ctx context.Context, actor Principal, memberID MemberID, roles []WorkspaceRoleID, audit AuditContext) (resultErr error) {
+	concealedDenial := false
+	defer func() {
+		if concealedDenial || errors.Is(resultErr, ErrForbidden) {
+			s.auditMembershipDenial(ctx, actor, "workspace_member", int64(memberID), "member.roles.change", audit)
+		}
+	}()
 	seen := make(map[WorkspaceRoleID]bool, len(roles))
 	for _, roleID := range roles {
 		if roleID == "" || seen[roleID] {
@@ -124,6 +130,7 @@ func (s *Service) SetMemberWorkspaceRoles(ctx context.Context, actor Principal, 
 		}
 	}
 	denyTarget := func(err error) error {
+		concealedDenial = true
 		if !current.Permissions[MembersRead] {
 			return nil
 		}

@@ -7,11 +7,12 @@ import (
 	"example.com/dynamis-code/apps-template/internal/platform/id"
 	"example.com/dynamis-code/apps-template/internal/web/viewmodel"
 	"net/http"
+	"strings"
 	"time"
 )
 
 var (
-	ErrInvalidFlow           = errors.New("flow is not 'login' or 'link'")
+	ErrInvalidFlow           = errors.New("OIDC flow is invalid")
 	ErrMissingBrowserSession = errors.New("browser session cookie empty")
 	ErrStateMismatch         = errors.New("state query param empty or does not match state cookie")
 	ErrMissingCryptoParams   = errors.New("verifier or nonce cookie empty")
@@ -31,7 +32,7 @@ type OIDCCallbackParams struct {
 }
 
 func validateOIDCCallbackParams(p OIDCCallbackParams) error {
-	if p.Flow != "login" && p.Flow != "link" {
+	if p.Flow != "login" && p.Flow != "link" && p.Flow != "ownership" {
 		return ErrInvalidFlow
 	}
 	if p.BrowserSession == "" {
@@ -90,13 +91,17 @@ func (h *Handler) oidcCallback(request *http.Request) (result authPageOutput) {
 	}
 	flow := cookieValue(request, "oidc_flow")
 	browserSession := cookieValue(request, "oidc_browser")
-	if flow == "link" {
+	if flow == "link" || flow == "ownership" {
 		session, err := h.identity.AuthenticateSession(request.Context(), cookieValue(request, "session"))
 		if err != nil {
 			result.kind, result.status, result.data = authPageLogin, http.StatusUnauthorized, h.oidcErrorData()
 			return
 		}
 		browserSession = session.ID
+		if flow == "ownership" && session.OIDCProviderID != request.PathValue("providerId") {
+			result.kind, result.status, result.data = authPageLogin, http.StatusUnauthorized, h.oidcErrorData()
+			return
+		}
 	}
 	params := OIDCCallbackParams{
 		Flow:           flow,
@@ -112,6 +117,26 @@ func (h *Handler) oidcCallback(request *http.Request) (result authPageOutput) {
 	if err := validateOIDCCallbackParams(params); err != nil {
 		h.logger.WarnContext(request.Context(), "oidc callback validation failed", "error", err)
 		result.kind, result.status, result.data = authPageLogin, http.StatusUnauthorized, h.oidcErrorData()
+		return
+	}
+	if flow == "ownership" {
+		result.clearOIDC = true
+		result.clearOwnershipContext = true
+		target, valid := ownershipReturnPath(cookieValue(request, "ownership_context"))
+		if !valid {
+			result.kind, result.status, result.data = authPageLogin, http.StatusUnauthorized, h.oidcErrorData()
+			return
+		}
+		proof, err := h.oidc.CompleteOwnershipReauthentication(request.Context(), h.identity, cookieValue(request, "session"), params.StateQuery, params.PKCEVerifier, params.Nonce, params.Code)
+		if err != nil {
+			separator := "?"
+			if strings.Contains(target, "?") {
+				separator = "&"
+			}
+			result.kind, result.target = authPageRedirect, target+separator+"reauth=failed"
+			return
+		}
+		result.kind, result.target, result.ownershipProof = authPageOIDCOwnership, target, proof
 		return
 	}
 	redirectURI, ok := h.oidc.RedirectURL(request.PathValue("providerId"))

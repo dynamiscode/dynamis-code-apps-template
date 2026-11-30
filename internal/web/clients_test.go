@@ -112,6 +112,33 @@ func (env clientsTestEnv) listPath() string {
 	return "/workspaces/" + env.workspaceID.String() + "/clients"
 }
 
+func TestInvitationForCreateOnlyRoleOpensAllowedAction(t *testing.T) {
+	env := newClientsTestEnv(t)
+	ctx := context.Background()
+	if _, err := env.db.ExecContext(ctx, `INSERT INTO workspace_roles (workspace_id,id,version,name,parents,grants) VALUES (?, 'invited-creator', 1, 'Invited creator', '[]', '[{"Permission":"clients:create"}]')`, env.workspaceID); err != nil {
+		t.Fatal(err)
+	}
+	owner, err := env.auth.Authorize(ctx, env.ownerID, env.workspaceID, "invitations:create")
+	if err != nil {
+		t.Fatal(err)
+	}
+	invitation, err := env.auth.CreateInvitation(ctx, owner, "invited-creator@example.com", identity.Member, time.Hour, identity.AuditContext{}, "invited-creator")
+	if err != nil {
+		t.Fatal(err)
+	}
+	proof, err := env.auth.BeginInvitationEmailVerification(ctx, invitation.Secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := "/invitations/" + proof.Secret + "/verify"
+	page := request(env.routes, http.MethodGet, path, nil, nil, nil)
+	csrf := responseCookie(page, "invitation_csrf")
+	accepted := request(env.routes, http.MethodPost, path, url.Values{"csrf": {csrf.Value}, "password": {"new-member-password-123"}}, []*http.Cookie{csrf}, nil)
+	if accepted.Code != http.StatusSeeOther || accepted.Header().Get("Location") != env.listPath()+"/new" {
+		t.Fatalf("create-only invitation destination = %d to %q", accepted.Code, accepted.Header().Get("Location"))
+	}
+}
+
 func TestClientCreateOnlyDoesNotRevealCreatedClient(t *testing.T) {
 	env := newClientsTestEnv(t)
 	ctx := context.Background()
@@ -137,6 +164,10 @@ func TestClientCreateOnlyDoesNotRevealCreatedClient(t *testing.T) {
 		t.Fatal(err)
 	}
 	cookies := []*http.Cookie{{Name: "session", Value: session.Secret}, {Name: "csrf", Value: session.CSRFSecret}}
+	home := request(env.routes, http.MethodGet, "/", nil, cookies, nil)
+	if home.Code != http.StatusOK || !strings.Contains(home.Body.String(), `href="`+env.listPath()+`/new"`) {
+		t.Fatalf("create-only workspace navigation = %d: %s", home.Code, home.Body.String())
+	}
 	page := request(env.routes, http.MethodGet, env.listPath()+"/new", nil, cookies, nil)
 	if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), `name="display_name"`) {
 		t.Fatalf("create page = %d", page.Code)

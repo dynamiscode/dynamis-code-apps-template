@@ -1459,7 +1459,7 @@
 		const textSchema = (maxLength) => ({ type: "string", minLength: 1, maxLength });
 		const schemas = {
 			"workspace-create-v1": { type: "object", properties: { name: textSchema(120) }, required: ["name"], additionalProperties: false },
-			"member-role-update-v1": { type: "object", properties: { memberId: shortIdSchema, role: { type: "string", enum: ["admin", "member", "viewer"] } }, required: ["memberId", "role"], additionalProperties: false },
+			"member-role-update-v1": { type: "object", properties: { memberId: shortIdSchema, role: { type: "string", enum: ["admin", "member"] } }, required: ["memberId", "role"], additionalProperties: false },
 			"member-remove-v1": { type: "object", properties: { memberId: shortIdSchema }, required: ["memberId"], additionalProperties: false },
 			"ownership-transfer-v1": { type: "object", properties: { memberId: shortIdSchema }, required: ["memberId"], additionalProperties: false },
 			"invitation-revoke-v1": { type: "object", properties: { invitationId: shortIdSchema }, required: ["invitationId"], additionalProperties: false },
@@ -1503,7 +1503,7 @@
 			if (idField) {
 				const idValid = name === "session-revoke-v1" ? validId : validShortId;
 				if (!idValid(input[idField])) return result(name, "invalid-input");
-				if (name === "member-role-update-v1" && !["admin", "member", "viewer"].includes(input.role)) return result(name, "invalid-input");
+				if (name === "member-role-update-v1" && !["admin", "member"].includes(input.role)) return result(name, "invalid-input");
 				const button = name === "member-role-update-v1" ? "role" : name === "member-remove-v1" ? "remove" : name === "ownership-transfer-v1" ? "transfer" : "revoke";
 				return prepare(name, formFor(actions[name], input[idField]), name === "member-role-update-v1" ? { role: input.role } : {}, button);
 			}

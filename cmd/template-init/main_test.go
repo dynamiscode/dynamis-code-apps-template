@@ -409,6 +409,29 @@ func TestGenerateWithClientsProfileRecordsLockAndBuilds(t *testing.T) {
 	}
 }
 
+func TestGenerateWithoutClientsAuthorizationCatalog(t *testing.T) {
+	_, file, _, _ := runtime.Caller(0)
+	root := filepath.Clean(filepath.Join(filepath.Dir(file), "..", ".."))
+	output := filepath.Join(t.TempDir(), "agent-app")
+	err := run([]string{
+		"-template-dir", root, "-output", output, "-name", "Agent Application",
+		"-module", "example.com/acme/agent-app",
+		"-repository", "https://github.com/acme/agent-app",
+		"-security-url", "https://github.com/acme/agent-app/security/advisories/new",
+		"-maintainer", "@acme/platform", "-profiles", "Core,Identity,Agent",
+		"-source", "https://example.com/acme/template", "-commit", strings.Repeat("f", 40),
+	}, time.Now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := runCommand(output, "go", "test", "./internal/identity", "-run", "^TestWorkspaceRoleCatalogVisibilityAndConditions$"); err != nil {
+		t.Fatalf("generated authorization catalog: %v", err)
+	}
+	if err := runCommand(output, "go", "build", "./internal/web", "./internal/portability"); err != nil {
+		t.Fatalf("generated client-free application: %v", err)
+	}
+}
+
 func TestGenerateWithoutClientsPrunesClientsSurfaceAndBuilds(t *testing.T) {
 	_, file, _, _ := runtime.Caller(0)
 	root := filepath.Clean(filepath.Join(filepath.Dir(file), "..", ".."))
@@ -447,6 +470,7 @@ func TestGenerateWithoutClientsPrunesClientsSurfaceAndBuilds(t *testing.T) {
 		"internal/platform/database/migrations/000043_client_intake_consent.sql",
 		"internal/platform/database/migrations/000044_client_possible_duplicate.sql",
 		"internal/platform/database/migrations/000024_client_events.sql",
+		"internal/platform/database/migrations/000070_client_event_creator.sql",
 		"internal/platform/database/migrations/000031_client_timeline.sql",
 		"internal/platform/database/migrations/000033_engagements.sql", "internal/platform/database/migrations/000034_engagement_next_action.sql", "internal/platform/database/migrations/000035_engagement_quote.sql", "internal/platform/database/migrations/000036_engagement_assignee.sql",
 		"internal/platform/database/migrations/000051_engagement_names.sql", "internal/platform/database/migrations/000052_engagement_action_history.sql", "internal/platform/database/migrate_engagement_names_test.go",

@@ -27,6 +27,7 @@ const (
 	authPageVerification
 	authPageOIDCBegin
 	authPageOIDCLink
+	authPageOIDCOwnership
 	authPageOIDCMFA
 	authPageOIDCSignedIn
 	authPageLocalLogout
@@ -53,18 +54,20 @@ const (
 )
 
 type authPageOutput struct {
-	kind            authPageKind
-	status          int
-	data            viewmodel.PageData
-	target          string
-	theme           string
-	challenge       identity.MFALoginChallenge
-	session         identity.NewSession
-	resetCookie     resetCookieChange
-	expires         time.Time
-	oidcBrowser     string
-	clearOIDC       bool
-	oidcTransaction identity.OIDCTransaction
+	kind                  authPageKind
+	status                int
+	data                  viewmodel.PageData
+	target                string
+	theme                 string
+	challenge             identity.MFALoginChallenge
+	session               identity.NewSession
+	resetCookie           resetCookieChange
+	expires               time.Time
+	oidcBrowser           string
+	clearOIDC             bool
+	clearOwnershipContext bool
+	ownershipProof        string
+	oidcTransaction       identity.OIDCTransaction
 }
 
 func resetPageOutput(status int, data viewmodel.PageData, change resetCookieChange) authPageOutput {
@@ -88,6 +91,9 @@ func (h *Handler) serveAuthPage(view func(*http.Request) authPageOutput) http.Ha
 		}
 		if result.clearOIDC {
 			h.clearOIDCCookies(writer)
+		}
+		if result.clearOwnershipContext {
+			h.clearCookie(writer, "ownership_context")
 		}
 		switch result.kind {
 		case authPageLogin:
@@ -147,6 +153,9 @@ func (h *Handler) serveAuthPage(view func(*http.Request) authPageOutput) http.Ha
 		case authPageOIDCLink:
 			h.setOIDCCookies(writer, "link", result.oidcTransaction)
 			h.redirectURL(writer, request, result.target)
+		case authPageOIDCOwnership:
+			h.setCookie(writer, "ownership_reauth", result.ownershipProof, time.Now().Add(2*time.Minute), true)
+			h.redirect(writer, request, result.target)
 		case authPageOIDCMFA:
 			h.setMFAChallengeCookies(writer, result.challenge, result.target)
 			h.clearCookie(writer, "oidc_browser")

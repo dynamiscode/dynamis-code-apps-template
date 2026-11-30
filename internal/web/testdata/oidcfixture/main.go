@@ -178,7 +178,7 @@ func signIDToken(key *rsa.PrivateKey, issuer, nonce string) (string, error) {
 	now := time.Now()
 	return jwt.Signed(signer).Claims(map[string]any{
 		"iss": issuer, "sub": "fixture-user", "aud": "fixture-client",
-		"exp": now.Add(5 * time.Minute).Unix(), "iat": now.Unix(), "nonce": nonce,
+		"exp": now.Add(5 * time.Minute).Unix(), "iat": now.Unix(), "auth_time": now.Unix(), "nonce": nonce,
 		"email": "oidc-user@example.com", "email_verified": true,
 	}).Serialize()
 }

@@ -3,21 +3,34 @@ package identity
 import (
 	"context"
 	"errors"
+	"log/slog"
 )
 
 // ErrMembershipNotification means the membership change committed but notification failed.
 var ErrMembershipNotification = errors.New("membership change committed but notification failed")
 
+func (s *Service) auditMembershipDenial(ctx context.Context, actor Principal, targetType string, target int64, action string, audit AuditContext) {
+	err := s.RecordAudit(ctx, AuditEvent{
+		EventType: "workspace.member.denied", ActorUserID: actor.UserID, AuthMethod: actor.AuthMethod,
+		WorkspaceID: actor.WorkspaceID, TargetType: targetType, TargetKey: target, Action: action,
+		Outcome: "denied", RequestID: audit.RequestID, SourceAddress: audit.SourceAddress,
+		Metadata: metadata(map[string]any{"token_kind": actor.TokenKind, "token_key": actor.TokenKey}), CreatedAt: s.now().UTC(),
+	})
+	if err != nil {
+		slog.Error("workspace membership denial audit failed", "workspace_id", actor.WorkspaceID.String())
+	}
+}
+
 func (s *Service) LeaveWorkspace(ctx context.Context, sessionSecret string, workspaceID WorkspaceID, audit AuditContext) error {
-	session, err := s.ownershipSession(ctx, sessionSecret, "")
+	actor, err := s.AuthenticateSessionForWorkspace(ctx, sessionSecret, workspaceID, "")
 	if err != nil {
 		return err
 	}
 	var memberID MemberID
-	if err := s.queryRow(ctx, s.db, `SELECT id FROM workspace_members WHERE workspace_id = ? AND user_id = ?`, workspaceID, session.UserID).Scan(&memberID); err != nil {
+	if err := s.queryRow(ctx, s.db, `SELECT id FROM workspace_members WHERE workspace_id = ? AND user_id = ?`, workspaceID, actor.UserID).Scan(&memberID); err != nil {
 		return ErrForbidden
 	}
-	return s.RemoveMember(ctx, Principal{UserID: session.UserID, WorkspaceID: workspaceID, AuthMethod: session.AuthMethod, AuthLevel: session.AuthLevel}, memberID, audit)
+	return s.RemoveMember(ctx, actor, memberID, audit)
 }
 
 func (s *Service) notifyMembershipRemoval(ctx context.Context, workspace WorkspaceID, owner, member UserID, voluntary bool) error {

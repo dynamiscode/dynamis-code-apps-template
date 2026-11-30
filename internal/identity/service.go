@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/mail"
 	"strings"
 	"sync"
@@ -571,8 +572,13 @@ func (s *Service) AddMember(
 	role Role,
 	audit AuditContext,
 	roleIDs ...WorkspaceRoleID,
-) error {
-	if s.require(ctx, actor, MembersManage) != nil || (role != Admin && role != Member) || (role != Admin && len(roleIDs) == 0) {
+) (resultErr error) {
+	defer func() {
+		if errors.Is(resultErr, ErrForbidden) {
+			s.auditMembershipDenial(ctx, actor, "user", int64(userID), "member.add", audit)
+		}
+	}()
+	if s.require(ctx, actor, MembersCreate) != nil || (role != Admin && role != Member) || (role != Admin && len(roleIDs) == 0) {
 		return ErrForbidden
 	}
 	seen := make(map[WorkspaceRoleID]bool, len(roleIDs))
@@ -591,11 +597,11 @@ func (s *Service) AddMember(
 	if err := s.lockOwnershipWorkspace(ctx, tx, actor.WorkspaceID); err != nil {
 		return err
 	}
-	currentActor, err := s.authorizePrincipal(ctx, tx, actor, actor.WorkspaceID, MembersManage)
-	if err != nil || (role == Admin && currentActor.Role != Owner) {
-		return ErrForbidden
+	currentActor, err := s.authorizePrincipal(ctx, tx, actor, actor.WorkspaceID, MembersCreate)
+	if err != nil {
+		return err
 	}
-	if len(roleIDs) != 0 && !currentActor.Permissions[RolesAssign] {
+	if role == Admin && currentActor.Role != Owner {
 		return ErrForbidden
 	}
 	graph, err := s.loadWorkspaceRoleGraph(ctx, tx, actor.WorkspaceID)
@@ -617,6 +623,19 @@ func (s *Service) AddMember(
 				return ErrForbidden
 			}
 		}
+	}
+	var userExists, alreadyMember bool
+	if err := s.queryRow(ctx, tx, `SELECT EXISTS(SELECT 1 FROM users WHERE id = ?), EXISTS(SELECT 1 FROM workspace_members WHERE workspace_id = ? AND user_id = ?)`, userID, actor.WorkspaceID, userID).Scan(&userExists, &alreadyMember); err != nil {
+		return err
+	}
+	if !userExists || alreadyMember {
+		if !currentActor.Permissions[MembersRead] {
+			return nil
+		}
+		if !userExists {
+			return ErrNotFound
+		}
+		return errors.New("user is already a workspace member")
 	}
 	var memberID MemberID
 	if err := s.queryRow(ctx, tx, `
@@ -646,7 +665,12 @@ func (s *Service) AddMember(
 	if err := tx.Commit(); err != nil {
 		return err
 	}
-	return s.notifyMembershipChange(ctx, actor.WorkspaceID, userID, "Workspace membership added")
+	notificationErr := s.notifyMembershipChange(ctx, actor.WorkspaceID, userID, "Workspace membership added")
+	if notificationErr != nil && !currentActor.Permissions[MembersRead] {
+		slog.Error("workspace membership notification failed", "workspace_id", actor.WorkspaceID.String())
+		return nil
+	}
+	return notificationErr
 }
 
 func (s *Service) ChangeMemberRole(
@@ -655,7 +679,12 @@ func (s *Service) ChangeMemberRole(
 	memberID MemberID,
 	role Role,
 	audit AuditContext,
-) error {
+) (resultErr error) {
+	defer func() {
+		if errors.Is(resultErr, ErrForbidden) || errors.Is(resultErr, ErrLastOwner) {
+			s.auditMembershipDenial(ctx, actor, "workspace_member", int64(memberID), "member.role.change", audit)
+		}
+	}()
 	if s.require(ctx, actor, MembersManage) != nil || (role != Admin && role != Member) {
 		return ErrForbidden
 	}
@@ -716,12 +745,13 @@ func (s *Service) RemoveMember(
 	actor Principal,
 	memberID MemberID,
 	audit AuditContext,
-) error {
-	if actor.TokenKind != "" || actor.AuthMethod == "api_token" || actor.AuthMethod == "scim_token" {
-		if s.require(ctx, actor, MembersManage) != nil {
-			return ErrForbidden
+) (resultErr error) {
+	concealedDenial := false
+	defer func() {
+		if concealedDenial || errors.Is(resultErr, ErrForbidden) || errors.Is(resultErr, ErrLastOwner) {
+			s.auditMembershipDenial(ctx, actor, "workspace_member", int64(memberID), "member.remove", audit)
 		}
-	}
+	}()
 	now := s.now().UTC()
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {
@@ -731,28 +761,48 @@ func (s *Service) RemoveMember(
 	if err := s.lockOwnershipWorkspace(ctx, tx, actor.WorkspaceID); err != nil {
 		return err
 	}
+	currentActor, err := s.authorizePrincipal(ctx, tx, actor, actor.WorkspaceID, "")
+	if err != nil {
+		return err
+	}
+	if actor.sessionID != "" && !s.credentialAllows(ctx, tx, actor, "") {
+		return ErrForbidden
+	}
+	_, deleteErr := s.authorizePrincipal(ctx, tx, actor, actor.WorkspaceID, MembersDelete)
+	if deleteErr != nil && !errors.Is(deleteErr, ErrForbidden) {
+		return deleteErr
+	}
+	canDelete := deleteErr == nil
+	conceal := func(err error) error {
+		concealedDenial = true
+		if canDelete && !currentActor.Permissions[MembersRead] {
+			return nil
+		}
+		return err
+	}
 	var userID UserID
 	var role Role
 	if err := s.queryRow(ctx, tx, `
 		SELECT user_id, role FROM workspace_members
 		WHERE workspace_id = ? AND id = ?
 	`, actor.WorkspaceID, memberID).Scan(&userID, &role); err != nil {
-		return ErrNotFound
+		if !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		if !canDelete {
+			return ErrForbidden
+		}
+		return conceal(ErrNotFound)
 	}
 	self := actor.UserID == userID && actor.TokenKind == "" && actor.AuthMethod != "api_token" && actor.AuthMethod != "scim_token"
-	permission := MembersManage
-	if self {
-		permission = ""
-	}
-	currentActor, err := s.authorizePrincipal(ctx, tx, actor, actor.WorkspaceID, permission)
-	if err != nil {
+	if !self && !canDelete {
 		return ErrForbidden
 	}
 	if role == Owner {
-		return ErrLastOwner
+		return conceal(ErrLastOwner)
 	}
 	if role == Admin && currentActor.Role != Owner && !self {
-		return ErrForbidden
+		return conceal(ErrForbidden)
 	}
 	if err := s.removeWorkspaceMembershipTx(ctx, tx, actor, userID, audit, now); err != nil {
 		return err
@@ -776,7 +826,12 @@ func (s *Service) RemoveMember(
 	if err := tx.Commit(); err != nil {
 		return err
 	}
-	return s.notifyMembershipRemoval(ctx, actor.WorkspaceID, ownerID, userID, self)
+	notificationErr := s.notifyMembershipRemoval(ctx, actor.WorkspaceID, ownerID, userID, self)
+	if notificationErr != nil && !self && !currentActor.Permissions[MembersRead] {
+		slog.Error("workspace membership notification failed", "workspace_id", actor.WorkspaceID.String())
+		return nil
+	}
+	return notificationErr
 }
 
 func (s *Service) removeWorkspaceMembershipTx(ctx context.Context, tx *sql.Tx, actor Principal, userID UserID, audit AuditContext, now time.Time) error {

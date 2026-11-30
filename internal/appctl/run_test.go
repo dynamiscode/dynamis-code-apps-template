@@ -72,6 +72,27 @@ func TestRunRejectsUnsafeConfigurationAndRedirects(t *testing.T) {
 	}
 }
 
+func TestWriteOnlyResponseDoesNotClaimDeletion(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		writer.WriteHeader(http.StatusNoContent)
+	}))
+	t.Cleanup(server.Close)
+	env := func(key string) string {
+		switch key {
+		case "APPCTL_TOKEN":
+			return "test-token"
+		case "APPCTL_BASE_URL":
+			return server.URL
+		default:
+			return ""
+		}
+	}
+	output := runOK(t, env, "clients", "create", "--workspace", "23456789abcd", "--display-name", "Hidden")
+	if output != "{\"processed\":true}\n" {
+		t.Fatalf("write-only response = %q", output)
+	}
+}
+
 func runOK(t *testing.T, env func(string) string, args ...string) string {
 	t.Helper()
 	var stdout, stderr bytes.Buffer

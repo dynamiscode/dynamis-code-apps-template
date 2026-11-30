@@ -188,7 +188,7 @@ func (h *handler) removeMember(writer http.ResponseWriter, request *http.Request
 		h.invalidRequest(writer, request, "The request parameters are invalid.")
 		return
 	}
-	principal, ok := h.workspaceBearer(writer, request, workspaceID, "members:delete")
+	principal, ok := h.workspaceBearer(writer, request, workspaceID, identity.MembersDelete)
 	if !ok {
 		return
 	}

@@ -82,7 +82,8 @@ func TestWorkspaceSidebarNavigationPermissions(t *testing.T) {
 		{"viewer settings", viewmodel.PageData{NavSection: "settings", NavPage: "invitations", Workspace: identity.WorkspaceSummary{ID: workspaceID, Role: identity.Viewer}}, []string{base + "/settings/members", base + "/settings/tokens", base + "/settings/export"}, []string{base + "/settings/email", base + "/settings/audit", base + "/settings/provisioning", base + "/intake"}},
 		{"owner settings", viewmodel.PageData{NavSection: "settings", NavPage: "email", ClientsEnabled: true, Workspace: identity.WorkspaceSummary{ID: workspaceID, Role: identity.Owner}}, []string{base + "/settings/email", base + "/settings/audit", base + "/settings/provisioning", base + "/intake"}, nil},
 		{"workspace features disabled", viewmodel.PageData{NavPage: "workspace", Workspace: identity.WorkspaceSummary{ID: workspaceID}}, []string{base + "/settings"}, []string{base + "/clients", base + "/engagements", base + "/catalog", base + "/files"}},
-		{"workspace features enabled", viewmodel.PageData{NavPage: "catalog", ClientsEnabled: true, EngagementEnabled: true, CatalogEnabled: true, FilesEnabled: true, Workspace: identity.WorkspaceSummary{ID: workspaceID}}, []string{base + "/clients", base + "/engagements", base + "/catalog", base + "/files"}, nil},
+		{"workspace features enabled", viewmodel.PageData{NavPage: "catalog", ClientsEnabled: true, ClientsNavPath: base + "/clients", EngagementEnabled: true, CatalogEnabled: true, FilesEnabled: true, Workspace: identity.WorkspaceSummary{ID: workspaceID}}, []string{base + "/clients", base + "/engagements", base + "/catalog", base + "/files"}, nil},
+		{"client create only", viewmodel.PageData{NavPage: "clients", ClientsEnabled: true, ClientsNavPath: base + "/clients/new", Workspace: identity.WorkspaceSummary{ID: workspaceID}}, []string{base + "/clients/new"}, []string{base + "/engagements"}},
 		{"transactions member", viewmodel.PageData{NavPage: "transactions", TransactionsEnabled: true, Workspace: identity.WorkspaceSummary{ID: workspaceID, Role: identity.Member}}, []string{base + "/transactions"}, nil},
 		{"transactions viewer", viewmodel.PageData{NavPage: "workspace", TransactionsEnabled: true, Workspace: identity.WorkspaceSummary{ID: workspaceID, Role: identity.Viewer}}, nil, []string{base + "/transactions"}},
 		{"transactions omitted", viewmodel.PageData{NavPage: "workspace", Workspace: identity.WorkspaceSummary{ID: workspaceID, Role: identity.Owner}}, nil, []string{base + "/transactions"}},
@@ -128,7 +129,7 @@ func TestEngagementSidebarCurrentPage(t *testing.T) {
 		{base + "/clients", "/clients"},
 	} {
 		t.Run(tc.path, func(t *testing.T) {
-			data := viewmodel.PageData{Catalog: catalog, Locale: "en", Workspace: identity.WorkspaceSummary{ID: workspaceID}, NavPage: "clients", CurrentPath: tc.path, ClientsEnabled: true, EngagementEnabled: true}
+			data := viewmodel.PageData{Catalog: catalog, Locale: "en", Workspace: identity.WorkspaceSummary{ID: workspaceID}, NavPage: "clients", CurrentPath: tc.path, ClientsEnabled: true, ClientsNavPath: base + "/clients", EngagementEnabled: true}
 			var body bytes.Buffer
 			if err := organisms.WorkspaceNav(data).Render(context.Background(), &body); err != nil {
 				t.Fatal(err)

@@ -26,7 +26,6 @@ var memberFilterFields = []listFilterField{
 			{Value: "owner", LabelKey: "members.owner"},
 			{Value: "admin", LabelKey: "members.admin"},
 			{Value: "member", LabelKey: "members.member"},
-			{Value: "viewer", LabelKey: "members.viewer"},
 		},
 	},
 }
@@ -35,7 +34,7 @@ var memberFilterFields = []listFilterField{
 // links from before the shared filters; they still work, as conditions.
 var memberListParams = map[string]bool{
 	"filter": true, "match": true, "filter_field": true, "filter_op": true, "filter_value": true, "filter_value_to": true,
-	"filter_error": true, listPartKey: true, listFullKey: true, "q": true, "email": true, "role": true, "sort": true, "limit": true, "page": true,
+	"filter_error": true, "notification_warning": true, listPartKey: true, listFullKey: true, "q": true, "email": true, "role": true, "sort": true, "limit": true, "page": true,
 }
 
 func parseMemberListQuery(values url.Values, defaultLimit int) (viewmodel.MemberListQuery, bool) {

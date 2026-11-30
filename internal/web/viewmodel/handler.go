@@ -33,7 +33,14 @@ type PageData struct {
 	CSRF                       string
 	Workspace                  identity.WorkspaceSummary
 	Workspaces                 []identity.WorkspaceSummary
+	WorkspacePaths             map[identity.WorkspaceID]string
+	CurrentUserID              identity.UserID
+	OwnershipTransfers         []identity.OwnershipTransferRequest
+	NotificationWarning        bool
+	OwnershipAccepted          bool
+	MembershipLeft             bool
 	CanViewWorkspaceRoles      bool
+	ClientsNavPath             string
 	SingleWorkspace            bool
 	DefaultWorkspaceHref       string
 	Clients                    []clients.Client
@@ -188,10 +195,12 @@ type PageData struct {
 	WorkspaceLocale                  string
 	SetupTokenRequired               bool
 	Members                          []identity.MemberSummary
+	MemberProcessed                  bool
 	Invitations                      []identity.Invitation
 	InvitationRoles                  []identity.WorkspaceRole
 	InvitationCanAdmin               bool
 	InvitationCanRead                bool
+	InvitationProcessed              bool
 	InvitationCanCreate              bool
 	InvitationCanResend              bool
 	InvitationCanDelete              bool

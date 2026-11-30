@@ -447,7 +447,7 @@ func TestPublicSharePathIsRedactedFromLogs(t *testing.T) {
 		"/api/v1/intake/intake-secret":         "/api/v1/intake/[redacted]",
 		"/invitations/invite-secret":           "/invitations/[redacted]",
 		"/invitations/invite-secret/sign-in":   "/invitations/[redacted]/sign-in",
-		"/invitations/verify/proof-secret":     "/invitations/[redacted]",
+		"/invitations/proof-secret/verify":     "/invitations/[redacted]",
 		"/invitations/continue":                "/invitations/continue",
 		"/invitations/continue/unexpected":     "/invitations/[redacted]",
 		"/invitations/another-secret/register": "/invitations/[redacted]/register",

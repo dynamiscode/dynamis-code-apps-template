@@ -1,0 +1,85 @@
+package web
+
+import "time"
+import atoms "example.com/dynamis-code/apps-template/internal/web/components/atoms"
+import molecules "example.com/dynamis-code/apps-template/internal/web/components/molecules"
+import templates "example.com/dynamis-code/apps-template/internal/web/components/templates"
+
+templ ownershipPage(data ownershipPageData) {
+	@templates.DashboardShell(data.Page, templates.DashboardStandalone) {
+		@molecules.PageHeading(data.Page.T("ownership.title"), data.Workspace.Name)
+		<a href="/">{ data.Page.T("ownership.back") }</a>
+		if data.Message != "" {
+			@molecules.ErrorAlert(data.Page.T(data.Message))
+		}
+		if data.Notice {
+			<p role="status">{ data.Page.T("ownership.notification_failed") }</p>
+		}
+		switch data.Mode {
+			case "propose":
+				<p>{ data.Page.T("ownership.propose_explanation", map[string]any{"email": data.TargetEmail}) }</p>
+				@ownershipConfirmation(data, "propose")
+			case "pending":
+				<p>{ data.Page.T("ownership.pending_owner", map[string]any{"email": data.TargetEmail}) }</p>
+				<p>{ data.Page.T("ownership.expires", map[string]any{"time": data.Pending.ExpiresAt.UTC().Format(time.RFC3339)}) }</p>
+				<form action={ ownershipPath(data.Workspace.ID) } method="post">
+					<input type="hidden" name="csrf" value={ data.Page.CSRF }/>
+					<fieldset>
+						<legend>{ data.Page.T("ownership.cancel_confirm") }</legend>
+						@molecules.ConfirmationField("confirm-cancel-transfer", "confirm", data.Page.T("ownership.cancel_confirm"))
+						@atoms.Button(atoms.ButtonProps{Class: "btn-outline", Label: data.Page.T("ownership.cancel"), Attrs: templ.Attributes{"type": "submit", "name": "action", "value": "cancel"}})
+					</fieldset>
+				</form>
+			case "accept":
+				<p>{ data.Page.T("ownership.accept_explanation") }</p>
+				<p>{ data.Page.T("ownership.expires", map[string]any{"time": data.Pending.ExpiresAt.UTC().Format(time.RFC3339)}) }</p>
+				@ownershipConfirmation(data, "accept")
+			case "leave":
+				<p>{ data.Page.T("ownership.leave_explanation") }</p>
+				<form action={ ownershipPath(data.Workspace.ID) } method="post">
+					<input type="hidden" name="csrf" value={ data.Page.CSRF }/>
+					<input type="hidden" name="leave" value="1"/>
+					<fieldset>
+						<legend>{ data.Page.T("ownership.leave_confirm") }</legend>
+						@molecules.ConfirmationField("confirm-leave-workspace", "confirm", data.Page.T("ownership.leave_confirm"))
+						@atoms.Button(atoms.ButtonProps{Class: "btn-error", Label: data.Page.T("ownership.leave"), Attrs: templ.Attributes{"type": "submit", "name": "action", "value": "leave"}})
+					</fieldset>
+				</form>
+			case "cancelled":
+				<p role="status">{ data.Page.T("ownership.cancelled") }</p>
+			default:
+				<p>{ data.Page.T("ownership.unavailable") }</p>
+		}
+	}
+}
+
+templ ownershipConfirmation(data ownershipPageData, operation string) {
+	if data.AuthMethod == "oidc" && !data.ProofReady {
+		<p>{ data.Page.T("ownership.oidc_reauth") }</p>
+		<form action={ ownershipPath(data.Workspace.ID) } method="post">
+			<input type="hidden" name="csrf" value={ data.Page.CSRF }/>
+			<input type="hidden" name="operation" value={ operation }/>
+			if operation == "propose" {
+				<input type="hidden" name="member_id" value={ data.Target.String() }/>
+			}
+			@atoms.Button(atoms.ButtonProps{Class: "btn-primary", Label: data.Page.T("ownership.reauthenticate"), Attrs: templ.Attributes{"type": "submit", "name": "action", "value": "reauth"}})
+		</form>
+	} else {
+		<form action={ ownershipPath(data.Workspace.ID) } method="post">
+			<input type="hidden" name="csrf" value={ data.Page.CSRF }/>
+			if operation == "propose" {
+				<input type="hidden" name="member_id" value={ data.Target.String() }/>
+			}
+			if data.AuthMethod == "oidc" {
+				<p>{ data.Page.T("ownership.oidc_verified") }</p>
+			} else {
+				@molecules.TextField("ownership-password", data.Page.T("ownership.password"), templ.Attributes{"name": "password", "type": "password", "autocomplete": "current-password", "required": true})
+			}
+			<fieldset>
+				<legend>{ data.Page.T("ownership." + operation + "_confirm") }</legend>
+				@molecules.ConfirmationField("confirm-ownership-"+operation, "confirm", data.Page.T("ownership."+operation+"_confirm"))
+				@atoms.Button(atoms.ButtonProps{Class: "btn-primary", Label: data.Page.T("ownership." + operation), Attrs: templ.Attributes{"type": "submit", "name": "action", "value": operation}})
+			</fieldset>
+		</form>
+	}
+}

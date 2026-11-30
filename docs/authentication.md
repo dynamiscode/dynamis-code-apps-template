@@ -131,8 +131,8 @@ user's active sessions.
 
 Enrolling a factor opts a user into MFA at local and OIDC login. Owners and
 administrators can additionally be required to use an enrolled factor for
-protected workspace operations with `MFA_REQUIRE_FOR_ADMINS=true`; ordinary
-members and viewers remain optional by default.
+protected workspace operations with `MFA_REQUIRE_FOR_ADMINS=true`; MFA remains
+optional for other members by default.
 Password changes also require the enrolled factor before issuing a replacement
 browser session.
 The admin policy also applies to API-token requests for protected workspace
@@ -178,22 +178,16 @@ endpoint when available.
 
 ## Workspace permissions
 
-Roles are protected permission collections:
-
-| Permission | owner | admin | member | viewer |
-|---|:---:|:---:|:---:|:---:|
-| Read workspace, members, resources | yes | yes | yes | yes |
-| Write normal resources | yes | yes | yes | no |
-| Create, archive, unarchive, or delete catalog entries (also requires `resources:write`) | yes | yes | no | no |
-| Update workspace, manage members and invitations | yes | yes | no | no |
-| Export workspace data | yes | yes | no | no |
-| Delete workspace or transfer ownership | yes | no | no | no |
-| Provision SCIM users and role groups | yes | yes | no | no |
+Owners and administrators have all grantable workspace permissions. Other
+members receive additive permissions through assigned workspace roles and their
+inherited roles; a member without roles has no workspace permissions. Grants may
+restrict access to records created by or assigned to the current member.
 
 Checks deny by default and require an explicit workspace. Tokens are
-intersected with the user's current role on every use. Owners cannot be
-removed or demoted through ordinary membership changes; ownership transfer is
-the only path and demotes the previous owner to administrator.
+intersected with the user's current permissions on every use. Only an owner can
+promote or demote an administrator. Ownership transfer requires the current
+owner and recipient to reauthenticate; the recipient must accept before the
+previous owner becomes an administrator.
 
 The read-only Settings → Audit history page reuses `workspace:export`, so only
 current owners and administrators may view the bounded history for that
@@ -202,15 +196,13 @@ are denied.
 
 ## Invitations and API tokens
 
-Invitations belong to one workspace, normalized email, and non-owner role.
-They expire, are single use, prevent duplicates, support revocation, and rotate
-their 256-bit secret on resend. A signed-in user may accept an invitation only
-when its email matches. A new local account may be created from a valid invite;
-an existing account must sign in instead. Member and invitation pages explain
-role permissions, ownership transfer consequences, and the invited-email
-requirement. Acceptance failures keep one safe message and advise checking the
-signed-in email or asking the inviter for a new link. Invalid, expired, revoked,
-and already-used links show the same recovery guidance.
+Invitations belong to one workspace, a normalized email, and either
+administrator status or one or more assigned roles. They expire, are single use,
+support revocation, and rotate their 256-bit secret on resend. Acceptance
+requires a verified matching email, current inviter authority, and unchanged
+offered roles. A new local account must complete a separate email verification;
+an existing account signs in instead. Invalid, expired, revoked, and already-used
+links show the same recovery guidance.
 
 Existing-account sign-in starts with a CSRF-protected form on the invitation
 page. The server stores only the invitation ID and hashes of random handoff and
@@ -218,10 +210,9 @@ browser-binding values for at most ten minutes, capped by invitation expiry.
 HttpOnly, SameSite=Lax cookies, Secure by default, bind that state to the
 browser. Local login, MFA, and OIDC return to the fixed
 `/invitations/continue` path; neither redirect nor handoff storage contains the
-raw invitation secret. Acceptance checks the
-signed-in account email and consumes the handoff in the same transaction as
-membership creation. Resend removes active handoffs; acceptance also rechecks
-current invitation status. Expired handoffs are pruned by maintenance.
+raw invitation secret. Acceptance checks the verified account email and consumes
+the handoff in the same transaction as membership and role assignment. Resend
+removes active handoffs. Expired handoffs are pruned by maintenance.
 
 API tokens belong to one user and workspace. Their named scopes cannot exceed
 the creator's current permissions. Secrets are shown only by the creation

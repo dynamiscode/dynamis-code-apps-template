@@ -102,7 +102,7 @@ func (h *Handler) memberMutation(writer http.ResponseWriter, request *http.Reque
 	workspaceID := identity.ParseWorkspaceIDOrZero(request.PathValue("workspaceId"))
 	permission := identity.MembersManage
 	if request.FormValue("action") == "remove" {
-		permission = "members:delete"
+		permission = identity.MembersDelete
 	}
 	principal, _, _, ok := h.managementPrincipal(writer, request, workspaceID, permission)
 	if !ok {
@@ -147,6 +147,10 @@ func (h *Handler) memberMutation(writer http.ResponseWriter, request *http.Reque
 		h.managementError(writer, request, workspaceID, "The member action could not be completed.")
 		return
 	}
+	if request.FormValue("action") == "remove" && !principal.Permissions[identity.MembersRead] {
+		h.redirect(writer, request, "/?member_action=processed")
+		return
+	}
 	h.redirect(writer, request, "/workspaces/"+workspaceID.String()+"/settings/members")
 }
 
@@ -173,6 +177,7 @@ func (h *Handler) invitationMutation(writer http.ResponseWriter, request *http.R
 	if !ok {
 		return
 	}
+	canRead := principal.Permissions["invitations:read"]
 	if request.FormValue("action") == "create" {
 		lifetime, valid := invitationFormLifetime(request.FormValue("lifetime"))
 		if !valid {
@@ -196,12 +201,19 @@ func (h *Handler) invitationMutation(writer http.ResponseWriter, request *http.R
 			invitation, err = h.identity.CreateInvitation(request.Context(), principal, request.FormValue("email"), identity.Role(request.FormValue("role")), lifetime, auditContext(request), roleIDs...)
 		}
 		if err != nil {
+			if !canRead && (errors.Is(err, identity.ErrActiveInvitation) || errors.Is(err, identity.ErrInvalidInvitation) || errors.Is(err, identity.ErrInvalidRole) || errors.Is(err, identity.ErrForbidden)) {
+				h.renderInvitationResult(writer, request, workspaceID, csrf, "", "")
+				return
+			}
 			h.managementError(writer, request, workspaceID, "The invitation could not be created.")
 			return
 		}
 		link := invitationURL(h.publicURL, invitation.Secret)
 		workspaceLocale, _ := h.identity.GetWorkspaceLocale(request.Context(), workspaceID)
 		_, warning := h.deliverInvitation(request, workspaceID.String(), invitation.Email, link, workspaceLocale)
+		if !canRead {
+			link, warning = "", ""
+		}
 		h.renderInvitationResult(writer, request, workspaceID, csrf, link, warning)
 		return
 	}
@@ -210,17 +222,28 @@ func (h *Handler) invitationMutation(writer http.ResponseWriter, request *http.R
 	case "resend":
 		secret, err := h.identity.ResendInvitation(request.Context(), principal, invitationID, 0, auditContext(request))
 		if err != nil {
+			if !canRead && (errors.Is(err, identity.ErrInvalidInvitation) || errors.Is(err, identity.ErrNotFound) || errors.Is(err, identity.ErrActiveInvitation) || errors.Is(err, identity.ErrForbidden)) {
+				h.renderInvitationResult(writer, request, workspaceID, csrf, "", "")
+				return
+			}
 			h.managementError(writer, request, workspaceID, "The invitation could not be resent.")
 			return
 		}
 		invitation, err := h.identity.InvitationForSecret(request.Context(), secret)
 		if err != nil {
+			if !canRead && errors.Is(err, identity.ErrInvalidInvitation) {
+				h.renderInvitationResult(writer, request, workspaceID, csrf, "", "")
+				return
+			}
 			h.managementError(writer, request, workspaceID, "The invitation could not be found.")
 			return
 		}
 		link := invitationURL(h.publicURL, secret)
 		workspaceLocale, _ := h.identity.GetWorkspaceLocale(request.Context(), workspaceID)
 		_, warning := h.deliverInvitation(request, workspaceID.String(), invitation.Email, link, workspaceLocale)
+		if !canRead {
+			link, warning = "", ""
+		}
 		h.renderInvitationResult(writer, request, workspaceID, csrf, link, warning)
 		return
 	case "revoke":
@@ -229,7 +252,15 @@ func (h *Handler) invitationMutation(writer http.ResponseWriter, request *http.R
 			return
 		}
 		if err := h.identity.RevokeInvitation(request.Context(), principal, invitationID, auditContext(request)); err != nil {
+			if !canRead && (errors.Is(err, identity.ErrInvalidInvitation) || errors.Is(err, identity.ErrNotFound) || errors.Is(err, identity.ErrForbidden)) {
+				h.renderInvitationResult(writer, request, workspaceID, csrf, "", "")
+				return
+			}
 			h.managementError(writer, request, workspaceID, "The invitation could not be revoked.")
+			return
+		}
+		if !canRead {
+			h.renderInvitationResult(writer, request, workspaceID, csrf, "", "")
 			return
 		}
 		h.redirect(writer, request, "/workspaces/"+workspaceID.String()+"/settings/invitations")
@@ -279,7 +310,8 @@ func (h *Handler) renderInvitationResult(writer http.ResponseWriter, request *ht
 	h.renderInvitationComponent(writer, request, http.StatusOK, viewmodel.PageData{
 		Title: "Invitations", NavPage: "invitations", NavSection: "settings", CSRF: csrf, Workspace: workspaceByID(workspaces, workspaceID),
 		Workspaces: workspaces, Invitations: invitations, InvitationRoles: roles, InvitationCanAdmin: principal.Role == identity.Owner, InvitationURL: link,
-		InvitationCanRead: canRead, InvitationCanCreate: canCreate, InvitationCanResend: canResend, InvitationCanDelete: canDelete,
+		InvitationProcessed: request.Method == http.MethodPost && !canRead,
+		InvitationCanRead:   canRead, InvitationCanCreate: canCreate, InvitationCanResend: canResend, InvitationCanDelete: canDelete,
 		DeliveryWarning: warning,
 	}, invitationManagementView)
 }
@@ -658,7 +690,7 @@ func (h *Handler) invitationPost(request *http.Request) invitationOutput {
 		if !ok {
 			locale = i18n.English
 		}
-		link := accountURL(h.publicURL, "/invitations/verify/", verification.Secret)
+		link := accountURL(h.publicURL, "/invitations/", verification.Secret) + "/verify"
 		subject := h.catalog.Translate(locale, "email.verification_subject", nil)
 		body := h.catalog.Translate(locale, "email.verification_body", map[string]any{"link": link})
 		if !appmail.Enabled(h.mailer) {
@@ -687,12 +719,12 @@ func (h *Handler) invitationPost(request *http.Request) invitationOutput {
 	}
 	workspaceID, err := h.identity.AcceptInvitation(request.Context(), secret, session.UserID, auditContext(request))
 	if errors.Is(err, identity.ErrMembershipNotification) {
-		return invitationOutput{kind: invitationNotice, target: "/workspaces/" + workspaceID.String()}
+		return invitationOutput{kind: invitationNotice, target: h.invitationDestination(request.Context(), cookieValue(request, "session"), workspaceID)}
 	}
 	if err != nil {
 		return h.invitationPageResult(request, http.StatusUnprocessableEntity, "invitations.accept_failed")
 	}
-	return invitationOutput{kind: invitationRedirect, target: "/workspaces/" + workspaceID.String()}
+	return invitationOutput{kind: invitationRedirect, target: h.invitationDestination(request.Context(), cookieValue(request, "session"), workspaceID)}
 }
 
 func invitationFormLifetime(raw string) (time.Duration, bool) {

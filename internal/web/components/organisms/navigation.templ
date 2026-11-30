@@ -106,8 +106,8 @@ templ WorkspaceNav(data viewmodel.PageData) {
 			<ul class="menu w-full">
 				@navTitle(data.T("common.workspace"))
 				@sidebarNavLi(data, "/workspaces/"+data.Workspace.ID.String(), "navigation.home", data.NavPage == "workspace")
-				if data.ClientsEnabled {
-					@sidebarNavLi(data, "/workspaces/"+data.Workspace.ID.String()+"/clients", "clients.title", (data.NavPage == "clients" && !isEngagement) || data.NavPage == "client-detail" || data.NavPage == "client-fields")
+				if data.ClientsNavPath != "" {
+					@sidebarNavLi(data, data.ClientsNavPath, "clients.title", (data.NavPage == "clients" && !isEngagement) || data.NavPage == "client-detail" || data.NavPage == "client-fields")
 					if data.EngagementEnabled {
 						@sidebarNavLi(data, "/workspaces/"+data.Workspace.ID.String()+"/engagements", "engagement.title", isEngagement)
 					}

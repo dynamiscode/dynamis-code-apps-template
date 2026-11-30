@@ -9,6 +9,19 @@ import atoms "example.com/dynamis-code/apps-template/internal/web/components/ato
 
 import "example.com/dynamis-code/apps-template/internal/identity"
 
+templ membersBlindPage(data viewmodel.PageData) {
+	@templates.DashboardShell(data, templates.DashboardSettings) {
+		@molecules.PageHeading(data.T("members.members"), data.T("navigation.settings_access"))
+		<form action={ "/workspaces/" + data.Workspace.ID.String() + "/settings/members" } method="post">
+			<input type="hidden" name="csrf" value={ data.CSRF }/>
+			@atoms.PlainInput(atoms.InputProps{ID: "member-id", Label: data.T("members.member_id"), Name: "member_id", Required: true})
+			<p>{ data.T("members.blind_remove_consequence") }</p>
+			<label><input class="checkbox" type="checkbox" name="confirm_remove" value="yes" required/> { data.T("members.remove_confirm") }</label>
+			@molecules.SubmitButton(data.T("members.remove"), templ.Attributes{"name": "action", "value": "remove"})
+		</form>
+	}
+}
+
 templ membersPage(data viewmodel.PageData) {
 	@templates.DashboardShell(data, templates.DashboardSettings) {
 		@molecules.PageHeading(data.T("members.members"), data.T("navigation.settings_access"))
@@ -16,9 +29,19 @@ templ membersPage(data viewmodel.PageData) {
 		if data.Error != "" {
 			@molecules.ErrorAlert(data.Error)
 		}
+		if data.NotificationWarning {
+			<p role="status">{ data.T("ownership.notification_failed") }</p>
+		}
 		<p class="status-line">{ data.T("members.role_help") }</p>
 		if data.CanTransfer {
 			<p class="status-line">{ data.T("members.transfer_consequence") }</p>
+		}
+		for _, transfer := range data.OwnershipTransfers {
+			if transfer.OwnerUserID == data.CurrentUserID {
+				<p role="status"><a href={ ownershipPath(data.Workspace.ID) }>{ data.T("ownership.pending") }</a></p>
+			} else if transfer.TargetUserID == data.CurrentUserID {
+				<p role="status"><a href={ ownershipPath(data.Workspace.ID) }>{ data.T("ownership.review") }</a></p>
+			}
 		}
 		<section id="member-list" aria-labelledby="members-heading">
 			<h2 id="members-heading" class="sr-only">{ data.T("members.members") }</h2>
@@ -109,7 +132,7 @@ templ memberRows(data viewmodel.PageData) {
 }
 
 templ memberActions(data viewmodel.PageData, member identity.MemberSummary, suffix string) {
-	if data.CanAssignWorkspaceRoles {
+	if data.CanAssignWorkspaceRoles && (data.Workspace.Role == identity.Owner || data.Workspace.Role == identity.Admin || member.UserID != data.CurrentUserID) {
 		<p>{ data.T("members.workspace_roles") }:
 			if len(data.MemberWorkspaceRoles[member.ID]) == 0 {
 				{ data.T("members.assignment_none") }
@@ -121,36 +144,43 @@ templ memberActions(data viewmodel.PageData, member identity.MemberSummary, suff
 		</p>
 		<a class="btn" href={ "/workspaces/"+data.Workspace.ID.String()+"/settings/members?workspace_roles="+member.ID.String() }>{ data.T("members.assign_workspace_roles") }</a>
 	}
-	if data.CanManage && member.Role != identity.Owner {
+	if data.CanManage && member.Role != identity.Owner && member.UserID != data.CurrentUserID {
 		<div class="member-actions">
 			<p class="sr-only">{ member.Email }</p>
-			<form data-webmcp-actions="member-role-update" data-webmcp-id={ member.ID.String() } action={ "/workspaces/"+data.Workspace.ID.String()+"/settings/members" } method="post">
-				<input type="hidden" name="csrf" value={ data.CSRF }/><input type="hidden" name="member_id" value={ member.ID.String() }/>
-				@atoms.Select(atoms.SelectProps{
-					ID: "role-"+member.ID.String()+"-"+suffix, Name: "role", Label: data.T("members.role"),
-					Options: []atoms.SelectOption{
-						{Label: data.T("members.admin"), Value: "admin", Selected: member.Role == identity.Admin},
-						{Label: data.T("members.member"), Value: "member", Selected: member.Role == identity.Member},
-						{Label: data.T("members.viewer"), Value: "viewer", Selected: member.Role == identity.Viewer},
-					},
-				})
-				@atoms.Button(atoms.ButtonProps{Class: "btn-primary", Label: data.T("members.change_role"), Attrs: templ.Attributes{"type": "submit", "name": "action", "value": "role"}})
-			</form>
-			<form data-webmcp-actions="member-remove" data-webmcp-id={ member.ID.String() } action={ "/workspaces/"+data.Workspace.ID.String()+"/settings/members" } method="post">
-				<input type="hidden" name="csrf" value={ data.CSRF }/><input type="hidden" name="member_id" value={ member.ID.String() }/>
-				<p id={ "remove-consequence-"+member.ID.String()+"-"+suffix } class="status-line">{ data.T("members.remove_consequence") }</p>
-				<fieldset><legend>{ data.T("members.remove_confirm") }</legend>@atoms.PlainCheckbox(atoms.CheckboxProps{
-					ID:         "confirm-remove-" + member.ID.String() + "-" + suffix,
-					Name:       "confirm_remove",
-					LabelClass: "confirmation",
-					After:      data.T("members.remove_confirm"),
-					Attrs:      templ.Attributes{"value": "yes", "required": true, "aria-describedby": "remove-consequence-" + member.ID.String() + "-" + suffix},
-				})@atoms.Button(atoms.ButtonProps{Class: "btn-error danger", Label: data.T("members.remove"), Attrs: templ.Attributes{"type": "submit", "name": "action", "value": "remove"}})</fieldset>
-			</form>
 			if data.CanTransfer {
-				<form data-webmcp-actions="ownership-transfer" data-webmcp-id={ member.ID.String() } action={ "/workspaces/"+data.Workspace.ID.String()+"/settings/members" } method="post">
+				<form data-webmcp-actions="member-role-update" data-webmcp-id={ member.ID.String() } action={ "/workspaces/"+data.Workspace.ID.String()+"/settings/members" } method="post">
 					<input type="hidden" name="csrf" value={ data.CSRF }/><input type="hidden" name="member_id" value={ member.ID.String() }/>
-					<fieldset><legend>{ data.T("members.transfer_consequence") }</legend>@molecules.ConfirmationField("confirm-transfer-"+member.ID.String()+"-"+suffix, "confirm_transfer", data.T("members.transfer_confirm"))@atoms.Button(atoms.ButtonProps{Class: "btn-error danger", Label: data.T("members.transfer"), Attrs: templ.Attributes{"type": "submit", "name": "action", "value": "transfer"}})</fieldset>
+					@atoms.Select(atoms.SelectProps{
+						ID: "role-"+member.ID.String()+"-"+suffix, Name: "role", Label: data.T("members.admin_status"),
+						Options: []atoms.SelectOption{
+							{Label: data.T("members.admin"), Value: "admin", Selected: member.Role == identity.Admin},
+							{Label: data.T("members.member"), Value: "member", Selected: member.Role != identity.Admin},
+						},
+					})
+					<fieldset>
+						<legend>{ data.T("members.admin_change_consequence") }</legend>
+						@molecules.ConfirmationField("confirm-status-"+member.ID.String()+"-"+suffix, "confirm_role", data.T("members.admin_change_confirm"))
+						@atoms.Button(atoms.ButtonProps{Class: "btn-primary", Label: data.T("members.change_role"), Attrs: templ.Attributes{"type": "submit", "name": "action", "value": "role"}})
+					</fieldset>
+				</form>
+			}
+			if member.Role != identity.Admin || data.CanTransfer {
+				<form data-webmcp-actions="member-remove" data-webmcp-id={ member.ID.String() } action={ "/workspaces/"+data.Workspace.ID.String()+"/settings/members" } method="post">
+					<input type="hidden" name="csrf" value={ data.CSRF }/><input type="hidden" name="member_id" value={ member.ID.String() }/>
+					<p id={ "remove-consequence-"+member.ID.String()+"-"+suffix } class="status-line">{ data.T("members.remove_consequence") }</p>
+					<fieldset><legend>{ data.T("members.remove_confirm") }</legend>@atoms.PlainCheckbox(atoms.CheckboxProps{
+						ID:         "confirm-remove-" + member.ID.String() + "-" + suffix,
+						Name:       "confirm_remove",
+						LabelClass: "confirmation",
+						After:      data.T("members.remove_confirm"),
+						Attrs:      templ.Attributes{"value": "yes", "required": true, "aria-describedby": "remove-consequence-" + member.ID.String() + "-" + suffix},
+					})@atoms.Button(atoms.ButtonProps{Class: "btn-error danger", Label: data.T("members.remove"), Attrs: templ.Attributes{"type": "submit", "name": "action", "value": "remove"}})</fieldset>
+				</form>
+			}
+			if data.CanTransfer {
+				<form data-webmcp-actions="ownership-transfer" data-webmcp-id={ member.ID.String() } action={ ownershipPath(data.Workspace.ID) } method="get">
+					<input type="hidden" name="member_id" value={ member.ID.String() }/>
+					@atoms.Button(atoms.ButtonProps{Class: "btn-outline", Label: data.T("members.transfer"), Attrs: templ.Attributes{"type": "submit", "name": "action", "value": "transfer"}})
 				</form>
 			}
 		</div>
