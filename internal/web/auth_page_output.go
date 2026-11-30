@@ -137,6 +137,9 @@ func (h *Handler) serveAuthPage(view func(*http.Request) authPageOutput) http.Ha
 			writer.Header().Set("X-MFA-Return-To", h.completeMFASession(writer, request, result.session))
 			writer.WriteHeader(http.StatusNoContent)
 		case authPageVerification:
+			if result.data.Saved && h.invitationReturnActive(request) {
+				result.data.ReturnTo = invitationContinuePath
+			}
 			h.render(writer, result.status, "verification.html", result.data)
 		case authPageOIDCBegin:
 			h.setOIDCCookies(writer, "login", result.oidcTransaction)

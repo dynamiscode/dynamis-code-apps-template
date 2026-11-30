@@ -20,15 +20,16 @@ type memberResponse struct {
 }
 
 type invitationResponse struct {
-	ID         identity.InvitationID `json:"id"`
-	Workspace  identity.WorkspaceID  `json:"workspaceId"`
-	Email      string                `json:"email"`
-	Role       identity.Role         `json:"role"`
-	CreatedAt  time.Time             `json:"createdAt"`
-	ExpiresAt  time.Time             `json:"expiresAt"`
-	AcceptedAt *time.Time            `json:"acceptedAt,omitempty"`
-	ExpiredAt  *time.Time            `json:"expiredAt,omitempty"`
-	RevokedAt  *time.Time            `json:"revokedAt,omitempty"`
+	ID         identity.InvitationID      `json:"id"`
+	Workspace  identity.WorkspaceID       `json:"workspaceId"`
+	Email      string                     `json:"email"`
+	Role       identity.Role              `json:"role"`
+	RoleIDs    []identity.WorkspaceRoleID `json:"roleIds"`
+	CreatedAt  time.Time                  `json:"createdAt"`
+	ExpiresAt  time.Time                  `json:"expiresAt"`
+	AcceptedAt *time.Time                 `json:"acceptedAt,omitempty"`
+	ExpiredAt  *time.Time                 `json:"expiredAt,omitempty"`
+	RevokedAt  *time.Time                 `json:"revokedAt,omitempty"`
 }
 
 type tokenResponse struct {
@@ -59,13 +60,16 @@ type memberRoleRequest struct {
 }
 
 type ownershipRequest struct {
-	MemberID identity.MemberID `json:"memberId"`
+	MemberID   identity.MemberID `json:"memberId"`
+	Credential string            `json:"credential"`
 }
 
 type createInvitationRequest struct {
-	Email           string        `json:"email"`
-	Role            identity.Role `json:"role"`
-	LifetimeSeconds int64         `json:"lifetimeSeconds"`
+	Email               string                     `json:"email"`
+	Role                identity.Role              `json:"role"`
+	RoleIDs             []identity.WorkspaceRoleID `json:"roleIds"`
+	ReplaceInvitationID string                     `json:"replaceInvitationId"`
+	LifetimeSeconds     int64                      `json:"lifetimeSeconds"`
 }
 
 type invitationLinkResponse struct {
@@ -161,11 +165,16 @@ func (h *handler) changeMemberRole(writer http.ResponseWriter, request *http.Req
 	}
 	var input memberRoleRequest
 	if err := decodeJSON(request, &input); err != nil ||
-		(input.Role != identity.Admin && input.Role != identity.Member && input.Role != identity.Viewer) {
+		(input.Role != identity.Admin && input.Role != identity.Member) {
 		h.badJSON(writer, request, errors.New("invalid member role"))
 		return
 	}
-	if err := h.identity.ChangeMemberRole(request.Context(), principal, memberID, input.Role, h.auditContext(request)); err != nil {
+	err := h.identity.ChangeMemberRole(request.Context(), principal, memberID, input.Role, h.auditContext(request))
+	if errors.Is(err, identity.ErrMembershipNotification) {
+		writeJSON(writer, http.StatusOK, map[string]string{"status": "updated", "notificationWarning": "The member status changed, but the notification could not be delivered."})
+		return
+	}
+	if err != nil {
 		h.identityProblem(writer, request, err)
 		return
 	}
@@ -183,7 +192,12 @@ func (h *handler) removeMember(writer http.ResponseWriter, request *http.Request
 	if !ok {
 		return
 	}
-	if err := h.identity.RemoveMember(request.Context(), principal, memberID, h.auditContext(request)); err != nil {
+	err := h.identity.RemoveMember(request.Context(), principal, memberID, h.auditContext(request))
+	if errors.Is(err, identity.ErrMembershipNotification) {
+		writeJSON(writer, http.StatusOK, map[string]string{"status": "removed", "notificationWarning": "The member was removed, but the notification could not be delivered."})
+		return
+	}
+	if err != nil {
 		h.identityProblem(writer, request, err)
 		return
 	}
@@ -196,7 +210,7 @@ func (h *handler) transferOwnership(writer http.ResponseWriter, request *http.Re
 		h.invalidRequest(writer, request, "The request parameters are invalid.")
 		return
 	}
-	principal, ok := h.workspaceBearer(writer, request, workspaceID, identity.OwnershipTransfer)
+	_, ok := h.workspaceBearer(writer, request, workspaceID, identity.OwnershipTransfer)
 	if !ok {
 		return
 	}
@@ -205,11 +219,22 @@ func (h *handler) transferOwnership(writer http.ResponseWriter, request *http.Re
 		h.badJSON(writer, request, errors.New("invalid owner"))
 		return
 	}
-	if err := h.identity.TransferOwnership(request.Context(), principal, input.MemberID, h.auditContext(request)); err != nil {
+	session, err := request.Cookie("session")
+	if err != nil || session.Value == "" {
+		h.unauthorized(writer, request)
+		return
+	}
+	bearer := strings.Fields(request.Header.Get("Authorization"))[1]
+	err = h.identity.ProposeOwnershipTransferWithAPIToken(request.Context(), bearer, session.Value, workspaceID, input.MemberID, input.Credential, h.auditContext(request))
+	if errors.Is(err, identity.ErrOwnershipNotification) {
+		writeJSON(writer, http.StatusAccepted, map[string]string{"status": "pending", "notificationWarning": "The transfer was proposed, but the notification could not be delivered."})
+		return
+	}
+	if err != nil {
 		h.identityProblem(writer, request, err)
 		return
 	}
-	writer.WriteHeader(http.StatusNoContent)
+	writeJSON(writer, http.StatusAccepted, map[string]string{"status": "pending"})
 }
 
 func (h *handler) listInvitations(writer http.ResponseWriter, request *http.Request) {
@@ -231,7 +256,16 @@ func (h *handler) listInvitations(writer http.ResponseWriter, request *http.Requ
 	for index, invitation := range invitations {
 		result[index] = invitationDTO(invitation)
 	}
-	writeJSON(writer, http.StatusOK, map[string]any{"invitations": result})
+	roles, err := h.identity.ListInvitationRoles(request.Context(), principal)
+	if err != nil {
+		h.identityProblem(writer, request, err)
+		return
+	}
+	available := make([]map[string]any, 0, len(roles))
+	for _, role := range roles {
+		available = append(available, map[string]any{"id": role.ID, "name": role.Name})
+	}
+	writeJSON(writer, http.StatusOK, map[string]any{"invitations": result, "availableRoles": available})
 }
 
 func (h *handler) createInvitation(writer http.ResponseWriter, request *http.Request) {
@@ -254,7 +288,18 @@ func (h *handler) createInvitation(writer http.ResponseWriter, request *http.Req
 		h.invalidRequest(writer, request, "The invitation lifetime is invalid.")
 		return
 	}
-	invit, err := h.identity.CreateInvitation(request.Context(), principal, input.Email, input.Role, lifetime, h.auditContext(request))
+	var invit identity.NewInvitation
+	var err error
+	if input.ReplaceInvitationID != "" {
+		id, parseErr := identity.ParseInvitationID(input.ReplaceInvitationID)
+		if parseErr != nil {
+			h.invalidRequest(writer, request, "The invitation to replace is invalid.")
+			return
+		}
+		invit, err = h.identity.ReplaceInvitation(request.Context(), principal, id, input.Email, input.Role, lifetime, h.auditContext(request), input.RoleIDs...)
+	} else {
+		invit, err = h.identity.CreateInvitation(request.Context(), principal, input.Email, input.Role, lifetime, h.auditContext(request), input.RoleIDs...)
+	}
 	if err != nil {
 		h.identityProblem(writer, request, err)
 		return
@@ -486,7 +531,7 @@ func (h *handler) identityProblem(writer http.ResponseWriter, request *http.Requ
 
 func invitationDTO(value identity.Invitation) invitationResponse {
 	return invitationResponse{
-		ID: value.ID, Workspace: value.WorkspaceID, Email: value.Email, Role: value.Role,
+		ID: value.ID, Workspace: value.WorkspaceID, Email: value.Email, Role: value.Role, RoleIDs: value.RoleIDs,
 		CreatedAt: value.CreatedAt, ExpiresAt: value.ExpiresAt,
 		AcceptedAt: value.AcceptedAt, ExpiredAt: value.ExpiredAt, RevokedAt: value.RevokedAt,
 	}

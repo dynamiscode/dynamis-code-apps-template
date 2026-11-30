@@ -38,17 +38,30 @@ templ invitationManagementView(data viewmodel.PageData) {
 						MaxLength: "320",
 						Attrs:     templ.Attributes{"data-trim": true},
 					})
-					@atoms.Select(atoms.SelectProps{
-						ID:    "invite-role",
-						Name:  "role",
-						Label: data.T("members.role"),
-						Options: []atoms.SelectOption{
-							{Label: data.T("members.member"), Value: "member"},
-							{Label: data.T("members.admin"), Value: "admin"},
-							{Label: data.T("members.viewer"), Value: "viewer"},
-						},
-					})
-					<p class="status-line">{ data.T("members.role_help") }</p>
+					<label for="invite-role">{ data.T("members.membership_status") }</label>
+					<select class="select" id="invite-role" name="role">
+						<option value="member">{ data.T("members.member") }</option>
+						if data.InvitationCanAdmin {
+							<option value="admin">{ data.T("members.admin") }</option>
+						}
+					</select>
+					<fieldset>
+						<legend>{ data.T("invitations.roles") }</legend>
+						<p>{ data.T("invitations.roles_help") }</p>
+						for _, role := range data.InvitationRoles {
+							<label><input class="checkbox" type="checkbox" name="role_ids" value={ string(role.ID) }/> { role.Name }</label>
+						}
+					</fieldset>
+					<label for="replace-invitation">{ data.T("invitations.replace") }</label>
+					<select class="select" id="replace-invitation" name="replace_invitation_id">
+						<option value="">{ data.T("invitations.no_replacement") }</option>
+						for _, invitation := range data.Invitations {
+							if invitation.Status(time.Now()) == identity.InvitationPending {
+								<option value={ invitation.ID.String() }>{ invitation.Email }</option>
+							}
+						}
+					</select>
+					<p>{ data.T("invitations.replace_help") }</p>
 					@atoms.PlainInput(atoms.InputProps{
 						ID:    "invite-life",
 						Label: data.T("invitations.lifetime") + " " + data.T("ui.optional"),
@@ -72,7 +85,16 @@ templ invitationManagementView(data viewmodel.PageData) {
 							for _, invitation := range data.Invitations {
 								<tr>
 									<th scope="row">{ invitation.Email }</th>
-									<td>{ data.Role(invitation.Role) }</td>
+									<td>
+										{ data.Role(invitation.Role) }
+										if len(invitation.RoleIDs) > 0 {
+											<ul>
+												for _, roleID := range invitation.RoleIDs {
+													<li>{ invitationRoleName(data.InvitationRoles, roleID, data.T("invitations.role_unavailable")) }</li>
+												}
+											</ul>
+										}
+									</td>
 									<td>{ data.T(invitationStatusKey(invitation, time.Now())) }</td>
 									<td>{ data.DateTime(invitation.ExpiresAt) }</td>
 									<td>
@@ -116,6 +138,10 @@ templ invitationView(data viewmodel.PageData) {
 					<input type="hidden" name="csrf" value={ data.CSRF }/>
 					@molecules.SubmitButton(data.T("invitations.accept"), templ.Attributes{"name": "action", "value": "accept"})
 				</form>
+				<form action={ "/invitations/" + data.InvitationSecret } method="post">
+					<input type="hidden" name="csrf" value={ data.CSRF }/>
+					@molecules.SubmitButton(data.T("invitations.verify_existing"), templ.Attributes{"name": "action", "value": "verify"})
+				</form>
 				<p>{ data.T("invitations.already_account") }</p>
 				<form action={ "/invitations/" + data.InvitationSecret + "/sign-in" } method="post">
 					<input type="hidden" name="csrf" value={ data.CSRF }/>
@@ -128,16 +154,7 @@ templ invitationView(data viewmodel.PageData) {
 					<p>{ data.T("invitations.existing_account_help") }</p>
 					<form action={ "/invitations/" + data.InvitationSecret } method="post">
 						<input type="hidden" name="csrf" value={ data.CSRF }/>
-						@atoms.PlainInput(atoms.InputProps{
-							ID:        "invite-password",
-							Label:     data.T("common.password"),
-							Name:      "password",
-							Type:      "password",
-							Required:  true,
-							Attrs:     templ.Attributes{"autocomplete": "new-password", "data-strength": true, "aria-describedby": "invite-password-help"},
-						})
-						<p id="invite-password-help">{ data.T("ui.password_length") }</p>
-						@molecules.SubmitButton(data.T("invitations.create_account"), templ.Attributes{"name": "action", "value": "register"})
+						@molecules.SubmitButton(data.T("invitations.send_verification"), templ.Attributes{"name": "action", "value": "register"})
 					</form>
 				</section>
 				<p>{ data.T("invitations.already_account") }</p>
@@ -169,11 +186,51 @@ templ invitationContinueView(data viewmodel.PageData) {
 				<input type="hidden" name="csrf" value={ data.CSRF }/>
 				@molecules.SubmitButton(data.T("invitations.accept"), nil)
 			</form>
+			<p><a class="btn btn-outline" href="/account">{ data.T("invitations.verify_existing") }</a></p>
 			<form class="mt-3" action="/logout" method="post"><input type="hidden" name="csrf" value={ data.CSRF }/><button class="btn btn-outline" type="submit">{ data.T("navigation.sign_out") }</button></form>
 		} else {
 			<p>{ data.T("invitations.unavailable_help") }</p>
 			<p><a class="btn btn-outline btn-sm" href="/">{ data.T("navigation.home") }</a></p>
 		}
+	}
+}
+
+templ invitationProofSentView(data viewmodel.PageData) {
+	@authLayout(data, data.T("invitations.workspace_invitation")) {
+		<h1>{ data.T("invitations.check_email") }</h1>
+		<p>{ data.T("invitations.check_email_help", map[string]any{"email": data.Invitation.Email}) }</p>
+		<p><a class="btn btn-outline" href={ "/invitations/" + data.InvitationSecret }>{ data.T("invitations.return_invitation") }</a></p>
+	}
+}
+
+templ invitationProofView(data viewmodel.PageData) {
+	@authLayout(data, data.T("invitations.workspace_invitation")) {
+		<h1>{ data.T("invitations.create_account") }</h1>
+		if data.ErrorKey != "" {
+			@molecules.ErrorAlert(data.T(data.ErrorKey))
+		}
+		if data.Invitation.Email != "" {
+			<p>{ data.T("invitations.email") }: { data.Invitation.Email }</p>
+			<form action={ "/invitations/verify/" + data.InvitationSecret } method="post">
+				<input type="hidden" name="csrf" value={ data.CSRF }/>
+				@atoms.PlainInput(atoms.InputProps{
+					ID: "invite-password", Label: data.T("common.password"), Name: "password", Type: "password",
+					Required: true, Attrs: templ.Attributes{"autocomplete": "new-password", "data-strength": true, "aria-describedby": "invite-password-help"},
+				})
+				<p id="invite-password-help">{ data.T("ui.password_length") }</p>
+				@molecules.SubmitButton(data.T("invitations.create_account"), nil)
+			</form>
+		} else {
+			<p>{ data.T("invitations.unavailable_help") }</p>
+		}
+	}
+}
+
+templ invitationNoticeView(data viewmodel.PageData) {
+	@authLayout(data, data.T("invitations.workspace_invitation")) {
+		<h1>{ data.T("invitations.joined") }</h1>
+		<p>{ data.T("invitations.notification_failed") }</p>
+		<p><a class="btn btn-primary" href={ data.ReturnTo }>{ data.T("invitations.open_workspace") }</a></p>
 	}
 }
 
@@ -188,4 +245,13 @@ func invitationStatusKey(invitation identity.Invitation, now time.Time) string {
 	default:
 		return "invitations.pending"
 	}
+}
+
+func invitationRoleName(roles []identity.WorkspaceRole, id identity.WorkspaceRoleID, unavailable string) string {
+	for _, role := range roles {
+		if role.ID == id {
+			return role.Name
+		}
+	}
+	return unavailable
 }

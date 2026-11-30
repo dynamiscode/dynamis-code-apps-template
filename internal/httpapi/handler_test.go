@@ -225,9 +225,12 @@ func TestIdentityRESTContracts(t *testing.T) {
 	for _, query := range []string{"?page=bad", "?page=0", "?limit=0", "?limit=1&limit=2"} {
 		assertProblem(t, serveAuthorized(handler, http.MethodGet, base+"/members"+query, "", token, nil), http.StatusBadRequest, "invalid-request")
 	}
-	invitation := serveAuthorized(handler, http.MethodPost, base+"/invitations", `{"email":"invitee@example.com","role":"member","lifetimeSeconds":3600}`, token, nil)
+	if _, err := db.Exec(`INSERT INTO workspace_roles (workspace_id, id, version, name, parents, grants) VALUES (?, 'invite-role', 1, 'Invitation role', '[]', '[]')`, identity.ParseWorkspaceIDOrZero(workspaceID)); err != nil {
+		t.Fatal(err)
+	}
+	invitation := serveAuthorized(handler, http.MethodPost, base+"/invitations", `{"email":"invitee@example.com","role":"member","roleIds":["invite-role"],"lifetimeSeconds":3600}`, token, nil)
 	if invitation.Code != http.StatusCreated || !strings.Contains(invitation.Body.String(), "invitationUrl") || strings.Contains(invitation.Body.String(), "secret") {
-		t.Fatalf("invitation = %d, %s", invitation.Code, invitation.Body.String())
+		t.Fatalf("invitation response status = %d", invitation.Code)
 	}
 	var invite struct {
 		Invitation struct {
@@ -236,10 +239,10 @@ func TestIdentityRESTContracts(t *testing.T) {
 		URL string `json:"invitationUrl"`
 	}
 	if err := json.Unmarshal(invitation.Body.Bytes(), &invite); err != nil || invite.Invitation.ID == "" || invite.URL == "" {
-		t.Fatalf("invitation response = %+v, %v", invite, err)
+		t.Fatalf("invitation response missing id or link: %v", err)
 	}
 	invitations := serveAuthorized(handler, http.MethodGet, base+"/invitations", "", token, nil)
-	if invitations.Code != http.StatusOK || !strings.Contains(invitations.Body.String(), "invitee@example.com") {
+	if invitations.Code != http.StatusOK || !strings.Contains(invitations.Body.String(), "invitee@example.com") || !strings.Contains(invitations.Body.String(), `"availableRoles"`) || !strings.Contains(invitations.Body.String(), `"invite-role"`) {
 		t.Fatalf("invitations = %d, %s", invitations.Code, invitations.Body.String())
 	}
 	createdToken := serveAuthorized(handler, http.MethodPost, base+"/tokens", `{"name":"machine","scopes":["resources:read"]}`, token, nil)
@@ -288,7 +291,11 @@ func TestIdentityRESTContracts(t *testing.T) {
 		t.Fatal(err)
 	}
 	memberPath := base + "/members/" + identity.MemberID(memberKey).String()
-	changed := serveAuthorized(handler, http.MethodPatch, memberPath, `{"role":"viewer"}`, token, nil)
+	viewer := serveAuthorized(handler, http.MethodPatch, memberPath, `{"role":"viewer"}`, token, nil)
+	if viewer.Code != http.StatusBadRequest {
+		t.Fatalf("viewer status = %d", viewer.Code)
+	}
+	changed := serveAuthorized(handler, http.MethodPatch, memberPath, `{"role":"admin"}`, token, nil)
 	if changed.Code != http.StatusNoContent {
 		t.Fatalf("member role = %d, %s", changed.Code, changed.Body.String())
 	}
@@ -438,6 +445,7 @@ func TestPublicSharePathIsRedactedFromLogs(t *testing.T) {
 		"/api/v1/intake/intake-secret":         "/api/v1/intake/[redacted]",
 		"/invitations/invite-secret":           "/invitations/[redacted]",
 		"/invitations/invite-secret/sign-in":   "/invitations/[redacted]/sign-in",
+		"/invitations/verify/proof-secret":     "/invitations/[redacted]",
 		"/invitations/continue":                "/invitations/continue",
 		"/invitations/continue/unexpected":     "/invitations/[redacted]",
 		"/invitations/another-secret/register": "/invitations/[redacted]/register",

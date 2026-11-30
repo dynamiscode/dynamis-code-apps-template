@@ -1,7 +1,10 @@
 package web
 
 import (
+	"errors"
+	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
+	"example.com/dynamis-code/apps-template/internal/platform/id"
 	"example.com/dynamis-code/apps-template/internal/web/viewmodel"
 	"github.com/a-h/templ"
 	"net/http"
@@ -12,6 +15,11 @@ const (
 	invitationContinuePath  = "/invitations/continue"
 	invitationLoginLocation = "/login?return_to=%2Finvitations%2Fcontinue"
 )
+
+func (h *Handler) registerInvitationProofRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /invitations/verify/{secret}", h.serveInvitation(h.invitationProofPage))
+	mux.HandleFunc("POST /invitations/verify/{secret}", h.serveInvitation(h.invitationProofPost))
+}
 
 func (h *Handler) invitationReturnActive(request *http.Request) bool {
 	_, err := h.identity.InvitationForReturn(
@@ -114,6 +122,9 @@ func (h *Handler) invitationContinuePost(request *http.Request) invitationOutput
 	workspaceID, err := h.identity.AcceptInvitationReturn(
 		request.Context(), token, binding, session.UserID, auditContext(request),
 	)
+	if errors.Is(err, identity.ErrMembershipNotification) {
+		return invitationOutput{kind: invitationNotice, target: "/workspaces/" + workspaceID.String()}
+	}
 	if err != nil {
 		return invitationOutput{kind: invitationContinueMarkup, status: http.StatusUnprocessableEntity, data: viewmodel.PageData{
 			Title: "Workspace invitation", CSRF: cookieValue(request, "csrf"),
@@ -122,4 +133,50 @@ func (h *Handler) invitationContinuePost(request *http.Request) invitationOutput
 		}}
 	}
 	return invitationOutput{kind: invitationAccepted, target: "/workspaces/" + workspaceID.String()}
+}
+
+func (h *Handler) invitationProofPage(request *http.Request) invitationOutput {
+	return h.invitationProofResult(request, http.StatusOK, "")
+}
+
+func (h *Handler) invitationProofResult(request *http.Request, status int, errorKey string) invitationOutput {
+	proof := request.PathValue("secret")
+	invitation, err := h.identity.InvitationForEmailVerification(request.Context(), proof)
+	if err != nil {
+		return invitationOutput{kind: invitationProofMarkup, status: http.StatusNotFound, data: viewmodel.PageData{Title: "Workspace invitation", ErrorKey: "invitations.unavailable"}}
+	}
+	csrf := cookieValue(request, "invitation_csrf")
+	newCSRF := ""
+	if csrf == "" {
+		csrf, err = id.New()
+		if err != nil {
+			return invitationOutput{status: http.StatusInternalServerError}
+		}
+		newCSRF = csrf
+	}
+	return invitationOutput{kind: invitationProofMarkup, status: status, newCSRF: newCSRF, data: viewmodel.PageData{
+		Title: "Workspace invitation", Invitation: invitation, InvitationSecret: proof, CSRF: csrf, ErrorKey: errorKey,
+	}}
+}
+
+func (h *Handler) invitationProofPost(request *http.Request) invitationOutput {
+	if err := request.ParseForm(); err != nil {
+		return invitationOutput{status: http.StatusBadRequest}
+	}
+	if !sameValue(cookieValue(request, "invitation_csrf"), request.FormValue("csrf")) {
+		return invitationOutput{status: http.StatusForbidden}
+	}
+	userID, workspaceID, err := h.identity.CreateInvitedLocalUser(request.Context(), request.PathValue("secret"), request.FormValue("password"), auditContext(request))
+	notificationFailed := errors.Is(err, identity.ErrMembershipNotification)
+	if err != nil && !notificationFailed {
+		return h.invitationProofResult(request, http.StatusUnprocessableEntity, "invitations.registration_failed")
+	}
+	session, err := h.identity.CreateSession(request.Context(), userID, "local", "", 0, auditContext(request))
+	if err != nil {
+		return invitationOutput{status: http.StatusInternalServerError}
+	}
+	if notificationFailed {
+		return invitationOutput{kind: invitationNotice, session: session, target: "/workspaces/" + workspaceID.String()}
+	}
+	return invitationOutput{kind: invitationRegistered, session: session, target: "/workspaces/" + workspaceID.String()}
 }

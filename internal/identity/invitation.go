@@ -3,14 +3,16 @@ package identity
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
 )
 
 var errInvitationExpired = errors.New("invitation expired")
+var errInvitationAuthority = fmt.Errorf("%w: invitation authority changed", ErrInvalidInvitation)
 
-const invitationReturnLifetime = 10 * time.Minute
+const invitationReturnLifetime = 24 * time.Hour
 
 // InvitationStatus represents the lifecycle state of a workspace invitation.
 type InvitationStatus string
@@ -190,29 +192,43 @@ func (s *Service) AcceptInvitationReturn(
 	}
 	invitation, err = s.acceptLoadedInvitation(ctx, tx, invitation, userID, audit, now)
 	if err != nil {
+		if errors.Is(err, errInvitationAuthority) {
+			_ = tx.Rollback()
+			if auditErr := s.auditRejectedInvitation(ctx, invitation, userID, audit); auditErr != nil {
+				return 0, auditErr
+			}
+		}
 		return 0, ErrInvalidInvitation
 	}
 	if err := tx.Commit(); err != nil {
 		return 0, err
+	}
+	if invitation.membershipCreated {
+		if err := s.notifyMembershipChange(ctx, invitation.WorkspaceID, userID, "Workspace membership added"); err != nil {
+			return invitation.WorkspaceID, err
+		}
 	}
 	return invitation.WorkspaceID, nil
 }
 
 func (s *Service) invitationByID(ctx context.Context, queryer rowQueryer, invitationID InvitationID) (Invitation, error) {
 	var invitation Invitation
-	var createdAt, expiresAt string
+	var createdAt, expiresAt, roleJSON string
 	var acceptedAt, expiredAt, revokedAt sql.NullString
 	err := s.queryRow(ctx, queryer, `
 		SELECT i.id, i.workspace_id, w.locale, i.email, i.role, i.created_at,
-			i.expires_at, i.accepted_at, i.expired_at, i.revoked_at
+			i.expires_at, i.accepted_at, i.expired_at, i.revoked_at, i.role_ids
 		FROM invitations i JOIN workspaces w ON w.id = i.workspace_id
 		WHERE i.id = ?
 	`, invitationID).Scan(
 		&invitation.ID, &invitation.WorkspaceID, &invitation.WorkspaceLocale,
 		&invitation.Email, &invitation.Role, &createdAt, &expiresAt,
-		&acceptedAt, &expiredAt, &revokedAt,
+		&acceptedAt, &expiredAt, &revokedAt, &roleJSON,
 	)
 	if err != nil {
+		return Invitation{}, ErrInvalidInvitation
+	}
+	if json.Unmarshal([]byte(roleJSON), &invitation.RoleIDs) != nil {
 		return Invitation{}, ErrInvalidInvitation
 	}
 	if invitation.CreatedAt, err = parseTimestamp(createdAt); err != nil {
@@ -243,8 +259,23 @@ func (s *Service) CreateInvitation(
 	role Role,
 	lifetime time.Duration,
 	audit AuditContext,
+	roleIDs ...WorkspaceRoleID,
 ) (NewInvitation, error) {
-	if s.require(ctx, actor, InvitationsManage) != nil || role != Admin {
+	return s.createInvitation(ctx, actor, email, role, lifetime, audit, 0, roleIDs)
+}
+
+func (s *Service) ReplaceInvitation(ctx context.Context, actor Principal, invitationID InvitationID, email string, role Role, lifetime time.Duration, audit AuditContext, roleIDs ...WorkspaceRoleID) (NewInvitation, error) {
+	if invitationID == 0 {
+		return NewInvitation{}, ErrInvalidInvitation
+	}
+	return s.createInvitation(ctx, actor, email, role, lifetime, audit, invitationID, roleIDs)
+}
+
+func (s *Service) createInvitation(ctx context.Context, actor Principal, email string, role Role, lifetime time.Duration, audit AuditContext, replaceID InvitationID, roleIDs []WorkspaceRoleID) (NewInvitation, error) {
+	if s.require(ctx, actor, InvitationsManage) != nil {
+		if err := s.auditInvitationDenied(ctx, actor, replaceID, "create", audit); err != nil {
+			return NewInvitation{}, err
+		}
 		return NewInvitation{}, ErrForbidden
 	}
 	email, err := normalizeEmail(email)
@@ -265,7 +296,7 @@ func (s *Service) CreateInvitation(
 	invitation := NewInvitation{
 		Invitation: Invitation{
 			WorkspaceID: actor.WorkspaceID,
-			Email:       email, Role: role, CreatedAt: now, ExpiresAt: now.Add(lifetime),
+			Email:       email, Role: role, RoleIDs: roleIDs, CreatedAt: now, ExpiresAt: now.Add(lifetime),
 		},
 		Secret: secret,
 	}
@@ -277,43 +308,71 @@ func (s *Service) CreateInvitation(
 		return NewInvitation{}, err
 	}
 	defer tx.Rollback()
+	if err := s.lockInvitationRoles(ctx, tx, actor.WorkspaceID); err != nil {
+		return NewInvitation{}, err
+	}
 	currentActor, err := s.authorizePrincipal(ctx, tx, actor, actor.WorkspaceID, InvitationsManage)
 	if err != nil || (role == Admin && currentActor.Role != Owner) {
+		_ = tx.Rollback()
+		if err := s.auditInvitationDenied(ctx, actor, replaceID, "create", audit); err != nil {
+			return NewInvitation{}, err
+		}
 		return NewInvitation{}, ErrForbidden
+	}
+	snapshot, err := s.invitationRoleAccess(ctx, tx, currentActor, role, roleIDs)
+	if err != nil {
+		if errors.Is(err, ErrForbidden) {
+			_ = tx.Rollback()
+			if auditErr := s.auditInvitationDenied(ctx, actor, replaceID, "create", audit); auditErr != nil {
+				return NewInvitation{}, auditErr
+			}
+		}
+		return NewInvitation{}, err
+	}
+	roleJSON, err := json.Marshal(roleIDs)
+	if err != nil {
+		return NewInvitation{}, err
 	}
 	if err := s.expireInvitations(ctx, tx, actor.WorkspaceID, email, now); err != nil {
 		return NewInvitation{}, err
 	}
-	var existing int
+	var existingID InvitationID
+	var existingRole Role
 	err = s.queryRow(ctx, tx, `
-		SELECT 1 FROM invitations
-		WHERE workspace_id = ? AND active_email = ?
-	`, actor.WorkspaceID, email).Scan(&existing)
-	if err == nil {
-		return NewInvitation{}, ErrActiveInvitation
-	}
+		SELECT id, role FROM invitations
+		WHERE workspace_id = ? AND lower(active_email) = lower(?)
+	`, actor.WorkspaceID, email).Scan(&existingID, &existingRole)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return NewInvitation{}, err
 	}
-	err = s.queryRow(ctx, tx, `
-		SELECT 1 FROM workspace_members wm
-		JOIN users u ON u.id = wm.user_id
-		WHERE wm.workspace_id = ? AND u.email = ?
-	`, actor.WorkspaceID, email).Scan(&existing)
-	if err == nil {
-		return NewInvitation{}, ErrActiveInvitation
-	}
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return NewInvitation{}, err
+	if existingID != 0 {
+		if replaceID != existingID {
+			return NewInvitation{}, ErrActiveInvitation
+		}
+		result, err := s.exec(ctx, tx, `UPDATE invitations SET revoked_at = ?, active_email = NULL WHERE id = ? AND accepted_at IS NULL AND revoked_at IS NULL AND expired_at IS NULL AND expires_at > ?`, timestamp(now), existingID, timestamp(now))
+		if err != nil {
+			return NewInvitation{}, err
+		}
+		if changed, err := result.RowsAffected(); err != nil || changed != 1 {
+			return NewInvitation{}, ErrInvalidInvitation
+		}
+		if _, err := s.exec(ctx, tx, `DELETE FROM invitation_return_handoffs WHERE invitation_id = ?`, existingID); err != nil {
+			return NewInvitation{}, err
+		}
+		if err := s.auditInvitation(ctx, tx, actor, existingID, "revoked", existingRole, audit, now); err != nil {
+			return NewInvitation{}, err
+		}
+	} else if replaceID != 0 {
+		return NewInvitation{}, ErrInvalidInvitation
 	}
 	if err := s.queryRow(ctx, tx, `
 		INSERT INTO invitations (
 			workspace_id, invited_by_user_id, email, active_email,
-			role, secret_hash, created_at, expires_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+			role, secret_hash, created_at, expires_at, role_ids, role_snapshot
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		RETURNING id
 	`, invitation.WorkspaceID, actor.UserID, email, email,
-		role, hashSecret(secret), timestamp(now), timestamp(invitation.ExpiresAt),
+		role, hashSecret(secret), timestamp(now), timestamp(invitation.ExpiresAt), string(roleJSON), snapshot,
 	).Scan(&invitation.ID); err != nil {
 		return NewInvitation{}, fmt.Errorf("create invitation: %w", err)
 	}
@@ -336,6 +395,9 @@ func (s *Service) ResendInvitation(
 	audit AuditContext,
 ) (string, error) {
 	if s.require(ctx, actor, InvitationsManage) != nil {
+		if err := s.auditInvitationDenied(ctx, actor, invitationID, "resend", audit); err != nil {
+			return "", err
+		}
 		return "", ErrForbidden
 	}
 	if lifetime == 0 {
@@ -354,8 +416,15 @@ func (s *Service) ResendInvitation(
 		return "", err
 	}
 	defer tx.Rollback()
+	if err := s.lockInvitationRoles(ctx, tx, actor.WorkspaceID); err != nil {
+		return "", err
+	}
 	currentActor, err := s.authorizePrincipal(ctx, tx, actor, actor.WorkspaceID, InvitationsManage)
 	if err != nil {
+		_ = tx.Rollback()
+		if err := s.auditInvitationDenied(ctx, actor, invitationID, "resend", audit); err != nil {
+			return "", err
+		}
 		return "", ErrForbidden
 	}
 	var email string
@@ -370,11 +439,22 @@ func (s *Service) ResendInvitation(
 	); err != nil {
 		return "", ErrNotFound
 	}
-	if role != Admin {
-		return "", ErrInvalidInvitation
+	roleIDs, offeredSnapshot, _, err := s.invitationOffer(ctx, tx, invitationID)
+	if err != nil {
+		return "", err
 	}
-	if role == Admin && currentActor.Role != Owner {
-		return "", ErrForbidden
+	snapshot, err := s.invitationRoleAccess(ctx, tx, currentActor, role, roleIDs)
+	if err != nil {
+		if errors.Is(err, ErrForbidden) {
+			_ = tx.Rollback()
+			if auditErr := s.auditInvitationDenied(ctx, actor, invitationID, "resend", audit); auditErr != nil {
+				return "", auditErr
+			}
+		}
+		return "", err
+	}
+	if snapshot != offeredSnapshot {
+		return "", ErrInvalidInvitation
 	}
 	expires, err := parseTimestamp(expiresAt)
 	if err != nil {
@@ -447,6 +527,9 @@ func (s *Service) RevokeInvitation(
 	audit AuditContext,
 ) error {
 	if s.require(ctx, actor, InvitationsManage) != nil {
+		if err := s.auditInvitationDenied(ctx, actor, invitationID, "revoke", audit); err != nil {
+			return err
+		}
 		return ErrForbidden
 	}
 	now := s.now().UTC()
@@ -456,6 +539,10 @@ func (s *Service) RevokeInvitation(
 	}
 	defer tx.Rollback()
 	if s.requireTx(ctx, tx, actor, InvitationsManage) != nil {
+		_ = tx.Rollback()
+		if err := s.auditInvitationDenied(ctx, actor, invitationID, "revoke", audit); err != nil {
+			return err
+		}
 		return ErrForbidden
 	}
 	var role Role
@@ -547,7 +634,7 @@ func (s *Service) ListInvitations(
 	}
 	rows, err := tx.QueryContext(ctx, s.bind(`
 		SELECT id, workspace_id, email, role, created_at, expires_at,
-			accepted_at, expired_at, revoked_at
+			accepted_at, expired_at, revoked_at, role_ids
 		FROM invitations WHERE workspace_id = ?
 		ORDER BY created_at DESC, id DESC
 	`), actor.WorkspaceID)
@@ -560,13 +647,16 @@ func (s *Service) ListInvitations(
 	now := s.now().UTC()
 	for rows.Next() {
 		var invitation Invitation
-		var createdAt, expiresAt string
+		var createdAt, expiresAt, roleJSON string
 		var acceptedAt, expiredAt, revokedAt sql.NullString
 		if err := rows.Scan(
 			&invitation.ID, &invitation.WorkspaceID, &invitation.Email,
 			&invitation.Role, &createdAt, &expiresAt,
-			&acceptedAt, &expiredAt, &revokedAt,
+			&acceptedAt, &expiredAt, &revokedAt, &roleJSON,
 		); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal([]byte(roleJSON), &invitation.RoleIDs); err != nil {
 			return nil, err
 		}
 		invitation.CreatedAt, err = parseTimestamp(createdAt)
@@ -640,17 +730,29 @@ func (s *Service) AcceptInvitation(
 			}
 			return 0, ErrInvalidInvitation
 		}
+		if errors.Is(err, errInvitationAuthority) {
+			_ = tx.Rollback()
+			if auditErr := s.auditRejectedInvitation(ctx, invitation, userID, audit); auditErr != nil {
+				return 0, auditErr
+			}
+			return 0, ErrInvalidInvitation
+		}
 		return 0, err
 	}
 	if err := tx.Commit(); err != nil {
 		return 0, err
+	}
+	if invitation.membershipCreated {
+		if err := s.notifyMembershipChange(ctx, invitation.WorkspaceID, userID, "Workspace membership added"); err != nil {
+			return invitation.WorkspaceID, err
+		}
 	}
 	return invitation.WorkspaceID, nil
 }
 
 func (s *Service) CreateInvitedLocalUser(
 	ctx context.Context,
-	secret string,
+	proof string,
 	password string,
 	audit AuditContext,
 ) (UserID, WorkspaceID, error) {
@@ -666,15 +768,9 @@ func (s *Service) CreateInvitedLocalUser(
 		return 0, 0, err
 	}
 	defer tx.Rollback()
-	invitation, err := s.findInvitation(ctx, tx, secret)
+	invitation, err := s.invitationForEmailVerification(ctx, tx, proof)
 	if err != nil {
-		if errors.Is(err, errInvitationExpired) {
-			if commitErr := tx.Commit(); commitErr != nil {
-				return 0, 0, commitErr
-			}
-			return 0, 0, ErrInvalidInvitation
-		}
-		return 0, 0, err
+		return 0, 0, ErrInvalidInvitation
 	}
 	var existing int
 	if err := s.queryRow(ctx, tx,
@@ -697,10 +793,27 @@ func (s *Service) CreateInvitedLocalUser(
 		ctx, tx, invitation, userID, audit, now,
 	)
 	if err != nil {
+		if errors.Is(err, errInvitationAuthority) {
+			_ = tx.Rollback()
+			if auditErr := s.auditRejectedInvitation(ctx, invitation, 0, audit); auditErr != nil {
+				return 0, 0, auditErr
+			}
+			return 0, 0, ErrInvalidInvitation
+		}
 		return 0, 0, err
+	}
+	result, err := s.exec(ctx, tx, `UPDATE invitation_email_verifications SET consumed_at = ? WHERE token_hash = ? AND consumed_at IS NULL AND expires_at > ?`, timestamp(now), hashSecret(proof), timestamp(now))
+	if err != nil {
+		return 0, 0, ErrInvalidInvitation
+	}
+	if changed, err := result.RowsAffected(); err != nil || changed != 1 {
+		return 0, 0, ErrInvalidInvitation
 	}
 	if err := tx.Commit(); err != nil {
 		return 0, 0, err
+	}
+	if err := s.notifyMembershipChange(ctx, invitation.WorkspaceID, userID, "Workspace membership added"); err != nil {
+		return userID, invitation.WorkspaceID, err
 	}
 	return userID, invitation.WorkspaceID, nil
 }
@@ -731,19 +844,22 @@ func (s *Service) findInvitation(
 	secret string,
 ) (Invitation, error) {
 	var invitation Invitation
-	var createdAt, expiresAt string
+	var createdAt, expiresAt, roleJSON string
 	var acceptedAt, expiredAt, revokedAt sql.NullString
 	err := s.queryRow(ctx, tx, `
 		SELECT i.id, i.workspace_id, w.locale, i.email, i.role, i.created_at, i.expires_at,
-			accepted_at, expired_at, revoked_at
+			accepted_at, expired_at, revoked_at, role_ids
 		FROM invitations i JOIN workspaces w ON w.id = i.workspace_id
 		WHERE i.secret_hash = ?
 	`, hashSecret(secret)).Scan(
 		&invitation.ID, &invitation.WorkspaceID, &invitation.WorkspaceLocale, &invitation.Email,
 		&invitation.Role, &createdAt, &expiresAt,
-		&acceptedAt, &expiredAt, &revokedAt,
+		&acceptedAt, &expiredAt, &revokedAt, &roleJSON,
 	)
 	if err != nil {
+		return Invitation{}, ErrInvalidInvitation
+	}
+	if json.Unmarshal([]byte(roleJSON), &invitation.RoleIDs) != nil {
 		return Invitation{}, ErrInvalidInvitation
 	}
 	invitation.CreatedAt, err = parseTimestamp(createdAt)
@@ -787,29 +903,56 @@ func (s *Service) acceptLoadedInvitation(
 	audit AuditContext,
 	now time.Time,
 ) (Invitation, error) {
-	if invitation.Role != Admin {
-		return Invitation{}, ErrInvalidInvitation
-	}
-	var authorized int
+	var verified int
 	if err := s.queryRow(ctx, tx, `
-		SELECT 1 FROM invitations i JOIN workspace_members m
-		  ON m.workspace_id = i.workspace_id AND m.user_id = i.invited_by_user_id
-		WHERE i.id = ? AND i.workspace_id = ? AND m.role = 'owner'
-	`, invitation.ID, invitation.WorkspaceID).Scan(&authorized); err != nil {
-		return Invitation{}, ErrInvalidInvitation
+		SELECT 1 FROM users WHERE id = ? AND email = ? AND email_verified_at IS NOT NULL
+	`, userID, invitation.Email).Scan(&verified); err != nil {
+		return invitation, errInvitationAuthority
+	}
+	if err := s.lockInvitationRoles(ctx, tx, invitation.WorkspaceID); err != nil {
+		return Invitation{}, err
+	}
+	roleIDs, offeredSnapshot, inviter, err := s.invitationOffer(ctx, tx, invitation.ID)
+	if err != nil {
+		return invitation, errInvitationAuthority
+	}
+	current, err := s.authorize(ctx, tx, inviter, invitation.WorkspaceID, InvitationsManage)
+	if err != nil {
+		return invitation, errInvitationAuthority
+	}
+	snapshot, err := s.invitationRoleAccess(ctx, tx, current, invitation.Role, roleIDs)
+	if err != nil || snapshot != offeredSnapshot {
+		return invitation, errInvitationAuthority
 	}
 	currentStatus := invitation.Status(now)
 	if err := ValidateInvitationTransition(currentStatus, InvitationAccepted); err != nil {
 		return Invitation{}, err
 	}
-	if _, err := s.exec(ctx, tx, `
+	memberResult, err := s.exec(ctx, tx, `
 		INSERT INTO workspace_members (workspace_id, user_id, role, created_at)
-		VALUES (?, ?, ?, ?)
-	`, invitation.WorkspaceID, userID, invitation.Role, timestamp(now)); err != nil {
+		VALUES (?, ?, ?, ?) ON CONFLICT (workspace_id, user_id) DO NOTHING
+	`, invitation.WorkspaceID, userID, invitation.Role, timestamp(now))
+	if err != nil {
 		return Invitation{}, ErrInvalidInvitation
 	}
-	if err := s.ensureSCIMMembership(ctx, tx, invitation.WorkspaceID, userID, invitation.Role, true, timestamp(now)); err != nil {
-		return Invitation{}, ErrInvalidInvitation
+	added, err := memberResult.RowsAffected()
+	if err != nil {
+		return Invitation{}, err
+	}
+	if added == 1 {
+		invitation.membershipCreated = true
+		var memberID MemberID
+		if err := s.queryRow(ctx, tx, `SELECT id FROM workspace_members WHERE workspace_id = ? AND user_id = ?`, invitation.WorkspaceID, userID).Scan(&memberID); err != nil {
+			return Invitation{}, err
+		}
+		for _, roleID := range roleIDs {
+			if _, err := s.exec(ctx, tx, `INSERT INTO workspace_role_assignments (workspace_id, member_id, role_id) VALUES (?, ?, ?)`, invitation.WorkspaceID, memberID, roleID); err != nil {
+				return Invitation{}, err
+			}
+		}
+		if err := s.ensureSCIMMembership(ctx, tx, invitation.WorkspaceID, userID, invitation.Role, true, timestamp(now)); err != nil {
+			return Invitation{}, ErrInvalidInvitation
+		}
 	}
 	result, err := s.exec(ctx, tx, `
 		UPDATE invitations SET accepted_at = ?, active_email = NULL
@@ -921,13 +1064,43 @@ func (s *Service) auditInvitation(
 	audit AuditContext,
 	now time.Time,
 ) error {
+	var raw string
+	if err := s.queryRow(ctx, tx, `SELECT role_ids FROM invitations WHERE id = ? AND workspace_id = ?`, invitationID, actor.WorkspaceID).Scan(&raw); err != nil {
+		return err
+	}
+	var roles []WorkspaceRoleID
+	if err := json.Unmarshal([]byte(raw), &roles); err != nil {
+		return err
+	}
 	return s.audit(ctx, tx, AuditEvent{
 		EventType: "invitation." + action, ActorUserID: actor.UserID,
 		AuthMethod: actor.AuthMethod, WorkspaceID: actor.WorkspaceID,
 		TargetType: "invitation", TargetKey: int64(invitationID),
 		Action: "invitation." + action, Outcome: "success",
 		RequestID: audit.RequestID, SourceAddress: audit.SourceAddress,
-		Metadata: metadata(map[string]any{"role": role}), CreatedAt: now,
+		Metadata: metadata(map[string]any{"role": role, "roleIds": roles}), CreatedAt: now,
+	})
+}
+
+func (s *Service) auditRejectedInvitation(ctx context.Context, invitation Invitation, userID UserID, audit AuditContext) error {
+	return s.audit(ctx, s.db, AuditEvent{
+		EventType: "invitation.accepted", ActorUserID: userID,
+		AuthMethod: "invitation", WorkspaceID: invitation.WorkspaceID,
+		TargetType: "invitation", TargetKey: int64(invitation.ID),
+		Action: "invitation.accepted", Outcome: "denied",
+		RequestID: audit.RequestID, SourceAddress: audit.SourceAddress,
+		CreatedAt: s.now().UTC(),
+	})
+}
+
+func (s *Service) auditInvitationDenied(ctx context.Context, actor Principal, invitationID InvitationID, action string, audit AuditContext) error {
+	return s.audit(ctx, s.db, AuditEvent{
+		EventType: "invitation." + action, ActorUserID: actor.UserID,
+		AuthMethod: actor.AuthMethod, WorkspaceID: actor.WorkspaceID,
+		TargetType: "invitation", TargetKey: int64(invitationID),
+		Action: "invitation." + action, Outcome: "denied",
+		RequestID: audit.RequestID, SourceAddress: audit.SourceAddress,
+		CreatedAt: s.now().UTC(),
 	})
 }
 
