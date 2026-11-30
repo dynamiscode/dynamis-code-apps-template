@@ -426,6 +426,29 @@ func (s *Service) DeleteAccount(
 		return err
 	}
 	defer tx.Rollback()
+	rows, err := tx.QueryContext(ctx, s.bind(`SELECT workspace_id FROM workspace_members WHERE user_id = ? ORDER BY workspace_id`), userID)
+	if err != nil {
+		return err
+	}
+	var workspaces []WorkspaceID
+	for rows.Next() {
+		var workspace WorkspaceID
+		if err := rows.Scan(&workspace); err != nil {
+			rows.Close()
+			return err
+		}
+		workspaces = append(workspaces, workspace)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return err
+	}
+	rows.Close()
+	for _, workspace := range workspaces {
+		if err := s.lockOwnershipWorkspace(ctx, tx, workspace); err != nil {
+			return err
+		}
+	}
 	var owners int
 	if err := s.queryRow(ctx, tx,
 		"SELECT COUNT(*) FROM workspace_members WHERE user_id = ? AND role = ?", userID, Owner,
@@ -436,6 +459,18 @@ func (s *Service) DeleteAccount(
 		return ErrOwnedWorkspace
 	}
 	now := s.now().UTC()
+	workspaceOwners := make([]UserID, 0, len(workspaces))
+	for _, workspace := range workspaces {
+		actor := Principal{UserID: userID, WorkspaceID: workspace, AuthMethod: "session"}
+		if err := s.removeWorkspaceMembershipTx(ctx, tx, actor, userID, audit, now); err != nil {
+			return err
+		}
+		var owner UserID
+		if err := s.queryRow(ctx, tx, `SELECT user_id FROM workspace_members WHERE workspace_id = ? AND role = ?`, workspace, Owner).Scan(&owner); err != nil {
+			return err
+		}
+		workspaceOwners = append(workspaceOwners, owner)
+	}
 	if err := s.audit(ctx, tx, AuditEvent{
 		EventType: "user.account_deleted", ActorUserID: userID, AuthMethod: "session",
 		TargetType: "user", TargetKey: int64(userID), Action: "user.delete", Outcome: "success",
@@ -462,5 +497,12 @@ func (s *Service) DeleteAccount(
 	if changed, _ := result.RowsAffected(); changed != 1 {
 		return ErrForbidden
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	var notificationErr error
+	for i, workspace := range workspaces {
+		notificationErr = errors.Join(notificationErr, s.notifyMembershipRemoval(ctx, workspace, workspaceOwners[i], userID, true))
+	}
+	return notificationErr
 }

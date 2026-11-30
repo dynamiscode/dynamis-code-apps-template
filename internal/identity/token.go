@@ -23,8 +23,7 @@ func (s *Service) CreateAPIToken(
 	if name == "" || len(name) > 100 {
 		return NewAPIToken{}, errors.New("token name must be 1 to 100 characters")
 	}
-	if !validScopes(scopes, actor.Permissions) ||
-		!s.scopesAllowed(ctx, actor, scopes) {
+	if !s.scopesAllowed(ctx, actor, scopes) {
 		return NewAPIToken{}, ErrForbidden
 	}
 	now := s.now().UTC()
@@ -125,14 +124,27 @@ func (s *Service) AuthenticateAPIToken(
 		}
 		return Principal{}, ErrMFARequired
 	}
+	current, err := s.authorize(ctx, tx, userID, workspaceID, "")
+	if err != nil {
+		return Principal{}, err
+	}
 	permissions := make(map[Permission]bool)
+	credentialScopes := make(map[Permission]bool)
 	for _, scope := range decodeScopes(encodedScopes) {
-		if _, err := s.authorize(ctx, tx, userID, workspaceID, scope); err == nil {
+		credentialScopes[scope] = true
+		if current.Permissions[scope] {
 			permissions[scope] = true
 		}
 	}
-	if needed != "" && !permissions[needed] {
-		return Principal{}, ErrForbidden
+	principal := Principal{
+		UserID: userID, WorkspaceID: workspaceID, Role: role,
+		Permissions: permissions, AuthMethod: "api_token", TokenKind: string(id.TypeToken), TokenKey: int64(tokenID),
+		credentialScopes: credentialScopes,
+	}
+	if needed != "" {
+		if _, err := s.planResourceAccess(ctx, tx, principal, workspaceID, needed); err != nil {
+			return Principal{}, ErrForbidden
+		}
 	}
 	result, err := s.exec(ctx, tx, `
 		UPDATE api_tokens SET last_used_at = ?
@@ -146,10 +158,6 @@ func (s *Service) AuthenticateAPIToken(
 	}
 	if changed, _ := result.RowsAffected(); changed != 1 {
 		return Principal{}, ErrInvalidToken
-	}
-	principal := Principal{
-		UserID: userID, WorkspaceID: workspaceID, Role: role,
-		Permissions: permissions, AuthMethod: "api_token", TokenKind: string(id.TypeToken), TokenKey: int64(tokenID),
 	}
 	usedScopes := []Permission{needed}
 	if needed == "" {
@@ -177,8 +185,7 @@ func (s *Service) UpdateAPITokenScopes(
 	scopes []Permission,
 	audit AuditContext,
 ) error {
-	if !validScopes(scopes, actor.Permissions) ||
-		!s.scopesAllowed(ctx, actor, scopes) {
+	if !s.scopesAllowed(ctx, actor, scopes) {
 		return ErrForbidden
 	}
 	scopes = normalizeScopes(scopes)
@@ -363,8 +370,16 @@ func (s *Service) scopesAllowed(
 	actor Principal,
 	scopes []Permission,
 ) bool {
+	if len(scopes) == 0 {
+		return false
+	}
+	seen := make(map[Permission]bool, len(scopes))
 	for _, scope := range scopes {
-		if s.require(ctx, actor, scope) != nil {
+		if seen[scope] {
+			return false
+		}
+		seen[scope] = true
+		if _, err := s.planResourceAccess(ctx, s.db, actor, actor.WorkspaceID, scope); err != nil {
 			return false
 		}
 	}
@@ -377,8 +392,16 @@ func (s *Service) scopesAllowedTx(
 	actor Principal,
 	scopes []Permission,
 ) bool {
+	if len(scopes) == 0 {
+		return false
+	}
+	seen := make(map[Permission]bool, len(scopes))
 	for _, scope := range scopes {
-		if s.requireTx(ctx, tx, actor, scope) != nil {
+		if seen[scope] {
+			return false
+		}
+		seen[scope] = true
+		if _, err := s.planResourceAccess(ctx, tx, actor, actor.WorkspaceID, scope); err != nil {
 			return false
 		}
 	}

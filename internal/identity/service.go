@@ -542,14 +542,15 @@ func (s *Service) authorizePrincipal(
 	current.AuthMethod = actor.AuthMethod
 	current.AuthLevel = actor.AuthLevel
 	current.TokenKind, current.TokenKey = actor.TokenKind, actor.TokenKey
-	if actor.TokenKind != "" || actor.AuthMethod == "api_token" || actor.AuthMethod == "scim_token" {
+	current.sessionID, current.oauthTokenID, current.credentialScopes = actor.sessionID, actor.oauthTokenID, actor.credentialScopes
+	if permission != "" && !s.credentialAllows(ctx, queryer, actor, permission) {
+		return Principal{}, ErrForbidden
+	}
+	if actor.TokenKind != "" || actor.AuthMethod == "api_token" || actor.AuthMethod == "scim_token" || actor.AuthMethod == "mcp_oauth" {
 		for granted := range current.Permissions {
-			if !actor.Permissions[granted] {
+			if !s.credentialAllows(ctx, queryer, actor, granted) {
 				delete(current.Permissions, granted)
 			}
-		}
-		if permission != "" && !current.Permissions[permission] {
-			return Principal{}, ErrForbidden
 		}
 	}
 	return current, nil
@@ -569,9 +570,17 @@ func (s *Service) AddMember(
 	userID UserID,
 	role Role,
 	audit AuditContext,
+	roleIDs ...WorkspaceRoleID,
 ) error {
-	if s.require(ctx, actor, MembersManage) != nil || role != Admin {
+	if s.require(ctx, actor, MembersManage) != nil || (role != Admin && role != Member) || (role != Admin && len(roleIDs) == 0) {
 		return ErrForbidden
+	}
+	seen := make(map[WorkspaceRoleID]bool, len(roleIDs))
+	for _, roleID := range roleIDs {
+		if roleID == "" || seen[roleID] {
+			return ErrInvalidRole
+		}
+		seen[roleID] = true
 	}
 	now := s.now().UTC()
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
@@ -579,15 +588,47 @@ func (s *Service) AddMember(
 		return err
 	}
 	defer tx.Rollback()
+	if err := s.lockOwnershipWorkspace(ctx, tx, actor.WorkspaceID); err != nil {
+		return err
+	}
 	currentActor, err := s.authorizePrincipal(ctx, tx, actor, actor.WorkspaceID, MembersManage)
 	if err != nil || (role == Admin && currentActor.Role != Owner) {
 		return ErrForbidden
 	}
-	if _, err := s.exec(ctx, tx, `
+	if len(roleIDs) != 0 && !currentActor.Permissions[RolesAssign] {
+		return ErrForbidden
+	}
+	graph, err := s.loadWorkspaceRoleGraph(ctx, tx, actor.WorkspaceID)
+	if err != nil {
+		return err
+	}
+	for _, roleID := range roleIDs {
+		if _, ok := graph[roleID]; !ok {
+			return ErrInvalidRole
+		}
+	}
+	if currentActor.Role != Owner && currentActor.Role != Admin || currentActor.TokenKind != "" || currentActor.AuthMethod == "api_token" || currentActor.AuthMethod == "scim_token" {
+		grants, err := effectiveWorkspaceRoleGrants(graph, roleIDs)
+		if err != nil {
+			return err
+		}
+		for _, grant := range grants {
+			if !currentActor.Permissions[grant.Permission] {
+				return ErrForbidden
+			}
+		}
+	}
+	var memberID MemberID
+	if err := s.queryRow(ctx, tx, `
 		INSERT INTO workspace_members (workspace_id, user_id, role, created_at)
-		VALUES (?, ?, ?, ?)
-	`, actor.WorkspaceID, userID, role, timestamp(now)); err != nil {
+		VALUES (?, ?, ?, ?) RETURNING id
+	`, actor.WorkspaceID, userID, role, timestamp(now)).Scan(&memberID); err != nil {
 		return fmt.Errorf("add workspace member: %w", err)
+	}
+	for _, roleID := range roleIDs {
+		if _, err := s.exec(ctx, tx, `INSERT INTO workspace_role_assignments (workspace_id, member_id, role_id) VALUES (?, ?, ?)`, actor.WorkspaceID, memberID, roleID); err != nil {
+			return err
+		}
 	}
 	if err := s.ensureSCIMMembership(ctx, tx, actor.WorkspaceID, userID, role, true, timestamp(now)); err != nil {
 		return err
@@ -598,11 +639,14 @@ func (s *Service) AddMember(
 		TargetType: "user", TargetKey: int64(userID), Action: "member.add",
 		Outcome: "success", RequestID: audit.RequestID,
 		SourceAddress: audit.SourceAddress,
-		Metadata:      metadata(map[string]any{"role": role}), CreatedAt: now,
+		Metadata:      metadata(map[string]any{"role": role, "roles": roleIDs}), CreatedAt: now,
 	}); err != nil {
 		return err
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	return s.notifyMembershipChange(ctx, actor.WorkspaceID, userID, "Workspace membership added")
 }
 
 func (s *Service) ChangeMemberRole(
@@ -612,7 +656,7 @@ func (s *Service) ChangeMemberRole(
 	role Role,
 	audit AuditContext,
 ) error {
-	if s.require(ctx, actor, MembersManage) != nil || !validRole(role) || role == Owner {
+	if s.require(ctx, actor, MembersManage) != nil || (role != Admin && role != Member) {
 		return ErrForbidden
 	}
 	now := s.now().UTC()
@@ -621,6 +665,9 @@ func (s *Service) ChangeMemberRole(
 		return err
 	}
 	defer tx.Rollback()
+	if err := s.lockOwnershipWorkspace(ctx, tx, actor.WorkspaceID); err != nil {
+		return err
+	}
 	currentActor, err := s.authorizePrincipal(ctx, tx, actor, actor.WorkspaceID, MembersManage)
 	if err != nil {
 		return ErrForbidden
@@ -658,70 +705,10 @@ func (s *Service) ChangeMemberRole(
 	}); err != nil {
 		return err
 	}
-	return tx.Commit()
-}
-
-func (s *Service) TransferOwnership(
-	ctx context.Context,
-	actor Principal,
-	newOwnerMemberID MemberID,
-	audit AuditContext,
-) error {
-	if s.require(ctx, actor, OwnershipTransfer) != nil {
-		return ErrForbidden
-	}
-	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
-	if err != nil {
+	if err := tx.Commit(); err != nil {
 		return err
 	}
-	defer tx.Rollback()
-	var actorRole, targetRole Role
-	var newOwnerUserID UserID
-	if err := s.queryRow(ctx, tx, `
-		SELECT role FROM workspace_members
-		WHERE workspace_id = ? AND user_id = ?
-	`, actor.WorkspaceID, actor.UserID).Scan(&actorRole); err != nil || actorRole != Owner {
-		return ErrForbidden
-	}
-	if err := s.queryRow(ctx, tx, `
-		SELECT user_id, role FROM workspace_members
-		WHERE workspace_id = ? AND id = ?
-	`, actor.WorkspaceID, newOwnerMemberID).Scan(&newOwnerUserID, &targetRole); err != nil {
-		return ErrNotFound
-	}
-	if actor.UserID == newOwnerUserID {
-		return ErrForbidden
-	}
-	if _, err := s.exec(ctx, tx, `
-		UPDATE workspace_members SET role = ?
-		WHERE workspace_id = ? AND user_id = ?
-	`, Owner, actor.WorkspaceID, newOwnerUserID); err != nil {
-		return err
-	}
-	if _, err := s.exec(ctx, tx, `
-		UPDATE workspace_members SET role = ?
-		WHERE workspace_id = ? AND user_id = ?
-	`, Admin, actor.WorkspaceID, actor.UserID); err != nil {
-		return err
-	}
-	now := s.now().UTC()
-	if err := s.ensureSCIMMembership(ctx, tx, actor.WorkspaceID, newOwnerUserID, Owner, true, timestamp(now)); err != nil {
-		return err
-	}
-	if err := s.ensureSCIMMembership(ctx, tx, actor.WorkspaceID, actor.UserID, Admin, true, timestamp(now)); err != nil {
-		return err
-	}
-	if err := s.audit(ctx, tx, AuditEvent{
-		EventType: "workspace.ownership.transferred", ActorUserID: actor.UserID,
-		AuthMethod: actor.AuthMethod, WorkspaceID: actor.WorkspaceID,
-		TargetType: "user", TargetKey: int64(newOwnerUserID),
-		Action: "ownership.transfer", Outcome: "success",
-		RequestID: audit.RequestID, SourceAddress: audit.SourceAddress,
-		Metadata: metadata(map[string]any{"previous_role": targetRole}), CreatedAt: now,
-	}); err != nil {
-		return err
-	}
-	return tx.Commit()
+	return s.notifyMembershipChange(ctx, actor.WorkspaceID, userID, "Workspace admin status changed")
 }
 
 func (s *Service) RemoveMember(
@@ -730,8 +717,10 @@ func (s *Service) RemoveMember(
 	memberID MemberID,
 	audit AuditContext,
 ) error {
-	if s.require(ctx, actor, MembersManage) != nil {
-		return ErrForbidden
+	if actor.TokenKind != "" || actor.AuthMethod == "api_token" || actor.AuthMethod == "scim_token" {
+		if s.require(ctx, actor, MembersManage) != nil {
+			return ErrForbidden
+		}
 	}
 	now := s.now().UTC()
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
@@ -739,9 +728,8 @@ func (s *Service) RemoveMember(
 		return err
 	}
 	defer tx.Rollback()
-	currentActor, err := s.authorizePrincipal(ctx, tx, actor, actor.WorkspaceID, MembersManage)
-	if err != nil {
-		return ErrForbidden
+	if err := s.lockOwnershipWorkspace(ctx, tx, actor.WorkspaceID); err != nil {
+		return err
 	}
 	var userID UserID
 	var role Role
@@ -751,28 +739,29 @@ func (s *Service) RemoveMember(
 	`, actor.WorkspaceID, memberID).Scan(&userID, &role); err != nil {
 		return ErrNotFound
 	}
+	self := actor.UserID == userID && actor.TokenKind == "" && actor.AuthMethod != "api_token" && actor.AuthMethod != "scim_token"
+	permission := MembersManage
+	if self {
+		permission = ""
+	}
+	currentActor, err := s.authorizePrincipal(ctx, tx, actor, actor.WorkspaceID, permission)
+	if err != nil {
+		return ErrForbidden
+	}
 	if role == Owner {
 		return ErrLastOwner
 	}
-	if role == Admin && currentActor.Role != Owner {
+	if role == Admin && currentActor.Role != Owner && !self {
 		return ErrForbidden
 	}
-	if err := s.clearMemberAssignments(ctx, tx, actor.WorkspaceID, userID); err != nil {
-		return err
-	}
-	if _, err := s.exec(ctx, tx, `
-		DELETE FROM workspace_members
-		WHERE workspace_id = ? AND user_id = ?
-	`, actor.WorkspaceID, userID); err != nil {
-		return err
-	}
-	if _, err := s.exec(ctx, tx, `
-		DELETE FROM workspace_notification_preferences
-		WHERE workspace_id = ? AND user_id = ?
-	`, actor.WorkspaceID, userID); err != nil {
+	if err := s.removeWorkspaceMembershipTx(ctx, tx, actor, userID, audit, now); err != nil {
 		return err
 	}
 	if err := s.syncSCIMMembership(ctx, tx, actor.WorkspaceID, userID, role, false, timestamp(now)); err != nil {
+		return err
+	}
+	var ownerID UserID
+	if err := s.queryRow(ctx, tx, `SELECT user_id FROM workspace_members WHERE workspace_id = ? AND role = ?`, actor.WorkspaceID, Owner).Scan(&ownerID); err != nil {
 		return err
 	}
 	if err := s.audit(ctx, tx, AuditEvent{
@@ -784,7 +773,51 @@ func (s *Service) RemoveMember(
 	}); err != nil {
 		return err
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	return s.notifyMembershipRemoval(ctx, actor.WorkspaceID, ownerID, userID, self)
+}
+
+func (s *Service) removeWorkspaceMembershipTx(ctx context.Context, tx *sql.Tx, actor Principal, userID UserID, audit AuditContext, now time.Time) error {
+	result, err := s.exec(ctx, tx, `DELETE FROM workspace_ownership_transfers WHERE workspace_id = ? AND target_user_id = ?`, actor.WorkspaceID, userID)
+	if err != nil {
+		return err
+	}
+	if changed, _ := result.RowsAffected(); changed != 0 {
+		if err := s.audit(ctx, tx, AuditEvent{EventType: "workspace.ownership.cancelled", ActorUserID: actor.UserID, AuthMethod: actor.AuthMethod, WorkspaceID: actor.WorkspaceID, TargetType: "user", TargetKey: int64(userID), Action: "ownership.cancel", Outcome: "success", RequestID: audit.RequestID, SourceAddress: audit.SourceAddress, Metadata: "{}", CreatedAt: now}); err != nil {
+			return err
+		}
+	}
+	if _, err := s.exec(ctx, tx, `UPDATE api_tokens SET revoked_at = ? WHERE workspace_id = ? AND user_id = ? AND revoked_at IS NULL`, timestamp(now), actor.WorkspaceID, userID); err != nil {
+		return err
+	}
+	if _, err := s.exec(ctx, tx, `UPDATE oauth_tokens SET revoked_at = ? WHERE revoked_at IS NULL AND grant_id IN (SELECT id FROM oauth_grants WHERE workspace_id = ? AND user_id = ?)`, timestamp(now), actor.WorkspaceID, userID); err != nil {
+		return err
+	}
+	if _, err := s.exec(ctx, tx, `UPDATE oauth_grants SET revoked_at = ? WHERE workspace_id = ? AND user_id = ? AND revoked_at IS NULL`, timestamp(now), actor.WorkspaceID, userID); err != nil {
+		return err
+	}
+	if _, err := s.exec(ctx, tx, `UPDATE scim_tokens SET revoked_at = ? WHERE created_by_user_id = ? AND workspace_id = ? AND revoked_at IS NULL`, timestamp(now), userID, actor.WorkspaceID); err != nil {
+		return err
+	}
+	if _, err := s.exec(ctx, tx, `DELETE FROM workspace_role_previews WHERE workspace_id = ? AND actor_user_id = ?`, actor.WorkspaceID, userID); err != nil {
+		return err
+	}
+	if _, err := s.exec(ctx, tx, `DELETE FROM ownership_reauthentication_proofs WHERE workspace_id = ? AND user_id = ?`, actor.WorkspaceID, userID); err != nil {
+		return err
+	}
+	if _, err := s.exec(ctx, tx, `DELETE FROM ownership_oidc_requests WHERE workspace_id = ? AND state_hash IN (SELECT state_hash FROM oidc_transactions WHERE user_id = ?)`, actor.WorkspaceID, userID); err != nil {
+		return err
+	}
+	if err := s.clearMemberAssignments(ctx, tx, actor.WorkspaceID, userID); err != nil {
+		return err
+	}
+	if _, err := s.exec(ctx, tx, `DELETE FROM workspace_members WHERE workspace_id = ? AND user_id = ?`, actor.WorkspaceID, userID); err != nil {
+		return err
+	}
+	_, err = s.exec(ctx, tx, `DELETE FROM workspace_notification_preferences WHERE workspace_id = ? AND user_id = ?`, actor.WorkspaceID, userID)
+	return err
 }
 
 func (s *Service) clearMemberAssignments(ctx context.Context, tx *sql.Tx, workspaceID WorkspaceID, userID UserID) error {
@@ -795,9 +828,6 @@ func (s *Service) clearMemberAssignments(ctx context.Context, tx *sql.Tx, worksp
 		return err
 	}
 	if _, err := s.exec(ctx, tx, "UPDATE engagement_next_actions SET owner_id = NULL, version = (SELECT action_version FROM engagements WHERE engagements.workspace_id = engagement_next_actions.workspace_id AND engagements.id = engagement_next_actions.engagement_id) WHERE workspace_id = ? AND owner_id = ?", workspaceID, userID); err != nil {
-		return err
-	}
-	if _, err := s.exec(ctx, tx, "UPDATE engagement_action_history SET owner_id = CASE WHEN owner_id = ? THEN NULL ELSE owner_id END, actor_user_id = CASE WHEN actor_user_id = ? THEN NULL ELSE actor_user_id END WHERE workspace_id = ? AND (owner_id = ? OR actor_user_id = ?)", userID, userID, workspaceID, userID, userID); err != nil {
 		return err
 	}
 	_, err := s.exec(ctx, tx, "UPDATE scheduling_resources SET user_id = NULL WHERE workspace_id = ? AND user_id = ?", workspaceID, userID)
