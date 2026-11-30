@@ -144,7 +144,7 @@ func (h *Handler) renderScheduling(w http.ResponseWriter, r *http.Request, statu
 			return
 		}
 	}
-	data := viewmodel.PageData{CSRF: csrf, Workspace: workspaceByID(workspaces, workspace), Workspaces: workspaces, NavPage: "workspace", NavSection: "workspace", SingleWorkspace: h.workspaceMode == config.WorkspaceModeSingle, FilesEnabled: h.filesEnabled, ClientsEnabled: h.clientsEnabled}
+	data := viewmodel.PageData{CSRF: csrf, Workspace: workspaceByID(workspaces, workspace), Workspaces: workspaces, NavPage: "scheduling", NavSection: "workspace", SingleWorkspace: h.workspaceMode == config.WorkspaceModeSingle, FilesEnabled: h.filesEnabled, ClientsEnabled: h.clientsEnabled}
 	data.Saved = r.URL.Query().Get("saved") == "1"
 	h.localizePage(w, &data)
 	data.Title = data.T("scheduling.title")
