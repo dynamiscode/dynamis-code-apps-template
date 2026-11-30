@@ -468,81 +468,80 @@ func (s *a11yRun) expectKeyboardOrder() error {
 }
 
 // resetPasswordMatrix checks password reset and its unavailable-state error in
-// both locales, both themes and both viewports.
+// the selected locale, both themes and both viewports.
 func (s *a11yRun) resetPasswordMatrix() error {
 	base := s.base
-	for _, resetLocale := range []string{"en", "es"} {
-		for _, theme := range []string{"light", "dark"} {
-			for _, viewport := range []struct {
-				name          string
-				width, height int64
-			}{{"desktop", 1280, 900}, {"mobile", 390, 844}} {
-				matrix := fmt.Sprintf("%s-%s-%s", resetLocale, theme, viewport.name)
-				if err := s.setViewport(viewport.width, viewport.height); err != nil {
+	resetLocale := s.locale
+	for _, theme := range []string{"light", "dark"} {
+		for _, viewport := range []struct {
+			name          string
+			width, height int64
+		}{{"desktop", 1280, 900}, {"mobile", 390, 844}} {
+			matrix := fmt.Sprintf("%s-%s-%s", resetLocale, theme, viewport.name)
+			if err := s.setViewport(viewport.width, viewport.height); err != nil {
+				return err
+			}
+			if err := s.goTo(fmt.Sprintf("%s/language?locale=%s&return_to=%%2Fpassword-reset", base, resetLocale)); err != nil {
+				return err
+			}
+			if err := s.deleteCookie("theme", base); err != nil {
+				return err
+			}
+			if err := s.setCookie("theme", theme, base); err != nil {
+				return err
+			}
+			if err := s.goTo(base + "/password-reset"); err != nil {
+				return err
+			}
+			if err := s.waitFor(`form[action="/password-reset"]`); err != nil {
+				return err
+			}
+			html, err := eval[struct {
+				Theme string `json:"theme"`
+				Lang  string `json:"lang"`
+			}](s.browser, `({ theme: document.documentElement.getAttribute("data-theme") ?? "null", lang: document.documentElement.getAttribute("lang") ?? "null" })`)
+			if err != nil {
+				return err
+			}
+			if html.Theme != theme || html.Lang != resetLocale {
+				return fmt.Errorf("password reset locale/theme mismatch: %s; got %s/%s", matrix, html.Lang, html.Theme)
+			}
+			if err := s.audit("password reset " + matrix); err != nil {
+				return err
+			}
+			if viewport.width < 608 {
+				if err := s.expectMobileNoOverflow("password reset " + matrix); err != nil {
 					return err
 				}
-				if err := s.goTo(fmt.Sprintf("%s/language?locale=%s&return_to=%%2Fpassword-reset", base, resetLocale)); err != nil {
-					return err
-				}
-				if err := s.deleteCookie("theme", base); err != nil {
-					return err
-				}
-				if err := s.setCookie("theme", theme, base); err != nil {
-					return err
-				}
-				if err := s.goTo(base + "/password-reset"); err != nil {
-					return err
-				}
-				if err := s.waitFor(`form[action="/password-reset"]`); err != nil {
-					return err
-				}
-				html, err := eval[struct {
-					Theme string `json:"theme"`
-					Lang  string `json:"lang"`
-				}](s.browser, `({ theme: document.documentElement.getAttribute("data-theme") ?? "null", lang: document.documentElement.getAttribute("lang") ?? "null" })`)
-				if err != nil {
-					return err
-				}
-				if html.Theme != theme || html.Lang != resetLocale {
-					return fmt.Errorf("password reset locale/theme mismatch: %s; got %s/%s", matrix, html.Lang, html.Theme)
-				}
-				if err := s.audit("password reset " + matrix); err != nil {
-					return err
-				}
-				if viewport.width < 608 {
-					if err := s.expectMobileNoOverflow("password reset " + matrix); err != nil {
-						return err
-					}
-				}
+			}
 
-				if err := s.goTo(base + "/password-reset/unavailable"); err != nil {
+			if err := s.goTo(base + "/password-reset/unavailable"); err != nil {
+				return err
+			}
+			if err := s.waitFor("#reset-password"); err != nil {
+				return err
+			}
+			if err := s.typeText("#reset-password", "first-valid-password-123"); err != nil {
+				return err
+			}
+			if err := s.typeText("#reset-password-confirmation", "first-valid-password-123"); err != nil {
+				return err
+			}
+			if err := s.click(`form[action="/password-reset/unavailable"] button[type="submit"]`); err != nil {
+				return err
+			}
+			if err := s.waitFor(`.error[role="alert"]`); err != nil {
+				return err
+			}
+			if err := s.expectFocusRole("alert", "password reset unavailable error did not receive focus: "+matrix); err != nil {
+				return err
+			}
+			if err := s.audit("password reset unavailable " + matrix); err != nil {
+				return err
+			}
+			if viewport.width < 608 {
+				if err := s.expectMobileNoOverflow("password reset unavailable " + matrix); err != nil {
 					return err
-				}
-				if err := s.waitFor("#reset-password"); err != nil {
-					return err
-				}
-				if err := s.typeText("#reset-password", "first-valid-password-123"); err != nil {
-					return err
-				}
-				if err := s.typeText("#reset-password-confirmation", "first-valid-password-123"); err != nil {
-					return err
-				}
-				if err := s.click(`form[action="/password-reset/unavailable"] button[type="submit"]`); err != nil {
-					return err
-				}
-				if err := s.waitFor(`.error[role="alert"]`); err != nil {
-					return err
-				}
-				if err := s.expectFocusRole("alert", "password reset unavailable error did not receive focus: "+matrix); err != nil {
-					return err
-				}
-				if err := s.audit("password reset unavailable " + matrix); err != nil {
-					return err
-				}
-				if viewport.width < 608 {
-					if err := s.expectMobileNoOverflow("password reset unavailable " + matrix); err != nil {
-						return err
-					}
 				}
 			}
 		}
