@@ -7,7 +7,7 @@ const resolve = (revision) => {
   if (head.startsWith(revision)) return head;
   throw new Error("unknown or ambiguous");
 };
-const check = (body, sha = head) => checkReview(body, sha, resolve);
+const check = (body, sha = head) => checkReview(body, sha, resolve, () => "");
 
 const reviewed = `## Browser UX review
 - Status: reviewed
@@ -44,6 +44,14 @@ test("rejects incomplete, blocked, and ambiguous records", () => {
   assert.match(check(reviewed, "def1234567890123456789012345678901234567"), /current PR head/);
   assert.match(check(reviewed.replace("abc1234", "abcdef0")), /unknown or ambiguous/);
   assert.equal(check(reviewed.replace("abc1234", head)), null);
+});
+
+test("reports both resolved revisions when a review is stale", () => {
+  const current = "def1234567890123456789012345678901234567";
+  const error = check(reviewed, current);
+  assert.match(error, new RegExp(`Reviewed SHA: ${head}`));
+  assert.match(error, new RegExp(`Current SHA: ${current}`));
+  assert.doesNotMatch(error, /UI unchanged/i);
 });
 
 test("requires a classification and provenance for each state of every journey", () => {
