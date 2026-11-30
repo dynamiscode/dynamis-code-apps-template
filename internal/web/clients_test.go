@@ -168,6 +168,12 @@ func TestClientCreateOnlyDoesNotRevealCreatedClient(t *testing.T) {
 	if updated.Code != http.StatusSeeOther || updated.Header().Get("Location") != env.listPath()+"/result" {
 		t.Fatalf("write-only update = %d, location %q", updated.Code, updated.Header().Get("Location"))
 	}
+	for _, target := range []clients.ClientID{clientID, clients.ClientID(999999)} {
+		concealed := request(env.routes, http.MethodPost, env.listPath()+"/"+target.String(), url.Values{"csrf": {session.CSRFSecret}, "version": {"1"}, "display_name": {"Updated client"}}, cookies, nil)
+		if concealed.Code != updated.Code || concealed.Header().Get("Location") != updated.Header().Get("Location") {
+			t.Fatalf("unreadable stale or missing update = %d to %q", concealed.Code, concealed.Header().Get("Location"))
+		}
+	}
 	invalid := request(env.routes, http.MethodPost, env.listPath()+"/"+clientID.String(), url.Values{"csrf": {session.CSRFSecret}, "version": {"2"}, "display_name": {""}}, cookies, nil)
 	if invalid.Code != http.StatusUnprocessableEntity || strings.Contains(invalid.Body.String(), clientID.String()) || strings.Contains(invalid.Body.String(), "Updated client") {
 		t.Fatalf("write-only invalid update = %d: %s", invalid.Code, invalid.Body.String())

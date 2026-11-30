@@ -278,7 +278,7 @@ func (h *Handler) renderClientList(
 		HiddenClientSort:       hiddenSort,
 		ClearClientFiltersPath: clearFilters, ClientQuerySuffix: querySuffix, ClientReturnQuery: cloneClientQuery(query).Encode(),
 		CanCreateClients:  h.canAttemptClientAction(request, principal, workspaceID, "clients:create"),
-		CanEditClients:    h.canAttemptClientAction(request, principal, workspaceID, "clients:update"),
+		CanUpdateClients:  h.canAttemptClientAction(request, principal, workspaceID, "clients:update"),
 		CanArchiveClients: h.canAttemptClientAction(request, principal, workspaceID, "clients:archive"),
 		CanRestoreClients: h.canAttemptClientAction(request, principal, workspaceID, "clients:restore"),
 		CanDeleteClients:  h.canAttemptClientAction(request, principal, workspaceID, "clients:delete"),
@@ -705,7 +705,7 @@ func (h *Handler) renderClientDetailWithTimeline(writer http.ResponseWriter, req
 		CanManageFields:   h.canAttemptClientAction(request, principal, workspaceID, "client_fields:read"),
 		CanArchiveClients: h.canAttemptClientAction(request, principal, workspaceID, "clients:archive"),
 		CanRestoreClients: h.canAttemptClientAction(request, principal, workspaceID, "clients:restore"),
-		Client:            client, ClientValues: rows, ClientTimeline: entries, TimelineCorrectionPages: correctionPages, TimelinePage: page, TimelineDraft: timelineDraft, CanEditClients: h.canAttemptClientAction(request, principal, workspaceID, "clients:update"),
+		Client:            client, ClientValues: rows, ClientTimeline: entries, TimelineCorrectionPages: correctionPages, TimelinePage: page, TimelineDraft: timelineDraft, CanUpdateClients: h.canAttemptClientAction(request, principal, workspaceID, "clients:update"), CanEditClients: principal.Permissions[identity.ResourcesWrite],
 		TimelineCorrectionResults: correctionResults, TimelineCorrectionQuery: correctionQuery, TimelineCorrectionPage: correctionPage, TimelineCorrectionHasMore: correctionHasMore,
 		ClientTransactions: transactionsEntries, ClientTransactionsPage: transactionsPage, CanReadClientTransactions: canReadTransactions,
 		ClientDraft: editDraft, ClientEditRejected: draft != nil,
@@ -774,6 +774,9 @@ func (h *Handler) setClientValue(writer http.ResponseWriter, request *http.Reque
 	client, err := h.clients.SetValue(request.Context(), principal, workspaceID, clientID, version, fieldID,
 		request.FormValue("value"), auditContext(request))
 	if err != nil {
+		if h.concealClientWriteError(writer, request, principal, workspaceID, clientID, "clients:update", err) {
+			return
+		}
 		h.clientValueError(writer, request, err)
 		return
 	}
@@ -796,6 +799,9 @@ func (h *Handler) clearClientValue(writer http.ResponseWriter, request *http.Req
 	client, err := h.clients.ClearValue(request.Context(), principal, workspaceID, clientID, version, fieldID,
 		auditContext(request))
 	if err != nil {
+		if h.concealClientWriteError(writer, request, principal, workspaceID, clientID, "clients:update", err) {
+			return
+		}
 		h.clientValueError(writer, request, err)
 		return
 	}
@@ -857,6 +863,9 @@ func (h *Handler) changeClientProperty(writer http.ResponseWriter, request *http
 		return
 	}
 	client, err := h.clients.Update(request.Context(), principal, workspaceID, clientID, version, input, auditContext(request))
+	if h.concealClientWriteError(writer, request, principal, workspaceID, clientID, "clients:update", err) {
+		return
+	}
 	switch {
 	case errors.Is(err, clients.ErrPreconditionFailed):
 		h.renderClientDetail(writer, request, http.StatusConflict, "clients.error_changed", nil)
@@ -889,6 +898,9 @@ func (h *Handler) changeClient(writer http.ResponseWriter, request *http.Request
 		clients.UpdateInput{DisplayName: &displayName, Email: &email, Phone: &phone, Notes: &notes},
 		auditContext(request))
 	if err != nil {
+		if h.concealClientWriteError(writer, request, principal, workspaceID, clientID, "clients:update", err) {
+			return
+		}
 		draft := clients.Input{DisplayName: displayName, Email: email, Phone: phone, Notes: notes}
 		if errors.Is(err, clients.ErrPreconditionFailed) {
 			h.renderClientDetail(writer, request, http.StatusPreconditionFailed, "clients.error_changed", &draft)

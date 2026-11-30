@@ -185,7 +185,7 @@ templ clientDetail(data viewmodel.PageData) {
 				@molecules.ErrorAlert(data.T(data.ErrorKey))
 			}
 		}
-		if !data.CanEditClients {
+		if !data.CanUpdateClients {
 			<p class="status-line">{ data.T("clients.read_only") }</p>
 		}
 		<dl class="detail-values grid grid-cols-1 gap-y-1">
@@ -196,7 +196,7 @@ templ clientDetail(data viewmodel.PageData) {
 		@clientValues(data)
 		<dl class="mt-6">
 			<dt class="text-sm font-semibold">{ data.T("clients.notes") }</dt><dd class="break-words">
-				if data.CanEditClients {
+				if data.CanUpdateClients {
 					{{ hasDraft := data.ClientInlineField == "notes"; conflict := hasDraft && data.ErrorKey == "clients.error_changed"; value := data.Client.Notes; version := strconv.FormatInt(data.Client.Version, 10); if hasDraft { value = data.ClientInlineValue; if !conflict { version = data.ClientInlineVersion } } }}
 					@molecules.NotesEditor(molecules.NotesEditorProps{
 						ID: "inline-notes", Name: "value", Label: data.T("clients.notes")+" "+data.T("ui.optional"),
@@ -215,7 +215,7 @@ templ clientDetail(data viewmodel.PageData) {
 				}
 			</dd>
 		</dl>
-		if data.CanEditClients && data.ClientEditRejected {
+		if data.CanUpdateClients && data.ClientEditRejected {
 			<details data-detail-editor data-detail-discard-message={ data.T("ui.unsaved") } data-detail-dirty-on-load open>
 				<summary class="btn btn-ghost btn-sm">{ data.T("ui.edit") } { data.T("clients.client") }</summary>
 				<dialog open data-detail-dialog aria-labelledby="client-edit-dialog-title">
@@ -251,7 +251,7 @@ templ clientDetail(data viewmodel.PageData) {
 			@molecules.StatusLine(data.T("clients.archived_status"), nil)
 		}
 	</section>
-		if data.CanEditClients {
+		if data.CanArchiveClients {
 			@clientArchiveDialog(data)
 		}
 		if data.CanDeleteClients {
@@ -260,7 +260,7 @@ templ clientDetail(data viewmodel.PageData) {
 }
 
 templ clientInlineField(data viewmodel.PageData, field, label, saved, inputType, maxLength string, required bool) {
-	if data.CanEditClients {
+	if data.CanUpdateClients {
 		{{ hasDraft := data.ClientInlineField == field; conflict := hasDraft && data.ErrorKey == "clients.error_changed"; value := saved; version := strconv.FormatInt(data.Client.Version, 10); inputLabel := label; if !required { inputLabel += " " + data.T("ui.optional") }; if hasDraft { value = data.ClientInlineValue; if !conflict { version = data.ClientInlineVersion } } }}
 		@molecules.InlineEditor(molecules.InlineEditorProps{
 			Saved: saved, Display: saved, Empty: saved == "", EmptyText: data.T("clients.value_none"), Value: value,
@@ -283,7 +283,7 @@ templ clientTimeline(data viewmodel.PageData) {
 	<section class="client-timeline card my-4 p-6" aria-labelledby="client-timeline-heading">
 		<div class="flex flex-wrap justify-between items-center gap-4 mb-6">
 			<h2 id="client-timeline-heading" class="text-xl font-bold">{ data.T("clients.timeline_heading") }</h2>
-			if data.CanEditClients {
+			if data.CanUpdateClients {
 				<button type="button" class="btn btn-primary" data-timeline-open hidden>{ data.T("clients.timeline_add") }</button>
 			}
 		</div>
@@ -328,7 +328,7 @@ templ clientTimeline(data viewmodel.PageData) {
 				<a class="btn btn-sm" href={ templ.SafeURL(clientTimelineURL(data, data.TimelinePage+1) + "#client-timeline-heading") }>{ data.T("items.next_page") }</a>
 			}
 		</nav>
-		if data.CanEditClients {
+		if data.CanUpdateClients {
 			<div data-timeline-composer data-timeline-invalid?={ strings.HasPrefix(data.ErrorKey, "clients.timeline_error_") || data.ErrorKey == "clients.timeline_browse" }>
 				<h3 id="timeline-form-heading" class="text-xl font-bold">{ data.T("clients.timeline_add") }</h3>
 				<p class="text-sm">{ data.Client.DisplayName }</p>
@@ -395,7 +395,7 @@ templ clientValues(data viewmodel.PageData) {
 				for _, value := range data.ClientValues {
 					<dt class="mt-3 text-sm font-semibold">{ value.Label }</dt>
 					<dd class="min-w-0 break-words">
-						if data.CanEditClients {
+						if data.CanUpdateClients {
 							if value.Type == "yes_no" || value.Type == "single_choice" {
 								@clientValueEditor(data, value)
 							} else {

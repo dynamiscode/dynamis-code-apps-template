@@ -89,6 +89,9 @@ func (h *Handler) addClientTimelineEntry(w http.ResponseWriter, r *http.Request)
 		entry, err = h.clients.AddTimelineEntry(r.Context(), principal, workspaceID, clientID, input, auditContext(r))
 	}
 	if err != nil {
+		if h.concealClientWriteError(w, r, principal, workspaceID, clientID, "clients:update", err) {
+			return
+		}
 		key := ""
 		switch {
 		case errors.Is(err, clients.ErrTimelineTextRequired):

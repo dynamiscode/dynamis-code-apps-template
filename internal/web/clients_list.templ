@@ -25,7 +25,7 @@ templ clientList(data viewmodel.PageData) {
 				@clientCreateMenu(data)
 			</div>
 		</div>
-		if !data.ClientListEmpty && !data.CanEditClients {
+		if !data.ClientListEmpty && !data.CanUpdateClients {
 			<p class="status-line">{ data.T("clients.read_only") }</p>
 		}
 		if data.ErrorKey != "" {

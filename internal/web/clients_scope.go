@@ -1,11 +1,13 @@
 package web
 
 import (
+	"errors"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
 
+	"example.com/dynamis-code/apps-template/internal/clients"
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/web/viewmodel"
 )
@@ -29,6 +31,21 @@ func (h *Handler) clientMutationPrincipal(writer http.ResponseWriter, request *h
 func (h *Handler) canAttemptClientAction(request *http.Request, principal identity.Principal, workspaceID identity.WorkspaceID, permission identity.Permission) bool {
 	_, err := h.identity.PlanResourceAccess(request.Context(), principal, workspaceID, permission)
 	return err == nil
+}
+
+func (h *Handler) concealClientWriteError(writer http.ResponseWriter, request *http.Request, principal identity.Principal, workspaceID identity.WorkspaceID, clientID clients.ClientID, permission identity.Permission, err error) bool {
+	if !errors.Is(err, clients.ErrNotFound) && !errors.Is(err, clients.ErrPreconditionFailed) && !errors.Is(err, identity.ErrForbidden) {
+		return false
+	}
+	if !h.canAttemptClientAction(request, principal, workspaceID, permission) {
+		return false
+	}
+	_, readErr := h.clients.Get(request.Context(), principal, workspaceID, clientID)
+	if !errors.Is(readErr, clients.ErrNotFound) && !errors.Is(readErr, identity.ErrForbidden) {
+		return false
+	}
+	h.redirect(writer, request, h.clientsPath(workspaceID)+"/result")
+	return true
 }
 
 func (h *Handler) redirectClientWrite(writer http.ResponseWriter, request *http.Request, workspaceID identity.WorkspaceID, clientID string, readable bool) {

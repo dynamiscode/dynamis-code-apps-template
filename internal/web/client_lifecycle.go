@@ -42,6 +42,13 @@ func (h *Handler) changeClientArchive(writer http.ResponseWriter, request *http.
 		client, err = h.clients.Unarchive(request.Context(), principal, workspaceID, clientID, auditContext(request))
 	}
 	if err != nil {
+		permission := identity.Permission("clients:restore")
+		if archive {
+			permission = "clients:archive"
+		}
+		if h.concealClientWriteError(writer, request, principal, workspaceID, clientID, permission, err) {
+			return
+		}
 		h.clientError(writer, request, err)
 		return
 	}
@@ -66,6 +73,9 @@ func (h *Handler) deleteClient(writer http.ResponseWriter, request *http.Request
 		return
 	}
 	if err := h.clients.Delete(request.Context(), principal, workspaceID, clientID, auditContext(request)); err != nil {
+		if h.concealClientWriteError(writer, request, principal, workspaceID, clientID, "clients:delete", err) {
+			return
+		}
 		h.clientError(writer, request, err)
 		return
 	}

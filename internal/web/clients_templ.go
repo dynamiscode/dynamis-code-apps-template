@@ -1164,7 +1164,7 @@ func clientDetail(data viewmodel.PageData) templ.Component {
 				}
 			}
 		}
-		if !data.CanEditClients {
+		if !data.CanUpdateClients {
 			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 95, "<p class=\"status-line\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
@@ -1271,7 +1271,7 @@ func clientDetail(data viewmodel.PageData) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		if data.CanEditClients {
+		if data.CanUpdateClients {
 			hasDraft := data.ClientInlineField == "notes"
 			conflict := hasDraft && data.ErrorKey == "clients.error_changed"
 			value := data.Client.Notes
@@ -1331,7 +1331,7 @@ func clientDetail(data viewmodel.PageData) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		if data.CanEditClients && data.ClientEditRejected {
+		if data.CanUpdateClients && data.ClientEditRejected {
 			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 111, "<details data-detail-editor data-detail-discard-message=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
@@ -1650,7 +1650,7 @@ func clientDetail(data viewmodel.PageData) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		if data.CanEditClients {
+		if data.CanArchiveClients {
 			templ_7745c5c3_Err = clientArchiveDialog(data).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
@@ -1683,7 +1683,7 @@ func clientInlineField(data viewmodel.PageData, field, label, saved, inputType, 
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		if data.CanEditClients {
+		if data.CanUpdateClients {
 			hasDraft := data.ClientInlineField == field
 			conflict := hasDraft && data.ErrorKey == "clients.error_changed"
 			value := saved
@@ -1778,7 +1778,7 @@ func clientTimeline(data viewmodel.PageData) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		if data.CanEditClients {
+		if data.CanUpdateClients {
 			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 139, "<button type=\"button\" class=\"btn btn-primary\" data-timeline-open hidden>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
@@ -2129,7 +2129,7 @@ func clientTimeline(data viewmodel.PageData) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		if data.CanEditClients {
+		if data.CanUpdateClients {
 			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 175, "<div data-timeline-composer")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
@@ -2652,7 +2652,7 @@ func clientValues(data viewmodel.PageData) templ.Component {
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				if data.CanEditClients {
+				if data.CanUpdateClients {
 					if value.Type == "yes_no" || value.Type == "single_choice" {
 						templ_7745c5c3_Err = clientValueEditor(data, value).Render(ctx, templ_7745c5c3_Buffer)
 						if templ_7745c5c3_Err != nil {
