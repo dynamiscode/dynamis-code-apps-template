@@ -151,9 +151,11 @@ func (h *Handler) ownershipMutation(writer http.ResponseWriter, request *http.Re
 		h.renderOwnership(writer, request, session, csrf, http.StatusUnprocessableEntity, "ownership.confirm_required")
 		return
 	}
-	credential := request.FormValue("password")
+	var credential identity.OwnershipReauthentication
 	if session.AuthMethod == "oidc" {
-		credential = cookieValue(request, "ownership_reauth")
+		credential.OIDCProof = cookieValue(request, "ownership_reauth")
+	} else {
+		credential.Password = request.FormValue("password")
 	}
 	var err error
 	switch action {

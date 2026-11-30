@@ -38,22 +38,27 @@ func (s *Service) ownershipSession(ctx context.Context, secret string, targetRol
 	return session, nil
 }
 
-func (s *Service) consumeOwnershipReauthentication(ctx context.Context, tx *sql.Tx, session Session, workspaceID WorkspaceID, target MemberID, transferID, operation, credential string) error {
+type OwnershipReauthentication struct {
+	Password  string
+	OIDCProof string
+}
+
+func (s *Service) consumeOwnershipReauthentication(ctx context.Context, tx *sql.Tx, session Session, workspaceID WorkspaceID, target MemberID, transferID, operation string, credential OwnershipReauthentication) error {
 	var active int
 	if err := s.queryRow(ctx, tx, `SELECT 1 FROM sessions WHERE id = ? AND user_id = ? AND revoked_at IS NULL AND expires_at > ?`, session.ID, session.UserID, timestamp(s.now().UTC())).Scan(&active); err != nil {
 		return ErrInvalidSession
 	}
 	if session.AuthMethod == "local" {
 		var encoded sql.NullString
-		if err := s.queryRow(ctx, tx, `SELECT password_hash FROM users WHERE id = ?`, session.UserID).Scan(&encoded); err != nil || !encoded.Valid || !verifyPassword(credential, encoded.String) {
+		if err := s.queryRow(ctx, tx, `SELECT password_hash FROM users WHERE id = ?`, session.UserID).Scan(&encoded); err != nil || !encoded.Valid || !verifyPassword(credential.Password, encoded.String) {
 			return ErrInvalidCredentials
 		}
 		return nil
 	}
-	if session.AuthMethod != "oidc" || credential == "" {
+	if session.AuthMethod != "oidc" || credential.OIDCProof == "" {
 		return ErrInvalidCredentials
 	}
-	result, err := s.exec(ctx, tx, `DELETE FROM ownership_reauthentication_proofs WHERE secret_hash = ? AND user_id = ? AND session_id = ? AND workspace_id = ? AND target_member_id = ? AND transfer_id = ? AND operation = ? AND expires_at > ?`, hashSecret(credential), session.UserID, session.ID, workspaceID, target, transferID, operation, timestamp(s.now().UTC()))
+	result, err := s.exec(ctx, tx, `DELETE FROM ownership_reauthentication_proofs WHERE secret_hash = ? AND user_id = ? AND session_id = ? AND workspace_id = ? AND target_member_id = ? AND transfer_id = ? AND operation = ? AND expires_at > ?`, hashSecret(credential.OIDCProof), session.UserID, session.ID, workspaceID, target, transferID, operation, timestamp(s.now().UTC()))
 	if err != nil {
 		return err
 	}
@@ -92,11 +97,11 @@ func (s *Service) auditOwnershipFailure(ctx context.Context, session Session, wo
 	*result = errors.Join(*result, err)
 }
 
-func (s *Service) ProposeOwnershipTransfer(ctx context.Context, sessionSecret string, workspaceID WorkspaceID, target MemberID, credential string, audit AuditContext) error {
+func (s *Service) ProposeOwnershipTransfer(ctx context.Context, sessionSecret string, workspaceID WorkspaceID, target MemberID, credential OwnershipReauthentication, audit AuditContext) error {
 	return s.proposeOwnershipTransfer(ctx, sessionSecret, workspaceID, target, credential, nil, audit)
 }
 
-func (s *Service) ProposeOwnershipTransferWithAPIToken(ctx context.Context, apiToken, sessionSecret string, workspaceID WorkspaceID, target MemberID, credential string, audit AuditContext) error {
+func (s *Service) ProposeOwnershipTransferWithAPIToken(ctx context.Context, apiToken, sessionSecret string, workspaceID WorkspaceID, target MemberID, credential OwnershipReauthentication, audit AuditContext) error {
 	actor, err := s.AuthenticateAPIToken(ctx, apiToken, OwnershipTransfer, audit)
 	if err != nil {
 		return err
@@ -107,7 +112,7 @@ func (s *Service) ProposeOwnershipTransferWithAPIToken(ctx context.Context, apiT
 	return s.proposeOwnershipTransfer(ctx, sessionSecret, workspaceID, target, credential, &actor, audit)
 }
 
-func (s *Service) proposeOwnershipTransfer(ctx context.Context, sessionSecret string, workspaceID WorkspaceID, target MemberID, credential string, token *Principal, audit AuditContext) (resultErr error) {
+func (s *Service) proposeOwnershipTransfer(ctx context.Context, sessionSecret string, workspaceID WorkspaceID, target MemberID, credential OwnershipReauthentication, token *Principal, audit AuditContext) (resultErr error) {
 	session, err := s.ownershipSession(ctx, sessionSecret, Owner)
 	if err != nil {
 		return err
@@ -178,7 +183,7 @@ func (s *Service) proposeOwnershipTransfer(ctx context.Context, sessionSecret st
 	return s.notifyOwnership(ctx, targetUser, workspaceID, "Ownership transfer proposed", "Open the workspace selector to review the ownership transfer.")
 }
 
-func (s *Service) AcceptOwnershipTransfer(ctx context.Context, sessionSecret string, workspaceID WorkspaceID, credential string, audit AuditContext) (resultErr error) {
+func (s *Service) AcceptOwnershipTransfer(ctx context.Context, sessionSecret string, workspaceID WorkspaceID, credential OwnershipReauthentication, audit AuditContext) (resultErr error) {
 	session, err := s.ownershipSession(ctx, sessionSecret, Owner)
 	if err != nil {
 		return err

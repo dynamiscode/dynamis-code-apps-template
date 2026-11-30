@@ -224,8 +224,19 @@ func (h *handler) transferOwnership(writer http.ResponseWriter, request *http.Re
 		h.unauthorized(writer, request)
 		return
 	}
+	authSession, err := h.identity.AuthenticateSession(request.Context(), session.Value)
+	if err != nil {
+		h.identityProblem(writer, request, err)
+		return
+	}
+	var credential identity.OwnershipReauthentication
+	if authSession.AuthMethod == "oidc" {
+		credential.OIDCProof = input.Credential
+	} else {
+		credential.Password = input.Credential
+	}
 	bearer := strings.Fields(request.Header.Get("Authorization"))[1]
-	err = h.identity.ProposeOwnershipTransferWithAPIToken(request.Context(), bearer, session.Value, workspaceID, input.MemberID, input.Credential, h.auditContext(request))
+	err = h.identity.ProposeOwnershipTransferWithAPIToken(request.Context(), bearer, session.Value, workspaceID, input.MemberID, credential, h.auditContext(request))
 	if errors.Is(err, identity.ErrOwnershipNotification) {
 		writeJSON(writer, http.StatusAccepted, map[string]string{"status": "pending", "notificationWarning": "The transfer was proposed, but the notification could not be delivered."})
 		return

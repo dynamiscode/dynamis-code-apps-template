@@ -32,6 +32,7 @@ var (
 type Service struct {
 	db             *sql.DB
 	driver         config.DatabaseDriver
+	logger         *slog.Logger
 	now            func() time.Time
 	passwordParams passwordParams
 	dummyHash      string
@@ -58,6 +59,7 @@ func NewServiceWithMFA(db *sql.DB, driver config.DatabaseDriver, mfa MFAConfig) 
 	service := &Service{
 		db:               db,
 		driver:           driver,
+		logger:           slog.Default(),
 		now:              time.Now,
 		passwordParams:   defaultPasswordParams,
 		dummyHash:        dummyHash,
@@ -673,7 +675,7 @@ func (s *Service) AddMember(
 	}
 	notificationErr := s.notifyMembershipChange(ctx, actor.WorkspaceID, userID, "Workspace membership added")
 	if notificationErr != nil && !currentActor.Permissions[MembersRead] {
-		slog.Error("workspace membership notification failed", "workspace_id", actor.WorkspaceID.String())
+		s.logger.Error("workspace membership notification failed", "workspace_id", actor.WorkspaceID.String())
 		return nil
 	}
 	return notificationErr
@@ -834,7 +836,7 @@ func (s *Service) RemoveMember(
 	}
 	notificationErr := s.notifyMembershipRemoval(ctx, actor.WorkspaceID, ownerID, userID, self)
 	if notificationErr != nil && !self && !currentActor.Permissions[MembersRead] {
-		slog.Error("workspace membership notification failed", "workspace_id", actor.WorkspaceID.String())
+		s.logger.Error("workspace membership notification failed", "workspace_id", actor.WorkspaceID.String())
 		return nil
 	}
 	return notificationErr

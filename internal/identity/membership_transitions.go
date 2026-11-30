@@ -3,7 +3,6 @@ package identity
 import (
 	"context"
 	"errors"
-	"log/slog"
 )
 
 // ErrMembershipNotification means the membership change committed but notification failed.
@@ -17,7 +16,7 @@ func (s *Service) auditMembershipDenial(ctx context.Context, actor Principal, ta
 		Metadata: metadata(map[string]any{"token_kind": actor.TokenKind, "token_key": actor.TokenKey}), CreatedAt: s.now().UTC(),
 	})
 	if err != nil {
-		slog.Error("workspace membership denial audit failed", "workspace_id", actor.WorkspaceID.String())
+		s.logger.Error("workspace membership denial audit failed", "workspace_id", actor.WorkspaceID.String())
 	}
 }
 

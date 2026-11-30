@@ -2,6 +2,7 @@ package identity
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -77,8 +78,14 @@ func TestOwnershipOIDCSignedFreshAuthentication(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := service.ProposeOwnershipTransfer(ctx, session.Secret, bootstrap.WorkspaceID, member, proof, AuditContext{}); err != nil {
+			if err := service.ProposeOwnershipTransfer(ctx, session.Secret, bootstrap.WorkspaceID, member, OwnershipReauthentication{Password: proof}, AuditContext{}); !errors.Is(err, ErrInvalidCredentials) {
+				t.Fatalf("proof in password field: %v", err)
+			}
+			if err := service.ProposeOwnershipTransfer(ctx, session.Secret, bootstrap.WorkspaceID, member, OwnershipReauthentication{OIDCProof: proof}, AuditContext{}); err != nil {
 				t.Fatal(err)
+			}
+			if err := service.ProposeOwnershipTransfer(ctx, session.Secret, bootstrap.WorkspaceID, member, OwnershipReauthentication{OIDCProof: proof}, AuditContext{}); !errors.Is(err, ErrInvalidCredentials) {
+				t.Fatalf("proof replay: %v", err)
 			}
 			if _, err := registry.CompleteOwnershipReauthentication(ctx, service, session.Secret, transaction.State, transaction.PKCEVerifier, transaction.Nonce, "code"); err == nil {
 				t.Fatal("callback replay accepted")

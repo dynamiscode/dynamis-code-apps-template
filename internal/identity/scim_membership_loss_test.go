@@ -25,7 +25,7 @@ func TestSCIMMembershipLossRevokesPendingActionsAndCredentials(t *testing.T) {
 			}
 			ownerSession := ownershipTestSession(t, service, bootstrap.UserID)
 			member := memberIDFor(t, service, owner, target)
-			if err := service.ProposeOwnershipTransfer(ctx, ownerSession, bootstrap.WorkspaceID, member, "owner-long-password", AuditContext{}); err != nil {
+			if err := service.ProposeOwnershipTransfer(ctx, ownerSession, bootstrap.WorkspaceID, member, OwnershipReauthentication{Password: "owner-long-password"}, AuditContext{}); err != nil {
 				t.Fatal(err)
 			}
 			now := timestamp(service.now())
@@ -112,7 +112,7 @@ func TestAccountDeletionCancelsOwnershipTransfer(t *testing.T) {
 	insertMembership(t, service, db, bootstrap.WorkspaceID, target, Member)
 	member := memberIDFor(t, service, owner, target)
 	session := ownershipTestSession(t, service, bootstrap.UserID)
-	if err := service.ProposeOwnershipTransfer(ctx, session, bootstrap.WorkspaceID, member, "owner-long-password", AuditContext{}); err != nil {
+	if err := service.ProposeOwnershipTransfer(ctx, session, bootstrap.WorkspaceID, member, OwnershipReauthentication{Password: "owner-long-password"}, AuditContext{}); err != nil {
 		t.Fatal(err)
 	}
 	if err := service.DeleteAccount(ctx, bootstrap.UserID, "owner-long-password", AuditContext{}); err != ErrOwnedWorkspace {

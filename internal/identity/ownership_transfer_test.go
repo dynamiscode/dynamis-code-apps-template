@@ -30,10 +30,13 @@ func TestOwnershipTransferAuthenticationAndCancellation(t *testing.T) {
 	ownerSession := ownershipTestSession(t, service, bootstrap.UserID)
 	targetSession := ownershipTestSession(t, service, target)
 	otherSession := ownershipTestSession(t, service, other)
-	if err := service.ProposeOwnershipTransfer(ctx, ownerSession, bootstrap.WorkspaceID, member, "wrong", AuditContext{}); !errors.Is(err, ErrInvalidCredentials) {
+	if err := service.ProposeOwnershipTransfer(ctx, ownerSession, bootstrap.WorkspaceID, member, OwnershipReauthentication{Password: "wrong"}, AuditContext{}); !errors.Is(err, ErrInvalidCredentials) {
 		t.Fatalf("wrong password: %v", err)
 	}
-	if err := service.ProposeOwnershipTransfer(ctx, ownerSession, bootstrap.WorkspaceID, member, "owner-long-password", AuditContext{}); err != nil {
+	if err := service.ProposeOwnershipTransfer(ctx, ownerSession, bootstrap.WorkspaceID, member, OwnershipReauthentication{OIDCProof: "owner-long-password"}, AuditContext{}); !errors.Is(err, ErrInvalidCredentials) {
+		t.Fatalf("password in proof field: %v", err)
+	}
+	if err := service.ProposeOwnershipTransfer(ctx, ownerSession, bootstrap.WorkspaceID, member, OwnershipReauthentication{Password: "owner-long-password"}, AuditContext{}); err != nil {
 		t.Fatal(err)
 	}
 	pending, err := service.ListPendingOwnershipTransfersForUser(ctx, target)
@@ -43,13 +46,13 @@ func TestOwnershipTransferAuthenticationAndCancellation(t *testing.T) {
 	if _, err := service.PendingOwnershipTransfer(ctx, other, bootstrap.WorkspaceID); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("other lookup: %v", err)
 	}
-	if err := service.AcceptOwnershipTransfer(ctx, otherSession, bootstrap.WorkspaceID, "user-long-password", AuditContext{}); !errors.Is(err, ErrInvalidOwnershipTransfer) {
+	if err := service.AcceptOwnershipTransfer(ctx, otherSession, bootstrap.WorkspaceID, OwnershipReauthentication{Password: "user-long-password"}, AuditContext{}); !errors.Is(err, ErrInvalidOwnershipTransfer) {
 		t.Fatalf("other acceptance: %v", err)
 	}
 	if err := service.CancelOwnershipTransfer(ctx, ownerSession, bootstrap.WorkspaceID, AuditContext{}); err != nil {
 		t.Fatal(err)
 	}
-	if err := service.AcceptOwnershipTransfer(ctx, targetSession, bootstrap.WorkspaceID, "user-long-password", AuditContext{}); !errors.Is(err, ErrInvalidOwnershipTransfer) {
+	if err := service.AcceptOwnershipTransfer(ctx, targetSession, bootstrap.WorkspaceID, OwnershipReauthentication{Password: "user-long-password"}, AuditContext{}); !errors.Is(err, ErrInvalidOwnershipTransfer) {
 		t.Fatalf("cancelled acceptance: %v", err)
 	}
 }
@@ -64,14 +67,14 @@ func TestOwnershipAcceptanceCompetesWithRemoval(t *testing.T) {
 	member := memberIDFor(t, service, owner, target)
 	ownerSession := ownershipTestSession(t, service, bootstrap.UserID)
 	targetSession := ownershipTestSession(t, service, target)
-	if err := service.ProposeOwnershipTransfer(ctx, ownerSession, bootstrap.WorkspaceID, member, "owner-long-password", AuditContext{}); err != nil {
+	if err := service.ProposeOwnershipTransfer(ctx, ownerSession, bootstrap.WorkspaceID, member, OwnershipReauthentication{Password: "owner-long-password"}, AuditContext{}); err != nil {
 		t.Fatal(err)
 	}
 	var wg sync.WaitGroup
 	wg.Add(2)
 	go func() {
 		defer wg.Done()
-		_ = service.AcceptOwnershipTransfer(ctx, targetSession, bootstrap.WorkspaceID, "user-long-password", AuditContext{})
+		_ = service.AcceptOwnershipTransfer(ctx, targetSession, bootstrap.WorkspaceID, OwnershipReauthentication{Password: "user-long-password"}, AuditContext{})
 	}()
 	go func() { defer wg.Done(); _ = service.RemoveMember(ctx, owner, member, AuditContext{}) }()
 	wg.Wait()
@@ -125,22 +128,22 @@ func TestOwnershipOIDCProofBindingAndReplay(t *testing.T) {
 	session := oidcSession.Session
 	wrong := session
 	wrong.UserID = other
-	if err := service.consumeOwnershipReauthentication(ctx, tx, wrong, bootstrap.WorkspaceID, 42, "transfer", "accept", "proof"); !errors.Is(err, ErrInvalidSession) {
+	if err := service.consumeOwnershipReauthentication(ctx, tx, wrong, bootstrap.WorkspaceID, 42, "transfer", "accept", OwnershipReauthentication{OIDCProof: "proof"}); !errors.Is(err, ErrInvalidSession) {
 		t.Fatalf("wrong user: %v", err)
 	}
-	if err := service.consumeOwnershipReauthentication(ctx, tx, session, bootstrap.WorkspaceID, 43, "transfer", "accept", "proof"); !errors.Is(err, ErrInvalidCredentials) {
+	if err := service.consumeOwnershipReauthentication(ctx, tx, session, bootstrap.WorkspaceID, 43, "transfer", "accept", OwnershipReauthentication{OIDCProof: "proof"}); !errors.Is(err, ErrInvalidCredentials) {
 		t.Fatalf("wrong target: %v", err)
 	}
-	if err := service.consumeOwnershipReauthentication(ctx, tx, session, bootstrap.WorkspaceID, 42, "replacement", "accept", "proof"); !errors.Is(err, ErrInvalidCredentials) {
+	if err := service.consumeOwnershipReauthentication(ctx, tx, session, bootstrap.WorkspaceID, 42, "replacement", "accept", OwnershipReauthentication{OIDCProof: "proof"}); !errors.Is(err, ErrInvalidCredentials) {
 		t.Fatalf("replacement transfer: %v", err)
 	}
-	if err := service.consumeOwnershipReauthentication(ctx, tx, session, bootstrap.WorkspaceID, 42, "transfer", "propose", "proof"); !errors.Is(err, ErrInvalidCredentials) {
+	if err := service.consumeOwnershipReauthentication(ctx, tx, session, bootstrap.WorkspaceID, 42, "transfer", "propose", OwnershipReauthentication{OIDCProof: "proof"}); !errors.Is(err, ErrInvalidCredentials) {
 		t.Fatalf("wrong operation: %v", err)
 	}
-	if err := service.consumeOwnershipReauthentication(ctx, tx, session, bootstrap.WorkspaceID, 42, "transfer", "accept", "proof"); err != nil {
+	if err := service.consumeOwnershipReauthentication(ctx, tx, session, bootstrap.WorkspaceID, 42, "transfer", "accept", OwnershipReauthentication{OIDCProof: "proof"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := service.consumeOwnershipReauthentication(ctx, tx, session, bootstrap.WorkspaceID, 42, "transfer", "accept", "proof"); !errors.Is(err, ErrInvalidCredentials) {
+	if err := service.consumeOwnershipReauthentication(ctx, tx, session, bootstrap.WorkspaceID, 42, "transfer", "accept", OwnershipReauthentication{OIDCProof: "proof"}); !errors.Is(err, ErrInvalidCredentials) {
 		t.Fatalf("replay: %v", err)
 	}
 }
@@ -192,7 +195,7 @@ func TestOwnershipExpirationOnLookup(t *testing.T) {
 	insertMembership(t, service, db, bootstrap.WorkspaceID, target, Member)
 	member := memberIDFor(t, service, owner, target)
 	session := ownershipTestSession(t, service, bootstrap.UserID)
-	if err := service.ProposeOwnershipTransfer(ctx, session, bootstrap.WorkspaceID, member, "owner-long-password", AuditContext{}); err != nil {
+	if err := service.ProposeOwnershipTransfer(ctx, session, bootstrap.WorkspaceID, member, OwnershipReauthentication{Password: "owner-long-password"}, AuditContext{}); err != nil {
 		t.Fatal(err)
 	}
 	future := service.now().Add(ownershipTransferLifetime)
