@@ -50,7 +50,9 @@ var (
 )
 
 func TestMain(m *testing.M) {
+	start := time.Now()
 	cleanup, err := startFixtures()
+	fmt.Fprintf(os.Stderr, "browsertest fixture setup: %s\n", time.Since(start))
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "browsertest fixtures:", err)
 		os.Exit(1)

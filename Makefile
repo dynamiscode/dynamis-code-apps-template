@@ -136,7 +136,7 @@ accessibility-smoke:
 	./scripts/accessibility-smoke.sh
 
 browser-smoke:
-	go test -tags browser -count=1 -timeout 30m ./internal/browsertest/... ./cmd/browsersmoke ./cmd/preview ./cmd/screenshot
+	go test -tags browser -count=1 -v -timeout 30m ./internal/browsertest/... ./cmd/browsersmoke ./cmd/preview ./cmd/screenshot
 
 profile-preflight:
 	sh scripts/profile-preflight.sh $(BASE)
