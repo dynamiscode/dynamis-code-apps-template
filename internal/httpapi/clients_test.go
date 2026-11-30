@@ -110,6 +110,51 @@ func TestClientCreateAndUpdateUseShortIDsAndValidation(t *testing.T) {
 	}
 }
 
+func TestClientCreateWithWriteOnlyScopeReturnsNoContent(t *testing.T) {
+	handler, db, workspaceID, _ := testHandler(t)
+	auth, err := identity.NewService(db, config.SQLite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var userID identity.UserID
+	var workspaceKey identity.WorkspaceID
+	if err := db.QueryRow("SELECT user_id, workspace_id FROM workspace_members LIMIT 1").Scan(&userID, &workspaceKey); err != nil {
+		t.Fatal(err)
+	}
+	principal, err := auth.Authorize(context.Background(), userID, workspaceKey, identity.ResourcesWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, err := auth.CreateAPIToken(context.Background(), principal, "create-only", []identity.Permission{"clients:create"}, nil, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	response := serveAuthorized(handler, http.MethodPost, "/api/v1/workspaces/"+workspaceID+"/clients", `{"displayName":"Write only"}`, token.Secret, nil)
+	if response.Code != http.StatusNoContent || response.Body.Len() != 0 || response.Header().Get("Location") != "" || response.Header().Get("ETag") != "" {
+		t.Fatalf("create = %d headers %v body %q", response.Code, response.Header(), response.Body.String())
+	}
+	var count int
+	if err := db.QueryRow("SELECT COUNT(*) FROM clients WHERE display_name = ?", "Write only").Scan(&count); err != nil || count != 1 {
+		t.Fatalf("committed clients = %d, %v", count, err)
+	}
+	var clientID clients.ClientID
+	if err := db.QueryRow("SELECT id FROM clients WHERE display_name = ?", "Write only").Scan(&clientID); err != nil {
+		t.Fatal(err)
+	}
+	updateToken, err := auth.CreateAPIToken(context.Background(), principal, "update-only", []identity.Permission{"clients:update"}, nil, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	response = serveAuthorized(handler, http.MethodPatch, "/api/v1/workspaces/"+workspaceID+"/clients/"+clientID.String(), `{"phone":"123"}`, updateToken.Secret, map[string]string{"If-Match": `"v1"`})
+	if response.Code != http.StatusNoContent || response.Body.Len() != 0 || response.Header().Get("Location") != "" || response.Header().Get("ETag") != "" {
+		t.Fatalf("update = %d headers %v body %q", response.Code, response.Header(), response.Body.String())
+	}
+	var phone string
+	if err := db.QueryRow("SELECT phone FROM clients WHERE id = ?", clientID).Scan(&phone); err != nil || phone != "123" {
+		t.Fatalf("committed phone = %q, %v", phone, err)
+	}
+}
+
 func TestClientWritesNeedWriteScope(t *testing.T) {
 	handler, db, workspaceID, _ := testHandler(t)
 	ctx := context.Background()

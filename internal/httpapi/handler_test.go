@@ -363,6 +363,8 @@ func testHandlerWithBodyLimit(t *testing.T, storage func(*config.Storage), bodyL
 		identity.RolesRead, identity.RolesCreate, identity.RolesUpdate, identity.RolesDelete, identity.RolesAssign,
 		identity.InvitationsManage, identity.WebhooksRead, identity.WebhooksManage,
 		identity.ResourcesRead, identity.ResourcesWrite, identity.SCIMManage,
+		"clients:read", "clients:create", "clients:update", "clients:archive", "clients:restore", "clients:delete",
+		"client_fields:read", "client_fields:create", "client_fields:archive", "client_fields:restore", "client_fields:delete",
 	}, nil, identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)

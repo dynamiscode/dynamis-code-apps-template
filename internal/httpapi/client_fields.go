@@ -39,7 +39,7 @@ func (h *handler) listClientFields(writer http.ResponseWriter, request *http.Req
 		h.invalidRequest(writer, request, "The request parameters are invalid.")
 		return
 	}
-	principal, ok := h.workspaceBearer(writer, request, workspaceID, identity.ResourcesRead)
+	principal, ok := h.workspaceBearer(writer, request, workspaceID, "client_fields:read")
 	if !ok {
 		return
 	}
@@ -63,7 +63,7 @@ func (h *handler) createClientField(writer http.ResponseWriter, request *http.Re
 		h.invalidRequest(writer, request, "The request parameters are invalid.")
 		return
 	}
-	principal, ok := h.workspaceBearer(writer, request, workspaceID, identity.WorkspaceUpdate)
+	principal, ok := h.workspaceBearer(writer, request, workspaceID, "client_fields:create")
 	if !ok {
 		return
 	}
@@ -77,6 +77,10 @@ func (h *handler) createClientField(writer http.ResponseWriter, request *http.Re
 	}, h.auditContext(request))
 	if err != nil {
 		h.clientError(writer, request, err)
+		return
+	}
+	if field.ID == 0 {
+		writer.WriteHeader(http.StatusNoContent)
 		return
 	}
 	writer.Header().Set(
@@ -104,7 +108,11 @@ func (h *handler) changeClientField(writer http.ResponseWriter, request *http.Re
 		h.invalidRequest(writer, request, "The request parameters are invalid.")
 		return
 	}
-	principal, ok := h.workspaceBearer(writer, request, workspaceID, identity.WorkspaceUpdate)
+	permission := identity.Permission("client_fields:restore")
+	if archive {
+		permission = "client_fields:archive"
+	}
+	principal, ok := h.workspaceBearer(writer, request, workspaceID, permission)
 	if !ok {
 		return
 	}
@@ -121,6 +129,10 @@ func (h *handler) changeClientField(writer http.ResponseWriter, request *http.Re
 		h.clientError(writer, request, err)
 		return
 	}
+	if field.ID == 0 {
+		writer.WriteHeader(http.StatusNoContent)
+		return
+	}
 	writeJSON(writer, http.StatusOK, field)
 }
 
@@ -135,7 +147,7 @@ func (h *handler) deleteClientField(writer http.ResponseWriter, request *http.Re
 		h.invalidRequest(writer, request, "The request parameters are invalid.")
 		return
 	}
-	principal, ok := h.workspaceBearer(writer, request, workspaceID, identity.WorkspaceUpdate)
+	principal, ok := h.workspaceBearer(writer, request, workspaceID, "client_fields:delete")
 	if !ok {
 		return
 	}

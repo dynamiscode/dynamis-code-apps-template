@@ -157,7 +157,9 @@ func newTestStateWith(t *testing.T, mcpConfig config.MCP, withClients bool) *tes
 	}
 	scopes := []identity.Permission{identity.ResourcesRead, identity.ResourcesWrite}
 	if withClients {
-		// Field, option, and permanent client delete need workspace:update, as REST does.
+		for _, scope := range supportedScopes[2:] {
+			scopes = append(scopes, identity.Permission(scope))
+		}
 		scopes = append(scopes, identity.WorkspaceUpdate)
 	}
 	token, err := authService.CreateAPIToken(ctx, actor, "MCP test", scopes, nil, identity.AuditContext{})

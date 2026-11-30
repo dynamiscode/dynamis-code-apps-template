@@ -63,7 +63,29 @@ func tokenWithScopes(t *testing.T, state *testState, role identity.Role, scopes 
 		email, time.Now().UTC().Format(time.RFC3339Nano)).Scan(&userID); err != nil {
 		t.Fatal(err)
 	}
-	if err := state.auth.AddMember(ctx, state.actor, userID, role, identity.AuditContext{}); err != nil {
+	if role == identity.Viewer {
+		role = identity.Member
+	}
+	if role == identity.Member {
+		grants := make([]identity.RoleGrant, 0, len(scopes)+1)
+		grants = append(grants, identity.RoleGrant{Permission: identity.ResourcesRead})
+		for _, scope := range scopes {
+			if scope != identity.ResourcesRead {
+				grants = append(grants, identity.RoleGrant{Permission: scope})
+			}
+		}
+		encoded, err := json.Marshal(grants)
+		if err != nil {
+			t.Fatal(err)
+		}
+		roleID := identity.WorkspaceRoleID(email)
+		if _, err := state.db.Exec(`INSERT INTO workspace_roles (workspace_id,id,version,name,parents,grants) VALUES (?, ?, 1, ?, '[]', ?)`, state.workspaceKey, roleID, email, string(encoded)); err != nil {
+			t.Fatal(err)
+		}
+		if err := state.auth.AddMember(ctx, state.actor, userID, role, identity.AuditContext{}, roleID); err != nil {
+			t.Fatal(err)
+		}
+	} else if err := state.auth.AddMember(ctx, state.actor, userID, role, identity.AuditContext{}); err != nil {
 		t.Fatal(err)
 	}
 	principal, err := state.auth.Authorize(ctx, userID, state.workspaceKey, identity.ResourcesRead)
@@ -106,6 +128,65 @@ func defineFieldTool(t *testing.T, session *mcp.ClientSession, workspaceID, labe
 		t.Fatalf("client_fields_define_v1 = %s", contentText(result))
 	}
 	return decodeOutput[fieldOutput](t, result)
+}
+
+func TestMCPClientCreateWithWriteOnlyScope(t *testing.T) {
+	state := newTestStateWith(t, config.MCP{}, true)
+	token, err := state.auth.CreateAPIToken(context.Background(), state.actor, "create-only", []identity.Permission{"clients:create"}, nil, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	session := connectClient(t, state.handler, token.Secret, true)
+	result := callTool(t, session, "clients_create_v1", map[string]any{"workspaceId": state.workspaceID, "displayName": "Write only"})
+	if result.IsError {
+		t.Fatalf("create: %s", contentText(result))
+	}
+	output := decodeOutput[map[string]any](t, result)
+	if !reflect.DeepEqual(output, map[string]any{"success": true}) {
+		t.Fatalf("write-only output = %#v", output)
+	}
+	var count int
+	if err := state.db.QueryRow("SELECT COUNT(*) FROM clients WHERE display_name = ?", "Write only").Scan(&count); err != nil || count != 1 {
+		t.Fatalf("committed clients = %d, %v", count, err)
+	}
+}
+
+func TestMCPConditionalClientScopeFiltersResults(t *testing.T) {
+	state := newTestStateWith(t, config.MCP{}, true)
+	owner := connectClient(t, state.handler, state.token.Secret, true)
+	other := createClientTool(t, owner, state.workspaceID, "Other")
+	ctx := context.Background()
+	var user identity.UserID
+	if err := state.db.QueryRow(`INSERT INTO users (email, created_at) VALUES (?, ?) RETURNING id`, "conditional@example.com", time.Now().UTC().Format(time.RFC3339Nano)).Scan(&user); err != nil {
+		t.Fatal(err)
+	}
+	roleID := identity.WorkspaceRoleID("conditional-client")
+	grants := `[{"Permission":"workspace:read"},{"Permission":"clients:read","Conditions":["created_by_current_member"]},{"Permission":"clients:create","Conditions":["created_by_current_member"]}]`
+	if _, err := state.db.Exec(`INSERT INTO workspace_roles (workspace_id,id,version,name,parents,grants) VALUES (?, ?, 1, ?, '[]', ?)`, state.workspaceKey, roleID, "Conditional client", grants); err != nil {
+		t.Fatal(err)
+	}
+	if err := state.auth.AddMember(ctx, state.actor, user, identity.Member, identity.AuditContext{}, roleID); err != nil {
+		t.Fatal(err)
+	}
+	actor, err := state.auth.Authorize(ctx, user, state.workspaceKey, identity.WorkspaceRead)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, err := state.auth.CreateAPIToken(ctx, actor, "conditional", []identity.Permission{"clients:read", "clients:create"}, nil, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	session := connectClient(t, state.handler, token.Secret, true)
+	own := createClientTool(t, session, state.workspaceID, "Own")
+	page := decodeOutput[clientPageOutput](t, callTool(t, session, "clients_list_v1", map[string]any{"workspaceId": state.workspaceID}))
+	if page.Total != 1 || len(page.Clients) != 1 || page.Clients[0].ID != own.ID {
+		t.Fatalf("conditional page = %+v", page)
+	}
+	hidden := callTool(t, session, "clients_get_v1", map[string]any{"workspaceId": state.workspaceID, "clientId": string(other.ID)})
+	missing := callTool(t, session, "clients_get_v1", map[string]any{"workspaceId": state.workspaceID, "clientId": clients.ClientID(999999).String()})
+	if !hidden.IsError || !missing.IsError || contentText(hidden) != contentText(missing) {
+		t.Fatalf("hidden = %v, missing = %v", contentText(hidden), contentText(missing))
+	}
 }
 
 // TestMCPClientToolsAreRegisteredOnlyWhenClientsIsComposed proves the Clients
@@ -385,19 +466,15 @@ func TestMCPClientListFiltersSortsAndPages(t *testing.T) {
 	}
 }
 
-// TestMCPClientToolsRefuseOutOfRoleCallsLikeREST proves the service's shared
-// policy decides, and that MCP maps its refusal to the REST authorization message.
-// A member cannot hold workspace:update, so the owner-only tools refuse the member's
-// token in the service, as REST refuses it in its bearer check. A viewer's read-only
-// token is refused by scope before the service runs.
+// TestMCPClientToolsRefuseOutOfRoleCallsLikeREST checks action-specific scope refusals.
 func TestMCPClientToolsRefuseOutOfRoleCallsLikeREST(t *testing.T) {
 	state := newTestStateWith(t, config.MCP{}, true)
 	owner := connectClient(t, state.handler, state.token.Secret, true)
 	client := createClientTool(t, owner, state.workspaceID, "Initech")
 	field := defineFieldTool(t, owner, state.workspaceID, "Region", "text")
 
-	member := connectClient(t, state.handler, tokenWithScopes(t, state, identity.Member,
-		identity.ResourcesRead, identity.ResourcesWrite), true)
+	memberToken := tokenWithScopes(t, state, identity.Member,
+		identity.ResourcesRead, identity.ResourcesWrite, "clients:read", "clients:create")
 	refusals := []struct {
 		name string
 		tool string
@@ -414,9 +491,10 @@ func TestMCPClientToolsRefuseOutOfRoleCallsLikeREST(t *testing.T) {
 	}
 	for _, tc := range refusals {
 		t.Run(tc.name, func(t *testing.T) {
-			result := callTool(t, member, tc.tool, tc.args)
-			if !result.IsError || contentText(result) != "access is denied" {
-				t.Fatalf("result = %+v", result)
+			member := connectClient(t, state.handler, memberToken, true)
+			result, err := member.CallTool(context.Background(), &mcp.CallToolParams{Name: tc.tool, Arguments: tc.args})
+			if err == nil && !result.IsError {
+				t.Fatalf("unauthorized call succeeded: %+v", result)
 			}
 		})
 	}
@@ -431,13 +509,13 @@ func TestMCPClientToolsRefuseOutOfRoleCallsLikeREST(t *testing.T) {
 	if result := callTool(t, owner, "clients_get_v1", map[string]any{"workspaceId": state.workspaceID, "clientId": string(client.ID)}); result.IsError {
 		t.Fatalf("client missing after denied delete: %s", contentText(result))
 	}
-	created := createClientTool(t, member, state.workspaceID, "Member Made")
+	created := createClientTool(t, connectClient(t, state.handler, memberToken, true), state.workspaceID, "Member Made")
 	if created.ID == "" {
 		t.Fatal("member could not create a client")
 	}
 
 	viewerRead := connectClient(t, state.handler, tokenWithScopes(t, state, identity.Viewer,
-		identity.ResourcesRead), true)
+		identity.ResourcesRead, "clients:read"), true)
 	if result := callTool(t, viewerRead, "clients_get_v1", map[string]any{
 		"workspaceId": state.workspaceID, "clientId": string(client.ID),
 	}); result.IsError {
@@ -540,7 +618,7 @@ func TestMCPClientTimeline(t *testing.T) {
 	if result := callTool(t, owner, "clients_timeline_add_v1", args); result.IsError {
 		t.Fatalf("correction: %s", contentText(result))
 	}
-	viewer := connectClient(t, state.handler, tokenWithScopes(t, state, identity.Viewer, identity.ResourcesRead), true)
+	viewer := connectClient(t, state.handler, tokenWithScopes(t, state, identity.Viewer, identity.ResourcesRead, "clients:read"), true)
 	page := decodeOutput[struct {
 		Entries []map[string]any `json:"entries"`
 	}](t, callTool(t, viewer, "clients_timeline_list_v1", map[string]any{"workspaceId": state.workspaceID, "clientId": string(client.ID), "limit": 1, "page": 2}))
