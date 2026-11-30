@@ -83,6 +83,21 @@ func TestInvitationRESTNarrowTokenScopes(t *testing.T) {
 	if got := serveAuthorized(handler, http.MethodDelete, path+"/"+response.Invitation.ID, "", tokens["invitations:read"], nil); got.Code != http.StatusForbidden {
 		t.Fatalf("read token revoke = %d", got.Code)
 	}
+	other := serveAuthorized(handler, http.MethodPost, path, `{"email":"other@example.com","role":"member","roleIds":["offered"]}`, tokens["invitations:create"], nil)
+	if other.Code != http.StatusCreated {
+		t.Fatalf("second create status = %d", other.Code)
+	}
+	var otherResponse struct {
+		Invitation struct {
+			ID string `json:"id"`
+		} `json:"invitation"`
+	}
+	if json.Unmarshal(other.Body.Bytes(), &otherResponse) != nil || otherResponse.Invitation.ID == "" {
+		t.Fatal("second invitation id missing")
+	}
+	if got := serveAuthorized(handler, http.MethodDelete, path+"/"+otherResponse.Invitation.ID, "", tokens["invitations:delete"], nil); got.Code != http.StatusNoContent {
+		t.Fatalf("delete-only token revoke = %d", got.Code)
+	}
 	parsed, err := url.Parse(response.URL)
 	if err != nil {
 		t.Fatal("invalid invitation URL")

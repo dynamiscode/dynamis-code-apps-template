@@ -47,3 +47,44 @@ func TestInvitationCreateOnlyBrowserFlow(t *testing.T) {
 		t.Fatalf("create-only submission = %d", created.Code)
 	}
 }
+
+func TestInvitationResendOnlyBrowserFlow(t *testing.T) {
+	raw, auth, workspace, owner, db := testWebWithMFARawDB(t, 10, false)
+	handler := raw.Routes()
+	ctx := context.Background()
+	for _, role := range []struct{ id, grants string }{{"resender", `[{"Permission":"invitations:resend"}]`}, {"offered", `[]`}} {
+		if _, err := db.Exec(`INSERT INTO workspace_roles (workspace_id,id,version,name,parents,grants) VALUES (?,?,1,?,'[]',?)`, workspace, role.id, role.id, role.grants); err != nil {
+			t.Fatal(err)
+		}
+	}
+	actor, err := auth.Authorize(ctx, owner.UserID, workspace, "invitations:create")
+	if err != nil {
+		t.Fatal(err)
+	}
+	invite, err := auth.CreateInvitation(ctx, actor, "recipient@example.com", identity.Member, time.Hour, identity.AuditContext{}, "offered")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var user identity.UserID
+	if err := db.QueryRow(`INSERT INTO users (email,created_at) VALUES ('sender@example.com',?) RETURNING id`, time.Now().UTC().Format(time.RFC3339Nano)).Scan(&user); err != nil {
+		t.Fatal(err)
+	}
+	var member identity.MemberID
+	if err := db.QueryRow(`INSERT INTO workspace_members (workspace_id,user_id,role,created_at) VALUES (?,?,'member',?) RETURNING id`, workspace, user, time.Now().UTC().Format(time.RFC3339Nano)).Scan(&member); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO workspace_role_assignments (workspace_id,member_id,role_id) VALUES (?,?,'resender')`, workspace, member); err != nil {
+		t.Fatal(err)
+	}
+	session, err := auth.CreateSession(ctx, user, "local", "", time.Hour, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cookies := []*http.Cookie{{Name: "session", Value: session.Secret}, {Name: "csrf", Value: session.CSRFSecret}}
+	path := "/workspaces/" + workspace.String() + "/settings/invitations"
+	form := url.Values{"csrf": {session.CSRFSecret}, "action": {"resend"}, "invitation_id": {invite.ID.String()}}
+	resent := request(handler, http.MethodPost, path, form, cookies, nil)
+	if resent.Code != http.StatusOK || !strings.Contains(resent.Body.String(), "Copy this invitation link") || strings.Contains(resent.Body.String(), `id="invitation-list-title"`) {
+		t.Fatalf("resend-only submission = %d", resent.Code)
+	}
+}
