@@ -459,16 +459,17 @@ func (s *Service) DeleteAccount(
 		return ErrOwnedWorkspace
 	}
 	now := s.now().UTC()
+	workspaceOwners := make([]UserID, 0, len(workspaces))
 	for _, workspace := range workspaces {
-		result, err := s.exec(ctx, tx, `DELETE FROM workspace_ownership_transfers WHERE workspace_id = ? AND target_user_id = ?`, workspace, userID)
-		if err != nil {
+		actor := Principal{UserID: userID, WorkspaceID: workspace, AuthMethod: "session"}
+		if err := s.removeWorkspaceMembershipTx(ctx, tx, actor, userID, audit, now); err != nil {
 			return err
 		}
-		if changed, _ := result.RowsAffected(); changed != 0 {
-			if err := s.audit(ctx, tx, AuditEvent{EventType: "workspace.ownership.cancelled", ActorUserID: userID, AuthMethod: "session", WorkspaceID: workspace, TargetType: "user", TargetKey: int64(userID), Action: "ownership.cancel", Outcome: "success", RequestID: audit.RequestID, SourceAddress: audit.SourceAddress, Metadata: "{}", CreatedAt: now}); err != nil {
-				return err
-			}
+		var owner UserID
+		if err := s.queryRow(ctx, tx, `SELECT user_id FROM workspace_members WHERE workspace_id = ? AND role = ?`, workspace, Owner).Scan(&owner); err != nil {
+			return err
 		}
+		workspaceOwners = append(workspaceOwners, owner)
 	}
 	if err := s.audit(ctx, tx, AuditEvent{
 		EventType: "user.account_deleted", ActorUserID: userID, AuthMethod: "session",
@@ -496,5 +497,12 @@ func (s *Service) DeleteAccount(
 	if changed, _ := result.RowsAffected(); changed != 1 {
 		return ErrForbidden
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	var notificationErr error
+	for i, workspace := range workspaces {
+		notificationErr = errors.Join(notificationErr, s.notifyMembershipRemoval(ctx, workspace, workspaceOwners[i], userID, true))
+	}
+	return notificationErr
 }

@@ -753,46 +753,7 @@ func (s *Service) RemoveMember(
 	if role == Admin && currentActor.Role != Owner && !self {
 		return ErrForbidden
 	}
-	result, err := s.exec(ctx, tx, `DELETE FROM workspace_ownership_transfers WHERE workspace_id = ? AND target_member_id = ?`, actor.WorkspaceID, memberID)
-	if err != nil {
-		return err
-	}
-	if changed, _ := result.RowsAffected(); changed != 0 {
-		if err := s.audit(ctx, tx, AuditEvent{EventType: "workspace.ownership.cancelled", ActorUserID: actor.UserID, AuthMethod: actor.AuthMethod, WorkspaceID: actor.WorkspaceID, TargetType: "user", TargetKey: int64(userID), Action: "ownership.cancel", Outcome: "success", RequestID: audit.RequestID, SourceAddress: audit.SourceAddress, Metadata: "{}", CreatedAt: now}); err != nil {
-			return err
-		}
-	}
-	if _, err := s.exec(ctx, tx, `UPDATE api_tokens SET revoked_at = ? WHERE workspace_id = ? AND user_id = ? AND revoked_at IS NULL`, timestamp(now), actor.WorkspaceID, userID); err != nil {
-		return err
-	}
-	if _, err := s.exec(ctx, tx, `UPDATE oauth_tokens SET revoked_at = ? WHERE revoked_at IS NULL AND grant_id IN (SELECT id FROM oauth_grants WHERE workspace_id = ? AND user_id = ?)`, timestamp(now), actor.WorkspaceID, userID); err != nil {
-		return err
-	}
-	if _, err := s.exec(ctx, tx, `UPDATE oauth_grants SET revoked_at = ? WHERE workspace_id = ? AND user_id = ? AND revoked_at IS NULL`, timestamp(now), actor.WorkspaceID, userID); err != nil {
-		return err
-	}
-	if _, err := s.exec(ctx, tx, `DELETE FROM workspace_role_previews WHERE workspace_id = ? AND actor_user_id = ?`, actor.WorkspaceID, userID); err != nil {
-		return err
-	}
-	if _, err := s.exec(ctx, tx, `DELETE FROM ownership_reauthentication_proofs WHERE workspace_id = ? AND user_id = ?`, actor.WorkspaceID, userID); err != nil {
-		return err
-	}
-	if _, err := s.exec(ctx, tx, `DELETE FROM ownership_oidc_requests WHERE workspace_id = ? AND state_hash IN (SELECT state_hash FROM oidc_transactions WHERE user_id = ?)`, actor.WorkspaceID, userID); err != nil {
-		return err
-	}
-	if err := s.clearMemberAssignments(ctx, tx, actor.WorkspaceID, userID); err != nil {
-		return err
-	}
-	if _, err := s.exec(ctx, tx, `
-		DELETE FROM workspace_members
-		WHERE workspace_id = ? AND user_id = ?
-	`, actor.WorkspaceID, userID); err != nil {
-		return err
-	}
-	if _, err := s.exec(ctx, tx, `
-		DELETE FROM workspace_notification_preferences
-		WHERE workspace_id = ? AND user_id = ?
-	`, actor.WorkspaceID, userID); err != nil {
+	if err := s.removeWorkspaceMembershipTx(ctx, tx, actor, userID, audit, now); err != nil {
 		return err
 	}
 	if err := s.syncSCIMMembership(ctx, tx, actor.WorkspaceID, userID, role, false, timestamp(now)); err != nil {
@@ -815,6 +776,47 @@ func (s *Service) RemoveMember(
 		return err
 	}
 	return s.notifyMembershipRemoval(ctx, actor.WorkspaceID, ownerID, userID, self)
+}
+
+func (s *Service) removeWorkspaceMembershipTx(ctx context.Context, tx *sql.Tx, actor Principal, userID UserID, audit AuditContext, now time.Time) error {
+	result, err := s.exec(ctx, tx, `DELETE FROM workspace_ownership_transfers WHERE workspace_id = ? AND target_user_id = ?`, actor.WorkspaceID, userID)
+	if err != nil {
+		return err
+	}
+	if changed, _ := result.RowsAffected(); changed != 0 {
+		if err := s.audit(ctx, tx, AuditEvent{EventType: "workspace.ownership.cancelled", ActorUserID: actor.UserID, AuthMethod: actor.AuthMethod, WorkspaceID: actor.WorkspaceID, TargetType: "user", TargetKey: int64(userID), Action: "ownership.cancel", Outcome: "success", RequestID: audit.RequestID, SourceAddress: audit.SourceAddress, Metadata: "{}", CreatedAt: now}); err != nil {
+			return err
+		}
+	}
+	if _, err := s.exec(ctx, tx, `UPDATE api_tokens SET revoked_at = ? WHERE workspace_id = ? AND user_id = ? AND revoked_at IS NULL`, timestamp(now), actor.WorkspaceID, userID); err != nil {
+		return err
+	}
+	if _, err := s.exec(ctx, tx, `UPDATE oauth_tokens SET revoked_at = ? WHERE revoked_at IS NULL AND grant_id IN (SELECT id FROM oauth_grants WHERE workspace_id = ? AND user_id = ?)`, timestamp(now), actor.WorkspaceID, userID); err != nil {
+		return err
+	}
+	if _, err := s.exec(ctx, tx, `UPDATE oauth_grants SET revoked_at = ? WHERE workspace_id = ? AND user_id = ? AND revoked_at IS NULL`, timestamp(now), actor.WorkspaceID, userID); err != nil {
+		return err
+	}
+	if _, err := s.exec(ctx, tx, `UPDATE scim_tokens SET revoked_at = ? WHERE created_by_user_id = ? AND workspace_id = ? AND revoked_at IS NULL`, timestamp(now), userID, actor.WorkspaceID); err != nil {
+		return err
+	}
+	if _, err := s.exec(ctx, tx, `DELETE FROM workspace_role_previews WHERE workspace_id = ? AND actor_user_id = ?`, actor.WorkspaceID, userID); err != nil {
+		return err
+	}
+	if _, err := s.exec(ctx, tx, `DELETE FROM ownership_reauthentication_proofs WHERE workspace_id = ? AND user_id = ?`, actor.WorkspaceID, userID); err != nil {
+		return err
+	}
+	if _, err := s.exec(ctx, tx, `DELETE FROM ownership_oidc_requests WHERE workspace_id = ? AND state_hash IN (SELECT state_hash FROM oidc_transactions WHERE user_id = ?)`, actor.WorkspaceID, userID); err != nil {
+		return err
+	}
+	if err := s.clearMemberAssignments(ctx, tx, actor.WorkspaceID, userID); err != nil {
+		return err
+	}
+	if _, err := s.exec(ctx, tx, `DELETE FROM workspace_members WHERE workspace_id = ? AND user_id = ?`, actor.WorkspaceID, userID); err != nil {
+		return err
+	}
+	_, err = s.exec(ctx, tx, `DELETE FROM workspace_notification_preferences WHERE workspace_id = ? AND user_id = ?`, actor.WorkspaceID, userID)
+	return err
 }
 
 func (s *Service) clearMemberAssignments(ctx context.Context, tx *sql.Tx, workspaceID WorkspaceID, userID UserID) error {

@@ -265,6 +265,9 @@ func (s *Service) PatchSCIMUser(ctx context.Context, actor Principal, resourceID
 		return SCIMUser{}, err
 	}
 	defer tx.Rollback()
+	if err := s.lockOwnershipWorkspace(ctx, tx, actor.WorkspaceID); err != nil {
+		return SCIMUser{}, err
+	}
 	currentActor, err := s.authorizePrincipal(ctx, tx, actor, actor.WorkspaceID, SCIMManage)
 	if err != nil {
 		return SCIMUser{}, ErrForbidden
@@ -306,22 +309,10 @@ func (s *Service) PatchSCIMUser(ctx context.Context, actor Principal, resourceID
 		}
 	}
 	if !active && current.Active {
-		if err := s.clearMemberAssignments(ctx, tx, actor.WorkspaceID, current.UserID); err != nil {
-			return SCIMUser{}, err
-		}
-		if _, err := s.exec(ctx, tx, "DELETE FROM workspace_members WHERE workspace_id = ? AND user_id = ?", actor.WorkspaceID, current.UserID); err != nil {
-			return SCIMUser{}, err
-		}
-		if _, err := s.exec(ctx, tx, "DELETE FROM workspace_notification_preferences WHERE workspace_id = ? AND user_id = ?", actor.WorkspaceID, current.UserID); err != nil {
+		if err := s.removeWorkspaceMembershipTx(ctx, tx, actor, current.UserID, audit, now); err != nil {
 			return SCIMUser{}, err
 		}
 		if _, err := s.exec(ctx, tx, "UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL", timestamp(now), current.UserID); err != nil {
-			return SCIMUser{}, err
-		}
-		if _, err := s.exec(ctx, tx, "UPDATE api_tokens SET revoked_at = ? WHERE user_id = ? AND workspace_id = ? AND revoked_at IS NULL", timestamp(now), current.UserID, actor.WorkspaceID); err != nil {
-			return SCIMUser{}, err
-		}
-		if _, err := s.exec(ctx, tx, "UPDATE scim_tokens SET revoked_at = ? WHERE created_by_user_id = ? AND workspace_id = ? AND revoked_at IS NULL", timestamp(now), current.UserID, actor.WorkspaceID); err != nil {
 			return SCIMUser{}, err
 		}
 	}
@@ -345,8 +336,19 @@ func (s *Service) PatchSCIMUser(ctx context.Context, actor Principal, resourceID
 	}); err != nil {
 		return SCIMUser{}, err
 	}
+	var ownerID UserID
+	if !active && current.Active {
+		if err := s.queryRow(ctx, tx, `SELECT user_id FROM workspace_members WHERE workspace_id = ? AND role = ?`, actor.WorkspaceID, Owner).Scan(&ownerID); err != nil {
+			return SCIMUser{}, err
+		}
+	}
 	if err := tx.Commit(); err != nil {
 		return SCIMUser{}, err
+	}
+	if !active && current.Active {
+		if err := s.notifyMembershipRemoval(ctx, actor.WorkspaceID, ownerID, current.UserID, false); err != nil {
+			return SCIMUser{}, err
+		}
 	}
 	return SCIMUser{ID: current.ID, UserID: current.UserID, ExternalID: current.ExternalID, UserName: current.UserName, Email: current.Email, DisplayName: current.DisplayName, Active: active, Role: current.Role, Version: newVersion, CreatedAt: current.CreatedAt, UpdatedAt: now}, nil
 }
@@ -406,6 +408,9 @@ func (s *Service) PatchSCIMGroup(ctx context.Context, actor Principal, groupID s
 		return SCIMGroup{}, err
 	}
 	defer tx.Rollback()
+	if err := s.lockOwnershipWorkspace(ctx, tx, actor.WorkspaceID); err != nil {
+		return SCIMGroup{}, err
+	}
 	currentActor, err := s.authorizePrincipal(ctx, tx, actor, actor.WorkspaceID, SCIMManage)
 	if err != nil {
 		return SCIMGroup{}, ErrForbidden
@@ -422,6 +427,7 @@ func (s *Service) PatchSCIMGroup(ctx context.Context, actor Principal, groupID s
 	}
 	now := s.now().UTC()
 	changedRoles := []Role{group.Role}
+	var removedMembers []UserID
 	for _, operation := range operations {
 		op := strings.ToLower(strings.TrimSpace(operation.Operation))
 		if (op != "add" && op != "remove") || len(operation.Members) == 0 {
@@ -475,25 +481,14 @@ func (s *Service) PatchSCIMGroup(ctx context.Context, actor Principal, groupID s
 				if currentRole != group.Role || !active {
 					continue
 				}
-				if err := s.clearMemberAssignments(ctx, tx, actor.WorkspaceID, userID); err != nil {
+				if err := s.removeWorkspaceMembershipTx(ctx, tx, actor, userID, audit, now); err != nil {
 					return SCIMGroup{}, err
 				}
-				if _, err := s.exec(ctx, tx, "DELETE FROM workspace_members WHERE workspace_id = ? AND user_id = ?", actor.WorkspaceID, userID); err != nil {
-					return SCIMGroup{}, err
-				}
-				if _, err := s.exec(ctx, tx, "DELETE FROM workspace_notification_preferences WHERE workspace_id = ? AND user_id = ?", actor.WorkspaceID, userID); err != nil {
-					return SCIMGroup{}, err
-				}
+				removedMembers = append(removedMembers, userID)
 				if _, err := s.exec(ctx, tx, "UPDATE scim_users SET active = FALSE, version = version + 1, updated_at = ? WHERE workspace_id = ? AND user_id = ?", timestamp(now), actor.WorkspaceID, userID); err != nil {
 					return SCIMGroup{}, err
 				}
 				if _, err := s.exec(ctx, tx, "UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL", timestamp(now), userID); err != nil {
-					return SCIMGroup{}, err
-				}
-				if _, err := s.exec(ctx, tx, "UPDATE api_tokens SET revoked_at = ? WHERE user_id = ? AND workspace_id = ? AND revoked_at IS NULL", timestamp(now), userID, actor.WorkspaceID); err != nil {
-					return SCIMGroup{}, err
-				}
-				if _, err := s.exec(ctx, tx, "UPDATE scim_tokens SET revoked_at = ? WHERE created_by_user_id = ? AND workspace_id = ? AND revoked_at IS NULL", timestamp(now), userID, actor.WorkspaceID); err != nil {
 					return SCIMGroup{}, err
 				}
 				if err := s.audit(ctx, tx, AuditEvent{EventType: "scim.group.member.removed", ActorUserID: actor.UserID, AuthMethod: actor.AuthMethod, WorkspaceID: actor.WorkspaceID, TargetType: "user", TargetKey: int64(userID), Action: "scim.group.member.remove", Outcome: "success", RequestID: audit.RequestID, SourceAddress: audit.SourceAddress, Metadata: metadata(map[string]any{"role": group.Role}), CreatedAt: now}); err != nil {
@@ -512,8 +507,21 @@ func (s *Service) PatchSCIMGroup(ctx context.Context, actor Principal, groupID s
 	if err != nil {
 		return SCIMGroup{}, err
 	}
+	var ownerID UserID
+	if len(removedMembers) != 0 {
+		if err := s.queryRow(ctx, tx, `SELECT user_id FROM workspace_members WHERE workspace_id = ? AND role = ?`, actor.WorkspaceID, Owner).Scan(&ownerID); err != nil {
+			return SCIMGroup{}, err
+		}
+	}
 	if err := tx.Commit(); err != nil {
 		return SCIMGroup{}, err
+	}
+	var notificationErr error
+	for _, userID := range removedMembers {
+		notificationErr = errors.Join(notificationErr, s.notifyMembershipRemoval(ctx, actor.WorkspaceID, ownerID, userID, false))
+	}
+	if notificationErr != nil {
+		return updated, notificationErr
 	}
 	return updated, nil
 }
