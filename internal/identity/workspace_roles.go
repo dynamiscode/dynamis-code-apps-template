@@ -96,10 +96,11 @@ func roleCatalog() []RoleCatalogEntry {
 	}{
 		{"workspace", "read update", nil},
 		{"members", "read create delete", nil},
-		{"invitations", "read create delete", nil},
+		{"invitations", "read create resend delete", nil},
 		{"roles", "read create update delete assign", nil},
 		{"audit", "read", nil},
 		{"exports", "create", nil},
+		{"member_tokens", "manage_others", nil},
 		{"provisioning", "manage", nil},
 		{"clients", "read create update archive restore delete", []RoleCondition{RoleConditionCreatedByCurrentMember}},
 		{"client_fields", "read create archive restore delete", nil},

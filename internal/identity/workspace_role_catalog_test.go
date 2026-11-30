@@ -22,7 +22,7 @@ func TestWorkspaceRoleCatalogVisibilityAndConditions(t *testing.T) {
 		}
 		found[entry.Permission] = entry
 	}
-	for _, permission := range []Permission{RolesCreate, RolesUpdate, RolesDelete, RolesAssign, "clients:read", "engagements:update", "transaction_totals:read", "public_intake:manage"} {
+	for _, permission := range []Permission{RolesCreate, RolesUpdate, RolesDelete, RolesAssign, "clients:read", "engagements:update", "transaction_totals:read", "public_intake:manage", "invitations:resend", "member_tokens:manage_others"} {
 		if _, ok := found[permission]; !ok {
 			t.Errorf("catalog omits %q", permission)
 		}
