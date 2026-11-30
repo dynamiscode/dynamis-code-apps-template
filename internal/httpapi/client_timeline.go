@@ -33,7 +33,7 @@ func (h *handler) listClientTimeline(writer http.ResponseWriter, request *http.R
 		h.invalidRequest(writer, request, "The request parameters are invalid.")
 		return
 	}
-	principal, ok := h.workspaceBearer(writer, request, workspaceID, identity.ResourcesRead)
+	principal, ok := h.workspaceBearer(writer, request, workspaceID, "clients:read")
 	if !ok {
 		return
 	}
@@ -56,7 +56,7 @@ func (h *handler) addClientTimelineEntry(writer http.ResponseWriter, request *ht
 		h.invalidRequest(writer, request, "The request parameters are invalid.")
 		return
 	}
-	principal, ok := h.workspaceBearer(writer, request, workspaceID, identity.ResourcesWrite)
+	principal, ok := h.workspaceBearer(writer, request, workspaceID, "clients:update")
 	if !ok {
 		return
 	}
@@ -82,6 +82,10 @@ func (h *handler) addClientTimelineEntry(writer http.ResponseWriter, request *ht
 	entry, err := h.clients.AddTimelineEntry(request.Context(), principal, workspaceID, clientID, clients.TimelineInput{Type: input.Type, Channel: input.Channel, Text: input.Text, CorrectsID: correctsID}, h.auditContext(request))
 	if err != nil {
 		h.clientError(writer, request, err)
+		return
+	}
+	if entry.ID == 0 {
+		writer.WriteHeader(http.StatusNoContent)
 		return
 	}
 	writeJSON(writer, http.StatusCreated, entry)
