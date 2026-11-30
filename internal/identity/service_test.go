@@ -159,12 +159,18 @@ func TestAuthorizationMatrixAndOwnershipTransfer(t *testing.T) {
 	if err := service.ChangeMemberRole(ctx, owner, memberIDFor(t, service, owner, bootstrap.UserID), Admin, AuditContext{}); !errors.Is(err, ErrLastOwner) {
 		t.Fatalf("owner demotion error = %v", err)
 	}
-	admin := mustAuthorize(t, service, users[Admin], bootstrap.WorkspaceID, MembersManage)
-	if err := service.TransferOwnership(ctx, admin, memberIDFor(t, service, owner, users[Member]), AuditContext{}); !errors.Is(err, ErrForbidden) {
+	adminSession := ownershipTestSession(t, service, users[Admin])
+	ownerSession := ownershipTestSession(t, service, bootstrap.UserID)
+	targetSession := ownershipTestSession(t, service, users[Member])
+	target := memberIDFor(t, service, owner, users[Member])
+	if err := service.ProposeOwnershipTransfer(ctx, adminSession, bootstrap.WorkspaceID, target, "user-long-password", AuditContext{}); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("admin transfer error = %v", err)
 	}
-	if err := service.TransferOwnership(ctx, owner, memberIDFor(t, service, owner, users[Member]), AuditContext{}); err != nil {
-		t.Fatalf("TransferOwnership() error = %v", err)
+	if err := service.ProposeOwnershipTransfer(ctx, ownerSession, bootstrap.WorkspaceID, target, "owner-long-password", AuditContext{}); err != nil {
+		t.Fatalf("propose ownership error = %v", err)
+	}
+	if err := service.AcceptOwnershipTransfer(ctx, targetSession, bootstrap.WorkspaceID, "user-long-password", AuditContext{}); err != nil {
+		t.Fatalf("accept ownership error = %v", err)
 	}
 	if _, err := service.Authorize(ctx, users[Member], bootstrap.WorkspaceID, OwnershipTransfer); err != nil {
 		t.Fatalf("new owner authorization error = %v", err)
