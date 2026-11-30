@@ -11,10 +11,12 @@ import (
 	"example.com/dynamis-code/apps-template/internal/identity"
 )
 
+var ErrRefundReadRequired = errors.Join(identity.ErrForbidden, errors.New("unrestricted transaction read access required"))
+
 func (s *Service) requireAllRefundsReadable(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspace identity.WorkspaceID) error {
 	plan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspace, "transactions:read")
 	if err != nil || !plan.Allows(identity.ResourceAttributes{}) {
-		return identity.ErrForbidden
+		return ErrRefundReadRequired
 	}
 	return nil
 }

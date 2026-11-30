@@ -198,11 +198,33 @@ func TestTransactionsCreateWithoutTransactionRead(t *testing.T) {
 	if update.Code != http.StatusOK || !strings.Contains(update.Body.String(), "The request was processed.") || strings.Contains(update.Body.String(), "Updated private receipt") {
 		t.Fatalf("update-only result: %d %s", update.Code, update.Body)
 	}
-	refundDenied := request(h.Routes(), http.MethodPost, entryPath+"/field", url.Values{"csrf": {session.CSRFSecret}, "version": {"1"}, "field": {"description"}, "value": {"No disclosure"}, "kind": {"refund"}}, cookies, nil)
 	missingPath := path + "/entries/" + transactions.EntryID(entryID+100000).String()
-	missingRefundDenied := request(h.Routes(), http.MethodPost, missingPath+"/field", url.Values{"csrf": {session.CSRFSecret}, "version": {"1"}, "field": {"description"}, "value": {"No disclosure"}, "kind": {"refund"}}, cookies, nil)
-	if refundDenied.Code == http.StatusOK || refundDenied.Code != missingRefundDenied.Code || refundDenied.Body.String() != missingRefundDenied.Body.String() {
-		t.Fatalf("refund proof denial differs for missing target: %d / %d", refundDenied.Code, missingRefundDenied.Code)
+	for _, locale := range []struct{ code, message string }{
+		{"en", "You need unrestricted transaction read access to create or correct a refund. Ask a workspace administrator for access."},
+		{"es", "Necesitas acceso de lectura sin restricciones a los movimientos para crear o corregir un reembolso. Solicita acceso a una persona administradora del espacio de trabajo."},
+	} {
+		localizedCookies := append(append([]*http.Cookie(nil), cookies...), &http.Cookie{Name: "locale", Value: locale.code})
+		for _, operation := range []struct {
+			existing, missing string
+			form              url.Values
+		}{
+			{entryPath + "/field", missingPath + "/field", url.Values{"csrf": {session.CSRFSecret}, "version": {"1"}, "field": {"description"}, "value": {"No disclosure"}, "kind": {"refund"}}},
+			{entryPath + "/void", missingPath + "/void", url.Values{"csrf": {session.CSRFSecret}, "confirm_void": {"yes"}, "kind": {"refund"}}},
+		} {
+			existing := request(h.Routes(), http.MethodPost, operation.existing, operation.form, localizedCookies, nil)
+			missing := request(h.Routes(), http.MethodPost, operation.missing, operation.form, localizedCookies, nil)
+			if existing.Code != http.StatusForbidden || missing.Code != existing.Code || missing.Body.String() != existing.Body.String() || !strings.Contains(existing.Body.String(), locale.message) {
+				t.Fatalf("%s refund denial differs or lacks guidance: %d / %d, %s", locale.code, existing.Code, missing.Code, existing.Body)
+			}
+		}
+		refundForm := url.Values{"csrf": {session.CSRFSecret}, "description": {"Refund"}, "direction": {"out"}, "amount_minor": {"10"}, "currency": {"USD"}, "payment_method": {"cash"}, "occurred_on": {"2026-01-02"}}
+		refundForm.Set("refund_of_entry_id", transactions.EntryID(receiptID).String())
+		existing := request(h.Routes(), http.MethodPost, path, refundForm, localizedCookies, nil)
+		refundForm.Set("refund_of_entry_id", transactions.EntryID(receiptID+100000).String())
+		missing := request(h.Routes(), http.MethodPost, path, refundForm, localizedCookies, nil)
+		if existing.Code != http.StatusForbidden || missing.Code != existing.Code || missing.Body.String() != existing.Body.String() || !strings.Contains(existing.Body.String(), locale.message) {
+			t.Fatalf("%s refund creation denial differs or lacks guidance: %d / %d, %s", locale.code, existing.Code, missing.Code, existing.Body)
+		}
 	}
 	voided := request(h.Routes(), http.MethodPost, entryPath+"/void", url.Values{"csrf": {session.CSRFSecret}, "confirm_void": {"yes"}, "kind": {"non_refund"}}, cookies, nil)
 	if voided.Code != http.StatusOK || !strings.Contains(voided.Body.String(), "The request was processed.") || strings.Contains(voided.Body.String(), "Updated private receipt") {

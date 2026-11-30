@@ -1153,6 +1153,11 @@ func transactionsVoidReason(draft transactionsDraft, entryID string) string {
 }
 
 func (h *Handler) transactionsError(w http.ResponseWriter, err error) {
+	if errors.Is(err, transactions.ErrRefundReadRequired) {
+		message := h.catalog.Translate(h.pageLocale(w, viewmodel.PageData{}), "transactions.refund_access_required", nil)
+		h.render(w, http.StatusForbidden, "error.html", viewmodel.PageData{Title: http.StatusText(http.StatusForbidden), Error: message})
+		return
+	}
 	if errors.Is(err, identity.ErrNotFound) {
 		h.renderError(w, http.StatusNotFound)
 		return

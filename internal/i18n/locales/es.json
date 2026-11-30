@@ -149,6 +149,7 @@
   "transactions.voided_at": "Fecha de anulación",
   "transactions.void_reason": "Motivo de anulación",
   "transactions.refund_limit": "El reembolso supera el saldo disponible. Puedes reembolsar hasta %s.",
+  "transactions.refund_access_required": "Necesitas acceso de lectura sin restricciones a los movimientos para crear o corregir un reembolso. Solicita acceso a una persona administradora del espacio de trabajo.",
   "transactions.active_refunds": "Anula primero los reembolsos activos de este ingreso e inténtalo de nuevo. El motivo se conserva abajo.",
   "transactions.confirm_required": "Confirma que deseas anular este movimiento.",
   "transactions.voided_success": "Movimiento anulado. Sus detalles originales siguen visibles.",
