@@ -232,6 +232,7 @@ type PageData struct {
 	SCIMDefaultRoles                 []identity.WorkspaceRole
 	DeliveryWarning                  string
 	CanManage                        bool
+	CanReadWorkspaceSettings         bool
 	CanCreateWorkspace               bool
 	CanTransfer                      bool
 	CanShare                         bool

@@ -33,6 +33,7 @@ templ generalSettingsView(data viewmodel.PageData) {
 						ID: "workspace-locale", Name: "locale", Label: data.T("common.language"),
 						Attrs: templ.Attributes{"aria-describedby": "workspace-locale-help", "disabled": !data.CanManage},
 						Options: []atoms.SelectOption{
+							{Label: data.T("workspace.language_choose"), Value: "", Selected: !data.CanReadWorkspaceSettings},
 							{Label: data.T("common.english"), Value: "en", Selected: data.Workspace.Locale == "en"},
 							{Label: data.T("common.spanish"), Value: "es", Selected: data.Workspace.Locale == "es"},
 						},
@@ -42,6 +43,7 @@ templ generalSettingsView(data viewmodel.PageData) {
 					}
 				</form>
 			</section>
+			if data.CanReadWorkspaceSettings {
 			<section class="settings-panel card min-w-0 p-5" aria-labelledby="workspace-notifications-title">
 				<h2 id="workspace-notifications-title">{ data.T("account.notifications") }</h2>
 				if len(data.WorkspaceNotificationPreferences) > 0 {
@@ -79,6 +81,7 @@ templ generalSettingsView(data viewmodel.PageData) {
 					@molecules.SubmitButton(data.T("common.save"), nil)
 				</form>
 			</section>
+			}
 		</div>
 	}
 }
