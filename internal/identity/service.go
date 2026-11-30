@@ -542,14 +542,15 @@ func (s *Service) authorizePrincipal(
 	current.AuthMethod = actor.AuthMethod
 	current.AuthLevel = actor.AuthLevel
 	current.TokenKind, current.TokenKey = actor.TokenKind, actor.TokenKey
-	if actor.TokenKind != "" || actor.AuthMethod == "api_token" || actor.AuthMethod == "scim_token" {
+	current.sessionID, current.oauthTokenID, current.credentialScopes = actor.sessionID, actor.oauthTokenID, actor.credentialScopes
+	if permission != "" && !s.credentialAllows(ctx, queryer, actor, permission) {
+		return Principal{}, ErrForbidden
+	}
+	if actor.TokenKind != "" || actor.AuthMethod == "api_token" || actor.AuthMethod == "scim_token" || actor.AuthMethod == "mcp_oauth" {
 		for granted := range current.Permissions {
-			if !actor.Permissions[granted] {
+			if !s.credentialAllows(ctx, queryer, actor, granted) {
 				delete(current.Permissions, granted)
 			}
-		}
-		if permission != "" && !current.Permissions[permission] {
-			return Principal{}, ErrForbidden
 		}
 	}
 	return current, nil

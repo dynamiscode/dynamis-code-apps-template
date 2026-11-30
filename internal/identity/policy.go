@@ -91,20 +91,6 @@ func validInvitationRole(role Role) bool {
 	return role == Admin || role == Member || role == Viewer
 }
 
-func validScopes(scopes []Permission, allowed map[Permission]bool) bool {
-	if len(scopes) == 0 {
-		return false
-	}
-	seen := make(map[Permission]bool, len(scopes))
-	for _, scope := range scopes {
-		if seen[scope] || !allowed[scope] {
-			return false
-		}
-		seen[scope] = true
-	}
-	return true
-}
-
 func normalizeScopes(scopes []Permission) []Permission {
 	result := append([]Permission(nil), scopes...)
 	slices.Sort(result)
