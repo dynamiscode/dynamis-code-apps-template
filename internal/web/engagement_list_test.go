@@ -401,3 +401,53 @@ func TestEngagementStageCreateControlsAreIndependent(t *testing.T) {
 		t.Fatalf("stage create: %d %s", created.Code, created.Body.String())
 	}
 }
+
+func TestEngagementConditionalVisibilityThroughWeb(t *testing.T) {
+	env := newClientsTestEnv(t)
+	ctx := context.Background()
+	owner, err := env.auth.Authorize(ctx, env.ownerID, env.workspaceID, "engagements:create")
+	if err != nil {
+		t.Fatal(err)
+	}
+	client, err := clients.NewService(env.db, config.SQLite, env.auth, 50).Create(ctx, owner, env.workspaceID, clients.Input{DisplayName: "Client"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := engagement.NewService(env.db, config.SQLite, env.auth)
+	stage, err := service.CreateStage(ctx, owner, env.workspaceID, engagement.StageInput{Name: "Open", Kind: "open"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	visible, err := service.Create(ctx, owner, env.workspaceID, engagement.Input{Name: "Visible engagement", ClientID: client.ID, StageID: stage.ID}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	hidden, err := service.Create(ctx, owner, env.workspaceID, engagement.Input{Name: "Hidden engagement", ClientID: client.ID, StageID: stage.ID}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var viewer identity.UserID
+	if err := env.db.QueryRow(`SELECT id FROM users WHERE email = 'viewer@example.com'`).Scan(&viewer); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := env.db.Exec(`UPDATE engagements SET assignee_id = ? WHERE id = ?`, viewer, visible.ID); err != nil {
+		t.Fatal(err)
+	}
+	grants := `[{"Permission":"workspace:read"},{"Permission":"clients:read"},{"Permission":"client_fields:read"},{"Permission":"engagement_stages:read"},{"Permission":"engagements:read","Conditions":["assigned_to_current_member"]},{"Permission":"engagements:update","Conditions":["assigned_to_current_member"]}]`
+	if _, err := env.db.Exec(`UPDATE workspace_roles SET grants = ? WHERE workspace_id = ? AND id = 'client-reader'`, grants, env.workspaceID); err != nil {
+		t.Fatal(err)
+	}
+	base := "/workspaces/" + env.workspaceID.String()
+	page := request(env.routes, http.MethodGet, base+"/engagements", nil, env.viewerCookies, nil)
+	if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), "Visible engagement") || strings.Contains(page.Body.String(), "Hidden engagement") {
+		t.Fatalf("conditional list: %d %s", page.Code, page.Body.String())
+	}
+	detail := base + "/clients/" + client.ID.String() + "/engagements/"
+	if response := request(env.routes, http.MethodGet, detail+hidden.ID.String(), nil, env.viewerCookies, nil); response.Code != http.StatusNotFound {
+		t.Fatalf("hidden detail: %d", response.Code)
+	}
+	updated := request(env.routes, http.MethodPost, detail+visible.ID.String()+"/name", url.Values{"csrf": {env.viewerCSRF}, "name": {"Changed"}}, env.viewerCookies, nil)
+	if updated.Code != http.StatusSeeOther {
+		t.Fatalf("conditional update: %d %s", updated.Code, updated.Body.String())
+	}
+}
