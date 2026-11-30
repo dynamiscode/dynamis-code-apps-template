@@ -283,15 +283,16 @@ func TestInvitationLifecycle(t *testing.T) {
 	ctx := context.Background()
 	bootstrap := bootstrapOwner(t, service)
 	owner := mustAuthorize(t, service, bootstrap.UserID, bootstrap.WorkspaceID, InvitationsManage)
+	roleID := fixtureInvitationRole(t, service, bootstrap.WorkspaceID)
 
 	invitation, err := service.CreateInvitation(
-		ctx, owner, "Invitee@Example.com", Member, time.Hour, AuditContext{},
+		ctx, owner, "Invitee@Example.com", Member, time.Hour, AuditContext{}, roleID,
 	)
 	if err != nil {
 		t.Fatalf("CreateInvitation() error = %v", err)
 	}
 	if _, err := service.CreateInvitation(
-		ctx, owner, "invitee@example.com", Viewer, time.Hour, AuditContext{},
+		ctx, owner, "invitee@example.com", Viewer, time.Hour, AuditContext{}, roleID,
 	); !errors.Is(err, ErrActiveInvitation) {
 		t.Fatalf("duplicate invitation error = %v", err)
 	}
@@ -302,6 +303,7 @@ func TestInvitationLifecycle(t *testing.T) {
 		t.Fatalf("ResendInvitation() = %q, %v", rotated, err)
 	}
 	userID := insertUser(t, service, db, "invitee@example.com")
+	verifyInvitationFixture(t, service, userID)
 	if _, err := service.AcceptInvitation(ctx, invitation.Secret, userID, AuditContext{}); !errors.Is(err, ErrInvalidInvitation) {
 		t.Fatalf("old invitation secret error = %v", err)
 	}
@@ -318,7 +320,7 @@ func TestInvitationLifecycle(t *testing.T) {
 	}
 
 	revoked, err := service.CreateInvitation(
-		ctx, owner, "revoked@example.com", Viewer, time.Hour, AuditContext{},
+		ctx, owner, "revoked@example.com", Viewer, time.Hour, AuditContext{}, roleID,
 	)
 	if err != nil {
 		t.Fatalf("CreateInvitation(revoked) error = %v", err)
@@ -332,7 +334,7 @@ func TestInvitationLifecycle(t *testing.T) {
 	}
 
 	expired, err := service.CreateInvitation(
-		ctx, owner, "expired@example.com", Viewer, time.Minute, AuditContext{},
+		ctx, owner, "expired@example.com", Viewer, time.Minute, AuditContext{}, roleID,
 	)
 	if err != nil {
 		t.Fatalf("CreateInvitation(expired) error = %v", err)
@@ -379,7 +381,8 @@ func TestInvitationReturnHandoffIsBoundOneUseAndSecretFree(t *testing.T) {
 	ctx := context.Background()
 	bootstrap := bootstrapOwner(t, service)
 	owner := mustAuthorize(t, service, bootstrap.UserID, bootstrap.WorkspaceID, InvitationsManage)
-	invitation, err := service.CreateInvitation(ctx, owner, "handoff@example.com", Member, time.Hour, AuditContext{})
+	roleID := fixtureInvitationRole(t, service, bootstrap.WorkspaceID)
+	invitation, err := service.CreateInvitation(ctx, owner, "handoff@example.com", Member, 48*time.Hour, AuditContext{}, roleID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -404,6 +407,7 @@ func TestInvitationReturnHandoffIsBoundOneUseAndSecretFree(t *testing.T) {
 		t.Fatalf("wrong account error = %v", err)
 	}
 	invitee := insertUser(t, service, db, "handoff@example.com")
+	verifyInvitationFixture(t, service, invitee)
 	if _, err := service.AcceptInvitationReturn(ctx, handoff.Token, handoff.Binding, invitee, AuditContext{}); err != nil {
 		t.Fatalf("AcceptInvitationReturn() error = %v", err)
 	}
@@ -417,7 +421,8 @@ func TestInvitationReturnHandoffExpiresAndResendInvalidates(t *testing.T) {
 	ctx := context.Background()
 	bootstrap := bootstrapOwner(t, service)
 	owner := mustAuthorize(t, service, bootstrap.UserID, bootstrap.WorkspaceID, InvitationsManage)
-	invitation, err := service.CreateInvitation(ctx, owner, "rotate@example.com", Member, time.Hour, AuditContext{})
+	roleID := fixtureInvitationRole(t, service, bootstrap.WorkspaceID)
+	invitation, err := service.CreateInvitation(ctx, owner, "rotate@example.com", Member, time.Hour, AuditContext{}, roleID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -431,7 +436,7 @@ func TestInvitationReturnHandoffExpiresAndResendInvalidates(t *testing.T) {
 	if _, err := service.InvitationForReturn(ctx, handoff.Token, handoff.Binding); !errors.Is(err, ErrInvalidInvitation) {
 		t.Fatalf("resent handoff error = %v", err)
 	}
-	current, err := service.CreateInvitation(ctx, owner, "expiry@example.com", Member, time.Minute, AuditContext{})
+	current, err := service.CreateInvitation(ctx, owner, "expiry@example.com", Member, time.Minute, AuditContext{}, roleID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -624,9 +629,10 @@ func TestInvitationExplicitTransitionsInService(t *testing.T) {
 	ctx := context.Background()
 	bootstrap := bootstrapOwner(t, service)
 	owner := mustAuthorize(t, service, bootstrap.UserID, bootstrap.WorkspaceID, InvitationsManage)
+	roleID := fixtureInvitationRole(t, service, bootstrap.WorkspaceID)
 
 	// Create an invitation -> status is Pending
-	invitation, err := service.CreateInvitation(ctx, owner, "statemachine@example.com", Member, time.Hour, AuditContext{})
+	invitation, err := service.CreateInvitation(ctx, owner, "statemachine@example.com", Member, time.Hour, AuditContext{}, roleID)
 	if err != nil {
 		t.Fatalf("CreateInvitation() error = %v", err)
 	}
@@ -662,11 +668,12 @@ func TestInvitationExplicitTransitionsInService(t *testing.T) {
 	}
 
 	// Create accepted invitation
-	acceptedInv, err := service.CreateInvitation(ctx, owner, "accepted@example.com", Member, time.Hour, AuditContext{})
+	acceptedInv, err := service.CreateInvitation(ctx, owner, "accepted@example.com", Member, time.Hour, AuditContext{}, roleID)
 	if err != nil {
 		t.Fatalf("CreateInvitation(accepted) error = %v", err)
 	}
 	acceptedUser := insertUser(t, service, db, "accepted@example.com")
+	verifyInvitationFixture(t, service, acceptedUser)
 	if _, err := service.AcceptInvitation(ctx, acceptedInv.Secret, acceptedUser, AuditContext{}); err != nil {
 		t.Fatalf("AcceptInvitation() error = %v", err)
 	}
@@ -687,7 +694,7 @@ func TestInvitationExplicitTransitionsInService(t *testing.T) {
 	}
 
 	// Expired invitation
-	expiredInv, err := service.CreateInvitation(ctx, owner, "expired-trans@example.com", Member, time.Minute, AuditContext{})
+	expiredInv, err := service.CreateInvitation(ctx, owner, "expired-trans@example.com", Member, time.Minute, AuditContext{}, roleID)
 	if err != nil {
 		t.Fatalf("CreateInvitation(expired) error = %v", err)
 	}
@@ -706,6 +713,7 @@ func TestInvitationExplicitTransitionsInService(t *testing.T) {
 
 	// Accept revived -> valid
 	expiredUser := insertUser(t, service, db, "expired-trans@example.com")
+	verifyInvitationFixture(t, service, expiredUser)
 	if _, err := service.AcceptInvitation(ctx, revivedSecret, expiredUser, AuditContext{}); err != nil {
 		t.Fatalf("AcceptInvitation(revived) error = %v", err)
 	}
@@ -716,22 +724,24 @@ func TestExpiredInvitationCanBeReinvitedOrResent(t *testing.T) {
 	ctx := context.Background()
 	bootstrap := bootstrapOwner(t, service)
 	owner := mustAuthorize(t, service, bootstrap.UserID, bootstrap.WorkspaceID, InvitationsManage)
+	roleID := fixtureInvitationRole(t, service, bootstrap.WorkspaceID)
 
 	// Re-invite: a new invitation for an email whose earlier one expired.
 	expired, err := service.CreateInvitation(
-		ctx, owner, "reinvite@example.com", Viewer, time.Minute, AuditContext{},
+		ctx, owner, "reinvite@example.com", Viewer, time.Minute, AuditContext{}, roleID,
 	)
 	if err != nil {
 		t.Fatalf("CreateInvitation(expired) error = %v", err)
 	}
 	service.now = func() time.Time { return expired.ExpiresAt }
 	reinvited, err := service.CreateInvitation(
-		ctx, owner, "reinvite@example.com", Member, time.Hour, AuditContext{},
+		ctx, owner, "reinvite@example.com", Member, time.Hour, AuditContext{}, roleID,
 	)
 	if err != nil {
 		t.Fatalf("CreateInvitation(reinvite) error = %v", err)
 	}
 	userID := insertUser(t, service, db, "reinvite@example.com")
+	verifyInvitationFixture(t, service, userID)
 	if _, err := service.AcceptInvitation(ctx, expired.Secret, userID, AuditContext{}); !errors.Is(err, ErrInvalidInvitation) {
 		t.Fatalf("expired invitation after reinvite error = %v", err)
 	}
@@ -742,7 +752,7 @@ func TestExpiredInvitationCanBeReinvitedOrResent(t *testing.T) {
 	// Resend: reviving an expired invitation makes it active, so a second
 	// invitation for the same email must still be rejected.
 	resendExpired, err := service.CreateInvitation(
-		ctx, owner, "resend@example.com", Viewer, time.Minute, AuditContext{},
+		ctx, owner, "resend@example.com", Viewer, time.Minute, AuditContext{}, roleID,
 	)
 	if err != nil {
 		t.Fatalf("CreateInvitation(resend) error = %v", err)
@@ -752,7 +762,7 @@ func TestExpiredInvitationCanBeReinvitedOrResent(t *testing.T) {
 		t.Fatalf("ResendInvitation(expired) error = %v", err)
 	}
 	if _, err := service.CreateInvitation(
-		ctx, owner, "resend@example.com", Member, time.Hour, AuditContext{},
+		ctx, owner, "resend@example.com", Member, time.Hour, AuditContext{}, roleID,
 	); !errors.Is(err, ErrActiveInvitation) {
 		t.Fatalf("CreateInvitation(after resend) error = %v, want ErrActiveInvitation", err)
 	}
@@ -763,15 +773,23 @@ func TestInvitedLocalUserAndExistingMemberSafety(t *testing.T) {
 	ctx := context.Background()
 	bootstrap := bootstrapOwner(t, service)
 	owner := mustAuthorize(t, service, bootstrap.UserID, bootstrap.WorkspaceID, InvitationsManage)
+	roleID := fixtureInvitationRole(t, service, bootstrap.WorkspaceID)
 
 	invitation, err := service.CreateInvitation(
-		ctx, owner, "new@example.com", Viewer, time.Hour, AuditContext{},
+		ctx, owner, "new@example.com", Viewer, time.Hour, AuditContext{}, roleID,
 	)
 	if err != nil {
 		t.Fatal(err)
 	}
+	if _, _, err := service.CreateInvitedLocalUser(ctx, invitation.Secret, "invited-user-password", AuditContext{}); !errors.Is(err, ErrInvalidInvitation) {
+		t.Fatalf("invitation link used as email proof: %v", err)
+	}
+	proof, err := service.BeginInvitationEmailVerification(ctx, invitation.Secret)
+	if err != nil {
+		t.Fatal(err)
+	}
 	userID, workspaceID, err := service.CreateInvitedLocalUser(
-		ctx, invitation.Secret, "invited-user-password", AuditContext{},
+		ctx, proof.Secret, "invited-user-password", AuditContext{},
 	)
 	if err != nil || userID == 0 || workspaceID != bootstrap.WorkspaceID {
 		t.Fatalf("CreateInvitedLocalUser() = %q, %q, %v", userID, workspaceID, err)
@@ -779,10 +797,16 @@ func TestInvitedLocalUserAndExistingMemberSafety(t *testing.T) {
 	if _, err := service.AuthenticateLocal(ctx, "new@example.com", "invited-user-password"); err != nil {
 		t.Fatalf("AuthenticateLocal(invited) error = %v", err)
 	}
-	if _, err := service.CreateInvitation(
-		ctx, owner, "new@example.com", Member, time.Hour, AuditContext{},
-	); !errors.Is(err, ErrActiveInvitation) {
-		t.Fatalf("existing member invitation error = %v", err)
+	reinvite, err := service.CreateInvitation(ctx, owner, "new@example.com", Member, time.Hour, AuditContext{}, roleID)
+	if err != nil {
+		t.Fatalf("existing member invitation: %v", err)
+	}
+	if _, err := service.AcceptInvitation(ctx, reinvite.Secret, userID, AuditContext{}); err != nil {
+		t.Fatalf("existing member acceptance: %v", err)
+	}
+	var role Role
+	if err := service.db.QueryRow(`SELECT role FROM workspace_members WHERE workspace_id = ? AND user_id = ?`, workspaceID, userID).Scan(&role); err != nil || role != Viewer {
+		t.Fatalf("existing membership role = %s, %v", role, err)
 	}
 }
 
@@ -812,7 +836,8 @@ func TestMemberListingReauthenticationAndInvitationPreview(t *testing.T) {
 		t.Fatalf("valid reauthentication error = %v", err)
 	}
 	manage := mustAuthorize(t, service, bootstrap.UserID, bootstrap.WorkspaceID, InvitationsManage)
-	invitation, err := service.CreateInvitation(ctx, manage, "preview@example.com", Member, time.Hour, AuditContext{})
+	roleID := fixtureInvitationRole(t, service, bootstrap.WorkspaceID)
+	invitation, err := service.CreateInvitation(ctx, manage, "preview@example.com", Member, time.Hour, AuditContext{}, roleID)
 	if err != nil {
 		t.Fatal(err)
 	}

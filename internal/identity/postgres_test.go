@@ -87,20 +87,26 @@ func TestPostgresIdentityLifecycle(t *testing.T) {
 		t.Fatalf("revoked session error = %v", err)
 	}
 
+	if _, err := service.exec(ctx, db, `INSERT INTO workspace_roles (workspace_id,id,version,name,parents,grants) VALUES (?, 'invitation-test', 1, 'Invitation test', '[]', '[{"Permission":"resources:read"},{"Permission":"resources:write"}]')`, bootstrap.WorkspaceID); err != nil {
+		t.Fatal(err)
+	}
 	invitation, err := service.CreateInvitation(
-		ctx, owner, "member@example.com", Member, time.Hour, AuditContext{},
+		ctx, owner, "member@example.com", Member, time.Hour, AuditContext{}, "invitation-test",
 	)
 	if err != nil {
 		t.Fatal(err)
 	}
 	memberID := postgresInsertUser(t, service, "member@example.com")
+	if _, err := service.exec(ctx, db, `UPDATE users SET email_verified_at = ? WHERE id = ?`, timestamp(now), memberID); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := service.AcceptInvitation(
 		ctx, invitation.Secret, memberID, AuditContext{},
 	); err != nil {
 		t.Fatal(err)
 	}
 	handoffInvitation, err := service.CreateInvitation(
-		ctx, owner, "handoff@example.com", Member, time.Hour, AuditContext{},
+		ctx, owner, "handoff@example.com", Member, time.Hour, AuditContext{}, "invitation-test",
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -110,6 +116,9 @@ func TestPostgresIdentityLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	handoffUser := postgresInsertUser(t, service, "handoff@example.com")
+	if _, err := service.exec(ctx, db, `UPDATE users SET email_verified_at = ? WHERE id = ?`, timestamp(now), handoffUser); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := service.AcceptInvitationReturn(ctx, handoff.Token, handoff.Binding, handoffUser, AuditContext{}); err != nil {
 		t.Fatal(err)
 	}

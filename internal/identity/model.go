@@ -241,6 +241,7 @@ type Invitation struct {
 	WorkspaceLocale string
 	Email           string
 	Role            Role
+	RoleIDs         []WorkspaceRoleID
 	CreatedAt       time.Time
 	ExpiresAt       time.Time
 	AcceptedAt      *time.Time

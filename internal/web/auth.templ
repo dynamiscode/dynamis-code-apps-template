@@ -261,7 +261,11 @@ templ authEmailVerification(data viewmodel.PageData) {
 		<h1>{ data.T("account.email_verification") }</h1>
 		if data.Saved {
 			@molecules.SuccessAlert(data.T("account.email_verified"))
-			<p>@molecules.LinkButton("/account", data.T("account.return_account"))</p>
+			if data.ReturnTo != "" {
+				<p>@molecules.LinkButton(data.ReturnTo, data.T("invitations.return_invitation"))</p>
+			} else {
+				<p>@molecules.LinkButton("/account", data.T("account.return_account"))</p>
+			}
 		} else {
 			@molecules.ErrorAlert(data.Error)
 			<p>@molecules.LinkButton("/login", data.T("account.sign_in"))</p>

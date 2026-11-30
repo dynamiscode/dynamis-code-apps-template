@@ -14,6 +14,8 @@ const (
 	invitationError invitationOutputKind = iota
 	invitationPageMarkup
 	invitationContinueMarkup
+	invitationProofMarkup
+	invitationProofSent
 	invitationRedirect
 	invitationLogin
 	invitationHandoff
@@ -46,6 +48,13 @@ func (h *Handler) serveInvitation(decide func(*http.Request) invitationOutput) h
 			h.renderInvitationComponent(writer, request, result.status, result.data, invitationView)
 		case invitationContinueMarkup:
 			h.renderInvitationComponent(writer, request, result.status, result.data, invitationContinueView)
+		case invitationProofMarkup:
+			if result.newCSRF != "" {
+				h.setCookie(writer, "invitation_csrf", result.newCSRF, time.Now().Add(10*time.Minute), true)
+			}
+			h.renderInvitationComponent(writer, request, result.status, result.data, invitationProofView)
+		case invitationProofSent:
+			h.renderInvitationComponent(writer, request, result.status, result.data, invitationProofSentView)
 		case invitationRedirect:
 			h.redirect(writer, request, result.target)
 		case invitationLogin:
@@ -56,7 +65,11 @@ func (h *Handler) serveInvitation(decide func(*http.Request) invitationOutput) h
 			if result.clearCSRF {
 				h.clearCookie(writer, "invitation_csrf")
 			}
-			http.Redirect(writer, request, invitationLoginLocation, http.StatusSeeOther)
+			target := result.target
+			if target == "" {
+				target = invitationLoginLocation
+			}
+			http.Redirect(writer, request, target, http.StatusSeeOther)
 		case invitationRegistered:
 			h.setCookie(writer, "session", result.session.Secret, result.session.ExpiresAt, true)
 			h.setCookie(writer, "csrf", result.session.CSRFSecret, result.session.ExpiresAt, true)

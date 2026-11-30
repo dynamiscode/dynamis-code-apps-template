@@ -180,6 +180,8 @@ type PageData struct {
 	SetupTokenRequired               bool
 	Members                          []identity.MemberSummary
 	Invitations                      []identity.Invitation
+	InvitationRoles                  []identity.WorkspaceRole
+	InvitationCanAdmin               bool
 	Tokens                           []identity.APIToken
 	Sessions                         []identity.Session
 	AuditHistory                     []identity.AuditHistoryEntry

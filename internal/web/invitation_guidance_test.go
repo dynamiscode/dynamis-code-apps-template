@@ -53,7 +53,7 @@ func TestInvitationPageExplainsAccountAndRoleRequirements(t *testing.T) {
 	}
 	cookies := []*http.Cookie{{Name: "session", Value: session.Secret}, {Name: "csrf", Value: session.CSRFSecret}}
 	adminPage := request(handler, http.MethodGet, "/workspaces/"+workspaceID.String()+"/settings/invitations", nil, cookies, nil)
-	if adminPage.Code != http.StatusOK || !strings.Contains(adminPage.Body.String(), "Owners and admins have full workspace access.") {
+	if adminPage.Code != http.StatusOK || !strings.Contains(adminPage.Body.String(), "Select at least one role for a non-admin.") {
 		t.Fatalf("invitation management page = %d; role permissions missing", adminPage.Code)
 	}
 }
@@ -64,7 +64,7 @@ func TestInvitationSignInUsesBoundOpaqueReturnAndPreservesWrongAccountRecovery(t
 	if err != nil {
 		t.Fatal(err)
 	}
-	invitation, err := auth.CreateInvitation(context.Background(), principal, "invitee@example.com", identity.Member, time.Hour, identity.AuditContext{})
+	invitation, err := auth.CreateInvitation(context.Background(), principal, "invitee@example.com", identity.Member, time.Hour, identity.AuditContext{}, invitationTestWorkspaceRole(t, auth, principal))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,7 +177,7 @@ func TestInvitationReturnSurvivesMFAWithoutSecretReturnTarget(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	invitation, err := auth.CreateInvitation(ctx, principal, "mfa-invitee@example.com", identity.Member, time.Hour, identity.AuditContext{})
+	invitation, err := auth.CreateInvitation(ctx, principal, "mfa-invitee@example.com", identity.Member, time.Hour, identity.AuditContext{}, invitationTestWorkspaceRole(t, auth, principal))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -219,7 +219,7 @@ func TestInvitationFailureExplainsWrongAccountAndRecovery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	invitation, err := auth.CreateInvitation(context.Background(), principal, "invitee@example.com", identity.Member, time.Hour, identity.AuditContext{})
+	invitation, err := auth.CreateInvitation(context.Background(), principal, "invitee@example.com", identity.Member, time.Hour, identity.AuditContext{}, invitationTestWorkspaceRole(t, auth, principal))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -242,7 +242,7 @@ func TestInvitationFailureExplainsWrongAccountAndRecovery(t *testing.T) {
 		!strings.Contains(response.Body.String(), "Sign in, then accept") {
 		t.Fatalf("wrong-account acceptance response = %d; recovery guidance missing", response.Code)
 	}
-	const safeFailure = "We could not accept this invitation. Check that you are signed in with the invited email. If the link is no longer active, ask the inviter to send a new one."
+	const safeFailure = "This invitation cannot be accepted. Verify that your account email matches and is verified."
 	if !strings.Contains(response.Body.String(), safeFailure) {
 		t.Fatal("wrong-account response omitted the generic invitation failure")
 	}
@@ -259,7 +259,177 @@ func TestUnavailableInvitationExplainsHowToRecover(t *testing.T) {
 	response := request(handler, http.MethodGet, "/invitations/unavailable-token", nil, nil, nil)
 	if response.Code != http.StatusNotFound ||
 		!strings.Contains(response.Body.String(), "This invitation link is unavailable.") ||
-		!strings.Contains(response.Body.String(), "Ask the person who invited you to send a new link.") {
+		!strings.Contains(response.Body.String(), "Ask the inviter to review the access and send a new invitation.") {
 		t.Fatalf("unavailable invitation response = %d; recovery guidance missing", response.Code)
 	}
+}
+
+func TestInvitationManagementSelectsAndReplacesRoles(t *testing.T) {
+	handler, auth, workspaceID, owner := testWeb(t, 10)
+	ctx := context.Background()
+	principal, err := auth.Authorize(ctx, owner.UserID, workspaceID, identity.InvitationsManage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	roleID := invitationTestWorkspaceRole(t, auth, principal)
+	session, err := auth.CreateSession(ctx, owner.UserID, "local", "", time.Hour, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cookies := []*http.Cookie{{Name: "session", Value: session.Secret}, {Name: "csrf", Value: session.CSRFSecret}}
+	path := "/workspaces/" + workspaceID.String() + "/settings/invitations"
+	page := request(handler, http.MethodGet, path, nil, cookies, nil)
+	if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), "Invitation test role") {
+		t.Fatalf("selectable invitation role missing: %d", page.Code)
+	}
+	form := url.Values{"csrf": {session.CSRFSecret}, "action": {"create"}, "email": {"person@example.com"}, "role": {"member"}, "role_ids": {string(roleID)}}
+	created := request(handler, http.MethodPost, path, form, cookies, nil)
+	if created.Code != http.StatusOK || !strings.Contains(created.Body.String(), "Copy this invitation link") {
+		t.Fatalf("create invitation: %d", created.Code)
+	}
+	invitations, err := auth.ListInvitations(ctx, principal)
+	if err != nil || len(invitations) != 1 || len(invitations[0].RoleIDs) != 1 || invitations[0].RoleIDs[0] != roleID {
+		t.Fatalf("offered roles: %v, %v", invitations, err)
+	}
+	form.Set("replace_invitation_id", invitations[0].ID.String())
+	replaced := request(handler, http.MethodPost, path, form, cookies, nil)
+	if replaced.Code != http.StatusOK || !strings.Contains(replaced.Body.String(), "Copy this invitation link") {
+		t.Fatalf("replace invitation: %d", replaced.Code)
+	}
+}
+
+func TestInvitationNewAccountRequiresEmailedProof(t *testing.T) {
+	mailer := &recordingMailer{}
+	handler, auth, workspaceID, owner := testWeb(t, 10, mailer)
+	ctx := context.Background()
+	principal, err := auth.Authorize(ctx, owner.UserID, workspaceID, identity.InvitationsManage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	roleID := invitationTestWorkspaceRole(t, auth, principal)
+	invitation, err := auth.CreateInvitation(ctx, principal, "new-person@example.com", identity.Member, time.Hour, identity.AuditContext{}, roleID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := "/invitations/" + invitation.Secret
+	page := request(handler, http.MethodGet, path, nil, nil, nil)
+	csrf := responseCookie(page, "invitation_csrf")
+	response := request(handler, http.MethodPost, path, url.Values{"csrf": {csrf.Value}, "action": {"register"}, "password": {"attacker-chosen-password"}}, []*http.Cookie{csrf}, nil)
+	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), "Check your email") {
+		t.Fatalf("request verification: %d", response.Code)
+	}
+	if _, err := auth.AuthenticateLocal(ctx, "new-person@example.com", "attacker-chosen-password"); err == nil {
+		t.Fatal("password was accepted before email proof")
+	}
+	link := strings.TrimPrefix(mailer.body, "Verify your email with this link: ")
+	parsed, err := url.Parse(link)
+	if err != nil || !strings.HasPrefix(parsed.Path, "/invitations/verify/") {
+		t.Fatal("email did not contain a valid verification link")
+	}
+	proofPage := request(handler, http.MethodGet, parsed.Path, nil, nil, nil)
+	if proofPage.Code != http.StatusOK || proofPage.Header().Get("Referrer-Policy") != "no-referrer" {
+		t.Fatalf("verification page: %d", proofPage.Code)
+	}
+	proofCSRF := responseCookie(proofPage, "invitation_csrf")
+	completed := request(handler, http.MethodPost, parsed.Path, url.Values{"csrf": {proofCSRF.Value}, "password": {"recipient-long-password"}}, []*http.Cookie{proofCSRF}, nil)
+	if completed.Code != http.StatusSeeOther {
+		t.Fatalf("verified registration: %d", completed.Code)
+	}
+	if _, err := auth.AuthenticateLocal(ctx, "new-person@example.com", "recipient-long-password"); err != nil {
+		t.Fatalf("verified account login: %v", err)
+	}
+	replay := request(handler, http.MethodPost, parsed.Path, url.Values{"csrf": {proofCSRF.Value}, "password": {"recipient-long-password"}}, []*http.Cookie{proofCSRF}, nil)
+	if replay.Code != http.StatusNotFound {
+		t.Fatalf("replayed verification: %d", replay.Code)
+	}
+}
+
+func TestInvitationEmailDeliveryFailureCanRetry(t *testing.T) {
+	handler, auth, workspaceID, owner := testWeb(t, 10, failingMailer{})
+	ctx := context.Background()
+	principal, err := auth.Authorize(ctx, owner.UserID, workspaceID, identity.InvitationsManage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	roleID := invitationTestWorkspaceRole(t, auth, principal)
+	invitation, err := auth.CreateInvitation(ctx, principal, "retry@example.com", identity.Member, time.Hour, identity.AuditContext{}, roleID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := "/invitations/" + invitation.Secret
+	page := request(handler, http.MethodGet, path, nil, nil, nil)
+	csrf := responseCookie(page, "invitation_csrf")
+	failed := request(handler, http.MethodPost, path, url.Values{"csrf": {csrf.Value}, "action": {"register"}}, []*http.Cookie{csrf}, nil)
+	if failed.Code != http.StatusServiceUnavailable || !strings.Contains(failed.Body.String(), "Try again") {
+		t.Fatalf("verification delivery failure: %d", failed.Code)
+	}
+	if _, err := auth.InvitationForSecret(ctx, invitation.Secret); err != nil {
+		t.Fatalf("delivery failure invalidated invitation: %v", err)
+	}
+}
+
+func TestInvitationExistingAccountVerificationReturnsToHandoff(t *testing.T) {
+	mailer := &recordingMailer{}
+	raw, auth, workspaceID, owner, db := testWebWithMFARawDB(t, 10, false, mailer)
+	handler := raw.Routes()
+	ctx := context.Background()
+	principal, err := auth.Authorize(ctx, owner.UserID, workspaceID, identity.InvitationsManage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	invitation, err := auth.CreateInvitation(ctx, principal, "owner@example.com", identity.Admin, time.Hour, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`UPDATE users SET email_verified_at = NULL WHERE id = ?`, owner.UserID); err != nil {
+		t.Fatal(err)
+	}
+	session, err := auth.CreateSession(ctx, owner.UserID, "local", "", time.Hour, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cookies := []*http.Cookie{{Name: "session", Value: session.Secret}, {Name: "csrf", Value: session.CSRFSecret}}
+	path := "/invitations/" + invitation.Secret
+	handoff := request(handler, http.MethodPost, path, url.Values{"csrf": {session.CSRFSecret}, "action": {"verify"}}, cookies, nil)
+	if handoff.Code != http.StatusSeeOther || handoff.Header().Get("Location") != "/account" {
+		t.Fatalf("verification handoff: %d", handoff.Code)
+	}
+	cookies = append(cookies, responseCookie(handoff, "invitation_handoff"), responseCookie(handoff, "invitation_handoff_binding"))
+	sent := request(handler, http.MethodPost, "/account/verify-email", url.Values{"csrf": {session.CSRFSecret}}, cookies, nil)
+	if sent.Code != http.StatusSeeOther {
+		t.Fatalf("request account verification: %d", sent.Code)
+	}
+	parsed, err := url.Parse(strings.TrimPrefix(mailer.body, "Verify your email with this link: "))
+	if err != nil || !strings.HasPrefix(parsed.Path, "/account/verify-email/") {
+		t.Fatal("account verification link missing")
+	}
+	verified := request(handler, http.MethodGet, parsed.Path, nil, cookies, nil)
+	if verified.Code != http.StatusOK || !strings.Contains(verified.Body.String(), `href="/invitations/continue"`) {
+		t.Fatalf("verification did not preserve handoff: %d", verified.Code)
+	}
+	accepted := request(handler, http.MethodPost, "/invitations/continue", url.Values{"csrf": {session.CSRFSecret}}, cookies, nil)
+	if accepted.Code != http.StatusSeeOther {
+		t.Fatalf("accept existing membership: %d", accepted.Code)
+	}
+	if _, err := auth.Authorize(ctx, owner.UserID, workspaceID, identity.OwnershipTransfer); err != nil {
+		t.Fatalf("existing owner status changed: %v", err)
+	}
+}
+
+func invitationTestWorkspaceRole(t *testing.T, auth *identity.Service, actor identity.Principal) identity.WorkspaceRoleID {
+	t.Helper()
+	ctx := context.Background()
+	change := identity.RoleChange{Kind: identity.RoleChangeCreate, Draft: identity.WorkspaceRoleDraft{Name: "Invitation test role"}}
+	preview, err := auth.PreviewWorkspaceRoleChange(ctx, actor, change, identity.RoleImpactQuery{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := auth.ApplyWorkspaceRoleChange(ctx, actor, change, preview.PreviewToken, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	roles, err := auth.ListWorkspaceRoles(ctx, actor)
+	if err != nil || len(roles) != 1 {
+		t.Fatalf("invitation role: %v, %v", roles, err)
+	}
+	return roles[0].ID
 }
