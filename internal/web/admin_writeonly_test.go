@@ -36,7 +36,11 @@ func TestWriteOnlyWebhookPageAndConcealedTargets(t *testing.T) {
 	ctx := context.Background()
 	handler, db, auth, service, workspace, owner, _ := webhookWebTest(t)
 	principal := mustPrincipal(t, auth, owner.UserID, workspace, identity.WebhooksRead)
-	created, err := service.Create(ctx, principal, workspace, webhooks.CreateInput{Name: "private hook", URL: "https://private.example/hook", Events: []string{"client.created"}}, identity.AuditContext{})
+	token, err := auth.CreateAPIToken(ctx, principal, "owner webhook", []identity.Permission{"clients:read"}, nil, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	created, err := service.Create(ctx, principal, workspace, webhooks.CreateInput{Name: "private hook", URL: "https://private.example/hook", Events: []string{"client.created"}, TokenID: token.ID}, identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,7 +49,11 @@ func TestWriteOnlyWebhookPageAndConcealedTargets(t *testing.T) {
 		t.Fatal(err)
 	}
 	otherPrincipal := mustPrincipal(t, auth, owner.UserID, other, identity.WebhooksRead)
-	foreign, err := service.Create(ctx, otherPrincipal, other, webhooks.CreateInput{Name: "foreign", URL: "https://other.example/hook", Events: []string{"client.created"}}, identity.AuditContext{})
+	otherToken, err := auth.CreateAPIToken(ctx, otherPrincipal, "other webhook", []identity.Permission{"clients:read"}, nil, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	foreign, err := service.Create(ctx, otherPrincipal, other, webhooks.CreateInput{Name: "foreign", URL: "https://other.example/hook", Events: []string{"client.created"}, TokenID: otherToken.ID}, identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,12 +61,20 @@ func TestWriteOnlyWebhookPageAndConcealedTargets(t *testing.T) {
 	if err := db.QueryRow("SELECT secret_ciphertext FROM webhooks WHERE id = ?", created.ID).Scan(&before); err != nil {
 		t.Fatal(err)
 	}
-	session := writeOnlySession(t, auth, owner, "webhooks:create", "webhooks:delete", "webhooks:rotate")
+	session := writeOnlySession(t, auth, owner, "webhooks:create", "webhooks:delete", "webhooks:rotate", "clients:read")
+	writerPrincipal := mustPrincipal(t, auth, session.UserID, workspace, "webhooks:create")
+	writerToken, err := auth.CreateAPIToken(ctx, writerPrincipal, "writer webhook", []identity.Permission{"clients:read"}, nil, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
 	cookies := []*http.Cookie{{Name: "session", Value: session.Secret}, {Name: "csrf", Value: session.CSRFSecret}}
 	base := "/workspaces/" + workspace.String() + "/settings/webhooks"
 	page := request(handler, http.MethodGet, base, nil, cookies, nil)
 	if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), `name="webhook_id"`) || !strings.Contains(page.Body.String(), "replacement secret will not be shown") || strings.Contains(page.Body.String(), "private.example") || strings.Contains(page.Body.String(), created.ID.String()) {
 		t.Fatalf("write-only webhook page = %d, %s", page.Code, page.Body.String())
+	}
+	if !strings.Contains(page.Body.String(), writerToken.ID.String()) || strings.Contains(page.Body.String(), token.ID.String()) || strings.Contains(page.Body.String(), writerToken.Secret) {
+		t.Fatalf("write-only token selection exposed another token or a secret: %s", page.Body.String())
 	}
 	for _, action := range []string{"rotate", "delete"} {
 		for _, target := range []string{created.ID.String(), "invalid-id", foreign.ID.String()} {

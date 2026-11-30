@@ -17,6 +17,9 @@ templ generalSettingsView(data viewmodel.PageData) {
 			if data.Error != "" {
 				@molecules.ErrorAlert(data.Error)
 			}
+			if data.CanManage {
+				<a class="btn btn-outline" href={ "/workspaces/" + data.Workspace.ID.String() + "/settings/reminder-authority" }>{ data.T("reminder_authority.title") }</a>
+			}
 			if data.CatalogEnabled {
 				<section class="settings-panel card min-w-0 p-5" aria-labelledby="currency-settings-title">
 					<h2 id="currency-settings-title">{ data.T("currency.title") }</h2>
@@ -91,6 +94,9 @@ templ emailSettingsView(data viewmodel.PageData) {
 		<div class="settings-page">
 			@molecules.PageHeading(data.T("email.title"), data.T("navigation.settings_setup"))
 			<p class="settings-intro">{ data.T("email.intro") }</p>
+			if data.CanUpdateWorkspaceEmail {
+				<a class="btn btn-outline" href={ "/workspaces/" + data.Workspace.ID.String() + "/settings/intake-email-authority" }>{ data.T("intake_authority.title") }</a>
+			}
 			if data.Error != "" {
 				@molecules.ErrorAlert(data.Error)
 			}

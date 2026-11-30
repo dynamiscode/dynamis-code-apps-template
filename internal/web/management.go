@@ -600,7 +600,14 @@ func (h *Handler) exportWorkspace(writer http.ResponseWriter, request *http.Requ
 	}
 	encoded, err := h.exporter.Export(request.Context(), principal, workspaceID, auditContext(request))
 	if err != nil {
-		h.renderError(writer, http.StatusInternalServerError)
+		status := http.StatusInternalServerError
+		if errors.Is(err, identity.ErrForbidden) || errors.Is(err, identity.ErrInvalidToken) {
+			status = http.StatusNotFound
+			if plan, readErr := h.identity.PlanResourceAccess(request.Context(), principal, workspaceID, identity.WorkspaceRead); readErr == nil && plan.Allows(identity.ResourceAttributes{}) {
+				status = http.StatusForbidden
+			}
+		}
+		h.renderError(writer, status)
 		return
 	}
 	writer.Header().Set("Content-Type", "application/json")

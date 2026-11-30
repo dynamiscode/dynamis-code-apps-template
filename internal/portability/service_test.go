@@ -242,6 +242,40 @@ func TestScopedExportRequiresOnlyExportAndRedactsAudit(t *testing.T) {
 			t.Fatalf("scoped audit exposes target or metadata: %+v", event)
 		}
 	}
+	if err := auth.UpdateAPITokenScopes(ctx, actor, token.ID, []identity.Permission{"exports:create"}, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	data, err = exporter.Export(ctx, scoped, owner.WorkspaceID, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(data, &result); err != nil {
+		t.Fatal(err)
+	}
+	if len(result.AuditEvents) != 0 {
+		t.Fatalf("export includes audit events after scope removal: %+v", result.AuditEvents)
+	}
+	if err := auth.UpdateAPITokenScopes(ctx, actor, token.ID, []identity.Permission{"audit:read"}, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := exporter.Export(ctx, scoped, owner.WorkspaceID, identity.AuditContext{}); !errors.Is(err, identity.ErrForbidden) {
+		t.Fatalf("export after export scope removal: %v", err)
+	}
+	if err := auth.UpdateAPITokenScopes(ctx, actor, token.ID, []identity.Permission{"exports:create"}, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := auth.RevokeAPIToken(ctx, actor, token.ID, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := exporter.Export(ctx, scoped, owner.WorkspaceID, identity.AuditContext{}); !errors.Is(err, identity.ErrForbidden) {
+		t.Fatalf("export after token revocation: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `DELETE FROM workspace_members WHERE workspace_id = ? AND user_id = ?`, owner.WorkspaceID, owner.UserID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := exporter.Export(ctx, actor, owner.WorkspaceID, identity.AuditContext{}); !errors.Is(err, identity.ErrForbidden) {
+		t.Fatalf("export after membership removal: %v", err)
+	}
 }
 
 func TestEngagementExportFiltersParentsAndHistoryBeforeLimit(t *testing.T) {

@@ -40,6 +40,16 @@ func TestBookingRequestsReminderAndReplacesOrCancelsIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := NewService(db, auth)
+	token, err := auth.CreateAPIToken(ctx, actor, "reminders", []identity.Permission{"bookings:read", "engagements:read", "clients:read"}, nil, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetReminderAuthority(ctx, actor, owner.WorkspaceID, owner.UserID, token.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetReminderAuthority(ctx, actor, owner.WorkspaceID, owner.UserID+1, token.ID); err == nil {
+		t.Fatal("designated another member's token")
+	}
 	clientService := clients.NewService(db, config.SQLite, auth, 50)
 	clientService.SetEmailChangeHook(s.RefreshClientRemindersTx)
 	r, err := s.Create(ctx, actor, owner.WorkspaceID, "Room", nil)
@@ -144,7 +154,7 @@ func TestBookingRequestsReminderAndReplacesOrCancelsIt(t *testing.T) {
 	if err := s.SetEngagement(ctx, actor, owner.WorkspaceID, withoutClient.ID, &noEmailEngagement.ID); err != nil {
 		t.Fatal(err)
 	}
-	assertNoReminderRequest(t, db, withoutClient.ID)
+	assertReminderRequest(t, db, withoutClient.ID, start.Add(-19*time.Hour))
 	queue := jobs.NewQueue(db, config.SQLite, nil)
 	if err := queue.Register(notifications.BookingReminderKind, s.ReminderHandler(sender)); err != nil {
 		t.Fatal(err)
@@ -154,11 +164,7 @@ func TestBookingRequestsReminderAndReplacesOrCancelsIt(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if email == "" {
-			assertNoReminderRequest(t, db, withoutClient.ID)
-		} else {
-			assertReminderRequest(t, db, withoutClient.ID, start.Add(-19*time.Hour))
-		}
+		assertReminderRequest(t, db, withoutClient.ID, start.Add(-19*time.Hour))
 	}
 	if _, err := db.Exec(`UPDATE background_jobs SET available_at = $1 WHERE kind = $2 AND deduplication_key = $3`, time.Now().Add(-time.Minute).UTC().Format(time.RFC3339Nano), notifications.BookingReminderKind, withoutClient.ID); err != nil {
 		t.Fatal(err)
@@ -201,6 +207,17 @@ func TestBookingRequestsReminderAndReplacesOrCancelsIt(t *testing.T) {
 	if sender.calls != 1 || sender.recipient != "client@example.com" {
 		t.Fatalf("delivery = %+v", sender)
 	}
+	var auditActor identity.UserID
+	var auditMethod, auditMetadata string
+	if err := db.QueryRow(`SELECT actor_user_id, auth_method, metadata FROM audit_events WHERE event_type = 'booking.reminder_sent' AND workspace_id = $1 AND target_key = $2`, owner.WorkspaceID, deliver.ID).Scan(&auditActor, &auditMethod, &auditMetadata); err != nil {
+		t.Fatal(err)
+	}
+	var auditToken struct {
+		TokenID int64 `json:"tokenId"`
+	}
+	if err := json.Unmarshal([]byte(auditMetadata), &auditToken); err != nil || auditActor != owner.UserID || auditMethod != "api_token" || auditToken.TokenID != int64(token.ID) {
+		t.Fatalf("reminder audit actor %v, method %q, metadata %q, error %v", auditActor, auditMethod, auditMetadata, err)
+	}
 	if n, err := queue.Process(ctx, 1); err != nil || n != 0 || sender.calls != 1 {
 		t.Fatalf("reprocess = %d, %v, calls %d", n, err, sender.calls)
 	}
@@ -224,17 +241,144 @@ func TestBookingRequestsReminderAndReplacesOrCancelsIt(t *testing.T) {
 	if status != "succeeded" {
 		t.Fatalf("delivered reminder after email change = %q", status)
 	}
+	for _, scopes := range []string{"bookings:read engagements:read", "bookings:read engagements:read clients:read"} {
+		if _, err := db.Exec(`UPDATE api_tokens SET scopes = $1 WHERE id = $2`, scopes, token.ID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.Exec(`UPDATE background_jobs SET status = 'pending', available_at = $1 WHERE kind = $2 AND deduplication_key = $3`, time.Now().Add(-time.Minute).UTC().Format(time.RFC3339Nano), notifications.BookingReminderKind, deliver.ID); err != nil {
+			t.Fatal(err)
+		}
+		before := sender.calls
+		if n, err := queue.Process(ctx, 1); err != nil || n != 1 {
+			t.Fatalf("scope change process = %d, %v", n, err)
+		}
+		if scopes == "bookings:read engagements:read" && sender.calls != before {
+			t.Fatal("delivered after client scope was removed")
+		}
+		if scopes != "bookings:read engagements:read" && sender.calls != before+1 {
+			t.Fatal("did not deliver after client scope was restored")
+		}
+	}
+	if _, err := db.Exec(`UPDATE workspace_reminder_authority SET scopes = $1 WHERE workspace_id = $2`, "bookings:read engagements:read", owner.WorkspaceID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`UPDATE background_jobs SET status = 'pending', available_at = $1 WHERE kind = $2 AND deduplication_key = $3`, time.Now().Add(-time.Minute).UTC().Format(time.RFC3339Nano), notifications.BookingReminderKind, deliver.ID); err != nil {
+		t.Fatal(err)
+	}
+	beforeCeiling := sender.calls
+	if n, err := queue.Process(ctx, 1); err != nil || n != 1 || sender.calls != beforeCeiling {
+		t.Fatalf("expanded token exceeds designated scope: %d, %v, calls %d", n, err, sender.calls)
+	}
+	if err := s.SetReminderAuthority(ctx, actor, owner.WorkspaceID, owner.UserID, token.ID); err != nil {
+		t.Fatal(err)
+	}
+	key := sender.key
+	if _, err := db.Exec(`UPDATE background_jobs SET status = 'pending', available_at = $1 WHERE kind = $2 AND deduplication_key = $3`, time.Now().Add(-time.Minute).UTC().Format(time.RFC3339Nano), notifications.BookingReminderKind, deliver.ID); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := queue.Process(ctx, 1); err != nil || n != 1 || key == "" || sender.key != key {
+		t.Fatalf("retry idempotency key = %q, want %q; process = %d, %v", sender.key, key, n, err)
+	}
+	grants, err := json.Marshal([]identity.RoleGrant{
+		{Permission: "bookings:read"},
+		{Permission: "engagements:read", Conditions: []identity.RoleCondition{identity.RoleConditionAssignedToCurrentMember}},
+		{Permission: "clients:read", Conditions: []identity.RoleCondition{identity.RoleConditionCreatedByCurrentMember}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO workspace_roles (workspace_id, id, version, name, parents, grants) VALUES ($1, 'reminder-test', 1, 'Reminder test', '[]', $2)`, owner.WorkspaceID, string(grants)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO workspace_role_assignments (workspace_id, member_id, role_id) SELECT workspace_id, id, 'reminder-test' FROM workspace_members WHERE workspace_id = $1 AND user_id = $2`, owner.WorkspaceID, owner.UserID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`UPDATE workspace_members SET role = 'member' WHERE workspace_id = $1 AND user_id = $2`, owner.WorkspaceID, owner.UserID); err != nil {
+		t.Fatal(err)
+	}
+	for _, assigned := range []any{owner.UserID, nil} {
+		if _, err := db.Exec(`UPDATE engagements SET assignee_id = $1 WHERE id = $2`, assigned, e.ID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.Exec(`UPDATE background_jobs SET status = 'pending', attempt_count = 0, available_at = $1 WHERE kind = $2 AND deduplication_key = $3`, time.Now().Add(-time.Minute).UTC().Format(time.RFC3339Nano), notifications.BookingReminderKind, deliver.ID); err != nil {
+			t.Fatal(err)
+		}
+		before := sender.calls
+		if n, err := queue.Process(ctx, 1); err != nil || n != 1 {
+			t.Fatalf("conditional grant process = %d, %v", n, err)
+		}
+		if assigned == nil && sender.calls != before || assigned != nil && sender.calls != before+1 {
+			t.Fatalf("conditional grant delivery: assignee %v, calls before %d after %d", assigned, before, sender.calls)
+		}
+	}
+	if _, err := db.Exec(`UPDATE workspace_members SET role = 'owner' WHERE workspace_id = $1 AND user_id = $2`, owner.WorkspaceID, owner.UserID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`UPDATE api_tokens SET revoked_at = $1 WHERE id = $2`, time.Now().UTC().Format(time.RFC3339Nano), token.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`UPDATE background_jobs SET status = 'pending', attempt_count = 0, available_at = $1 WHERE kind = $2 AND deduplication_key = $3`, time.Now().Add(-time.Minute).UTC().Format(time.RFC3339Nano), notifications.BookingReminderKind, deliver.ID); err != nil {
+		t.Fatal(err)
+	}
+	before := sender.calls
+	if n, err := queue.Process(ctx, 1); err != nil || n != 1 || sender.calls != before {
+		t.Fatalf("revoked token delivery = %d, %v, calls %d", n, err, sender.calls)
+	}
+	var failedStatus, failureCategory string
+	if err := db.QueryRow(`SELECT status, last_error FROM background_jobs WHERE kind = $1 AND deduplication_key = $2`, notifications.BookingReminderKind, deliver.ID).Scan(&failedStatus, &failureCategory); err != nil {
+		t.Fatal(err)
+	}
+	if failedStatus != "pending" || failureCategory != "reminder-authorization" {
+		t.Fatalf("authorization retry status %q, category %q", failedStatus, failureCategory)
+	}
+	var deniedActor identity.UserID
+	var deniedTarget sql.NullInt64
+	var deniedMetadata string
+	if err := db.QueryRow(`SELECT actor_user_id, target_key, metadata FROM audit_events WHERE event_type = 'booking.reminder_denied' AND workspace_id = $1 ORDER BY id DESC LIMIT 1`, owner.WorkspaceID).Scan(&deniedActor, &deniedTarget, &deniedMetadata); err != nil {
+		t.Fatal(err)
+	}
+	var deniedToken struct {
+		TokenID int64 `json:"tokenId"`
+	}
+	if err := json.Unmarshal([]byte(deniedMetadata), &deniedToken); err != nil || deniedActor != owner.UserID || deniedTarget.Valid || deniedToken.TokenID != int64(token.ID) {
+		t.Fatalf("denied reminder audit actor %v, target %v, metadata %q, error %v", deniedActor, deniedTarget, deniedMetadata, err)
+	}
+	if _, err := db.Exec(`UPDATE api_tokens SET revoked_at = NULL WHERE id = $1`, token.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`UPDATE background_jobs SET available_at = $1 WHERE kind = $2 AND deduplication_key = $3`, time.Now().Add(-time.Minute).UTC().Format(time.RFC3339Nano), notifications.BookingReminderKind, deliver.ID); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := queue.Process(ctx, 1); err != nil || n != 1 || sender.calls != before+1 {
+		t.Fatalf("restored authorization delivery = %d, %v, calls %d", n, err, sender.calls)
+	}
+	if _, err := db.Exec(`DELETE FROM workspace_members WHERE workspace_id = $1 AND user_id = $2`, owner.WorkspaceID, owner.UserID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`UPDATE background_jobs SET status = 'pending', attempt_count = 0, available_at = $1 WHERE kind = $2 AND deduplication_key = $3`, time.Now().Add(-time.Minute).UTC().Format(time.RFC3339Nano), notifications.BookingReminderKind, deliver.ID); err != nil {
+		t.Fatal(err)
+	}
+	before = sender.calls
+	if n, err := queue.Process(ctx, 1); err != nil || n != 1 || sender.calls != before {
+		t.Fatalf("removed member delivery = %d, %v, calls %d", n, err, sender.calls)
+	}
 }
 
 type recordingReminderSender struct {
 	calls     int
 	recipient string
+	key       string
 }
 
 func (s *recordingReminderSender) Send(_ context.Context, recipient, _, _ string) error {
 	s.calls++
 	s.recipient = recipient
 	return nil
+}
+
+func (s *recordingReminderSender) SendIdempotent(ctx context.Context, recipient, subject, body, key string) error {
+	s.key = key
+	return s.Send(ctx, recipient, subject, body)
 }
 
 func assertReminderRequest(t *testing.T, db *sql.DB, booking BookingID, due time.Time) {
