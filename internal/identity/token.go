@@ -221,7 +221,7 @@ func (s *Service) RevokeAPIToken(
 	tokenID APITokenID,
 	audit AuditContext,
 ) error {
-	if s.require(ctx, actor, WorkspaceRead) != nil {
+	if !s.personalTokenAccess(ctx, s.db, actor) {
 		return ErrForbidden
 	}
 	now := s.now().UTC()
@@ -230,7 +230,7 @@ func (s *Service) RevokeAPIToken(
 		return err
 	}
 	defer tx.Rollback()
-	if s.requireTx(ctx, tx, actor, WorkspaceRead) != nil {
+	if !s.personalTokenAccess(ctx, tx, actor) {
 		return ErrForbidden
 	}
 	result, err := s.exec(ctx, tx, `
@@ -253,7 +253,7 @@ func (s *Service) ListAPITokens(
 	ctx context.Context,
 	actor Principal,
 ) ([]APIToken, error) {
-	if s.require(ctx, actor, WorkspaceRead) != nil {
+	if !s.personalTokenAccess(ctx, s.db, actor) {
 		return nil, ErrForbidden
 	}
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
@@ -261,7 +261,7 @@ func (s *Service) ListAPITokens(
 		return nil, err
 	}
 	defer tx.Rollback()
-	if s.requireTx(ctx, tx, actor, WorkspaceRead) != nil {
+	if !s.personalTokenAccess(ctx, tx, actor) {
 		return nil, ErrForbidden
 	}
 	rows, err := tx.QueryContext(ctx, s.bind(`
@@ -311,6 +311,21 @@ func (s *Service) ListAPITokens(
 		return nil, err
 	}
 	return tokens, nil
+}
+
+func (s *Service) personalTokenAccess(ctx context.Context, q rowQueryer, actor Principal) bool {
+	if _, err := s.authorizePrincipal(ctx, q, actor, actor.WorkspaceID, ""); err != nil {
+		return false
+	}
+	if actor.TokenKind == "" {
+		return s.credentialAllows(ctx, q, actor, "")
+	}
+	for scope := range actor.credentialScopes {
+		if s.credentialAllows(ctx, q, actor, scope) {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Service) auditToken(

@@ -227,6 +227,8 @@ type PageData struct {
 	TokenSecret                      string
 	SCIMEndpoint                     string
 	SCIMTokenSecret                  string
+	SCIMDefaultRole                  identity.WorkspaceRoleID
+	SCIMDefaultRoles                 []identity.WorkspaceRole
 	DeliveryWarning                  string
 	CanManage                        bool
 	CanCreateWorkspace               bool
@@ -241,6 +243,8 @@ type PageData struct {
 	MFARecoveryCodes                 []string
 	Passkeys                         []identity.Passkey
 	MFAStatus                        identity.MFAStatus
+	CanReadWebhook                   bool
+	CanReadWorkspaceEmail            bool
 	CanCreateWebhook                 bool
 	CanDeleteWebhook                 bool
 	CanRotateWebhook                 bool

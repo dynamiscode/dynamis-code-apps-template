@@ -168,3 +168,36 @@ func TestTransactionsAuditHistoryLabels(t *testing.T) {
 		t.Fatalf("found event types %v, want both method and category events", found)
 	}
 }
+
+func TestAuditReadIsIndependentOfExport(t *testing.T) {
+	service, db := newTestService(t)
+	ctx := context.Background()
+	bootstrap := bootstrapOwner(t, service)
+	readerID := insertUser(t, service, db, "audit-only@example.com")
+	insertMembership(t, service, db, bootstrap.WorkspaceID, readerID, Member)
+	fixtureGrantRole(t, db, bootstrap.WorkspaceID, readerID, "audit-only", Permission("audit:read"))
+	reader := mustAuthorize(t, service, readerID, bootstrap.WorkspaceID, Permission("audit:read"))
+	if err := service.RecordAudit(ctx, AuditEvent{
+		EventType: "transactions.category.rename", ActorUserID: bootstrap.UserID, WorkspaceID: bootstrap.WorkspaceID,
+		AuthMethod: "session", TargetType: "transactions_category", Action: "transactions.category.rename",
+		Outcome: "success", Metadata: `{"before":"private category","after":"secret category"}`, CreatedAt: service.now(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	history, err := service.ListAuditHistory(ctx, reader, bootstrap.WorkspaceID)
+	if err != nil {
+		t.Fatalf("audit-only reader denied: %v", err)
+	}
+	for _, entry := range history {
+		if entry.ActorUserID != 0 || entry.CategoryPreviousName != "" || entry.CategoryNewName != "" {
+			t.Fatalf("audit-only reader saw restricted details: %+v", entry)
+		}
+	}
+	exporterID := insertUser(t, service, db, "export-only@example.com")
+	insertMembership(t, service, db, bootstrap.WorkspaceID, exporterID, Member)
+	fixtureGrantRole(t, db, bootstrap.WorkspaceID, exporterID, "export-only", Permission("exports:create"))
+	exporter := mustAuthorize(t, service, exporterID, bootstrap.WorkspaceID, Permission("exports:create"))
+	if _, err := service.ListAuditHistory(ctx, exporter, bootstrap.WorkspaceID); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("export-only reader got audit history: %v", err)
+	}
+}

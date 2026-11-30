@@ -13,18 +13,12 @@ func TestSCIMMembershipLossRevokesPendingActionsAndCredentials(t *testing.T) {
 			ctx := context.Background()
 			bootstrap := bootstrapOwner(t, service)
 			owner := mustAuthorize(t, service, bootstrap.UserID, bootstrap.WorkspaceID, SCIMManage)
-			target := insertUser(t, service, db, method+"-removed@example.com")
-			insertMembership(t, service, db, bootstrap.WorkspaceID, target, Member)
-			tx, err := db.BeginTx(ctx, nil)
+			configureSCIMTestRole(t, service, owner, "scim-member")
+			provisioned, err := service.CreateSCIMUser(ctx, owner, SCIMUserInput{UserName: method + "-removed@example.com"}, AuditContext{})
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := service.ensureSCIMMembership(ctx, tx, bootstrap.WorkspaceID, target, Member, true, timestamp(service.now())); err != nil {
-				t.Fatal(err)
-			}
-			if err := tx.Commit(); err != nil {
-				t.Fatal(err)
-			}
+			target := provisioned.UserID
 			session, err := service.CreateSession(ctx, target, "local", "", time.Hour, AuditContext{})
 			if err != nil {
 				t.Fatal(err)
@@ -56,24 +50,32 @@ func TestSCIMMembershipLossRevokesPendingActionsAndCredentials(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if method == "user" {
-				if _, err := service.PatchSCIMUser(ctx, owner, user.ID, SCIMUserPatch{Active: boolPtr(false)}, user.Version, AuditContext{}); err != nil {
-					t.Fatal(err)
-				}
-			} else {
-				groups, err := service.ListSCIMGroups(ctx, owner)
+			if method == "group" {
+				group, err := service.GetSCIMGroup(ctx, owner, "scim-member")
 				if err != nil {
 					t.Fatal(err)
 				}
-				var version int64
-				for _, group := range groups {
-					if group.Role == Member {
-						version = group.Version
-					}
-				}
-				if _, err := service.PatchSCIMGroup(ctx, owner, "member", []SCIMGroupOperation{{Operation: "remove", Members: []string{user.ID}}}, version, AuditContext{}); err != nil {
+				if _, err := service.PatchSCIMGroup(ctx, owner, group.ID, []SCIMGroupOperation{{Operation: "remove", Members: []string{user.ID}}}, group.Version, AuditContext{}); err != nil {
 					t.Fatal(err)
 				}
+				for _, query := range []string{
+					`SELECT COUNT(*) FROM workspace_ownership_transfers WHERE target_user_id = ?`,
+					`SELECT COUNT(*) FROM ownership_reauthentication_proofs WHERE user_id = ?`,
+					`SELECT COUNT(*) FROM api_tokens WHERE user_id = ? AND revoked_at IS NULL`,
+					`SELECT COUNT(*) FROM oauth_grants WHERE user_id = ? AND revoked_at IS NULL`,
+				} {
+					var count int
+					if err := db.QueryRow(query, target).Scan(&count); err != nil || count != 1 {
+						t.Fatalf("role removal preservation check %s = %d, %v", query, count, err)
+					}
+				}
+				user, err = service.GetSCIMUser(ctx, owner, user.ID)
+				if err != nil || !user.Active {
+					t.Fatalf("roleless user = %+v, %v", user, err)
+				}
+			}
+			if _, err := service.PatchSCIMUser(ctx, owner, user.ID, SCIMUserPatch{Active: boolPtr(false)}, user.Version, AuditContext{}); err != nil {
+				t.Fatal(err)
 			}
 			for _, query := range []string{
 				`SELECT COUNT(*) FROM workspace_ownership_transfers WHERE target_user_id = ?`,

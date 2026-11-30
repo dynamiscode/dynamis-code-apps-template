@@ -54,20 +54,15 @@ func TestSCIMAdminStatusChangesRequireOwner(t *testing.T) {
 	if _, err := service.PatchSCIMUser(ctx, admin, user.ID, SCIMUserPatch{Active: boolPtr(false)}, current.Version, AuditContext{}); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("admin deactivating admin = %v, want forbidden", err)
 	}
-	groups, err = service.ListSCIMGroups(ctx, owner)
+	group, err := service.GetSCIMGroup(ctx, owner, "admin")
 	if err != nil {
 		t.Fatal(err)
 	}
-	var memberVersion int64
-	for _, group := range groups {
-		if group.Role == Member {
-			memberVersion = group.Version
-		}
-	}
-	if _, err := service.PatchSCIMGroup(ctx, admin, "member", promote, memberVersion, AuditContext{}); !errors.Is(err, ErrForbidden) {
+	demote := []SCIMGroupOperation{{Operation: "remove", Members: []string{user.ID}}}
+	if _, err := service.PatchSCIMGroup(ctx, admin, "admin", demote, group.Version, AuditContext{}); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("admin demotion = %v, want forbidden", err)
 	}
-	if _, err := service.PatchSCIMGroup(ctx, owner, "member", promote, memberVersion, AuditContext{}); err != nil {
+	if _, err := service.PatchSCIMGroup(ctx, owner, "admin", demote, group.Version, AuditContext{}); err != nil {
 		t.Fatalf("owner demotion: %v", err)
 	}
 }

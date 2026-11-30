@@ -442,7 +442,8 @@ func (s *Service) ListAuditHistory(
 	actor Principal,
 	workspaceID WorkspaceID,
 ) ([]AuditHistoryEntry, error) {
-	if _, err := s.AuthorizePrincipal(ctx, actor, workspaceID, WorkspaceExport); err != nil {
+	current, err := s.AuthorizePrincipal(ctx, actor, workspaceID, AuditRead)
+	if err != nil {
 		return nil, ErrForbidden
 	}
 	rows, err := s.db.QueryContext(ctx, s.bind(`
@@ -472,7 +473,7 @@ func (s *Service) ListAuditHistory(
 		); err != nil {
 			return nil, err
 		}
-		if entry.TargetType == "transactions_method" && (entry.EventType == "transactions.method.created" || entry.EventType == "transactions.method.updated") {
+		if current.Permissions["payment_methods:read"] && entry.TargetType == "transactions_method" && (entry.EventType == "transactions.method.created" || entry.EventType == "transactions.method.updated") {
 			var detail struct {
 				MethodID string `json:"methodId"`
 			}
@@ -485,9 +486,11 @@ func (s *Service) ListAuditHistory(
 			if actorUserID.Int64 <= 0 {
 				return nil, ErrInvalidShortID
 			}
-			entry.ActorUserID = UserID(actorUserID.Int64)
+			if current.Permissions[MembersRead] {
+				entry.ActorUserID = UserID(actorUserID.Int64)
+			}
 		}
-		if (entry.EventType == "transactions.category.create" || entry.EventType == "transactions.category.rename" || entry.EventType == "transactions.category.archive") && entry.TargetType == "transactions_category" {
+		if current.Permissions["expense_categories:read"] && (entry.EventType == "transactions.category.create" || entry.EventType == "transactions.category.rename" || entry.EventType == "transactions.category.archive") && entry.TargetType == "transactions_category" {
 			var names struct {
 				Name   string `json:"name"`
 				Before string `json:"before"`
@@ -595,6 +598,9 @@ func (s *Service) AddMember(
 	}
 	defer tx.Rollback()
 	if err := s.lockOwnershipWorkspace(ctx, tx, actor.WorkspaceID); err != nil {
+		return err
+	}
+	if err := s.lockInvitationRoles(ctx, tx, actor.WorkspaceID); err != nil {
 		return err
 	}
 	currentActor, err := s.authorizePrincipal(ctx, tx, actor, actor.WorkspaceID, MembersCreate)
@@ -866,6 +872,9 @@ func (s *Service) removeWorkspaceMembershipTx(ctx context.Context, tx *sql.Tx, a
 		return err
 	}
 	if err := s.clearMemberAssignments(ctx, tx, actor.WorkspaceID, userID); err != nil {
+		return err
+	}
+	if _, err := s.exec(ctx, tx, `INSERT INTO workspace_role_revisions (workspace_id, revision) VALUES (?, 1) ON CONFLICT(workspace_id) DO UPDATE SET revision = workspace_role_revisions.revision + 1`, actor.WorkspaceID); err != nil {
 		return err
 	}
 	if _, err := s.exec(ctx, tx, `DELETE FROM workspace_members WHERE workspace_id = ? AND user_id = ?`, actor.WorkspaceID, userID); err != nil {

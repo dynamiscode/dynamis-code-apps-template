@@ -157,46 +157,30 @@ func (s *Service) Export(
 	workspaceID identity.WorkspaceID,
 	audit identity.AuditContext,
 ) ([]byte, error) {
-	scoped := actor.TokenKind != "" || actor.AuthMethod == "api_token" || actor.AuthMethod == "mcp_oauth" || actor.AuthMethod == "scim_token"
-	var catalog []identity.RoleCatalogEntry
-	if scoped {
-		var err error
-		catalog, err = s.identity.ListWorkspaceRoleCatalog(ctx, actor)
-		if err != nil {
-			return nil, identity.ErrForbidden
-		}
-	}
+	catalog, catalogErr := s.identity.ListWorkspaceRoleCatalog(ctx, actor)
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {
 		return nil, err
 	}
 	defer tx.Rollback()
-	current, err := s.identity.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, "audit:read")
-	if err != nil || (current.Role != identity.Owner && current.Role != identity.Admin) {
+	exportPlan, err := s.identity.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "exports:create")
+	if err != nil || !exportPlan.Allows(identity.ResourceAttributes{}) {
 		return nil, identity.ErrForbidden
 	}
-	permissions := []identity.Permission{"exports:create", "members:read", "audit:read", "engagement_stages:read"}
-	if s.clients != nil {
-		permissions = append(permissions, "clients:read", "client_fields:read", "engagements:read")
+	access := func(permission identity.Permission) identity.ResourceAccessPlan {
+		plan, _ := s.identity.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, permission)
+		return plan
 	}
+	membersRead := access("members:read").Allows(identity.ResourceAttributes{})
+	stagesRead := access("engagement_stages:read").Allows(identity.ResourceAttributes{})
+	auditRead := access("audit:read").Allows(identity.ResourceAttributes{})
+	workspaceRead := access("workspace:read").Allows(identity.ResourceAttributes{})
+	clientPlan := access("clients:read")
+	engagementPlan := access("engagements:read")
+	fileRead := access("files:read").Allows(identity.ResourceAttributes{})
+	safeAudit := catalogErr == nil && len(catalog) > 0
 	for _, entry := range catalog {
-		permissions = append(permissions, entry.Permission)
-	}
-	for _, permission := range permissions {
-		plan, err := s.identity.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, permission)
-		if err != nil {
-			return nil, identity.ErrForbidden
-		}
-		unconditional := false
-		for _, grant := range plan.Grants {
-			if len(grant) == 0 {
-				unconditional = true
-				break
-			}
-		}
-		if !unconditional {
-			return nil, identity.ErrForbidden
-		}
+		safeAudit = safeAudit && access(entry.Permission).Allows(identity.ResourceAttributes{})
 	}
 	result := Export{
 		FormatVersion: FormatVersion, ExportedAt: s.now().UTC(),
@@ -220,37 +204,95 @@ func (s *Service) Export(
 	if err != nil {
 		return nil, err
 	}
-	if result.Members, err = s.members(ctx, tx, workspaceID); err != nil {
-		return nil, err
+	if !workspaceRead {
+		result.Workspace.Name, result.Workspace.Locale = "", ""
+		result.Workspace.CreatedAt = time.Time{}
 	}
-	if result.EngagementStages, err = s.engagementStages(ctx, tx, workspaceID); err != nil {
-		return nil, err
+	if membersRead {
+		if result.Members, err = s.members(ctx, tx, workspaceID); err != nil {
+			return nil, err
+		}
+	}
+	result.EngagementStages = []EngagementStage{}
+	if stagesRead {
+		if result.EngagementStages, err = s.engagementStages(ctx, tx, workspaceID); err != nil {
+			return nil, err
+		}
 	}
 	if s.clients != nil {
 		section, err := s.clients.ExportClients(ctx, tx, actor, workspaceID, s.maxRecords+1)
 		if err != nil {
 			return nil, err
 		}
-		section.Engagements, err = s.engagements(ctx, tx, workspaceID)
+		filter, args := engagementExportFilter(clientPlan, engagementPlan)
+		section.Engagements, err = s.engagements(ctx, tx, workspaceID, filter, args)
 		if err != nil {
 			return nil, err
 		}
-		section.EngagementNextActions, err = s.engagementNextActions(ctx, tx, workspaceID)
+		section.EngagementNextActions, err = s.engagementNextActions(ctx, tx, workspaceID, filter, args)
 		if err != nil {
 			return nil, err
 		}
-		section.EngagementActionHistory, err = s.engagementActionHistory(ctx, tx, workspaceID)
+		section.EngagementActionHistory, err = s.engagementActionHistory(ctx, tx, workspaceID, filter, args)
 		if err != nil {
 			return nil, err
 		}
-		section.EngagementStageHistory, err = s.engagementStageHistory(ctx, tx, workspaceID)
+		section.EngagementStageHistory, err = s.engagementStageHistory(ctx, tx, workspaceID, filter, args)
 		if err != nil {
 			return nil, err
+		}
+		for i := range section.Engagements {
+			e := &section.Engagements[i]
+			if !stagesRead {
+				e.StageID = ""
+			}
+			if !membersRead && e.AssigneeID != nil && *e.AssigneeID != actor.UserID {
+				e.AssigneeID = nil
+			}
+			if !fileRead {
+				e.AgreementFileID = nil
+			}
+		}
+		for i := range section.EngagementNextActions {
+			a := &section.EngagementNextActions[i]
+			if !membersRead && a.OwnerID != nil && *a.OwnerID != actor.UserID {
+				a.OwnerID = nil
+			}
+		}
+		for i := range section.EngagementActionHistory {
+			a := &section.EngagementActionHistory[i]
+			if !membersRead && a.OwnerID != nil && *a.OwnerID != actor.UserID {
+				a.OwnerID = nil
+			}
+			if !membersRead && a.ActorUserID != nil && *a.ActorUserID != actor.UserID {
+				a.ActorUserID = nil
+			}
+		}
+		for i := range section.EngagementStageHistory {
+			h := &section.EngagementStageHistory[i]
+			if !membersRead && h.ActorUserID != actor.UserID {
+				h.ActorUserID = 0
+			}
+			if !stagesRead {
+				h.FromStageID, h.ToStageID = "", ""
+			}
 		}
 		result.ClientExport = &section
 	}
-	if result.AuditEvents, err = s.auditEvents(ctx, tx, workspaceID); err != nil {
-		return nil, err
+	if auditRead {
+		if result.AuditEvents, err = s.auditEvents(ctx, tx, workspaceID); err != nil {
+			return nil, err
+		}
+		for i := range result.AuditEvents {
+			event := &result.AuditEvents[i]
+			if !membersRead && event.ActorUserID != actor.UserID.String() {
+				event.ActorUserID = ""
+			}
+			if !safeAudit {
+				event.TargetID = ""
+				event.Metadata = json.RawMessage("{}")
+			}
+		}
 	}
 	records := 1 + len(result.Members) + len(result.AuditEvents) + len(result.EngagementStages)
 	if result.ClientExport != nil {

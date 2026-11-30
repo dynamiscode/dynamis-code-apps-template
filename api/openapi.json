@@ -1134,6 +1134,33 @@
         "responses": {"204": {"description": "Request processed; callers without read access are not told whether an invitation changed."}, "401": {"$ref": "#/components/responses/Problem"}, "403": {"$ref": "#/components/responses/Problem"}, "409": {"$ref": "#/components/responses/Problem"}}
       }
     },
+    "/api/v1/workspaces/{workspaceId}/members/{memberId}/tokens": {
+      "get": {
+        "operationId": "listMemberTokens", "security": [{"bearerAuth": []}],
+        "parameters": [{"$ref": "#/components/parameters/WorkspaceId"}, {"$ref": "#/components/parameters/MemberId"}],
+        "responses": {"200": {"description": "Member tokens without secrets", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/TokenPage"}}}}, "401": {"$ref": "#/components/responses/Problem"}, "403": {"$ref": "#/components/responses/Problem"}, "404": {"$ref": "#/components/responses/Problem"}}
+      },
+      "post": {
+        "operationId": "createMemberToken", "security": [{"bearerAuth": []}],
+        "description": "Creates a member-owned token within both parties' current authority. Without member read access, returns generic success without a secret or identifying details.",
+        "parameters": [{"$ref": "#/components/parameters/WorkspaceId"}, {"$ref": "#/components/parameters/MemberId"}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/CreateTokenRequest"}}}},
+        "responses": {"201": {"description": "Token created; secret is returned once", "headers": {"Cache-Control": {"schema": {"type": "string", "const": "no-store"}}}, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/TokenSecretResponse"}}}}, "204": {"description": "Request processed without disclosing target visibility"}, "400": {"$ref": "#/components/responses/Problem"}, "401": {"$ref": "#/components/responses/Problem"}, "403": {"$ref": "#/components/responses/Problem"}, "404": {"$ref": "#/components/responses/Problem"}}
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/members/{memberId}/tokens/{tokenId}": {
+      "patch": {
+        "operationId": "updateMemberToken", "security": [{"bearerAuth": []}],
+        "parameters": [{"$ref": "#/components/parameters/WorkspaceId"}, {"$ref": "#/components/parameters/MemberId"}, {"$ref": "#/components/parameters/TokenId"}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/TokenScopesRequest"}}}},
+        "responses": {"204": {"description": "Request processed without disclosing target visibility"}, "400": {"$ref": "#/components/responses/Problem"}, "401": {"$ref": "#/components/responses/Problem"}, "403": {"$ref": "#/components/responses/Problem"}, "404": {"$ref": "#/components/responses/Problem"}}
+      },
+      "delete": {
+        "operationId": "revokeMemberToken", "security": [{"bearerAuth": []}],
+        "parameters": [{"$ref": "#/components/parameters/WorkspaceId"}, {"$ref": "#/components/parameters/MemberId"}, {"$ref": "#/components/parameters/TokenId"}],
+        "responses": {"204": {"description": "Request processed without disclosing target visibility"}, "401": {"$ref": "#/components/responses/Problem"}, "403": {"$ref": "#/components/responses/Problem"}, "404": {"$ref": "#/components/responses/Problem"}}
+      }
+    },
     "/api/v1/workspaces/{workspaceId}/tokens": {
       "get": {
         "operationId": "listTokens", "security": [{"bearerAuth": []}],

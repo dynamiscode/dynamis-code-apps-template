@@ -13,7 +13,17 @@ import (
 )
 
 func TestSCIMRESTContract(t *testing.T) {
-	handler, _, workspaceID, apiToken := testHandler(t)
+	handler, db, workspaceID, apiToken := testHandler(t)
+	workspaceKey, err := identity.ParseWorkspaceID(workspaceID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO workspace_roles (workspace_id, id, version, name, parents, grants) VALUES (?, 'scim-member', 1, 'SCIM member', '[]', '[]')`, workspaceKey); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO scim_workspace_settings (workspace_id, default_role_id) VALUES (?, 'scim-member')`, workspaceKey); err != nil {
+		t.Fatal(err)
+	}
 	management := serveAuthorized(handler, http.MethodPost, "/api/v1/workspaces/"+workspaceID+"/scim-token", "", apiToken, nil)
 	if management.Code != http.StatusCreated || management.Header().Get("Cache-Control") != "no-store" {
 		t.Fatalf("SCIM token = %d, %s", management.Code, management.Body.String())
