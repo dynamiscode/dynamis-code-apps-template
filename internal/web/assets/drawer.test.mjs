@@ -10,14 +10,15 @@ test("mobile drawer moves and contains focus, then restores it on close", () => 
 	const originalAnimationFrame = globalThis.requestAnimationFrame;
 	const document = { activeElement: null };
 	const focusable = () => ({ getClientRects: () => [1], focus() { document.activeElement = this; } });
-	const close = focusable(), last = focusable();
+	let desktop = false;
+	const close = Object.assign(focusable(), { getClientRects: () => desktop ? [] : [1] }), last = focusable();
 	const opener = Object.assign(focusable(), { expanded: "false", setAttribute(_name, value) { this.expanded = value; } });
 	const box = { checked: false }, content = { inert: false };
 	const sidebar = { querySelector: () => close, querySelectorAll: () => [close, last] };
 	const nodes = { "app-drawer": box, "app-drawer-content": content, "app-drawer-navigation": sidebar, "app-drawer-button": opener };
 	document.getElementById = (id) => nodes[id];
 	globalThis.document = document;
-	globalThis.window = { matchMedia: () => ({ matches: true }) };
+	globalThis.window = { matchMedia: () => ({ matches: desktop }) };
 	globalThis.requestAnimationFrame = (callback) => callback();
 	try {
 		const behavior = pageBehaviors();
@@ -36,9 +37,11 @@ test("mobile drawer moves and contains focus, then restores it on close", () => 
 		assert.equal(opener.expanded, "false");
 		assert.equal(document.activeElement, opener);
 		behavior.toggleDrawer();
+		desktop = true;
 		behavior.closeDrawerOnDesktop();
 		assert.equal(box.checked, false);
-		assert.equal(document.activeElement, opener);
+		assert.equal(document.activeElement, last);
+		desktop = false;
 		let pending;
 		globalThis.requestAnimationFrame = (callback) => { pending = callback; };
 		behavior.toggleDrawer();

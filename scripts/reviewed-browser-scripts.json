@@ -1,7 +1,7 @@
 {
   "alpine-components.js": {
-    "bytes": 125586,
-    "sha256": "0c493ebb676be21d8255d5dae50f512a9b07f5c03109a4c5caef593e78ca5c66",
+    "bytes": 127172,
+    "sha256": "21675d85a001f121fe8809c1afc10afa76baeeb61afed7127fa67d9d2b2d369b",
     "reason": "App-owned form, dialog and action controls; nonvalidating submitters preserve drafts, with HTMX response guard and server-rendered Markdown preview."
   },
   "htmx.min.js": {

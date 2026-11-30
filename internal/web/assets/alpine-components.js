@@ -2693,6 +2693,9 @@
 				requestAnimationFrame(() => {
 					if (box.checked) sidebar.querySelector("button, a[href], summary")?.focus();
 				});
+			} else if (window.matchMedia("(min-width: 64rem)").matches) {
+				Array.from(sidebar.querySelectorAll("button:not([disabled]), a[href], summary"))
+					.find((item) => item.getClientRects().length)?.focus();
 			} else {
 				opener.focus();
 			}

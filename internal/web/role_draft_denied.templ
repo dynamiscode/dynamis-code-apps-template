@@ -5,7 +5,7 @@ import "example.com/dynamis-code/apps-template/internal/web/viewmodel"
 
 templ roleDraftDeniedPage(data viewmodel.PageData, values url.Values, draft string) {
  <!DOCTYPE html>
- <html lang={ data.Locale }>
+ <html lang={ data.Locale } if data.Theme != "system" { data-theme={ data.Theme } }>
   <head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>{ data.T("roles.draft_denied_title") }</title><link rel="stylesheet" href="/assets/components.css"/></head>
   <body>
    <main class="settings-page">
