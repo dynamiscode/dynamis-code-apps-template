@@ -54,12 +54,13 @@ type CreateInput struct {
 }
 
 type Webhook struct {
-	ID          WebhookID            `json:"id"`
-	WorkspaceID identity.WorkspaceID `json:"workspaceId"`
-	Name        string               `json:"name"`
-	URL         string               `json:"url"`
-	Events      []string             `json:"events"`
-	CreatedAt   time.Time            `json:"createdAt"`
+	ID              WebhookID            `json:"id"`
+	WorkspaceID     identity.WorkspaceID `json:"workspaceId"`
+	Name            string               `json:"name"`
+	URL             string               `json:"url"`
+	Events          []string             `json:"events"`
+	CreatedAt       time.Time            `json:"createdAt"`
+	AuthorityStatus string               `json:"-"`
 }
 
 type NewWebhook struct {
@@ -229,7 +230,20 @@ func (s *Service) List(ctx context.Context, actor identity.Principal, workspaceI
 		}
 		result = append(result, webhook)
 	}
-	return result, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	for i := range result {
+		status, err := s.authorityStatus(ctx, workspaceID, result[i].ID)
+		if err != nil {
+			return nil, err
+		}
+		result[i].AuthorityStatus = status
+	}
+	return result, nil
 }
 
 func (s *Service) Delete(

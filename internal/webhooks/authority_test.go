@@ -15,6 +15,51 @@ import (
 	"example.com/dynamis-code/apps-template/internal/platform/id"
 )
 
+func TestWebhookListReportsCurrentAuthorityWithoutCredentialDetails(t *testing.T) {
+	ctx := context.Background()
+	db, auth, owner := webhookTestDB(t)
+	token, err := auth.CreateAPIToken(ctx, owner, "private credential", []identity.Permission{"clients:read"}, nil, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := NewService(db, config.SQLite, auth, testKeyring(), nil)
+	created, err := service.Create(ctx, owner, owner.WorkspaceID, CreateInput{Name: "delivery", URL: "https://example.com/hook", Events: []string{"client.created"}, TokenID: token.ID}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(want string) {
+		t.Helper()
+		items, err := service.List(ctx, owner, owner.WorkspaceID)
+		if err != nil || len(items) != 1 {
+			t.Fatalf("list = %v, %v", items, err)
+		}
+		if items[0].AuthorityStatus != want {
+			t.Fatalf("authority status = %q, want %q", items[0].AuthorityStatus, want)
+		}
+		encoded, err := json.Marshal(items)
+		if err != nil || strings.Contains(string(encoded), token.Secret) || strings.Contains(string(encoded), "private credential") || strings.Contains(string(encoded), token.ID.String()) {
+			t.Fatalf("list disclosed credential: %s, %v", encoded, err)
+		}
+	}
+	check("active")
+	if err := auth.UpdateAPITokenScopes(ctx, owner, token.ID, []identity.Permission{"client_fields:read"}, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	check("forbidden")
+	if _, err := db.Exec(`UPDATE api_tokens SET expires_at = ? WHERE id = ?`, time.Now().Add(-time.Hour).UTC().Format(time.RFC3339Nano), token.ID); err != nil {
+		t.Fatal(err)
+	}
+	check("expired")
+	if _, err := db.Exec(`UPDATE api_tokens SET revoked_at = ? WHERE id = ?`, time.Now().UTC().Format(time.RFC3339Nano), token.ID); err != nil {
+		t.Fatal(err)
+	}
+	check("revoked")
+	if _, err := db.Exec(`DELETE FROM webhook_authority WHERE webhook_id = ?`, created.ID); err != nil {
+		t.Fatal(err)
+	}
+	check("missing")
+}
+
 func TestWebhookDeliveryRechecksTokenAndClientVisibility(t *testing.T) {
 	ctx := context.Background()
 	db, auth, owner := webhookTestDB(t)

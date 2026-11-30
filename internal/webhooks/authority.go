@@ -4,11 +4,56 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"time"
 
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/id"
 )
+
+func (s *Service) authorityStatus(ctx context.Context, workspace identity.WorkspaceID, webhookID WebhookID) (string, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return "", err
+	}
+	defer tx.Rollback()
+	var user identity.UserID
+	var token identity.APITokenID
+	var scopes string
+	var revoked, expires sql.NullString
+	err = s.queryRow(ctx, tx, `
+		SELECT a.user_id, a.token_id, a.scopes, t.revoked_at, t.expires_at
+		FROM webhook_authority a JOIN api_tokens t ON t.id = a.token_id
+		WHERE a.webhook_id = ? AND t.user_id = a.user_id AND t.workspace_id = ?
+	`, webhookID, workspace).Scan(&user, &token, &scopes, &revoked, &expires)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "missing", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if revoked.Valid {
+		return "revoked", nil
+	}
+	expiry, err := optionalTime(expires)
+	if err != nil {
+		return "", err
+	}
+	if expiry != nil && !expiry.After(time.Now()) {
+		return "expired", nil
+	}
+	actor, err := s.auth.BackgroundPrincipalWithCeilingInTx(ctx, tx, workspace, user, token, scopes)
+	if err == nil {
+		_, err = s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspace, "clients:read")
+	}
+	if errors.Is(err, identity.ErrForbidden) {
+		return "forbidden", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return "active", nil
+}
 
 // authorizedPayload rechecks the designated credential and the event's current visibility.
 func (s *Service) authorizedPayload(ctx context.Context, workspace identity.WorkspaceID, webhookID int64, payload string) (string, error) {
