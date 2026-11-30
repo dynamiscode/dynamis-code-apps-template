@@ -706,12 +706,24 @@ func safeDialContext(ctx context.Context, network, address string) (net.Conn, er
 	if err != nil {
 		return nil, err
 	}
-	allowLoopback := isLoopbackHost(host)
+	return dialWebhookIPs(ctx, network, port, ips, isLoopbackHost(host))
+}
+
+func dialWebhookIPs(ctx context.Context, network, port string, ips []net.IP, allowLoopback bool) (net.Conn, error) {
+	var dialer net.Dialer
+	var lastErr error
 	for _, ip := range ips {
 		if restrictedIP(ip) && !allowLoopback {
 			continue
 		}
-		return (&net.Dialer{}).DialContext(ctx, network, net.JoinHostPort(ip.String(), port))
+		conn, err := dialer.DialContext(ctx, network, net.JoinHostPort(ip.String(), port))
+		if err == nil {
+			return conn, nil
+		}
+		lastErr = err
+	}
+	if lastErr != nil {
+		return nil, lastErr
 	}
 	return nil, errors.New("webhook endpoint resolves to a restricted address")
 }
