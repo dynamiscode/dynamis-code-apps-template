@@ -80,6 +80,30 @@ func (h *Handler) renderMembersList(writer http.ResponseWriter, request *http.Re
 			}
 		}
 	}
+	memberRoles := make(map[identity.MemberID][]string)
+	if principal.Permissions[identity.RolesAssign] {
+		roles, err := h.identity.ListWorkspaceRoles(request.Context(), principal)
+		if err != nil {
+			h.renderError(writer, http.StatusInternalServerError)
+			return
+		}
+		names := make(map[identity.WorkspaceRoleID]string, len(roles))
+		for _, role := range roles {
+			names[role.ID] = role.Name
+		}
+		for _, member := range members {
+			assigned, err := h.identity.ListMemberWorkspaceRoles(request.Context(), principal, member.ID)
+			if err != nil {
+				h.renderError(writer, http.StatusInternalServerError)
+				return
+			}
+			for _, id := range assigned {
+				if name, ok := names[id]; ok {
+					memberRoles[member.ID] = append(memberRoles[member.ID], name)
+				}
+			}
+		}
+	}
 	rows := memberListRows(members)
 	filterView := buildListFilterView(request.URL.Path, request.URL.Query(), memberFilterFields, query.Filter)
 	pager := newListPager(request.URL.Path, request.URL.Query(), page, query.Limit, total)
@@ -96,7 +120,7 @@ func (h *Handler) renderMembersList(writer http.ResponseWriter, request *http.Re
 	h.render(writer, http.StatusOK, "members.html", viewmodel.PageData{
 		Title: "Members", TopbarTitleKey: "members.members", NavPage: "members", NavSection: "settings", CSRF: csrf,
 		Workspace: workspaceByID(workspaces, workspaceID), Workspaces: workspaces, Members: members,
-		CanManage: principal.Permissions[identity.MembersManage], CanTransfer: principal.Permissions[identity.OwnershipTransfer],
+		CanManage: principal.Permissions[identity.MembersManage], CanTransfer: principal.Permissions[identity.OwnershipTransfer], CanAssignWorkspaceRoles: principal.Permissions[identity.RolesAssign], MemberWorkspaceRoles: memberRoles,
 		CurrentPath: request.URL.Path, MemberTotal: total, ListPager: pager,
 		ListColumns: columns, ListRows: rows, ListTotal: total, ListStart: start, Filter: filterView,
 		HasVisibleClientColumns: hasVisibleClientColumns(visible), HasClientFilters: len(query.Filter.Filters) > 0,

@@ -315,6 +315,9 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("GET /workspaces/{workspaceId}/settings", h.settingsPage)
 	mux.HandleFunc("GET /workspaces/{workspaceId}/settings/currencies", h.currencySettingsPage)
 	mux.HandleFunc("POST /workspaces/{workspaceId}/settings/currencies", h.currencySettingsSave)
+	mux.HandleFunc("GET /workspaces/{workspaceId}/settings/roles", h.roleSettings)
+	mux.HandleFunc("GET /workspaces/{workspaceId}/settings/roles/{roleId}", h.roleSettings)
+	mux.HandleFunc("POST /workspaces/{workspaceId}/settings/roles/{roleId}", h.roleSettings)
 	mux.HandleFunc("GET /workspaces/{workspaceId}/settings/members", h.membersPage)
 	mux.HandleFunc("POST /workspaces/{workspaceId}/settings/members/preferences/columns/{column}", h.setMemberColumn)
 	mux.HandleFunc("POST /workspaces/{workspaceId}/settings/members/preferences/columns/reset", h.resetMemberColumns)
@@ -625,6 +628,9 @@ func (h *Handler) workspaceSession(
 	}
 	principal.AuthMethod = session.AuthMethod
 	principal.AuthLevel = session.AuthLevel
+	if state, ok := writer.(*localeWriter); ok {
+		state.principal = principal
+	}
 	if state, ok := writer.(*localeWriter); ok && h.engagement != nil && principal.Permissions[identity.ResourcesRead] && (!state.engagementLoaded || state.engagementWorkspace != workspaceID) {
 		label, err := h.engagement.Label(request.Context(), principal, workspaceID)
 		if err != nil {

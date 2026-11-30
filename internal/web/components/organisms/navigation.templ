@@ -86,6 +86,9 @@ templ WorkspaceNav(data viewmodel.PageData) {
 				}
 				@navTitle(data.T("navigation.settings_access"))
 				@sidebarNavLi(data, "/workspaces/"+data.Workspace.ID.String()+"/settings/members", "navigation.members", data.NavPage == "members" || data.NavPage == "invitations")
+				if data.CanViewWorkspaceRoles {
+					@sidebarNavLi(data, "/workspaces/"+data.Workspace.ID.String()+"/settings/roles", "roles.title", data.NavPage == "roles")
+				}
 				@sidebarNavLi(data, "/workspaces/"+data.Workspace.ID.String()+"/settings/tokens", "navigation.tokens", data.NavPage == "tokens")
 				@sidebarNavLi(data, "/workspaces/"+data.Workspace.ID.String()+"/settings/webhooks", "navigation.webhooks", data.NavPage == "webhooks")
 				if data.Workspace.Role == "owner" || data.Workspace.Role == "admin" {

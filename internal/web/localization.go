@@ -29,6 +29,7 @@ type localeWriter struct {
 	engagementWorkspace identity.WorkspaceID
 	engagementLabel     string
 	engagementLoaded    bool
+	principal           identity.Principal
 }
 
 func (w *localeWriter) Flush() {
@@ -91,6 +92,14 @@ func (h *Handler) localizePage(writer http.ResponseWriter, data *viewmodel.PageD
 	data.TransactionsEnabled = h.transactions != nil
 	data.EngagementEnabled = h.engagement != nil
 	if state, ok := writer.(*localeWriter); ok {
+		if state.principal.WorkspaceID == data.Workspace.ID {
+			for _, permission := range []identity.Permission{identity.RolesRead, identity.RolesCreate, identity.RolesUpdate, identity.RolesDelete, identity.RolesAssign} {
+				if state.principal.Permissions[permission] {
+					data.CanViewWorkspaceRoles = true
+					break
+				}
+			}
+		}
 		if state.engagementLoaded && state.engagementWorkspace == data.Workspace.ID {
 			data.EngagementLabel = state.engagementLabel
 		}

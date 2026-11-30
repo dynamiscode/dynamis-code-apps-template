@@ -33,6 +33,7 @@ type PageData struct {
 	CSRF                       string
 	Workspace                  identity.WorkspaceSummary
 	Workspaces                 []identity.WorkspaceSummary
+	CanViewWorkspaceRoles      bool
 	SingleWorkspace            bool
 	DefaultWorkspaceHref       string
 	Clients                    []clients.Client
@@ -126,17 +127,19 @@ type PageData struct {
 	// ListPager is the list's page navigation.
 	ListPager ListPager
 	// TopbarTitleKey names the page title shown in the top bar; empty shows none.
-	TopbarTitleKey       string
-	IsMembersList        bool
-	IsFilesList          bool
-	MemberListQuery      MemberListQuery
-	MemberTotal          int
-	FileListQuery        FileListQuery
-	FileMinSize          string
-	FileMaxSize          string
-	Filter               ListFilterView
-	ClientPreservedQuery []ClientHiddenField
-	ListPreservedQuery   []ClientHiddenField
+	TopbarTitleKey          string
+	IsMembersList           bool
+	IsFilesList             bool
+	MemberListQuery         MemberListQuery
+	MemberTotal             int
+	CanAssignWorkspaceRoles bool
+	MemberWorkspaceRoles    map[identity.MemberID][]string
+	FileListQuery           FileListQuery
+	FileMinSize             string
+	FileMaxSize             string
+	Filter                  ListFilterView
+	ClientPreservedQuery    []ClientHiddenField
+	ListPreservedQuery      []ClientHiddenField
 	// ListLive makes the list's search update the results region in place.
 	ListLive bool
 	// ListSelectable adds a selection column and the bulk bar to a list whose rows can be acted on together.

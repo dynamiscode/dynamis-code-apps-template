@@ -87,10 +87,18 @@ func (h *Handler) settingsPage(writer http.ResponseWriter, request *http.Request
 }
 
 func (h *Handler) membersPage(writer http.ResponseWriter, request *http.Request) {
+	if request.URL.Query().Has("workspace_roles") {
+		h.memberWorkspaceRolesPage(writer, request)
+		return
+	}
 	h.renderMembersList(writer, request)
 }
 
 func (h *Handler) memberMutation(writer http.ResponseWriter, request *http.Request) {
+	if request.FormValue("action") == "workspace_roles" {
+		h.memberWorkspaceRolesMutation(writer, request)
+		return
+	}
 	workspaceID := identity.ParseWorkspaceIDOrZero(request.PathValue("workspaceId"))
 	principal, _, _, ok := h.managementPrincipal(writer, request, workspaceID, identity.MembersManage)
 	if !ok {

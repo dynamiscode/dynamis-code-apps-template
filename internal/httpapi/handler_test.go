@@ -353,6 +353,7 @@ func testHandlerWithBodyLimit(t *testing.T, storage func(*config.Storage), bodyL
 	token, err := auth.CreateAPIToken(ctx, principal, "test", []identity.Permission{
 		identity.WorkspaceRead, identity.WorkspaceUpdate, identity.WorkspaceExport,
 		identity.OwnershipTransfer, identity.MembersRead, identity.MembersManage,
+		identity.RolesRead, identity.RolesCreate, identity.RolesUpdate, identity.RolesDelete, identity.RolesAssign,
 		identity.InvitationsManage, identity.WebhooksRead, identity.WebhooksManage,
 		identity.ResourcesRead, identity.ResourcesWrite, identity.SCIMManage,
 	}, nil, identity.AuditContext{})

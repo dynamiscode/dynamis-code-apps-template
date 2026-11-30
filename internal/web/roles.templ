@@ -1,0 +1,133 @@
+package web
+
+import "strconv"
+import "example.com/dynamis-code/apps-template/internal/identity"
+import molecules "example.com/dynamis-code/apps-template/internal/web/components/molecules"
+import templates "example.com/dynamis-code/apps-template/internal/web/components/templates"
+
+templ roleSettingsPage(d roleSettingsData) {
+ @templates.DashboardShell(d.Page, templates.DashboardSettings) {
+  <div class="settings-page">
+   @molecules.PageHeading(d.Page.T("roles.title"), d.Page.T("navigation.settings_access"))
+   if d.Message != "" {
+    <div role="alert" class="alert alert-error">{ d.Page.T(d.Message) }</div>
+   }
+   if d.Change.Kind == "" {
+    <p>{ d.Page.T("roles.intro") }</p>
+    if d.CanCreate {
+     <a class="btn btn-primary" href={ "/workspaces/"+d.Page.Workspace.ID.String()+"/settings/roles/new" }>{ d.Page.T("roles.create") }</a>
+    }
+    if len(d.Roles) == 0 {
+     <p>{ d.Page.T("roles.empty") }</p>
+    }
+    <ul class="settings-records">
+     for _, role := range d.Roles {
+      <li><a href={ "/workspaces/"+d.Page.Workspace.ID.String()+"/settings/roles/"+string(role.ID) }>{ role.Name }</a></li>
+     }
+    </ul>
+   } else {
+    <a href={ "/workspaces/"+d.Page.Workspace.ID.String()+"/settings/roles" }>{ d.Page.T("roles.back") }</a>
+    <form method="post" data-dirty-track data-unsaved-warning>
+     <input type="hidden" name="csrf" value={ d.Page.CSRF }/>
+     <input type="hidden" name="role_id" value={ string(d.Change.RoleID) }/>
+     <input type="hidden" name="version" value={ strconv.FormatInt(d.Change.ExpectedVersion, 10) }/>
+     <input type="hidden" name="kind" value={ string(d.Change.Kind) }/>
+     if d.Change.Kind != identity.RoleChangeDelete {
+      <fieldset disabled?={ (d.Change.Kind == identity.RoleChangeCreate && !d.CanCreate) || (d.Change.Kind == identity.RoleChangeUpdate && !d.CanUpdate) }>
+      <label for="role-name">{ d.Page.T("roles.name") }</label>
+      <input class="input input-bordered" id="role-name" name="name" value={ d.Change.Draft.Name } required maxlength="120"/>
+      <fieldset><legend>{ d.Page.T("roles.parents") }</legend><p>{ d.Page.T("roles.parents_help") }</p>
+       for _, role := range d.Roles {
+        if role.ID != d.Change.RoleID {
+         <label><input class="checkbox" type="checkbox" name="parent" value={ string(role.ID) } checked?={ d.selectedParent(role.ID) }/>{ role.Name }</label>
+        }
+       }
+      </fieldset>
+      <fieldset><legend>{ d.Page.T("roles.grants") }</legend><p>{ d.Page.T("roles.grants_help") }</p>
+       for _, entry := range d.Catalog {
+        <fieldset><legend>{ entry.Group + " / " + entry.Action }</legend>
+         for _, grant := range grantOptions(entry) {
+          <label><input class="checkbox" type="checkbox" name="grant" value={ grantValue(grant) } checked?={ d.selectedGrant(grantValue(grant)) }/>
+           if len(grant.Conditions) == 0 {
+            { d.Page.T("roles.unconditional") }
+           } else {
+            for i, condition := range grant.Conditions {
+             if i > 0 {
+              { " + " }
+             }
+             { d.Page.T("roles.condition."+string(condition)) }
+            }
+           }
+          </label>
+         }
+        </fieldset>
+       }
+      </fieldset>
+      </fieldset>
+      if d.lacksRead() {
+       <p role="status">{ d.Page.T("roles.read_warning") }</p>
+      }
+      if (d.Change.Kind == identity.RoleChangeCreate && d.CanCreate) || (d.Change.Kind == identity.RoleChangeUpdate && d.CanUpdate) {
+       <button class="btn btn-primary" type="submit" name="action" value="preview" formnovalidate>{ d.Page.T("roles.preview") }</button>
+      }
+     } else {
+      <p>{ d.Page.T("roles.delete_warning") }</p>
+     }
+     if d.Impact != nil {
+      <section aria-labelledby="role-impact-title"><h2 id="role-impact-title">{ d.Page.T("roles.impact") }</h2>
+       <p>{ d.Page.T("roles.visible_counts", map[string]any{"members": d.Impact.MemberCount, "roles": d.Impact.RoleCount}) }</p>
+       if d.Impact.Uncertain {
+        <p>{ d.Page.T("roles.uncertain") }</p>
+       }
+       <label for="impact-search">{ d.Page.T("roles.search") }</label><input class="input input-bordered" id="impact-search" name="search" value={ d.Search }/>
+       <button class="btn" type="submit" name="action" value="preview" formnovalidate>{ d.Page.T("roles.search_button") }</button>
+       <h3>{ d.Page.T("roles.members") }</h3><ul>
+        for _, member := range d.Impact.Members {
+         <li><strong>{ member.Email }</strong>
+          if member.BecomesRoleless {
+           <p>{ d.Page.T("roles.roleless") }</p>
+          }
+          if member.BecomesPermissionless {
+           <p>{ d.Page.T("roles.permissionless") }</p>
+          }
+          if member.Uncertain {
+           <p>{ d.Page.T("roles.uncertain") }</p>
+          }
+          <p>{ d.Page.T("roles.gains") }: { permissionList(member.Gains) }</p><p>{ d.Page.T("roles.losses") }: { permissionList(member.Losses) }</p>
+         </li>
+        }
+       </ul><h3>{ d.Page.T("roles.dependents") }</h3><ul>
+        for _, role := range d.Impact.DependentRoles {
+         <li><strong>{ role.Name }</strong>
+          if role.Uncertain {
+           <p>{ d.Page.T("roles.uncertain") }</p>
+          }
+          <p>{ d.Page.T("roles.gains") }: { permissionList(role.Gains) }</p><p>{ d.Page.T("roles.losses") }: { permissionList(role.Losses) }</p>
+         </li>
+        }
+       </ul>
+       <nav aria-label={ d.Page.T("roles.pages") }>
+        if d.PageNumber > 1 {
+         <button class="btn" type="submit" name="page" value={ strconv.Itoa(d.PageNumber-1) } formnovalidate>{ d.Page.T("roles.previous") }</button>
+        }
+        <span>{ strconv.Itoa(d.PageNumber) }</span>
+        if d.PageNumber*20 < d.Impact.MemberCount || d.PageNumber*20 < d.Impact.RoleCount {
+         <button class="btn" type="submit" name="page" value={ strconv.Itoa(d.PageNumber+1) } formnovalidate>{ d.Page.T("roles.next") }</button>
+        }
+       </nav>
+       <input type="hidden" name="preview_token" value={ d.Impact.PreviewToken }/>
+       <label><input class="checkbox" type="checkbox" name="confirm" value="yes" required/>{ d.Page.T("roles.confirm") }</label>
+       <button class="btn btn-primary" type="submit" name="action" value="apply">{ d.Page.T("roles.apply") }</button>
+      </section>
+     }
+    </form>
+    if d.Change.Kind == identity.RoleChangeUpdate && d.CanDelete {
+     <form method="post">
+      <input type="hidden" name="csrf" value={ d.Page.CSRF }/><input type="hidden" name="role_id" value={ string(d.Change.RoleID) }/><input type="hidden" name="version" value={ strconv.FormatInt(d.Change.ExpectedVersion, 10) }/><input type="hidden" name="kind" value="delete"/>
+      <p>{ d.Page.T("roles.delete_warning") }</p><button class="btn btn-error" type="submit" name="action" value="preview">{ d.Page.T("roles.delete") }</button>
+     </form>
+    }
+   }
+  </div>
+ }
+}

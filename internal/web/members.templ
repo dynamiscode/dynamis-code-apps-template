@@ -109,6 +109,18 @@ templ memberRows(data viewmodel.PageData) {
 }
 
 templ memberActions(data viewmodel.PageData, member identity.MemberSummary, suffix string) {
+	if data.CanAssignWorkspaceRoles {
+		<p>{ data.T("members.workspace_roles") }:
+			if len(data.MemberWorkspaceRoles[member.ID]) == 0 {
+				{ data.T("members.assignment_none") }
+			} else {
+				for _, role := range data.MemberWorkspaceRoles[member.ID] {
+					<span class="badge">{ role }</span>
+				}
+			}
+		</p>
+		<a class="btn" href={ "/workspaces/"+data.Workspace.ID.String()+"/settings/members?workspace_roles="+member.ID.String() }>{ data.T("members.assign_workspace_roles") }</a>
+	}
 	if data.CanManage && member.Role != identity.Owner {
 		<div class="member-actions">
 			<p class="sr-only">{ member.Email }</p>
