@@ -14,6 +14,8 @@ type integrationAuthorityPage struct {
 	Prefix, Path                                                            string
 	Tokens                                                                  []identity.APIToken
 	Saved, Invalid, CanManageOthers, FailedDeliveries, Retried, RetryFailed bool
+	ReminderStatus                                                          string
+	ReminderFailed                                                          bool
 }
 
 func (h *Handler) reminderAuthorityPage(w http.ResponseWriter, r *http.Request) {
@@ -148,6 +150,20 @@ func (h *Handler) renderAuthority(w http.ResponseWriter, r *http.Request, princi
 		}
 		page.Retried = r.URL.Query().Get("retried") == "1"
 		page.RetryFailed = status == http.StatusUnprocessableEntity && r.FormValue("action") == "retry"
+	} else {
+		reminder, err := h.scheduling.ReminderStatus(r.Context(), principal, principal.WorkspaceID)
+		if err != nil {
+			h.renderError(w, http.StatusInternalServerError)
+			return
+		}
+		page.ReminderStatus = "reminder_authority.status_disabled"
+		if reminder.Configured {
+			page.ReminderStatus = "reminder_authority.status_invalid"
+			if reminder.Enabled {
+				page.ReminderStatus = "reminder_authority.status_enabled"
+			}
+		}
+		page.ReminderFailed = reminder.FailedDeliveries
 	}
 	page.CanManageOthers = !intake && principal.Permissions["member_tokens:manage_others"]
 	for _, token := range tokens {

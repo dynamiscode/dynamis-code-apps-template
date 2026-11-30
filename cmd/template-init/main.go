@@ -425,7 +425,8 @@ func copyTemplate(
 
 func reminderPath(relative string) bool {
 	relative = filepath.ToSlash(relative)
-	return relative == "internal/notifications/reminder.go" || relative == "internal/scheduling/reminder.go" || relative == "internal/scheduling/reminder_test.go"
+	return relative == "internal/notifications/reminder.go" || relative == "internal/scheduling/reminder.go" || relative == "internal/scheduling/reminder_test.go" ||
+		relative == "internal/scheduling/reminder_status.go" || relative == "internal/web/reminder_status_test.go"
 }
 
 func disableReminderSource(relative string, raw []byte) []byte {
@@ -438,6 +439,26 @@ func disableReminderSource(relative string, raw []byte) []byte {
 	case "internal/scheduling/booking.go", "internal/scheduling/move.go":
 		value = strings.ReplaceAll(value, "\tif err := refreshReminder(ctx, tx, workspace, booking, false); err != nil {\n\t\treturn err\n\t}\n", "")
 		value = strings.ReplaceAll(value, "\tif err := refreshReminder(ctx, tx, workspace, b.ID, false); err != nil {\n\t\treturn Booking{}, err\n\t}\n", "")
+	case "internal/web/handler.go":
+		value = removeLinesContaining(value, "h.reminderAuthority")
+	case "internal/web/integration_authority.go":
+		value = removeText(value, "func (h *Handler) reminderAuthorityPage(", "func (h *Handler) intakeEmailAuthorityPage(")
+		value = removeText(value, "func (h *Handler) reminderAuthorityMutation(", "func (h *Handler) intakeEmailAuthorityMutation(")
+		value = strings.ReplaceAll(value, "(intake && h.intake == nil) || (!intake && h.scheduling == nil)", "!intake || h.intake == nil")
+		value = removeLineStarting(value, "\tuser := principal.UserID")
+		value = removeText(value, "\tcase \"save_other\":", "\tcase \"clear\":")
+		value = strings.Replace(value, "\tif intake {\n\t\terr = h.intake.SetIntakeEmailAuthority(r.Context(), principal, workspace, token)\n\t} else {\n\t\terr = h.scheduling.SetReminderAuthority(r.Context(), principal, workspace, user, token)\n\t}", "\terr = h.intake.SetIntakeEmailAuthority(r.Context(), principal, workspace, token)", 1)
+		value = removeText(value, "\t} else {\n\t\treminder, err := h.scheduling.ReminderStatus", "\tpage.CanManageOthers")
+		value = strings.Replace(value, "\tpage.CanManageOthers", "\t}\n\tpage.CanManageOthers", 1)
+	case "internal/web/integration_authority_test.go":
+		value = removeLinesContaining(value, `/internal/scheduling"`)
+		value = removeLinesContaining(value, "handler.EnableScheduling(")
+		value = strings.ReplaceAll(value, `{"reminder-authority", "workspace_reminder_authority"}, `, "")
+		value = strings.ReplaceAll(value, `"reminder-authority", `, "")
+	case "internal/web/settings_pages.templ":
+		value = removeText(value, "\t\t\tif data.CanManage {\n\t\t\t\t<a class=\"btn btn-outline\" href={ \"/workspaces/\" + data.Workspace.ID.String() + \"/settings/reminder-authority\"", "\t\t\tif data.CatalogEnabled {")
+	case "internal/web/settings_pages_templ.go":
+		value = removeText(value, "\t\t\tif data.CanManage {\n\t\t\t\ttempl_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2,", "\t\t\tif data.CatalogEnabled {")
 	case "docs/capabilities.md":
 		value = removeText(value, "Upcoming booked appointments with an engagement client email", "Resource writers can record")
 	}
@@ -550,12 +571,16 @@ func disableTransactionsSource(relative string, raw []byte) []byte {
 		value = removeLinesContaining(value, `ListTransactions = "transactions"`)
 		value = strings.ReplaceAll(value, "ListClients, ListItems, ListFiles, ListMembers, ListTransactions", "ListClients, ListItems, ListFiles, ListMembers")
 		value = strings.ReplaceAll(value, "func canReadList(principal identity.Principal, listKey string) bool {\n\treturn listKey != ListTransactions || identity.CanReadTransactions(principal)\n}", "func canReadList(_ identity.Principal, listKey string) bool {\n\treturn listKey != \"transactions\"\n}")
+		value = strings.ReplaceAll(value, "\tif listKey == ListTransactions {\n\t\t_, err := s.auth.PlanResourceAccess(ctx, actor, workspaceID, \"transactions:read\")\n\t\treturn err\n\t}\n", "")
+		value = strings.ReplaceAll(value, "\tif listKey == ListTransactions {\n\t\t_, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, \"transactions:read\")\n\t\treturn err\n\t}\n", "")
 	case "internal/listviews/service_test.go":
 		value = removeText(value, "\ttransactionsView, err :=", "\tif _, err := service.Create(ctx, actor, workspace, \"unknown\"")
 		value = removeBlockIncludingEnd(value, "func TestTransactionsViewsRequireTransactionsReadPermission(", "\n}\n")
 	case "internal/listprefs/service.go":
 		value = removeLinesContaining(value, `ListTransactions = "transactions"`)
 		value = strings.ReplaceAll(value, "ListClients, ListItems, ListFiles, ListMembers, ListTransactions", "ListClients, ListItems, ListFiles, ListMembers")
+		value = strings.ReplaceAll(value, "\tif listKey == ListTransactions {\n\t\t_, err := s.auth.PlanResourceAccess(ctx, actor, workspaceID, \"transactions:read\")\n\t\treturn err\n\t}\n", "")
+		value = strings.ReplaceAll(value, "\tif listKey == ListTransactions {\n\t\t_, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, \"transactions:read\")\n\t\treturn err\n\t}\n", "")
 	case "internal/listprefs/service_test.go":
 		value = removeText(value, "\tif err := service.Set(ctx, actor, boot.WorkspaceID, ListTransactions", "\tgot, err = service.Get(ctx, actor, boot.WorkspaceID, ListClients")
 	case "internal/web/list_views.go":
@@ -706,7 +731,7 @@ func disableCatalogSource(relative string, raw []byte) []byte {
 		value = removeText(value, "\tif err := s.SetTimeZone(ctx, actor, owner.WorkspaceID, \"UTC\");", "\n}")
 	case "internal/web/scheduling_test.go":
 		value = removeText(value, "func TestSchedulingBookingWeb(", "func TestSchedulingResourcesWeb(")
-		value = removeText(value, "\tduration := 60\n\tentry, err := catalog.NewService", "\tinv, err := auth.CreateInvitation")
+		value = removeText(value, "\tduration := 60\n\tentry, err := catalog.NewService", "\troleID := fixtureWorkspaceRole(")
 		value = removeText(value, "\tif !strings.Contains(page.Body.String(), \"Move history\")", "\tif page.Code != http.StatusOK")
 		value = removeLinesContaining(value, `/internal/catalog"`)
 		value = removeLinesContaining(value, `/internal/clients"`)
@@ -736,7 +761,7 @@ func disableCatalogSource(relative string, raw []byte) []byte {
 	case "internal/web/clients.go":
 		value = removeLinesContaining(value, `/internal/scheduling"`)
 		value = removeLinesContaining(value, "engagementBookings :=")
-		value = removeText(value, "\tif h.scheduling != nil && request.PathValue(\"engagementId\") != \"\" && len(engagements) > 0 {", "\townerError := false")
+		value = removeText(value, "\tif h.scheduling != nil && principal.Permissions[\"scheduling_resources:read\"] && principal.Permissions[\"bookings:read\"] && request.PathValue(\"engagementId\") != \"\" && len(engagements) > 0 {", "\townerError := false")
 		value = strings.ReplaceAll(value, "EngagementBookings: engagementBookings, ", "")
 	case "internal/web/engagement.templ":
 		value = removeText(value, "\n\t\t\t\tif len(data.EngagementBookings[item.ID]) > 0 {", "\n\t\t\t</section>")
@@ -1369,7 +1394,7 @@ func disableFilesSource(relative string, raw []byte) []byte {
 		value = removeImport(value, "appfiles")
 		value = removeLinesContaining(value, "var agreementFiles ")
 		value = removeLinesContaining(value, "var agreementFilesAvailable ")
-		value = removeText(value, "\t\tif principal.Permissions[identity.ResourcesWrite] {\n\t\t\tfilePage :=", "\n\t}\n\th.renderClientPage(")
+		value = removeText(value, "\t\tif canUpdateEngagement {\n\t\t\tfilePage :=", "\n\t}\n\th.renderClientPage(")
 		value = removeLinesContaining(value, "AgreementFiles: agreementFiles.Files")
 		value = removeLinesContaining(value, "AgreementFilesPager: newListPager")
 		value = removeText(value, "func (h *Handler) agreementFileChoices(", "func (h *Handler) setClientValue(")

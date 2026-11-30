@@ -82,7 +82,7 @@ func TestWebhooksBrowserLifecycleAndRedaction(t *testing.T) {
 		t.Fatalf("create response lacks one-time secret warning: %s", created.Body.String())
 	}
 	listed := request(handler, http.MethodGet, base, nil, cookies, nil)
-	if strings.Contains(listed.Body.String(), secret) || !strings.Contains(listed.Body.String(), "client.deleted") {
+	if strings.Contains(listed.Body.String(), secret) || !strings.Contains(listed.Body.String(), "client.deleted") || !strings.Contains(listed.Body.String(), "Delivery authorization active") {
 		t.Fatalf("webhook list secret/events = %s", listed.Body.String())
 	}
 	registered, err := service.List(ctx, mustPrincipal(t, auth, owner.UserID, workspaceID, identity.WebhooksRead), workspaceID)
@@ -118,11 +118,32 @@ func TestWebhooksBrowserLifecycleAndRedaction(t *testing.T) {
 		t.Fatal(err)
 	}
 	history := request(handler, http.MethodGet, base+"/"+webhookID+"/deliveries", nil, cookies, nil)
-	if history.Code != http.StatusOK || history.Header().Get("Cache-Control") != "no-store" || !strings.Contains(history.Body.String(), "network-error") || !strings.Contains(history.Body.String(), "500") || strings.Contains(history.Body.String(), "must not render") {
+	if history.Code != http.StatusOK || history.Header().Get("Cache-Control") != "no-store" || !strings.Contains(history.Body.String(), "Could not reach the endpoint. Check its address and network access.") || !strings.Contains(history.Body.String(), "500") || strings.Contains(history.Body.String(), "must not render") || strings.Contains(history.Body.String(), "network-error") {
 		t.Fatalf("delivery history redaction = %d, %s", history.Code, history.Body.String())
 	}
 	if strings.Contains(history.Body.String(), `<html lang="en">`) == false || !strings.Contains(history.Body.String(), `<table class="table">`) {
 		t.Fatalf("delivery history missing themed table: %s", history.Body.String())
+	}
+	spanishHistory := request(handler, http.MethodGet, base+"/"+webhookID+"/deliveries", nil, spanishCookies, nil)
+	if !strings.Contains(spanishHistory.Body.String(), "No se pudo conectar con el endpoint.") {
+		t.Fatalf("Spanish delivery history = %d, %s", spanishHistory.Code, spanishHistory.Body.String())
+	}
+	if _, err := db.Exec(`UPDATE webhook_deliveries SET last_error = ? WHERE webhook_id = ?`, "hidden-internal-detail", registered[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	if response := request(handler, http.MethodGet, base+"/"+webhookID+"/deliveries", nil, cookies, nil); strings.Contains(response.Body.String(), "hidden-internal-detail") {
+		t.Fatalf("delivery history exposed internal detail: %s", response.Body.String())
+	}
+	if err := auth.RevokeAPIToken(ctx, mustPrincipal(t, auth, owner.UserID, workspaceID, "clients:read"), token.ID, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	revoked := request(handler, http.MethodGet, base, nil, cookies, nil)
+	if !strings.Contains(revoked.Body.String(), "Credential revoked.") || strings.Contains(revoked.Body.String(), token.Secret) {
+		t.Fatalf("revoked webhook status = %d, %s", revoked.Code, revoked.Body.String())
+	}
+	revokedSpanish := request(handler, http.MethodGet, base, nil, spanishCookies, nil)
+	if !strings.Contains(revokedSpanish.Body.String(), "Credencial revocada.") {
+		t.Fatalf("Spanish revoked webhook status = %d, %s", revokedSpanish.Code, revokedSpanish.Body.String())
 	}
 
 	otherWorkspace := strings.Repeat("f", 32)
