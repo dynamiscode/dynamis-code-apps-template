@@ -5,18 +5,47 @@ import templates "example.com/dynamis-code/apps-template/internal/web/components
 
 import "example.com/dynamis-code/apps-template/internal/web/viewmodel"
 import "example.com/dynamis-code/apps-template/internal/engagement"
+import "example.com/dynamis-code/apps-template/internal/identity"
 import atoms "example.com/dynamis-code/apps-template/internal/web/components/atoms"
 import "strconv"
 templ workspaceSelection(data viewmodel.PageData) {
 	@templates.DashboardShell(data, templates.DashboardStandalone) {
 		@molecules.PageHeading(data.T("workspace.workspaces"), "")
+		if data.NotificationWarning {
+			<p role="status">{ data.T("ownership.notification_failed") }</p>
+		}
+		if data.OwnershipAccepted {
+			<p role="status">{ data.T("ownership.accepted") }</p>
+		}
+		if data.MembershipLeft {
+			<p role="status">{ data.T("ownership.left") }</p>
+		}
+		if data.MemberProcessed {
+			<p role="status">{ data.T("members.request_processed") }</p>
+		}
 		if data.Error != "" {
 			@molecules.ErrorAlert(data.Error)
 		}
 		if len(data.Workspaces) > 0 {
 			<ul class="cards grid list-none gap-4 p-0">
 				for _, workspace := range data.Workspaces {
-					@molecules.LinkedCard("/workspaces/" + workspace.ID.String(), workspace.Name, data.Role(workspace.Role))
+					if path := data.WorkspacePaths[workspace.ID]; path != "" {
+						@molecules.LinkedCard(path, workspace.Name, data.Role(workspace.Role))
+					} else {
+						<li><span>{ workspace.Name } — { data.Role(workspace.Role) }</span></li>
+					}
+					for _, transfer := range data.OwnershipTransfers {
+						if transfer.WorkspaceID == workspace.ID {
+							if transfer.TargetUserID == data.CurrentUserID {
+								<li><a class="btn btn-outline" href={ ownershipPath(workspace.ID) }>{ data.T("ownership.review_workspace", map[string]any{"workspace": workspace.Name}) }</a></li>
+							} else if transfer.OwnerUserID == data.CurrentUserID {
+								<li><a class="btn btn-outline" href={ ownershipPath(workspace.ID) }>{ data.T("ownership.pending_workspace", map[string]any{"workspace": workspace.Name}) }</a></li>
+							}
+						}
+					}
+					if workspace.Role != identity.Owner {
+						<li><a class="btn btn-outline" href={ ownershipPath(workspace.ID) + "?leave=1" }>{ data.T("ownership.leave_workspace", map[string]any{"workspace": workspace.Name}) }</a></li>
+					}
 				}
 			</ul>
 		} else {
@@ -106,22 +135,24 @@ templ workspaceHome(data viewmodel.PageData) {
 		<section aria-labelledby="workspace-tools-title">
 			<h2 id="workspace-tools-title">{ data.T("workspace.tools_title") }</h2>
 			<ul class="cards workspace-cards grid list-none gap-4 p-0 grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))]">
-					if data.ClientsEnabled {
-					@molecules.LinkedCard("/workspaces/" + data.Workspace.ID.String() + "/clients", data.T("clients.title"), data.T("workspace.clients_description"))
-					if data.CanEditClients && data.EngagementEnabled {
-						@molecules.LinkedCard("/workspaces/" + data.Workspace.ID.String() + "/engagements/new", data.T("engagement.create"), "")
+				if data.ClientsNavPath != "" {
+					@molecules.LinkedCard(data.ClientsNavPath, data.T("clients.title"), data.T("workspace.clients_description"))
+					if data.NavPaths["engagement_create"] != "" {
+						@molecules.LinkedCard(data.NavPaths["engagement_create"], data.T("engagement.create"), "")
 					}
 				}
-				if data.CatalogEnabled {
-					@molecules.LinkedCard("/workspaces/" + data.Workspace.ID.String() + "/catalog", data.T("catalog.title"), "")
+				if data.NavPaths["catalog"] != "" {
+					@molecules.LinkedCard(data.NavPaths["catalog"], data.T("catalog.title"), "")
 				}
-				if data.SchedulingEnabled {
-					@molecules.LinkedCard("/workspaces/" + data.Workspace.ID.String() + "/scheduling", data.T("scheduling.title"), "")
+				if data.NavPaths["scheduling"] != "" {
+					@molecules.LinkedCard(data.NavPaths["scheduling"], data.T("scheduling.title"), "")
 				}
-				if data.FilesEnabled {
-					@molecules.LinkedCard("/workspaces/" + data.Workspace.ID.String() + "/files", data.T("files.files"), data.T("files.description"))
+				if data.NavPaths["files"] != "" {
+					@molecules.LinkedCard(data.NavPaths["files"], data.T("files.files"), data.T("files.description"))
 				}
-				@molecules.LinkedCard("/workspaces/" + data.Workspace.ID.String() + "/settings", data.T("navigation.settings"), data.T("workspace.settings_description"))
+				if data.NavPaths["settings"] != "" {
+					@molecules.LinkedCard(data.NavPaths["settings"], data.T("navigation.settings"), data.T("workspace.settings_description"))
+				}
 			</ul>
 		</section>
 	}

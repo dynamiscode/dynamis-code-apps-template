@@ -214,11 +214,17 @@ func newHandlerWithIntake(
 		"mfaPasskeyRemove": h.mfaPasskeyRemove, "mfaTotpRemove": h.mfaTotpRemove,
 		"exportWorkspace": h.exportWorkspace,
 		"listMembers":     h.listMembers, "changeMemberRole": h.changeMemberRole,
-		"removeMember": h.removeMember, "transferOwnership": h.transferOwnership,
+		"listWorkspaceRoles": h.listWorkspaceRoles, "listWorkspaceRoleCatalog": h.listWorkspaceRoleCatalog,
+		"getWorkspaceRole": h.getWorkspaceRole, "previewWorkspaceRoleChange": h.previewWorkspaceRoleChange,
+		"applyWorkspaceRoleChange": h.applyWorkspaceRoleChange, "listMemberWorkspaceRoles": h.listMemberWorkspaceRoles,
+		"setMemberWorkspaceRoles": h.setMemberWorkspaceRoles,
+		"removeMember":            h.removeMember, "transferOwnership": h.transferOwnership,
 		"listInvitations": h.listInvitations, "createInvitation": h.createInvitation,
 		"resendInvitation": h.resendInvitation, "revokeInvitation": h.revokeInvitation,
 		"listTokens": h.listTokens, "createToken": h.createToken,
 		"updateToken": h.updateToken, "revokeToken": h.revokeToken,
+		"listMemberTokens": h.listMemberTokens, "createMemberToken": h.createMemberToken,
+		"updateMemberToken": h.updateMemberToken, "revokeMemberToken": h.revokeMemberToken,
 		"listSessions": h.listSessions, "revokeSession": h.revokeSession,
 		"listWebhooks": h.listWebhooks, "createWebhook": h.createWebhook,
 		"deleteWebhook": h.deleteWebhook, "rotateWebhookSecret": h.rotateWebhookSecret,
@@ -301,7 +307,7 @@ func (h *handler) exportWorkspace(writer http.ResponseWriter, request *http.Requ
 		h.invalidRequest(writer, request, "The export parameters are invalid.")
 		return
 	}
-	principal, ok := h.workspaceBearer(writer, request, workspaceID, identity.WorkspaceExport)
+	principal, ok := h.workspaceBearer(writer, request, workspaceID, identity.Permission("exports:create"))
 	if !ok {
 		return
 	}

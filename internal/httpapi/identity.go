@@ -20,15 +20,16 @@ type memberResponse struct {
 }
 
 type invitationResponse struct {
-	ID         identity.InvitationID `json:"id"`
-	Workspace  identity.WorkspaceID  `json:"workspaceId"`
-	Email      string                `json:"email"`
-	Role       identity.Role         `json:"role"`
-	CreatedAt  time.Time             `json:"createdAt"`
-	ExpiresAt  time.Time             `json:"expiresAt"`
-	AcceptedAt *time.Time            `json:"acceptedAt,omitempty"`
-	ExpiredAt  *time.Time            `json:"expiredAt,omitempty"`
-	RevokedAt  *time.Time            `json:"revokedAt,omitempty"`
+	ID         identity.InvitationID      `json:"id"`
+	Workspace  identity.WorkspaceID       `json:"workspaceId"`
+	Email      string                     `json:"email"`
+	Role       identity.Role              `json:"role"`
+	RoleIDs    []identity.WorkspaceRoleID `json:"roleIds"`
+	CreatedAt  time.Time                  `json:"createdAt"`
+	ExpiresAt  time.Time                  `json:"expiresAt"`
+	AcceptedAt *time.Time                 `json:"acceptedAt,omitempty"`
+	ExpiredAt  *time.Time                 `json:"expiredAt,omitempty"`
+	RevokedAt  *time.Time                 `json:"revokedAt,omitempty"`
 }
 
 type tokenResponse struct {
@@ -59,13 +60,16 @@ type memberRoleRequest struct {
 }
 
 type ownershipRequest struct {
-	MemberID identity.MemberID `json:"memberId"`
+	MemberID   identity.MemberID `json:"memberId"`
+	Credential string            `json:"credential"`
 }
 
 type createInvitationRequest struct {
-	Email           string        `json:"email"`
-	Role            identity.Role `json:"role"`
-	LifetimeSeconds int64         `json:"lifetimeSeconds"`
+	Email               string                     `json:"email"`
+	Role                identity.Role              `json:"role"`
+	RoleIDs             []identity.WorkspaceRoleID `json:"roleIds"`
+	ReplaceInvitationID string                     `json:"replaceInvitationId"`
+	LifetimeSeconds     int64                      `json:"lifetimeSeconds"`
 }
 
 type invitationLinkResponse struct {
@@ -161,11 +165,16 @@ func (h *handler) changeMemberRole(writer http.ResponseWriter, request *http.Req
 	}
 	var input memberRoleRequest
 	if err := decodeJSON(request, &input); err != nil ||
-		(input.Role != identity.Admin && input.Role != identity.Member && input.Role != identity.Viewer) {
+		(input.Role != identity.Admin && input.Role != identity.Member) {
 		h.badJSON(writer, request, errors.New("invalid member role"))
 		return
 	}
-	if err := h.identity.ChangeMemberRole(request.Context(), principal, memberID, input.Role, h.auditContext(request)); err != nil {
+	err := h.identity.ChangeMemberRole(request.Context(), principal, memberID, input.Role, h.auditContext(request))
+	if errors.Is(err, identity.ErrMembershipNotification) {
+		writeJSON(writer, http.StatusOK, map[string]string{"status": "updated", "notificationWarning": "The member status changed, but the notification could not be delivered."})
+		return
+	}
+	if err != nil {
 		h.identityProblem(writer, request, err)
 		return
 	}
@@ -179,11 +188,16 @@ func (h *handler) removeMember(writer http.ResponseWriter, request *http.Request
 		h.invalidRequest(writer, request, "The request parameters are invalid.")
 		return
 	}
-	principal, ok := h.workspaceBearer(writer, request, workspaceID, identity.MembersManage)
+	principal, ok := h.workspaceBearer(writer, request, workspaceID, identity.MembersDelete)
 	if !ok {
 		return
 	}
-	if err := h.identity.RemoveMember(request.Context(), principal, memberID, h.auditContext(request)); err != nil {
+	err := h.identity.RemoveMember(request.Context(), principal, memberID, h.auditContext(request))
+	if errors.Is(err, identity.ErrMembershipNotification) {
+		writeJSON(writer, http.StatusOK, map[string]string{"status": "removed", "notificationWarning": "The member was removed, but the notification could not be delivered."})
+		return
+	}
+	if err != nil {
 		h.identityProblem(writer, request, err)
 		return
 	}
@@ -196,7 +210,7 @@ func (h *handler) transferOwnership(writer http.ResponseWriter, request *http.Re
 		h.invalidRequest(writer, request, "The request parameters are invalid.")
 		return
 	}
-	principal, ok := h.workspaceBearer(writer, request, workspaceID, identity.OwnershipTransfer)
+	_, ok := h.workspaceBearer(writer, request, workspaceID, identity.OwnershipTransfer)
 	if !ok {
 		return
 	}
@@ -205,11 +219,33 @@ func (h *handler) transferOwnership(writer http.ResponseWriter, request *http.Re
 		h.badJSON(writer, request, errors.New("invalid owner"))
 		return
 	}
-	if err := h.identity.TransferOwnership(request.Context(), principal, input.MemberID, h.auditContext(request)); err != nil {
+	session, err := request.Cookie("session")
+	if err != nil || session.Value == "" {
+		h.unauthorized(writer, request)
+		return
+	}
+	authSession, err := h.identity.AuthenticateSession(request.Context(), session.Value)
+	if err != nil {
 		h.identityProblem(writer, request, err)
 		return
 	}
-	writer.WriteHeader(http.StatusNoContent)
+	var credential identity.OwnershipReauthentication
+	if authSession.AuthMethod == "oidc" {
+		credential.OIDCProof = input.Credential
+	} else {
+		credential.Password = input.Credential
+	}
+	bearer := strings.Fields(request.Header.Get("Authorization"))[1]
+	err = h.identity.ProposeOwnershipTransferWithAPIToken(request.Context(), bearer, session.Value, workspaceID, input.MemberID, credential, h.auditContext(request))
+	if errors.Is(err, identity.ErrOwnershipNotification) {
+		writeJSON(writer, http.StatusAccepted, map[string]string{"status": "pending", "notificationWarning": "The transfer was proposed, but the notification could not be delivered."})
+		return
+	}
+	if err != nil {
+		h.identityProblem(writer, request, err)
+		return
+	}
+	writeJSON(writer, http.StatusAccepted, map[string]string{"status": "pending"})
 }
 
 func (h *handler) listInvitations(writer http.ResponseWriter, request *http.Request) {
@@ -218,7 +254,7 @@ func (h *handler) listInvitations(writer http.ResponseWriter, request *http.Requ
 		h.invalidRequest(writer, request, "The request parameters are invalid.")
 		return
 	}
-	principal, ok := h.workspaceBearer(writer, request, workspaceID, identity.InvitationsManage)
+	principal, ok := h.workspaceBearer(writer, request, workspaceID, "invitations:read")
 	if !ok {
 		return
 	}
@@ -231,7 +267,18 @@ func (h *handler) listInvitations(writer http.ResponseWriter, request *http.Requ
 	for index, invitation := range invitations {
 		result[index] = invitationDTO(invitation)
 	}
-	writeJSON(writer, http.StatusOK, map[string]any{"invitations": result})
+	available := make([]map[string]any, 0)
+	if principal.Permissions["invitations:create"] {
+		roles, err := h.identity.ListInvitationRoles(request.Context(), principal)
+		if err != nil {
+			h.identityProblem(writer, request, err)
+			return
+		}
+		for _, role := range roles {
+			available = append(available, map[string]any{"id": role.ID, "name": role.Name})
+		}
+	}
+	writeJSON(writer, http.StatusOK, map[string]any{"invitations": result, "availableRoles": available})
 }
 
 func (h *handler) createInvitation(writer http.ResponseWriter, request *http.Request) {
@@ -240,7 +287,7 @@ func (h *handler) createInvitation(writer http.ResponseWriter, request *http.Req
 		h.invalidRequest(writer, request, "The request parameters are invalid.")
 		return
 	}
-	principal, ok := h.workspaceBearer(writer, request, workspaceID, identity.InvitationsManage)
+	principal, ok := h.workspaceBearer(writer, request, workspaceID, "invitations:create")
 	if !ok {
 		return
 	}
@@ -254,9 +301,38 @@ func (h *handler) createInvitation(writer http.ResponseWriter, request *http.Req
 		h.invalidRequest(writer, request, "The invitation lifetime is invalid.")
 		return
 	}
-	invit, err := h.identity.CreateInvitation(request.Context(), principal, input.Email, input.Role, lifetime, h.auditContext(request))
+	var invit identity.NewInvitation
+	var err error
+	if input.ReplaceInvitationID != "" {
+		if !principal.Permissions["invitations:delete"] {
+			h.identityProblem(writer, request, identity.ErrForbidden)
+			return
+		}
+		id, parseErr := identity.ParseInvitationID(input.ReplaceInvitationID)
+		if parseErr != nil {
+			if !principal.Permissions["invitations:read"] {
+				writer.Header().Set("Cache-Control", "no-store")
+				writer.WriteHeader(http.StatusNoContent)
+				return
+			}
+			h.invalidRequest(writer, request, "The invitation to replace is invalid.")
+			return
+		}
+		invit, err = h.identity.ReplaceInvitation(request.Context(), principal, id, input.Email, input.Role, lifetime, h.auditContext(request), input.RoleIDs...)
+	} else {
+		invit, err = h.identity.CreateInvitation(request.Context(), principal, input.Email, input.Role, lifetime, h.auditContext(request), input.RoleIDs...)
+	}
 	if err != nil {
+		if h.blindInvitationError(writer, request, principal, "invitations:create", err, false) {
+			return
+		}
 		h.identityProblem(writer, request, err)
+		return
+	}
+	if !principal.Permissions["invitations:read"] {
+		h.deliverInvitation(request, invit.WorkspaceID.String(), invit.Email, invitationURL(h.publicURL, invit.Secret))
+		writer.Header().Set("Cache-Control", "no-store")
+		writer.WriteHeader(http.StatusNoContent)
 		return
 	}
 	h.writeInvitation(writer, request, http.StatusCreated, invit)
@@ -269,27 +345,30 @@ func (h *handler) resendInvitation(writer http.ResponseWriter, request *http.Req
 		h.invalidRequest(writer, request, "The request parameters are invalid.")
 		return
 	}
-	principal, ok := h.workspaceBearer(writer, request, workspaceID, identity.InvitationsManage)
+	principal, ok := h.workspaceBearer(writer, request, workspaceID, "invitations:resend")
 	if !ok {
 		return
 	}
 	secret, err := h.identity.ResendInvitation(request.Context(), principal, invitationID, 0, h.auditContext(request))
 	if err != nil {
+		if h.blindInvitationError(writer, request, principal, "invitations:resend", err, true) {
+			return
+		}
 		h.identityProblem(writer, request, err)
 		return
 	}
-	invitations, err := h.identity.ListInvitations(request.Context(), principal)
+	invitation, err := h.identity.InvitationForSecret(request.Context(), secret)
 	if err != nil {
-		h.internal(writer, request)
+		h.identityProblem(writer, request, err)
 		return
 	}
-	for _, invitation := range invitations {
-		if invitation.ID == invitationID {
-			h.writeInvitationLink(writer, request, http.StatusOK, invitation, secret)
-			return
-		}
+	if !principal.Permissions["invitations:read"] {
+		h.deliverInvitation(request, invitation.WorkspaceID.String(), invitation.Email, invitationURL(h.publicURL, secret))
+		writer.Header().Set("Cache-Control", "no-store")
+		writer.WriteHeader(http.StatusNoContent)
+		return
 	}
-	h.identityProblem(writer, request, identity.ErrInvalidInvitation)
+	h.writeInvitationLink(writer, request, http.StatusOK, invitation, secret)
 }
 
 func (h *handler) revokeInvitation(writer http.ResponseWriter, request *http.Request) {
@@ -299,15 +378,42 @@ func (h *handler) revokeInvitation(writer http.ResponseWriter, request *http.Req
 		h.invalidRequest(writer, request, "The request parameters are invalid.")
 		return
 	}
-	principal, ok := h.workspaceBearer(writer, request, workspaceID, identity.InvitationsManage)
+	principal, ok := h.workspaceBearer(writer, request, workspaceID, "invitations:delete")
 	if !ok {
 		return
 	}
 	if err := h.identity.RevokeInvitation(request.Context(), principal, invitationID, h.auditContext(request)); err != nil {
+		if h.blindInvitationError(writer, request, principal, "invitations:delete", err, true) {
+			return
+		}
 		h.identityProblem(writer, request, err)
 		return
 	}
+	if !principal.Permissions["invitations:read"] {
+		writer.Header().Set("Cache-Control", "no-store")
+	}
 	writer.WriteHeader(http.StatusNoContent)
+}
+
+func (h *handler) blindInvitationError(writer http.ResponseWriter, request *http.Request, principal identity.Principal, permission identity.Permission, err error, hideForbidden bool) bool {
+	if principal.Permissions["invitations:read"] {
+		return false
+	}
+	if errors.Is(err, identity.ErrForbidden) && hideForbidden {
+		if _, authErr := h.identity.AuthorizePrincipal(request.Context(), principal, principal.WorkspaceID, permission); authErr != nil {
+			if errors.Is(authErr, identity.ErrForbidden) {
+				h.identityProblem(writer, request, authErr)
+			} else {
+				h.internal(writer, request)
+			}
+			return true
+		}
+	} else if !errors.Is(err, identity.ErrActiveInvitation) && !errors.Is(err, identity.ErrInvalidInvitation) && !errors.Is(err, identity.ErrNotFound) && !errors.Is(err, identity.ErrInvalidRole) {
+		return false
+	}
+	writer.Header().Set("Cache-Control", "no-store")
+	writer.WriteHeader(http.StatusNoContent)
+	return true
 }
 
 func (h *handler) writeInvitation(writer http.ResponseWriter, request *http.Request, status int, invitation identity.NewInvitation) {
@@ -341,7 +447,7 @@ func (h *handler) listTokens(writer http.ResponseWriter, request *http.Request) 
 		h.invalidRequest(writer, request, "The request parameters are invalid.")
 		return
 	}
-	principal, ok := h.workspaceBearer(writer, request, workspaceID, identity.WorkspaceRead)
+	principal, ok := h.workspaceBearer(writer, request, workspaceID, "")
 	if !ok {
 		return
 	}
@@ -363,7 +469,7 @@ func (h *handler) createToken(writer http.ResponseWriter, request *http.Request)
 		h.invalidRequest(writer, request, "The request parameters are invalid.")
 		return
 	}
-	principal, ok := h.workspaceBearer(writer, request, workspaceID, identity.WorkspaceRead)
+	principal, ok := h.workspaceBearer(writer, request, workspaceID, "")
 	if !ok {
 		return
 	}
@@ -388,7 +494,7 @@ func (h *handler) updateToken(writer http.ResponseWriter, request *http.Request)
 		h.invalidRequest(writer, request, "The request parameters are invalid.")
 		return
 	}
-	principal, ok := h.workspaceBearer(writer, request, workspaceID, identity.WorkspaceRead)
+	principal, ok := h.workspaceBearer(writer, request, workspaceID, "")
 	if !ok {
 		return
 	}
@@ -411,7 +517,7 @@ func (h *handler) revokeToken(writer http.ResponseWriter, request *http.Request)
 		h.invalidRequest(writer, request, "The request parameters are invalid.")
 		return
 	}
-	principal, ok := h.workspaceBearer(writer, request, workspaceID, identity.WorkspaceRead)
+	principal, ok := h.workspaceBearer(writer, request, workspaceID, "")
 	if !ok {
 		return
 	}
@@ -486,7 +592,7 @@ func (h *handler) identityProblem(writer http.ResponseWriter, request *http.Requ
 
 func invitationDTO(value identity.Invitation) invitationResponse {
 	return invitationResponse{
-		ID: value.ID, Workspace: value.WorkspaceID, Email: value.Email, Role: value.Role,
+		ID: value.ID, Workspace: value.WorkspaceID, Email: value.Email, Role: value.Role, RoleIDs: value.RoleIDs,
 		CreatedAt: value.CreatedAt, ExpiresAt: value.ExpiresAt,
 		AcceptedAt: value.AcceptedAt, ExpiredAt: value.ExpiredAt, RevokedAt: value.RevokedAt,
 	}

@@ -19,15 +19,21 @@ templ logoutItem(data viewmodel.PageData) {
 
 
 templ WorkspaceContext(data viewmodel.PageData) {
-	if data.SingleWorkspace {
-		<a class="btn btn-ghost max-w-full justify-start truncate text-lg font-bold" href={ "/workspaces/" + data.Workspace.ID.String() }>{ data.Workspace.Name }</a>
+	if data.SingleWorkspace && data.NavPaths["home"] != "" {
+		<a class="btn btn-ghost max-w-full justify-start truncate text-lg font-bold" href={ data.NavPaths["home"] }>{ data.Workspace.Name }</a>
+	} else if data.SingleWorkspace {
+		<span class="btn btn-ghost max-w-full justify-start truncate text-lg font-bold">{ data.Workspace.Name }</span>
 	} else {
 		<details class="dropdown">
 			<summary class="btn btn-ghost m-1 btn-sm h-auto min-h-0 px-2 text-lg font-bold normal-case">{ data.Workspace.Name + " " }@workspaceChevron()</summary>{ " " }
 			<ul class="menu dropdown-content w-56 max-w-[90vw] bg-base-100 rounded-box shadow-lg">
 				<li class="menu-title">{ data.T("navigation.home") }</li>
 				for _, workspace := range data.Workspaces {
-					<li class="">@workspaceSwitcherItem("/workspaces/"+workspace.ID.String(), workspace.Name, data.Role(workspace.Role), workspace.ID == data.Workspace.ID)</li>
+					if workspace.ID == data.Workspace.ID && data.NavPaths["home"] != "" {
+						<li class="">@workspaceSwitcherItem(data.NavPaths["home"], workspace.Name, data.Role(workspace.Role), true)</li>
+					} else {
+						<li class="">@workspaceSwitcherItem("/", workspace.Name, data.Role(workspace.Role), workspace.ID == data.Workspace.ID)</li>
+					}
 				}
 				<li><a href="/" class="border border-base-300">{ data.T("workspace.workspaces") }</a></li>
 			</ul>
@@ -52,13 +58,15 @@ templ navLi(data viewmodel.PageData, href, key string, active bool) {
 }
 
 templ sidebarNavLi(data viewmodel.PageData, href, key string, active bool) {
-	<li>
-		if active {
-			<a class="menu-active" aria-current={ currentPage(active) } href={ href }>{ data.T(key) }</a>
-		} else {
-			<a class="" aria-current={ currentPage(active) } href={ href }>{ data.T(key) }</a>
-		}
-	</li>
+	if href != "" {
+		<li>
+			if active {
+				<a class="menu-active" aria-current={ currentPage(active) } href={ href }>{ data.T(key) }</a>
+			} else {
+				<a class="" aria-current={ currentPage(active) } href={ href }>{ data.T(key) }</a>
+			}
+		</li>
+	}
 }
 
 
@@ -71,55 +79,47 @@ templ WorkspaceNav(data viewmodel.PageData) {
 	if data.NavSection == "settings" {
 		<nav class="sidebar-navigation" aria-label={ data.T("navigation.workspace_settings") }>
 			<ul class="menu w-full">
-				@navTitle(data.T("navigation.settings_setup"))
-				@sidebarNavLi(data, "/workspaces/"+data.Workspace.ID.String()+"/settings/general", "navigation.general", data.NavPage == "general")
-				@sidebarNavLi(data, "/workspaces/"+data.Workspace.ID.String()+"/settings/currencies", "currency.title", data.NavPage == "currencies")
-				if data.Workspace.Role == "owner" || data.Workspace.Role == "admin" {
-					@sidebarNavLi(data, "/workspaces/"+data.Workspace.ID.String()+"/settings/email", "navigation.email", data.NavPage == "email")
-					if data.TransactionsEnabled {
-						@sidebarNavLi(data, "/workspaces/"+data.Workspace.ID.String()+"/settings/transactions/methods", "transactions.methods", data.NavPage == "transactions-methods")
-						@sidebarNavLi(data, "/workspaces/"+data.Workspace.ID.String()+"/settings/transactions/categories", "transactions.manage_categories", data.NavPage == "transactions-categories")
-					}
-					if data.ClientsEnabled {
-						@sidebarNavLi(data, "/workspaces/"+data.Workspace.ID.String()+"/intake", "intake.title", data.NavPage == "intake")
-					}
+				if data.NavPaths["general"] != "" || data.NavPaths["currencies"] != "" || data.NavPaths["email"] != "" || data.NavPaths["methods"] != "" || data.NavPaths["categories"] != "" || data.NavPaths["intake"] != "" {
+					@navTitle(data.T("navigation.settings_setup"))
 				}
-				@navTitle(data.T("navigation.settings_access"))
-				@sidebarNavLi(data, "/workspaces/"+data.Workspace.ID.String()+"/settings/members", "navigation.members", data.NavPage == "members" || data.NavPage == "invitations")
-				@sidebarNavLi(data, "/workspaces/"+data.Workspace.ID.String()+"/settings/tokens", "navigation.tokens", data.NavPage == "tokens")
-				@sidebarNavLi(data, "/workspaces/"+data.Workspace.ID.String()+"/settings/webhooks", "navigation.webhooks", data.NavPage == "webhooks")
-				if data.Workspace.Role == "owner" || data.Workspace.Role == "admin" {
-					@sidebarNavLi(data, "/workspaces/"+data.Workspace.ID.String()+"/settings/provisioning", "navigation.provisioning", data.NavPage == "provisioning")
+				@sidebarNavLi(data, data.NavPaths["general"], "navigation.general", data.NavPage == "general")
+				@sidebarNavLi(data, data.NavPaths["currencies"], "currency.title", data.NavPage == "currencies")
+				@sidebarNavLi(data, data.NavPaths["email"], "navigation.email", data.NavPage == "email")
+				@sidebarNavLi(data, data.NavPaths["methods"], "transactions.methods", data.NavPage == "transactions-methods")
+				@sidebarNavLi(data, data.NavPaths["categories"], "transactions.manage_categories", data.NavPage == "transactions-categories")
+				@sidebarNavLi(data, data.NavPaths["intake"], "intake.title", data.NavPage == "intake")
+				if data.NavPaths["people"] != "" || data.NavPaths["roles"] != "" || data.NavPaths["tokens"] != "" || data.NavPaths["member_tokens"] != "" || data.NavPaths["webhooks"] != "" || data.NavPaths["provisioning"] != "" {
+					@navTitle(data.T("navigation.settings_access"))
 				}
-				@navTitle(data.T("navigation.settings_activity"))
-				@sidebarNavLi(data, "/workspaces/"+data.Workspace.ID.String()+"/settings/export", "navigation.export", data.NavPage == "export")
-				if data.Workspace.Role == "owner" || data.Workspace.Role == "admin" {
-					@sidebarNavLi(data, "/workspaces/"+data.Workspace.ID.String()+"/settings/audit", "navigation.audit_history", data.NavPage == "audit")
+				@sidebarNavLi(data, data.NavPaths["people"], "navigation.members", data.NavPage == "members" || data.NavPage == "invitations")
+				@sidebarNavLi(data, data.NavPaths["roles"], "roles.title", data.NavPage == "roles")
+				@sidebarNavLi(data, data.NavPaths["tokens"], "navigation.tokens", data.NavPage == "tokens")
+				@sidebarNavLi(data, data.NavPaths["member_tokens"], "navigation.member_tokens", data.NavPage == "member_tokens")
+				@sidebarNavLi(data, data.NavPaths["webhooks"], "navigation.webhooks", data.NavPage == "webhooks")
+				@sidebarNavLi(data, data.NavPaths["provisioning"], "navigation.provisioning", data.NavPage == "provisioning")
+				if data.NavPaths["export"] != "" || data.NavPaths["audit"] != "" {
+					@navTitle(data.T("navigation.settings_activity"))
 				}
+				@sidebarNavLi(data, data.NavPaths["export"], "navigation.export", data.NavPage == "export")
+				@sidebarNavLi(data, data.NavPaths["audit"], "navigation.audit_history", data.NavPage == "audit")
 			</ul>
 		</nav>
 	} else {
-		{{ engagementPath := "/workspaces/"+data.Workspace.ID.String()+"/engagements"; stagesPath := "/workspaces/"+data.Workspace.ID.String()+"/engagement-stages"; isEngagement := data.CurrentPath == engagementPath || strings.HasPrefix(data.CurrentPath, engagementPath+"/") || data.CurrentPath == stagesPath || strings.HasPrefix(data.CurrentPath, stagesPath+"/") }}<nav class="sidebar-navigation" aria-label={ data.T("navigation.workspace_navigation") }>
+		{{ engagementPath := "/workspaces/"+data.Workspace.ID.String()+"/engagements"; stagesPath := "/workspaces/"+data.Workspace.ID.String()+"/engagement-stages"; isStages := data.CurrentPath == stagesPath || strings.HasPrefix(data.CurrentPath, stagesPath+"/"); isEngagement := data.CurrentPath == engagementPath || strings.HasPrefix(data.CurrentPath, engagementPath+"/") }}<nav class="sidebar-navigation" aria-label={ data.T("navigation.workspace_navigation") }>
 			<ul class="menu w-full">
 				@navTitle(data.T("common.workspace"))
-				@sidebarNavLi(data, "/workspaces/"+data.Workspace.ID.String(), "navigation.home", data.NavPage == "workspace")
-				if data.ClientsEnabled {
-					@sidebarNavLi(data, "/workspaces/"+data.Workspace.ID.String()+"/clients", "clients.title", (data.NavPage == "clients" && !isEngagement) || data.NavPage == "client-detail" || data.NavPage == "client-fields")
-					if data.EngagementEnabled {
-						@sidebarNavLi(data, "/workspaces/"+data.Workspace.ID.String()+"/engagements", "engagement.title", isEngagement)
-					}
+				@sidebarNavLi(data, data.NavPaths["home"], "navigation.home", data.NavPage == "workspace")
+				@sidebarNavLi(data, data.ClientsNavPath, "clients.title", data.NavPage == "client-detail" || data.NavPage == "client-fields" || (data.NavPage == "clients" && !isEngagement && !isStages))
+				@sidebarNavLi(data, data.NavPaths["engagements"], "engagement.title", isEngagement)
+				@sidebarNavLi(data, data.NavPaths["stages"], "engagement.stages", isStages)
+				@sidebarNavLi(data, data.NavPaths["catalog"], "catalog.title", data.NavPage == "catalog")
+				@sidebarNavLi(data, data.NavPaths["scheduling"], "scheduling.title", data.NavPage == "scheduling")
+				@sidebarNavLi(data, data.NavPaths["transactions"], "transactions.title", data.NavPage == "transactions")
+				@sidebarNavLi(data, data.NavPaths["files"], "files.files", data.NavPage == "files")
+				if data.NavPaths["settings"] != "" {
+					@navTitle(data.T("navigation.settings"))
+					@sidebarNavLi(data, data.NavPaths["settings"], "navigation.settings", data.NavPage == "settings")
 				}
-				if data.CatalogEnabled {
-					@sidebarNavLi(data, "/workspaces/"+data.Workspace.ID.String()+"/catalog", "catalog.title", data.NavPage == "catalog")
-				}
-				if data.TransactionsEnabled && (data.Workspace.Role == "owner" || data.Workspace.Role == "admin" || data.Workspace.Role == "member") {
-					@sidebarNavLi(data, "/workspaces/"+data.Workspace.ID.String()+"/transactions", "transactions.title", data.NavPage == "transactions")
-				}
-				if data.FilesEnabled {
-					@sidebarNavLi(data, "/workspaces/"+data.Workspace.ID.String()+"/files", "files.files", data.NavPage == "files")
-				}
-				@navTitle(data.T("navigation.settings"))
-				@sidebarNavLi(data, "/workspaces/"+data.Workspace.ID.String()+"/settings", "navigation.settings", data.NavPage == "settings")
 			</ul>
 		</nav>
 	}
@@ -129,8 +129,12 @@ templ WorkspaceNav(data viewmodel.PageData) {
 templ PeopleTabs(data viewmodel.PageData) {
 	<nav aria-label={ data.T("accessibility.members_invitations") }>
 		<ul class="menu menu-horizontal w-full">
-			@navLi(data, "/workspaces/"+data.Workspace.ID.String()+"/settings/members", "members.members", data.NavPage == "members")
-			@navLi(data, "/workspaces/"+data.Workspace.ID.String()+"/settings/invitations", "invitations.invitations", data.NavPage == "invitations")
+			if data.NavPaths["members"] != "" {
+				@navLi(data, data.NavPaths["members"], "members.members", data.NavPage == "members")
+			}
+			if data.NavPaths["invitations"] != "" {
+				@navLi(data, data.NavPaths["invitations"], "invitations.invitations", data.NavPage == "invitations")
+			}
 		</ul>
 	</nav>
 }

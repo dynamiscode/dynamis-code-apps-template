@@ -143,7 +143,10 @@ func addWebMember(t *testing.T, env clientsTestEnv, email string) ([]*http.Cooki
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := env.auth.AddMember(ctx, owner, userID, identity.Member, identity.AuditContext{}); err != nil {
+	if _, err := env.db.ExecContext(ctx, `INSERT INTO workspace_roles (workspace_id,id,version,name,parents,grants) VALUES (?, 'client-editor', 1, 'Client editor', '[]', '[{"Permission":"workspace:read"},{"Permission":"resources:read"},{"Permission":"resources:write"},{"Permission":"members:read"},{"Permission":"clients:read"},{"Permission":"clients:create"},{"Permission":"clients:update"},{"Permission":"clients:archive"},{"Permission":"clients:restore"},{"Permission":"client_fields:read"}]') ON CONFLICT DO NOTHING`, env.workspaceID); err != nil {
+		t.Fatal(err)
+	}
+	if err := env.auth.AddMember(ctx, owner, userID, identity.Member, identity.AuditContext{}, "client-editor"); err != nil {
 		t.Fatal(err)
 	}
 	session, err := env.auth.CreateSession(ctx, userID, "local", "", time.Hour, identity.AuditContext{})

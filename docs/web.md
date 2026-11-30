@@ -246,21 +246,21 @@ Baseline browser surfaces:
 - `/workspaces/{workspaceId}/settings/members` lists members in the shared
   responsive table/card view with per-user columns, email/role filters, stable
   sorting, query URLs, and numbered page links; the default view is complete.
-  The route template keeps role, removal, and ownership transfer in separate
-  forms. Removal and transfer require separate explicit confirmations, including
-  when JavaScript is disabled; removal explains that workspace access and shared
-  resources stop. Shared identity policy authorizes role changes and removals
-  for owners/admins, and ownership transfer for owners only. The page exposes
-  non-secret WebMCP form markers while leaving submission to the user.
+  Owner/admin status, assigned workspace roles, removal, and ownership transfer
+  use separate controls. Removing a member revokes workspace access and tokens.
+  Only an owner may change administrator status or offer ownership. A transfer
+  requires fresh authentication by both parties and acceptance by the recipient;
+  the previous owner becomes an administrator only after acceptance. The forms
+  explain consequences and work without JavaScript.
   Browser screenshots, no-JavaScript filtering, permissions, confirmations, and
   locale coverage live in [the members Playwright suite](../internal/browsertest/members_test.go).
 - `/workspaces/{workspaceId}/settings/invitations` creates, resends, revokes, and shows
-  copyable links. `/invitations/{secret}` registers an invitee or starts existing-account
-  sign-in through a CSRF-protected form. The server keeps only hashed, browser-bound
-  handoff state for up to ten minutes, then returns local, MFA, and OIDC sign-in to
-  `/invitations/continue`; the raw invitation secret stays out of redirects and logs.
-  Acceptance rechecks invitation status, matches the signed-in email, and consumes the
-  handoff atomically with membership creation. Invitation pages use `private, no-store`,
+  copyable links according to the caller's invitation permissions. New local
+  accounts complete a separate emailed verification; existing accounts sign in
+  through a CSRF-protected handoff. Local, MFA, and OIDC sign-in return to
+  `/invitations/continue` without putting the invitation secret in redirects.
+  Acceptance rechecks the verified email, inviter authority, and offered roles,
+  then creates membership and role assignments atomically. Invitation pages use `private, no-store`,
   `no-referrer`, and `noindex` headers; forms work without JavaScript. Existing-account
   acceptance without JavaScript is covered in [the invitation Playwright suite](../internal/web/no_javascript_journeys_test.go).
 - `/workspaces/{workspaceId}/settings/email` lets owners/admins save the workspace invitation sender, either SMTP, Resend, or Postmark. Saving runs a provider check first (an SMTP login test, a read-only Resend domain check, or a read-only Postmark server and domain check) and stores nothing on failure. The Resend and Postmark pages show setup steps and the sender domain status from the last save. The password or API key is never shown again, and a blank value keeps the stored one for the same provider. Members cannot view or change it.

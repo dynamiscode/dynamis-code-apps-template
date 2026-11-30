@@ -76,7 +76,7 @@ func (s *Service) MoveMany(ctx context.Context, actor identity.Principal, worksp
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, identity.ResourcesWrite); err != nil {
+	if _, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "engagement_stages:read"); err != nil {
 		return identity.ErrForbidden
 	}
 	for i, id := range ids {
@@ -87,6 +87,9 @@ func (s *Service) MoveMany(ctx context.Context, actor identity.Principal, worksp
 			if previous == id {
 				return ErrInvalidInput
 			}
+		}
+		if err := s.authorizeEngagementInTx(ctx, tx, actor, workspaceID, id, "engagements:update"); err != nil {
+			return err
 		}
 		if err := s.moveInTx(ctx, tx, actor, workspaceID, id, stageID, audit); err != nil {
 			return err
@@ -166,6 +169,18 @@ func validName(name string) bool {
 }
 
 func (s *Service) Create(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, input Input, audit identity.AuditContext) (Engagement, error) {
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
+	if err != nil {
+		return Engagement{}, err
+	}
+	defer tx.Rollback()
+	plan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "engagements:create")
+	if err != nil || !plan.Allows(identity.ResourceAttributes{}) {
+		return Engagement{}, identity.ErrForbidden
+	}
+	if _, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "engagement_stages:read"); err != nil {
+		return Engagement{}, identity.ErrForbidden
+	}
 	input.Name = strings.TrimSpace(input.Name)
 	if !validName(input.Name) {
 		return Engagement{}, ErrInvalidName
@@ -176,17 +191,13 @@ func (s *Service) Create(ctx context.Context, actor identity.Principal, workspac
 	if !utf8.ValidString(input.Notes) || utf8.RuneCountInString(input.Notes) > 5000 {
 		return Engagement{}, ErrInvalidNotes
 	}
-	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
+	value, err := s.createInTx(ctx, tx, actor, workspaceID, input, nil, audit)
 	if err != nil {
 		return Engagement{}, err
 	}
-	defer tx.Rollback()
-	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, identity.ResourcesWrite); err != nil {
-		return Engagement{}, identity.ErrForbidden
-	}
-	value, err := s.createInTx(ctx, tx, actor, workspaceID, input, audit)
-	if err != nil {
-		return Engagement{}, err
+	readPlan, readErr := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "engagements:read")
+	if readErr != nil || !readPlan.Allows(identity.ResourceAttributes{}) {
+		value = Engagement{}
 	}
 	if err := tx.Commit(); err != nil {
 		return Engagement{}, err
@@ -195,38 +206,39 @@ func (s *Service) Create(ctx context.Context, actor identity.Principal, workspac
 }
 
 // CreateIntakeInTx creates an engagement only for an active workspace link.
-func (s *Service) CreateIntakeInTx(ctx context.Context, tx *sql.Tx, token string, workspaceID identity.WorkspaceID, clientID clients.ClientID, audit identity.AuditContext) (Engagement, error) {
+func (s *Service) CreateIntakeInTx(ctx context.Context, tx *sql.Tx, token string, workspaceID identity.WorkspaceID, client *clients.Client, audit identity.AuditContext) (Engagement, error) {
 	if err := s.auth.AuthorizeIntakeInTx(ctx, tx, token, workspaceID); err != nil {
 		return Engagement{}, err
 	}
-	client, err := clients.NewService(s.db, s.driver, s.auth, 0).GetInTx(ctx, tx, workspaceID, clientID)
-	if err != nil {
-		return Engagement{}, err
+	if client == nil || client.ID == 0 || client.WorkspaceID != workspaceID {
+		return Engagement{}, ErrInvalidInput
 	}
 	var stageID StageID
-	err = tx.QueryRowContext(ctx, database.Rebind(s.driver, `SELECT id FROM engagement_stages WHERE workspace_id = ? AND kind = 'open' AND archived_at IS NULL ORDER BY position LIMIT 1`), workspaceID).Scan(&stageID)
+	err := tx.QueryRowContext(ctx, database.Rebind(s.driver, `SELECT id FROM engagement_stages WHERE workspace_id = ? AND kind = 'open' AND archived_at IS NULL ORDER BY position LIMIT 1`), workspaceID).Scan(&stageID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Engagement{}, ErrNoOpenStage
 	}
 	if err != nil {
 		return Engagement{}, err
 	}
-	return s.createInTx(ctx, tx, identity.Principal{AuthMethod: "public_intake"}, workspaceID, Input{Name: client.DisplayName, ClientID: clientID, StageID: stageID}, audit)
+	return s.createInTx(ctx, tx, identity.Principal{AuthMethod: "public_intake"}, workspaceID, Input{Name: client.DisplayName, ClientID: client.ID, StageID: stageID}, client, audit)
 }
 
-func (s *Service) createInTx(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspaceID identity.WorkspaceID, input Input, audit identity.AuditContext) (Engagement, error) {
-	clientService := clients.NewService(s.db, s.driver, s.auth, 0)
-	client, err := clientService.GetInTx(ctx, tx, workspaceID, input.ClientID)
-	if errors.Is(err, clients.ErrNotFound) {
-		return Engagement{}, ErrInvalidInput
-	} else if err != nil {
-		return Engagement{}, err
+func (s *Service) createInTx(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspaceID identity.WorkspaceID, input Input, intakeClient *clients.Client, audit identity.AuditContext) (Engagement, error) {
+	if intakeClient == nil {
+		client, err := clients.NewService(s.db, s.driver, s.auth, 0).GetInTx(ctx, tx, actor, workspaceID, input.ClientID)
+		if errors.Is(err, clients.ErrNotFound) {
+			return Engagement{}, ErrInvalidInput
+		} else if err != nil {
+			return Engagement{}, err
+		}
+		intakeClient = &client
 	}
-	if client.ArchivedAt != nil {
+	if intakeClient.ArchivedAt != nil {
 		return Engagement{}, ErrInvalidInput
 	}
 	var stageID StageID
-	err = tx.QueryRowContext(ctx, database.Rebind(s.driver, `SELECT id FROM engagement_stages WHERE workspace_id = ? AND id = ? AND kind = 'open' AND archived_at IS NULL`), workspaceID, input.StageID).Scan(&stageID)
+	err := tx.QueryRowContext(ctx, database.Rebind(s.driver, `SELECT id FROM engagement_stages WHERE workspace_id = ? AND id = ? AND kind = 'open' AND archived_at IS NULL`), workspaceID, input.StageID).Scan(&stageID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Engagement{}, ErrInvalidStage
 	}
@@ -252,8 +264,8 @@ func (s *Service) SetName(ctx context.Context, actor identity.Principal, workspa
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, identity.ResourcesWrite); err != nil {
-		return identity.ErrForbidden
+	if err := s.authorizeEngagementInTx(ctx, tx, actor, workspaceID, engagementID, "engagements:update"); err != nil {
+		return err
 	}
 	var current string
 	if err := tx.QueryRowContext(ctx, database.Rebind(s.driver, `SELECT name FROM engagements WHERE workspace_id = ? AND id = ?`), workspaceID, engagementID).Scan(&current); errors.Is(err, sql.ErrNoRows) {
@@ -288,8 +300,8 @@ func (s *Service) SetNotes(ctx context.Context, actor identity.Principal, worksp
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, identity.ResourcesWrite); err != nil {
-		return identity.ErrForbidden
+	if err := s.authorizeEngagementInTx(ctx, tx, actor, workspaceID, engagementID, "engagements:update"); err != nil {
+		return err
 	}
 	var current string
 	if err := tx.QueryRowContext(ctx, database.Rebind(s.driver, `SELECT notes FROM engagements WHERE workspace_id = ? AND id = ?`), workspaceID, engagementID).Scan(&current); errors.Is(err, sql.ErrNoRows) {
@@ -329,8 +341,8 @@ func (s *Service) Get(ctx context.Context, actor identity.Principal, workspaceID
 		return Engagement{}, err
 	}
 	defer tx.Rollback()
-	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, identity.ResourcesRead); err != nil {
-		return Engagement{}, identity.ErrForbidden
+	if err := s.authorizeEngagementInTx(ctx, tx, actor, workspaceID, engagementID, "engagements:read"); err != nil {
+		return Engagement{}, err
 	}
 	var value Engagement
 	var fileID int64
@@ -342,10 +354,18 @@ func (s *Service) Get(ctx context.Context, actor identity.Principal, workspaceID
 	if err != nil {
 		return Engagement{}, err
 	}
-	value.History, err = s.history(ctx, tx, workspaceID, engagementID)
-	if err != nil {
+	if _, err := clients.NewService(s.db, s.driver, s.auth, 0).GetInTx(ctx, tx, actor, workspaceID, value.ClientID); err != nil {
 		return Engagement{}, err
 	}
+	if _, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "engagement_stages:read"); err == nil {
+		value.History, err = s.history(ctx, tx, workspaceID, engagementID)
+		if err != nil {
+			return Engagement{}, err
+		}
+	} else {
+		value.StageID = 0
+	}
+	s.maskRelated(ctx, tx, actor, workspaceID, &value)
 	if err := tx.Commit(); err != nil {
 		return Engagement{}, err
 	}
@@ -358,9 +378,14 @@ func (s *Service) ListForClient(ctx context.Context, actor identity.Principal, w
 		return nil, err
 	}
 	defer tx.Rollback()
-	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, identity.ResourcesRead); err != nil {
+	plan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "engagements:read")
+	if err != nil {
 		return nil, identity.ErrForbidden
 	}
+	if _, err := clients.NewService(s.db, s.driver, s.auth, 0).GetInTx(ctx, tx, actor, workspaceID, clientID); err != nil {
+		return nil, err
+	}
+	_, stageErr := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "engagement_stages:read")
 	rows, err := tx.QueryContext(ctx, database.Rebind(s.driver, `SELECT e.id, e.client_id, e.stage_id, e.notes, e.name, COALESCE(a.action_text, ''), COALESCE(a.due_date, ''), COALESCE(a.owner_id, 0), COALESCE(a.version, 0), e.action_version, e.quote_status, e.quote_amount, e.quote_date_sent, COALESCE(e.assignee_id, 0), e.agreement_recorded, COALESCE(e.agreement_file_id, 0) FROM engagements e LEFT JOIN engagement_next_actions a ON a.workspace_id = e.workspace_id AND a.engagement_id = e.id WHERE e.workspace_id = ? AND e.client_id = ? ORDER BY e.id DESC`), workspaceID, clientID)
 	if err != nil {
 		return nil, err
@@ -373,6 +398,9 @@ func (s *Service) ListForClient(ctx context.Context, actor identity.Principal, w
 			rows.Close()
 			return nil, err
 		}
+		if !plan.Allows(identity.ResourceAttributes{AssignedTo: value.AssigneeID}) {
+			continue
+		}
 		value.Agreement.FileID = id.EncodeKey(id.TypeFile, fileID)
 		values = append(values, value)
 	}
@@ -384,10 +412,15 @@ func (s *Service) ListForClient(ctx context.Context, actor identity.Principal, w
 		return nil, err
 	}
 	for i := range values {
-		values[i].History, err = s.history(ctx, tx, workspaceID, values[i].ID)
-		if err != nil {
-			return nil, err
+		if stageErr == nil {
+			values[i].History, err = s.history(ctx, tx, workspaceID, values[i].ID)
+			if err != nil {
+				return nil, err
+			}
+		} else {
+			values[i].StageID = 0
 		}
+		s.maskRelated(ctx, tx, actor, workspaceID, &values[i])
 	}
 	if err := tx.Commit(); err != nil {
 		return nil, err

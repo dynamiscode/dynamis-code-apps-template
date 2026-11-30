@@ -90,24 +90,34 @@ type Service struct {
 func NewService(db *sql.DB, auth *identity.Service) *Service { return &Service{db: db, auth: auth} }
 
 func (s *Service) ListCurrencies(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID) ([]Currency, error) {
-	if _, err := s.auth.AuthorizePrincipal(ctx, actor, workspaceID, identity.ResourcesRead); err != nil {
+	if _, err := s.auth.AuthorizePrincipal(ctx, actor, workspaceID, "currencies:read"); err != nil {
 		return nil, err
 	}
 	return List(ctx, s.db, workspaceID)
 }
 
 func (s *Service) SetCurrencies(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, currencies []Currency) error {
+	return s.setCurrencies(ctx, actor, workspaceID, currencies, nil)
+}
+
+func (s *Service) AddCurrency(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, code string, makeDefault bool) error {
+	c, ok := Canonical(code)
+	if !ok {
+		return ErrInvalidInput
+	}
+	c.Default = makeDefault
+	return s.setCurrencies(ctx, actor, workspaceID, nil, &c)
+}
+
+func (s *Service) setCurrencies(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, currencies []Currency, additional *Currency) error {
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	principal, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, identity.ResourcesWrite)
+	principal, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, "currencies:update")
 	if err != nil {
 		return err
-	}
-	if principal.Role != identity.Owner && principal.Role != identity.Admin {
-		return identity.ErrForbidden
 	}
 	// Lock the workspace before reading the current configuration.
 	if _, err := tx.ExecContext(ctx, `UPDATE workspaces SET locale = locale WHERE id = $1`, workspaceID); err != nil {
@@ -116,6 +126,19 @@ func (s *Service) SetCurrencies(ctx context.Context, actor identity.Principal, w
 	previous, err := List(ctx, tx, workspaceID)
 	if err != nil {
 		return err
+	}
+	if additional != nil {
+		currencies = previous
+		found := false
+		for i := range currencies {
+			if additional.Default {
+				currencies[i].Default = currencies[i].Code == additional.Code
+			}
+			found = found || currencies[i].Code == additional.Code
+		}
+		if !found {
+			currencies = append(currencies, *additional)
+		}
 	}
 	old := make(map[string]Currency, len(previous))
 	for _, c := range previous {
@@ -166,6 +189,9 @@ func (s *Service) SetCurrencies(ctx context.Context, actor identity.Principal, w
 			}
 			if !seen[code] {
 				rows.Close()
+				if !principal.Permissions["prices:read"] || !principal.Permissions["catalog_entries:read"] {
+					return ErrInvalidInput
+				}
 				return ErrInUse
 			}
 		}

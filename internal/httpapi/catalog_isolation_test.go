@@ -35,7 +35,10 @@ func TestCatalogRESTWorkspaceIsolation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	otherToken, err := auth.CreateAPIToken(ctx, otherOwner, "other", []identity.Permission{identity.ResourcesRead, identity.ResourcesWrite}, nil, identity.AuditContext{})
+	otherToken, err := auth.CreateAPIToken(ctx, otherOwner, "other", []identity.Permission{
+		"catalog_entries:read", "catalog_entries:create", "catalog_entries:update", "catalog_entries:archive", "catalog_entries:restore", "catalog_entries:delete",
+		"prices:read", "prices:create", "prices:update", "prices:delete", "currencies:read",
+	}, nil, identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
 	}

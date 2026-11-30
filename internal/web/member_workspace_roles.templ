@@ -1,0 +1,60 @@
+package web
+
+import "example.com/dynamis-code/apps-template/internal/identity"
+import "example.com/dynamis-code/apps-template/internal/web/viewmodel"
+import atoms "example.com/dynamis-code/apps-template/internal/web/components/atoms"
+import molecules "example.com/dynamis-code/apps-template/internal/web/components/molecules"
+import templates "example.com/dynamis-code/apps-template/internal/web/components/templates"
+
+templ memberWorkspaceRolesView(data viewmodel.PageData, member identity.MemberSummary, choices []memberRoleChoice, selected []identity.WorkspaceRoleID) {
+	@templates.DashboardShell(data, templates.DashboardSettings) {
+		@molecules.PageHeading(data.T("members.assign_workspace_roles"), data.T("navigation.settings_access"))
+		<a class="link" href={ "/workspaces/"+data.Workspace.ID.String()+"/settings/members" }>{ data.T("members.assignment_back") }</a>
+		if data.ErrorKey != "" {
+			@molecules.ErrorAlert(data.T(data.ErrorKey))
+		}
+		<p>{ member.Email }</p>
+		<p>{ data.T("members.membership_status") }: { data.T("members."+string(member.Role)) }</p>
+		<p>{ data.T("members.assignment_help") }</p>
+		<p class="status-line" id="roleless-warning">{ data.T("members.roleless_warning") }</p>
+		<form action={ "/workspaces/"+data.Workspace.ID.String()+"/settings/members" } method="post">
+			<input type="hidden" name="csrf" value={ data.CSRF }/>
+			<input type="hidden" name="member_id" value={ member.ID.String() }/>
+			<fieldset aria-describedby="roleless-warning">
+				<legend>{ data.T("members.workspace_roles") }</legend>
+				if len(choices) == 0 {
+					<p>{ data.T("members.assignment_empty") }</p>
+				}
+				for _, choice := range choices {
+					<div class="card bordered">
+						@atoms.PlainCheckbox(atoms.CheckboxProps{Name: "workspace_role", After: choice.Role.Name, Checked: choice.Selected, Attrs: templ.Attributes{"value": string(choice.Role.ID)}})
+						<details>
+							<summary>{ data.T("members.effective_grants") }</summary>
+							<ul>
+								for _, grant := range choice.Grants {
+									<li>
+										{ string(grant.Permission) }
+										if len(grant.Conditions) > 0 {
+											<span>({ roleConditionsText(data, grant.Conditions) })</span>
+										}
+									</li>
+								}
+							</ul>
+						</details>
+					</div>
+				}
+			</fieldset>
+			@atoms.Button(atoms.ButtonProps{Class: "btn-primary", Label: data.T("members.assignment_save"), Attrs: templ.Attributes{"type": "submit", "name": "action", "value": "workspace_roles"}})
+		</form>
+	}
+}
+
+templ memberWorkspaceRoleDraftView(data viewmodel.PageData, draft string) {
+	@templates.DashboardShell(data, templates.DashboardSettings) {
+		@molecules.PageHeading(data.T("members.assign_workspace_roles"), data.T("navigation.settings_access"))
+		@molecules.ErrorAlert(data.T("members.assignment_error"))
+		<label for="role-draft">{ data.T("members.workspace_roles") }</label>
+		<textarea id="role-draft" class="textarea" readonly>{ draft }</textarea>
+		<a class="link" href={ "/workspaces/"+data.Workspace.ID.String()+"/settings/members" }>{ data.T("members.assignment_back") }</a>
+	}
+}

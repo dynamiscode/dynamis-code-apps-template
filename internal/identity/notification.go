@@ -298,9 +298,8 @@ func (s *Service) ListNotifications(
 	if !includeRead {
 		query += " AND read_at IS NULL"
 	}
-	query += " ORDER BY created_at DESC, id DESC LIMIT ?"
-	args = append(args, limit)
-	return s.scanNotifications(ctx, query, args...)
+	query += " ORDER BY created_at DESC, id DESC"
+	return s.visibleNotifications(ctx, userID, limit, query, args...)
 }
 
 func (s *Service) NotificationsAfter(
@@ -312,11 +311,11 @@ func (s *Service) NotificationsAfter(
 		limit = maxNotifications
 	}
 	if afterID == "" {
-		return s.scanNotifications(ctx, `
+		return s.visibleNotifications(ctx, userID, limit, `
 			SELECT id, user_id, COALESCE(workspace_id, 0), notification_type,
 				title, body, created_at, read_at FROM notifications
-			WHERE user_id = ? ORDER BY created_at, id LIMIT ?
-		`, userID, limit)
+			WHERE user_id = ? ORDER BY created_at, id
+		`, userID)
 	}
 	afterKey, err := id.DecodeKey(id.TypeNotification, afterID)
 	if err != nil {
@@ -328,12 +327,12 @@ func (s *Service) NotificationsAfter(
 	).Scan(&createdAt); err != nil {
 		return nil, ErrInvalidNotification
 	}
-	return s.scanNotifications(ctx, `
+	return s.visibleNotifications(ctx, userID, limit, `
 		SELECT id, user_id, COALESCE(workspace_id, 0), notification_type,
 			title, body, created_at, read_at FROM notifications
 		WHERE user_id = ? AND (created_at > ? OR (created_at = ? AND id > ?))
-		ORDER BY created_at, id LIMIT ?
-	`, userID, createdAt, createdAt, afterKey, limit)
+		ORDER BY created_at, id
+	`, userID, createdAt, createdAt, afterKey)
 }
 
 func (s *Service) scanNotifications(ctx context.Context, query string, args ...any) ([]Notification, error) {
@@ -366,6 +365,50 @@ func (s *Service) scanNotifications(ctx context.Context, query string, args ...a
 		result = append(result, notification)
 	}
 	return result, rows.Err()
+}
+
+func (s *Service) visibleNotifications(ctx context.Context, userID UserID, limit int, query string, args ...any) ([]Notification, error) {
+	notifications, err := s.scanNotifications(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	visible := make([]Notification, 0, len(notifications))
+	for _, notification := range notifications {
+		if notification.NotificationType == "public_intake" {
+			prefix := "/workspaces/" + notification.WorkspaceID.String() + "/clients/"
+			if notification.WorkspaceID == 0 || !strings.HasPrefix(notification.Body, prefix) {
+				continue
+			}
+			clientID, err := id.DecodeKey(id.TypeClient, strings.TrimPrefix(notification.Body, prefix))
+			if err != nil || clientID <= 0 {
+				continue
+			}
+			actor := Principal{UserID: userID, WorkspaceID: notification.WorkspaceID, AuthMethod: "session"}
+			plan, err := s.PlanResourceAccess(ctx, actor, notification.WorkspaceID, "clients:read")
+			if errors.Is(err, ErrForbidden) {
+				continue
+			}
+			if err != nil {
+				return nil, err
+			}
+			var creator UserID
+			err = s.queryRow(ctx, s.db, `SELECT COALESCE(created_by_user_id, 0) FROM clients WHERE workspace_id = ? AND id = ?`, notification.WorkspaceID, clientID).Scan(&creator)
+			if errors.Is(err, sql.ErrNoRows) {
+				continue
+			}
+			if err != nil {
+				return nil, err
+			}
+			if !plan.Allows(ResourceAttributes{CreatedBy: creator}) {
+				continue
+			}
+		}
+		visible = append(visible, notification)
+		if limit > 0 && len(visible) == limit {
+			break
+		}
+	}
+	return visible, nil
 }
 
 func (s *Service) MarkNotificationRead(
@@ -408,11 +451,10 @@ func (s *Service) MarkNotificationRead(
 }
 
 func (s *Service) UnreadNotificationCount(ctx context.Context, userID UserID) (int, error) {
-	var count int
-	if err := s.queryRow(ctx, s.db,
-		"SELECT COUNT(*) FROM notifications WHERE user_id = ? AND read_at IS NULL", userID,
-	).Scan(&count); err != nil {
+	notifications, err := s.visibleNotifications(ctx, userID, 0, `SELECT id, user_id, COALESCE(workspace_id, 0), notification_type,
+		title, body, created_at, read_at FROM notifications WHERE user_id = ? AND read_at IS NULL`, userID)
+	if err != nil {
 		return 0, err
 	}
-	return count, nil
+	return len(notifications), nil
 }

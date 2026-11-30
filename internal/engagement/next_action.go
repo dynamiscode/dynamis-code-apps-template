@@ -31,16 +31,18 @@ func (s *Service) ListActivity(ctx context.Context, actor identity.Principal, wo
 		return nil, false, err
 	}
 	defer tx.Rollback()
-	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, identity.ResourcesRead); err != nil {
-		return nil, false, identity.ErrForbidden
+	if err := s.authorizeEngagementInTx(ctx, tx, actor, workspaceID, engagementID, "engagements:read"); err != nil {
+		return nil, false, err
 	}
+	memberPlan, memberErr := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, identity.MembersRead)
+	readMembers := memberErr == nil && memberPlan.Allows(identity.ResourceAttributes{})
 	rows, err := tx.QueryContext(ctx, database.Rebind(s.driver, `
-		SELECT kind, action_text, due_date, owner_name, outcome, actor_name, created_at, from_stage_id, to_stage_id
+		SELECT kind, action_text, due_date, owner_name, outcome, actor_name, created_at, from_stage_id, to_stage_id, owner_id, actor_id
 		FROM (
 			SELECT 'action' AS kind, h.id AS source_id, h.action_text, h.due_date,
 				COALESCE(NULLIF(owner.display_name, ''), owner.email, '') AS owner_name, h.outcome,
 				COALESCE(NULLIF(actor.display_name, ''), actor.email, '') AS actor_name,
-				h.created_at, 0 AS from_stage_id, 0 AS to_stage_id
+				h.created_at, 0 AS from_stage_id, 0 AS to_stage_id, COALESCE(h.owner_id, 0) AS owner_id, COALESCE(h.actor_user_id, 0) AS actor_id
 			FROM engagement_action_history h
 			LEFT JOIN users owner ON owner.id = h.owner_id
 			LEFT JOIN users actor ON actor.id = h.actor_user_id
@@ -48,7 +50,7 @@ func (s *Service) ListActivity(ctx context.Context, actor identity.Principal, wo
 			UNION ALL
 			SELECT 'stage' AS kind, h.id AS source_id, '', '', '', '',
 				COALESCE(NULLIF(actor.display_name, ''), actor.email, ''),
-				h.created_at, h.from_stage_id, h.to_stage_id
+				h.created_at, h.from_stage_id, h.to_stage_id, 0, COALESCE(h.actor_user_id, 0)
 			FROM engagement_stage_history h
 			LEFT JOIN users actor ON actor.id = h.actor_user_id
 			WHERE h.workspace_id = ? AND h.engagement_id = ?
@@ -62,8 +64,15 @@ func (s *Service) ListActivity(ctx context.Context, actor identity.Principal, wo
 	var activity []ActivityEntry
 	for rows.Next() {
 		var entry ActivityEntry
-		if err := rows.Scan(&entry.Kind, &entry.Text, &entry.DueDate, &entry.OwnerName, &entry.Outcome, &entry.ActorName, &entry.CreatedAt, &entry.FromStageID, &entry.ToStageID); err != nil {
+		var ownerID, actorID identity.UserID
+		if err := rows.Scan(&entry.Kind, &entry.Text, &entry.DueDate, &entry.OwnerName, &entry.Outcome, &entry.ActorName, &entry.CreatedAt, &entry.FromStageID, &entry.ToStageID, &ownerID, &actorID); err != nil {
 			return nil, false, err
+		}
+		if !readMembers && ownerID != actor.UserID {
+			entry.OwnerName = ""
+		}
+		if !readMembers && actorID != actor.UserID {
+			entry.ActorName = ""
 		}
 		activity = append(activity, entry)
 	}
@@ -92,10 +101,12 @@ func (s *Service) ListActionHistory(ctx context.Context, actor identity.Principa
 		return nil, false, err
 	}
 	defer tx.Rollback()
-	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, identity.ResourcesRead); err != nil {
-		return nil, false, identity.ErrForbidden
+	if err := s.authorizeEngagementInTx(ctx, tx, actor, workspaceID, engagementID, "engagements:read"); err != nil {
+		return nil, false, err
 	}
-	rows, err := tx.QueryContext(ctx, database.Rebind(s.driver, `SELECT h.action_text, h.due_date, COALESCE(NULLIF(owner.display_name, ''), owner.email, ''), h.outcome, COALESCE(NULLIF(actor.display_name, ''), actor.email, ''), h.created_at FROM engagement_action_history h LEFT JOIN users owner ON owner.id = h.owner_id LEFT JOIN users actor ON actor.id = h.actor_user_id WHERE h.workspace_id = ? AND h.engagement_id = ? ORDER BY h.id DESC LIMIT ? OFFSET ?`), workspaceID, engagementID, 51, (page-1)*50)
+	memberPlan, memberErr := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, identity.MembersRead)
+	readMembers := memberErr == nil && memberPlan.Allows(identity.ResourceAttributes{})
+	rows, err := tx.QueryContext(ctx, database.Rebind(s.driver, `SELECT h.action_text, h.due_date, COALESCE(NULLIF(owner.display_name, ''), owner.email, ''), h.outcome, COALESCE(NULLIF(actor.display_name, ''), actor.email, ''), h.created_at, COALESCE(h.owner_id, 0), COALESCE(h.actor_user_id, 0) FROM engagement_action_history h LEFT JOIN users owner ON owner.id = h.owner_id LEFT JOIN users actor ON actor.id = h.actor_user_id WHERE h.workspace_id = ? AND h.engagement_id = ? ORDER BY h.id DESC LIMIT ? OFFSET ?`), workspaceID, engagementID, 51, (page-1)*50)
 	if err != nil {
 		return nil, false, err
 	}
@@ -103,8 +114,15 @@ func (s *Service) ListActionHistory(ctx context.Context, actor identity.Principa
 	var history []ActionHistoryEntry
 	for rows.Next() {
 		var entry ActionHistoryEntry
-		if err := rows.Scan(&entry.Text, &entry.DueDate, &entry.OwnerName, &entry.Outcome, &entry.ActorName, &entry.CreatedAt); err != nil {
+		var ownerID, actorID identity.UserID
+		if err := rows.Scan(&entry.Text, &entry.DueDate, &entry.OwnerName, &entry.Outcome, &entry.ActorName, &entry.CreatedAt, &ownerID, &actorID); err != nil {
 			return nil, false, err
+		}
+		if !readMembers && ownerID != actor.UserID {
+			entry.OwnerName = ""
+		}
+		if !readMembers && actorID != actor.UserID {
+			entry.ActorName = ""
 		}
 		history = append(history, entry)
 	}
@@ -153,8 +171,8 @@ func (s *Service) setNextAction(ctx context.Context, actor identity.Principal, w
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, identity.ResourcesWrite); err != nil {
-		return identity.ErrForbidden
+	if err := s.authorizeEngagementInTx(ctx, tx, actor, workspaceID, engagementID, "engagements:update"); err != nil {
+		return err
 	}
 	var exists int
 	if err := tx.QueryRowContext(ctx, database.Rebind(s.driver, `SELECT 1 FROM engagements WHERE workspace_id = ? AND id = ?`), workspaceID, engagementID).Scan(&exists); errors.Is(err, sql.ErrNoRows) {
@@ -217,8 +235,8 @@ func (s *Service) CompleteNextAction(ctx context.Context, actor identity.Princip
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, identity.ResourcesWrite); err != nil {
-		return identity.ErrForbidden
+	if err := s.authorizeEngagementInTx(ctx, tx, actor, workspaceID, engagementID, "engagements:update"); err != nil {
+		return err
 	}
 	result, err := tx.ExecContext(ctx, database.Rebind(s.driver, `UPDATE engagements SET action_version = CASE WHEN action_version = 9223372036854775807 THEN NULL ELSE action_version + 1 END WHERE workspace_id = ? AND id = ? AND EXISTS (SELECT 1 FROM engagement_next_actions WHERE workspace_id = ? AND engagement_id = ? AND version = ?)`), workspaceID, engagementID, workspaceID, engagementID, expectedVersion)
 	if err != nil {
@@ -263,8 +281,8 @@ func (s *Service) RescheduleNextAction(ctx context.Context, actor identity.Princ
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, identity.ResourcesWrite); err != nil {
-		return identity.ErrForbidden
+	if err := s.authorizeEngagementInTx(ctx, tx, actor, workspaceID, engagementID, "engagements:update"); err != nil {
+		return err
 	}
 	var version int64
 	err = tx.QueryRowContext(ctx, database.Rebind(s.driver, `UPDATE engagements SET action_version = CASE WHEN action_version = 9223372036854775807 THEN NULL ELSE action_version + 1 END WHERE workspace_id = ? AND id = ? AND EXISTS (SELECT 1 FROM engagement_next_actions WHERE workspace_id = ? AND engagement_id = ? AND version = ?) RETURNING action_version`), workspaceID, engagementID, workspaceID, engagementID, expectedVersion).Scan(&version)
@@ -293,8 +311,8 @@ func (s *Service) ReopenNextAction(ctx context.Context, actor identity.Principal
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, identity.ResourcesWrite); err != nil {
-		return identity.ErrForbidden
+	if err := s.authorizeEngagementInTx(ctx, tx, actor, workspaceID, engagementID, "engagements:update"); err != nil {
+		return err
 	}
 	var version int64
 	err = tx.QueryRowContext(ctx, database.Rebind(s.driver, `UPDATE engagements SET action_version = CASE WHEN action_version = 9223372036854775807 THEN NULL ELSE action_version + 1 END WHERE workspace_id = ? AND id = ? AND action_version = ? AND NOT EXISTS (SELECT 1 FROM engagement_next_actions WHERE workspace_id = ? AND engagement_id = ?) AND EXISTS (SELECT 1 FROM engagement_action_history WHERE workspace_id = ? AND engagement_id = ? AND id = ? AND outcome = 'completed') RETURNING action_version`), workspaceID, engagementID, expectedVersion, workspaceID, engagementID, workspaceID, engagementID, historyID).Scan(&version)
@@ -326,10 +344,21 @@ func (s *Service) ListDue(ctx context.Context, actor identity.Principal, workspa
 		return nil, err
 	}
 	defer tx.Rollback()
-	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, identity.ResourcesRead); err != nil {
-		return nil, identity.ErrForbidden
+	plan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "engagements:read")
+	if err != nil {
+		return nil, err
 	}
-	rows, err := tx.QueryContext(ctx, database.Rebind(s.driver, `SELECT e.id, e.client_id, e.stage_id, e.notes, e.name, a.action_text, a.due_date, COALESCE(a.owner_id, 0), a.version, e.action_version, e.quote_status, e.quote_amount, e.quote_date_sent, COALESCE(e.assignee_id, 0), e.agreement_recorded, COALESCE(e.agreement_file_id, 0) FROM engagements e JOIN engagement_stages s ON s.workspace_id = e.workspace_id AND s.id = e.stage_id JOIN engagement_next_actions a ON a.workspace_id = e.workspace_id AND a.engagement_id = e.id WHERE e.workspace_id = ? AND s.kind = 'open' AND a.due_date <> '' AND a.due_date <= ? ORDER BY a.due_date, e.id`), workspaceID, today)
+	memberPlan, memberErr := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, identity.MembersRead)
+	readMembers := memberErr == nil && memberPlan.Allows(identity.ResourceAttributes{})
+	filePlan, fileErr := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "files:read")
+	readFiles := fileErr == nil && filePlan.Allows(identity.ResourceAttributes{})
+	predicate, predicateArgs := engagementPredicate(plan, "e")
+	clientPlan, _ := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "clients:read")
+	clientAccess, clientArgs := clientPredicate(clientPlan, "c")
+	args := append(clientArgs, workspaceID, today)
+	args = append(args, predicateArgs...)
+	query := `SELECT e.id, CASE WHEN ` + clientAccess + ` THEN e.client_id ELSE 0 END, e.stage_id, e.notes, e.name, a.action_text, a.due_date, COALESCE(a.owner_id, 0), a.version, e.action_version, e.quote_status, e.quote_amount, e.quote_date_sent, COALESCE(e.assignee_id, 0), e.agreement_recorded, COALESCE(e.agreement_file_id, 0) FROM engagements e JOIN clients c ON c.workspace_id = e.workspace_id AND c.id = e.client_id JOIN engagement_stages s ON s.workspace_id = e.workspace_id AND s.id = e.stage_id JOIN engagement_next_actions a ON a.workspace_id = e.workspace_id AND a.engagement_id = e.id WHERE e.workspace_id = ? AND s.kind = 'open' AND a.due_date <> '' AND a.due_date <= ? AND ` + predicate + ` ORDER BY a.due_date, e.id`
+	rows, err := tx.QueryContext(ctx, database.Rebind(s.driver, query), args...)
 	if err != nil {
 		return nil, err
 	}
@@ -341,7 +370,15 @@ func (s *Service) ListDue(ctx context.Context, actor identity.Principal, workspa
 			rows.Close()
 			return nil, err
 		}
-		value.Agreement.FileID = id.EncodeKey(id.TypeFile, fileID)
+		if !readMembers && value.NextAction.OwnerID != actor.UserID {
+			value.NextAction.OwnerID = 0
+		}
+		if !readMembers && value.AssigneeID != actor.UserID {
+			value.AssigneeID = 0
+		}
+		if readFiles {
+			value.Agreement.FileID = id.EncodeKey(id.TypeFile, fileID)
+		}
 		values = append(values, value)
 	}
 	if err := rows.Err(); err != nil {
@@ -355,6 +392,15 @@ func (s *Service) ListDue(ctx context.Context, actor identity.Principal, workspa
 		values[i].History, err = s.history(ctx, tx, workspaceID, values[i].ID)
 		if err != nil {
 			return nil, err
+		}
+		if !readMembers {
+			for j := range values[i].History {
+				entry := &values[i].History[j]
+				if entry.ActorUserID != actor.UserID {
+					entry.ActorUserID = 0
+					entry.ActorName = ""
+				}
+			}
 		}
 	}
 	if err := tx.Commit(); err != nil {

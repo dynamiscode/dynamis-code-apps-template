@@ -14,12 +14,28 @@ import (
 	"example.com/dynamis-code/apps-template/internal/web/viewmodel"
 )
 
+func (h *Handler) engagementMutationPrincipal(w http.ResponseWriter, r *http.Request) (identity.Principal, bool) {
+	if err := r.ParseForm(); err != nil {
+		h.renderError(w, http.StatusBadRequest)
+		return identity.Principal{}, false
+	}
+	actor, session, _, ok := h.workspaceSession(w, r, identity.ParseWorkspaceIDOrZero(r.PathValue("workspaceId")), "")
+	if !ok {
+		return identity.Principal{}, false
+	}
+	if !h.identity.VerifyCSRF(r.Context(), session.ID, r.FormValue("csrf")) {
+		h.renderError(w, http.StatusForbidden)
+		return identity.Principal{}, false
+	}
+	return actor, true
+}
+
 func (h *Handler) setEngagementAgreement(w http.ResponseWriter, r *http.Request) {
 	if h.engagement == nil {
 		h.renderError(w, http.StatusNotFound)
 		return
 	}
-	actor, ok := h.mutationPrincipal(w, r)
+	actor, ok := h.engagementMutationPrincipal(w, r)
 	if !ok {
 		return
 	}
@@ -56,6 +72,9 @@ func (h *Handler) setEngagementAgreement(w http.ResponseWriter, r *http.Request)
 		h.renderError(w, http.StatusInternalServerError)
 		return
 	}
+	if !h.engagementWriteVisible(w, r, actor, workspace) {
+		return
+	}
 	path := h.clientsPath(workspace) + "/" + r.PathValue("clientId")
 	if r.FormValue("return_to") == "detail" {
 		path += "/engagements/" + r.PathValue("engagementId") + "?saved=1"
@@ -68,7 +87,7 @@ func (h *Handler) setEngagementAssignee(w http.ResponseWriter, r *http.Request) 
 		h.renderError(w, http.StatusNotFound)
 		return
 	}
-	actor, ok := h.mutationPrincipal(w, r)
+	actor, ok := h.engagementMutationPrincipal(w, r)
 	if !ok {
 		return
 	}
@@ -116,6 +135,9 @@ func (h *Handler) setEngagementAssignee(w http.ResponseWriter, r *http.Request) 
 		h.renderError(w, http.StatusInternalServerError)
 		return
 	}
+	if !h.engagementWriteVisible(w, r, actor, workspace) {
+		return
+	}
 	path := h.clientsPath(workspace) + "/" + r.PathValue("clientId")
 	if r.FormValue("return_to") == "detail" {
 		path += "/engagements/" + r.PathValue("engagementId") + "?saved=1"
@@ -128,7 +150,7 @@ func (h *Handler) setEngagementQuote(w http.ResponseWriter, r *http.Request) {
 		h.renderError(w, http.StatusNotFound)
 		return
 	}
-	actor, ok := h.mutationPrincipal(w, r)
+	actor, ok := h.engagementMutationPrincipal(w, r)
 	if !ok {
 		return
 	}
@@ -157,6 +179,9 @@ func (h *Handler) setEngagementQuote(w http.ResponseWriter, r *http.Request) {
 		h.renderError(w, http.StatusInternalServerError)
 		return
 	}
+	if !h.engagementWriteVisible(w, r, actor, workspace) {
+		return
+	}
 	path := h.clientsPath(workspace) + "/" + r.PathValue("clientId")
 	if r.FormValue("return_to") == "detail" {
 		path += "/engagements/" + r.PathValue("engagementId") + "?saved=1"
@@ -169,7 +194,7 @@ func (h *Handler) setEngagementNextAction(w http.ResponseWriter, r *http.Request
 		h.renderError(w, http.StatusNotFound)
 		return
 	}
-	actor, ok := h.mutationPrincipal(w, r)
+	actor, ok := h.engagementMutationPrincipal(w, r)
 	if !ok {
 		return
 	}
@@ -229,6 +254,9 @@ func (h *Handler) setEngagementNextAction(w http.ResponseWriter, r *http.Request
 		h.renderError(w, http.StatusInternalServerError)
 		return
 	}
+	if !h.engagementWriteVisible(w, r, actor, workspace) {
+		return
+	}
 	path := h.clientsPath(workspace) + "/" + r.PathValue("clientId")
 	if r.FormValue("return_to") == "detail" {
 		path += "/engagements/" + r.PathValue("engagementId") + "?saved=1"
@@ -237,12 +265,21 @@ func (h *Handler) setEngagementNextAction(w http.ResponseWriter, r *http.Request
 }
 
 func (h *Handler) engagementMatchesClient(w http.ResponseWriter, r *http.Request, actor identity.Principal, workspace identity.WorkspaceID) bool {
-	item, err := h.engagement.Get(r.Context(), actor, workspace, engagement.ParseID(r.PathValue("engagementId")))
+	var err error
+	if r.Method == http.MethodGet {
+		var item engagement.Engagement
+		item, err = h.engagement.Get(r.Context(), actor, workspace, engagement.ParseID(r.PathValue("engagementId")))
+		if err == nil && item.ClientID != clients.ParseClientIDOrZero(r.PathValue("clientId")) {
+			err = engagement.ErrNotFound
+		}
+	} else {
+		err = h.engagement.AuthorizeClientEngagementUpdate(r.Context(), actor, workspace, clients.ParseClientIDOrZero(r.PathValue("clientId")), engagement.ParseID(r.PathValue("engagementId")))
+	}
 	if errors.Is(err, identity.ErrForbidden) {
 		h.renderError(w, http.StatusForbidden)
 		return false
 	}
-	if errors.Is(err, engagement.ErrNotFound) || (err == nil && item.ClientID != clients.ParseClientIDOrZero(r.PathValue("clientId"))) {
+	if errors.Is(err, engagement.ErrNotFound) {
 		h.renderError(w, http.StatusNotFound)
 		return false
 	}
@@ -253,12 +290,20 @@ func (h *Handler) engagementMatchesClient(w http.ResponseWriter, r *http.Request
 	return true
 }
 
+func (h *Handler) engagementWriteVisible(w http.ResponseWriter, r *http.Request, actor identity.Principal, workspace identity.WorkspaceID) bool {
+	if _, err := h.engagement.Get(r.Context(), actor, workspace, engagement.ParseID(r.PathValue("engagementId"))); err != nil {
+		w.WriteHeader(http.StatusNoContent)
+		return false
+	}
+	return true
+}
+
 func (h *Handler) setEngagementName(w http.ResponseWriter, r *http.Request) {
 	if h.engagement == nil {
 		h.renderError(w, http.StatusNotFound)
 		return
 	}
-	actor, ok := h.mutationPrincipal(w, r)
+	actor, ok := h.engagementMutationPrincipal(w, r)
 	if !ok {
 		return
 	}
@@ -277,6 +322,9 @@ func (h *Handler) setEngagementName(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		h.renderError(w, http.StatusInternalServerError)
 	default:
+		if !h.engagementWriteVisible(w, r, actor, workspace) {
+			return
+		}
 		h.redirect(w, r, engagementContextURL(clientContextURL(h.clientsPath(workspace)+"/"+r.PathValue("clientId")+"/engagements/"+r.PathValue("engagementId")+"?saved=1", r.URL.Query().Get("return")), engagementReturnPath(workspace, r.URL.Query().Get("engagement_return"))))
 	}
 }
@@ -291,7 +339,7 @@ func (h *Handler) dueEngagements(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	workspace := identity.ParseWorkspaceIDOrZero(r.PathValue("workspaceId"))
-	actor, session, csrf, ok := h.workspaceSession(w, r, workspace, identity.ResourcesRead)
+	actor, session, csrf, ok := h.workspaceSession(w, r, workspace, "engagements:read")
 	if !ok {
 		return
 	}
@@ -333,17 +381,17 @@ func (h *Handler) dueEngagements(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	members, err := h.identity.ListMembers(r.Context(), actor)
-	if err != nil {
+	if err != nil && !errors.Is(err, identity.ErrForbidden) {
 		h.renderError(w, http.StatusInternalServerError)
 		return
 	}
 	stages, err := h.engagement.ListStages(r.Context(), actor, workspace)
-	if err != nil {
+	if err != nil && !errors.Is(err, identity.ErrForbidden) {
 		h.renderError(w, http.StatusInternalServerError)
 		return
 	}
 	label, err := h.engagement.Label(r.Context(), actor, workspace)
-	if err != nil {
+	if err != nil && !errors.Is(err, identity.ErrForbidden) {
 		h.renderError(w, http.StatusInternalServerError)
 		return
 	}
@@ -352,7 +400,10 @@ func (h *Handler) dueEngagements(w http.ResponseWriter, r *http.Request) {
 		h.renderError(w, http.StatusInternalServerError)
 		return
 	}
-	data := viewmodel.PageData{CSRF: csrf, Workspace: workspaceByID(workspaces, workspace), Workspaces: workspaces, NavPage: "clients", NavSection: "clients", CurrentPath: "/workspaces/" + workspace.String() + "/engagements/due", ClientsEnabled: h.clients != nil, FilesEnabled: h.filesEnabled, SingleWorkspace: h.workspaceMode == config.WorkspaceModeSingle, EngagementLabel: label, CanEditClients: actor.Permissions[identity.ResourcesWrite]}
+	data := viewmodel.PageData{CSRF: csrf, Workspace: workspaceByID(workspaces, workspace), Workspaces: workspaces, NavPage: "clients", NavSection: "clients", CurrentPath: "/workspaces/" + workspace.String() + "/engagements/due", ClientsEnabled: h.clients != nil, FilesEnabled: h.filesEnabled, SingleWorkspace: h.workspaceMode == config.WorkspaceModeSingle, EngagementLabel: label, EngagementCanUpdate: make(map[engagement.ID]bool)}
+	for _, entry := range items.Entries {
+		data.EngagementCanUpdate[entry.EngagementID] = h.engagement.AuthorizeClientEngagementUpdate(r.Context(), actor, workspace, entry.ClientID, entry.EngagementID) == nil
+	}
 	if query.Get("conflict") == "1" {
 		data.ErrorKey = "queue.conflict"
 	} else if query.Get("invalid_date") == "1" {
@@ -391,7 +442,7 @@ func (h *Handler) dueEngagements(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) renderRescheduleRecovery(w http.ResponseWriter, r *http.Request, workspace identity.WorkspaceID, id engagement.ID, queuePath string, values url.Values, status int, key string) {
-	actor, session, csrf, ok := h.workspaceSession(w, r, workspace, identity.ResourcesRead)
+	actor, session, csrf, ok := h.workspaceSession(w, r, workspace, "engagements:read")
 	if !ok {
 		return
 	}
@@ -435,7 +486,7 @@ func (h *Handler) changeQueuedAction(w http.ResponseWriter, r *http.Request) {
 		h.renderError(w, http.StatusNotFound)
 		return
 	}
-	actor, ok := h.mutationPrincipal(w, r)
+	actor, ok := h.engagementMutationPrincipal(w, r)
 	if !ok {
 		return
 	}
@@ -523,17 +574,14 @@ func (h *Handler) moveEngagement(w http.ResponseWriter, r *http.Request) {
 		h.renderError(w, http.StatusNotFound)
 		return
 	}
-	actor, ok := h.mutationPrincipal(w, r)
+	actor, ok := h.engagementMutationPrincipal(w, r)
 	if !ok {
 		return
 	}
 	workspace := identity.ParseWorkspaceIDOrZero(r.PathValue("workspaceId"))
 	clientID := clients.ParseClientIDOrZero(r.PathValue("clientId"))
 	engagementID := engagement.ParseID(r.PathValue("engagementId"))
-	item, err := h.engagement.Get(r.Context(), actor, workspace, engagementID)
-	if err == nil && item.ClientID != clientID {
-		err = engagement.ErrNotFound
-	}
+	err := h.engagement.AuthorizeClientEngagementUpdate(r.Context(), actor, workspace, clientID, engagementID)
 	if err == nil {
 		err = h.engagement.Move(r.Context(), actor, workspace, engagementID, engagement.ParseStageID(r.FormValue("stage")), auditContext(r))
 	}
@@ -551,6 +599,9 @@ func (h *Handler) moveEngagement(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		h.renderError(w, http.StatusInternalServerError)
+		return
+	}
+	if !h.engagementWriteVisible(w, r, actor, workspace) {
 		return
 	}
 	path := h.clientsPath(workspace) + "/" + clientID.String()
@@ -581,7 +632,7 @@ func (h *Handler) setEngagementLabel(w http.ResponseWriter, r *http.Request) {
 		h.renderError(w, http.StatusNotFound)
 		return
 	}
-	actor, ok := h.mutationPrincipal(w, r)
+	actor, ok := h.engagementMutationPrincipal(w, r)
 	if !ok {
 		return
 	}
@@ -602,7 +653,7 @@ func (h *Handler) createEngagement(w http.ResponseWriter, r *http.Request) {
 		h.renderError(w, http.StatusNotFound)
 		return
 	}
-	actor, ok := h.mutationPrincipal(w, r)
+	actor, ok := h.engagementMutationPrincipal(w, r)
 	if !ok {
 		return
 	}
@@ -612,7 +663,7 @@ func (h *Handler) createEngagement(w http.ResponseWriter, r *http.Request) {
 	if stageID == 0 {
 		stageID = -1
 	}
-	_, err := h.engagement.Create(r.Context(), actor, workspace, engagement.Input{Name: r.FormValue("name"), ClientID: clientID, StageID: stageID, Notes: r.FormValue("notes")}, auditContext(r))
+	created, err := h.engagement.Create(r.Context(), actor, workspace, engagement.Input{Name: r.FormValue("name"), ClientID: clientID, StageID: stageID, Notes: r.FormValue("notes")}, auditContext(r))
 	if errors.Is(err, identity.ErrForbidden) {
 		h.renderError(w, http.StatusForbidden)
 		return
@@ -637,6 +688,10 @@ func (h *Handler) createEngagement(w http.ResponseWriter, r *http.Request) {
 		h.renderError(w, http.StatusInternalServerError)
 		return
 	}
+	if created.ID == 0 {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
 	h.redirect(w, r, h.clientsPath(workspace)+"/"+clientID.String())
 }
 
@@ -650,7 +705,7 @@ func (h *Handler) renderEngagementStages(w http.ResponseWriter, r *http.Request,
 		return
 	}
 	workspace := identity.ParseWorkspaceIDOrZero(r.PathValue("workspaceId"))
-	actor, session, csrf, ok := h.workspaceSession(w, r, workspace, identity.ResourcesRead)
+	actor, session, csrf, ok := h.workspaceSession(w, r, workspace, "engagement_stages:read")
 	if !ok {
 		return
 	}
@@ -681,7 +736,7 @@ func (h *Handler) renderEngagementStages(w http.ResponseWriter, r *http.Request,
 	}
 	stages = visibleStages
 	label, err := h.engagement.Label(r.Context(), actor, workspace)
-	if err != nil {
+	if err != nil && !errors.Is(err, identity.ErrForbidden) {
 		h.renderError(w, http.StatusInternalServerError)
 		return
 	}
@@ -692,6 +747,9 @@ func (h *Handler) renderEngagementStages(w http.ResponseWriter, r *http.Request,
 	}
 	path := "/workspaces/" + workspace.String() + "/engagement-stages"
 	data := viewmodel.PageData{Title: "Engagement stages", CSRF: csrf, ErrorKey: errorKey, Workspace: workspaceByID(workspaces, workspace), Workspaces: workspaces, NavPage: "clients", NavSection: "clients", CurrentPath: path, FilesEnabled: h.filesEnabled, ClientsEnabled: h.clients != nil, SingleWorkspace: h.workspaceMode == config.WorkspaceModeSingle, EngagementLabel: label}
+	data.CanCreateEngagementStage = actor.Permissions["engagement_stages:create"]
+	data.CanUpdateEngagementStage = actor.Permissions["engagement_stages:update"]
+	data.CanArchiveEngagementStage = actor.Permissions["engagement_stages:archive"]
 	if r.Method == http.MethodPost {
 		switch {
 		case errorKey == "engagement.invalid" && r.URL.Path == path:
@@ -724,14 +782,14 @@ func (h *Handler) createEngagementStage(w http.ResponseWriter, r *http.Request) 
 		h.renderError(w, http.StatusNotFound)
 		return
 	}
-	actor, ok := h.mutationPrincipal(w, r)
+	actor, ok := h.engagementMutationPrincipal(w, r)
 	if !ok {
 		return
 	}
 	workspace := identity.ParseWorkspaceIDOrZero(r.PathValue("workspaceId"))
 	_, err := h.engagement.CreateStage(r.Context(), actor, workspace, engagement.StageInput{Name: r.FormValue("name"), Kind: r.FormValue("kind")}, auditContext(r))
 	if errors.Is(err, engagement.ErrInvalidInput) {
-		if _, _, _, ok := h.workspaceSession(w, r, workspace, identity.WorkspaceUpdate); !ok {
+		if _, _, _, ok := h.workspaceSession(w, r, workspace, "engagement_stages:create"); !ok {
 			return
 		}
 		h.renderEngagementStages(w, r, http.StatusUnprocessableEntity, "engagement.invalid")
@@ -781,12 +839,12 @@ func (h *Handler) reorderEngagementStages(w http.ResponseWriter, r *http.Request
 		h.renderError(w, http.StatusNotFound)
 		return
 	}
-	actor, ok := h.mutationPrincipal(w, r)
+	actor, ok := h.engagementMutationPrincipal(w, r)
 	if !ok {
 		return
 	}
 	workspace := identity.ParseWorkspaceIDOrZero(r.PathValue("workspaceId"))
-	_, session, csrf, ok := h.workspaceSession(w, r, workspace, identity.WorkspaceUpdate)
+	_, session, csrf, ok := h.workspaceSession(w, r, workspace, "engagement_stages:update")
 	if !ok {
 		return
 	}
@@ -903,13 +961,13 @@ func (h *Handler) archiveEngagementStage(w http.ResponseWriter, r *http.Request)
 		h.renderError(w, http.StatusNotFound)
 		return
 	}
-	actor, ok := h.mutationPrincipal(w, r)
+	actor, ok := h.engagementMutationPrincipal(w, r)
 	if !ok {
 		return
 	}
 	workspace := identity.ParseWorkspaceIDOrZero(r.PathValue("workspaceId"))
 	if r.FormValue("confirm_archive") != "yes" {
-		if _, _, _, ok := h.workspaceSession(w, r, workspace, identity.WorkspaceUpdate); !ok {
+		if _, _, _, ok := h.workspaceSession(w, r, workspace, "engagement_stages:archive"); !ok {
 			return
 		}
 		h.renderEngagementStages(w, r, http.StatusUnprocessableEntity, "engagement.archive_confirmation_required")

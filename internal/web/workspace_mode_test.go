@@ -98,10 +98,10 @@ func TestWorkspaceHomeOffersSettings(t *testing.T) {
 	cookies := []*http.Cookie{{Name: "session", Value: session.Secret}, {Name: "csrf", Value: session.CSRFSecret}}
 	page := request(handler, http.MethodGet, "/workspaces/"+workspaces[0].ID.String(), nil, cookies, nil)
 
-	if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), `href="/workspaces/`+workspaces[0].ID.String()+`/settings"`) {
+	if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), `href="/workspaces/`+workspaces[0].ID.String()+`/settings/members"`) {
 		t.Fatalf("workspace home lacks settings link: %d, %s", page.Code, page.Body.String())
 	}
-	if !strings.Contains(page.Body.String(), `<details class="dropdown dropdown-end">`) ||
+	if !strings.Contains(page.Body.String(), `<details class="dropdown">`) ||
 		!strings.Contains(page.Body.String(), `href="/"`) {
 		t.Fatalf("workspace home lacks native workspace-switching navigation: %s", page.Body.String())
 	}

@@ -45,6 +45,7 @@ func TestUnconfiguredWebhookEncryptionExplainsControls(t *testing.T) {
 	navigateTo(t, tab, membersURL+workspacePath+"/settings/tokens")
 	tokenName := fmt.Sprintf("browser token %d", time.Now().UnixMilli())
 	fill(t, tab, "#token-name", tokenName)
+	eval[any](t, tab, `document.querySelector('input[name="scope"][value="workspace:read"]').click()`)
 	click(t, tab, `form[action$="/settings/tokens"] button[name="action"][value="create"]`)
 	waitVisible(t, tab, ".success code")
 	secret := eval[string](t, tab, `document.querySelector(".success code").textContent`)
@@ -104,7 +105,7 @@ func TestNotificationsReplayAfterNativeLifetimeReconnect(t *testing.T) {
 	signInOn(t, tab, membersURL)
 	navigateTo(t, tab, membersURL+"/notifications")
 	waitVisible(t, tab, "[data-notification-cursor]")
-	eventually(t, tab, `document.querySelector("[data-unread-count]")?.textContent.trim() === "0"`, "unread count did not start at zero")
+	eventually(t, tab, `Number.isInteger(Number(document.querySelector("[data-unread-count]")?.textContent.trim()))`, "unread count did not render")
 
 	// Wait for the stream to end, then write the notification while no stream is open.
 	deadline := time.Now().Add(100 * time.Second)
@@ -114,6 +115,7 @@ func TestNotificationsReplayAfterNativeLifetimeReconnect(t *testing.T) {
 		}
 		time.Sleep(500 * time.Millisecond)
 	}
+	before := eval[int](t, tab, `Number(document.querySelector("[data-unread-count]").textContent.trim())`)
 	db, err := sql.Open("sqlite", membersDBFile)
 	if err != nil {
 		t.Fatal(err)
@@ -124,7 +126,7 @@ func TestNotificationsReplayAfterNativeLifetimeReconnect(t *testing.T) {
 		FROM users u JOIN workspace_members wm ON wm.user_id=u.id WHERE u.email=? LIMIT 1`, fixtureOwnerEmail); err != nil {
 		t.Fatalf("write notification: %v", err)
 	}
-	eventuallyWithin(t, tab, `document.querySelector("[data-unread-count]")?.textContent.trim() === "1"`, "replayed notification not counted", 30*time.Second)
+	eventuallyWithin(t, tab, fmt.Sprintf(`Number(document.querySelector("[data-unread-count]")?.textContent.trim()) === %d`, before+1), "replayed notification not counted", 30*time.Second)
 }
 
 // signInOn signs the owner in on the origin without navigating away from the origin's login page.

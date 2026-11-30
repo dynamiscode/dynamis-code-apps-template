@@ -62,15 +62,18 @@ const (
 	WorkspaceUpdate   Permission = "workspace:update"
 	WorkspaceDelete   Permission = "workspace:delete"
 	WorkspaceExport   Permission = "workspace:export"
+	AuditRead         Permission = "audit:read"
 	OwnershipTransfer Permission = "ownership:transfer"
 	MembersRead       Permission = "members:read"
+	MembersCreate     Permission = "members:create"
+	MembersDelete     Permission = "members:delete"
 	MembersManage     Permission = "members:manage"
 	InvitationsManage Permission = "invitations:manage"
 	WebhooksRead      Permission = "webhooks:read"
 	WebhooksManage    Permission = "webhooks:manage"
 	ResourcesRead     Permission = "resources:read"
 	ResourcesWrite    Permission = "resources:write"
-	SCIMManage        Permission = "scim:manage"
+	SCIMManage        Permission = "provisioning:manage"
 )
 
 type Principal struct {
@@ -81,9 +84,12 @@ type Principal struct {
 	AuthMethod  string
 	// TokenKind and TokenKey name the integer-keyed credential row that authenticated
 	// the request (the type code and key); both are zero for a session.
-	TokenKind string
-	TokenKey  int64
-	AuthLevel AuthLevel
+	TokenKind        string
+	TokenKey         int64
+	AuthLevel        AuthLevel
+	sessionID        string
+	oauthTokenID     string
+	credentialScopes map[Permission]bool
 }
 
 type BootstrapInput struct {
@@ -236,16 +242,18 @@ type NewSession struct {
 }
 
 type Invitation struct {
-	ID              InvitationID
-	WorkspaceID     WorkspaceID
-	WorkspaceLocale string
-	Email           string
-	Role            Role
-	CreatedAt       time.Time
-	ExpiresAt       time.Time
-	AcceptedAt      *time.Time
-	ExpiredAt       *time.Time
-	RevokedAt       *time.Time
+	ID                InvitationID
+	WorkspaceID       WorkspaceID
+	WorkspaceLocale   string
+	Email             string
+	Role              Role
+	RoleIDs           []WorkspaceRoleID
+	CreatedAt         time.Time
+	ExpiresAt         time.Time
+	AcceptedAt        *time.Time
+	ExpiredAt         *time.Time
+	RevokedAt         *time.Time
+	membershipCreated bool
 }
 
 type NewInvitation struct {

@@ -1,0 +1,69 @@
+package web
+
+import "example.com/dynamis-code/apps-template/internal/web/viewmodel"
+import atoms "example.com/dynamis-code/apps-template/internal/web/components/atoms"
+import molecules "example.com/dynamis-code/apps-template/internal/web/components/molecules"
+import templates "example.com/dynamis-code/apps-template/internal/web/components/templates"
+
+templ integrationAuthorityView(data viewmodel.PageData, page integrationAuthorityPage) {
+	@templates.DashboardShell(data, templates.DashboardSettings) {
+		<div class="settings-page">
+			@molecules.PageHeading(data.T(page.Prefix + ".title"), data.T("navigation.settings_setup"))
+			<p>{ data.T(page.Prefix + ".intro") }</p>
+			if page.ReminderStatus != "" {
+				<p>{ data.T(page.ReminderStatus) }</p>
+			}
+			if page.ReminderFailed {
+				@molecules.ErrorAlert(data.T("reminder_authority.status_failed"))
+			}
+			if page.Saved {
+				@molecules.SuccessAlert(data.T(page.Prefix + ".saved"))
+			}
+			if page.Invalid {
+				@molecules.ErrorAlert(data.T(page.Prefix + ".invalid"))
+			}
+			if page.Retried {
+				@molecules.SuccessAlert(data.T("intake_authority.retried"))
+			}
+			if page.RetryFailed {
+				@molecules.ErrorAlert(data.T("intake_authority.retry_failed"))
+			}
+			<p>{ data.T(page.Prefix + ".scopes") }</p>
+			if page.FailedDeliveries {
+				<section class="settings-panel card min-w-0 p-5">
+					@molecules.ErrorAlert(data.T("intake_authority.failed"))
+					<form method="post" action={ page.Path }>
+						<input type="hidden" name="csrf" value={ data.CSRF }/>
+						@atoms.Button(atoms.ButtonProps{Label: data.T("intake_authority.retry"), Attrs: templ.Attributes{"type": "submit", "name": "action", "value": "retry"}})
+					</form>
+				</section>
+			}
+			<section class="settings-panel card min-w-0 p-5">
+				<form method="post" action={ page.Path }>
+					<input type="hidden" name="csrf" value={ data.CSRF }/>
+					<label for="authority-token">{ data.T("reminder_authority.token") }</label>
+					<select id="authority-token" class="select" name="token_id" required>
+						<option value="">{ data.T("reminder_authority.choose") }</option>
+						for _, token := range page.Tokens {
+							<option value={ token.ID.String() }>{ token.Name } ({ token.ID.String() })</option>
+						}
+					</select>
+					@atoms.Button(atoms.ButtonProps{Label: data.T("common.save"), Attrs: templ.Attributes{"type": "submit", "name": "action", "value": "save"}})
+				</form>
+				if page.CanManageOthers {
+					<form method="post" action={ page.Path }>
+						<h2>{ data.T("reminder_authority.other_title") }</h2>
+						<input type="hidden" name="csrf" value={ data.CSRF }/>
+						@molecules.TextField("authority-user-id", data.T("reminder_authority.user_id"), templ.Attributes{"name": "user_id", "required": true})
+						@molecules.TextField("authority-token-id", data.T("reminder_authority.token_id"), templ.Attributes{"name": "token_id", "required": true})
+						@atoms.Button(atoms.ButtonProps{Label: data.T("common.save"), Attrs: templ.Attributes{"type": "submit", "name": "action", "value": "save_other"}})
+					</form>
+				}
+				<form method="post" action={ page.Path }>
+					<input type="hidden" name="csrf" value={ data.CSRF }/>
+					@atoms.Button(atoms.ButtonProps{Label: data.T(page.Prefix + ".clear"), Attrs: templ.Attributes{"type": "submit", "name": "action", "value": "clear"}})
+				</form>
+			</section>
+		</div>
+	}
+}

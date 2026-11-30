@@ -146,7 +146,9 @@ func newClientsCLI(t *testing.T) (string, func(string) string) {
 		t.Fatal(err)
 	}
 	token, err := app.Identity.CreateAPIToken(ctx, actor, "Clients CLI test",
-		[]identity.Permission{identity.WorkspaceRead, identity.WorkspaceUpdate, identity.ResourcesRead, identity.ResourcesWrite},
+		[]identity.Permission{identity.WorkspaceRead, identity.WorkspaceUpdate, identity.ResourcesRead, identity.ResourcesWrite,
+			"clients:read", "clients:create", "clients:update", "clients:archive", "clients:restore", "clients:delete",
+			"client_fields:read", "client_fields:create", "client_fields:archive", "client_fields:restore", "client_fields:delete"},
 		nil, identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)

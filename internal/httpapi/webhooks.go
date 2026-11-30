@@ -9,9 +9,10 @@ import (
 )
 
 type createWebhookRequest struct {
-	Name   string   `json:"name"`
-	URL    string   `json:"url"`
-	Events []string `json:"events"`
+	Name    string   `json:"name"`
+	URL     string   `json:"url"`
+	Events  []string `json:"events"`
+	TokenID string   `json:"tokenId"`
 }
 
 func (h *handler) listWebhooks(writer http.ResponseWriter, request *http.Request) {
@@ -42,7 +43,7 @@ func (h *handler) createWebhook(writer http.ResponseWriter, request *http.Reques
 		h.invalidRequest(writer, request, "The request parameters are invalid.")
 		return
 	}
-	principal, ok := h.workspaceBearer(writer, request, workspaceID, identity.WebhooksManage)
+	principal, ok := h.workspaceBearer(writer, request, workspaceID, "webhooks:create")
 	if !ok {
 		return
 	}
@@ -55,8 +56,9 @@ func (h *handler) createWebhook(writer http.ResponseWriter, request *http.Reques
 		h.internal(writer, request)
 		return
 	}
+	tokenID, _ := identity.ParseAPITokenID(input.TokenID)
 	created, err := h.webhooks.Create(request.Context(), principal, workspaceID, webhooks.CreateInput{
-		Name: input.Name, URL: input.URL, Events: input.Events,
+		Name: input.Name, URL: input.URL, Events: input.Events, TokenID: tokenID,
 	}, h.auditContext(request))
 	if err != nil {
 		h.webhookProblem(writer, request, err)
@@ -72,7 +74,7 @@ func (h *handler) deleteWebhook(writer http.ResponseWriter, request *http.Reques
 		h.invalidRequest(writer, request, "The request parameters are invalid.")
 		return
 	}
-	principal, ok := h.workspaceBearer(writer, request, workspaceID, identity.WebhooksManage)
+	principal, ok := h.workspaceBearer(writer, request, workspaceID, "webhooks:delete")
 	if !ok {
 		return
 	}
@@ -81,6 +83,11 @@ func (h *handler) deleteWebhook(writer http.ResponseWriter, request *http.Reques
 		return
 	}
 	if err := h.webhooks.Delete(request.Context(), principal, workspaceID, webhookID, h.auditContext(request)); err != nil {
+		_, readErr := h.identity.AuthorizePrincipal(request.Context(), principal, workspaceID, identity.WebhooksRead)
+		if readErr != nil && errors.Is(err, webhooks.ErrNotFound) {
+			writer.WriteHeader(http.StatusNoContent)
+			return
+		}
 		h.webhookProblem(writer, request, err)
 		return
 	}
@@ -93,7 +100,7 @@ func (h *handler) rotateWebhookSecret(writer http.ResponseWriter, request *http.
 		h.invalidRequest(writer, request, "The request parameters are invalid.")
 		return
 	}
-	principal, ok := h.workspaceBearer(writer, request, workspaceID, identity.WebhooksManage)
+	principal, ok := h.workspaceBearer(writer, request, workspaceID, "webhooks:rotate")
 	if !ok {
 		return
 	}
@@ -102,6 +109,11 @@ func (h *handler) rotateWebhookSecret(writer http.ResponseWriter, request *http.
 		return
 	}
 	secret, err := h.webhooks.RotateSecret(request.Context(), principal, workspaceID, webhookID, h.auditContext(request))
+	_, readErr := h.identity.AuthorizePrincipal(request.Context(), principal, workspaceID, identity.WebhooksRead)
+	if readErr != nil && (err == nil || errors.Is(err, webhooks.ErrNotFound)) {
+		writer.WriteHeader(http.StatusNoContent)
+		return
+	}
 	if err != nil {
 		h.webhookProblem(writer, request, err)
 		return

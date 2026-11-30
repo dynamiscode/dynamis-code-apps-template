@@ -61,11 +61,22 @@ func TestWebhookRegistryAndDeliveryHistory(t *testing.T) {
 	}))
 	defer receiver.Close()
 	endpoint := receiver.URL + "/hook"
+	navigate(t, tab, workspacePath+"/settings/tokens")
+	fill(t, tab, "#token-name", "Browser webhook authority")
+	eval[any](t, tab, `document.querySelector('input[name="scope"][value="clients:read"]').click()`)
+	click(t, tab, `form[action$="/settings/tokens"] button[name="action"][value="create"]`)
+	waitVisible(t, tab, ".success code")
+	navigate(t, tab, workspacePath+"/settings/webhooks")
+	tokenID := eval[string](t, tab, `Array.from(document.querySelectorAll("#webhook-token option")).find(option => option.textContent.includes("Browser webhook authority"))?.value ?? ""`)
+	if tokenID == "" {
+		t.Fatal("webhook authority token missing")
+	}
 
 	createWebhook := func(name string) string {
 		navigate(t, tab, workspacePath+"/settings/webhooks")
 		fillByLabel(t, tab, "Name", name)
 		fillByLabel(t, tab, "HTTPS endpoint", endpoint)
+		selectByLabelID(t, tab, "webhook-token", tokenID)
 		eval[any](t, tab, `(() => { const box = document.querySelector('input[name="events"][value="client.created"]'); box.checked = true; box.dispatchEvent(new Event("change", { bubbles: true })); })()`)
 		headers := responseHeaders(t, tab, "/settings/webhooks", http.MethodPost)
 		clickByText(t, tab, "Create webhook")
@@ -80,7 +91,7 @@ func TestWebhookRegistryAndDeliveryHistory(t *testing.T) {
 		eventually(t, tab, `document.querySelector(".webhook-secret") !== null`, "secret not shown after create")
 		secret := eval[string](t, tab, `document.querySelector(".webhook-secret").textContent.trim()`)
 		if !regexp.MustCompile(`^whsec_`).MatchString(secret) {
-			t.Fatalf("secret %q does not start with whsec_", secret)
+			t.Fatal("webhook secret does not start with whsec_")
 		}
 		return secret
 	}

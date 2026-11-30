@@ -139,15 +139,20 @@ func (s *Service) create(ctx context.Context, actor identity.Principal, workspac
 		return Entry{}, err
 	}
 	defer tx.Rollback()
-	principal, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspace, identity.ResourcesWrite)
-	if err != nil {
-		return Entry{}, err
-	}
-	if !identity.CanWriteTransactions(principal) {
+	principal := actor
+	createPlan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspace, "transactions:create")
+	if err != nil || !createPlan.Allows(identity.ResourceAttributes{CreatedBy: actor.UserID}) {
 		return Entry{}, identity.ErrForbidden
 	}
-	if input.ReplacesEntryID != 0 && !identity.CanVoidTransactions(principal) {
-		return Entry{}, identity.ErrForbidden
+	if input.RefundOfEntryID != 0 {
+		if err := s.requireAllRefundsReadable(ctx, tx, actor, workspace); err != nil {
+			return Entry{}, err
+		}
+	}
+	if input.ReplacesEntryID != 0 {
+		if _, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspace, "transactions:void"); err != nil {
+			return Entry{}, identity.ErrForbidden
+		}
 	}
 
 	input.Description = strings.TrimSpace(input.Description)
@@ -161,6 +166,50 @@ func (s *Service) create(ctx context.Context, actor identity.Principal, workspac
 	}
 	if (input.Direction != "in" && input.Direction != "out") || input.AmountMinor <= 0 || len(input.Currency) != 3 || input.Currency[0] < 'A' || input.Currency[0] > 'Z' || input.Currency[1] < 'A' || input.Currency[1] > 'Z' || input.Currency[2] < 'A' || input.Currency[2] > 'Z' || input.PaymentMethod == "" || utf8.RuneCountInString(input.PaymentMethod) > 64 || utf8.RuneCountInString(input.Note) > 1000 || !utf8.ValidString(input.Note) || !utf8.ValidString(input.PaymentMethod) {
 		return Entry{}, ErrInvalidInput
+	}
+	for _, permission := range []identity.Permission{"currencies:read", "payment_methods:read"} {
+		if err := s.requireRelatedRead(ctx, tx, actor, workspace, permission); err != nil {
+			return Entry{}, err
+		}
+	}
+	if input.CategoryID != nil {
+		if err := s.requireRelatedRead(ctx, tx, actor, workspace, "expense_categories:read"); err != nil {
+			return Entry{}, err
+		}
+	}
+	var replacementRead identity.ResourceAccessPlan
+	if input.ReplacesEntryID != 0 {
+		replacementRead, err = s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspace, "transactions:read")
+		if err != nil {
+			return Entry{}, identity.ErrForbidden
+		}
+		voidPlan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspace, "transactions:void")
+		if err != nil {
+			return Entry{}, identity.ErrForbidden
+		}
+		var creator identity.UserID
+		err = tx.QueryRowContext(ctx, `SELECT created_by FROM transactions_entries WHERE workspace_id = $1 AND id = $2 AND (($3 = 0 AND refund_of_entry_id IS NULL) OR ($3 <> 0 AND refund_of_entry_id = $3))`, workspace, input.ReplacesEntryID, input.RefundOfEntryID).Scan(&creator)
+		if errors.Is(err, sql.ErrNoRows) {
+			if !replacementRead.Allows(identity.ResourceAttributes{}) {
+				return Entry{}, nil
+			}
+			return Entry{}, ErrInvalidInput
+		}
+		if err != nil {
+			return Entry{}, err
+		}
+		attrs := identity.ResourceAttributes{CreatedBy: creator}
+		if !replacementRead.Allows(attrs) {
+			return Entry{}, nil
+		}
+		if !voidPlan.Allows(attrs) {
+			return Entry{}, identity.ErrForbidden
+		}
+	}
+	if input.RefundOfEntryID != 0 {
+		if err := s.requireEntryAccess(ctx, tx, actor, workspace, input.RefundOfEntryID, "transactions:read"); err != nil {
+			return Entry{}, err
+		}
 	}
 	currencies, err := currency.List(ctx, tx, workspace)
 	if err != nil {
@@ -194,13 +243,9 @@ func (s *Service) create(ctx context.Context, actor identity.Principal, workspac
 	} else if err != nil {
 		return Entry{}, err
 	}
-	var valid bool
 	if input.ClientID != nil {
-		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM clients WHERE workspace_id = $1 AND id = $2)`, workspace, *input.ClientID).Scan(&valid); err != nil {
+		if err := s.requireClientRead(ctx, tx, actor, workspace, *input.ClientID); err != nil {
 			return Entry{}, err
-		}
-		if !valid {
-			return Entry{}, ErrInvalidInput
 		}
 	}
 	var categoryName string
@@ -223,6 +268,9 @@ func (s *Service) create(ctx context.Context, actor identity.Principal, workspac
 		var refundOf EntryID
 		err := tx.QueryRowContext(ctx, `SELECT COALESCE(refund_of_entry_id, 0) FROM transactions_entries WHERE workspace_id = $1 AND id = $2 AND voided_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM transactions_entries replacement WHERE replacement.workspace_id = $1 AND replacement.replaces_entry_id = $2)`, workspace, input.ReplacesEntryID).Scan(&refundOf)
 		if errors.Is(err, sql.ErrNoRows) {
+			if !replacementRead.Allows(identity.ResourceAttributes{}) {
+				return Entry{}, nil
+			}
 			return Entry{}, ErrInvalidInput
 		}
 		if err != nil {
@@ -265,29 +313,61 @@ func (s *Service) create(ctx context.Context, actor identity.Principal, workspac
 	if err := s.auth.RecordAuditInTx(ctx, tx, identity.AuditEvent{EventType: "transactions.entry.created", ActorUserID: principal.UserID, AuthMethod: principal.AuthMethod, WorkspaceID: workspace, TargetType: "transactions_entry", TargetKey: int64(entry.ID), Action: "transactions.entry.create", Outcome: "success", Metadata: "{}", CreatedAt: now}); err != nil {
 		return Entry{}, err
 	}
+	readPlan, readErr := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspace, "transactions:read")
+	readable := readErr == nil && readPlan.Allows(identity.ResourceAttributes{CreatedBy: entry.CreatedBy})
 	if err := tx.Commit(); err != nil {
 		return Entry{}, err
 	}
-	return entry, nil
+	if !readable {
+		return Entry{}, nil
+	}
+	return s.visibleEntry(ctx, actor, workspace, readPlan, entry)
 }
 
 // Void preserves the original entry and records the authorized correction.
-func (s *Service) Void(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, entryID EntryID, reason string) (Entry, error) {
+func (s *Service) Void(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, entryID EntryID, reason, kind string) (output Entry, resultErr error) {
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {
 		return Entry{}, err
 	}
 	defer tx.Rollback()
-	principal, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspace, identity.ResourcesWrite)
+	reason = strings.TrimSpace(reason)
+	if entryID <= 0 || !utf8.ValidString(reason) || utf8.RuneCountInString(reason) > 1000 || (kind != "refund" && kind != "non_refund") {
+		return Entry{}, ErrInvalidInput
+	}
+	principal := actor
+	voidPlan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspace, "transactions:void")
+	if err != nil {
+		return Entry{}, identity.ErrForbidden
+	}
+	if kind == "refund" {
+		if err := s.requireAllRefundsReadable(ctx, tx, actor, workspace); err != nil {
+			return Entry{}, err
+		}
+	}
+	readPlan, readErr := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspace, "transactions:read")
+	var creator identity.UserID
+	err = tx.QueryRowContext(ctx, `SELECT created_by FROM transactions_entries WHERE workspace_id = $1 AND id = $2 AND (($3 = 'refund' AND refund_of_entry_id IS NOT NULL) OR ($3 = 'non_refund' AND refund_of_entry_id IS NULL))`, workspace, entryID, kind).Scan(&creator)
+	if errors.Is(err, sql.ErrNoRows) {
+		if readErr != nil || !readPlan.Allows(identity.ResourceAttributes{}) {
+			return Entry{}, nil
+		}
+		return Entry{}, errors.Join(identity.ErrNotFound, ErrInvalidInput)
+	}
 	if err != nil {
 		return Entry{}, err
 	}
-	if !identity.CanVoidTransactions(principal) {
-		return Entry{}, identity.ErrForbidden
-	}
-	reason = strings.TrimSpace(reason)
-	if entryID <= 0 || !utf8.ValidString(reason) || utf8.RuneCountInString(reason) > 1000 {
-		return Entry{}, ErrInvalidInput
+	readable := readErr == nil && readPlan.Allows(identity.ResourceAttributes{CreatedBy: creator})
+	defer func() {
+		if !readable && (errors.Is(resultErr, ErrInvalidInput) || errors.Is(resultErr, identity.ErrForbidden)) {
+			resultErr = nil
+		}
+	}()
+	if !voidPlan.Allows(identity.ResourceAttributes{CreatedBy: creator}) {
+		if readable {
+			return Entry{}, identity.ErrForbidden
+		}
+		return Entry{}, nil
 	}
 	now := time.Now().UTC()
 	var entry Entry
@@ -312,6 +392,9 @@ func (s *Service) Void(ctx context.Context, actor identity.Principal, workspace 
 		}
 	}
 	if entry.Direction == "in" {
+		if err := s.requireAllRefundsReadable(ctx, tx, actor, workspace); err != nil {
+			return Entry{}, err
+		}
 		var hasRefunds bool
 		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM transactions_entries WHERE workspace_id = $1 AND refund_of_entry_id = $2 AND voided_at IS NULL)`, workspace, entryID).Scan(&hasRefunds); err != nil {
 			return Entry{}, err
@@ -334,7 +417,10 @@ func (s *Service) Void(ctx context.Context, actor identity.Principal, workspace 
 	if err := tx.Commit(); err != nil {
 		return Entry{}, err
 	}
-	return entry, nil
+	if !readable {
+		return Entry{}, nil
+	}
+	return s.visibleEntry(ctx, actor, workspace, readPlan, entry)
 }
 
 // List returns one page of at most 100 entries, ordered by creation by default.
@@ -350,13 +436,11 @@ func (s *Service) ListPage(ctx context.Context, actor identity.Principal, worksp
 }
 
 func (s *Service) list(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, filter ListFilter, total *int) ([]Entry, error) {
-	principal, err := s.auth.AuthorizePrincipal(ctx, actor, workspace, identity.ResourcesRead)
+	plan, err := s.auth.PlanResourceAccess(ctx, actor, workspace, "transactions:read")
 	if err != nil {
 		return nil, err
 	}
-	if !identity.CanReadTransactions(principal) {
-		return nil, identity.ErrForbidden
-	}
+	access := s.outputAccess(ctx, actor, workspace, plan)
 	limit := filter.Limit
 	if limit == 0 {
 		limit = 100
@@ -383,14 +467,37 @@ func (s *Service) list(ctx context.Context, actor identity.Principal, workspace 
 		args = append(args, value)
 		return "$" + strconv.Itoa(len(args))
 	}
+	clientVisible := creatorPredicate(access.clients, "lc.created_by_user_id", &args)
+	clientExpr := "(CASE WHEN EXISTS (SELECT 1 FROM clients lc WHERE lc.workspace_id = e.workspace_id AND lc.id = e.client_id AND " + clientVisible + ") THEN e.client_id END)"
+	refundVisible := entryPredicate(plan, "lr", &args)
+	refundExpr := "(CASE WHEN EXISTS (SELECT 1 FROM transactions_entries lr WHERE lr.workspace_id = e.workspace_id AND lr.id = e.refund_of_entry_id AND " + refundVisible + ") THEN e.refund_of_entry_id END)"
+	categoryExpr, methodExpr := "e.category_id", "e.payment_method"
+	if !access.categories {
+		categoryExpr = "NULL"
+	}
+	if !access.methods {
+		methodExpr = "NULL"
+	}
+	query = strings.Replace(query, "e.client_id = $3", clientExpr+" = $3", 1)
+	query = strings.Replace(query, "e.category_id = $4", categoryExpr+" = $4", 1)
+	query = strings.Replace(query, "e.payment_method = $5", methodExpr+" = $5", 1)
+	query = strings.Replace(query, "e.refund_of_entry_id = $9", refundExpr+" = $9", 1)
+	query += " AND " + entryPredicate(plan, "e", &args)
 	if filter.Search != "" {
 		value := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(strings.ToLower(strings.TrimSpace(filter.Search)))
 		p := addArg("%" + value + "%")
-		query += ` AND (LOWER(e.description) LIKE ` + p + ` ESCAPE '\' OR LOWER(e.note) LIKE ` + p + ` ESCAPE '\' OR LOWER(m.display_name) LIKE ` + p + ` ESCAPE '\' OR LOWER(COALESCE(c.name, '')) LIKE ` + p + ` ESCAPE '\' OR EXISTS (SELECT 1 FROM clients lc WHERE lc.workspace_id = e.workspace_id AND lc.id = e.client_id AND LOWER(lc.display_name) LIKE ` + p + ` ESCAPE '\'))`
+		query += ` AND (LOWER(e.description) LIKE ` + p + ` ESCAPE '\' OR LOWER(e.note) LIKE ` + p + ` ESCAPE '\'`
+		if access.methods {
+			query += ` OR LOWER(m.display_name) LIKE ` + p + ` ESCAPE '\'`
+		}
+		if access.categories {
+			query += ` OR LOWER(COALESCE(c.name, '')) LIKE ` + p + ` ESCAPE '\'`
+		}
+		query += ` OR EXISTS (SELECT 1 FROM clients lc WHERE lc.workspace_id = e.workspace_id AND lc.id = e.client_id AND ` + clientVisible + ` AND LOWER(lc.display_name) LIKE ` + p + ` ESCAPE '\'))`
 	}
 	conditions := make([]string, 0, len(filter.Conditions))
 	for _, condition := range filter.Conditions {
-		column := map[string]string{"client_id": "e.client_id", "entry_id": "e.id", "refund_of_entry_id": "e.refund_of_entry_id", "category_id": "e.category_id", "payment_method": "e.payment_method", "direction": "e.direction", "occurred_on": "e.occurred_on"}[condition.Field]
+		column := map[string]string{"client_id": clientExpr, "entry_id": "e.id", "refund_of_entry_id": refundExpr, "category_id": categoryExpr, "payment_method": methodExpr, "direction": "e.direction", "occurred_on": "e.occurred_on"}[condition.Field]
 		if column == "" {
 			return nil, ErrInvalidInput
 		}
@@ -467,7 +574,17 @@ func (s *Service) list(ctx context.Context, actor identity.Principal, workspace 
 		}
 		query += " AND (" + strings.Join(conditions, join) + ")"
 	}
-	sortColumn := map[string]string{"": "e.id", "date": "e.occurred_on", "direction": "e.direction", "amount": "e.currency", "method": "m.display_name", "category": "c.name", "client": "(SELECT lc.display_name FROM clients lc WHERE lc.workspace_id = e.workspace_id AND lc.id = e.client_id)", "note": "e.note", "status": "e.voided_at"}[filter.Sort]
+	methodSort, categorySort, currencySort := "m.display_name", "c.name", "e.currency"
+	if !access.methods {
+		methodSort = "NULL"
+	}
+	if !access.categories {
+		categorySort = "NULL"
+	}
+	if !access.currency {
+		currencySort = "NULL"
+	}
+	sortColumn := map[string]string{"": "e.id", "date": "e.occurred_on", "direction": "e.direction", "amount": currencySort, "method": methodSort, "category": categorySort, "client": "(SELECT lc.display_name FROM clients lc WHERE lc.workspace_id = e.workspace_id AND lc.id = e.client_id AND " + clientVisible + ")", "note": "e.note", "status": "e.voided_at"}[filter.Sort]
 	if sortColumn == "" {
 		return nil, ErrInvalidInput
 	}
@@ -499,7 +616,16 @@ func (s *Service) list(ctx context.Context, actor identity.Principal, workspace 
 		}
 		entries = append(entries, entry)
 	}
-	return entries, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := s.maskEntries(ctx, workspace, access, entries); err != nil {
+		return nil, err
+	}
+	return entries, nil
 }
 
 func scanEntry(rows *sql.Rows) (Entry, error) {
@@ -524,13 +650,11 @@ func scanEntry(rows *sql.Rows) (Entry, error) {
 
 // EntriesByID returns entries from one workspace for at most 100 IDs.
 func (s *Service) EntriesByID(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, ids []EntryID) (map[EntryID]Entry, error) {
-	principal, err := s.auth.AuthorizePrincipal(ctx, actor, workspace, identity.ResourcesRead)
+	plan, err := s.auth.PlanResourceAccess(ctx, actor, workspace, "transactions:read")
 	if err != nil {
 		return nil, err
 	}
-	if !identity.CanReadTransactions(principal) {
-		return nil, identity.ErrForbidden
-	}
+	access := s.outputAccess(ctx, actor, workspace, plan)
 	if len(ids) > 100 {
 		return nil, ErrInvalidInput
 	}
@@ -548,29 +672,40 @@ func (s *Service) EntriesByID(ctx context.Context, actor identity.Principal, wor
 		args = append(args, entryID)
 		placeholders = append(placeholders, "$"+strconv.Itoa(len(args)))
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT e.id, e.direction, e.amount_minor, e.currency, e.payment_method, m.display_name, e.occurred_on, e.client_id, e.note, e.created_by, e.created_at, COALESCE(e.voided_by, 0), COALESCE(e.voided_at, ''), e.void_reason, COALESCE(e.replaces_entry_id, 0), COALESCE(e.refund_of_entry_id, 0), e.category_id, COALESCE(c.name, ''), e.description, e.revision FROM transactions_entries e JOIN transactions_payment_methods m ON m.workspace_id = e.workspace_id AND m.name = e.payment_method LEFT JOIN transactions_expense_categories c ON c.workspace_id = e.workspace_id AND c.id = e.category_id WHERE e.workspace_id = $1 AND e.id IN (`+strings.Join(placeholders, ",")+`)`, args...)
+	predicate := entryPredicate(plan, "e", &args)
+	rows, err := s.db.QueryContext(ctx, `SELECT e.id, e.direction, e.amount_minor, e.currency, e.payment_method, m.display_name, e.occurred_on, e.client_id, e.note, e.created_by, e.created_at, COALESCE(e.voided_by, 0), COALESCE(e.voided_at, ''), e.void_reason, COALESCE(e.replaces_entry_id, 0), COALESCE(e.refund_of_entry_id, 0), e.category_id, COALESCE(c.name, ''), e.description, e.revision FROM transactions_entries e JOIN transactions_payment_methods m ON m.workspace_id = e.workspace_id AND m.name = e.payment_method LEFT JOIN transactions_expense_categories c ON c.workspace_id = e.workspace_id AND c.id = e.category_id WHERE e.workspace_id = $1 AND e.id IN (`+strings.Join(placeholders, ",")+`) AND `+predicate, args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
+	var results []Entry
 	for rows.Next() {
 		entry, err := scanEntry(rows)
 		if err != nil {
 			return nil, err
 		}
+		results = append(results, entry)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := s.maskEntries(ctx, workspace, access, results); err != nil {
+		return nil, err
+	}
+	for _, entry := range results {
 		entries[entry.ID] = entry
 	}
-	return entries, rows.Err()
+	return entries, nil
 }
 
 // RefundCounts returns counts including voided refunds for up to one page of receipts.
 func (s *Service) RefundCounts(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, receipts []EntryID) (map[EntryID]int, error) {
-	principal, err := s.auth.AuthorizePrincipal(ctx, actor, workspace, identity.ResourcesRead)
+	plan, err := s.auth.PlanResourceAccess(ctx, actor, workspace, "transactions:read")
 	if err != nil {
 		return nil, err
-	}
-	if !identity.CanReadTransactions(principal) {
-		return nil, identity.ErrForbidden
 	}
 	if len(receipts) > 100 {
 		return nil, ErrInvalidInput
@@ -589,7 +724,9 @@ func (s *Service) RefundCounts(ctx context.Context, actor identity.Principal, wo
 		args = append(args, receipt)
 		placeholders = append(placeholders, "$"+strconv.Itoa(len(args)))
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT refund_of_entry_id, COUNT(*) FROM transactions_entries WHERE workspace_id = $1 AND refund_of_entry_id IN (`+strings.Join(placeholders, ",")+`) GROUP BY refund_of_entry_id`, args...)
+	refundPredicate := entryPredicate(plan, "r", &args)
+	receiptPredicate := entryPredicate(plan, "receipt", &args)
+	rows, err := s.db.QueryContext(ctx, `SELECT r.refund_of_entry_id, COUNT(*) FROM transactions_entries r WHERE r.workspace_id = $1 AND r.refund_of_entry_id IN (`+strings.Join(placeholders, ",")+`) AND `+refundPredicate+` AND EXISTS (SELECT 1 FROM transactions_entries receipt WHERE receipt.workspace_id = r.workspace_id AND receipt.id = r.refund_of_entry_id AND `+receiptPredicate+`) GROUP BY r.refund_of_entry_id`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -611,11 +748,8 @@ func (s *Service) Methods(ctx context.Context, actor identity.Principal, workspa
 		return nil, err
 	}
 	defer tx.Rollback()
-	principal, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspace, identity.ResourcesRead)
-	if err != nil {
-		return nil, err
-	}
-	if !identity.CanReadTransactions(principal) {
+	plan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspace, "payment_methods:read")
+	if err != nil || !plan.Allows(identity.ResourceAttributes{}) {
 		return nil, identity.ErrForbidden
 	}
 	if err := seedMethods(ctx, tx, workspace); err != nil {
@@ -658,11 +792,15 @@ func seedMethods(ctx context.Context, tx *sql.Tx, workspace identity.WorkspaceID
 
 // Today returns the current date in the workspace time zone.
 func (s *Service) Today(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID) (string, error) {
-	principal, err := s.auth.AuthorizePrincipal(ctx, actor, workspace, identity.ResourcesRead)
-	if err != nil {
-		return "", err
+	allowed := false
+	for _, permission := range []identity.Permission{"transactions:read", "transactions:create", "transaction_totals:read"} {
+		plan, err := s.auth.PlanResourceAccess(ctx, actor, workspace, permission)
+		if err == nil && (permission == "transactions:read" || plan.Allows(identity.ResourceAttributes{CreatedBy: actor.UserID})) {
+			allowed = true
+			break
+		}
 	}
-	if !identity.CanReadTransactions(principal) {
+	if !allowed {
 		return "", identity.ErrForbidden
 	}
 	return today(ctx, s.db, workspace, time.Now())

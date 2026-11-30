@@ -34,32 +34,66 @@ func TestPreferencesMergeIndependentlyAndResetByUserWorkspaceAndList(t *testing.
 	}
 	service := NewService(db, config.SQLite, auth)
 	defaults := map[string]bool{"name": true, "email": false}
+	token, err := auth.CreateAPIToken(ctx, actor, "files", []identity.Permission{"files:read"}, nil, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fileReader, err := auth.AuthenticateAPIToken(ctx, token.Secret, "files:read", identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := service.Set(ctx, fileReader, boot.WorkspaceID, ListFiles, "name", false, defaults); err != nil {
+		t.Fatalf("file preference set: %v", err)
+	}
+	if got, err := service.Get(ctx, fileReader, boot.WorkspaceID, ListFiles, defaults); err != nil || got["name"] {
+		t.Fatalf("file preferences = %v, %v", got, err)
+	}
+	if _, err := service.Get(ctx, fileReader, boot.WorkspaceID, ListItems, defaults); !errors.Is(err, identity.ErrForbidden) {
+		t.Fatalf("other list access = %v", err)
+	}
+	transactionToken, err := auth.CreateAPIToken(ctx, actor, "transactions", []identity.Permission{"transactions:read"}, nil, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	transactionReader, err := auth.AuthenticateAPIToken(ctx, transactionToken.Secret, "transactions:read", identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := service.Set(ctx, transactionReader, boot.WorkspaceID, ListTransactions, "name", false, defaults); err != nil {
+		t.Fatalf("transaction preference set: %v", err)
+	}
+	if got, err := service.Get(ctx, transactionReader, boot.WorkspaceID, ListTransactions, defaults); err != nil || got["name"] {
+		t.Fatalf("transaction preference = %v, %v", got, err)
+	}
+	if _, err := service.Get(ctx, transactionReader, boot.WorkspaceID, ListFiles, defaults); !errors.Is(err, identity.ErrForbidden) {
+		t.Fatalf("transaction reader accessed file preferences: %v", err)
+	}
 
-	got, err := service.Get(ctx, actor, boot.WorkspaceID, "clients", defaults)
+	got, err := service.Get(ctx, actor, boot.WorkspaceID, ListMembers, defaults)
 	if err != nil || !got["name"] || got["email"] {
 		t.Fatalf("first visit = %v, %v; want declared defaults", got, err)
 	}
-	if err := service.Set(ctx, actor, boot.WorkspaceID, "clients", "name", false, defaults); err != nil {
+	if err := service.Set(ctx, actor, boot.WorkspaceID, ListMembers, "name", false, defaults); err != nil {
 		t.Fatal(err)
 	}
-	if err := service.Set(ctx, actor, boot.WorkspaceID, "clients", "email", true, defaults); err != nil {
+	if err := service.Set(ctx, actor, boot.WorkspaceID, ListMembers, "email", true, defaults); err != nil {
 		t.Fatal(err)
 	}
-	got, err = service.Get(ctx, actor, boot.WorkspaceID, "clients", defaults)
+	got, err = service.Get(ctx, actor, boot.WorkspaceID, ListMembers, defaults)
 	if err != nil || got["name"] || !got["email"] {
 		t.Fatalf("independent changes = %v, %v; want name hidden and email shown", got, err)
 	}
-	if err := service.Set(ctx, actor, boot.WorkspaceID, "clients", "name", true, defaults); err != nil {
+	if err := service.Set(ctx, actor, boot.WorkspaceID, ListMembers, "name", true, defaults); err != nil {
 		t.Fatal(err)
 	}
-	got, err = service.Get(ctx, actor, boot.WorkspaceID, "clients", defaults)
+	got, err = service.Get(ctx, actor, boot.WorkspaceID, ListMembers, defaults)
 	if err != nil || !got["name"] || !got["email"] {
 		t.Fatalf("default restored for one column = %v, %v", got, err)
 	}
-	if err := service.Reset(ctx, actor, boot.WorkspaceID, "clients"); err != nil {
+	if err := service.Reset(ctx, actor, boot.WorkspaceID, ListMembers); err != nil {
 		t.Fatal(err)
 	}
-	got, err = service.Get(ctx, actor, boot.WorkspaceID, "clients", defaults)
+	got, err = service.Get(ctx, actor, boot.WorkspaceID, ListMembers, defaults)
 	if err != nil || !got["name"] || got["email"] {
 		t.Fatalf("reset = %v, %v; want all defaults", got, err)
 	}
@@ -70,9 +104,9 @@ func TestPreferencesMergeIndependentlyAndResetByUserWorkspaceAndList(t *testing.
 	if err != nil || got["name"] {
 		t.Fatalf("transactions preference = %v, %v", got, err)
 	}
-	got, err = service.Get(ctx, actor, boot.WorkspaceID, ListClients, defaults)
+	got, err = service.Get(ctx, actor, boot.WorkspaceID, ListMembers, defaults)
 	if err != nil || !got["name"] {
-		t.Fatalf("client preference changed = %v, %v", got, err)
+		t.Fatalf("member preference changed = %v, %v", got, err)
 	}
 }
 
@@ -105,7 +139,10 @@ func TestPreferencesCannotBeReadOrChangedOutsideAuthenticatedScope(t *testing.T)
 	if err := db.QueryRowContext(ctx, "SELECT id FROM users WHERE email = 'other@example.com'").Scan(&userID); err != nil {
 		t.Fatal(err)
 	}
-	if err := auth.AddMember(ctx, owner, userID, identity.Member, identity.AuditContext{}); err != nil {
+	if _, err := db.ExecContext(ctx, `INSERT INTO workspace_roles (workspace_id,id,version,name,parents,grants) VALUES (?, 'member-reader', 1, 'Member reader', '[]', '[{"Permission":"resources:read"},{"Permission":"members:read"}]')`, boot.WorkspaceID); err != nil {
+		t.Fatal(err)
+	}
+	if err := auth.AddMember(ctx, owner, userID, identity.Member, identity.AuditContext{}, "member-reader"); err != nil {
 		t.Fatal(err)
 	}
 	member, err := auth.Authorize(ctx, userID, boot.WorkspaceID, identity.ResourcesRead)
@@ -114,24 +151,24 @@ func TestPreferencesCannotBeReadOrChangedOutsideAuthenticatedScope(t *testing.T)
 	}
 	service := NewService(db, config.SQLite, auth)
 	defaults := map[string]bool{"name": true}
-	if err := service.Set(ctx, owner, boot.WorkspaceID, "clients", "name", false, defaults); err != nil {
+	if err := service.Set(ctx, owner, boot.WorkspaceID, ListMembers, "name", false, defaults); err != nil {
 		t.Fatal(err)
 	}
-	got, err := service.Get(ctx, member, boot.WorkspaceID, "clients", defaults)
+	got, err := service.Get(ctx, member, boot.WorkspaceID, ListMembers, defaults)
 	if err != nil || !got["name"] {
 		t.Fatalf("other member preferences = %v, %v; want their default", got, err)
 	}
-	if err := service.Set(ctx, member, boot.WorkspaceID, "clients", "name", true, defaults); err != nil {
+	if err := service.Set(ctx, member, boot.WorkspaceID, ListMembers, "name", true, defaults); err != nil {
 		t.Fatal(err)
 	}
-	got, err = service.Get(ctx, owner, boot.WorkspaceID, "clients", defaults)
+	got, err = service.Get(ctx, owner, boot.WorkspaceID, ListMembers, defaults)
 	if err != nil || got["name"] {
 		t.Fatalf("owner preferences changed by another member = %v, %v; want hidden", got, err)
 	}
-	if err := service.Set(ctx, member, boot.WorkspaceID, "clients", "name", false, defaults); err != nil {
+	if err := service.Set(ctx, member, boot.WorkspaceID, ListMembers, "name", false, defaults); err != nil {
 		t.Fatal(err)
 	}
-	if err := service.Set(ctx, owner, boot.WorkspaceID, ListItems, "name", false, defaults); err != nil {
+	if err := service.Set(ctx, owner, boot.WorkspaceID, ListFiles, "name", false, defaults); err != nil {
 		t.Fatal(err)
 	}
 	otherWorkspaceID, err := auth.CreateWorkspace(ctx, owner, identity.WorkspaceCreateInput{Name: "Other workspace"}, identity.AuditContext{})
@@ -142,32 +179,32 @@ func TestPreferencesCannotBeReadOrChangedOutsideAuthenticatedScope(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := service.Set(ctx, otherWorkspaceActor, otherWorkspaceID, ListClients, "name", false, defaults); err != nil {
+	if err := service.Set(ctx, otherWorkspaceActor, otherWorkspaceID, ListMembers, "name", false, defaults); err != nil {
 		t.Fatal(err)
 	}
-	if err := service.Reset(ctx, owner, boot.WorkspaceID, ListClients); err != nil {
+	if err := service.Reset(ctx, owner, boot.WorkspaceID, ListMembers); err != nil {
 		t.Fatal(err)
 	}
-	got, err = service.Get(ctx, owner, boot.WorkspaceID, ListClients, defaults)
+	got, err = service.Get(ctx, owner, boot.WorkspaceID, ListMembers, defaults)
 	if err != nil || !got["name"] {
 		t.Fatalf("owner preferences after reset = %v, %v; want default", got, err)
 	}
-	got, err = service.Get(ctx, member, boot.WorkspaceID, ListClients, defaults)
+	got, err = service.Get(ctx, member, boot.WorkspaceID, ListMembers, defaults)
 	if err != nil || got["name"] {
 		t.Fatalf("other member preferences after reset = %v, %v; want hidden", got, err)
 	}
-	got, err = service.Get(ctx, owner, boot.WorkspaceID, ListItems, defaults)
+	got, err = service.Get(ctx, owner, boot.WorkspaceID, ListFiles, defaults)
 	if err != nil || got["name"] {
 		t.Fatalf("other list preferences after reset = %v, %v; want hidden", got, err)
 	}
-	got, err = service.Get(ctx, otherWorkspaceActor, otherWorkspaceID, ListClients, defaults)
+	got, err = service.Get(ctx, otherWorkspaceActor, otherWorkspaceID, ListMembers, defaults)
 	if err != nil || got["name"] {
 		t.Fatalf("other workspace preferences after reset = %v, %v; want hidden", got, err)
 	}
-	if _, err := service.Get(ctx, owner, 0, "clients", defaults); !errors.Is(err, identity.ErrForbidden) {
+	if _, err := service.Get(ctx, owner, 0, ListMembers, defaults); !errors.Is(err, identity.ErrForbidden) {
 		t.Fatalf("wrong workspace Get() error = %v, want forbidden", err)
 	}
-	if err := service.Set(ctx, owner, boot.WorkspaceID, "clients", "unknown", false, defaults); !errors.Is(err, ErrInvalidInput) {
+	if err := service.Set(ctx, owner, boot.WorkspaceID, ListMembers, "unknown", false, defaults); !errors.Is(err, ErrInvalidInput) {
 		t.Fatalf("unknown column Set() error = %v, want invalid input", err)
 	}
 	if err := service.Reset(ctx, owner, boot.WorkspaceID, "unknown"); !errors.Is(err, ErrInvalidInput) {

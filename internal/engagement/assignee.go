@@ -16,7 +16,14 @@ func (s *Service) SetAssignee(ctx context.Context, actor identity.Principal, wor
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, identity.ResourcesWrite); err != nil {
+	if err := s.authorizeEngagementInTx(ctx, tx, actor, workspaceID, engagementID, "engagements:update"); err != nil {
+		return err
+	}
+	plan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "engagements:update")
+	if err != nil {
+		return err
+	}
+	if !plan.Allows(identity.ResourceAttributes{AssignedTo: assignee}) {
 		return identity.ErrForbidden
 	}
 	var exists int

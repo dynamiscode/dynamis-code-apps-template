@@ -16,7 +16,7 @@ func (h *handler) setEngagementAgreement(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	workspace := identity.ParseWorkspaceIDOrZero(r.PathValue("workspaceId"))
-	actor, ok := h.workspaceBearer(w, r, workspace, identity.ResourcesWrite)
+	actor, ok := h.workspaceBearer(w, r, workspace, "engagements:update")
 	if !ok {
 		return
 	}
@@ -38,7 +38,7 @@ func (h *handler) setEngagementAssignee(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	workspace := identity.ParseWorkspaceIDOrZero(r.PathValue("workspaceId"))
-	actor, ok := h.workspaceBearer(w, r, workspace, identity.ResourcesWrite)
+	actor, ok := h.workspaceBearer(w, r, workspace, "engagements:update")
 	if !ok {
 		return
 	}
@@ -71,7 +71,7 @@ func (h *handler) getEngagementLabel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	workspace := identity.ParseWorkspaceIDOrZero(r.PathValue("workspaceId"))
-	actor, ok := h.workspaceBearer(w, r, workspace, identity.ResourcesRead)
+	actor, ok := h.workspaceBearer(w, r, workspace, identity.WorkspaceRead)
 	if !ok {
 		return
 	}
@@ -117,7 +117,7 @@ func (h *handler) setEngagementQuote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	workspace := identity.ParseWorkspaceIDOrZero(r.PathValue("workspaceId"))
-	actor, ok := h.workspaceBearer(w, r, workspace, identity.ResourcesWrite)
+	actor, ok := h.workspaceBearer(w, r, workspace, "engagements:update")
 	if !ok {
 		return
 	}
@@ -139,7 +139,7 @@ func (h *handler) setEngagementNextAction(w http.ResponseWriter, r *http.Request
 		return
 	}
 	workspace := identity.ParseWorkspaceIDOrZero(r.PathValue("workspaceId"))
-	actor, ok := h.workspaceBearer(w, r, workspace, identity.ResourcesWrite)
+	actor, ok := h.workspaceBearer(w, r, workspace, "engagements:update")
 	if !ok {
 		return
 	}
@@ -174,7 +174,7 @@ func (h *handler) listDueEngagements(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	workspace := identity.ParseWorkspaceIDOrZero(r.PathValue("workspaceId"))
-	actor, ok := h.workspaceBearer(w, r, workspace, identity.ResourcesRead)
+	actor, ok := h.workspaceBearer(w, r, workspace, "engagements:read")
 	if !ok {
 		return
 	}
@@ -192,7 +192,7 @@ func (h *handler) createEngagement(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	workspace := identity.ParseWorkspaceIDOrZero(r.PathValue("workspaceId"))
-	actor, ok := h.workspaceBearer(w, r, workspace, identity.ResourcesWrite)
+	actor, ok := h.workspaceBearer(w, r, workspace, "engagements:create")
 	if !ok {
 		return
 	}
@@ -216,7 +216,16 @@ func (h *handler) createEngagement(w http.ResponseWriter, r *http.Request) {
 		h.engagementError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, value)
+	if value.ID == 0 {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	visible, err := h.engagement.Get(r.Context(), actor, workspace, value.ID)
+	if err != nil {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	writeJSON(w, http.StatusCreated, visible)
 }
 
 func (h *handler) setEngagementName(w http.ResponseWriter, r *http.Request) {
@@ -225,7 +234,7 @@ func (h *handler) setEngagementName(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	workspace := identity.ParseWorkspaceIDOrZero(r.PathValue("workspaceId"))
-	actor, ok := h.workspaceBearer(w, r, workspace, identity.ResourcesWrite)
+	actor, ok := h.workspaceBearer(w, r, workspace, "engagements:update")
 	if !ok {
 		return
 	}
@@ -249,7 +258,7 @@ func (h *handler) getEngagement(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	workspace := identity.ParseWorkspaceIDOrZero(r.PathValue("workspaceId"))
-	actor, ok := h.workspaceBearer(w, r, workspace, identity.ResourcesRead)
+	actor, ok := h.workspaceBearer(w, r, workspace, "engagements:read")
 	if !ok {
 		return
 	}
@@ -267,7 +276,7 @@ func (h *handler) moveEngagement(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	workspace := identity.ParseWorkspaceIDOrZero(r.PathValue("workspaceId"))
-	actor, ok := h.workspaceBearer(w, r, workspace, identity.ResourcesWrite)
+	actor, ok := h.workspaceBearer(w, r, workspace, "engagements:update")
 	if !ok {
 		return
 	}
@@ -291,7 +300,7 @@ func (h *handler) listEngagementStages(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	workspace := identity.ParseWorkspaceIDOrZero(r.PathValue("workspaceId"))
-	actor, ok := h.workspaceBearer(w, r, workspace, identity.ResourcesRead)
+	actor, ok := h.workspaceBearer(w, r, workspace, "engagement_stages:read")
 	if !ok {
 		return
 	}
@@ -309,7 +318,7 @@ func (h *handler) createEngagementStage(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	workspace := identity.ParseWorkspaceIDOrZero(r.PathValue("workspaceId"))
-	actor, ok := h.workspaceBearer(w, r, workspace, identity.WorkspaceUpdate)
+	actor, ok := h.workspaceBearer(w, r, workspace, "engagement_stages:create")
 	if !ok {
 		return
 	}
@@ -323,6 +332,10 @@ func (h *handler) createEngagementStage(w http.ResponseWriter, r *http.Request) 
 		h.engagementError(w, r, err)
 		return
 	}
+	if _, err := h.identity.PlanResourceAccess(r.Context(), actor, workspace, "engagement_stages:read"); err != nil {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
 	writeJSON(w, http.StatusCreated, stage)
 }
 
@@ -332,7 +345,7 @@ func (h *handler) reorderEngagementStages(w http.ResponseWriter, r *http.Request
 		return
 	}
 	workspace := identity.ParseWorkspaceIDOrZero(r.PathValue("workspaceId"))
-	actor, ok := h.workspaceBearer(w, r, workspace, identity.WorkspaceUpdate)
+	actor, ok := h.workspaceBearer(w, r, workspace, "engagement_stages:update")
 	if !ok {
 		return
 	}
@@ -382,7 +395,7 @@ func (h *handler) stageEngagementCount(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	workspace := identity.ParseWorkspaceIDOrZero(r.PathValue("workspaceId"))
-	actor, ok := h.workspaceBearer(w, r, workspace, identity.WorkspaceUpdate)
+	actor, ok := h.workspaceBearer(w, r, workspace, "engagement_stages:read")
 	if !ok {
 		return
 	}
@@ -402,7 +415,7 @@ func (h *handler) archiveEngagementStage(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	workspace := identity.ParseWorkspaceIDOrZero(r.PathValue("workspaceId"))
-	actor, ok := h.workspaceBearer(w, r, workspace, identity.WorkspaceUpdate)
+	actor, ok := h.workspaceBearer(w, r, workspace, "engagement_stages:archive")
 	if !ok {
 		return
 	}

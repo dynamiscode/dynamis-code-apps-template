@@ -105,26 +105,61 @@ func TestCatalogRESTRolePermissions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	change := identity.RoleChange{Kind: identity.RoleChangeCreate, Draft: identity.WorkspaceRoleDraft{
+		Name: "Catalog reader", Grants: []identity.RoleGrant{
+			{Permission: "catalog_entries:read"}, {Permission: "prices:read"}, {Permission: "currencies:read"},
+		},
+	}}
+	preview, err := auth.PreviewWorkspaceRoleChange(ctx, owner, change, identity.RoleImpactQuery{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := auth.ApplyWorkspaceRoleChange(ctx, owner, change, preview.PreviewToken, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	roles, err := auth.ListWorkspaceRoles(ctx, owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var readerRole identity.WorkspaceRoleID
+	for _, workspaceRole := range roles {
+		if workspaceRole.Name == "Catalog reader" {
+			readerRole = workspaceRole.ID
+		}
+	}
+	if readerRole == "" {
+		t.Fatal("catalog reader role not found")
+	}
 	path := "/api/v1/workspaces/" + workspace + "/catalog"
 	for _, role := range []identity.Role{identity.Owner, identity.Admin, identity.Member, identity.Viewer} {
 		userID := ownerID
 		if role != identity.Owner {
-			invitation, err := auth.CreateInvitation(ctx, owner, string(role)+"@example.com", role, time.Hour, identity.AuditContext{})
+			var roleIDs []identity.WorkspaceRoleID
+			if role == identity.Member || role == identity.Viewer {
+				roleIDs = append(roleIDs, readerRole)
+			}
+			invitation, err := auth.CreateInvitation(ctx, owner, string(role)+"@example.com", role, time.Hour, identity.AuditContext{}, roleIDs...)
 			if err != nil {
 				t.Fatal(err)
 			}
-			userID, _, err = auth.CreateInvitedLocalUser(ctx, invitation.Secret, "long-enough-password", identity.AuditContext{})
+			proof, err := auth.BeginInvitationEmailVerification(ctx, invitation.Secret)
+			if err != nil {
+				t.Fatal(err)
+			}
+			userID, _, err = auth.CreateInvitedLocalUser(ctx, proof.Secret, "long-enough-password", identity.AuditContext{})
 			if err != nil {
 				t.Fatal(err)
 			}
 		}
-		principal, err := auth.Authorize(ctx, userID, workspaceID, identity.ResourcesRead)
+		principal, err := auth.Authorize(ctx, userID, workspaceID, "catalog_entries:read")
 		if err != nil {
 			t.Fatal(err)
 		}
-		scopes := []identity.Permission{identity.ResourcesRead}
-		if role != identity.Viewer {
-			scopes = append(scopes, identity.ResourcesWrite)
+		scopes := []identity.Permission{"catalog_entries:read", "prices:read", "currencies:read"}
+		if role == identity.Owner || role == identity.Admin {
+			scopes = append(scopes, "catalog_entries:create", "catalog_entries:update",
+				"catalog_entries:archive", "catalog_entries:restore", "catalog_entries:delete",
+				"prices:create", "prices:update", "prices:delete")
 		}
 		token, err := auth.CreateAPIToken(ctx, principal, "catalog", scopes, nil, identity.AuditContext{})
 		if err != nil {

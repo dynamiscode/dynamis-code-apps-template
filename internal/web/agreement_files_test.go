@@ -57,8 +57,14 @@ func TestAgreementFileChoicesAuthorizationAndWorkspace(t *testing.T) {
 	if err != nil || !available || page.Total != 1 || len(page.Files) != 1 || page.Files[0].ID != ready.ID {
 		t.Fatalf("choices: %+v available=%v err=%v", page, available, err)
 	}
-	noRead := actor
-	noRead.Permissions = map[identity.Permission]bool{identity.ResourcesWrite: true}
+	token, err := env.auth.CreateAPIToken(ctx, actor, "no file read", []identity.Permission{"files:create"}, nil, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	noRead, err := env.auth.AuthenticateAPIToken(ctx, token.Secret, "files:create", identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, tc := range []struct {
 		name      string
 		h         *Handler

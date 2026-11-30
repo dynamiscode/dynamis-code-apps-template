@@ -39,7 +39,7 @@ templ mcpConsentPage(data viewmodel.PageData) {
 						Options:  consentWorkspaceOptions(consent.Workspaces),
 					})
 				</fieldset>
-				<p class="status-line">{ data.T("oauth.consent_help") } { data.T("oauth.consent_scope_note") }</p>
+				<p class="status-line">{ data.T("oauth.consent_help") } { data.T("oauth.consent_scope_note") } { data.T("oauth.consent_conditional_note") }</p>
 				<div class="consent-actions">
 					@atoms.Button(atoms.ButtonProps{
 						Class: "btn-primary",
@@ -66,10 +66,64 @@ templ errorPage(data viewmodel.PageData) {
 }
 
 func mcpScopeKey(scope string) string {
-	if scope == "resources:write" {
+	switch scope {
+	case "resources:read":
+		return "oauth.scope_read"
+	case "resources:write":
 		return "oauth.scope_write"
+	case "clients:read":
+		return "oauth.scope_clients_read"
+	case "clients:create":
+		return "oauth.scope_clients_create"
+	case "clients:update":
+		return "oauth.scope_clients_update"
+	case "clients:archive":
+		return "oauth.scope_clients_archive"
+	case "clients:restore":
+		return "oauth.scope_clients_restore"
+	case "clients:delete":
+		return "oauth.scope_clients_delete"
+	case "engagements:delete":
+		return "oauth.scope_engagements_delete"
+	case "client_fields:read":
+		return "oauth.scope_client_fields_read"
+	case "client_fields:create":
+		return "oauth.scope_client_fields_create"
+	case "client_fields:archive":
+		return "oauth.scope_client_fields_archive"
+	case "client_fields:restore":
+		return "oauth.scope_client_fields_restore"
+	case "client_fields:delete":
+		return "oauth.scope_client_fields_delete"
+	case "transactions:read":
+		return "oauth.scope_transactions_read"
+	case "transactions:create":
+		return "oauth.scope_transactions_create"
+	case "transactions:update":
+		return "oauth.scope_transactions_update"
+	case "transactions:void":
+		return "oauth.scope_transactions_void"
+	case "transaction_totals:read":
+		return "oauth.scope_transaction_totals_read"
+	case "payment_methods:read":
+		return "oauth.scope_payment_methods_read"
+	case "payment_methods:create":
+		return "oauth.scope_payment_methods_create"
+	case "payment_methods:update":
+		return "oauth.scope_payment_methods_update"
+	case "expense_categories:read":
+		return "oauth.scope_expense_categories_read"
+	case "expense_categories:create":
+		return "oauth.scope_expense_categories_create"
+	case "expense_categories:update":
+		return "oauth.scope_expense_categories_update"
+	case "expense_categories:archive":
+		return "oauth.scope_expense_categories_archive"
+	case "currencies:read":
+		return "oauth.scope_currencies_read"
+	default:
+		return scope
 	}
-	return "oauth.scope_read"
 }
 
 func consentWorkspaceOptions(workspaces []viewmodel.McpWorkspaceChoice) []atoms.RadioOption {

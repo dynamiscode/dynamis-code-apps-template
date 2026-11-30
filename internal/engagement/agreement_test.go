@@ -52,6 +52,23 @@ func TestAgreementCanBeRecordedAndCleared(t *testing.T) {
 		t.Fatal(err)
 	}
 	shortID := id.EncodeKey(id.TypeFile, fileID)
+	var memberID identity.UserID
+	if err := db.QueryRowContext(ctx, `INSERT INTO users (email, created_at) VALUES (?, ?) RETURNING id`, "agreement-member@example.com", "2026-01-01T00:00:00Z").Scan(&memberID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO workspace_roles (workspace_id, id, version, name, parents, grants) VALUES (?, 'agreement-updater', 1, 'Agreement updater', '[]', '[{"Permission":"engagements:update","Conditions":["assigned_to_current_member"]}]')`, boot.WorkspaceID); err != nil {
+		t.Fatal(err)
+	}
+	if err := auth.AddMember(ctx, actor, memberID, identity.Member, identity.AuditContext{}, "agreement-updater"); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.SetAssignee(ctx, actor, boot.WorkspaceID, e.ID, memberID, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	member := identity.Principal{UserID: memberID, WorkspaceID: boot.WorkspaceID, AuthMethod: "test"}
+	if err := svc.SetAgreement(ctx, member, boot.WorkspaceID, e.ID, Agreement{FileID: shortID}, identity.AuditContext{}); !errors.Is(err, identity.ErrForbidden) {
+		t.Fatalf("file access required: %v", err)
+	}
 	if err := svc.SetAgreement(ctx, actor, boot.WorkspaceID, e.ID, Agreement{Recorded: true, FileID: shortID}, identity.AuditContext{}); err != nil {
 		t.Fatal(err)
 	}

@@ -76,12 +76,13 @@ func (s *Service) AddTimelineEntry(ctx context.Context, actor identity.Principal
 		return TimelineEntry{}, err
 	}
 	defer tx.Rollback()
-	if _, err = s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, identity.ResourcesWrite); err != nil {
-		return TimelineEntry{}, identity.ErrForbidden
-	}
-	client, err := s.get(ctx, tx, workspaceID, clientID)
+	client, err := s.authorizedClient(ctx, tx, actor, workspaceID, clientID, clientUpdate)
 	if err != nil {
 		return TimelineEntry{}, err
+	}
+	readable := s.readableClient(ctx, tx, actor, workspaceID, client)
+	if input.CorrectsID != nil && !readable {
+		return TimelineEntry{}, ErrNotFound
 	}
 	if input.CorrectsID != nil {
 		var exists int
@@ -98,7 +99,7 @@ func (s *Service) AddTimelineEntry(ctx context.Context, actor identity.Principal
 	if err = s.queryRow(ctx, tx, `INSERT INTO client_timeline_entries (workspace_id, client_id, author_id, entry_type, channel, text, corrects_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, workspaceID, clientID, actor.UserID, input.Type, input.Channel, input.Text, input.CorrectsID, formatTime(now)).Scan(&entry.ID); err != nil {
 		return TimelineEntry{}, err
 	}
-	if err = s.recordChange(ctx, tx, workspaceID, clientID, "timeline_added", client.Version, now); err != nil {
+	if _, err = s.recordChange(ctx, tx, workspaceID, clientID, "timeline_added", client.Version, now); err != nil {
 		return TimelineEntry{}, err
 	}
 	if err = s.recordAudit(ctx, tx, actor, workspaceID, audit, auditRecord{eventType: "client.timeline_added", action: "client.timeline.add", targetType: "client", targetKey: int64(clientID), metadata: "{}", at: now}); err != nil {
@@ -106,6 +107,9 @@ func (s *Service) AddTimelineEntry(ctx context.Context, actor identity.Principal
 	}
 	if err = tx.Commit(); err != nil {
 		return TimelineEntry{}, err
+	}
+	if !readable {
+		return TimelineEntry{}, nil
 	}
 	return entry, nil
 }
@@ -156,10 +160,7 @@ func (s *Service) TimelineEntryNewestPage(ctx context.Context, actor identity.Pr
 		return 0, err
 	}
 	defer tx.Rollback()
-	if _, err = s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, identity.ResourcesRead); err != nil {
-		return 0, ErrNotFound
-	}
-	if _, err = s.get(ctx, tx, workspaceID, clientID); err != nil {
+	if _, err = s.authorizedClient(ctx, tx, actor, workspaceID, clientID, clientRead); err != nil {
 		return 0, err
 	}
 	var created string
@@ -190,12 +191,11 @@ func (s *Service) listTimelineEntries(ctx context.Context, actor identity.Princi
 		return nil, err
 	}
 	defer tx.Rollback()
-	if _, err = s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, identity.ResourcesRead); err != nil {
-		return nil, ErrNotFound
-	}
-	if _, err = s.get(ctx, tx, workspaceID, clientID); err != nil {
+	if _, err = s.authorizedClient(ctx, tx, actor, workspaceID, clientID, clientRead); err != nil {
 		return nil, err
 	}
+	memberPlan, memberErr := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "members:read")
+	readMembers := memberErr == nil && memberPlan.Allows(identity.ResourceAttributes{})
 	query := `SELECT id, author_id, entry_type, channel, text, corrects_id, created_at FROM client_timeline_entries WHERE workspace_id = ? AND client_id = ?`
 	args := []any{workspaceID, clientID}
 	if search != "" {
@@ -226,7 +226,7 @@ func (s *Service) listTimelineEntries(ctx context.Context, actor identity.Princi
 			return nil, err
 		}
 		entry.ClientID = clientID
-		if author.Valid {
+		if author.Valid && (readMembers || identity.UserID(author.Int64) == actor.UserID) {
 			value := identity.UserID(author.Int64)
 			entry.AuthorID = &value
 		}

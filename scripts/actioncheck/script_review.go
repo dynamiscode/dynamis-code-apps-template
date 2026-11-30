@@ -39,7 +39,7 @@ var reviewedExecutableAttributes = map[string]map[string]int{
 	"internal/web/engagement_new.templ":                        {`x-data="engagementClientPicker"`: 1, `x-data="engagementNotesEditor"`: 1},
 	"internal/web/security.templ":                              {`x-data="passkeyEnroll"`: 1},
 	"internal/web/notifications.templ":                         {`x-data="notificationsLive"`: 1},
-	"internal/web/components/templates/workspace.templ":        {`x-data="pageBehaviors"`: 1, `@click="toggleDrawer"`: 1},
+	"internal/web/components/templates/workspace.templ":        {`x-data="pageBehaviors"`: 1, `@click="toggleDrawer"`: 2, `@keydown.escape.window="closeDrawer"`: 1, `@resize.window="closeDrawerOnDesktop"`: 1, `@keydown.tab="trapDrawerFocus"`: 1},
 	"internal/web/components/organisms/dashboard_header.templ": {`@click="toggleDrawer"`: 2},
 }
 

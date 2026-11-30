@@ -53,8 +53,19 @@ func testUpdate(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if _, err := s.Update(ctx, actor, owner.WorkspaceID, entry.ID, UpdateInput{ExpectedRevision: entry.Revision, Field: "note", Value: "missing kind"}); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("update without correction kind: %v", err)
+	}
+	if _, err := s.Void(ctx, actor, owner.WorkspaceID, entry.ID, "missing kind", ""); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("void without correction kind: %v", err)
+	}
+	var refundID EntryID
 	update := func(id EntryID, revision int64, field, value string) (Entry, error) {
-		return s.Update(ctx, actor, owner.WorkspaceID, id, UpdateInput{ExpectedRevision: revision, Field: field, Value: value})
+		kind := "non_refund"
+		if id == refundID {
+			kind = "refund"
+		}
+		return s.Update(ctx, actor, owner.WorkspaceID, id, UpdateInput{Kind: kind, ExpectedRevision: revision, Field: field, Value: value})
 	}
 	updated, err := update(entry.ID, entry.Revision, "description", "  Corrected  ")
 	if err != nil || updated.ID != entry.ID || updated.Description != "Corrected" || updated.Revision != entry.Revision+1 {
@@ -137,6 +148,25 @@ func testUpdate(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	refundID = refund.ID
+	for _, tc := range []struct {
+		id       EntryID
+		revision int64
+		kind     string
+	}{
+		{receipt.ID, receipt.Revision, "refund"},
+		{refund.ID, refund.Revision, "non_refund"},
+		{refund.ID + 1000000, 1, "non_refund"},
+	} {
+		_, err := s.Update(ctx, actor, owner.WorkspaceID, tc.id, UpdateInput{Kind: tc.kind, ExpectedRevision: tc.revision, Field: "note", Value: "wrong kind"})
+		if !errors.Is(err, identity.ErrNotFound) || !errors.Is(err, ErrInvalidInput) {
+			t.Fatalf("mismatched or missing update: %v", err)
+		}
+		_, err = s.Void(ctx, actor, owner.WorkspaceID, tc.id, "wrong kind", tc.kind)
+		if !errors.Is(err, identity.ErrNotFound) || !errors.Is(err, ErrInvalidInput) {
+			t.Fatalf("mismatched or missing void: %v", err)
+		}
+	}
 	for _, tc := range []struct {
 		id           EntryID
 		revision     int64
@@ -157,7 +187,7 @@ func testUpdate(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 	if err != nil || refund.AmountMinor != 600 {
 		t.Fatalf("refund reduction: %+v %v", refund, err)
 	}
-	if _, err := s.Void(ctx, actor, owner.WorkspaceID, refund.ID, "mistake"); err != nil {
+	if _, err := s.Void(ctx, actor, owner.WorkspaceID, refund.ID, "mistake", "refund"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := update(refund.ID, refund.Revision, "note", "voided"); !errors.Is(err, ErrInvalidInput) {
@@ -297,7 +327,7 @@ func testUpdate(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Update(ctx, otherActor, other, receipt.ID, UpdateInput{ExpectedRevision: receipt.Revision, Field: "note", Value: "foreign"}); !errors.Is(err, ErrInvalidInput) {
+	if _, err := s.Update(ctx, otherActor, other, receipt.ID, UpdateInput{Kind: "non_refund", ExpectedRevision: receipt.Revision, Field: "note", Value: "foreign"}); !errors.Is(err, ErrInvalidInput) {
 		t.Fatalf("workspace isolation: %v", err)
 	}
 	if _, err := db.ExecContext(ctx, `UPDATE workspace_members SET role = 'member' WHERE workspace_id = $1 AND user_id = $2`, owner.WorkspaceID, owner.UserID); err != nil {

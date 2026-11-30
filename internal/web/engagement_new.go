@@ -26,15 +26,20 @@ func (h *Handler) newEngagement(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	workspace := identity.ParseWorkspaceIDOrZero(r.PathValue("workspaceId"))
-	actor, session, csrf, ok := h.workspaceSession(w, r, workspace, identity.ResourcesWrite)
+	actor, session, csrf, ok := h.workspaceSession(w, r, workspace, "engagements:create")
 	if !ok {
+		return
+	}
+	plan, err := h.identity.PlanResourceAccess(r.Context(), actor, workspace, "engagements:create")
+	if err != nil || !plan.Allows(identity.ResourceAttributes{}) {
+		h.renderError(w, http.StatusForbidden)
 		return
 	}
 	status, errorKey := http.StatusOK, ""
 	clientValue := r.URL.Query().Get("client")
 	pickerAction := ""
 	if r.Method == http.MethodPost {
-		actor, ok = h.mutationPrincipal(w, r)
+		actor, ok = h.engagementMutationPrincipal(w, r)
 		if !ok {
 			return
 		}
@@ -49,6 +54,10 @@ func (h *Handler) newEngagement(w http.ResponseWriter, r *http.Request) {
 			created, err := h.engagement.Create(r.Context(), actor, workspace, engagement.Input{Name: r.FormValue("name"), ClientID: clientID, StageID: stageID, Notes: r.FormValue("notes")}, auditContext(r))
 			switch {
 			case err == nil:
+				if created.ID == 0 {
+					w.WriteHeader(http.StatusNoContent)
+					return
+				}
 				h.redirect(w, r, engagementContextURL(clientContextURL(h.clientsPath(workspace)+"/"+clientID.String()+"/engagements/"+created.ID.String(), r.URL.Query().Get("return")), engagementReturnPath(workspace, r.URL.Query().Get("engagement_return"))))
 				return
 			case errors.Is(err, identity.ErrForbidden):

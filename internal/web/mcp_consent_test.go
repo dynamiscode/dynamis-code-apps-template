@@ -30,6 +30,27 @@ func consentQuery(clientID string) url.Values {
 	}
 }
 
+func TestParseMCPCoreScopes(t *testing.T) {
+	scopes, err := parseMCPScopes("resources:read resources:write resources:read")
+	if err != nil || len(scopes) != 2 {
+		t.Fatalf("scopes = %v, %v", scopes, err)
+	}
+	if _, err := parseMCPScopes("resources:invented"); err == nil {
+		t.Fatal("unknown scope accepted")
+	}
+}
+
+func TestParseMCPClientScopes(t *testing.T) {
+	raw := "clients:read clients:create clients:update clients:archive clients:restore clients:delete client_fields:read client_fields:create client_fields:archive client_fields:restore client_fields:delete resources:read resources:write clients:read"
+	scopes, err := parseMCPScopes(raw)
+	if err != nil || len(scopes) != 13 {
+		t.Fatalf("scopes = %v, %v", scopes, err)
+	}
+	if _, err := parseMCPScopes("clients:invented"); err == nil {
+		t.Fatal("unknown scope accepted")
+	}
+}
+
 func TestMCPConsentRequiresSessionAndApprovesOnce(t *testing.T) {
 	ctx := context.Background()
 	handler, auth, workspaceID, _ := testWebConfigured(t, 10, false, func(h *Handler) {
@@ -141,4 +162,89 @@ func withoutCSRFDeny(form url.Values) string {
 	}
 	copied.Set("decision", "deny")
 	return copied.Encode()
+}
+
+func TestMCPTransactionConsent(t *testing.T) {
+	ctx := context.Background()
+	handler, auth, workspaceID, _ := testWebConfigured(t, 10, false, func(h *Handler) {
+		h.EnableMCPOAuth(consentResource)
+	})
+	client, err := auth.RegisterOAuthClient(ctx, "Transactions client", []string{consentRedirect}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	loginPage := request(handler, http.MethodGet, "/login", nil, nil, nil)
+	loginCSRF := responseCookie(loginPage, "login_csrf")
+	loggedIn := request(handler, http.MethodPost, "/login", url.Values{
+		"email": {"owner@example.com"}, "password": {"long-enough-password"}, "csrf": {loginCSRF.Value},
+	}, []*http.Cookie{loginCSRF}, nil)
+	cookies := []*http.Cookie{responseCookie(loggedIn, "session"), responseCookie(loggedIn, "csrf")}
+	params := consentQuery(client.ClientID)
+	params.Set("scope", "transactions:create payment_methods:read currencies:read")
+	page := request(handler, http.MethodGet, "/oauth/authorize?"+params.Encode(), nil, append(cookies, &http.Cookie{Name: "locale", Value: "es"}), nil)
+	if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), "Crear transacciones") || !strings.Contains(page.Body.String(), "Leer métodos de pago") {
+		t.Fatalf("transaction consent page = %d %s", page.Code, page.Body.String())
+	}
+	params.Set("decision", "approve")
+	params.Set("workspace_id", workspaceID.String())
+	params.Set("csrf", cookies[1].Value)
+	approved := request(handler, http.MethodPost, "/oauth/authorize", params, cookies, nil)
+	location, err := url.Parse(approved.Header().Get("Location"))
+	if approved.Code != http.StatusSeeOther || err != nil || location.Query().Get("code") == "" {
+		t.Fatalf("approve transaction consent = %d %s", approved.Code, approved.Header().Get("Location"))
+	}
+	tokens, err := auth.ExchangeOAuthCode(ctx, location.Query().Get("code"), client.ClientID, consentRedirect, consentVerifier, consentResource, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	principal, err := auth.AuthenticateOAuthAccessToken(ctx, tokens.AccessToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := auth.PlanResourceAccess(ctx, principal, workspaceID, "transactions:create"); err != nil {
+		t.Fatalf("approved transaction action: %v", err)
+	}
+	if _, err := auth.PlanResourceAccess(ctx, principal, workspaceID, "transactions:read"); err == nil {
+		t.Fatal("unapproved transaction read was granted")
+	}
+}
+
+func TestMCPClientCascadeConsent(t *testing.T) {
+	ctx := context.Background()
+	handler, auth, workspaceID, _ := testWebConfigured(t, 10, false, func(h *Handler) { h.EnableMCPOAuth(consentResource) })
+	client, err := auth.RegisterOAuthClient(ctx, "Client manager", []string{consentRedirect}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	loginPage := request(handler, http.MethodGet, "/login", nil, nil, nil)
+	loginCSRF := responseCookie(loginPage, "login_csrf")
+	loggedIn := request(handler, http.MethodPost, "/login", url.Values{"email": {"owner@example.com"}, "password": {"long-enough-password"}, "csrf": {loginCSRF.Value}}, []*http.Cookie{loginCSRF}, nil)
+	cookies := []*http.Cookie{responseCookie(loggedIn, "session"), responseCookie(loggedIn, "csrf")}
+	params := consentQuery(client.ClientID)
+	params.Set("scope", "clients:delete engagements:delete")
+	page := request(handler, http.MethodGet, "/oauth/authorize?"+params.Encode(), nil, append(cookies, &http.Cookie{Name: "locale", Value: "es"}), nil)
+	if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), "Eliminar clientes") || !strings.Contains(page.Body.String(), "Eliminar gestiones") {
+		t.Fatalf("cascade consent page = %d %s", page.Code, page.Body.String())
+	}
+	params.Set("decision", "approve")
+	params.Set("workspace_id", workspaceID.String())
+	params.Set("csrf", cookies[1].Value)
+	approved := request(handler, http.MethodPost, "/oauth/authorize", params, cookies, nil)
+	location, err := url.Parse(approved.Header().Get("Location"))
+	if approved.Code != http.StatusSeeOther || err != nil || location.Query().Get("code") == "" {
+		t.Fatalf("approve cascade consent = %d", approved.Code)
+	}
+	tokens, err := auth.ExchangeOAuthCode(ctx, location.Query().Get("code"), client.ClientID, consentRedirect, consentVerifier, consentResource, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	principal, err := auth.AuthenticateOAuthAccessToken(ctx, tokens.AccessToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, scope := range []identity.Permission{"clients:delete", "engagements:delete"} {
+		if _, err := auth.PlanResourceAccess(ctx, principal, workspaceID, scope); err != nil {
+			t.Fatalf("approved %s: %v", scope, err)
+		}
+	}
 }

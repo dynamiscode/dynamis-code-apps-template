@@ -14,6 +14,9 @@ const (
 	invitationError invitationOutputKind = iota
 	invitationPageMarkup
 	invitationContinueMarkup
+	invitationProofMarkup
+	invitationProofSent
+	invitationNotice
 	invitationRedirect
 	invitationLogin
 	invitationHandoff
@@ -46,6 +49,22 @@ func (h *Handler) serveInvitation(decide func(*http.Request) invitationOutput) h
 			h.renderInvitationComponent(writer, request, result.status, result.data, invitationView)
 		case invitationContinueMarkup:
 			h.renderInvitationComponent(writer, request, result.status, result.data, invitationContinueView)
+		case invitationProofMarkup:
+			if result.newCSRF != "" {
+				h.setCookie(writer, "invitation_csrf", result.newCSRF, time.Now().Add(10*time.Minute), true)
+			}
+			h.renderInvitationComponent(writer, request, result.status, result.data, invitationProofView)
+		case invitationProofSent:
+			h.renderInvitationComponent(writer, request, result.status, result.data, invitationProofSentView)
+		case invitationNotice:
+			if result.session.Secret != "" {
+				h.setCookie(writer, "session", result.session.Secret, result.session.ExpiresAt, true)
+				h.setCookie(writer, "csrf", result.session.CSRFSecret, result.session.ExpiresAt, true)
+			}
+			h.clearCookie(writer, "invitation_csrf")
+			h.clearCookie(writer, "invitation_handoff")
+			h.clearCookie(writer, "invitation_handoff_binding")
+			h.renderInvitationComponent(writer, request, http.StatusOK, viewmodel.PageData{Title: "Workspace invitation", ReturnTo: result.target}, invitationNoticeView)
 		case invitationRedirect:
 			h.redirect(writer, request, result.target)
 		case invitationLogin:
@@ -56,7 +75,11 @@ func (h *Handler) serveInvitation(decide func(*http.Request) invitationOutput) h
 			if result.clearCSRF {
 				h.clearCookie(writer, "invitation_csrf")
 			}
-			http.Redirect(writer, request, invitationLoginLocation, http.StatusSeeOther)
+			target := result.target
+			if target == "" {
+				target = invitationLoginLocation
+			}
+			http.Redirect(writer, request, target, http.StatusSeeOther)
 		case invitationRegistered:
 			h.setCookie(writer, "session", result.session.Secret, result.session.ExpiresAt, true)
 			h.setCookie(writer, "csrf", result.session.CSRFSecret, result.session.ExpiresAt, true)

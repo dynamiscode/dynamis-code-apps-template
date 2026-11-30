@@ -43,7 +43,7 @@ func (s *Service) Get(
 	if err := validInput(listKey, "", defaults); err != nil {
 		return nil, err
 	}
-	if _, err := s.auth.AuthorizePrincipal(ctx, actor, workspaceID, identity.ResourcesRead); err != nil {
+	if err := s.authorizeList(ctx, actor, workspaceID, listKey); err != nil {
 		return nil, identity.ErrForbidden
 	}
 	result := make(map[string]bool, len(defaults))
@@ -119,7 +119,7 @@ func (s *Service) apply(
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, identity.ResourcesRead); err != nil {
+	if err := s.authorizeListInTx(ctx, tx, actor, workspaceID, listKey); err != nil {
 		return identity.ErrForbidden
 	}
 	for columnKey, value := range visible {
@@ -165,7 +165,7 @@ func (s *Service) Reset(
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, identity.ResourcesRead); err != nil {
+	if err := s.authorizeListInTx(ctx, tx, actor, workspaceID, listKey); err != nil {
 		return identity.ErrForbidden
 	}
 	if _, err := tx.ExecContext(ctx, database.Rebind(s.driver, `
@@ -177,6 +177,42 @@ func (s *Service) Reset(
 		return err
 	}
 	return tx.Commit()
+}
+
+func listReadPermission(listKey string) identity.Permission {
+	if listKey == ListMembers {
+		return identity.MembersRead
+	}
+	if listKey == ListFiles {
+		return "files:read"
+	}
+	return identity.ResourcesRead
+}
+
+func (s *Service) authorizeList(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, listKey string) error {
+	if listKey == ListClients {
+		_, err := s.auth.PlanResourceAccess(ctx, actor, workspaceID, "clients:read")
+		return err
+	}
+	if listKey == ListTransactions {
+		_, err := s.auth.PlanResourceAccess(ctx, actor, workspaceID, "transactions:read")
+		return err
+	}
+	_, err := s.auth.AuthorizePrincipal(ctx, actor, workspaceID, listReadPermission(listKey))
+	return err
+}
+
+func (s *Service) authorizeListInTx(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspaceID identity.WorkspaceID, listKey string) error {
+	if listKey == ListClients {
+		_, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "clients:read")
+		return err
+	}
+	if listKey == ListTransactions {
+		_, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "transactions:read")
+		return err
+	}
+	_, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, listReadPermission(listKey))
+	return err
 }
 
 func validInput(listKey, columnKey string, defaults map[string]bool) error {

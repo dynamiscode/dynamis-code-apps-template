@@ -57,7 +57,8 @@ func checkMethods(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 		t.Fatal(err)
 	}
 	readOnly := actor
-	readOnly.Permissions = map[identity.Permission]bool{identity.ResourcesRead: true}
+	readOnly.TokenKind = "test"
+	readOnly.Permissions = map[identity.Permission]bool{"payment_methods:read": true}
 	visible, err := s.ListMethods(ctx, readOnly, owner.WorkspaceID)
 	if err != nil {
 		t.Fatal(err)
@@ -70,6 +71,10 @@ func checkMethods(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 	}
 	if !found {
 		t.Fatalf("read-only owner cannot see disabled method: %+v", visible)
+	}
+	filterMethods, err := s.ListFilterMethods(ctx, readOnly, owner.WorkspaceID)
+	if err != nil || len(filterMethods) != len(visible) {
+		t.Fatalf("historical method choices: %+v, %v", filterMethods, err)
 	}
 	if _, err := s.SaveMethod(ctx, readOnly, owner.WorkspaceID, "cash", "Notes", true); !errors.Is(err, identity.ErrForbidden) {
 		t.Fatalf("read-only owner managed method: %v", err)
@@ -166,10 +171,35 @@ func checkMethods(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 	if !foundRemaining {
 		t.Fatalf("enabled method %q missing from method list", remaining)
 	}
+	blindMethodWriter := actor
+	blindMethodWriter.TokenKind = "test"
+	blindMethodWriter.Permissions = map[identity.Permission]bool{"payment_methods:create": true, "payment_methods:update": true}
+	for _, attempt := range []struct {
+		id, name string
+		enabled  bool
+	}{
+		{remaining, remaining, false},
+		{"missing-method", "Unused name", false},
+		{"", "Notes", true},
+	} {
+		if got, err := s.SaveMethod(ctx, blindMethodWriter, owner.WorkspaceID, attempt.id, attempt.name, attempt.enabled); err != nil || got != (Method{}) {
+			t.Fatalf("write-only method processed response: %+v, %v", got, err)
+		}
+	}
+	methods, err = s.Methods(ctx, actor, owner.WorkspaceID)
+	if err != nil || len(methods) != 1 || methods[0] != remaining {
+		t.Fatalf("last method invariant: %v, %v", methods, err)
+	}
 	for i := range 103 {
 		if _, err := db.ExecContext(ctx, `INSERT INTO transactions_payment_methods (workspace_id, name, display_name, enabled) VALUES ($1, $2, $3, $4)`, owner.WorkspaceID, fmt.Sprintf("historical-%03d", i), fmt.Sprintf("Historical %03d", i), i != 0); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if got, err := s.SaveMethod(ctx, blindMethodWriter, owner.WorkspaceID, "", "Over limit", true); err != nil || got != (Method{}) {
+		t.Fatalf("write-only method limit response: %+v, %v", got, err)
+	}
+	if _, err := s.SaveMethod(ctx, blindMethodWriter, owner.WorkspaceID, "", "Invalid", false); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("invalid method syntax: %v", err)
 	}
 	first, err := s.ListMethodPage(ctx, actor, owner.WorkspaceID, "", false)
 	if err != nil || len(first) != 101 {
@@ -189,8 +219,82 @@ func checkMethods(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 		}
 	}
 	unauthorized := actor
+	unauthorized.TokenKind = "test"
 	unauthorized.Permissions = map[identity.Permission]bool{}
 	if _, err := s.ListMethodPage(ctx, unauthorized, owner.WorkspaceID, "", false); !errors.Is(err, identity.ErrForbidden) {
 		t.Fatalf("unauthorized method page: %v", err)
+	}
+	writeOnly := actor
+	writeOnly.TokenKind = "test"
+	writeOnly.Permissions = map[identity.Permission]bool{
+		"payment_methods:create":     true,
+		"payment_methods:update":     true,
+		"expense_categories:create":  true,
+		"expense_categories:update":  true,
+		"expense_categories:archive": true,
+	}
+	if _, err := s.Currencies(ctx, writeOnly, owner.WorkspaceID); !errors.Is(err, identity.ErrForbidden) {
+		t.Fatalf("currencies without read: %v", err)
+	}
+	currencyReader := writeOnly
+	currencyReader.Permissions = map[identity.Permission]bool{"currencies:read": true}
+	if _, err := s.Currencies(ctx, currencyReader, owner.WorkspaceID); err != nil {
+		t.Fatalf("currency read without transaction access: %v", err)
+	}
+	if _, err := s.ListMethods(ctx, writeOnly, owner.WorkspaceID); !errors.Is(err, identity.ErrForbidden) {
+		t.Fatalf("methods without read: %v", err)
+	}
+	if _, err := s.Categories(ctx, writeOnly, owner.WorkspaceID); !errors.Is(err, identity.ErrForbidden) {
+		t.Fatalf("categories without read: %v", err)
+	}
+	// Use an existing method: the fixture above deliberately exceeds the create limit.
+	if result, err := s.SaveMethod(ctx, writeOnly, owner.WorkspaceID, "cash", "Renamed cash", false); err != nil || result != (Method{}) {
+		t.Fatalf("write-only method update: %+v, %v", result, err)
+	}
+	if result, err := s.ChangeCategory(ctx, writeOnly, owner.WorkspaceID, 0, "Travel", false); err != nil || result != (Category{}) {
+		t.Fatalf("write-only category create: %+v, %v", result, err)
+	}
+	if got, err := s.ChangeCategory(ctx, writeOnly, owner.WorkspaceID, 0, "Travel", false); err != nil || got != (Category{}) {
+		t.Fatalf("write-only duplicate category response: %+v, %v", got, err)
+	}
+	if _, err := s.ChangeCategory(ctx, actor, owner.WorkspaceID, 0, "Travel", false); !errors.Is(err, ErrDuplicateCategory) {
+		t.Fatalf("readable duplicate category: %v", err)
+	}
+	categories, err := s.Categories(ctx, actor, owner.WorkspaceID)
+	if err != nil || len(categories) != 1 {
+		t.Fatalf("created category: %+v, %v", categories, err)
+	}
+	if result, err := s.ChangeCategory(ctx, writeOnly, owner.WorkspaceID, categories[0].ID, "Trips", false); err != nil || result != (Category{}) {
+		t.Fatalf("write-only category update: %+v, %v", result, err)
+	}
+	if result, err := s.ChangeCategory(ctx, writeOnly, owner.WorkspaceID, categories[0].ID, "", true); err != nil || result != (Category{}) {
+		t.Fatalf("write-only category archive: %+v, %v", result, err)
+	}
+	categories, err = s.Categories(ctx, actor, owner.WorkspaceID)
+	if err != nil || len(categories) != 1 || !categories[0].Archived {
+		t.Fatalf("archived category visibility: %+v, %v", categories, err)
+	}
+	if got, err := s.ChangeCategory(ctx, writeOnly, owner.WorkspaceID, categories[0].ID, "", true); err != nil || got != (Category{}) {
+		t.Fatalf("write-only archived category: %+v, %v", got, err)
+	}
+	if got, err := s.ChangeCategory(ctx, writeOnly, owner.WorkspaceID, categories[0].ID+1000, "", true); err != nil || got != (Category{}) {
+		t.Fatalf("write-only missing category: %+v, %v", got, err)
+	}
+	if got, err := s.ChangeCategory(ctx, writeOnly, owner.WorkspaceID, categories[0].ID+1000, "Unused", false); err != nil || got != (Category{}) {
+		t.Fatalf("write-only missing category update: %+v, %v", got, err)
+	}
+	if _, err := s.ChangeCategory(ctx, writeOnly, owner.WorkspaceID, 0, "", true); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("invalid category syntax: %v", err)
+	}
+	createOnly := writeOnly
+	createOnly.Permissions = map[identity.Permission]bool{"expense_categories:create": true, "payment_methods:create": true}
+	if _, err := s.ChangeCategory(ctx, createOnly, owner.WorkspaceID, categories[0].ID, "No", false); !errors.Is(err, identity.ErrForbidden) {
+		t.Fatalf("category update with create only: %v", err)
+	}
+	if _, err := s.ChangeCategory(ctx, createOnly, owner.WorkspaceID, categories[0].ID, "", true); !errors.Is(err, identity.ErrForbidden) {
+		t.Fatalf("category archive with create only: %v", err)
+	}
+	if _, err := s.SaveMethod(ctx, createOnly, owner.WorkspaceID, "cash", "No", true); !errors.Is(err, identity.ErrForbidden) {
+		t.Fatalf("method update with create only: %v", err)
 	}
 }

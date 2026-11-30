@@ -16,7 +16,7 @@ func (h *handler) transactionsTotals(writer http.ResponseWriter, request *http.R
 		return
 	}
 	workspaceID := identity.ParseWorkspaceIDOrZero(request.PathValue("workspaceId"))
-	principal, ok := h.workspaceBearer(writer, request, workspaceID, identity.ResourcesRead)
+	principal, ok := h.workspaceBearer(writer, request, workspaceID, "transaction_totals:read")
 	if !ok {
 		return
 	}
@@ -35,7 +35,7 @@ func (h *handler) listTransactionsEntries(writer http.ResponseWriter, request *h
 		return
 	}
 	workspaceID := identity.ParseWorkspaceIDOrZero(request.PathValue("workspaceId"))
-	principal, ok := h.workspaceBearer(writer, request, workspaceID, identity.ResourcesRead)
+	principal, ok := h.workspaceBearer(writer, request, workspaceID, "transactions:read")
 	if !ok {
 		return
 	}
@@ -78,7 +78,7 @@ func (h *handler) listTransactionsMethods(writer http.ResponseWriter, request *h
 		return
 	}
 	workspaceID := identity.ParseWorkspaceIDOrZero(request.PathValue("workspaceId"))
-	principal, ok := h.workspaceBearer(writer, request, workspaceID, identity.ResourcesRead)
+	principal, ok := h.workspaceBearer(writer, request, workspaceID, "payment_methods:read")
 	if !ok {
 		return
 	}
@@ -99,7 +99,11 @@ func (h *handler) saveTransactionsMethod(writer http.ResponseWriter, request *ht
 		return
 	}
 	workspaceID := identity.ParseWorkspaceIDOrZero(request.PathValue("workspaceId"))
-	principal, ok := h.workspaceBearer(writer, request, workspaceID, identity.ResourcesWrite)
+	permission := identity.Permission("payment_methods:create")
+	if request.Method == http.MethodPut {
+		permission = "payment_methods:update"
+	}
+	principal, ok := h.workspaceBearer(writer, request, workspaceID, permission)
 	if !ok {
 		return
 	}
@@ -125,6 +129,10 @@ func (h *handler) saveTransactionsMethod(writer http.ResponseWriter, request *ht
 		h.transactionsError(writer, request, err)
 		return
 	}
+	if method.ID == "" {
+		writer.WriteHeader(http.StatusNoContent)
+		return
+	}
 	status := http.StatusOK
 	if request.Method == http.MethodPost {
 		status = http.StatusCreated
@@ -138,7 +146,7 @@ func (h *handler) createTransactionsEntry(writer http.ResponseWriter, request *h
 		return
 	}
 	workspaceID := identity.ParseWorkspaceIDOrZero(request.PathValue("workspaceId"))
-	principal, ok := h.workspaceBearer(writer, request, workspaceID, identity.ResourcesWrite)
+	principal, ok := h.workspaceBearer(writer, request, workspaceID, "transactions:create")
 	if !ok {
 		return
 	}
@@ -184,6 +192,10 @@ func (h *handler) createTransactionsEntry(writer http.ResponseWriter, request *h
 		h.transactionsError(writer, request, err)
 		return
 	}
+	if entry.ID == 0 {
+		writer.WriteHeader(http.StatusNoContent)
+		return
+	}
 	writeJSON(writer, http.StatusCreated, entry)
 }
 
@@ -193,7 +205,7 @@ func (h *handler) voidTransactionsEntry(writer http.ResponseWriter, request *htt
 		return
 	}
 	workspaceID := identity.ParseWorkspaceIDOrZero(request.PathValue("workspaceId"))
-	principal, ok := h.workspaceBearer(writer, request, workspaceID, identity.ResourcesWrite)
+	principal, ok := h.workspaceBearer(writer, request, workspaceID, "transactions:void")
 	if !ok {
 		return
 	}
@@ -204,14 +216,19 @@ func (h *handler) voidTransactionsEntry(writer http.ResponseWriter, request *htt
 	}
 	var body struct {
 		Reason string `json:"reason"`
+		Kind   string `json:"kind"`
 	}
 	if err := decodeJSON(request, &body); err != nil {
 		h.badJSON(writer, request, err)
 		return
 	}
-	entry, err := h.transactions.Void(request.Context(), principal, workspaceID, transactions.EntryID(entryID), body.Reason)
+	entry, err := h.transactions.Void(request.Context(), principal, workspaceID, transactions.EntryID(entryID), body.Reason, body.Kind)
 	if err != nil {
 		h.transactionsError(writer, request, err)
+		return
+	}
+	if entry.ID == 0 {
+		writer.WriteHeader(http.StatusNoContent)
 		return
 	}
 	writeJSON(writer, http.StatusOK, entry)
@@ -219,6 +236,8 @@ func (h *handler) voidTransactionsEntry(writer http.ResponseWriter, request *htt
 
 func (h *handler) transactionsError(writer http.ResponseWriter, request *http.Request, err error) {
 	switch {
+	case errors.Is(err, identity.ErrNotFound):
+		notFoundProblem(writer, request)
 	case errors.Is(err, identity.ErrForbidden):
 		writeProblem(writer, request, http.StatusForbidden, "forbidden", "Access is denied.")
 	case errors.Is(err, transactions.ErrDuplicateCategory):
@@ -240,7 +259,7 @@ func (h *handler) listTransactionsCategories(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	workspace := identity.ParseWorkspaceIDOrZero(r.PathValue("workspaceId"))
-	principal, ok := h.workspaceBearer(w, r, workspace, identity.ResourcesRead)
+	principal, ok := h.workspaceBearer(w, r, workspace, "expense_categories:read")
 	if !ok {
 		return
 	}
@@ -258,7 +277,13 @@ func (h *handler) changeTransactionsCategory(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	workspace := identity.ParseWorkspaceIDOrZero(r.PathValue("workspaceId"))
-	principal, ok := h.workspaceBearer(w, r, workspace, identity.ResourcesWrite)
+	permission := identity.Permission("expense_categories:create")
+	if r.Method == http.MethodPut || r.Method == http.MethodPatch {
+		permission = "expense_categories:update"
+	} else if r.Method == http.MethodDelete {
+		permission = "expense_categories:archive"
+	}
+	principal, ok := h.workspaceBearer(w, r, workspace, permission)
 	if !ok {
 		return
 	}
@@ -283,6 +308,10 @@ func (h *handler) changeTransactionsCategory(w http.ResponseWriter, r *http.Requ
 	category, err := h.transactions.ChangeCategory(r.Context(), principal, workspace, categoryID, body.Name, r.Method == http.MethodDelete)
 	if err != nil {
 		h.transactionsError(w, r, err)
+		return
+	}
+	if category.ID == 0 {
+		w.WriteHeader(http.StatusNoContent)
 		return
 	}
 	status := http.StatusOK

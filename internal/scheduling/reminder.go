@@ -2,9 +2,11 @@ package scheduling
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -15,7 +17,82 @@ import (
 	"example.com/dynamis-code/apps-template/internal/platform/mail"
 )
 
-// ReconcileReminders requests reminders for upcoming bookings created before upgrade.
+// SetReminderAuthority designates the caller's API token for reminder delivery.
+// Passing a zero token removes the designation.
+func (s *Service) SetReminderAuthority(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, user identity.UserID, token identity.APITokenID) error {
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspace, identity.WorkspaceUpdate); err != nil {
+		return err
+	}
+	if token == 0 {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM workspace_reminder_authority WHERE workspace_id = $1`, workspace); err != nil {
+			return err
+		}
+		return tx.Commit()
+	}
+	if user != actor.UserID {
+		return identity.ErrForbidden
+	}
+	principal, err := s.auth.BackgroundPrincipalInTx(ctx, tx, workspace, user, token)
+	if err != nil {
+		return err
+	}
+	for _, permission := range []identity.Permission{"bookings:read", "engagements:read", "clients:read"} {
+		if _, err := s.auth.PlanResourceAccessInTx(ctx, tx, principal, workspace, permission); err != nil {
+			return err
+		}
+	}
+	scopes, err := s.auth.BackgroundTokenScopesInTx(ctx, tx, workspace, user, token)
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO workspace_reminder_authority (workspace_id, user_id, token_id, scopes) VALUES ($1, $2, $3, $4)
+		ON CONFLICT (workspace_id) DO UPDATE SET user_id = excluded.user_id, token_id = excluded.token_id, scopes = excluded.scopes`, workspace, user, token, scopes)
+	if err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (s *Service) reminderPrincipal(ctx context.Context, tx *sql.Tx, workspace identity.WorkspaceID) (identity.Principal, error) {
+	var user identity.UserID
+	var token identity.APITokenID
+	var scopes string
+	if err := tx.QueryRowContext(ctx, `SELECT user_id, token_id, scopes FROM workspace_reminder_authority WHERE workspace_id = $1`, workspace).Scan(&user, &token, &scopes); err != nil {
+		return identity.Principal{}, err
+	}
+	return s.auth.BackgroundPrincipalWithCeilingInTx(ctx, tx, workspace, user, token, scopes)
+}
+
+func (s *Service) denyReminder(ctx context.Context, tx *sql.Tx, workspace identity.WorkspaceID) error {
+	var user identity.UserID
+	var token identity.APITokenID
+	err := tx.QueryRowContext(ctx, `SELECT user_id, token_id FROM workspace_reminder_authority WHERE workspace_id = $1`, workspace).Scan(&user, &token)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	metadata := "{}"
+	if err == nil {
+		metadata = fmt.Sprintf(`{"tokenId":%d}`, token)
+	}
+	if err := s.auth.RecordAuditInTx(ctx, tx, identity.AuditEvent{
+		EventType: "booking.reminder_denied", ActorUserID: user, AuthMethod: "api_token",
+		WorkspaceID: workspace, TargetType: "workspace", Action: "booking.reminder.send",
+		Outcome: "denied", Metadata: metadata, CreatedAt: time.Now().UTC(),
+	}); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	return jobs.Failure{Category: "reminder-authorization"}
+}
+
+// ReconcileReminders backfills booking identifiers and times without reading recipients.
 func (s *Service) ReconcileReminders(ctx context.Context) error {
 	var after BookingID
 	for {
@@ -76,9 +153,9 @@ func (s *Service) ReconcileReminders(ctx context.Context) error {
 }
 
 func refreshReminder(ctx context.Context, tx *sql.Tx, workspace identity.WorkspaceID, booking BookingID, force bool) error {
-	var start, status, email string
+	var start, status string
 	var engagement int64
-	err := tx.QueryRowContext(ctx, `SELECT b.starts_at, b.status, COALESCE(c.email, ''), COALESCE(b.engagement_id, 0) FROM scheduling_bookings b LEFT JOIN engagements e ON e.id = b.engagement_id AND e.workspace_id = b.workspace_id LEFT JOIN clients c ON c.id = e.client_id AND c.workspace_id = b.workspace_id WHERE b.workspace_id = $1 AND b.id = $2`, workspace, booking).Scan(&start, &status, &email, &engagement)
+	err := tx.QueryRowContext(ctx, `SELECT starts_at, status, COALESCE(engagement_id, 0) FROM scheduling_bookings WHERE workspace_id = $1 AND id = $2`, workspace, booking).Scan(&start, &status, &engagement)
 	if err != nil {
 		return err
 	}
@@ -86,7 +163,7 @@ func refreshReminder(ctx context.Context, tx *sql.Tx, workspace identity.Workspa
 	if err != nil {
 		return err
 	}
-	if status != string(BookingBooked) || strings.TrimSpace(email) == "" || !when.After(time.Now()) {
+	if status != string(BookingBooked) || engagement == 0 || !when.After(time.Now()) {
 		return notifications.CancelBookingReminderTx(ctx, tx, workspace, int64(booking))
 	}
 	return notifications.RequestBookingReminderTx(ctx, tx, workspace, int64(booking), engagement, when, force)
@@ -147,6 +224,23 @@ func (s *Service) ReminderHandler(sender mail.Sender) jobs.Handler {
 			return err
 		}
 		defer tx.Rollback()
+		principal, err := s.reminderPrincipal(ctx, tx, job.WorkspaceID)
+		if errors.Is(err, sql.ErrNoRows) || errors.Is(err, identity.ErrForbidden) || errors.Is(err, identity.ErrInvalidToken) {
+			return s.denyReminder(ctx, tx, job.WorkspaceID)
+		}
+		if err != nil {
+			return err
+		}
+		bookingAccess, err := s.auth.PlanResourceAccessInTx(ctx, tx, principal, job.WorkspaceID, "bookings:read")
+		if errors.Is(err, identity.ErrForbidden) {
+			return s.denyReminder(ctx, tx, job.WorkspaceID)
+		}
+		if err != nil {
+			return err
+		}
+		if !bookingAccess.Allows(identity.ResourceAttributes{}) {
+			return s.denyReminder(ctx, tx, job.WorkspaceID)
+		}
 		// Serialize booking changes against delivery, including on SQLite.
 		result, err := tx.ExecContext(ctx, `UPDATE scheduling_bookings SET status = status WHERE workspace_id = $1 AND id = $2`, job.WorkspaceID, request.BookingID)
 		if err != nil {
@@ -167,12 +261,39 @@ func (s *Service) ReminderHandler(sender mail.Sender) jobs.Handler {
 		if err != nil || n == 0 {
 			return err
 		}
-		var start, status, email, zone string
-		err = tx.QueryRowContext(ctx, `SELECT b.starts_at, b.status, COALESCE(c.email, ''), w.time_zone FROM scheduling_bookings b JOIN workspaces w ON w.id = b.workspace_id LEFT JOIN engagements e ON e.id = b.engagement_id AND e.workspace_id = b.workspace_id LEFT JOIN clients c ON c.id = e.client_id AND c.workspace_id = b.workspace_id WHERE b.workspace_id = $1 AND b.id = $2`, job.WorkspaceID, request.BookingID).Scan(&start, &status, &email, &zone)
+		engagementAccess, err := s.auth.PlanResourceAccessInTx(ctx, tx, principal, job.WorkspaceID, "engagements:read")
+		if errors.Is(err, identity.ErrForbidden) {
+			return s.denyReminder(ctx, tx, job.WorkspaceID)
+		}
+		if err != nil {
+			return err
+		}
+		clientAccess, err := s.auth.PlanResourceAccessInTx(ctx, tx, principal, job.WorkspaceID, "clients:read")
+		if errors.Is(err, identity.ErrForbidden) {
+			return s.denyReminder(ctx, tx, job.WorkspaceID)
+		}
+		if err != nil {
+			return err
+		}
+		var start, status, zone string
+		var engagementID, clientID int64
+		var assignee, creator identity.UserID
+		err = tx.QueryRowContext(ctx, `SELECT b.starts_at, b.status, w.time_zone, COALESCE(e.id, 0), COALESCE(e.assignee_id, 0), COALESCE(c.id, 0), COALESCE(c.created_by_user_id, 0) FROM scheduling_bookings b JOIN workspaces w ON w.id = b.workspace_id LEFT JOIN engagements e ON e.id = b.engagement_id AND e.workspace_id = b.workspace_id LEFT JOIN clients c ON c.id = e.client_id AND c.workspace_id = b.workspace_id WHERE b.workspace_id = $1 AND b.id = $2`, job.WorkspaceID, request.BookingID).Scan(&start, &status, &zone, &engagementID, &assignee, &clientID, &creator)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
 		}
 		if err != nil {
+			return err
+		}
+		if engagementID == 0 || engagementID != request.EngagementID || clientID == 0 {
+			return nil
+		}
+		if !engagementAccess.Allows(identity.ResourceAttributes{AssignedTo: assignee}) ||
+			!clientAccess.Allows(identity.ResourceAttributes{CreatedBy: creator}) {
+			return s.denyReminder(ctx, tx, job.WorkspaceID)
+		}
+		var email string
+		if err := tx.QueryRowContext(ctx, `SELECT email FROM clients WHERE workspace_id = $1 AND id = $2`, job.WorkspaceID, clientID).Scan(&email); err != nil {
 			return err
 		}
 		when, err := time.Parse(bookingTimeLayout, start)
@@ -195,8 +316,18 @@ func (s *Service) ReminderHandler(sender mail.Sender) jobs.Handler {
 			if err != nil {
 				return err
 			}
-			if err := mail.SendFor(ctx, delivery, job.WorkspaceID.String(), email, "Booking reminder", "Your booking starts at "+when.In(location).Format(time.RFC3339)+" ("+zone+")."); err != nil {
+			body := "Your booking starts at " + when.In(location).Format(time.RFC3339) + " (" + zone + ")."
+			key := fmt.Sprintf("booking-reminder/%d/%x", job.ID, sha256.Sum256([]byte(job.Payload+"\x00"+email+"\x00"+body)))
+			if err := mail.SendIdempotentFor(ctx, delivery, job.WorkspaceID.String(), email, "Booking reminder", body, key); err != nil {
 				return jobs.Failure{Category: "email-delivery"}
+			}
+			if err := s.auth.RecordAuditInTx(ctx, tx, identity.AuditEvent{
+				EventType: "booking.reminder_sent", ActorUserID: principal.UserID, AuthMethod: principal.AuthMethod,
+				WorkspaceID: job.WorkspaceID, TargetType: "booking", TargetKey: request.BookingID,
+				Action: "booking.reminder.send", Outcome: "success",
+				Metadata: fmt.Sprintf(`{"tokenId":%d}`, principal.TokenKey), CreatedAt: time.Now().UTC(),
+			}); err != nil {
+				return err
 			}
 		}
 		outcome := jobs.EvaluateJobOutcome(job.AttemptCount, jobs.MaxAttempts, nil, time.Now().UTC())

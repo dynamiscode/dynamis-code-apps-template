@@ -213,14 +213,18 @@ func (s *Service) AuthenticateSessionForWorkspace(
 	if err != nil {
 		return Principal{}, err
 	}
-	principal, err := s.Authorize(
-		ctx, session.UserID, workspaceID, permission,
-	)
+	principal, err := s.authorize(ctx, s.db, session.UserID, workspaceID, "")
 	if err != nil {
 		return Principal{}, err
 	}
 	principal.AuthMethod = session.AuthMethod
 	principal.AuthLevel = session.AuthLevel
+	principal.sessionID = session.ID
+	if permission != "" {
+		if _, err := s.PlanResourceAccess(ctx, principal, workspaceID, permission); err != nil {
+			return Principal{}, err
+		}
+	}
 	mfaRequired, err := s.MFARequired(ctx, session.UserID)
 	if err != nil {
 		return Principal{}, err

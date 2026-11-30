@@ -282,7 +282,7 @@ func execute(options options, endpoint *url.URL, method string, body any, header
 	}
 	if response.StatusCode >= 200 && response.StatusCode < 300 {
 		if response.StatusCode == http.StatusNoContent {
-			_, _ = io.WriteString(stdout, "{\"deleted\":true}\n")
+			_, _ = io.WriteString(stdout, "{\"processed\":true}\n")
 		} else {
 			if !json.Valid(data) {
 				return failure(stderr, 1, "response_invalid")

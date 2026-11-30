@@ -94,7 +94,10 @@ func (h *Handler) listViewState(request *http.Request, principal identity.Princi
 	if search := request.URL.Query().Get("q"); search != "" {
 		state.Active += "?q=" + url.QueryEscape(search)
 	}
-	state.CanShare = principal.Permissions[identity.WorkspaceUpdate]
+	_, createErr := h.identity.AuthorizePrincipal(request.Context(), principal, workspaceID, identity.Permission("shared_views:create"))
+	_, updateErr := h.identity.AuthorizePrincipal(request.Context(), principal, workspaceID, identity.Permission("shared_views:update"))
+	_, deleteErr := h.identity.AuthorizePrincipal(request.Context(), principal, workspaceID, identity.Permission("shared_views:delete"))
+	state.CanShare = createErr == nil
 	if archived {
 		state.SaveReason = "clients.views_active_only"
 	}
@@ -108,8 +111,9 @@ func (h *Handler) listViewState(request *http.Request, principal identity.Princi
 	for _, view := range views {
 		state.Views = append(state.Views, viewmodel.ListViewOption{
 			ID: view.ID, Name: view.Name, Shared: view.Shared, Default: view.ID == defaultID,
-			Editable: view.CreatedBy == principal.UserID || (view.Shared && principal.Permissions[identity.WorkspaceUpdate]),
-			Current:  sameViewQuery(view.State.Query, request.URL.Query()),
+			Editable:  (!view.Shared && view.CreatedBy == principal.UserID) || (view.Shared && updateErr == nil),
+			Deletable: (!view.Shared && view.CreatedBy == principal.UserID) || (view.Shared && deleteErr == nil),
+			Current:   sameViewQuery(view.State.Query, request.URL.Query()),
 		})
 	}
 	return state
@@ -142,7 +146,14 @@ func (h *Handler) viewRequest(writer http.ResponseWriter, request *http.Request)
 		h.renderError(writer, http.StatusNotFound)
 		return "", identity.Principal{}, 0, false
 	}
-	principal, ok := h.clientPreferencePrincipal(writer, request)
+	permission := identity.ResourcesRead
+	if listKey == listviews.ListMembers {
+		permission = identity.MembersRead
+	}
+	if listKey == listviews.ListClients {
+		permission = "clients:read"
+	}
+	principal, ok := h.clientPreferencePrincipal(writer, request, permission)
 	if !ok {
 		return "", identity.Principal{}, 0, false
 	}

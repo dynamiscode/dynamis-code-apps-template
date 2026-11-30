@@ -30,8 +30,11 @@ func (s *Service) DeleteField(
 	}
 	defer tx.Rollback()
 	if _, err := s.auth.AuthorizePrincipalInTx(
-		ctx, tx, actor, workspaceID, identity.WorkspaceUpdate,
+		ctx, tx, actor, workspaceID, identity.Permission("client_fields:delete"),
 	); err != nil {
+		return identity.ErrForbidden
+	}
+	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, clientUpdate); err != nil {
 		return identity.ErrForbidden
 	}
 	ref, err := s.fieldRef(ctx, tx, workspaceID, fieldID)

@@ -19,6 +19,7 @@ func TestCatalogWebRoleMatrix(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	readerRole := fixtureWorkspaceRole(t, auth, actor, "catalog_entries:read", "prices:read", "currencies:read")
 	path := "/workspaces/" + workspace.String() + "/catalog"
 	ownerSession, err := auth.CreateSession(ctx, owner.UserID, "local", "", time.Hour, identity.AuditContext{})
 	if err != nil {
@@ -29,11 +30,17 @@ func TestCatalogWebRoleMatrix(t *testing.T) {
 		t.Run(string(role), func(t *testing.T) {
 			user := owner.UserID
 			if role != identity.Owner {
-				inv, err := auth.CreateInvitation(ctx, actor, string(role)+"@example.com", role, time.Hour, identity.AuditContext{})
+				invitationRole := role
+				var roleIDs []identity.WorkspaceRoleID
+				if role == identity.Member || role == identity.Viewer {
+					invitationRole = identity.Member
+					roleIDs = append(roleIDs, readerRole)
+				}
+				inv, err := auth.CreateInvitation(ctx, actor, string(role)+"@example.com", invitationRole, time.Hour, identity.AuditContext{}, roleIDs...)
 				if err != nil {
 					t.Fatal(err)
 				}
-				user, _, err = auth.CreateInvitedLocalUser(ctx, inv.Secret, "long-enough-password", identity.AuditContext{})
+				user, _, err = auth.CreateInvitedLocalUser(ctx, fixtureInvitationProof(t, auth, inv.Secret), "long-enough-password", identity.AuditContext{})
 				if err != nil {
 					t.Fatal(err)
 				}

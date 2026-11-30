@@ -237,17 +237,7 @@ func TestFilesViewerListsAndDownloadsWithoutUploadControls(t *testing.T) {
 	click(t, owner, `.file-upload-form button[type="submit"]`)
 	eventually(t, owner, visibleDownloadExpr("viewer-readable.txt"), "owner upload not listed")
 
-	navigate(t, owner, workspacePath+"/settings/invitations")
-	fill(t, owner, "#invite-email", "viewer-417@example.com")
-	selectByLabelID(t, owner, "invite-role", "viewer")
-	click(t, owner, `form[action$="/settings/invitations"] button[name="action"][value="create"]`)
-	waitVisible(t, owner, `input[aria-label="Copy this invitation link"]`)
-	invitation := eval[string](t, owner, `document.querySelector('input[aria-label="Copy this invitation link"]').value`)
-
-	viewer := newTab(t, 1280, 900, "")
-	navigate(t, viewer, invitation)
-	fill(t, viewer, "#invite-password", "viewer-long-password")
-	click(t, viewer, `button[name="action"][value="register"]`)
+	viewer := inviteMember(t, owner, workspacePath, "viewer-417@example.com", "viewer")
 	eventually(t, viewer, fmt.Sprintf(`new RegExp(%s + "$").test(location.pathname)`, jsString(regexp.QuoteMeta(workspacePath))), "viewer did not reach workspace")
 	navigate(t, viewer, workspacePath+"/files")
 	eventually(t, viewer, `document.querySelectorAll(".list-view-table, .list-view-cards").length > 0`, "viewer list not rendered")

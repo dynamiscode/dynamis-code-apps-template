@@ -495,7 +495,7 @@ func engagementBoardColumns(data viewmodel.PageData, columns []engagementBoardCo
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				if data.CanEditClients && !boardHasMoveTarget(stages, item.StageID) {
+				if data.EngagementCanUpdate[item.ID] && !boardHasMoveTarget(stages, item.StageID) {
 					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 43, "<p>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
@@ -514,7 +514,7 @@ func engagementBoardColumns(data viewmodel.PageData, columns []engagementBoardCo
 						return templ_7745c5c3_Err
 					}
 				}
-				if data.CanEditClients && boardHasMoveTarget(stages, item.StageID) {
+				if data.EngagementCanUpdate[item.ID] && boardHasMoveTarget(stages, item.StageID) {
 					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 45, "<details><summary class=\"btn btn-outline btn-sm\">")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err

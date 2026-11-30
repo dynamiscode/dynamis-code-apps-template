@@ -150,7 +150,8 @@ func (s *Service) ApproveOAuthConsent(
 		return "", ErrOAuthInvalidRequest
 	}
 	for _, scope := range scopes {
-		if _, err := s.authorize(ctx, tx, session.UserID, workspaceID, scope); err != nil {
+		actor := Principal{UserID: session.UserID, WorkspaceID: workspaceID, AuthMethod: session.AuthMethod, sessionID: session.ID}
+		if _, err := s.planResourceAccess(ctx, tx, actor, workspaceID, scope); err != nil {
 			return "", ErrForbidden
 		}
 	}
@@ -247,6 +248,9 @@ func (s *Service) ExchangeOAuthCode(
 		!pkceMatches(codeVerifier, row.codeChallenge) {
 		return OAuthTokenSet{}, ErrOAuthInvalidGrant
 	}
+	if !s.oauthScopesHeld(ctx, tx, row) {
+		return OAuthTokenSet{}, ErrOAuthInvalidGrant
+	}
 	if err := s.consumeOAuthSecret(ctx, tx, row.tokenID, now); err != nil {
 		return OAuthTokenSet{}, err
 	}
@@ -293,6 +297,9 @@ func (s *Service) RefreshOAuthToken(
 	if !row.usable(now) {
 		return OAuthTokenSet{}, ErrOAuthInvalidGrant
 	}
+	if !s.oauthScopesHeld(ctx, tx, row) {
+		return OAuthTokenSet{}, ErrOAuthInvalidGrant
+	}
 	if err := s.consumeOAuthSecret(ctx, tx, row.tokenID, now); err != nil {
 		return OAuthTokenSet{}, err
 	}
@@ -313,20 +320,21 @@ func (s *Service) RefreshOAuthToken(
 func (s *Service) AuthenticateOAuthAccessToken(ctx context.Context, token string) (Principal, error) {
 	now := s.now().UTC()
 	var grantKey int64
+	var accessTokenID string
 	var userID UserID
 	var encodedScopes string
 	var workspaceID WorkspaceID
 	var tokenExpires, tokenRevoked, grantRevoked, sessionRevoked, sessionExpires sql.NullString
 	var authLevel int
 	if err := s.queryRow(ctx, s.db, `
-		SELECT g.id, g.user_id, g.workspace_id, g.scopes, g.auth_level,
+		SELECT g.id, t.id, g.user_id, g.workspace_id, g.scopes, g.auth_level,
 			t.expires_at, t.revoked_at, g.revoked_at, s.revoked_at, s.expires_at
 		FROM oauth_tokens t
 		JOIN oauth_grants g ON g.id = t.grant_id
 		JOIN sessions s ON s.id = g.session_id
 		WHERE t.secret_hash = ? AND t.kind = 'access'
 	`, hashSecret(token)).Scan(
-		&grantKey, &userID, &workspaceID, &encodedScopes, &authLevel,
+		&grantKey, &accessTokenID, &userID, &workspaceID, &encodedScopes, &authLevel,
 		&tokenExpires, &tokenRevoked, &grantRevoked, &sessionRevoked, &sessionExpires,
 	); err != nil {
 		return Principal{}, ErrInvalidToken
@@ -346,17 +354,23 @@ func (s *Service) AuthenticateOAuthAccessToken(ctx context.Context, token string
 	} else if required {
 		return Principal{}, ErrMFARequired
 	}
-	allowed := permissionsForRole(role)
+	current, err := s.authorize(ctx, s.db, userID, workspaceID, "")
+	if err != nil {
+		return Principal{}, ErrInvalidToken
+	}
 	permissions := make(map[Permission]bool)
+	credentialScopes := make(map[Permission]bool)
 	for _, scope := range decodeScopes(encodedScopes) {
-		if allowed[scope] {
+		credentialScopes[scope] = true
+		if current.Permissions[scope] {
 			permissions[scope] = true
 		}
 	}
 	return Principal{
 		UserID: userID, WorkspaceID: workspaceID, Role: role,
 		Permissions: permissions, AuthMethod: "mcp_oauth", TokenKind: string(id.TypeOAuthGrant), TokenKey: grantKey,
-		AuthLevel: AuthLevel(authLevel),
+		AuthLevel:    AuthLevel(authLevel),
+		oauthTokenID: accessTokenID, credentialScopes: credentialScopes,
 	}, nil
 }
 
@@ -403,6 +417,16 @@ type oauthSecretRow struct {
 func (row oauthSecretRow) usable(now time.Time) bool {
 	return !row.revoked.Valid && !row.grantRevoked.Valid && !row.sessionRevoked.Valid &&
 		!isExpired(now, row.expiresAt) && !isExpired(now, row.sessionExpires)
+}
+
+func (s *Service) oauthScopesHeld(ctx context.Context, tx *sql.Tx, row oauthSecretRow) bool {
+	actor := Principal{UserID: row.userID, WorkspaceID: row.workspaceID, AuthMethod: "session"}
+	for _, scope := range row.scopes {
+		if _, err := s.planResourceAccess(ctx, tx, actor, row.workspaceID, scope); err != nil {
+			return false
+		}
+	}
+	return len(row.scopes) > 0
 }
 
 func (s *Service) loadOAuthSecret(
@@ -532,7 +556,16 @@ func pkceMatches(verifier, challenge string) bool {
 
 func mcpScopesOnly(scopes []Permission) bool {
 	for _, scope := range scopes {
-		if scope != ResourcesRead && scope != ResourcesWrite {
+		switch scope {
+		case ResourcesRead, ResourcesWrite,
+			"clients:read", "clients:create", "clients:update",
+			"clients:archive", "clients:restore", "clients:delete", "engagements:delete",
+			"client_fields:read", "client_fields:create", "client_fields:archive", "client_fields:restore", "client_fields:delete",
+			"transactions:read", "transactions:create", "transactions:update", "transactions:void", "transaction_totals:read",
+			"payment_methods:read", "payment_methods:create", "payment_methods:update",
+			"expense_categories:read", "expense_categories:create", "expense_categories:update", "expense_categories:archive",
+			"currencies:read":
+		default:
 			return false
 		}
 	}

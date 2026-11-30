@@ -43,11 +43,8 @@ type Category struct {
 }
 
 func (s *Service) Categories(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID) ([]Category, error) {
-	principal, err := s.auth.AuthorizePrincipal(ctx, actor, workspace, identity.ResourcesRead)
-	if err != nil {
-		return nil, err
-	}
-	if !identity.CanReadTransactions(principal) {
+	plan, err := s.auth.PlanResourceAccess(ctx, actor, workspace, "expense_categories:read")
+	if err != nil || !plan.Allows(identity.ResourceAttributes{}) {
 		return nil, identity.ErrForbidden
 	}
 	rows, err := s.db.QueryContext(ctx, `SELECT id, name, archived FROM transactions_expense_categories WHERE workspace_id = $1 ORDER BY name, id`, workspace)
@@ -78,15 +75,20 @@ func (s *Service) changeCategory(ctx context.Context, actor identity.Principal, 
 		return Category{}, err
 	}
 	defer tx.Rollback()
-	principal, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspace, identity.ResourcesWrite)
-	if err != nil {
-		return Category{}, err
+	permission := identity.Permission("expense_categories:update")
+	if archive {
+		permission = "expense_categories:archive"
+	} else if categoryID == 0 {
+		permission = "expense_categories:create"
 	}
-	if !identity.CanWriteCatalog(principal) {
+	plan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspace, permission)
+	if err != nil || !plan.Allows(identity.ResourceAttributes{}) {
 		return Category{}, identity.ErrForbidden
 	}
+	readPlan, readErr := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspace, "expense_categories:read")
+	canRead := readErr == nil && readPlan.Allows(identity.ResourceAttributes{})
 	name = strings.TrimSpace(name)
-	if !archive && (name == "" || !utf8.ValidString(name) || utf8.RuneCountInString(name) > 64) {
+	if categoryID < 0 || (archive && categoryID == 0) || (!archive && (name == "" || !utf8.ValidString(name) || utf8.RuneCountInString(name) > 64)) {
 		return Category{}, ErrInvalidInput
 	}
 	// Serialize category changes in this workspace, including concurrent archives.
@@ -99,6 +101,9 @@ func (s *Service) changeCategory(ctx context.Context, actor identity.Principal, 
 			return Category{}, err
 		}
 		if duplicate {
+			if !canRead {
+				return Category{}, nil
+			}
 			return Category{}, ErrDuplicateCategory
 		}
 	}
@@ -116,6 +121,9 @@ func (s *Service) changeCategory(ctx context.Context, actor identity.Principal, 
 		action = "rename"
 		err = tx.QueryRowContext(ctx, `UPDATE transactions_expense_categories SET name = name WHERE workspace_id = $1 AND id = $2 AND archived = FALSE RETURNING name`, workspace, categoryID).Scan(&oldName)
 		if err == sql.ErrNoRows {
+			if !canRead {
+				return Category{}, nil
+			}
 			return Category{}, ErrInvalidInput
 		}
 		if err != nil {
@@ -126,6 +134,9 @@ func (s *Service) changeCategory(ctx context.Context, actor identity.Principal, 
 		return Category{}, ErrInvalidInput
 	}
 	if err == sql.ErrNoRows {
+		if !canRead {
+			return Category{}, nil
+		}
 		return Category{}, ErrInvalidInput
 	}
 	if err != nil {
@@ -144,11 +155,14 @@ func (s *Service) changeCategory(ctx context.Context, actor identity.Principal, 
 		return Category{}, err
 	}
 	now := time.Now().UTC()
-	if err := s.auth.RecordAuditInTx(ctx, tx, identity.AuditEvent{EventType: "transactions.category." + action, ActorUserID: principal.UserID, AuthMethod: principal.AuthMethod, WorkspaceID: workspace, TargetType: "transactions_category", TargetKey: int64(category.ID), Action: "transactions.category." + action, Outcome: "success", Metadata: string(metadata), CreatedAt: now}); err != nil {
+	if err := s.auth.RecordAuditInTx(ctx, tx, identity.AuditEvent{EventType: "transactions.category." + action, ActorUserID: actor.UserID, AuthMethod: actor.AuthMethod, WorkspaceID: workspace, TargetType: "transactions_category", TargetKey: int64(category.ID), Action: "transactions.category." + action, Outcome: "success", Metadata: string(metadata), CreatedAt: now}); err != nil {
 		return Category{}, err
 	}
 	if err := tx.Commit(); err != nil {
 		return Category{}, err
+	}
+	if !canRead {
+		return Category{}, nil
 	}
 	return category, nil
 }

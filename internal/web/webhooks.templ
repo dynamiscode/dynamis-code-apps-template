@@ -42,7 +42,7 @@ templ webhooksPage(data viewmodel.PageData) {
 								<td class="num">{ webhookStatusCode(delivery.LastStatusCode) }</td>
 								<td>{ data.DateTime(delivery.CreatedAt) }</td>
 								<td>{ webhookDeliveredAt(data, delivery.DeliveredAt) }</td>
-								<td>{ webhookLastError(delivery.LastError) }</td>
+								<td>{ webhookLastError(data, delivery.LastError) }</td>
 							</tr>
 						}
 					</tbody>
@@ -61,7 +61,7 @@ templ webhooksPage(data viewmodel.PageData) {
 			if data.WebhookReadbackFailed {
 				@molecules.ErrorAlert(data.T("webhooks.readback_warning"))
 			}
-			if data.CanManage && !data.WebhookSecretKeyConfigured {
+			if (data.CanCreateWebhook || data.CanRotateWebhook) && !data.WebhookSecretKeyConfigured {
 				@atoms.Alert(atoms.AlertProps{Class: "warning alert-warning", Attrs: templ.Attributes{"id": "webhook-secret-key-warning"}}) {
 					<strong>{ data.T("webhooks.secret_key_missing_title") }</strong><p>{ data.T("webhooks.secret_key_missing") }</p>
 				}
@@ -71,14 +71,23 @@ templ webhooksPage(data viewmodel.PageData) {
 					{ data.T("webhooks.secret_warning") } <code class="webhook-secret break-words">{ data.WebhookSecret }</code>
 				}
 			}
-			if data.CanManage {
+			if data.CanCreateWebhook {
 				<section class="card" aria-labelledby="new-webhook-heading">
 					<h2 id="new-webhook-heading">{ data.T("webhooks.new") }</h2>
 					<form action={ "/workspaces/" + data.Workspace.ID.String() + "/settings/webhooks" } method="post" data-persist="webhook-create" data-unsaved-warning>
 						<input type="hidden" name="csrf" value={ data.CSRF }/>
+						<input type="hidden" name="form_nonce" value={ data.WebhookCreateNonce }/>
 						@molecules.TextField("webhook-name", data.T("webhooks.name"), templ.Attributes{"name": "name", "required": true, "maxlength": "100", "data-trim": true})
 						@molecules.TextField("webhook-url", data.T("webhooks.endpoint"), templ.Attributes{"name": "url", "type": "url", "required": true, "maxlength": "2048", "aria-describedby": "webhook-url-help", "data-trim": true})
 						<p id="webhook-url-help">{ data.T("webhooks.endpoint_help") }</p>
+						<label for="webhook-token">{ data.T("webhooks.token") }</label>
+						<select id="webhook-token" class="select select-bordered w-full" name="token_id" required aria-describedby="webhook-token-help">
+							<option value="">{ data.T("webhooks.token_select") }</option>
+							for _, token := range data.Tokens {
+								<option value={ token.ID.String() }>{ token.Name } ({ token.ID.String() })</option>
+							}
+						</select>
+						<p id="webhook-token-help">{ data.T("webhooks.token_help") }</p>
 						<fieldset aria-describedby="webhook-events-help"><legend>{ data.T("webhooks.events") }</legend><p id="webhook-events-help">{ data.T("webhooks.events_help") }</p>
 						@webhookEventCheckbox("client.created")
 						@webhookEventCheckbox("client.updated")
@@ -93,6 +102,24 @@ templ webhooksPage(data viewmodel.PageData) {
 					</form>
 				</section>
 			}
+			if !data.CanReadWebhook && data.CanRotateWebhook {
+				<form action={ "/workspaces/" + data.Workspace.ID.String() + "/settings/webhooks" } method="post">
+					<input type="hidden" name="csrf" value={ data.CSRF }/>
+					<input type="hidden" name="form_nonce" value={ data.WebhookRotateNonce }/>
+					@molecules.TextField("rotate-webhook-id", "Webhook ID", templ.Attributes{"name": "webhook_id", "required": true})
+					<p>Rotating replaces the secret, but you cannot retrieve the new secret without webhook read access. The receiver may stop accepting deliveries.</p>
+					@atoms.PlainCheckbox(atoms.CheckboxProps{Name: "confirm_rotate", After: "I understand the replacement secret will not be shown.", Attrs: templ.Attributes{"value": "yes", "required": true}})
+					@atoms.Button(atoms.ButtonProps{Label: data.T("webhooks.rotate"), Attrs: templ.Attributes{"type": "submit", "name": "action", "value": "rotate", "disabled": !data.WebhookSecretKeyConfigured}})
+				</form>
+			}
+			if !data.CanReadWebhook && data.CanDeleteWebhook {
+				<form action={ "/workspaces/" + data.Workspace.ID.String() + "/settings/webhooks" } method="post">
+					<input type="hidden" name="csrf" value={ data.CSRF }/>
+					@molecules.TextField("delete-webhook-id", "Webhook ID", templ.Attributes{"name": "webhook_id", "required": true})
+					@atoms.PlainCheckbox(atoms.CheckboxProps{Name: "confirm_delete", After: data.T("webhooks.delete_confirm"), Attrs: templ.Attributes{"value": "yes", "required": true}})
+					@atoms.Button(atoms.ButtonProps{Class: "btn-error danger", Label: data.T("webhooks.delete"), Attrs: templ.Attributes{"type": "submit", "name": "action", "value": "delete"}})
+				</form>
+			}
 			if len(data.Webhooks) > 0 {
 				<section aria-labelledby="registered-webhooks-heading">
 					<h2 id="registered-webhooks-heading">{ data.T("webhooks.registered") }</h2>
@@ -100,6 +127,7 @@ templ webhooksPage(data viewmodel.PageData) {
 						for _, webhook := range data.Webhooks {
 							<li class="card webhook-card">
 								<h3>{ webhook.Name }</h3>
+								<p>{ data.T("webhooks.authority_" + webhook.AuthorityStatus) }</p>
 								<p><strong>{ data.T("webhooks.endpoint") }:</strong> <code class="webhook-endpoint break-words">{ webhook.URL }</code></p>
 								<p><strong>{ data.T("webhooks.events") }:</strong></p><ul>
 									for _, event := range webhook.Events {
@@ -107,25 +135,30 @@ templ webhooksPage(data viewmodel.PageData) {
 									}
 								</ul>
 								<p><a class="webhook-history-link btn btn-outline btn-sm" href={ "/workspaces/" + data.Workspace.ID.String() + "/settings/webhooks/" + webhook.ID.String() + "/deliveries" }>{ data.T("webhooks.view_deliveries") }</a></p>
-								if data.CanManage {
+								if data.CanRotateWebhook || data.CanDeleteWebhook {
 									<div class="actions">
+										if data.CanRotateWebhook {
 										<form action={ "/workspaces/" + data.Workspace.ID.String() + "/settings/webhooks/" + webhook.ID.String() } method="post"><input type="hidden" name="csrf" value={ data.CSRF }/>
+										<input type="hidden" name="form_nonce" value={ data.WebhookRotateNonces[webhook.ID] }/>
 										if data.WebhookSecretKeyConfigured {
 											@atoms.Button(atoms.ButtonProps{Label: data.T("webhooks.rotate"), Attrs: templ.Attributes{"type": "submit", "name": "action", "value": "rotate"}})
 										} else {
 											@atoms.Button(atoms.ButtonProps{Label: data.T("webhooks.rotate"), Attrs: templ.Attributes{"type": "submit", "name": "action", "value": "rotate", "disabled": true, "aria-describedby": "webhook-secret-key-warning"}})
 										}
 										</form>
+										}
+										if data.CanDeleteWebhook {
 										<form action={ "/workspaces/" + data.Workspace.ID.String() + "/settings/webhooks/" + webhook.ID.String() } method="post"><input type="hidden" name="csrf" value={ data.CSRF }/>
-											@atoms.PlainCheckbox(atoms.CheckboxProps{Name: "confirm_delete", After: data.T("webhooks.delete_confirm"), Attrs: templ.Attributes{"value": "yes", "required": true}})
+											@atoms.PlainCheckbox(atoms.CheckboxProps{Name: "confirm_delete", LabelClass: "confirmation justify-start", After: data.T("webhooks.delete_confirm"), Attrs: templ.Attributes{"value": "yes", "required": true}})
 											@atoms.Button(atoms.ButtonProps{Class: "btn-error danger", Label: data.T("webhooks.delete"), Attrs: templ.Attributes{"type": "submit", "name": "action", "value": "delete"}})</form>
+										}
 									</div>
 								}
 							</li>
 						}
 					</ul>
 				</section>
-			} else if !data.WebhookReadbackFailed {
+			} else if data.CanReadWebhook && !data.WebhookReadbackFailed {
 				@molecules.EmptyState(data.T("webhooks.none"))
 			}
 		}
@@ -137,6 +170,7 @@ templ webhooksPage(data viewmodel.PageData) {
 templ webhookEventCheckbox(event string) {
 	@atoms.CheckboxWithLabel(atoms.CheckboxProps{
 		Name:    "events",
+		LabelClass: "justify-start",
 		Attrs:   templ.Attributes{"value": event},
 	}) {
 		@webhookEventCode(event)
@@ -161,9 +195,13 @@ func webhookDeliveredAt(data viewmodel.PageData, deliveredAt *time.Time) string 
 	return data.DateTime(*deliveredAt)
 }
 
-func webhookLastError(message string) string {
-	if message == "" {
+func webhookLastError(data viewmodel.PageData, message string) string {
+	switch message {
+	case "":
 		return "—"
+	case "authorization-unavailable", "secret-unavailable", "request-invalid", "network-error", "remote-status", "worker-exhausted":
+		return data.T("webhooks.delivery_error_" + message)
+	default:
+		return data.T("webhooks.delivery_error_unknown")
 	}
-	return message
 }

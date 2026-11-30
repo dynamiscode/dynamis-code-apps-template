@@ -19,7 +19,7 @@ func (h *Handler) clientEvents(writer http.ResponseWriter, request *http.Request
 	}
 	workspaceID := identity.ParseWorkspaceIDOrZero(request.PathValue("workspaceId"))
 	principal, _, _, ok := h.workspaceSession(
-		writer, request, workspaceID, identity.ResourcesRead,
+		writer, request, workspaceID, "clients:read",
 	)
 	if !ok {
 		return

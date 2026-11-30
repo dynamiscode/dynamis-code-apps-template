@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Added configurable workspace roles with inherited and record-conditional
+  permissions, scoped credentials, delegated token management, and SCIM
+  provisioning through workspace roles. Audit history uses `audit:read`.
+  The authorization credential schema supports fresh installations only; no
+  existing-data migration is included.
+
 - Migrated client details and custom-field management to templ with shared
   forms, alerts, confirmations, and workspace navigation.
 - Migrated account profile, preferences, and language settings to generated templ
@@ -83,11 +89,11 @@
   UTF-8 CSV, with session CSRF, explicit bulk-mutation confirmation, atomic
   synchronous results, localized safe feedback, and ordinary-form fallback;
   import remains outside WebMCP, MCP, and the remote CLI.
-- Added a read-only, workspace-scoped Settings audit history for owners and
-  admins, limited to the latest 100 redacted events with no REST, MCP, or
-  WebMCP surface.
-- Added the owner/admin browser Settings → Provisioning page for SCIM endpoint
-  instructions and dedicated credential create/rotate/revoke lifecycle, with
+- Added a read-only, workspace-scoped Settings audit history, limited to the
+  latest 100 redacted events with no REST, MCP, or WebMCP surface. Access
+  requires `audit:read`.
+- Added the browser Settings → Provisioning page for SCIM endpoint
+  instructions and credential creation, rotation, and revocation, with
   one-time secret rendering, CSRF protection, no-store responses, localization,
   workspace isolation, and WebMCP exclusion; SCIM Users and Groups remain
   REST/IdP-only.
@@ -124,7 +130,7 @@
   group-member removals, membership-aware group ETags, and retry-safe creates
   when `externalId` is omitted.
 - Added the first durable background-jobs slice: a workspace-scoped,
-  database-backed queue with lease recovery, idempotent webhook delivery,
+  database-backed queue with lease recovery, at-least-once webhook delivery,
   bounded retries, redacted status/metrics, and one worker loop per process.
 - Added bounded public Item sharing with hashed opaque bearer tokens, seven-day
   default and 30-day maximum expiry, explicit write authorization, cascading

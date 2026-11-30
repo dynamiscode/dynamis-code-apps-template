@@ -18,22 +18,41 @@ import (
 func (s *Service) ExportClients(
 	ctx context.Context,
 	tx *sql.Tx,
+	actor identity.Principal,
 	workspaceID identity.WorkspaceID,
 	limit int,
 ) (portability.ClientExport, error) {
-	fields, slotIDs, err := s.exportFields(ctx, tx, workspaceID, limit)
+	var result portability.ClientExport
+	var slotIDs map[string]string
+	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, clientFieldsRead); err == nil {
+		var err error
+		result.ClientFields, slotIDs, err = s.exportFields(ctx, tx, workspaceID, limit)
+		if err != nil {
+			return portability.ClientExport{}, err
+		}
+		result.ClientFieldOptions, err = s.exportOptions(ctx, tx, workspaceID, limit)
+		if err != nil {
+			return portability.ClientExport{}, err
+		}
+	}
+	plan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, clientRead)
+	if err != nil {
+		return result, nil
+	}
+	result.Clients, err = s.exportClientRecords(ctx, tx, workspaceID, slotIDs, limit, plan)
 	if err != nil {
 		return portability.ClientExport{}, err
 	}
-	options, err := s.exportOptions(ctx, tx, workspaceID, limit)
-	if err != nil {
-		return portability.ClientExport{}, err
+	readMembers, readAll := s.clientOutputAccess(ctx, tx, actor, workspaceID)
+	for i := range result.Clients {
+		if result.Clients[i].CreatedByUserID != nil && *result.Clients[i].CreatedByUserID != actor.UserID && !readMembers {
+			result.Clients[i].CreatedByUserID = nil
+		}
+		if !readAll {
+			result.Clients[i].PossibleDuplicate = false
+		}
 	}
-	records, err := s.exportClientRecords(ctx, tx, workspaceID, slotIDs, limit)
-	if err != nil {
-		return portability.ClientExport{}, err
-	}
-	return portability.ClientExport{Clients: records, ClientFields: fields, ClientFieldOptions: options}, nil
+	return result, nil
 }
 
 // exportFields returns every field and a map from each slot key to its field
@@ -122,12 +141,16 @@ func (s *Service) exportClientRecords(
 	workspaceID identity.WorkspaceID,
 	slotIDs map[string]string,
 	limit int,
+	plan identity.ResourceAccessPlan,
 ) ([]portability.ClientRecord, error) {
+	predicate, args := clientPredicate(plan)
+	args = append([]any{workspaceID}, args...)
+	args = append(args, limit)
 	rows, err := tx.QueryContext(ctx, database.Rebind(s.driver, `
 		SELECT id, workspace_id, created_by_user_id, display_name, email, phone, notes,
 			archived_at, version, custom_values, created_at, updated_at, intake_consented_at, possible_duplicate
-		FROM clients WHERE workspace_id = ? ORDER BY created_at, id LIMIT ?
-	`), workspaceID, limit)
+		FROM clients WHERE workspace_id = ? AND `+predicate+` ORDER BY created_at, id LIMIT ?
+	`), args...)
 	if err != nil {
 		return nil, err
 	}

@@ -139,14 +139,11 @@ func TestTransactionsFiltersAndClientHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, role := range []identity.Role{identity.Member, identity.Viewer} {
-		invite, err := auth.CreateInvitation(ctx, inviter, string(role)+"@example.com", role, time.Hour, identity.AuditContext{})
-		if err != nil {
-			t.Fatal(err)
+		permissions := []identity.Permission{identity.WorkspaceRead, "clients:read", "client_fields:read"}
+		if role == identity.Member {
+			permissions = append(permissions, "transactions:read", "currencies:read")
 		}
-		user, _, err := auth.CreateInvitedLocalUser(ctx, invite.Secret, "long-enough-password", identity.AuditContext{})
-		if err != nil {
-			t.Fatal(err)
-		}
+		user := fixtureInvitedUser(t, auth, inviter, string(role)+"@example.com", role, permissions...)
 		roleSession, err := auth.CreateSession(ctx, user, "local", "", time.Hour, identity.AuditContext{})
 		if err != nil {
 			t.Fatal(err)

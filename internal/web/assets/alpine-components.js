@@ -1459,7 +1459,7 @@
 		const textSchema = (maxLength) => ({ type: "string", minLength: 1, maxLength });
 		const schemas = {
 			"workspace-create-v1": { type: "object", properties: { name: textSchema(120) }, required: ["name"], additionalProperties: false },
-			"member-role-update-v1": { type: "object", properties: { memberId: shortIdSchema, role: { type: "string", enum: ["admin", "member", "viewer"] } }, required: ["memberId", "role"], additionalProperties: false },
+			"member-role-update-v1": { type: "object", properties: { memberId: shortIdSchema, role: { type: "string", enum: ["admin", "member"] } }, required: ["memberId", "role"], additionalProperties: false },
 			"member-remove-v1": { type: "object", properties: { memberId: shortIdSchema }, required: ["memberId"], additionalProperties: false },
 			"ownership-transfer-v1": { type: "object", properties: { memberId: shortIdSchema }, required: ["memberId"], additionalProperties: false },
 			"invitation-revoke-v1": { type: "object", properties: { invitationId: shortIdSchema }, required: ["invitationId"], additionalProperties: false },
@@ -1503,7 +1503,7 @@
 			if (idField) {
 				const idValid = name === "session-revoke-v1" ? validId : validShortId;
 				if (!idValid(input[idField])) return result(name, "invalid-input");
-				if (name === "member-role-update-v1" && !["admin", "member", "viewer"].includes(input.role)) return result(name, "invalid-input");
+				if (name === "member-role-update-v1" && !["admin", "member"].includes(input.role)) return result(name, "invalid-input");
 				const button = name === "member-role-update-v1" ? "role" : name === "member-remove-v1" ? "remove" : name === "ownership-transfer-v1" ? "transfer" : "revoke";
 				return prepare(name, formFor(actions[name], input[idField]), name === "member-role-update-v1" ? { role: input.role } : {}, button);
 			}
@@ -1988,6 +1988,7 @@
 		if (!doc._entryValidation) {
 			const previous = new WeakMap();
 			const buttons = new WeakMap();
+			const serverAmounts = new WeakMap();
 			const numeric = (el) => el.dataset?.entryNumber || (el.hasAttribute?.("data-inline-input") && el.closest("[data-entry-number]")?.dataset.entryNumber);
 			const mode = (el) => {
 				const kind = numeric(el);
@@ -2051,6 +2052,20 @@
 			const update = (form) => {
 				if (!form || form.dataset.submitting === "true" || !(form.hasAttribute?.("data-entry-validate") || form.querySelector("[data-entry-field]") || form.closest?.("[data-entry-field]"))) return;
 				const fields = Array.from(form.elements);
+				for (const el of fields) {
+					const feedback = el.dataset?.entryAmountFeedback && doc.getElementById(el.dataset.entryAmountFeedback);
+					if (!feedback) continue;
+					const serverError = el.closest("[data-entry-field]")?.querySelector("[data-entry-amount-server-error]");
+					if (serverError && !serverAmounts.has(el)) serverAmounts.set(el, el.value);
+					if (serverError && serverAmounts.get(el) !== el.value) {
+						serverError.hidden = true;
+						el.setAttribute("aria-describedby", el.dataset.entryAmountFeedback);
+					}
+					const invalid = !!el.value && mode(el) !== "minor" && !validAmount(el, el);
+					feedback.hidden = !invalid;
+					if (invalid || (serverError && !serverError.hidden)) el.setAttribute("aria-invalid", "true");
+					else el.removeAttribute("aria-invalid");
+				}
 				const valid = fields.every((el) => {
 					if (el.closest?.("[hidden]") || el.disabled) return true;
 					if (el.hasAttribute?.("data-entry-required")) return !!el.value && el.value !== "0";
@@ -2682,7 +2697,44 @@
 		},
 		toggleDrawer() {
 			const box = document.getElementById("app-drawer");
-			if (box) box.checked = !box.checked;
+			const content = document.getElementById("app-drawer-content");
+			const sidebar = document.getElementById("app-drawer-navigation");
+			const opener = document.getElementById("app-drawer-button");
+			if (!box || !content || !sidebar || !opener) return;
+			box.checked = !box.checked;
+			content.inert = box.checked;
+			opener.setAttribute("aria-expanded", String(box.checked));
+			if (box.checked) {
+				requestAnimationFrame(() => {
+					if (box.checked) sidebar.querySelector("button, a[href], summary")?.focus();
+				});
+			} else if (window.matchMedia("(min-width: 64rem)").matches) {
+				Array.from(sidebar.querySelectorAll("button:not([disabled]), a[href], summary"))
+					.find((item) => item.getClientRects().length)?.focus();
+			} else {
+				opener.focus();
+			}
+		},
+		closeDrawer() {
+			if (document.getElementById("app-drawer")?.checked) this.toggleDrawer();
+		},
+		closeDrawerOnDesktop() {
+			if (window.matchMedia("(min-width: 64rem)").matches) this.closeDrawer();
+		},
+		trapDrawerFocus(event) {
+			if (!document.getElementById("app-drawer")?.checked) return;
+			const sidebar = document.getElementById("app-drawer-navigation");
+			const items = Array.from(sidebar.querySelectorAll("a[href], button:not([disabled]), summary, [tabindex]:not([tabindex='-1'])"))
+				.filter((item) => item.getClientRects().length);
+			if (!items.length) return;
+			const first = items[0], last = items[items.length - 1];
+			if (event.shiftKey && document.activeElement === first) {
+				event.preventDefault();
+				last.focus();
+			} else if (!event.shiftKey && document.activeElement === last) {
+				event.preventDefault();
+				first.focus();
+			}
 		},
 	});
 

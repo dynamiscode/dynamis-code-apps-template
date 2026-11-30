@@ -41,18 +41,18 @@ func newTestService(t *testing.T) (*Service, identity.Principal, identity.Worksp
 func TestSavedViewsAreListedMadeDefaultAndChanged(t *testing.T) {
 	ctx := context.Background()
 	service, actor, workspace := newTestService(t)
-	view, err := service.Create(ctx, actor, workspace, ListClients, "Big deals", false, State{Query: "sort=displayName&order=asc"})
+	view, err := service.Create(ctx, actor, workspace, ListMembers, "Big deals", false, State{Query: "sort=displayName&order=asc"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	views, defaultID, err := service.List(ctx, actor, workspace, ListClients)
+	views, defaultID, err := service.List(ctx, actor, workspace, ListMembers)
 	if err != nil || len(views) != 1 || views[0].Name != "Big deals" || defaultID != 0 {
 		t.Fatalf("list = %+v default %d, %v", views, defaultID, err)
 	}
-	if err := service.SetDefault(ctx, actor, workspace, ListClients, view.ID); err != nil {
+	if err := service.SetDefault(ctx, actor, workspace, ListMembers, view.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, defaultID, err = service.List(ctx, actor, workspace, ListClients); err != nil || defaultID != view.ID {
+	if _, defaultID, err = service.List(ctx, actor, workspace, ListMembers); err != nil || defaultID != view.ID {
 		t.Fatalf("default = %d, err = %v, want %d", defaultID, err, view.ID)
 	}
 	if err := service.Update(ctx, actor, workspace, view.ID, "Renamed", State{Query: "sort=email"}); err != nil {
@@ -61,16 +61,16 @@ func TestSavedViewsAreListedMadeDefaultAndChanged(t *testing.T) {
 	if got, err := service.Get(ctx, actor, workspace, view.ID); err != nil || got.Name != "Renamed" || got.State.Query != "sort=email" {
 		t.Fatalf("after update = %+v, %v", got, err)
 	}
-	if err := service.SetDefault(ctx, actor, workspace, ListClients, 0); err != nil {
+	if err := service.SetDefault(ctx, actor, workspace, ListMembers, 0); err != nil {
 		t.Fatal(err)
 	}
-	if _, defaultID, err = service.List(ctx, actor, workspace, ListClients); err != nil || defaultID != 0 {
+	if _, defaultID, err = service.List(ctx, actor, workspace, ListMembers); err != nil || defaultID != 0 {
 		t.Fatalf("cleared default = %d, %v", defaultID, err)
 	}
 	if err := service.Delete(ctx, actor, workspace, view.ID); err != nil {
 		t.Fatal(err)
 	}
-	if views, _, err = service.List(ctx, actor, workspace, ListClients); err != nil || len(views) != 0 {
+	if views, _, err = service.List(ctx, actor, workspace, ListMembers); err != nil || len(views) != 0 {
 		t.Fatalf("views after delete = %+v, %v", views, err)
 	}
 }
@@ -85,6 +85,28 @@ func TestSharedViewsAreSharedAndRefusedOutsideTheRules(t *testing.T) {
 	}
 	if views, _, err := service.List(ctx, actor, workspace, ListFiles); err != nil || len(views) != 1 || !views[0].Shared || views[0].Name != "PDFs" {
 		t.Fatalf("shared view = %+v, %v", views, err)
+	}
+	token, err := service.auth.CreateAPIToken(ctx, actor, "files", []identity.Permission{"files:read", "shared_views:read"}, nil, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fileReader, err := service.auth.AuthenticateAPIToken(ctx, token.Secret, "files:read", identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	views, _, err := service.List(ctx, fileReader, workspace, ListFiles)
+	if err != nil || len(views) != 1 {
+		t.Fatalf("file reader views = %+v, %v", views, err)
+	}
+	view, err := service.Create(ctx, fileReader, workspace, ListFiles, "Personal", false, State{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := service.SetDefault(ctx, fileReader, workspace, ListFiles, view.ID); err != nil {
+		t.Fatalf("file default: %v", err)
+	}
+	if _, _, err := service.List(ctx, fileReader, workspace, ListItems); !errors.Is(err, identity.ErrForbidden) {
+		t.Fatalf("other list access = %v", err)
 	}
 	transactionsView, err := service.Create(ctx, actor, workspace, ListTransactions, "Receipts", false, State{Query: "filter=direction%3Aequals%3Ain", Visible: map[string]bool{"amount": true}})
 	if err != nil {
@@ -130,7 +152,14 @@ func TestTransactionsViewsRequireTransactionsReadPermission(t *testing.T) {
 	if err := service.db.QueryRowContext(ctx, `SELECT id FROM users WHERE email = 'viewer@example.com'`).Scan(&userID); err != nil {
 		t.Fatal(err)
 	}
-	if err := service.auth.AddMember(ctx, owner, userID, identity.Viewer, identity.AuditContext{}); err != nil {
+	if _, err := service.db.ExecContext(ctx, `INSERT INTO workspace_roles (workspace_id,id,version,name,parents,grants) VALUES (?, 'reader', 1, 'Reader', '[]', '[{"Permission":"resources:read"}]')`, workspace); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.auth.AddMember(ctx, owner, userID, identity.Member, identity.AuditContext{}, "reader"); err != nil {
+		t.Fatal(err)
+	}
+	// DCS-266 will replace this legacy Viewer fixture with explicit transaction grants.
+	if _, err := service.db.ExecContext(ctx, `UPDATE workspace_members SET role = ? WHERE workspace_id = ? AND user_id = ?`, identity.Viewer, workspace, userID); err != nil {
 		t.Fatal(err)
 	}
 	viewer, err := service.auth.Authorize(ctx, userID, workspace, identity.ResourcesRead)
@@ -170,5 +199,74 @@ func TestTransactionsViewsRequireTransactionsReadPermission(t *testing.T) {
 	}
 	if _, defaultID, err := service.List(ctx, owner, workspace, ListTransactions); err != nil || defaultID != view.ID {
 		t.Fatalf("default after forbidden clear = %d, %v; want %d", defaultID, err, view.ID)
+	}
+}
+
+func TestSharedViewsRequireIndependentActions(t *testing.T) {
+	ctx := context.Background()
+	service, owner, workspace := newTestService(t)
+	token, err := service.auth.CreateAPIToken(ctx, owner, "create shared", []identity.Permission{"resources:read", "shared_views:create"}, nil, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	actor, err := service.auth.AuthenticateAPIToken(ctx, token.Secret, "", identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	view, err := service.Create(ctx, actor, workspace, ListMembers, "Shared", true, State{})
+	if err != nil {
+		t.Fatalf("create-only shared view: %v", err)
+	}
+	views, _, err := service.List(ctx, actor, workspace, ListMembers)
+	if err != nil || len(views) != 0 {
+		t.Fatalf("create-only shared view list = %v, %v", views, err)
+	}
+	if _, err := service.Get(ctx, actor, workspace, view.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("create-only shared view read = %v", err)
+	}
+	if err := service.Update(ctx, actor, workspace, view.ID, "Renamed", State{}); !errors.Is(err, identity.ErrForbidden) {
+		t.Fatalf("create-only shared view update = %v", err)
+	}
+	if err := service.Delete(ctx, actor, workspace, view.ID); !errors.Is(err, identity.ErrForbidden) {
+		t.Fatalf("create-only shared view delete = %v", err)
+	}
+}
+
+func TestTransactionViewsRequireTransactionReadNotOtherResourceRead(t *testing.T) {
+	ctx := context.Background()
+	service, owner, workspace := newTestService(t)
+	if _, err := service.db.ExecContext(ctx, `INSERT INTO users (email, created_at) VALUES ('transaction-reader@example.com', 'now')`); err != nil {
+		t.Fatal(err)
+	}
+	var user identity.UserID
+	if err := service.db.QueryRowContext(ctx, `SELECT id FROM users WHERE email = 'transaction-reader@example.com'`).Scan(&user); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.db.ExecContext(ctx, `INSERT INTO workspace_roles (workspace_id,id,version,name,parents,grants) VALUES (?, 'transaction-reader', 1, 'Transaction reader', '[]', '[{"Permission":"transactions:read"},{"Permission":"shared_views:read"}]')`, workspace); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.auth.AddMember(ctx, owner, user, identity.Member, identity.AuditContext{}, "transaction-reader"); err != nil {
+		t.Fatal(err)
+	}
+	actor, err := service.auth.Authorize(ctx, user, workspace, "transactions:read")
+	if err != nil {
+		t.Fatal(err)
+	}
+	view, err := service.Create(ctx, owner, workspace, ListTransactions, "Shared receipts", true, State{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	views, _, err := service.List(ctx, actor, workspace, ListTransactions)
+	if err != nil || len(views) != 1 || views[0].ID != view.ID {
+		t.Fatalf("transaction views = %v, %v", views, err)
+	}
+	if err := service.SetDefault(ctx, actor, workspace, ListTransactions, view.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := service.List(ctx, actor, workspace, ListClients); !errors.Is(err, identity.ErrForbidden) {
+		t.Fatalf("client views: %v", err)
+	}
+	if _, _, err := service.List(ctx, actor, workspace, ListFiles); !errors.Is(err, identity.ErrForbidden) {
+		t.Fatalf("file views: %v", err)
 	}
 }

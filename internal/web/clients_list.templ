@@ -25,7 +25,7 @@ templ clientList(data viewmodel.PageData) {
 				@clientCreateMenu(data)
 			</div>
 		</div>
-		if !data.ClientListEmpty && !data.CanEditClients {
+		if !data.ClientListEmpty && !data.CanUpdateClients {
 			<p class="status-line">{ data.T("clients.read_only") }</p>
 		}
 		if data.ErrorKey != "" {
@@ -34,7 +34,7 @@ templ clientList(data viewmodel.PageData) {
 		<div class="client-results" id="client-results">
 			@clientListView(data)
 		</div>
-		if data.CanEditClients {
+		if data.CanCreateClients {
 			<dialog class="modal" aria-labelledby="client-create-title" data-client-dialog data-client-discard-message={ data.T("ui.unsaved") }>
 				<div class="modal-box w-full max-w-lg">
 					<div class="flex items-center justify-between gap-4">
@@ -163,7 +163,7 @@ templ clientEmptyState(data viewmodel.PageData) {
 
 // clientEmptyCTA provides a create link that also works without JavaScript.
 templ clientEmptyCTA(data viewmodel.PageData) {
-	if data.CanEditClients {
+	if data.CanCreateClients {
 		<a class="btn btn-primary" href={ templ.SafeURL(data.CurrentPath + "/new") } data-client-create>{ data.T("clients.new_client") }</a>
 	}
 }
@@ -231,7 +231,7 @@ templ clientIntakeMenu(data viewmodel.PageData) {
 
 // The empty state supplies the only create action on a pristine list.
 templ clientCreateMenu(data viewmodel.PageData) {
-	if !data.ClientListEmpty && data.CanEditClients {
+	if !data.ClientListEmpty && data.CanCreateClients {
 		<div class="list-create">
 			<a class="btn btn-primary" href={ templ.SafeURL(data.CurrentPath + "/new") } data-client-create>{ data.T("clients.new_client") }</a>
 		</div>
