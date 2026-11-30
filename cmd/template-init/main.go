@@ -674,6 +674,7 @@ func disableCatalogSource(relative string, raw []byte) []byte {
 		value = removeText(value, "\tbookings := make(map[scheduling.ResourceID]", "\tworkspaces, err :=")
 		value = removeText(value, "func (h *Handler) schedulingBook(", "func (h *Handler) schedulingBlindMutation(")
 		value = strings.ReplaceAll(value, "members, bookings, history, entries, engagements, principal, canChangeEngagement,", "members, principal,")
+		value = strings.ReplaceAll(value, "members, bookings, history, entries, principal,", "members, principal,")
 		value = removeLinesContaining(value, `/internal/catalog"`)
 		value = removeLinesContaining(value, `/internal/engagement"`)
 		value = removeLinesContaining(value, `"time"`)
@@ -681,6 +682,7 @@ func disableCatalogSource(relative string, raw []byte) []byte {
 		value = removeLinesContaining(value, `/internal/catalog"`)
 		value = removeText(value, "templ schedulingEngagement(", "templ schedulingPage(")
 		value = strings.ReplaceAll(value, "bookings map[scheduling.ResourceID][]scheduling.Booking, history map[scheduling.BookingID][]scheduling.BookingMove, entries []catalog.Entry, engagements []scheduling.EngagementOption, principal identity.Principal, canChangeEngagement bool,", "principal identity.Principal,")
+		value = strings.ReplaceAll(value, "bookings map[scheduling.ResourceID][]scheduling.Booking, history map[scheduling.BookingID][]scheduling.BookingMove, entries []catalog.Entry, principal identity.Principal,", "principal identity.Principal,")
 		value = removeText(value, "    if draft.action == \"booking\" || draft.action == \"move\" {", "    } else if draft.action == \"zone\" {")
 		value = strings.Replace(value, "    } else if draft.action == \"zone\" {", "    if draft.action == \"zone\" {", 1)
 		value = removeText(value, "      if principal.Permissions[\"bookings:read\"] {", "      if principal.Permissions[\"working_hours:read\"] {")
@@ -934,13 +936,14 @@ func disableClientsSource(relative string, raw []byte) []byte {
 	case "internal/web/scheduling.go":
 		value = removeLinesContaining(value, `/internal/engagement"`)
 		value = removeText(value, "\tvar engagements []scheduling.EngagementOption", "\tif h.catalogService != nil")
-		value = strings.ReplaceAll(value, "entries, engagements, identity.CanManageScheduling", "entries, identity.CanManageScheduling")
+		value = strings.ReplaceAll(value, "entries, engagements, principal, canChangeEngagement,", "entries, principal,")
 		value = strings.ReplaceAll(value, "BookWithEngagement(r.Context(), principal, workspace, scheduling.ParseResourceID(r.PathValue(\"resourceId\")), catalog.ParseEntryID(r.FormValue(\"entry_id\")), start, webEngagementID(r.FormValue(\"engagement_id\")))", "Book(r.Context(), principal, workspace, scheduling.ParseResourceID(r.PathValue(\"resourceId\")), catalog.ParseEntryID(r.FormValue(\"entry_id\")), start)")
-		value = removeText(value, "func webEngagementID(", "func (h *Handler) schedulingCreate(")
+		value = removeText(value, "func webEngagementID(", "func (h *Handler) schedulingBlindMutation(")
 	case "internal/web/scheduling.templ":
 		value = removeText(value, "templ schedulingEngagement(", "templ schedulingPage(")
 		value = strings.ReplaceAll(value, "engagements []scheduling.EngagementOption, ", "")
-		value = removeText(value, "          for _, option := range engagements {", "          if canBook && booking.Status")
+		value = strings.ReplaceAll(value, "canChangeEngagement bool, ", "")
+		value = removeText(value, "          for _, option := range engagements {", "          if principal.Permissions[\"bookings:update\"] && booking.Status")
 		value = removeText(value, "         if len(engagements) > 0 {", "         @molecules.EntryField(molecules.EntryFieldProps{ID: \"booking-new-start-")
 	case "internal/identity/service.go":
 		value = removeText(value, "func (s *Service) clearMemberAssignments(", "func normalizeEmail(")
