@@ -505,6 +505,9 @@ func (s *Service) ResendInvitation(
 			return "", err
 		}
 	}
+	if err := s.expireInvitations(ctx, tx, actor.WorkspaceID, email, now); err != nil {
+		return "", err
+	}
 	var activeID InvitationID
 	err = s.queryRow(ctx, tx, `SELECT id FROM invitations WHERE workspace_id = ? AND lower(active_email) = lower(?) AND id <> ?`, actor.WorkspaceID, email, invitationID).Scan(&activeID)
 	if err == nil {

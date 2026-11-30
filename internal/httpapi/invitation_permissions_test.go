@@ -72,6 +72,10 @@ func TestInvitationRESTNarrowTokenScopes(t *testing.T) {
 		}
 		tokens[permission] = token.Secret
 	}
+	replaceToken, err := auth.CreateAPIToken(ctx, actor, "replace", []identity.Permission{"invitations:create", "invitations:delete"}, nil, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
 	path := "/api/v1/workspaces/" + workspace + "/invitations"
 	body := `{"email":"invitee@example.com","role":"member","roleIds":["offered"]}`
 	assertBlind := func(label string, response *httptest.ResponseRecorder) {
@@ -88,6 +92,9 @@ func TestInvitationRESTNarrowTokenScopes(t *testing.T) {
 	assertBlind("duplicate", serveAuthorized(mux, http.MethodPost, path, body, tokens["invitations:create"], nil))
 	if mailer.count != 1 {
 		t.Fatal("duplicate creation sent another invitation")
+	}
+	if got := serveAuthorized(mux, http.MethodPost, path, body, ownerToken, nil); got.Code != http.StatusConflict {
+		t.Fatalf("readable duplicate status = %d", got.Code)
 	}
 	if got := serveAuthorized(mux, http.MethodGet, path, "", tokens["invitations:create"], nil); got.Code != http.StatusForbidden {
 		t.Fatalf("create token read = %d", got.Code)
@@ -112,26 +119,46 @@ func TestInvitationRESTNarrowTokenScopes(t *testing.T) {
 	}
 	secret := mailer.body[strings.LastIndex(mailer.body, "/")+1:]
 	assertBlind("missing resend", serveAuthorized(mux, http.MethodPost, path+"/invalid/resend", "", tokens["invitations:resend"], nil))
+	if got := serveAuthorized(mux, http.MethodPost, path+"/invalid/resend", "", ownerToken, nil); got.Code != http.StatusNotFound {
+		t.Fatalf("readable missing resend status = %d", got.Code)
+	}
 	if got := serveAuthorized(mux, http.MethodDelete, path+"/"+id, "", tokens["invitations:read"], nil); got.Code != http.StatusForbidden {
 		t.Fatalf("read token revoke = %d", got.Code)
 	}
 	assertBlind("missing revoke", serveAuthorized(mux, http.MethodDelete, path+"/invalid", "", tokens["invitations:delete"], nil))
-	visible := serveAuthorized(mux, http.MethodPost, path, `{"email":"admin@example.com","role":"admin"}`, ownerToken, nil)
-	var admin struct {
+	visible := serveAuthorized(mux, http.MethodPost, path, `{"email":"visible@example.com","role":"member","roleIds":["offered"]}`, ownerToken, nil)
+	var visibleInvitation struct {
 		Invitation struct {
 			ID string `json:"id"`
 		} `json:"invitation"`
 	}
-	if visible.Code != http.StatusCreated || json.Unmarshal(visible.Body.Bytes(), &admin) != nil || admin.Invitation.ID == "" {
+	if visible.Code != http.StatusCreated || json.Unmarshal(visible.Body.Bytes(), &visibleInvitation) != nil || visibleInvitation.Invitation.ID == "" {
 		t.Fatalf("readable create status = %d", visible.Code)
 	}
-	assertBlind("unauthorized target", serveAuthorized(mux, http.MethodPost, path+"/"+admin.Invitation.ID+"/resend", "", tokens["invitations:resend"], nil))
-	detailed := serveAuthorized(mux, http.MethodPost, path+"/"+admin.Invitation.ID+"/resend", "", ownerToken, nil)
+	detailed := serveAuthorized(mux, http.MethodPost, path+"/"+visibleInvitation.Invitation.ID+"/resend", "", ownerToken, nil)
 	if detailed.Code != http.StatusOK || !strings.Contains(detailed.Body.String(), `"invitationUrl"`) {
 		t.Fatalf("readable resend status = %d", detailed.Code)
 	}
-	assertBlind("revoke", serveAuthorized(mux, http.MethodDelete, path+"/"+admin.Invitation.ID, "", tokens["invitations:delete"], nil))
-	assertBlind("already revoked", serveAuthorized(mux, http.MethodDelete, path+"/"+admin.Invitation.ID, "", tokens["invitations:delete"], nil))
+	var ownerID identity.UserID
+	if err := db.QueryRow(`SELECT user_id FROM workspace_members WHERE workspace_id = ? AND role = 'owner'`, workspaceID).Scan(&ownerID); err != nil {
+		t.Fatal(err)
+	}
+	owner, err := auth.Authorize(ctx, ownerID, workspaceID, "invitations:create")
+	if err != nil {
+		t.Fatal(err)
+	}
+	admin, err := auth.CreateInvitation(ctx, owner, "admin@example.com", identity.Admin, 0, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	replacement := `{"email":"different@example.com","role":"member","roleIds":["offered"],"replaceInvitationId":"` + admin.ID.String() + `"}`
+	assertBlind("missing replacement", serveAuthorized(mux, http.MethodPost, path, replacement, replaceToken.Secret, nil))
+	if got := serveAuthorized(mux, http.MethodPost, path, replacement, tokens["invitations:create"], nil); got.Code != http.StatusForbidden {
+		t.Fatalf("replace without delete scope = %d", got.Code)
+	}
+	assertBlind("unauthorized target", serveAuthorized(mux, http.MethodPost, path+"/"+admin.ID.String()+"/resend", "", tokens["invitations:resend"], nil))
+	assertBlind("revoke", serveAuthorized(mux, http.MethodDelete, path+"/"+admin.ID.String(), "", tokens["invitations:delete"], nil))
+	assertBlind("already revoked", serveAuthorized(mux, http.MethodDelete, path+"/"+admin.ID.String(), "", tokens["invitations:delete"], nil))
 	if _, err := db.Exec(`CREATE TRIGGER fail_invitation_resend BEFORE UPDATE OF secret_hash ON invitations BEGIN SELECT RAISE(FAIL, 'storage unavailable'); END`); err != nil {
 		t.Fatal(err)
 	}
