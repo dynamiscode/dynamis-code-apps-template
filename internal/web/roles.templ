@@ -44,23 +44,30 @@ templ roleSettingsPage(d roleSettingsData) {
        }
       </fieldset>
       <fieldset><legend>{ d.Page.T("roles.grants") }</legend><p>{ d.Page.T("roles.grants_help") }</p>
-       for _, entry := range d.Catalog {
-        <fieldset><legend>{ entry.Group + " / " + entry.Action }</legend>
-         for _, grant := range grantOptions(entry) {
-          <label><input class="checkbox" type="checkbox" name="grant" value={ grantValue(grant) } checked?={ d.selectedGrant(grantValue(grant)) }/>
-           if len(grant.Conditions) == 0 {
-            { d.Page.T("roles.unconditional") }
-           } else {
-            for i, condition := range grant.Conditions {
-             if i > 0 {
-              { " + " }
-             }
-             { d.Page.T("roles.condition."+string(condition)) }
+       for _, group := range d.catalogGroups() {
+        <details class="collapse collapse-arrow border border-base-300 bg-base-100" open?={ d.groupSelected(group) }>
+         <summary class="collapse-title font-medium">{ d.catalogLabel("group", group.Name) }</summary>
+         <div class="collapse-content">
+          for _, entry := range group.Entries {
+           <fieldset><legend>{ d.catalogLabel("action", entry.Action) }</legend>
+            for _, grant := range grantOptions(entry) {
+             <label><input class="checkbox" type="checkbox" name="grant" value={ grantValue(grant) } checked?={ d.selectedGrant(grantValue(grant)) }/>
+              if len(grant.Conditions) == 0 {
+               { d.Page.T("roles.unconditional") }
+              } else {
+               for i, condition := range grant.Conditions {
+                if i > 0 {
+                 { " + " }
+                }
+                { d.Page.T("roles.condition."+string(condition)) }
+               }
+              }
+             </label>
             }
-           }
-          </label>
-         }
-        </fieldset>
+           </fieldset>
+          }
+         </div>
+        </details>
        }
       </fieldset>
       </fieldset>
@@ -74,7 +81,7 @@ templ roleSettingsPage(d roleSettingsData) {
       <p>{ d.Page.T("roles.delete_warning") }</p>
      }
      if d.Impact != nil {
-      <section aria-labelledby="role-impact-title"><h2 id="role-impact-title">{ d.Page.T("roles.impact") }</h2>
+      <section aria-labelledby="role-impact-title"><h2 id="role-impact-title" tabindex="-1" autofocus>{ d.Page.T("roles.impact") }</h2>
        <p>{ d.Page.T("roles.visible_counts", map[string]any{"members": d.Impact.MemberCount, "roles": d.Impact.RoleCount}) }</p>
        if d.Impact.Uncertain {
         <p>{ d.Page.T("roles.uncertain") }</p>

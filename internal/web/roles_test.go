@@ -32,13 +32,23 @@ func TestRoleEditorShowsSupportedConditionsAndPreservesDraft(t *testing.T) {
 		t.Fatal(err)
 	}
 	page := output.String()
-	for _, want := range []string{"Dispatch", "Created by current member", "clients:update|created_by_current_member", "You no longer have authority", "Some grants lack read access"} {
+	for _, want := range []string{"Dispatch", "Clients", "Update", "Created by current member", "clients:update|created_by_current_member", "You no longer have authority", "Some grants lack read access"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("missing %q", want)
 		}
 	}
 	if strings.Contains(page, "Assigned to current member") {
 		t.Error("unsupported condition shown")
+	}
+	data.Page.Locale = "es"
+	output.Reset()
+	if err := roleSettingsPage(data).Render(context.Background(), &output); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"Clientes", "Actualizar", "Creado por el miembro actual"} {
+		if !strings.Contains(output.String(), want) {
+			t.Errorf("Spanish role editor missing %q", want)
+		}
 	}
 }
 
@@ -55,10 +65,18 @@ func TestRoleImpactShowsVisibleRowsAndConfirmation(t *testing.T) {
 		t.Fatal(err)
 	}
 	page := output.String()
-	for _, want := range []string{"visible@example.test", "This member will have no assigned roles", "This member will have no effective permissions", "clients:read", "opaque", "name=\"confirm\""} {
+	for _, want := range []string{"Visible affected members: 1. Visible dependent roles: 0.", "visible@example.test", "This member will have no assigned roles", "This member will have no effective permissions", "clients:read", "opaque", "name=\"confirm\""} {
 		if !strings.Contains(page, want) {
 			t.Errorf("missing %q", want)
 		}
+	}
+	data.Page.Locale = "es"
+	output.Reset()
+	if err := roleSettingsPage(data).Render(context.Background(), &output); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(output.String(), "Miembros afectados visibles: 1. Roles dependientes visibles: 0.") {
+		t.Error("Spanish impact counts are not rendered")
 	}
 }
 

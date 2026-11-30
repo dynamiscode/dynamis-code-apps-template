@@ -23,6 +23,44 @@ type roleSettingsData struct {
 	CanCreate, CanUpdate, CanDelete bool
 }
 
+type roleCatalogGroup struct {
+	Name    string
+	Entries []identity.RoleCatalogEntry
+}
+
+func (d roleSettingsData) catalogGroups() []roleCatalogGroup {
+	groups := make([]roleCatalogGroup, 0)
+	indexes := make(map[string]int)
+	for _, entry := range d.Catalog {
+		index, ok := indexes[entry.Group]
+		if !ok {
+			index = len(groups)
+			indexes[entry.Group] = index
+			groups = append(groups, roleCatalogGroup{Name: entry.Group})
+		}
+		groups[index].Entries = append(groups[index].Entries, entry)
+	}
+	return groups
+}
+
+func (d roleSettingsData) groupSelected(group roleCatalogGroup) bool {
+	for _, entry := range group.Entries {
+		if d.hasPermission(entry.Permission) {
+			return true
+		}
+	}
+	return false
+}
+
+func (d roleSettingsData) catalogLabel(kind, value string) string {
+	key := "roles." + kind + "." + value
+	label := d.Page.T(key)
+	if label == key {
+		return strings.ReplaceAll(value, "_", " ")
+	}
+	return label
+}
+
 func (d roleSettingsData) selectedParent(id identity.WorkspaceRoleID) bool {
 	for _, parent := range d.Change.Draft.ParentIDs {
 		if parent == id {
