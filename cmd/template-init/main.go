@@ -765,6 +765,7 @@ func clientsPath(relative string) bool {
 		relative == "internal/intake" || strings.HasPrefix(relative, "internal/intake/") ||
 		relative == "internal/httpapi/intake.go" || relative == "internal/httpapi/intake_test.go" ||
 		relative == "internal/web/intake.go" || relative == "internal/web/intake_test.go" || relative == "internal/web/intake.templ" || relative == "internal/web/intake_templ.go" ||
+		strings.HasPrefix(relative, "internal/web/integration_authority") ||
 		relative == "internal/web/public_intake.go" || relative == "internal/web/public_intake.templ" || relative == "internal/web/public_intake_templ.go" ||
 		relative == "internal/platform/database/migrations/000042_public_intake.sql" || relative == "internal/platform/database/migrations/000055_public_intake_encrypted_token.sql" ||
 		relative == "internal/identity/engagement_membership_test.go" ||
@@ -1084,6 +1085,8 @@ func disableClientsSource(relative string, raw []byte) []byte {
 		value = removeLinesContaining(value, `/internal/intake"`)
 		value = removeLinesContaining(value, "intake          *intake.Service")
 		value = removeLinesContaining(value, "h.publicIntake")
+		value = removeLinesContaining(value, "h.intakeEmailAuthority")
+		value = removeLinesContaining(value, "h.reminderAuthority")
 		value = removeLinesContaining(value, "h.intakePage")
 		value = removeLinesContaining(value, "h.intakeMutation")
 		value = removeLinesContaining(value, "h.bulkClients")
@@ -1112,6 +1115,12 @@ func disableClientsSource(relative string, raw []byte) []byte {
 		value = removeLinesContaining(value, "/workspaces/{workspaceId}/engagements/due")
 		value = removeLinesContaining(value, "/workspaces/{workspaceId}/engagements/bulk-move")
 		value = removeLinesContaining(value, "h.changeQueuedAction")
+	case "internal/web/settings_pages.templ":
+		value = removeText(value, "\t\t\tif data.CanManage {\n\t\t\t\t<a class=\"btn btn-outline\" href={ \"/workspaces/\" + data.Workspace.ID.String() + \"/settings/reminder-authority\"", "\t\t\tif data.CatalogEnabled {")
+		value = removeText(value, "\t\t\tif data.CanUpdateWorkspaceEmail {\n\t\t\t\t<a class=\"btn btn-outline\" href={ \"/workspaces/\" + data.Workspace.ID.String() + \"/settings/intake-email-authority\"", "\t\t\tif data.Error != \"\" {")
+	case "internal/web/settings_pages_templ.go":
+		value = removeText(value, "\t\t\tif data.CanManage {\n\t\t\t\ttempl_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2,", "\t\t\tif data.CatalogEnabled {")
+		value = removeText(value, "\t\t\tif data.CanUpdateWorkspaceEmail {\n\t\t\t\ttempl_7745c5c3_Err = templruntime.WriteString", "\t\t\tif data.Error != \"\" {")
 	case "internal/web/clients_scope.go":
 		value = removeLinesContaining(value, `"errors"`)
 		value = removeLinesContaining(value, `"net/http"`)
