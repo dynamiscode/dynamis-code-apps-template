@@ -58,3 +58,19 @@ func TestWebhookDialReservesTimeForFallback(t *testing.T) {
 	}
 	conn.Close()
 }
+
+func TestWebhookDialSetsBudgetWithoutParentDeadline(t *testing.T) {
+	attempts := 0
+	dial := func(ctx context.Context, _, _ string) (net.Conn, error) {
+		attempts++
+		deadline, ok := ctx.Deadline()
+		if !ok || (attempts == 1 && time.Until(deadline) > deliveryRequestTimeout/2) {
+			t.Error("first address did not receive a bounded share of the dial budget")
+		}
+		return nil, errors.New("unreachable")
+	}
+	_, err := dialWebhookIPs(context.Background(), "tcp", "443", []net.IP{net.ParseIP("192.0.2.1"), net.ParseIP("192.0.2.2")}, false, dial)
+	if err == nil || attempts != 2 {
+		t.Fatalf("dial error = %v after %d attempts", err, attempts)
+	}
+}

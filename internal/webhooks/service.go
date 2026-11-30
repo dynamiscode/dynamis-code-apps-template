@@ -711,6 +711,11 @@ func safeDialContext(ctx context.Context, network, address string) (net.Conn, er
 }
 
 func dialWebhookIPs(ctx context.Context, network, port string, ips []net.IP, allowLoopback bool, dial func(context.Context, string, string) (net.Conn, error)) (net.Conn, error) {
+	if _, ok := ctx.Deadline(); !ok {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, deliveryRequestTimeout)
+		defer cancel()
+	}
 	remaining := 0
 	for _, ip := range ips {
 		if !restrictedIP(ip) || allowLoopback {
