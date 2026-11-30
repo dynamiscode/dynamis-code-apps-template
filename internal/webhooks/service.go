@@ -141,7 +141,7 @@ func (s *Service) Create(
 	if err != nil {
 		return NewWebhook{}, ErrInvalidInput
 	}
-	if _, err := s.auth.AuthorizePrincipal(ctx, actor, workspaceID, identity.WebhooksManage); err != nil {
+	if _, err := s.auth.AuthorizePrincipal(ctx, actor, workspaceID, "webhooks:create"); err != nil {
 		return NewWebhook{}, identity.ErrForbidden
 	}
 	secret, err := newSecret()
@@ -158,7 +158,7 @@ func (s *Service) Create(
 		return NewWebhook{}, err
 	}
 	defer tx.Rollback()
-	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, identity.WebhooksManage); err != nil {
+	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, "webhooks:create"); err != nil {
 		return NewWebhook{}, identity.ErrForbidden
 	}
 	var count int
@@ -224,7 +224,7 @@ func (s *Service) Delete(
 	webhookID WebhookID,
 	audit identity.AuditContext,
 ) error {
-	if _, err := s.auth.AuthorizePrincipal(ctx, actor, workspaceID, identity.WebhooksManage); err != nil {
+	if _, err := s.auth.AuthorizePrincipal(ctx, actor, workspaceID, "webhooks:delete"); err != nil {
 		return identity.ErrForbidden
 	}
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
@@ -232,7 +232,7 @@ func (s *Service) Delete(
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, identity.WebhooksManage); err != nil {
+	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, "webhooks:delete"); err != nil {
 		return identity.ErrForbidden
 	}
 	result, err := s.exec(ctx, tx, "DELETE FROM webhooks WHERE id = ? AND workspace_id = ?", webhookID, workspaceID)
@@ -267,7 +267,7 @@ func (s *Service) RotateSecret(
 	if !s.secrets.Configured() {
 		return "", ErrSecretKey
 	}
-	if _, err := s.auth.AuthorizePrincipal(ctx, actor, workspaceID, identity.WebhooksManage); err != nil {
+	if _, err := s.auth.AuthorizePrincipal(ctx, actor, workspaceID, "webhooks:rotate"); err != nil {
 		return "", identity.ErrForbidden
 	}
 	secret, err := newSecret()
@@ -284,7 +284,7 @@ func (s *Service) RotateSecret(
 		return "", err
 	}
 	defer tx.Rollback()
-	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, identity.WebhooksManage); err != nil {
+	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, "webhooks:rotate"); err != nil {
 		return "", identity.ErrForbidden
 	}
 	result, err := s.exec(ctx, tx, "UPDATE webhooks SET secret_ciphertext = ?, secret_key_version = ? WHERE id = ? AND workspace_id = ?", ciphertext, keyVersion, webhookID, workspaceID)

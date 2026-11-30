@@ -146,6 +146,10 @@ func (s *Service) credentialAllows(ctx context.Context, q rowQueryer, actor Prin
 		if s.queryRow(ctx, q, `SELECT g.scopes, g.revoked_at, s.expires_at, s.revoked_at, t.expires_at, t.revoked_at FROM oauth_grants g JOIN sessions s ON s.id = g.session_id JOIN oauth_tokens t ON t.grant_id = g.id WHERE g.id = ? AND g.user_id = ? AND g.workspace_id = ? AND t.id = ? AND t.kind = 'access'`, actor.TokenKey, actor.UserID, actor.WorkspaceID, actor.oauthTokenID).Scan(&encoded, &revoked, &sessionExpires, &sessionRevoked, &tokenExpires, &tokenRevoked) != nil || revoked.Valid || sessionRevoked.Valid || tokenRevoked.Valid || isExpired(s.now().UTC(), sessionExpires) || isExpired(s.now().UTC(), tokenExpires) {
 			return false
 		}
+	case string(id.TypeSCIMToken):
+		if s.queryRow(ctx, q, `SELECT scopes, revoked_at FROM scim_tokens WHERE id = ? AND created_by_user_id = ? AND workspace_id = ?`, actor.TokenKey, actor.UserID, actor.WorkspaceID).Scan(&encoded, &revoked) != nil || revoked.Valid {
+			return false
+		}
 	default:
 		return actor.Permissions[permission]
 	}

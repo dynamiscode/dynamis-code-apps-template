@@ -76,11 +76,12 @@ func (s *Service) List(ctx context.Context, actor identity.Principal, workspaceI
 	if err := s.authorizeList(ctx, actor, workspaceID, listKey); err != nil {
 		return nil, 0, identity.ErrForbidden
 	}
+	_, sharedReadErr := s.auth.AuthorizePrincipal(ctx, actor, workspaceID, identity.Permission("shared_views:read"))
 	rows, err := s.db.QueryContext(ctx, database.Rebind(s.driver, `
 		SELECT id, list_key, name, shared, created_by_user_id, state FROM list_views
-		WHERE workspace_id = ? AND list_key = ? AND (shared = ? OR created_by_user_id = ?)
+		WHERE workspace_id = ? AND list_key = ? AND ((shared = ? AND ? = ?) OR (shared = ? AND created_by_user_id = ?))
 		ORDER BY shared, id
-	`), workspaceID, listKey, true, actor.UserID)
+	`), workspaceID, listKey, true, sharedReadErr == nil, true, false, actor.UserID)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -103,10 +104,19 @@ func (s *Service) List(ctx context.Context, actor identity.Principal, workspaceI
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, 0, err
 	}
+	if defaultID != 0 {
+		visible := false
+		for _, view := range views {
+			visible = visible || view.ID == defaultID
+		}
+		if !visible {
+			defaultID = 0
+		}
+	}
 	return views, defaultID, nil
 }
 
-// Create saves a new view. A shared view needs the workspace-update permission, which owners and admins have.
+// Create saves a personal or shared view.
 func (s *Service) Create(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, listKey, name string, shared bool, state State) (View, error) {
 	name, encoded, err := validate(listKey, name, state)
 	if err != nil {
@@ -116,7 +126,7 @@ func (s *Service) Create(ctx context.Context, actor identity.Principal, workspac
 		return View{}, identity.ErrForbidden
 	}
 	if shared {
-		if _, err := s.auth.AuthorizePrincipal(ctx, actor, workspaceID, identity.WorkspaceUpdate); err != nil {
+		if _, err := s.auth.AuthorizePrincipal(ctx, actor, workspaceID, identity.Permission("shared_views:create")); err != nil {
 			return View{}, identity.ErrForbidden
 		}
 	}
@@ -126,6 +136,14 @@ func (s *Service) Create(ctx context.Context, actor identity.Principal, workspac
 		return View{}, err
 	}
 	defer tx.Rollback()
+	if err := s.authorizeListInTx(ctx, tx, actor, workspaceID, listKey); err != nil {
+		return View{}, identity.ErrForbidden
+	}
+	if shared {
+		if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, identity.Permission("shared_views:create")); err != nil {
+			return View{}, identity.ErrForbidden
+		}
+	}
 	if err := s.checkLimit(ctx, tx, actor, workspaceID, listKey, shared); err != nil {
 		return View{}, err
 	}
@@ -143,15 +161,14 @@ func (s *Service) Create(ctx context.Context, actor identity.Principal, workspac
 	return View{ID: id, ListKey: listKey, Name: name, Shared: shared, CreatedBy: actor.UserID, State: state}, nil
 }
 
-// Update renames a view and replaces its state. The creator changes a personal view. A shared view can be changed
-// by its creator and by workspace admins.
+// Update renames a view and replaces its state.
 func (s *Service) Update(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, id int64, name string, state State) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	view, err := s.loadForChange(ctx, tx, actor, workspaceID, id)
+	view, err := s.loadForChange(ctx, tx, actor, workspaceID, id, identity.Permission("shared_views:update"))
 	if err != nil {
 		return err
 	}
@@ -167,14 +184,14 @@ func (s *Service) Update(ctx context.Context, actor identity.Principal, workspac
 	return tx.Commit()
 }
 
-// Delete removes a view and any member's default that pointed at it. The change rules are the same as Update's.
+// Delete removes a view and any member's default that pointed at it.
 func (s *Service) Delete(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, id int64) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := s.loadForChange(ctx, tx, actor, workspaceID, id); err != nil {
+	if _, err := s.loadForChange(ctx, tx, actor, workspaceID, id, identity.Permission("shared_views:delete")); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, database.Rebind(s.driver, `
@@ -209,6 +226,11 @@ func (s *Service) SetDefault(ctx context.Context, actor identity.Principal, work
 		if err != nil {
 			return err
 		}
+		if view.Shared {
+			if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, identity.Permission("shared_views:read")); err != nil {
+				return ErrNotFound
+			}
+		}
 		if view.ListKey != listKey {
 			return ErrInvalidInput
 		}
@@ -233,6 +255,11 @@ func (s *Service) Get(ctx context.Context, actor identity.Principal, workspaceID
 	if err := s.authorizeList(ctx, actor, workspaceID, view.ListKey); err != nil {
 		return View{}, identity.ErrForbidden
 	}
+	if view.Shared {
+		if _, err := s.auth.AuthorizePrincipal(ctx, actor, workspaceID, identity.Permission("shared_views:read")); err != nil {
+			return View{}, ErrNotFound
+		}
+	}
 	return view, nil
 }
 
@@ -249,9 +276,8 @@ func (s *Service) visibleTo(ctx context.Context, q queryer, actor identity.Princ
 	return view, err
 }
 
-// loadForChange reads a view the actor may change: their own personal view, or a shared view they created or may
-// manage as a workspace admin.
-func (s *Service) loadForChange(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspaceID identity.WorkspaceID, id int64) (View, error) {
+// loadForChange reads a personal view or a shared view the actor may change.
+func (s *Service) loadForChange(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspaceID identity.WorkspaceID, id int64, permission identity.Permission) (View, error) {
 	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, ""); err != nil {
 		return View{}, identity.ErrForbidden
 	}
@@ -263,18 +289,13 @@ func (s *Service) loadForChange(ctx context.Context, tx *sql.Tx, actor identity.
 		return View{}, identity.ErrForbidden
 	}
 	if view.Shared {
-		if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, identity.WorkspaceUpdate); err != nil {
+		if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, permission); err != nil {
 			return View{}, identity.ErrForbidden
 		}
 		return view, nil
 	}
 	if view.CreatedBy == actor.UserID {
 		return view, nil
-	}
-	if view.Shared {
-		if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, identity.WorkspaceUpdate); err == nil {
-			return view, nil
-		}
 	}
 	return View{}, identity.ErrForbidden
 }

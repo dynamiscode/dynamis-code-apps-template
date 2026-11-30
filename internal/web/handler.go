@@ -339,6 +339,8 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("GET /workspaces/{workspaceId}/settings/tokens", h.tokensPage)
 	mux.HandleFunc("POST /workspaces/{workspaceId}/settings/tokens", h.tokenMutation)
 	mux.HandleFunc("POST /workspaces/{workspaceId}/settings/tokens/{tokenId}", h.tokenMutation)
+	mux.HandleFunc("GET /workspaces/{workspaceId}/settings/member-tokens", h.memberTokensPage)
+	mux.HandleFunc("POST /workspaces/{workspaceId}/settings/member-tokens", h.memberTokensMutation)
 	mux.HandleFunc("GET /workspaces/{workspaceId}/settings/webhooks", h.webhooksPage)
 	mux.HandleFunc("POST /workspaces/{workspaceId}/settings/webhooks", h.webhookMutation)
 	mux.HandleFunc("GET /workspaces/{workspaceId}/settings/webhooks/{webhookId}/deliveries", h.webhookDeliveriesPage)

@@ -1,0 +1,107 @@
+package web
+
+import (
+	"context"
+	"net/http"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"example.com/dynamis-code/apps-template/internal/identity"
+)
+
+func TestMemberTokenManagementBrowser(t *testing.T) {
+	ctx := context.Background()
+	handler, _, auth, _, workspace, owner, _ := webhookWebTest(t)
+	principal := mustPrincipal(t, auth, owner.UserID, workspace, identity.InvitationsManage)
+	role := fixtureWorkspaceRole(t, auth, principal, "clients:read")
+	invitation, err := auth.CreateInvitation(ctx, principal, "recipient@example.com", identity.Member, time.Hour, identity.AuditContext{}, role)
+	if err != nil {
+		t.Fatal(err)
+	}
+	user, _, err := auth.CreateInvitedLocalUser(ctx, fixtureInvitationProof(t, auth, invitation.Secret), "long-enough-password", identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	members, err := auth.ListMembers(ctx, principal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var target identity.MemberID
+	for _, member := range members {
+		if member.UserID == user {
+			target = member.ID
+		}
+	}
+	if target == 0 {
+		t.Fatal("recipient membership missing")
+	}
+	session, err := auth.CreateSession(ctx, owner.UserID, "local", "", time.Hour, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cookies := []*http.Cookie{{Name: "session", Value: session.Secret}, {Name: "csrf", Value: session.CSRFSecret}}
+	base := "/workspaces/" + workspace.String() + "/settings/member-tokens"
+	page := request(handler, http.MethodGet, base, nil, cookies, nil)
+	if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), "recipient@example.com") {
+		t.Fatalf("member token page = %d, %s", page.Code, page.Body.String())
+	}
+	created := request(handler, http.MethodPost, base, url.Values{"csrf": {session.CSRFSecret}, "action": {"create"}, "member_id": {target.String()}, "name": {"recipient token"}, "scopes": {"clients:read"}}, cookies, nil)
+	if created.Code != http.StatusOK || !strings.Contains(created.Body.String(), "Copy this token now") {
+		t.Fatalf("member token create = %d, %s", created.Code, created.Body.String())
+	}
+	tokens, err := auth.ListMemberAPITokens(ctx, principal, target)
+	if err != nil || len(tokens) != 1 {
+		t.Fatalf("member tokens = %v, %v", tokens, err)
+	}
+	listed := request(handler, http.MethodGet, base+"?member_id="+target.String(), nil, cookies, nil)
+	if listed.Code != http.StatusOK || !strings.Contains(listed.Body.String(), tokens[0].ID.String()) || strings.Contains(listed.Body.String(), "Copy this token now") {
+		t.Fatalf("member token list = %d, %s", listed.Code, listed.Body.String())
+	}
+	for _, action := range []string{"update", "revoke"} {
+		response := request(handler, http.MethodPost, base, url.Values{"csrf": {session.CSRFSecret}, "action": {action}, "member_id": {target.String()}, "token_id": {tokens[0].ID.String()}, "scopes": {"clients:read"}}, cookies, nil)
+		if response.Code != http.StatusOK {
+			t.Fatalf("member token %s = %d, %s", action, response.Code, response.Body.String())
+		}
+	}
+}
+
+func TestMemberTokenWriteOnlyConcealsTargetAndSecret(t *testing.T) {
+	ctx := context.Background()
+	handler, db, auth, _, workspace, owner, _ := webhookWebTest(t)
+	session := writeOnlySession(t, auth, owner, "member_tokens:manage_others", "clients:read")
+	ownerPrincipal := mustPrincipal(t, auth, owner.UserID, workspace, identity.RolesRead)
+	roles, err := auth.ListWorkspaceRoles(ctx, ownerPrincipal)
+	if err != nil || len(roles) != 1 {
+		t.Fatalf("roles = %v, %v", roles, err)
+	}
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	var user identity.UserID
+	if err := db.QueryRow(`INSERT INTO users (email, created_at) VALUES (?, ?) RETURNING id`, "target@example.com", now).Scan(&user); err != nil {
+		t.Fatal(err)
+	}
+	var member identity.MemberID
+	if err := db.QueryRow(`INSERT INTO workspace_members (workspace_id, user_id, role, created_at) VALUES (?, ?, ?, ?) RETURNING id`, workspace, user, identity.Member, now).Scan(&member); err != nil {
+		t.Fatal(err)
+	}
+	if err := auth.SetMemberWorkspaceRoles(ctx, ownerPrincipal, member, []identity.WorkspaceRoleID{roles[0].ID}, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	cookies := []*http.Cookie{{Name: "session", Value: session.Secret}, {Name: "csrf", Value: session.CSRFSecret}}
+	base := "/workspaces/" + workspace.String() + "/settings/member-tokens"
+	page := request(handler, http.MethodGet, base+"?member_id="+member.String(), nil, cookies, nil)
+	if page.Code != http.StatusOK || strings.Contains(page.Body.String(), "target@example.com") || strings.Contains(page.Body.String(), member.String()) {
+		t.Fatalf("write-only page = %d, %s", page.Code, page.Body.String())
+	}
+	for _, target := range []string{member.String(), "invalid"} {
+		response := request(handler, http.MethodPost, base, url.Values{"csrf": {session.CSRFSecret}, "action": {"create"}, "member_id": {target}, "name": {"blind"}, "scopes": {"clients:read"}}, cookies, nil)
+		if response.Code != http.StatusNoContent || response.Body.Len() != 0 {
+			t.Fatalf("write-only create = %d, %s", response.Code, response.Body.String())
+		}
+	}
+	var count int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM api_tokens WHERE user_id = ? AND workspace_id = ?`, user, workspace).Scan(&count); err != nil || count != 1 {
+		t.Fatalf("created token count = %d, %v", count, err)
+	}
+}

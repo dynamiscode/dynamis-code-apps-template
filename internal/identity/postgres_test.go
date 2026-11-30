@@ -34,6 +34,7 @@ func TestPostgresIdentityLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	owner := mustAuthorize(t, service, bootstrap.UserID, bootstrap.WorkspaceID, InvitationsManage)
+	configureSCIMTestRole(t, service, owner, "scim-member")
 	scimToken, err := service.CreateSCIMToken(ctx, owner, AuditContext{})
 	if err != nil {
 		t.Fatal(err)

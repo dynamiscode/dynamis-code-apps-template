@@ -201,3 +201,33 @@ func TestTransactionsViewsRequireTransactionsReadPermission(t *testing.T) {
 		t.Fatalf("default after forbidden clear = %d, %v; want %d", defaultID, err, view.ID)
 	}
 }
+
+func TestSharedViewsRequireIndependentActions(t *testing.T) {
+	ctx := context.Background()
+	service, owner, workspace := newTestService(t)
+	token, err := service.auth.CreateAPIToken(ctx, owner, "create shared", []identity.Permission{"clients:read", "shared_views:create"}, nil, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	actor, err := service.auth.AuthenticateAPIToken(ctx, token.Secret, "", identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	view, err := service.Create(ctx, actor, workspace, ListClients, "Shared", true, State{})
+	if err != nil {
+		t.Fatalf("create-only shared view: %v", err)
+	}
+	views, _, err := service.List(ctx, actor, workspace, ListClients)
+	if err != nil || len(views) != 0 {
+		t.Fatalf("create-only shared view list = %v, %v", views, err)
+	}
+	if _, err := service.Get(ctx, actor, workspace, view.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("create-only shared view read = %v", err)
+	}
+	if err := service.Update(ctx, actor, workspace, view.ID, "Renamed", State{}); !errors.Is(err, identity.ErrForbidden) {
+		t.Fatalf("create-only shared view update = %v", err)
+	}
+	if err := service.Delete(ctx, actor, workspace, view.ID); !errors.Is(err, identity.ErrForbidden) {
+		t.Fatalf("create-only shared view delete = %v", err)
+	}
+}

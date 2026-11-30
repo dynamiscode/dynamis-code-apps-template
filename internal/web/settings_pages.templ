@@ -97,9 +97,9 @@ templ emailSettingsView(data viewmodel.PageData) {
 			if data.EmailSaved {
 				@molecules.SuccessAlert(data.T("email.saved"))
 			}
-			if data.EmailSettings.Configured {
+			if data.CanReadWorkspaceEmail && data.EmailSettings.Configured {
 				<p>{ data.T("email.configured") }</p>
-			} else {
+			} else if data.CanReadWorkspaceEmail {
 				<p>{ data.T("email.not_configured") }</p>
 			}
 			if data.EmailSettings.Provider == "resend" || data.EmailSettings.Provider == "postmark" {
@@ -114,6 +114,7 @@ templ emailSettingsView(data viewmodel.PageData) {
 			<section class="settings-panel card min-w-0 p-5" aria-label={ data.T("email.title") }>
 				<form action={ "/workspaces/" + data.Workspace.ID.String() + "/settings/email" } method="post" data-dirty-track data-unsaved-warning>
 					<input type="hidden" name="csrf" value={ data.CSRF }/>
+					<fieldset disabled?={ !data.CanUpdateWorkspaceEmail }>
 					@atoms.Select(atoms.SelectProps{
 						ID: "email-provider", Name: "provider", Label: data.T("email.provider"),
 						Options: []atoms.SelectOption{
@@ -154,7 +155,10 @@ templ emailSettingsView(data viewmodel.PageData) {
 						}
 						@atoms.PlainInput(atoms.InputProps{ID: "email-account-token", Name: "account_token", Type: "password", Label: data.T("email.account_token"), MaxLength: "1024", Attrs: templ.Attributes{"autocomplete": "new-password", "aria-describedby": "email-account-token-help"}})
 					</fieldset>
-					@molecules.SubmitButton(data.T("email.save"), nil)
+					</fieldset>
+					if data.CanUpdateWorkspaceEmail {
+						@molecules.SubmitButton(data.T("email.save"), nil)
+					}
 				</form>
 			</section>
 		</div>
