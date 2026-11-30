@@ -1,6 +1,7 @@
 package web
 
 import (
+	"errors"
 	"net/http"
 
 	"example.com/dynamis-code/apps-template/internal/clients"
@@ -13,6 +14,36 @@ func (h *Handler) renderClientDeleteConfirmation(writer http.ResponseWriter, req
 	workspaceID := identity.ParseWorkspaceIDOrZero(request.PathValue("workspaceId"))
 	principal, session, csrf, ok := h.workspaceSession(writer, request, workspaceID, "clients:delete")
 	if !ok {
+		return
+	}
+	if len(ids) == 0 {
+		h.renderError(writer, http.StatusBadRequest)
+		return
+	}
+	for _, id := range ids {
+		if id == 0 {
+			h.renderError(writer, http.StatusBadRequest)
+			return
+		}
+	}
+	readPlan, err := h.identity.PlanResourceAccess(request.Context(), principal, workspaceID, "clients:read")
+	if err != nil && !errors.Is(err, identity.ErrForbidden) {
+		h.renderError(writer, http.StatusInternalServerError)
+		return
+	}
+	unrestricted := false
+	if err == nil {
+		for _, grant := range readPlan.Grants {
+			if len(grant) == 0 {
+				unrestricted = true
+				break
+			}
+		}
+	}
+	if !unrestricted {
+		h.renderClientPage(writer, request, http.StatusOK, func(data viewmodel.PageData) templ.Component {
+			return clientDeleteNeutralPage(data, h.clientsPath(workspaceID)+"/bulk", ids)
+		}, viewmodel.PageData{CSRF: csrf})
 		return
 	}
 	selected := make([]clients.Client, 0, len(ids))

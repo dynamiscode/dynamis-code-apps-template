@@ -63,3 +63,20 @@ templ clientDeletePage(data viewmodel.PageData, action, back string, selected []
 		</section>
 	}
 }
+
+templ clientDeleteNeutralPage(data viewmodel.PageData, action string, ids []clients.ClientID) {
+	@authLayout(data, data.T("clients.delete_client")) {
+		<h1>{ data.T("clients.delete_client") }</h1>
+		<p>{ data.T("clients.delete_eligible_confirm") }</p>
+		<form method="post" action={ templ.SafeURL(action) }>
+			<input type="hidden" name="csrf" value={ data.CSRF }/>
+			<input type="hidden" name="action" value="delete"/>
+			<input type="hidden" name="confirm_delete" value="yes"/>
+			for _, id := range ids {
+				<input type="hidden" name="client_id" value={ id.String() }/>
+			}
+			<a class="btn btn-outline" href="/">{ data.T("common.cancel") }</a>
+			<button class="btn btn-error" type="submit">{ data.T("clients.delete_client") }</button>
+		</form>
+	}
+}
