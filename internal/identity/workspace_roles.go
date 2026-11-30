@@ -104,7 +104,7 @@ func roleCatalog() []RoleCatalogEntry {
 		{"provisioning", "manage", nil},
 		{"clients", "read create update archive restore delete", []RoleCondition{RoleConditionCreatedByCurrentMember}},
 		{"client_fields", "read create archive restore delete", nil},
-		{"engagements", "read create update", []RoleCondition{RoleConditionAssignedToCurrentMember}},
+		{"engagements", "read create update delete", []RoleCondition{RoleConditionAssignedToCurrentMember}},
 		{"engagement_stages", "read create update archive", nil},
 		{"catalog_entries", "read create update archive restore delete", nil},
 		{"prices", "read create update delete", nil},
