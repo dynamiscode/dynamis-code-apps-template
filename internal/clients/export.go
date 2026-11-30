@@ -18,9 +18,17 @@ import (
 func (s *Service) ExportClients(
 	ctx context.Context,
 	tx *sql.Tx,
+	actor identity.Principal,
 	workspaceID identity.WorkspaceID,
 	limit int,
 ) (portability.ClientExport, error) {
+	plan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, clientRead)
+	if err != nil {
+		return portability.ClientExport{}, identity.ErrForbidden
+	}
+	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, clientFieldsRead); err != nil {
+		return portability.ClientExport{}, identity.ErrForbidden
+	}
 	fields, slotIDs, err := s.exportFields(ctx, tx, workspaceID, limit)
 	if err != nil {
 		return portability.ClientExport{}, err
@@ -29,7 +37,7 @@ func (s *Service) ExportClients(
 	if err != nil {
 		return portability.ClientExport{}, err
 	}
-	records, err := s.exportClientRecords(ctx, tx, workspaceID, slotIDs, limit)
+	records, err := s.exportClientRecords(ctx, tx, workspaceID, slotIDs, limit, plan)
 	if err != nil {
 		return portability.ClientExport{}, err
 	}
@@ -122,12 +130,16 @@ func (s *Service) exportClientRecords(
 	workspaceID identity.WorkspaceID,
 	slotIDs map[string]string,
 	limit int,
+	plan identity.ResourceAccessPlan,
 ) ([]portability.ClientRecord, error) {
+	predicate, args := clientPredicate(plan)
+	args = append([]any{workspaceID}, args...)
+	args = append(args, limit)
 	rows, err := tx.QueryContext(ctx, database.Rebind(s.driver, `
 		SELECT id, workspace_id, created_by_user_id, display_name, email, phone, notes,
 			archived_at, version, custom_values, created_at, updated_at, intake_consented_at, possible_duplicate
-		FROM clients WHERE workspace_id = ? ORDER BY created_at, id LIMIT ?
-	`), workspaceID, limit)
+		FROM clients WHERE workspace_id = ? AND `+predicate+` ORDER BY created_at, id LIMIT ?
+	`), args...)
 	if err != nil {
 		return nil, err
 	}

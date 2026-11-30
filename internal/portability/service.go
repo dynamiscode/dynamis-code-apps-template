@@ -37,7 +37,7 @@ type Export struct {
 // profile implements it. Bootstrap passes it to NewService, and generation
 // without that profile passes nil.
 type ClientSource interface {
-	ExportClients(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID, limit int) (ClientExport, error)
+	ExportClients(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspaceID identity.WorkspaceID, limit int) (ClientExport, error)
 }
 
 // ClientExport is the additive client section of dynamis-code.workspace/v1.
@@ -157,15 +157,46 @@ func (s *Service) Export(
 	workspaceID identity.WorkspaceID,
 	audit identity.AuditContext,
 ) ([]byte, error) {
+	scoped := actor.TokenKind != "" || actor.AuthMethod == "api_token" || actor.AuthMethod == "mcp_oauth" || actor.AuthMethod == "scim_token"
+	var catalog []identity.RoleCatalogEntry
+	if scoped {
+		var err error
+		catalog, err = s.identity.ListWorkspaceRoleCatalog(ctx, actor)
+		if err != nil {
+			return nil, identity.ErrForbidden
+		}
+	}
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {
 		return nil, err
 	}
 	defer tx.Rollback()
-	if _, err := s.identity.AuthorizePrincipalInTx(
-		ctx, tx, actor, workspaceID, identity.WorkspaceExport,
-	); err != nil {
+	current, err := s.identity.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, "audit:read")
+	if err != nil || (current.Role != identity.Owner && current.Role != identity.Admin) {
 		return nil, identity.ErrForbidden
+	}
+	permissions := []identity.Permission{"exports:create", "members:read", "audit:read", "engagement_stages:read"}
+	if s.clients != nil {
+		permissions = append(permissions, "clients:read", "client_fields:read", "engagements:read")
+	}
+	for _, entry := range catalog {
+		permissions = append(permissions, entry.Permission)
+	}
+	for _, permission := range permissions {
+		plan, err := s.identity.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, permission)
+		if err != nil {
+			return nil, identity.ErrForbidden
+		}
+		unconditional := false
+		for _, grant := range plan.Grants {
+			if len(grant) == 0 {
+				unconditional = true
+				break
+			}
+		}
+		if !unconditional {
+			return nil, identity.ErrForbidden
+		}
 	}
 	result := Export{
 		FormatVersion: FormatVersion, ExportedAt: s.now().UTC(),
@@ -196,7 +227,7 @@ func (s *Service) Export(
 		return nil, err
 	}
 	if s.clients != nil {
-		section, err := s.clients.ExportClients(ctx, tx, workspaceID, s.maxRecords+1)
+		section, err := s.clients.ExportClients(ctx, tx, actor, workspaceID, s.maxRecords+1)
 		if err != nil {
 			return nil, err
 		}

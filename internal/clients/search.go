@@ -22,6 +22,7 @@ func (s *Service) searchPredicate(
 	tx *sql.Tx,
 	workspaceID identity.WorkspaceID,
 	search string,
+	fieldRead bool,
 ) (string, []any, error) {
 	needle := asciiLower(search)
 	var parts []string
@@ -29,6 +30,9 @@ func (s *Service) searchPredicate(
 	for _, column := range searchTextColumns {
 		parts = append(parts, database.ContainsExpr(s.driver, database.ASCIILowerExpr(s.driver, column), "?"))
 		args = append(args, needle)
+	}
+	if !fieldRead {
+		return "(" + strings.Join(parts, " OR ") + ")", args, nil
 	}
 	rows, err := tx.QueryContext(ctx, database.Rebind(s.driver, `
 		SELECT id, field_type, slot FROM client_fields

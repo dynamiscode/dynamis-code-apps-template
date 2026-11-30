@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"strings"
 	"time"
 
 	"example.com/dynamis-code/apps-template/internal/identity"
@@ -91,12 +92,20 @@ func (s *Service) Changes(
 	if limit < 1 || limit > 100 {
 		return ChangePage{}, ErrInvalidInput
 	}
-	if _, err := s.auth.AuthorizePrincipal(
-		ctx, actor, workspaceID, identity.ResourcesRead,
-	); err != nil {
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable, ReadOnly: true})
+	if err != nil {
+		return ChangePage{}, err
+	}
+	defer tx.Rollback()
+	plan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, clientRead)
+	if err != nil {
 		return ChangePage{}, identity.ErrForbidden
 	}
-	latest, err := s.latestChangeID(ctx, workspaceID)
+	predicate, accessArgs := clientPredicate(plan)
+	tombstone := strings.ReplaceAll(predicate, "created_by_user_id", "client_events.created_by_user_id")
+	visible := "(EXISTS (SELECT 1 FROM clients WHERE clients.workspace_id = client_events.workspace_id AND clients.id = client_events.client_id AND " + predicate + ") OR (NOT EXISTS (SELECT 1 FROM clients WHERE clients.workspace_id = client_events.workspace_id AND clients.id = client_events.client_id) AND " + tombstone + "))"
+	accessArgs = append(accessArgs, accessArgs...)
+	latest, err := s.latestChangeID(ctx, tx, workspaceID, visible, accessArgs)
 	if err != nil {
 		return ChangePage{}, err
 	}
@@ -110,10 +119,10 @@ func (s *Service) Changes(
 		if err != nil {
 			return ChangePage{}, err
 		}
-		err = s.queryRow(ctx, s.db, `
+		args := append([]any{workspaceID, afterKey}, accessArgs...)
+		err = s.queryRow(ctx, tx, `
 			SELECT occurred_at FROM client_events
-			WHERE workspace_id = ? AND id = ?
-		`, workspaceID, afterKey).Scan(&occurredAt)
+			WHERE workspace_id = ? AND id = ? AND `+visible, args...).Scan(&occurredAt)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ChangePage{Next: latest, Resync: true}, nil
 		}
@@ -123,16 +132,15 @@ func (s *Service) Changes(
 	}
 	query := `
 		SELECT id, workspace_id, client_id, event_type, client_version, occurred_at
-		FROM client_events WHERE workspace_id = ?
-	`
-	args := []any{workspaceID}
+		FROM client_events WHERE workspace_id = ? AND ` + visible
+	args := append([]any{workspaceID}, accessArgs...)
 	if after != changeOrigin {
 		query += " AND (occurred_at > ? OR (occurred_at = ? AND id > ?))"
 		args = append(args, occurredAt, occurredAt, afterKey)
 	}
 	query += " ORDER BY occurred_at, id LIMIT ?"
 	args = append(args, limit)
-	rows, err := s.db.QueryContext(ctx, database.Rebind(s.driver, query), args...)
+	rows, err := tx.QueryContext(ctx, database.Rebind(s.driver, query), args...)
 	if err != nil {
 		return ChangePage{}, err
 	}
@@ -155,15 +163,22 @@ func (s *Service) Changes(
 		page.Changes = append(page.Changes, change)
 		page.Next = change.ID.String()
 	}
-	return page, rows.Err()
+	if err := rows.Err(); err != nil {
+		return ChangePage{}, err
+	}
+	if err := rows.Close(); err != nil {
+		return ChangePage{}, err
+	}
+	return page, tx.Commit()
 }
 
-func (s *Service) latestChangeID(ctx context.Context, workspaceID identity.WorkspaceID) (string, error) {
+func (s *Service) latestChangeID(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID, visible string, accessArgs []any) (string, error) {
 	var latest int64
-	err := s.queryRow(ctx, s.db, `
-		SELECT id FROM client_events WHERE workspace_id = ?
+	args := append([]any{workspaceID}, accessArgs...)
+	err := s.queryRow(ctx, tx, `
+		SELECT id FROM client_events WHERE workspace_id = ? AND `+visible+`
 		ORDER BY occurred_at DESC, id DESC LIMIT 1
-	`, workspaceID).Scan(&latest)
+	`, args...).Scan(&latest)
 	if errors.Is(err, sql.ErrNoRows) {
 		return changeOrigin, nil
 	}
@@ -195,10 +210,10 @@ func (s *Service) recordChange(
 	var eventID int64
 	if err := s.queryRow(ctx, tx, `
 		INSERT INTO client_events (
-			workspace_id, client_id, event_type, client_version, occurred_at
-		) VALUES (?, ?, ?, ?, ?)
+			workspace_id, client_id, event_type, client_version, occurred_at, created_by_user_id
+		) VALUES (?, ?, ?, ?, ?, (SELECT created_by_user_id FROM clients WHERE workspace_id = ? AND id = ?))
 		RETURNING id
-	`, workspaceID, clientID, action, version, formatTime(occurredAt)).Scan(&eventID); err != nil {
+	`, workspaceID, clientID, action, version, formatTime(occurredAt), workspaceID, clientID).Scan(&eventID); err != nil {
 		return fmt.Errorf("record client change: %w", err)
 	}
 	return nil

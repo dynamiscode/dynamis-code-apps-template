@@ -321,7 +321,7 @@ func assertWorkspaceIsolation(t *testing.T, f fixture) {
 		absent := action.call(missing(action.foreign))
 		want := ErrNotFound
 		switch action.name {
-		case "set value", "clear value", "archive field", "restore field", "delete field",
+		case "archive field", "restore field", "delete field",
 			"list options", "add option", "delete option":
 			want = ErrFieldNotFound
 		}
