@@ -105,7 +105,10 @@ func TestPreferencesCannotBeReadOrChangedOutsideAuthenticatedScope(t *testing.T)
 	if err := db.QueryRowContext(ctx, "SELECT id FROM users WHERE email = 'other@example.com'").Scan(&userID); err != nil {
 		t.Fatal(err)
 	}
-	if err := auth.AddMember(ctx, owner, userID, identity.Member, identity.AuditContext{}); err != nil {
+	if _, err := db.ExecContext(ctx, `INSERT INTO workspace_roles (workspace_id,id,version,name,parents,grants) VALUES (?, 'client-reader', 1, 'Client reader', '[]', '[{"Permission":"resources:read"},{"Permission":"clients:read"}]')`, boot.WorkspaceID); err != nil {
+		t.Fatal(err)
+	}
+	if err := auth.AddMember(ctx, owner, userID, identity.Member, identity.AuditContext{}, "client-reader"); err != nil {
 		t.Fatal(err)
 	}
 	member, err := auth.Authorize(ctx, userID, boot.WorkspaceID, identity.ResourcesRead)

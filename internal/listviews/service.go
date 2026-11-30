@@ -223,6 +223,9 @@ func (s *Service) SetDefault(ctx context.Context, actor identity.Principal, work
 
 // Get returns one view the actor can see.
 func (s *Service) Get(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, id int64) (View, error) {
+	if _, err := s.auth.AuthorizePrincipal(ctx, actor, workspaceID, ""); err != nil {
+		return View{}, identity.ErrForbidden
+	}
 	view, err := s.visibleTo(ctx, s.db, actor, workspaceID, id)
 	if err != nil {
 		return View{}, err
@@ -249,6 +252,9 @@ func (s *Service) visibleTo(ctx context.Context, q queryer, actor identity.Princ
 // loadForChange reads a view the actor may change: their own personal view, or a shared view they created or may
 // manage as a workspace admin.
 func (s *Service) loadForChange(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspaceID identity.WorkspaceID, id int64) (View, error) {
+	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, ""); err != nil {
+		return View{}, identity.ErrForbidden
+	}
 	view, err := s.visibleTo(ctx, tx, actor, workspaceID, id)
 	if err != nil {
 		return View{}, err

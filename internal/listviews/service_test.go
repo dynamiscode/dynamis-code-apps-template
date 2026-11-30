@@ -130,7 +130,14 @@ func TestTransactionsViewsRequireTransactionsReadPermission(t *testing.T) {
 	if err := service.db.QueryRowContext(ctx, `SELECT id FROM users WHERE email = 'viewer@example.com'`).Scan(&userID); err != nil {
 		t.Fatal(err)
 	}
-	if err := service.auth.AddMember(ctx, owner, userID, identity.Viewer, identity.AuditContext{}); err != nil {
+	if _, err := service.db.ExecContext(ctx, `INSERT INTO workspace_roles (workspace_id,id,version,name,parents,grants) VALUES (?, 'reader', 1, 'Reader', '[]', '[{"Permission":"resources:read"}]')`, workspace); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.auth.AddMember(ctx, owner, userID, identity.Member, identity.AuditContext{}, "reader"); err != nil {
+		t.Fatal(err)
+	}
+	// DCS-266 will replace this legacy Viewer fixture with explicit transaction grants.
+	if _, err := service.db.ExecContext(ctx, `UPDATE workspace_members SET role = ? WHERE workspace_id = ? AND user_id = ?`, identity.Viewer, workspace, userID); err != nil {
 		t.Fatal(err)
 	}
 	viewer, err := service.auth.Authorize(ctx, userID, workspace, identity.ResourcesRead)

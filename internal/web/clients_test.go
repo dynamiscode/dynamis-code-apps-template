@@ -78,16 +78,21 @@ func newClientsTestEnv(t *testing.T) clientsTestEnv {
 	if err != nil {
 		t.Fatal(err)
 	}
-	invitations, err := auth.Authorize(ctx, owner.UserID, owner.WorkspaceID, identity.InvitationsManage)
+	invitations, err := auth.Authorize(ctx, owner.UserID, owner.WorkspaceID, identity.MembersManage)
 	if err != nil {
 		t.Fatal(err)
 	}
-	invitation, err := auth.CreateInvitation(ctx, invitations, "viewer@example.com", identity.Viewer, time.Hour, identity.AuditContext{})
-	if err != nil {
+	if _, err := db.ExecContext(ctx, `INSERT INTO workspace_roles (workspace_id,id,version,name,parents,grants) VALUES (?, 'client-reader', 1, 'Client reader', '[]', '[{"Permission":"workspace:read"},{"Permission":"resources:read"},{"Permission":"members:read"},{"Permission":"clients:read"},{"Permission":"client_fields:read"}]')`, owner.WorkspaceID); err != nil {
 		t.Fatal(err)
 	}
-	viewerID, _, err := auth.CreateInvitedLocalUser(ctx, invitation.Secret, "viewer-long-password", identity.AuditContext{})
-	if err != nil {
+	if _, err := db.ExecContext(ctx, `INSERT INTO users (email, created_at) VALUES ('viewer@example.com', 'now')`); err != nil {
+		t.Fatal(err)
+	}
+	var viewerID identity.UserID
+	if err := db.QueryRowContext(ctx, `SELECT id FROM users WHERE email = 'viewer@example.com'`).Scan(&viewerID); err != nil {
+		t.Fatal(err)
+	}
+	if err := auth.AddMember(ctx, invitations, viewerID, identity.Member, identity.AuditContext{}, "client-reader"); err != nil {
 		t.Fatal(err)
 	}
 	viewerSession, err := auth.CreateSession(ctx, viewerID, "local", "", time.Hour, identity.AuditContext{})
@@ -105,6 +110,64 @@ func newClientsTestEnv(t *testing.T) clientsTestEnv {
 
 func (env clientsTestEnv) listPath() string {
 	return "/workspaces/" + env.workspaceID.String() + "/clients"
+}
+
+func TestClientCreateOnlyDoesNotRevealCreatedClient(t *testing.T) {
+	env := newClientsTestEnv(t)
+	ctx := context.Background()
+	if _, err := env.db.ExecContext(ctx, `INSERT INTO workspace_roles (workspace_id,id,version,name,parents,grants) VALUES (?, 'creator', 1, 'Creator', '[]', '[{"Permission":"clients:create"},{"Permission":"client_fields:create"}]')`, env.workspaceID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := env.db.ExecContext(ctx, `INSERT INTO users (email, created_at) VALUES ('creator@example.com', 'now')`); err != nil {
+		t.Fatal(err)
+	}
+	var userID identity.UserID
+	if err := env.db.QueryRowContext(ctx, `SELECT id FROM users WHERE email = 'creator@example.com'`).Scan(&userID); err != nil {
+		t.Fatal(err)
+	}
+	owner, err := env.auth.Authorize(ctx, env.ownerID, env.workspaceID, identity.MembersManage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := env.auth.AddMember(ctx, owner, userID, identity.Member, identity.AuditContext{}, "creator"); err != nil {
+		t.Fatal(err)
+	}
+	session, err := env.auth.CreateSession(ctx, userID, "local", "", time.Hour, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cookies := []*http.Cookie{{Name: "session", Value: session.Secret}, {Name: "csrf", Value: session.CSRFSecret}}
+	page := request(env.routes, http.MethodGet, env.listPath()+"/new", nil, cookies, nil)
+	if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), `name="display_name"`) {
+		t.Fatalf("create page = %d", page.Code)
+	}
+	created := request(env.routes, http.MethodPost, env.listPath(), url.Values{"csrf": {session.CSRFSecret}, "display_name": {"Hidden client"}}, cookies, nil)
+	if created.Code != http.StatusSeeOther || created.Header().Get("Location") != "/workspaces/"+env.workspaceID.String() {
+		t.Fatalf("write-only create = %d, location %q", created.Code, created.Header().Get("Location"))
+	}
+	fields := request(env.routes, http.MethodGet, "/workspaces/"+env.workspaceID.String()+"/client-fields", nil, cookies, nil)
+	if fields.Code != http.StatusOK || !strings.Contains(fields.Body.String(), `name="label"`) || strings.Contains(fields.Body.String(), "No custom fields") {
+		t.Fatalf("create-only fields = %d", fields.Code)
+	}
+	env.seedClient(t, "Another owner's client")
+	if _, err := env.db.ExecContext(ctx, `UPDATE workspace_roles SET grants = '[{"Permission":"clients:create"},{"Permission":"clients:read","Conditions":["created_by_current_member"]},{"Permission":"client_fields:create"}]' WHERE workspace_id = ? AND id = 'creator'`, env.workspaceID); err != nil {
+		t.Fatal(err)
+	}
+	list := request(env.routes, http.MethodGet, env.listPath()+"?all=1", nil, cookies, nil)
+	if list.Code != http.StatusOK || !strings.Contains(list.Body.String(), "Hidden client") || strings.Contains(list.Body.String(), "Another owner") {
+		t.Fatalf("conditional client list = %d: %s", list.Code, list.Body.String())
+	}
+	var clientID clients.ClientID
+	if err := env.db.QueryRowContext(ctx, `SELECT id FROM clients WHERE display_name = 'Hidden client'`).Scan(&clientID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := env.db.ExecContext(ctx, `UPDATE workspace_roles SET grants = '[{"Permission":"clients:update"}]' WHERE workspace_id = ? AND id = 'creator'`, env.workspaceID); err != nil {
+		t.Fatal(err)
+	}
+	updated := request(env.routes, http.MethodPost, env.listPath()+"/"+clientID.String(), url.Values{"csrf": {session.CSRFSecret}, "version": {"1"}, "display_name": {"Updated client"}}, cookies, nil)
+	if updated.Code != http.StatusSeeOther || updated.Header().Get("Location") != "/workspaces/"+env.workspaceID.String() {
+		t.Fatalf("write-only update = %d, location %q", updated.Code, updated.Header().Get("Location"))
+	}
 }
 
 // TestClientsListMatchAnyJoinsFilters checks that match=any returns the union of two filters
