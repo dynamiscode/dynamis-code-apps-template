@@ -787,6 +787,12 @@ func (s *Service) acceptLoadedInvitation(
 	audit AuditContext,
 	now time.Time,
 ) (Invitation, error) {
+	var verified int
+	if err := s.queryRow(ctx, tx, `
+		SELECT 1 FROM users WHERE id = ? AND email = ? AND email_verified_at IS NOT NULL
+	`, userID, invitation.Email).Scan(&verified); err != nil {
+		return Invitation{}, ErrInvalidInvitation
+	}
 	if invitation.Role != Admin {
 		return Invitation{}, ErrInvalidInvitation
 	}
