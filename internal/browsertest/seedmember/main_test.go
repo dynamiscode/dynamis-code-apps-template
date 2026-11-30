@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"testing"
 
@@ -32,9 +33,10 @@ func TestSeedMemberCreatesInvitedLocalMember(t *testing.T) {
 		t.Fatal(err)
 	}
 	ownerEmail := "playwright@example.com"
-	if _, err := auth.BootstrapFirstOwner(ctx, identity.BootstrapInput{
+	bootstrap, err := auth.BootstrapFirstOwner(ctx, identity.BootstrapInput{
 		Email: "playwright@example.com", Password: "playwright-password-123", WorkspaceName: "UI Baselines",
-	}, identity.AuditContext{}); err != nil {
+	}, identity.AuditContext{})
+	if err != nil {
 		_ = db.Close()
 		t.Fatal(err)
 	}
@@ -78,5 +80,32 @@ func TestSeedMemberCreatesInvitedLocalMember(t *testing.T) {
 	}
 	if role != identity.Member {
 		t.Fatalf("seeded member role = %q, want %q", role, identity.Member)
+	}
+	owner, err := auth.Authorize(ctx, bootstrap.UserID, bootstrap.WorkspaceID, identity.RolesRead)
+	if err != nil {
+		t.Fatal(err)
+	}
+	catalog, err := auth.ListWorkspaceRoleCatalog(ctx, owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	enabled := make(map[identity.Permission]bool, len(catalog))
+	for _, entry := range catalog {
+		enabled[entry.Permission] = true
+	}
+	for _, permission := range []identity.Permission{
+		identity.WorkspaceRead, "clients:read", "clients:create", "clients:update",
+		"clients:archive", "clients:restore", "client_fields:read",
+		"engagements:read", "engagements:create", "engagements:update", "engagement_stages:read",
+	} {
+		_, err := auth.Authorize(ctx, memberID, bootstrap.WorkspaceID, permission)
+		if enabled[permission] && err != nil {
+			t.Errorf("enabled permission %q denied: %v", permission, err)
+		} else if !enabled[permission] && !errors.Is(err, identity.ErrForbidden) {
+			t.Errorf("disabled permission %q granted: %v", permission, err)
+		}
+	}
+	if _, err := auth.Authorize(ctx, memberID, bootstrap.WorkspaceID, identity.RolesRead); !errors.Is(err, identity.ErrForbidden) {
+		t.Errorf("ungranted roles permission: %v", err)
 	}
 }

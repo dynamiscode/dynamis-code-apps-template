@@ -22,6 +22,8 @@ type UpdateInput struct {
 	ExpectedRevision int64
 	Field            string
 	Value            string
+	Kind             string
+	Locale           string
 }
 
 // Update changes exactly one field, preserving the transaction identity and links.
@@ -31,34 +33,56 @@ func (s *Service) Update(ctx context.Context, actor identity.Principal, workspac
 	})
 }
 
-func (s *Service) update(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, entryID EntryID, input UpdateInput) (Entry, error) {
+func (s *Service) update(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, entryID EntryID, input UpdateInput) (output Entry, resultErr error) {
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {
 		return Entry{}, err
 	}
 	defer tx.Rollback()
-	principal, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspace, identity.ResourcesWrite)
+	principal := actor
+	updatePlan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspace, "transactions:update")
 	if err != nil {
-		return Entry{}, err
-	}
-	if !identity.CanVoidTransactions(principal) {
 		return Entry{}, identity.ErrForbidden
 	}
-	if entryID <= 0 || input.ExpectedRevision <= 0 {
+	if entryID <= 0 || input.ExpectedRevision <= 0 || (input.Kind != "refund" && input.Kind != "non_refund") {
 		return Entry{}, ErrInvalidInput
 	}
+	if input.Kind == "refund" {
+		if err := s.requireAllRefundsReadable(ctx, tx, actor, workspace); err != nil {
+			return Entry{}, err
+		}
+	}
+	readPlan, readErr := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspace, "transactions:read")
 
 	var entry Entry
 	var client, category sql.NullInt64
 	var created string
-	err = tx.QueryRowContext(ctx, `SELECT e.id, e.description, e.direction, e.amount_minor, e.currency, e.payment_method, m.display_name, e.occurred_on, e.client_id, e.category_id, COALESCE(c.name, ''), e.note, e.created_by, e.created_at, COALESCE(e.replaces_entry_id, 0), COALESCE(e.refund_of_entry_id, 0), e.revision FROM transactions_entries e JOIN transactions_payment_methods m ON m.workspace_id = e.workspace_id AND m.name = e.payment_method LEFT JOIN transactions_expense_categories c ON c.workspace_id = e.workspace_id AND c.id = e.category_id WHERE e.workspace_id = $1 AND e.id = $2 AND e.voided_at IS NULL`, workspace, entryID).Scan(&entry.ID, &entry.Description, &entry.Direction, &entry.AmountMinor, &entry.Currency, &entry.PaymentMethod, &entry.PaymentMethodName, &entry.OccurredOn, &client, &category, &entry.CategoryName, &entry.Note, &entry.CreatedBy, &created, &entry.ReplacesEntryID, &entry.RefundOfEntryID, &entry.Revision)
+	err = tx.QueryRowContext(ctx, `SELECT e.id, e.description, e.direction, e.amount_minor, e.currency, e.payment_method, m.display_name, e.occurred_on, e.client_id, e.category_id, COALESCE(c.name, ''), e.note, e.created_by, e.created_at, COALESCE(e.replaces_entry_id, 0), COALESCE(e.refund_of_entry_id, 0), e.revision FROM transactions_entries e JOIN transactions_payment_methods m ON m.workspace_id = e.workspace_id AND m.name = e.payment_method LEFT JOIN transactions_expense_categories c ON c.workspace_id = e.workspace_id AND c.id = e.category_id WHERE e.workspace_id = $1 AND e.id = $2 AND e.voided_at IS NULL AND (($3 = 'refund' AND e.refund_of_entry_id IS NOT NULL) OR ($3 = 'non_refund' AND e.refund_of_entry_id IS NULL))`, workspace, entryID, input.Kind).Scan(&entry.ID, &entry.Description, &entry.Direction, &entry.AmountMinor, &entry.Currency, &entry.PaymentMethod, &entry.PaymentMethodName, &entry.OccurredOn, &client, &category, &entry.CategoryName, &entry.Note, &entry.CreatedBy, &created, &entry.ReplacesEntryID, &entry.RefundOfEntryID, &entry.Revision)
 	if errors.Is(err, sql.ErrNoRows) {
-		return Entry{}, ErrInvalidInput
+		if readErr != nil || !readPlan.Allows(identity.ResourceAttributes{}) {
+			return Entry{}, nil
+		}
+		return Entry{}, errors.Join(identity.ErrNotFound, ErrInvalidInput)
 	}
 	if err != nil {
 		return Entry{}, err
 	}
+	readable := readErr == nil && readPlan.Allows(identity.ResourceAttributes{CreatedBy: entry.CreatedBy})
+	defer func() {
+		if !readable && (errors.Is(resultErr, ErrInvalidInput) || errors.Is(resultErr, ErrConflict) || errors.Is(resultErr, identity.ErrForbidden)) {
+			resultErr = nil
+		}
+	}()
+	if !updatePlan.Allows(identity.ResourceAttributes{CreatedBy: entry.CreatedBy}) {
+		if readable {
+			return Entry{}, identity.ErrForbidden
+		}
+		return Entry{}, errors.Join(identity.ErrNotFound, ErrInvalidInput)
+	}
 	if entry.Revision != input.ExpectedRevision {
+		if !readable {
+			return Entry{}, errors.Join(identity.ErrNotFound, ErrInvalidInput)
+		}
 		return Entry{}, ErrConflict
 	}
 	entry.CreatedAt, err = time.Parse(time.RFC3339Nano, created)
@@ -94,7 +118,20 @@ func (s *Service) update(ctx context.Context, actor identity.Principal, workspac
 			return Entry{}, ErrInvalidInput
 		}
 		entry.Direction, changed = value, true
-	case "amount_minor":
+	case "amount", "amount_minor":
+		if input.Field == "amount" {
+			if err := s.requireRelatedRead(ctx, tx, actor, workspace, "currencies:read"); err != nil {
+				return Entry{}, err
+			}
+		}
+		if input.Field == "amount" {
+			amount, err := ParseAmount(value, entry.Currency, input.Locale)
+			if err != nil || amount <= 0 {
+				return Entry{}, ErrInvalidInput
+			}
+			value = strconv.FormatInt(amount, 10)
+			input.Field = "amount_minor"
+		}
 		amount, err := strconv.ParseInt(value, 10, 64)
 		if err != nil || amount <= 0 {
 			return Entry{}, ErrInvalidInput
@@ -102,6 +139,9 @@ func (s *Service) update(ctx context.Context, actor identity.Principal, workspac
 		changed = amount != entry.AmountMinor
 		entry.AmountMinor = amount
 	case "currency":
+		if err := s.requireRelatedRead(ctx, tx, actor, workspace, "currencies:read"); err != nil {
+			return Entry{}, err
+		}
 		value = strings.ToUpper(value)
 		if value == entry.Currency {
 			break
@@ -147,6 +187,9 @@ func (s *Service) update(ctx context.Context, actor identity.Principal, workspac
 		}
 		entry.Currency, entry.AmountMinor, changed = value, amount, true
 	case "payment_method":
+		if err := s.requireRelatedRead(ctx, tx, actor, workspace, "payment_methods:read"); err != nil {
+			return Entry{}, err
+		}
 		if value == entry.PaymentMethod {
 			break
 		}
@@ -171,6 +214,14 @@ func (s *Service) update(ctx context.Context, actor identity.Principal, workspac
 		}
 		entry.OccurredOn, changed = value, true
 	case "client_id":
+		if _, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspace, "clients:read"); err != nil {
+			return Entry{}, identity.ErrForbidden
+		}
+		if entry.ClientID != nil {
+			if err := s.requireClientRead(ctx, tx, actor, workspace, *entry.ClientID); err != nil {
+				return Entry{}, err
+			}
+		}
 		var id clients.ClientID
 		if value != "" {
 			id, err = clients.ParseClientID(value)
@@ -184,17 +235,16 @@ func (s *Service) update(ctx context.Context, actor identity.Principal, workspac
 		if id == 0 {
 			entry.ClientID = nil
 		} else {
-			var exists bool
-			if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM clients WHERE workspace_id = $1 AND id = $2)`, workspace, id).Scan(&exists); err != nil {
+			if err := s.requireClientRead(ctx, tx, actor, workspace, id); err != nil {
 				return Entry{}, err
-			}
-			if !exists {
-				return Entry{}, ErrInvalidInput
 			}
 			entry.ClientID = &id
 		}
 		changed = true
 	case "category_id":
+		if err := s.requireRelatedRead(ctx, tx, actor, workspace, "expense_categories:read"); err != nil {
+			return Entry{}, err
+		}
 		var id CategoryID
 		if value != "" {
 			id, err = ParseCategoryID(value)
@@ -231,10 +281,25 @@ func (s *Service) update(ctx context.Context, actor identity.Principal, workspac
 		return Entry{}, ErrInvalidInput
 	}
 	if !changed {
-		return entry, nil
+		if !readable {
+			return Entry{}, nil
+		}
+		if err := tx.Rollback(); err != nil {
+			return Entry{}, err
+		}
+		return s.visibleEntry(ctx, actor, workspace, readPlan, entry)
 	}
 	if entry.CategoryID != nil && entry.Direction != "out" {
 		return Entry{}, ErrInvalidInput
+	}
+	if !updatePlan.Allows(identity.ResourceAttributes{CreatedBy: entry.CreatedBy}) {
+		return Entry{}, identity.ErrForbidden
+	}
+	checkReceipt := entry.RefundOfEntryID == 0 && (before.Direction == "in" || entry.Direction == "in") && (input.Field == "amount_minor" || input.Field == "currency" || input.Field == "direction")
+	if checkReceipt {
+		if err := s.requireAllRefundsReadable(ctx, tx, actor, workspace); err != nil {
+			return Entry{}, err
+		}
 	}
 
 	// Lock the shared receipt before checking active refunds, as creation does.
@@ -258,6 +323,9 @@ func (s *Service) update(ctx context.Context, actor identity.Principal, workspac
 			return Entry{}, err
 		}
 		if entry.AmountMinor > remaining {
+			if err := s.requireRelatedRead(ctx, tx, actor, workspace, "currencies:read"); err != nil {
+				return Entry{}, ErrInvalidInput
+			}
 			return Entry{}, &RefundLimitError{Remaining: remaining, Currency: entry.Currency}
 		}
 	}
@@ -303,7 +371,7 @@ func (s *Service) update(ctx context.Context, actor identity.Principal, workspac
 		return Entry{}, ErrConflict
 	}
 	// The update locks the receipt; validate refunds before committing it.
-	if entry.RefundOfEntryID == 0 {
+	if checkReceipt {
 		var countRefunds int64
 		var total sql.NullInt64
 		var incompatible bool
@@ -329,5 +397,8 @@ func (s *Service) update(ctx context.Context, actor identity.Principal, workspac
 	if err := tx.Commit(); err != nil {
 		return Entry{}, err
 	}
-	return entry, nil
+	if !readable {
+		return Entry{}, nil
+	}
+	return s.visibleEntry(ctx, actor, workspace, readPlan, entry)
 }

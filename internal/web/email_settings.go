@@ -30,7 +30,13 @@ func (h *Handler) emailSettingsPage(writer http.ResponseWriter, request *http.Re
 		return
 	}
 	workspaceID := identity.ParseWorkspaceIDOrZero(request.PathValue("workspaceId"))
-	principal, session, csrf, ok := h.workspaceSession(writer, request, workspaceID, identity.WorkspaceUpdate)
+	permission := identity.Permission("workspace_email:read")
+	if session, _, ok := h.checkSession(request); ok {
+		if _, err := h.identity.Authorize(request.Context(), session.UserID, workspaceID, permission); err != nil {
+			permission = "workspace_email:update"
+		}
+	}
+	principal, session, csrf, ok := h.workspaceSession(writer, request, workspaceID, permission)
 	if !ok {
 		return
 	}
@@ -44,7 +50,7 @@ func (h *Handler) emailSettingsSave(writer http.ResponseWriter, request *http.Re
 		return
 	}
 	workspaceID := identity.ParseWorkspaceIDOrZero(request.PathValue("workspaceId"))
-	principal, session, csrf, ok := h.managementPrincipal(writer, request, workspaceID, identity.WorkspaceUpdate)
+	principal, session, csrf, ok := h.managementPrincipal(writer, request, workspaceID, "workspace_email:update")
 	if !ok {
 		return
 	}
@@ -69,6 +75,10 @@ func (h *Handler) emailSettingsSave(writer http.ResponseWriter, request *http.Re
 	}
 	err := manager.Save(request.Context(), principal, workspaceID, input, auditContext(request))
 	if err == nil {
+		if !principal.Permissions["workspace_email:read"] {
+			writer.WriteHeader(http.StatusNoContent)
+			return
+		}
 		h.redirect(writer, request, "/workspaces/"+workspaceID.String()+"/settings/email?saved=1")
 		return
 	}
@@ -110,10 +120,18 @@ func (h *Handler) renderEmailSettings(
 	status int,
 	saved bool,
 ) {
-	settings, err := manager.Get(request.Context(), principal, workspaceID)
-	if err != nil {
-		h.renderError(writer, http.StatusInternalServerError)
-		return
+	var settings workspaceemail.Settings
+	if principal.Permissions["workspace_email:read"] {
+		var err error
+		settings, err = manager.Get(request.Context(), principal, workspaceID)
+		if err != nil {
+			if errors.Is(err, identity.ErrForbidden) {
+				h.renderError(writer, http.StatusForbidden)
+			} else {
+				h.renderError(writer, http.StatusInternalServerError)
+			}
+			return
+		}
 	}
 	workspaces, err := h.identity.ListWorkspaces(request.Context(), session.UserID)
 	if err != nil {
@@ -124,5 +142,7 @@ func (h *Handler) renderEmailSettings(
 		Title: "Email", NavPage: "email", NavSection: "settings", Error: message, CSRF: csrf,
 		Workspace: workspaceByID(workspaces, workspaceID), Workspaces: workspaces,
 		EmailSettings: settings, EmailSaved: saved, EmailLoginReason: loginReason,
+		CanUpdateWorkspaceEmail: principal.Permissions["workspace_email:update"],
+		CanReadWorkspaceEmail:   principal.Permissions["workspace_email:read"],
 	}, emailSettingsView)
 }

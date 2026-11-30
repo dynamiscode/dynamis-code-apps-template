@@ -44,7 +44,7 @@ func TestConcurrentBookingsSQLite(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	actor, err := auth.Authorize(ctx, owner.UserID, owner.WorkspaceID, identity.ResourcesWrite)
+	actor, err := auth.Authorize(ctx, owner.UserID, owner.WorkspaceID, "scheduling_resources:create")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,7 +107,7 @@ func TestBookingRequiresAvailableWorkingHours(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	actor, err := auth.Authorize(ctx, owner.UserID, owner.WorkspaceID, identity.ResourcesWrite)
+	actor, err := auth.Authorize(ctx, owner.UserID, owner.WorkspaceID, "scheduling_resources:create")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -191,7 +191,7 @@ func TestBookingRequiresAvailableWorkingHours(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	otherActor, err := auth.Authorize(ctx, owner.UserID, other, identity.ResourcesWrite)
+	otherActor, err := auth.Authorize(ctx, owner.UserID, other, "engagements:create")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -207,10 +207,10 @@ func TestBookingRequiresAvailableWorkingHours(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SetEngagement(ctx, actor, owner.WorkspaceID, booking.ID, &foreign.ID); !errors.Is(err, ErrInvalidInput) {
+	if err := s.SetEngagement(ctx, actor, owner.WorkspaceID, booking.ID, &foreign.ID); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("foreign engagement: %v", err)
 	}
-	if _, err := s.BookWithEngagement(ctx, actor, owner.WorkspaceID, r.ID, entry.ID, start.Add(2*time.Hour), &foreign.ID); !errors.Is(err, ErrInvalidInput) {
+	if _, err := s.BookWithEngagement(ctx, actor, owner.WorkspaceID, r.ID, entry.ID, start.Add(2*time.Hour), &foreign.ID); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("foreign booking: %v", err)
 	}
 	if _, err := s.Book(ctx, actor, owner.WorkspaceID, r.ID, entry.ID, start.Add(30*time.Minute)); !errors.Is(err, ErrOverlap) {
@@ -285,7 +285,7 @@ func TestResourceAndWorkspaceTimeZone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	actor, err := auth.Authorize(ctx, owner.UserID, owner.WorkspaceID, identity.ResourcesRead)
+	actor, err := auth.Authorize(ctx, owner.UserID, owner.WorkspaceID, "scheduling_resources:read")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -356,15 +356,27 @@ func TestAuthorizationValidationAndIsolation(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, role := range []identity.Role{identity.Admin, identity.Member, identity.Viewer} {
-		inv, err := auth.CreateInvitation(ctx, actor, string(role)+"@example.com", role, time.Hour, identity.AuditContext{})
+		roleID := identity.WorkspaceRoleID("scheduling-" + string(role))
+		grants := `[{"Permission":"scheduling_resources:read"},{"Permission":"working_hours:read"},{"Permission":"bookings:read"},{"Permission":"catalog_entries:read"}]`
+		if role == identity.Member {
+			grants = `[{"Permission":"scheduling_resources:read"},{"Permission":"working_hours:read"},{"Permission":"bookings:read"},{"Permission":"bookings:create"},{"Permission":"bookings:update"},{"Permission":"catalog_entries:read"},{"Permission":"engagements:read"}]`
+		}
+		if _, err := db.ExecContext(ctx, `INSERT INTO workspace_roles (workspace_id,id,version,name,parents,grants) VALUES (?, ?, 1, ?, '[]', ?)`, owner.WorkspaceID, roleID, string(role), grants); err != nil {
+			t.Fatal(err)
+		}
+		inv, err := auth.CreateInvitation(ctx, actor, string(role)+"@example.com", role, time.Hour, identity.AuditContext{}, roleID)
 		if err != nil {
 			t.Fatal(err)
 		}
-		user, _, err := auth.CreateInvitedLocalUser(ctx, inv.Secret, "long-enough-password", identity.AuditContext{})
+		proof, err := auth.BeginInvitationEmailVerification(ctx, inv.Secret)
 		if err != nil {
 			t.Fatal(err)
 		}
-		principal, err := auth.Authorize(ctx, user, owner.WorkspaceID, identity.ResourcesRead)
+		user, _, err := auth.CreateInvitedLocalUser(ctx, proof.Secret, "long-enough-password", identity.AuditContext{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		principal, err := auth.Authorize(ctx, user, owner.WorkspaceID, "scheduling_resources:read")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -403,6 +415,77 @@ func TestAuthorizationValidationAndIsolation(t *testing.T) {
 				if err := s.SetBookingStatus(ctx, principal, owner.WorkspaceID, resource.ID, bookings[0].ID, BookingDone); !errors.Is(err, identity.ErrForbidden) {
 					t.Fatalf("viewer status: %v", err)
 				}
+				grants := `[{"Permission":"scheduling_resources:read"},{"Permission":"scheduling_resources:create"},{"Permission":"bookings:read"}]`
+				if _, err := db.ExecContext(ctx, `UPDATE workspace_roles SET grants = ? WHERE workspace_id = ? AND id = ?`, grants, owner.WorkspaceID, roleID); err != nil {
+					t.Fatal(err)
+				}
+				resources, _, err := s.List(ctx, principal, owner.WorkspaceID)
+				if err != nil || len(resources) == 0 || len(resources[0].WorkingHours) != 0 || resources[0].UserID != nil {
+					t.Fatalf("hidden resource relationships: %+v %v", resources, err)
+				}
+				visible, _, err := s.Schedule(ctx, principal, owner.WorkspaceID, resource.ID)
+				if err != nil || len(visible) != 1 || visible[0].EntryID != 0 || visible[0].EntryName != "" {
+					t.Fatalf("hidden catalog relationship: %+v %v", visible, err)
+				}
+				empty, err := s.Create(ctx, principal, owner.WorkspaceID, "Allowed", nil)
+				if err != nil {
+					t.Fatalf("independent create: %v", err)
+				}
+				if _, err := s.Create(ctx, principal, owner.WorkspaceID, "Denied member", &owner.UserID); !errors.Is(err, identity.ErrForbidden) {
+					t.Fatalf("member reference without read: %v", err)
+				}
+				linkedResource, err := s.Create(ctx, actor, owner.WorkspaceID, "Linked", &owner.UserID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				grants = `[{"Permission":"scheduling_resources:update"}]`
+				if _, err := db.ExecContext(ctx, `UPDATE workspace_roles SET grants = ? WHERE workspace_id = ? AND id = ?`, grants, owner.WorkspaceID, roleID); err != nil {
+					t.Fatal(err)
+				}
+				for _, id := range []ResourceID{linkedResource.ID, empty.ID} {
+					if err := s.Update(ctx, principal, owner.WorkspaceID, id, "Changed", nil); !errors.Is(err, identity.ErrForbidden) {
+						t.Fatalf("unlink without member read: %v", err)
+					}
+				}
+				client, err := clients.NewService(db, config.SQLite, auth, 50).Create(ctx, actor, owner.WorkspaceID, clients.Input{DisplayName: "Linked client"}, identity.AuditContext{})
+				if err != nil {
+					t.Fatal(err)
+				}
+				engagements := engagement.NewService(db, config.SQLite, auth)
+				stage, err := engagements.CreateStage(ctx, actor, owner.WorkspaceID, engagement.StageInput{Name: "Open", Kind: "open"}, identity.AuditContext{})
+				if err != nil {
+					t.Fatal(err)
+				}
+				linked, err := engagements.Create(ctx, actor, owner.WorkspaceID, engagement.Input{Name: "Linked", ClientID: client.ID, StageID: stage.ID}, identity.AuditContext{})
+				if err != nil {
+					t.Fatal(err)
+				}
+				otherBooking, err := s.Book(ctx, actor, owner.WorkspaceID, resource.ID, entry.ID, time.Date(2026, 11, 23, 10, 0, 0, 0, time.UTC))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := s.SetEngagement(ctx, actor, owner.WorkspaceID, otherBooking.ID, &linked.ID); err != nil {
+					t.Fatal(err)
+				}
+				grants = `[{"Permission":"bookings:update"}]`
+				if _, err := db.ExecContext(ctx, `UPDATE workspace_roles SET grants = ? WHERE workspace_id = ? AND id = ?`, grants, owner.WorkspaceID, roleID); err != nil {
+					t.Fatal(err)
+				}
+				for _, id := range []BookingID{bookings[0].ID, otherBooking.ID} {
+					if err := s.SetEngagement(ctx, principal, owner.WorkspaceID, id, nil); !errors.Is(err, identity.ErrForbidden) {
+						t.Fatalf("engagement unlink without read: %v", err)
+					}
+				}
+				grants = `[{"Permission":"scheduling_resources:read"},{"Permission":"bookings:create"},{"Permission":"catalog_entries:read"}]`
+				if _, err := db.ExecContext(ctx, `UPDATE workspace_roles SET grants = ? WHERE workspace_id = ? AND id = ?`, grants, owner.WorkspaceID, roleID); err != nil {
+					t.Fatal(err)
+				}
+				for _, id := range []ResourceID{resource.ID, empty.ID} {
+					_, err := s.Book(ctx, principal, owner.WorkspaceID, id, entry.ID, time.Date(2026, 11, 23, 9, 0, 0, 0, time.UTC))
+					if !errors.Is(err, identity.ErrForbidden) {
+						t.Fatalf("availability without read: %v", err)
+					}
+				}
 			}
 		}
 		if role == identity.Member {
@@ -436,7 +519,7 @@ func TestAuthorizationValidationAndIsolation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	otherActor, err := auth.Authorize(ctx, owner.UserID, other, identity.ResourcesRead)
+	otherActor, err := auth.Authorize(ctx, owner.UserID, other, "scheduling_resources:read")
 	if err != nil {
 		t.Fatal(err)
 	}

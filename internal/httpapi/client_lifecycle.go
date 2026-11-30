@@ -15,8 +15,7 @@ func (h *handler) unarchiveClient(writer http.ResponseWriter, request *http.Requ
 	h.changeClient(writer, request, false)
 }
 
-// changeClient archives or unarchives a client. Members and above may change
-// it, so the request needs write scope, as client edits do.
+// changeClient archives or unarchives a client.
 func (h *handler) changeClient(writer http.ResponseWriter, request *http.Request, archive bool) {
 	if h.clients == nil {
 		notFoundProblem(writer, request)
@@ -28,7 +27,11 @@ func (h *handler) changeClient(writer http.ResponseWriter, request *http.Request
 		h.invalidRequest(writer, request, "The request parameters are invalid.")
 		return
 	}
-	principal, ok := h.workspaceBearer(writer, request, workspaceID, identity.ResourcesWrite)
+	permission := identity.Permission("clients:restore")
+	if archive {
+		permission = "clients:archive"
+	}
+	principal, ok := h.workspaceBearer(writer, request, workspaceID, permission)
 	if !ok {
 		return
 	}
@@ -42,15 +45,18 @@ func (h *handler) changeClient(writer http.ResponseWriter, request *http.Request
 		client, err = h.clients.Unarchive(request.Context(), principal, workspaceID, clientID, h.auditContext(request))
 	}
 	if err != nil {
-		h.clientError(writer, request, err)
+		h.clientMutationError(writer, request, principal, err)
+		return
+	}
+	if client.ID == 0 {
+		writer.WriteHeader(http.StatusNoContent)
 		return
 	}
 	writer.Header().Set("ETag", etag(client.Version))
 	writeJSON(writer, http.StatusOK, client)
 }
 
-// deleteClient permanently removes a client. Owners and admins only, so the
-// request needs the workspace-update grant that field deletes need.
+// deleteClient permanently removes a client.
 func (h *handler) deleteClient(writer http.ResponseWriter, request *http.Request) {
 	if h.clients == nil {
 		notFoundProblem(writer, request)
@@ -62,12 +68,12 @@ func (h *handler) deleteClient(writer http.ResponseWriter, request *http.Request
 		h.invalidRequest(writer, request, "The request parameters are invalid.")
 		return
 	}
-	principal, ok := h.workspaceBearer(writer, request, workspaceID, identity.WorkspaceUpdate)
+	principal, ok := h.workspaceBearer(writer, request, workspaceID, "clients:delete")
 	if !ok {
 		return
 	}
 	if err := h.clients.Delete(request.Context(), principal, workspaceID, clientID, h.auditContext(request)); err != nil {
-		h.clientError(writer, request, err)
+		h.clientMutationError(writer, request, principal, err)
 		return
 	}
 	writer.WriteHeader(http.StatusNoContent)

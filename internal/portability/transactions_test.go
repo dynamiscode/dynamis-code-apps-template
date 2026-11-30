@@ -53,7 +53,7 @@ func TestTransactionUpdateAuditExportOmitsSensitiveValues(t *testing.T) {
 		{"client_id", clientID},
 	}
 	for _, update := range updates {
-		entry, err = service.Update(ctx, actor, owner.WorkspaceID, entry.ID, transactions.UpdateInput{ExpectedRevision: entry.Revision, Field: update.field, Value: update.value})
+		entry, err = service.Update(ctx, actor, owner.WorkspaceID, entry.ID, transactions.UpdateInput{Kind: "non_refund", ExpectedRevision: entry.Revision, Field: update.field, Value: update.value})
 		if err != nil {
 			t.Fatalf("update %s: %v", update.field, err)
 		}

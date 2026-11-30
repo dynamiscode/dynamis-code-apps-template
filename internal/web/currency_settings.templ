@@ -5,10 +5,12 @@ import molecules "example.com/dynamis-code/apps-template/internal/web/components
 import templates "example.com/dynamis-code/apps-template/internal/web/components/templates"
 import "example.com/dynamis-code/apps-template/internal/web/viewmodel"
 
-templ currencySettingsView(data viewmodel.PageData, rows []currencySettingsRow, choices []currency.Currency, newCode, query, message string, newDefault, canWrite bool) {
+templ currencySettingsView(data viewmodel.PageData, rows []currencySettingsRow, choices []currency.Currency, newCode, query, message string, newDefault, canWrite, canReadWorkspace bool) {
 	@templates.DashboardShell(data, templates.DashboardSettings) {
 		<div class="settings-page">
-			<a class="btn btn-outline btn-sm" href={ "/workspaces/" + data.Workspace.ID.String() + "/settings/general" }>{ data.T("currency.back") }</a>
+			if canReadWorkspace {
+				<a class="btn btn-outline btn-sm" href={ "/workspaces/" + data.Workspace.ID.String() + "/settings/general" }>{ data.T("currency.back") }</a>
+			}
 			@molecules.PageHeading(data.T("currency.title"), data.T("navigation.settings_setup"))
 			<p>{ data.T("currency.intro") }</p>
 			if data.Saved {

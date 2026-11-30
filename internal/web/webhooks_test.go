@@ -11,6 +11,7 @@ import (
 	"example.com/dynamis-code/apps-template/internal/webhooks"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -19,6 +20,10 @@ import (
 func TestWebhooksBrowserLifecycleAndRedaction(t *testing.T) {
 	handler, db, auth, service, workspaceID, owner, _ := webhookWebTest(t)
 	ctx := context.Background()
+	token, err := auth.CreateAPIToken(ctx, mustPrincipal(t, auth, owner.UserID, workspaceID, "clients:read"), "webhook authority", []identity.Permission{"clients:read"}, nil, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
 	session, err := auth.CreateSession(ctx, owner.UserID, "local", "", time.Hour, identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
@@ -29,6 +34,9 @@ func TestWebhooksBrowserLifecycleAndRedaction(t *testing.T) {
 	page := request(handler, http.MethodGet, base, nil, cookies, nil)
 	if page.Code != http.StatusOK || page.Header().Get("Cache-Control") != "no-store" || strings.Contains(page.Body.String(), "data-webmcp-page") {
 		t.Fatalf("webhooks page = %d, headers=%v, body=%s", page.Code, page.Header(), page.Body.String())
+	}
+	if !strings.Contains(page.Body.String(), token.ID.String()) || strings.Contains(page.Body.String(), token.Secret) {
+		t.Fatalf("token selector missing metadata or exposed secret: %s", page.Body.String())
 	}
 	assertAccessiblePage(t, page.Body.String(), "HTTPS endpoint")
 	if !strings.Contains(page.Body.String(), `<html lang="en">`) || !strings.Contains(page.Body.String(), `class="card"`) || !strings.Contains(page.Body.String(), `name="csrf"`) {
@@ -63,9 +71,10 @@ func TestWebhooksBrowserLifecycleAndRedaction(t *testing.T) {
 		t.Fatalf("invalid webhook = %d, %s", invalid.Code, invalid.Body.String())
 	}
 
+	createNonce := webhookFormNonce(t, page.Body.String(), base)
 	created := request(handler, http.MethodPost, base, url.Values{
 		"action": {"create"}, "csrf": {session.CSRFSecret}, "name": {"items"},
-		"url": {"https://hooks.example.test/events"}, "events": {"client.created", "client.deleted"},
+		"url": {"https://hooks.example.test/events"}, "events": {"client.created", "client.deleted"}, "token_id": {token.ID.String()}, "form_nonce": {createNonce},
 	}, cookies, nil)
 	if created.Code != http.StatusOK || created.Header().Get("Cache-Control") != "no-store" {
 		t.Fatalf("create webhook = %d, headers=%v, body=%s", created.Code, created.Header(), created.Body.String())
@@ -75,7 +84,7 @@ func TestWebhooksBrowserLifecycleAndRedaction(t *testing.T) {
 		t.Fatalf("create response lacks one-time secret warning: %s", created.Body.String())
 	}
 	listed := request(handler, http.MethodGet, base, nil, cookies, nil)
-	if strings.Contains(listed.Body.String(), secret) || !strings.Contains(listed.Body.String(), "client.deleted") {
+	if strings.Contains(listed.Body.String(), secret) || !strings.Contains(listed.Body.String(), "client.deleted") || !strings.Contains(listed.Body.String(), "Delivery authorization active") {
 		t.Fatalf("webhook list secret/events = %s", listed.Body.String())
 	}
 	registered, err := service.List(ctx, mustPrincipal(t, auth, owner.UserID, workspaceID, identity.WebhooksRead), workspaceID)
@@ -83,9 +92,24 @@ func TestWebhooksBrowserLifecycleAndRedaction(t *testing.T) {
 		t.Fatalf("registered webhooks = %+v, %v", registered, err)
 	}
 	webhookID := registered[0].ID.String()
+	rotateNonce := webhookFormNonce(t, created.Body.String(), base+"/"+webhookID)
+	replayed := request(handler, http.MethodPost, base, url.Values{
+		"action": {"create"}, "csrf": {session.CSRFSecret}, "name": {"items"},
+		"url": {"https://hooks.example.test/events"}, "events": {"client.created", "client.deleted"}, "token_id": {token.ID.String()}, "form_nonce": {createNonce},
+	}, cookies, nil)
+	if replayed.Code != http.StatusConflict || strings.Contains(replayed.Body.String(), secret) {
+		t.Fatalf("create replay = %d", replayed.Code)
+	}
+	changed := request(handler, http.MethodPost, base, url.Values{
+		"action": {"create"}, "csrf": {session.CSRFSecret}, "name": {"changed"},
+		"url": {"https://hooks.example.test/events"}, "events": {"client.created"}, "token_id": {token.ID.String()}, "form_nonce": {createNonce},
+	}, cookies, nil)
+	if changed.Code != http.StatusConflict {
+		t.Fatalf("changed create replay = %d", changed.Code)
+	}
 
 	rotated := request(handler, http.MethodPost, base+"/"+webhookID, url.Values{
-		"action": {"rotate"}, "csrf": {session.CSRFSecret},
+		"action": {"rotate"}, "csrf": {session.CSRFSecret}, "form_nonce": {rotateNonce},
 	}, cookies, nil)
 	if rotated.Code != http.StatusOK || rotated.Header().Get("Cache-Control") != "no-store" {
 		t.Fatalf("rotate webhook = %d, headers=%v, body=%s", rotated.Code, rotated.Header(), rotated.Body.String())
@@ -93,6 +117,12 @@ func TestWebhooksBrowserLifecycleAndRedaction(t *testing.T) {
 	rotatedSecret := webhookSecret(t, rotated.Body.String())
 	if rotatedSecret == secret || strings.Contains(request(handler, http.MethodGet, base, nil, cookies, nil).Body.String(), rotatedSecret) {
 		t.Fatalf("rotated secret was not one-time: %q", rotatedSecret)
+	}
+	rotationReplay := request(handler, http.MethodPost, base+"/"+webhookID, url.Values{
+		"action": {"rotate"}, "csrf": {session.CSRFSecret}, "form_nonce": {rotateNonce},
+	}, cookies, nil)
+	if rotationReplay.Code != http.StatusConflict || strings.Contains(rotationReplay.Body.String(), rotatedSecret) {
+		t.Fatalf("rotate replay = %d", rotationReplay.Code)
 	}
 
 	now := time.Now().UTC().Format(time.RFC3339Nano)
@@ -111,22 +141,45 @@ func TestWebhooksBrowserLifecycleAndRedaction(t *testing.T) {
 		t.Fatal(err)
 	}
 	history := request(handler, http.MethodGet, base+"/"+webhookID+"/deliveries", nil, cookies, nil)
-	if history.Code != http.StatusOK || history.Header().Get("Cache-Control") != "no-store" || !strings.Contains(history.Body.String(), "network-error") || !strings.Contains(history.Body.String(), "500") || strings.Contains(history.Body.String(), "must not render") {
+	if history.Code != http.StatusOK || history.Header().Get("Cache-Control") != "no-store" || !strings.Contains(history.Body.String(), "Could not reach the endpoint. Check its address and network access.") || !strings.Contains(history.Body.String(), "500") || strings.Contains(history.Body.String(), "must not render") || strings.Contains(history.Body.String(), "network-error") {
 		t.Fatalf("delivery history redaction = %d, %s", history.Code, history.Body.String())
 	}
 	if strings.Contains(history.Body.String(), `<html lang="en">`) == false || !strings.Contains(history.Body.String(), `<table class="table">`) {
 		t.Fatalf("delivery history missing themed table: %s", history.Body.String())
+	}
+	spanishHistory := request(handler, http.MethodGet, base+"/"+webhookID+"/deliveries", nil, spanishCookies, nil)
+	if !strings.Contains(spanishHistory.Body.String(), "No se pudo conectar con el endpoint.") {
+		t.Fatalf("Spanish delivery history = %d, %s", spanishHistory.Code, spanishHistory.Body.String())
+	}
+	if _, err := db.Exec(`UPDATE webhook_deliveries SET last_error = ? WHERE webhook_id = ?`, "hidden-internal-detail", registered[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	if response := request(handler, http.MethodGet, base+"/"+webhookID+"/deliveries", nil, cookies, nil); strings.Contains(response.Body.String(), "hidden-internal-detail") {
+		t.Fatalf("delivery history exposed internal detail: %s", response.Body.String())
+	}
+	if err := auth.RevokeAPIToken(ctx, mustPrincipal(t, auth, owner.UserID, workspaceID, "clients:read"), token.ID, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	revoked := request(handler, http.MethodGet, base, nil, cookies, nil)
+	if !strings.Contains(revoked.Body.String(), "Credential revoked.") || strings.Contains(revoked.Body.String(), token.Secret) {
+		t.Fatalf("revoked webhook status = %d, %s", revoked.Code, revoked.Body.String())
+	}
+	revokedSpanish := request(handler, http.MethodGet, base, nil, spanishCookies, nil)
+	if !strings.Contains(revokedSpanish.Body.String(), "Credencial revocada.") {
+		t.Fatalf("Spanish revoked webhook status = %d, %s", revokedSpanish.Code, revokedSpanish.Body.String())
 	}
 
 	otherWorkspace := strings.Repeat("f", 32)
 	if response := request(handler, http.MethodGet, "/workspaces/"+otherWorkspace+"/settings/webhooks", nil, cookies, nil); response.Code != http.StatusNotFound {
 		t.Fatalf("wrong workspace webhook access = %d", response.Code)
 	}
-	memberInvitation, err := auth.CreateInvitation(ctx, mustPrincipal(t, auth, owner.UserID, workspaceID, identity.InvitationsManage), "member@example.com", identity.Member, time.Hour, identity.AuditContext{})
+	principal := mustPrincipal(t, auth, owner.UserID, workspaceID, identity.InvitationsManage)
+	roleID := fixtureWorkspaceRole(t, auth, principal)
+	memberInvitation, err := auth.CreateInvitation(ctx, principal, "member@example.com", identity.Member, time.Hour, identity.AuditContext{}, roleID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	memberID, _, err := auth.CreateInvitedLocalUser(ctx, memberInvitation.Secret, "long-enough-password", identity.AuditContext{})
+	memberID, _, err := auth.CreateInvitedLocalUser(ctx, fixtureInvitationProof(t, auth, memberInvitation.Secret), "long-enough-password", identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -162,17 +215,22 @@ func TestWebhooksBrowserLifecycleAndRedaction(t *testing.T) {
 func TestWebhookSecretSurvivesReadbackFailure(t *testing.T) {
 	handler, db, auth, service, workspaceID, owner, rawHandler := webhookWebTest(t)
 	ctx := context.Background()
+	token, err := auth.CreateAPIToken(ctx, mustPrincipal(t, auth, owner.UserID, workspaceID, "clients:read"), "webhook authority", []identity.Permission{"clients:read"}, nil, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
 	session, err := auth.CreateSession(ctx, owner.UserID, "local", "", time.Hour, identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	cookies := []*http.Cookie{{Name: "session", Value: session.Secret}, {Name: "csrf", Value: session.CSRFSecret}}
 	base := "/workspaces/" + workspaceID.String() + "/settings/webhooks"
+	page := request(handler, http.MethodGet, base, nil, cookies, nil)
+	createNonce := webhookFormNonce(t, page.Body.String(), base)
 	rawHandler.webhooks = failingWebhookManager{service: service, listErr: errors.New("webhook list unavailable"), secretConfigured: true}
-
 	created := request(handler, http.MethodPost, base, url.Values{
 		"action": {"create"}, "csrf": {session.CSRFSecret}, "name": {"readback"},
-		"url": {"https://hooks.example.test"}, "events": {"client.created"},
+		"url": {"https://hooks.example.test"}, "events": {"client.created"}, "token_id": {token.ID.String()}, "form_nonce": {createNonce},
 	}, cookies, nil)
 	if created.Code != http.StatusOK || !strings.Contains(created.Body.String(), "The webhook was saved") {
 		t.Fatalf("create readback failure = %d, %s", created.Code, created.Body.String())
@@ -186,9 +244,13 @@ func TestWebhookSecretSurvivesReadbackFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	webhookID := webhooks.WebhookID(webhookKey).String()
+	rawHandler.webhooks = failingWebhookManager{service: service, secretConfigured: true}
+	rotatePage := request(handler, http.MethodGet, base, nil, cookies, nil)
+	rotateNonce := webhookFormNonce(t, rotatePage.Body.String(), base+"/"+webhookID)
+	rawHandler.webhooks = failingWebhookManager{service: service, listErr: errors.New("webhook list unavailable"), secretConfigured: true}
 
 	rotated := request(handler, http.MethodPost, base+"/"+webhookID, url.Values{
-		"action": {"rotate"}, "csrf": {session.CSRFSecret},
+		"action": {"rotate"}, "csrf": {session.CSRFSecret}, "form_nonce": {rotateNonce},
 	}, cookies, nil)
 	if rotated.Code != http.StatusOK || !strings.Contains(rotated.Body.String(), "The webhook was saved") {
 		t.Fatalf("rotate readback failure = %d, %s", rotated.Code, rotated.Body.String())
@@ -236,6 +298,14 @@ type failingWebhookManager struct {
 
 func (f failingWebhookManager) SecretKeyConfigured() bool {
 	return f.secretConfigured
+}
+
+func (f failingWebhookManager) BrowserForm(sessionID string, workspaceID identity.WorkspaceID, action string, target webhooks.WebhookID) (string, error) {
+	return f.service.BrowserForm(sessionID, workspaceID, action, target)
+}
+
+func (f failingWebhookManager) RotateSecretFromBrowser(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, webhookID webhooks.WebhookID, audit identity.AuditContext, browser webhooks.BrowserMutation) (string, error) {
+	return f.service.RotateSecretFromBrowser(ctx, actor, workspaceID, webhookID, audit, browser)
 }
 
 func (f failingWebhookManager) List(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID) ([]webhooks.Webhook, error) {
@@ -297,6 +367,16 @@ func webhookWebTest(t *testing.T) (http.Handler, *sql.DB, *identity.Service, *we
 		t.Fatal(err)
 	}
 	return handler.Routes(), db, auth, service, owner.WorkspaceID, owner, handler
+}
+
+func webhookFormNonce(t *testing.T, body, action string) string {
+	t.Helper()
+	re := regexp.MustCompile(`<form action="` + regexp.QuoteMeta(action) + `"[^>]*>[^<]*(?:<input[^>]*>[^<]*)*<input[^>]*name="form_nonce" value="([^"]+)"`)
+	match := re.FindStringSubmatch(body)
+	if len(match) != 2 {
+		t.Fatalf("form nonce missing for %s", action)
+	}
+	return match[1]
 }
 
 func webhookSecret(t *testing.T, body string) string {

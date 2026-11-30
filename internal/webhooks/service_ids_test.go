@@ -20,7 +20,7 @@ func TestWebhookResponsesExposeShortIDsOnly(t *testing.T) {
 	service := NewService(db, config.SQLite, auth, testKeyring(), queue)
 
 	created, err := service.Create(ctx, owner, owner.WorkspaceID, CreateInput{
-		Name: "ids", URL: "https://example.com/hook", Events: []string{"client.created"},
+		Name: "ids", URL: "https://example.com/hook", Events: []string{"client.created"}, TokenID: webhookTestToken(t, auth, owner),
 	}, identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
@@ -51,7 +51,7 @@ func TestMalformedAndIntegerWebhookIDsAreNotFound(t *testing.T) {
 	queue := jobs.NewQueue(db, config.SQLite, nil)
 	service := NewService(db, config.SQLite, auth, testKeyring(), queue)
 	created, err := service.Create(ctx, owner, owner.WorkspaceID, CreateInput{
-		Name: "missing", URL: "https://example.com/hook", Events: []string{"client.created"},
+		Name: "missing", URL: "https://example.com/hook", Events: []string{"client.created"}, TokenID: webhookTestToken(t, auth, owner),
 	}, identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
@@ -80,7 +80,7 @@ func TestDeliveriesCarryTypedShortIDsAndSharedEventID(t *testing.T) {
 	var webhookIDs []WebhookID
 	for _, name := range []string{"first", "second"} {
 		created, err := service.Create(ctx, owner, owner.WorkspaceID, CreateInput{
-			Name: name, URL: "https://example.com/" + name, Events: []string{"client.created"},
+			Name: name, URL: "https://example.com/" + name, Events: []string{"client.created"}, TokenID: webhookTestToken(t, auth, owner),
 		}, identity.AuditContext{})
 		if err != nil {
 			t.Fatal(err)

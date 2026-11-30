@@ -1,6 +1,7 @@
 package web
 
 import (
+	"errors"
 	"net/http"
 
 	"example.com/dynamis-code/apps-template/internal/clients"
@@ -20,7 +21,7 @@ func (h *Handler) setClientColumnOrder(writer http.ResponseWriter, request *http
 	h.storeColumnOrder(writer, request, listprefs.ListClients,
 		func(principal identity.Principal, workspaceID identity.WorkspaceID) ([]viewmodel.ListColumn, error) {
 			fields, err := h.clients.ListFields(request.Context(), principal, workspaceID, clients.ListFieldsInput{})
-			if err != nil {
+			if err != nil && !errors.Is(err, identity.ErrForbidden) {
 				return nil, err
 			}
 			return clientColumns(fields), nil

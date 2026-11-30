@@ -61,7 +61,7 @@ func TestIdentityRecordPathsAreShortIDOnlyAndUniform(t *testing.T) {
 		kind   func(int64) string
 		key    int64
 	}{
-		{"change member", http.MethodPatch, "/members/%s", `{"role":"viewer"}`, func(k int64) string { return identity.MemberID(k).String() }, foreignMember},
+		{"change member", http.MethodPatch, "/members/%s", `{"role":"member"}`, func(k int64) string { return identity.MemberID(k).String() }, foreignMember},
 		{"remove member", http.MethodDelete, "/members/%s", "", func(k int64) string { return identity.MemberID(k).String() }, foreignMember},
 		{"resend invitation", http.MethodPost, "/invitations/%s/resend", "", func(k int64) string { return identity.InvitationID(k).String() }, foreignInvitation},
 		{"revoke invitation", http.MethodDelete, "/invitations/%s", "", func(k int64) string { return identity.InvitationID(k).String() }, foreignInvitation},

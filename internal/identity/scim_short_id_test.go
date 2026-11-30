@@ -13,6 +13,10 @@ func TestSCIMResourceIDsAreShortUserIDs(t *testing.T) {
 	ctx := context.Background()
 	bootstrap := bootstrapOwner(t, service)
 	owner := mustAuthorize(t, service, bootstrap.UserID, bootstrap.WorkspaceID, WorkspaceUpdate)
+	configureSCIMTestRole(t, service, owner, "scim-member")
+	if _, err := service.exec(ctx, db, `INSERT INTO workspace_roles (workspace_id, id, version, name, parents, grants) VALUES (?, 'scim-viewer', 1, 'Viewer', '[]', '[]')`, bootstrap.WorkspaceID); err != nil {
+		t.Fatal(err)
+	}
 	token, err := service.CreateSCIMToken(ctx, owner, AuditContext{})
 	if err != nil {
 		t.Fatal(err)
@@ -46,23 +50,23 @@ func TestSCIMResourceIDsAreShortUserIDs(t *testing.T) {
 	if err != nil || got.UserID != user.UserID || got.ID != user.ID {
 		t.Fatalf("GetSCIMUser(short ID) = %+v, %v", got, err)
 	}
-	members, err := service.GetSCIMGroup(ctx, scimPrincipal, string(Member))
+	members, err := service.GetSCIMGroup(ctx, scimPrincipal, "scim-member")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(members.Members) != 1 || members.Members[0] != user.ID {
 		t.Fatalf("member group members = %v; want [%s]", members.Members, user.ID)
 	}
-	viewers, err := service.GetSCIMGroup(ctx, scimPrincipal, string(Viewer))
+	viewers, err := service.GetSCIMGroup(ctx, scimPrincipal, "scim-viewer")
 	if err != nil {
 		t.Fatal(err)
 	}
 	byExternalID := []SCIMGroupOperation{{Operation: "add", Members: []string{user.ExternalID}}}
-	if _, err := service.PatchSCIMGroup(ctx, scimPrincipal, string(Viewer), byExternalID, viewers.Version, AuditContext{}); !errors.Is(err, ErrSCIMNotFound) {
+	if _, err := service.PatchSCIMGroup(ctx, scimPrincipal, "scim-viewer", byExternalID, viewers.Version, AuditContext{}); !errors.Is(err, ErrSCIMNotFound) {
 		t.Fatalf("group add by externalId = %v; want ErrSCIMNotFound", err)
 	}
 	byShortID := []SCIMGroupOperation{{Operation: "add", Members: []string{user.ID}}}
-	if _, err := service.PatchSCIMGroup(ctx, scimPrincipal, string(Viewer), byShortID, viewers.Version, AuditContext{}); err != nil {
+	if _, err := service.PatchSCIMGroup(ctx, scimPrincipal, "scim-viewer", byShortID, viewers.Version, AuditContext{}); err != nil {
 		t.Fatalf("group add by short ID = %v", err)
 	}
 	var targetType string

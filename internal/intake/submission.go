@@ -62,7 +62,7 @@ func (s *Service) Submit(ctx context.Context, token string, input Submission, au
 	if err != nil {
 		return err
 	}
-	_, err = s.engagement.CreateIntakeInTx(ctx, tx, token, workspace, client.ID, audit)
+	_, err = s.engagement.CreateIntakeInTx(ctx, tx, token, workspace, &client, audit)
 	if errors.Is(err, engagement.ErrNoOpenStage) || errors.Is(err, identity.ErrForbidden) {
 		return ErrNotFound
 	}
@@ -103,7 +103,7 @@ func (s *Service) Submit(ctx context.Context, token string, input Submission, au
 		}
 	}
 	if s.queue != nil && len(emails) > 0 {
-		if err := jobs.EnqueueEmailTx(ctx, s.queue, tx, workspace, int64(client.ID), jobs.Email{
+		if err := jobs.EnqueueIntakeEmailTx(ctx, s.queue, tx, workspace, int64(client.ID), hashToken(token), jobs.Email{
 			Recipients: emails, Subject: "New intake submission", Body: s.publicURL + path,
 		}, time.Now().UTC()); err != nil {
 			return err

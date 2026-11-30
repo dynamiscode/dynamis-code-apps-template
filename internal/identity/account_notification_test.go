@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"testing"
 	"time"
+
+	"example.com/dynamis-code/apps-template/internal/platform/id"
 )
 
 // nonRecipientUserID is a user key that is not the notification recipient, so
@@ -38,6 +40,80 @@ func TestNotificationCursorAndReadRejectMalformedIDs(t *testing.T) {
 		if err := service.MarkNotificationRead(ctx, owner.UserID, cursor, AuditContext{}); !errors.Is(err, ErrForbidden) {
 			t.Fatalf("MarkNotificationRead(%q) error = %v, want ErrForbidden", cursor, err)
 		}
+	}
+}
+
+func TestIntakeNotificationsRespectCurrentClientAccess(t *testing.T) {
+	service, db := newTestService(t)
+	ctx := context.Background()
+	owner := bootstrapOwner(t, service)
+	clientsEnabled := false
+	for _, entry := range roleCatalog() {
+		if entry.Permission == "clients:read" {
+			clientsEnabled = true
+			break
+		}
+	}
+	var clientID int64 = 1
+	if clientsEnabled {
+		now := timestamp(service.now())
+		if err := db.QueryRow(`INSERT INTO clients (workspace_id, created_by_user_id, display_name, version, created_at, updated_at)
+			VALUES (?, ?, 'Client', 1, ?, ?) RETURNING id`, owner.WorkspaceID, owner.UserID, now, now).Scan(&clientID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	create := func(kind, body string) Notification {
+		t.Helper()
+		n, err := service.CreateNotification(ctx, Principal{AuthMethod: "system"}, NotificationInput{
+			RecipientUserID: owner.UserID, WorkspaceID: owner.WorkspaceID, NotificationType: kind, Title: kind, Body: body,
+		}, AuditContext{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	system := create("system", "Notice")
+	path := "/workspaces/" + owner.WorkspaceID.String() + "/clients/" + id.EncodeKey(id.TypeClient, clientID)
+	intake := create("public_intake", path)
+	create("public_intake", "invalid path")
+	if !clientsEnabled {
+		listed, err := service.ListNotifications(ctx, owner.UserID, 0, false, 1)
+		if err != nil || len(listed) != 1 || listed[0].ID != system.ID {
+			t.Fatalf("disabled client notification visible: %+v, %v", listed, err)
+		}
+		after, err := service.NotificationsAfter(ctx, owner.UserID, system.ID.String(), 1)
+		if err != nil || len(after) != 0 {
+			t.Fatalf("disabled client events visible: %+v, %v", after, err)
+		}
+		if count, err := service.UnreadNotificationCount(ctx, owner.UserID); err != nil || count != 1 {
+			t.Fatalf("disabled client count = %d, %v", count, err)
+		}
+		return
+	}
+	listed, err := service.ListNotifications(ctx, owner.UserID, 0, false, 1)
+	if err != nil || len(listed) != 1 || listed[0].ID != intake.ID {
+		t.Fatalf("visible page = %+v, %v", listed, err)
+	}
+	after, err := service.NotificationsAfter(ctx, owner.UserID, system.ID.String(), 1)
+	if err != nil || len(after) != 1 || after[0].ID != intake.ID {
+		t.Fatalf("visible events = %+v, %v", after, err)
+	}
+	if count, err := service.UnreadNotificationCount(ctx, owner.UserID); err != nil || count != 2 {
+		t.Fatalf("visible count = %d, %v", count, err)
+	}
+	if _, err := db.Exec(`DELETE FROM workspace_members WHERE workspace_id = ? AND user_id = ?`, owner.WorkspaceID, owner.UserID); err != nil {
+		t.Fatal(err)
+	}
+	listed, err = service.ListNotifications(ctx, owner.UserID, 0, false, 1)
+	if err != nil || len(listed) != 1 || listed[0].ID != system.ID {
+		t.Fatalf("page after removal = %+v, %v", listed, err)
+	}
+	after, err = service.NotificationsAfter(ctx, owner.UserID, system.ID.String(), 1)
+	if err != nil || len(after) != 0 {
+		t.Fatalf("events after removal = %+v, %v", after, err)
+	}
+	if count, err := service.UnreadNotificationCount(ctx, owner.UserID); err != nil || count != 1 {
+		t.Fatalf("count after removal = %d, %v", count, err)
 	}
 }
 
@@ -96,8 +172,9 @@ func TestAccountLifecycleAndDeletionBoundaries(t *testing.T) {
 func TestAccountDeletionRetainsOwnedFiles(t *testing.T) {
 	service, db := newTestService(t)
 	ctx := context.Background()
+	owner := bootstrapOwner(t, service)
 	userID := insertUser(t, service, db, "file-owner@example.com")
-	workspaceID := insertWorkspace(t, service, db, "Retained files")
+	workspaceID := owner.WorkspaceID
 	insertMembership(t, service, db, workspaceID, userID, Member)
 	now := timestamp(service.now())
 	if _, err := db.Exec(`

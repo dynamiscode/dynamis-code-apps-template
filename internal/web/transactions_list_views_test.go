@@ -34,14 +34,7 @@ func TestTransactionsViewRoutesDenyViewer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	invite, err := auth.CreateInvitation(ctx, inviter, "viewer@example.com", identity.Viewer, time.Hour, identity.AuditContext{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	user, _, err := auth.CreateInvitedLocalUser(ctx, invite.Secret, "long-enough-password", identity.AuditContext{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	user := fixtureInvitedUser(t, auth, inviter, "viewer@example.com", identity.Viewer, identity.WorkspaceRead)
 	session, err := auth.CreateSession(ctx, user, "local", "", time.Hour, identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)

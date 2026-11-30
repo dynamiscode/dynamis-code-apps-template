@@ -64,12 +64,28 @@ func newMembersListTestEnv(t *testing.T) membersListTestEnv {
 	if err != nil {
 		t.Fatal(err)
 	}
-	invitation, err := auth.CreateInvitation(ctx, invitations, "viewer@example.com", identity.Viewer, time.Hour, identity.AuditContext{})
+	invitation, err := auth.CreateInvitation(ctx, invitations, "participant@example.com", identity.Admin, time.Hour, identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := auth.CreateInvitedLocalUser(ctx, invitation.Secret, "viewer-long-password", identity.AuditContext{}); err != nil {
+	proof, err := auth.BeginInvitationEmailVerification(ctx, invitation.Secret)
+	if err != nil {
 		t.Fatal(err)
+	}
+	userID, _, err := auth.CreateInvitedLocalUser(ctx, proof.Secret, "member-long-password", identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	members, err := auth.ListMembers(ctx, invitations)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, member := range members {
+		if member.UserID == userID {
+			if err := auth.ChangeMemberRole(ctx, invitations, member.ID, identity.Member, identity.AuditContext{}); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
 	return membersListTestEnv{
 		routes: handler.Routes(), auth: auth, workspaceID: owner.WorkspaceID, ownerID: owner.UserID,
@@ -97,7 +113,7 @@ func TestMembersListUsesSharedPresentationAndOptInPagination(t *testing.T) {
 		!strings.Contains(all.Body.String(), `aria-describedby="remove-consequence-`) ||
 		!strings.Contains(all.Body.String(), `data-column="role"><a`) ||
 		strings.Contains(all.Body.String(), `data-column="role" aria-sort=""`) ||
-		!strings.Contains(all.Body.String(), `This removes their workspace access and stops sharing workspace resources with them.`) {
+		!strings.Contains(all.Body.String(), `This removes their workspace access, revokes their workspace tokens, and stops sharing workspace resources with them.`) {
 		t.Fatalf("member actions or no-JavaScript confirmation missing: %s", all.Body.String())
 	}
 	roleSorted := request(env.routes, http.MethodGet, path+"?all=1&sort=role", nil, env.cookies, nil)
@@ -129,12 +145,12 @@ func TestMembersListUsesSharedPresentationAndOptInPagination(t *testing.T) {
 		return body
 	}
 	secondPage := request(env.routes, http.MethodGet, path+"?all=1&limit=1&sort=email&page=2", nil, env.cookies, nil)
-	if secondPage.Code != http.StatusOK || !strings.Contains(listBody(secondPage), "viewer@example.com") ||
+	if secondPage.Code != http.StatusOK || !strings.Contains(listBody(secondPage), "participant@example.com") ||
 		strings.Contains(listBody(secondPage), "owner@example.com") {
 		t.Fatalf("second members page = %d: %s", secondPage.Code, secondPage.Body.String())
 	}
-	filtered := request(env.routes, http.MethodGet, path+"?all=1&role=viewer", nil, env.cookies, nil)
-	if filtered.Code != http.StatusOK || !strings.Contains(listBody(filtered), "viewer@example.com") ||
+	filtered := request(env.routes, http.MethodGet, path+"?all=1&role=member", nil, env.cookies, nil)
+	if filtered.Code != http.StatusOK || !strings.Contains(listBody(filtered), "participant@example.com") ||
 		strings.Contains(listBody(filtered), "owner@example.com") {
 		t.Fatalf("role-filtered members = %d: %s", filtered.Code, filtered.Body.String())
 	}

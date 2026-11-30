@@ -29,6 +29,7 @@ type localeWriter struct {
 	engagementWorkspace identity.WorkspaceID
 	engagementLabel     string
 	engagementLoaded    bool
+	principal           identity.Principal
 }
 
 func (w *localeWriter) Flush() {
@@ -91,6 +92,11 @@ func (h *Handler) localizePage(writer http.ResponseWriter, data *viewmodel.PageD
 	data.TransactionsEnabled = h.transactions != nil
 	data.EngagementEnabled = h.engagement != nil
 	if state, ok := writer.(*localeWriter); ok {
+		if state.principal.WorkspaceID == data.Workspace.ID {
+			data.NavPaths = h.workspaceNavigationPaths(state.context, state.principal, data.Workspace.ID)
+			data.CanViewWorkspaceRoles = data.NavPaths["roles"] != ""
+			data.ClientsNavPath = data.NavPaths["clients"]
+		}
 		if state.engagementLoaded && state.engagementWorkspace == data.Workspace.ID {
 			data.EngagementLabel = state.engagementLabel
 		}
@@ -105,6 +111,98 @@ func (h *Handler) localizePage(writer http.ResponseWriter, data *viewmodel.PageD
 	data.Error = localizedLegacy(h.catalog, locale, data.Error)
 	data.MFAError = localizedLegacy(h.catalog, locale, data.MFAError)
 	data.DeliveryWarning = localizedLegacy(h.catalog, locale, data.DeliveryWarning)
+}
+
+func (h *Handler) clientNavigationPath(ctx context.Context, principal identity.Principal, workspaceID identity.WorkspaceID) string {
+	if !h.clientsEnabled || workspaceID == 0 {
+		return ""
+	}
+	for _, destination := range []struct {
+		permission identity.Permission
+		path       string
+	}{
+		{"clients:read", "/clients"},
+		{"clients:create", "/clients/new"},
+		{"client_fields:read", "/client-fields"},
+		{"client_fields:create", "/client-fields"},
+	} {
+		if principal.Permissions[destination.permission] {
+			return "/workspaces/" + workspaceID.String() + destination.path
+		}
+		if destination.permission == "clients:read" || destination.permission == "clients:create" {
+			if _, err := h.identity.PlanResourceAccess(ctx, principal, workspaceID, destination.permission); err == nil {
+				return "/workspaces/" + workspaceID.String() + destination.path
+			}
+		}
+	}
+	return ""
+}
+
+func (h *Handler) workspaceNavigationPaths(ctx context.Context, principal identity.Principal, workspaceID identity.WorkspaceID) map[string]string {
+	paths := make(map[string]string)
+	if workspaceID == 0 {
+		return paths
+	}
+	base := "/workspaces/" + workspaceID.String()
+	has := func(permission identity.Permission) bool {
+		if principal.Permissions[permission] {
+			return true
+		}
+		switch permission {
+		case "clients:read", "clients:create", "engagements:read", "engagements:create":
+			_, err := h.identity.PlanResourceAccess(ctx, principal, workspaceID, permission)
+			return err == nil
+		default:
+			return false
+		}
+	}
+	add := func(key, suffix string, allowed bool) {
+		if allowed {
+			paths[key] = base + suffix
+		}
+	}
+	add("home", "", has(identity.WorkspaceRead))
+	if path := h.clientNavigationPath(ctx, principal, workspaceID); path != "" {
+		paths["clients"] = path
+	}
+	if h.engagement != nil {
+		add("engagements", "/engagements", has("engagements:read"))
+		if paths["engagements"] == "" {
+			add("engagements", "/engagements/new", has("engagements:create") && has("clients:read") && has("engagement_stages:read"))
+		}
+		add("engagement_create", "/engagements/new", has("engagements:create") && has("clients:read") && has("engagement_stages:read"))
+		add("stages", "/engagement-stages", has("engagement_stages:read"))
+	}
+	add("catalog", "/catalog", h.catalogService != nil && (has("catalog_entries:read") || (has("catalog_entries:create") && has("prices:create") && has("currencies:read"))))
+	add("scheduling", "/scheduling", h.scheduling != nil && (has("scheduling_resources:read") || has("scheduling_resources:create") || has("working_hours:update") || (has("scheduling_resources:update") && has(identity.MembersRead))))
+	add("transactions", "/transactions", h.transactions != nil && (has("transactions:read") || has("transactions:create")))
+	add("files", "/files", h.filesEnabled && (has("files:read") || has("files:create")))
+	add("general", "/settings/general", has(identity.WorkspaceRead) || has(identity.WorkspaceUpdate))
+	add("currencies", "/settings/currencies", has("currencies:read") || has("currencies:update"))
+	add("email", "/settings/email", has("workspace_email:read") || has("workspace_email:update"))
+	add("methods", "/settings/transactions/methods", h.transactions != nil && (has("payment_methods:read") || has("payment_methods:create")))
+	add("categories", "/settings/transactions/categories", h.transactions != nil && (has("expense_categories:read") || has("expense_categories:create")))
+	add("intake", "/intake", h.clientsEnabled && has("public_intake:manage"))
+	add("members", "/settings/members", has(identity.MembersRead) || has(identity.MembersDelete))
+	add("invitations", "/settings/invitations", has("invitations:read") || has("invitations:create") || has("invitations:resend") || has("invitations:delete"))
+	paths["people"] = paths["members"]
+	if paths["people"] == "" {
+		paths["people"] = paths["invitations"]
+	}
+	add("roles", "/settings/roles", has(identity.RolesRead) || has(identity.RolesCreate) || has(identity.RolesUpdate) || has(identity.RolesDelete) || has(identity.RolesAssign))
+	add("tokens", "/settings/tokens", true)
+	add("member_tokens", "/settings/member-tokens", has("member_tokens:manage_others"))
+	add("webhooks", "/settings/webhooks", has("webhooks:read") || has("webhooks:create") || has("webhooks:delete") || has("webhooks:rotate"))
+	add("provisioning", "/settings/provisioning", has("provisioning:manage"))
+	add("export", "/settings/export", has("exports:create"))
+	add("audit", "/settings/audit", has("audit:read"))
+	for _, key := range []string{"people", "roles", "general", "currencies", "email", "methods", "categories", "intake", "tokens", "member_tokens", "webhooks", "provisioning", "export", "audit"} {
+		if paths[key] != "" {
+			paths["settings"] = paths[key]
+			break
+		}
+	}
+	return paths
 }
 
 func localizedLegacy(catalog *i18n.Catalog, locale i18n.Locale, value string) string {
@@ -246,8 +344,14 @@ func (h *Handler) languageSettings(request *http.Request) authPageOutput {
 
 func (h *Handler) generalSettingsPage(writer http.ResponseWriter, request *http.Request) {
 	workspaceID := identity.ParseWorkspaceIDOrZero(request.PathValue("workspaceId"))
-	principal, session, csrf, ok := h.workspaceSession(writer, request, workspaceID, identity.WorkspaceRead)
+	principal, session, csrf, ok := h.workspaceSession(writer, request, workspaceID, "")
 	if !ok {
+		return
+	}
+	_, readErr := h.identity.AuthorizePrincipal(request.Context(), principal, workspaceID, identity.WorkspaceRead)
+	_, updateErr := h.identity.AuthorizePrincipal(request.Context(), principal, workspaceID, identity.WorkspaceUpdate)
+	if readErr != nil && updateErr != nil {
+		h.renderError(writer, http.StatusForbidden)
 		return
 	}
 	workspaces, err := h.identity.ListWorkspaces(request.Context(), session.UserID)
@@ -255,17 +359,24 @@ func (h *Handler) generalSettingsPage(writer http.ResponseWriter, request *http.
 		h.renderError(writer, http.StatusInternalServerError)
 		return
 	}
-	preferences, err := h.identity.GetNotificationPreferences(request.Context(), session.UserID, workspaceID)
-	if err != nil {
-		h.renderError(writer, http.StatusInternalServerError)
-		return
+	var preferences []identity.NotificationPreference
+	if readErr == nil {
+		preferences, err = h.identity.GetNotificationPreferences(request.Context(), session.UserID, workspaceID)
+		if err != nil {
+			h.renderError(writer, http.StatusInternalServerError)
+			return
+		}
+	}
+	workspace := workspaceByID(workspaces, workspaceID)
+	if readErr != nil {
+		workspace.Locale = ""
 	}
 	h.renderSettingsPage(writer, request, http.StatusOK, viewmodel.PageData{
 		Title: "General workspace settings", NavPage: "general", NavSection: "settings", CSRF: csrf,
-		Workspace: workspaceByID(workspaces, workspaceID), Workspaces: workspaces,
+		Workspace: workspace, Workspaces: workspaces,
 		WorkspaceNotificationPreferences: preferences,
-		CanManage:                        principal.Permissions[identity.WorkspaceUpdate], Saved: request.URL.Query().Get("saved") == "1",
-		CatalogEnabled: h.catalogService != nil,
+		CanManage:                        updateErr == nil, CanReadWorkspaceSettings: readErr == nil,
+		Saved: request.URL.Query().Get("saved") == "1", CatalogEnabled: h.catalogService != nil && readErr == nil,
 	}, generalSettingsView)
 }
 
@@ -277,6 +388,10 @@ func (h *Handler) generalSettings(writer http.ResponseWriter, request *http.Requ
 	}
 	if err := h.identity.UpdateWorkspaceLocale(request.Context(), principal, request.FormValue("locale"), auditContext(request)); err != nil {
 		h.managementError(writer, request, workspaceID, "The selected language is invalid.")
+		return
+	}
+	if _, err := h.identity.AuthorizePrincipal(request.Context(), principal, workspaceID, identity.WorkspaceRead); err != nil {
+		writer.WriteHeader(http.StatusNoContent)
 		return
 	}
 	h.redirect(writer, request, "/workspaces/"+workspaceID.String()+"/settings/general?saved=1")

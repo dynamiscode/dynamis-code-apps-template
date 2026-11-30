@@ -25,7 +25,7 @@ func (h *handler) listClientValues(writer http.ResponseWriter, request *http.Req
 		h.invalidRequest(writer, request, "The request parameters are invalid.")
 		return
 	}
-	principal, ok := h.workspaceBearer(writer, request, workspaceID, identity.ResourcesRead)
+	principal, ok := h.workspaceBearer(writer, request, workspaceID, "clients:read")
 	if !ok {
 		return
 	}
@@ -53,7 +53,7 @@ func (h *handler) setClientValue(writer http.ResponseWriter, request *http.Reque
 	if !ok {
 		return
 	}
-	principal, ok := h.workspaceBearer(writer, request, workspaceID, identity.ResourcesWrite)
+	principal, ok := h.workspaceBearer(writer, request, workspaceID, "clients:update")
 	if !ok {
 		return
 	}
@@ -68,7 +68,11 @@ func (h *handler) setClientValue(writer http.ResponseWriter, request *http.Reque
 		request.Context(), principal, workspaceID, clientID, version, fieldID, input.Value, h.auditContext(request),
 	)
 	if err != nil {
-		h.clientError(writer, request, err)
+		h.clientMutationError(writer, request, principal, err)
+		return
+	}
+	if client.ID == 0 {
+		writer.WriteHeader(http.StatusNoContent)
 		return
 	}
 	writer.Header().Set("ETag", etag(client.Version))
@@ -91,7 +95,7 @@ func (h *handler) clearClientValue(writer http.ResponseWriter, request *http.Req
 	if !ok {
 		return
 	}
-	principal, ok := h.workspaceBearer(writer, request, workspaceID, identity.ResourcesWrite)
+	principal, ok := h.workspaceBearer(writer, request, workspaceID, "clients:update")
 	if !ok {
 		return
 	}
@@ -99,7 +103,11 @@ func (h *handler) clearClientValue(writer http.ResponseWriter, request *http.Req
 		request.Context(), principal, workspaceID, clientID, version, fieldID, h.auditContext(request),
 	)
 	if err != nil {
-		h.clientError(writer, request, err)
+		h.clientMutationError(writer, request, principal, err)
+		return
+	}
+	if client.ID == 0 {
+		writer.WriteHeader(http.StatusNoContent)
 		return
 	}
 	writer.Header().Set("ETag", etag(client.Version))

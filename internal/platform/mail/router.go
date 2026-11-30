@@ -28,6 +28,30 @@ func SendFor(ctx context.Context, sender Sender, workspaceID, recipient, subject
 	return sender.Send(ctx, recipient, subject, body)
 }
 
+// SendIdempotentFor uses provider deduplication when available.
+func SendIdempotentFor(ctx context.Context, sender Sender, workspaceID, recipient, subject, body, key string) error {
+	if resolver, ok := sender.(interface {
+		SenderFor(context.Context, string) (Sender, error)
+	}); ok {
+		var err error
+		sender, err = resolver.SenderFor(ctx, workspaceID)
+		if err != nil {
+			return err
+		}
+	} else if router, ok := sender.(WorkspaceSender); ok {
+		return router.SendFor(ctx, workspaceID, recipient, subject, body)
+	}
+	if sender == nil {
+		return ErrNotConfigured
+	}
+	if keyed, ok := sender.(interface {
+		SendIdempotent(context.Context, string, string, string, string) error
+	}); ok {
+		return keyed.SendIdempotent(ctx, recipient, subject, body, key)
+	}
+	return sender.Send(ctx, recipient, subject, body)
+}
+
 // Enabled reports whether account email (verification, password reset) can be sent.
 func Enabled(sender Sender) bool {
 	if sender == nil {

@@ -14,7 +14,7 @@ import (
 
 func (h *handler) moveSchedulingBooking(w http.ResponseWriter, r *http.Request) {
 	workspace := identity.ParseWorkspaceIDOrZero(r.PathValue("workspaceId"))
-	principal, ok := h.workspaceBearer(w, r, workspace, identity.ResourcesWrite)
+	principal, ok := h.workspaceBearer(w, r, workspace, "bookings:update")
 	if !ok {
 		return
 	}
@@ -30,7 +30,7 @@ func (h *handler) moveSchedulingBooking(w http.ResponseWriter, r *http.Request) 
 
 func (h *handler) schedulingBookingHistory(w http.ResponseWriter, r *http.Request) {
 	workspace := identity.ParseWorkspaceIDOrZero(r.PathValue("workspaceId"))
-	principal, ok := h.workspaceBearer(w, r, workspace, identity.ResourcesRead)
+	principal, ok := h.workspaceBearer(w, r, workspace, "bookings:read")
 	if !ok {
 		return
 	}
@@ -44,7 +44,7 @@ func (h *handler) schedulingBookingHistory(w http.ResponseWriter, r *http.Reques
 
 func (h *handler) setSchedulingBookingStatus(w http.ResponseWriter, r *http.Request) {
 	workspace := identity.ParseWorkspaceIDOrZero(r.PathValue("workspaceId"))
-	principal, ok := h.workspaceBearer(w, r, workspace, identity.ResourcesWrite)
+	principal, ok := h.workspaceBearer(w, r, workspace, "bookings:update")
 	if !ok {
 		return
 	}
@@ -55,14 +55,14 @@ func (h *handler) setSchedulingBookingStatus(w http.ResponseWriter, r *http.Requ
 		h.badJSON(w, r, err)
 		return
 	}
-	h.schedulingResult(w, r, h.scheduling.SetBookingStatus(r.Context(), principal, workspace, scheduling.ParseResourceID(r.PathValue("resourceId")), scheduling.ParseBookingID(r.PathValue("bookingId")), body.Status))
+	h.schedulingBookingResult(w, r, principal, workspace, h.scheduling.SetBookingStatus(r.Context(), principal, workspace, scheduling.ParseResourceID(r.PathValue("resourceId")), scheduling.ParseBookingID(r.PathValue("bookingId")), body.Status))
 }
 
 func (h *handler) schedulingBookings(w http.ResponseWriter, r *http.Request) {
 	workspace := identity.ParseWorkspaceIDOrZero(r.PathValue("workspaceId"))
-	permission := identity.ResourcesRead
+	permission := identity.Permission("bookings:read")
 	if r.Method == http.MethodPost {
-		permission = identity.ResourcesWrite
+		permission = "bookings:create"
 	}
 	principal, ok := h.workspaceBearer(w, r, workspace, permission)
 	if !ok {
@@ -96,6 +96,10 @@ func (h *handler) schedulingBookings(w http.ResponseWriter, r *http.Request) {
 		h.schedulingResult(w, r, err)
 		return
 	}
+	if _, err := h.identity.AuthorizePrincipal(r.Context(), principal, workspace, "bookings:read"); err != nil {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
 	writeJSON(w, http.StatusCreated, booking)
 }
 
@@ -109,7 +113,7 @@ func schedulingEngagementID(raw *string) *engagement.ID {
 
 func (h *handler) setSchedulingEngagement(w http.ResponseWriter, r *http.Request) {
 	workspace := identity.ParseWorkspaceIDOrZero(r.PathValue("workspaceId"))
-	principal, ok := h.workspaceBearer(w, r, workspace, identity.ResourcesWrite)
+	principal, ok := h.workspaceBearer(w, r, workspace, "bookings:update")
 	if !ok {
 		return
 	}
@@ -129,12 +133,22 @@ func (h *handler) setSchedulingEngagement(w http.ResponseWriter, r *http.Request
 		h.badJSON(w, r, err)
 		return
 	}
-	h.schedulingResult(w, r, h.scheduling.SetEngagement(r.Context(), principal, workspace, scheduling.ParseBookingID(r.PathValue("bookingId")), schedulingEngagementID(raw)))
+	h.schedulingBookingResult(w, r, principal, workspace, h.scheduling.SetEngagement(r.Context(), principal, workspace, scheduling.ParseBookingID(r.PathValue("bookingId")), schedulingEngagementID(raw)))
+}
+
+func (h *handler) schedulingBookingResult(w http.ResponseWriter, r *http.Request, principal identity.Principal, workspace identity.WorkspaceID, err error) {
+	if errors.Is(err, scheduling.ErrNotFound) || errors.Is(err, scheduling.ErrInvalidTransition) {
+		if _, readErr := h.identity.AuthorizePrincipal(r.Context(), principal, workspace, "bookings:read"); readErr != nil {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+	}
+	h.schedulingResult(w, r, err)
 }
 
 func (h *handler) listSchedulingResources(w http.ResponseWriter, r *http.Request) {
 	workspace := identity.ParseWorkspaceIDOrZero(r.PathValue("workspaceId"))
-	principal, ok := h.workspaceBearer(w, r, workspace, identity.ResourcesRead)
+	principal, ok := h.workspaceBearer(w, r, workspace, "scheduling_resources:read")
 	if !ok {
 		return
 	}
@@ -167,12 +181,8 @@ func (in schedulingResourceInput) user() (*identity.UserID, error) {
 
 func (h *handler) createSchedulingResource(w http.ResponseWriter, r *http.Request) {
 	workspace := identity.ParseWorkspaceIDOrZero(r.PathValue("workspaceId"))
-	principal, ok := h.workspaceBearer(w, r, workspace, identity.ResourcesWrite)
+	principal, ok := h.workspaceBearer(w, r, workspace, "scheduling_resources:create")
 	if !ok {
-		return
-	}
-	if !identity.CanManageScheduling(principal) {
-		h.schedulingResult(w, r, identity.ErrForbidden)
 		return
 	}
 	var body schedulingResourceInput
@@ -190,17 +200,17 @@ func (h *handler) createSchedulingResource(w http.ResponseWriter, r *http.Reques
 		h.schedulingResult(w, r, err)
 		return
 	}
+	if _, err := h.identity.AuthorizePrincipal(r.Context(), principal, workspace, "scheduling_resources:read"); err != nil {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
 	writeJSON(w, http.StatusCreated, resource)
 }
 
 func (h *handler) updateSchedulingResource(w http.ResponseWriter, r *http.Request) {
 	workspace := identity.ParseWorkspaceIDOrZero(r.PathValue("workspaceId"))
-	principal, ok := h.workspaceBearer(w, r, workspace, identity.ResourcesWrite)
+	principal, ok := h.workspaceBearer(w, r, workspace, "scheduling_resources:update")
 	if !ok {
-		return
-	}
-	if !identity.CanManageScheduling(principal) {
-		h.schedulingResult(w, r, identity.ErrForbidden)
 		return
 	}
 	var body schedulingResourceInput
@@ -213,17 +223,20 @@ func (h *handler) updateSchedulingResource(w http.ResponseWriter, r *http.Reques
 		h.schedulingResult(w, r, err)
 		return
 	}
-	h.schedulingResult(w, r, h.scheduling.Update(r.Context(), principal, workspace, scheduling.ParseResourceID(r.PathValue("resourceId")), body.Name, user))
+	err = h.scheduling.Update(r.Context(), principal, workspace, scheduling.ParseResourceID(r.PathValue("resourceId")), body.Name, user)
+	if errors.Is(err, scheduling.ErrNotFound) {
+		if _, readErr := h.identity.AuthorizePrincipal(r.Context(), principal, workspace, "scheduling_resources:read"); readErr != nil {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+	}
+	h.schedulingResult(w, r, err)
 }
 
 func (h *handler) setSchedulingTimeZone(w http.ResponseWriter, r *http.Request) {
 	workspace := identity.ParseWorkspaceIDOrZero(r.PathValue("workspaceId"))
-	principal, ok := h.workspaceBearer(w, r, workspace, identity.ResourcesWrite)
+	principal, ok := h.workspaceBearer(w, r, workspace, "working_hours:update")
 	if !ok {
-		return
-	}
-	if !identity.CanManageScheduling(principal) {
-		h.schedulingResult(w, r, identity.ErrForbidden)
 		return
 	}
 	var body struct {
@@ -238,12 +251,8 @@ func (h *handler) setSchedulingTimeZone(w http.ResponseWriter, r *http.Request) 
 
 func (h *handler) setSchedulingWorkingHours(w http.ResponseWriter, r *http.Request) {
 	workspace := identity.ParseWorkspaceIDOrZero(r.PathValue("workspaceId"))
-	principal, ok := h.workspaceBearer(w, r, workspace, identity.ResourcesWrite)
+	principal, ok := h.workspaceBearer(w, r, workspace, "working_hours:update")
 	if !ok {
-		return
-	}
-	if !identity.CanManageScheduling(principal) {
-		h.schedulingResult(w, r, identity.ErrForbidden)
 		return
 	}
 	var body struct {

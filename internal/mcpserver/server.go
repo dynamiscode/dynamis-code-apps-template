@@ -71,6 +71,7 @@ var contractTypes = map[reflect.Type]*jsonschema.Schema{
 type toolError struct {
 	category string
 	message  string
+	cause    error
 }
 
 func (e *toolError) Error() string { return e.message }
@@ -179,6 +180,11 @@ func NewHandler(
 				scopes = append(scopes, string(scope))
 			}
 		}
+		for _, scope := range supportedScopes[2:] {
+			if _, err := identityService.PlanResourceAccess(ctx, principal, principal.WorkspaceID, identity.Permission(scope)); err == nil {
+				scopes = append(scopes, scope)
+			}
+		}
 		return &auth.TokenInfo{
 			Scopes: scopes, UserID: principal.UserID.String(),
 			Extra: map[string]any{"principal": principal, "sourceAddress": sourceHost(request.RemoteAddr)},
@@ -194,12 +200,16 @@ func NewHandler(
 func scopeMiddleware(next http.Handler, challenge string) http.Handler {
 	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		token := auth.TokenInfoFromContext(request.Context())
-		needed := string(identity.ResourcesRead)
-		if writeTools[request.Header.Get("Mcp-Name")] {
-			needed = string(identity.ResourcesWrite)
+		name := request.Header.Get("Mcp-Name")
+		needed, clientTool := clientToolScopes[name]
+		if !clientTool && name != "" {
+			needed = identity.ResourcesRead
+			if writeTools[name] {
+				needed = identity.ResourcesWrite
+			}
 		}
 		for _, scope := range token.Scopes {
-			if scope == needed {
+			if needed == "" || scope == string(needed) {
 				next.ServeHTTP(writer, request)
 				return
 			}
@@ -211,8 +221,42 @@ func scopeMiddleware(next http.Handler, challenge string) http.Handler {
 	})
 }
 
-// writeTools lists the mutation tools, which need resources:write. Client tools
-// are listed here by name only; they register from clients.go.
+var clientToolScopes = map[string]identity.Permission{
+	"clients_timeline_list_v1":         "clients:read",
+	"clients_timeline_add_v1":          "clients:update",
+	"clients_list_v1":                  "clients:read",
+	"clients_get_v1":                   "clients:read",
+	"clients_create_v1":                "clients:create",
+	"clients_update_v1":                "clients:update",
+	"clients_archive_v1":               "clients:archive",
+	"clients_unarchive_v1":             "clients:restore",
+	"clients_delete_v1":                "clients:delete",
+	"clients_values_list_v1":           "clients:read",
+	"clients_value_set_v1":             "clients:update",
+	"clients_value_clear_v1":           "clients:update",
+	"client_fields_list_v1":            "client_fields:read",
+	"client_fields_define_v1":          "client_fields:create",
+	"client_fields_archive_v1":         "client_fields:archive",
+	"client_fields_restore_v1":         "client_fields:restore",
+	"client_fields_delete_v1":          "client_fields:delete",
+	"client_field_options_list_v1":     "client_fields:read",
+	"client_field_options_add_v1":      "client_fields:create",
+	"client_field_options_delete_v1":   "client_fields:delete",
+	"transactions_list_v1":             "transactions:read",
+	"transactions_totals_v1":           "transaction_totals:read",
+	"transactions_methods_v1":          "payment_methods:read",
+	"transactions_method_list_v1":      "payment_methods:read",
+	"transactions_method_create_v1":    "payment_methods:create",
+	"transactions_method_update_v1":    "payment_methods:update",
+	"transactions_create_v1":           "transactions:create",
+	"transactions_categories_v1":       "expense_categories:read",
+	"transactions_category_create_v1":  "expense_categories:create",
+	"transactions_category_rename_v1":  "expense_categories:update",
+	"transactions_category_archive_v1": "expense_categories:archive",
+	"transactions_void_v1":             "transactions:void",
+}
+
+// writeTools lists nonclient mutation tools that need resources:write.
 var writeTools = map[string]bool{
 
 	"transactions_create_v1":           true,
@@ -222,20 +266,6 @@ var writeTools = map[string]bool{
 	"transactions_method_create_v1":    true,
 	"transactions_method_update_v1":    true,
 	"transactions_void_v1":             true,
-	"clients_timeline_add_v1":          true,
-	"clients_create_v1":                true,
-	"clients_update_v1":                true,
-	"clients_archive_v1":               true,
-	"clients_unarchive_v1":             true,
-	"clients_delete_v1":                true,
-	"clients_value_set_v1":             true,
-	"clients_value_clear_v1":           true,
-	"client_fields_define_v1":          true,
-	"client_fields_archive_v1":         true,
-	"client_fields_restore_v1":         true,
-	"client_fields_delete_v1":          true,
-	"client_field_options_add_v1":      true,
-	"client_field_options_delete_v1":   true,
 }
 
 func originMiddleware(next http.Handler, allowed []string) http.Handler {
@@ -289,6 +319,14 @@ func addToolWithTypes[In, Out any](
 	mcp.AddTool(server, tool, func(ctx context.Context, request *mcp.CallToolRequest, in In) (*mcp.CallToolResult, Out, error) {
 		record := recordFor(ctx)
 		record.handled, record.toolName, record.annotations = true, tool.Name, tool.Annotations
+		if permission, ok := clientToolScopes[tool.Name]; ok {
+			actor := principal(request)
+			if _, err := h.identity.PlanResourceAccess(ctx, actor, actor.WorkspaceID, permission); err != nil {
+				record.err = publicError(err)
+				var none Out
+				return nil, none, record.err
+			}
+		}
 		out, result := run(ctx, request, in)
 		if result.pending != nil {
 			record.prompted, record.workspaceID, record.targetID = true, result.workspaceID, result.targetID

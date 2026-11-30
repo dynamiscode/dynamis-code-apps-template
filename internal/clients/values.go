@@ -81,9 +81,10 @@ func (s *Service) ListValues(
 		return nil, err
 	}
 	defer tx.Rollback()
-	if _, err := s.auth.AuthorizePrincipalInTx(
-		ctx, tx, actor, workspaceID, identity.ResourcesRead,
-	); err != nil {
+	if _, err := s.authorizedClient(ctx, tx, actor, workspaceID, clientID, clientRead); err != nil {
+		return nil, err
+	}
+	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, clientFieldsRead); err != nil {
 		return nil, identity.ErrForbidden
 	}
 	stored, err := s.rawValues(ctx, tx, workspaceID, clientID)
@@ -137,7 +138,11 @@ func (s *Service) ListValuesForClients(
 		return nil, err
 	}
 	defer tx.Rollback()
-	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, identity.ResourcesRead); err != nil {
+	plan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, clientRead)
+	if err != nil {
+		return nil, identity.ErrForbidden
+	}
+	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, clientFieldsRead); err != nil {
 		return nil, identity.ErrForbidden
 	}
 	values := make(map[ClientID]map[string]string, len(clientIDs))
@@ -177,9 +182,11 @@ func (s *Service) ListValuesForClients(
 		placeholders[i] = "?"
 		args = append(args, id)
 	}
+	predicate, accessArgs := clientPredicate(plan)
+	args = append(args, accessArgs...)
 	rows, err := tx.QueryContext(ctx, database.Rebind(s.driver,
 		"SELECT id, custom_values FROM clients WHERE workspace_id = ? AND id IN ("+
-			strings.Join(placeholders, ",")+")"), args...)
+			strings.Join(placeholders, ",")+") AND "+predicate), args...)
 	if err != nil {
 		return nil, err
 	}
@@ -286,9 +293,12 @@ func (s *Service) writeValue(
 		return Client{}, err
 	}
 	defer tx.Rollback()
-	if _, err := s.auth.AuthorizePrincipalInTx(
-		ctx, tx, actor, workspaceID, identity.ResourcesWrite,
-	); err != nil {
+	client, err := s.authorizedClient(ctx, tx, actor, workspaceID, clientID, clientUpdate)
+	if err != nil {
+		return Client{}, err
+	}
+	readable := s.readableClient(ctx, tx, actor, workspaceID, client)
+	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, clientFieldsRead); err != nil {
 		return Client{}, identity.ErrForbidden
 	}
 	ref, err := s.fieldRef(ctx, tx, workspaceID, fieldID)
@@ -302,9 +312,8 @@ func (s *Service) writeValue(
 	if err != nil {
 		return Client{}, err
 	}
-	client, err := s.get(ctx, tx, workspaceID, clientID)
-	if err != nil {
-		return Client{}, err
+	if !readable && client.Version != version {
+		return Client{}, ErrNotFound
 	}
 	if client.Version != version {
 		return Client{}, ErrPreconditionFailed
@@ -334,10 +343,10 @@ func (s *Service) writeValue(
 	if changed, _ := result.RowsAffected(); changed != 1 {
 		return Client{}, ErrPreconditionFailed
 	}
-	if err := s.recordChange(ctx, tx, workspaceID, client.ID, "updated", client.Version, client.UpdatedAt); err != nil {
+	if _, err := s.recordChange(ctx, tx, workspaceID, client.ID, "updated", client.Version, client.UpdatedAt); err != nil {
 		return Client{}, err
 	}
-	if err := s.publishEvent(ctx, tx, workspaceID, "client.updated", client, client.UpdatedAt); err != nil {
+	if err := s.publishEvent(ctx, tx, workspaceID, "client.updated", client, client.UpdatedAt, 0); err != nil {
 		return Client{}, err
 	}
 	// The audit metadata names the field, never the value.
@@ -348,10 +357,14 @@ func (s *Service) writeValue(
 	}); err != nil {
 		return Client{}, err
 	}
+	readMembers, readAll := s.clientOutputAccess(ctx, tx, actor, workspaceID)
 	if err := tx.Commit(); err != nil {
 		return Client{}, err
 	}
-	return client, nil
+	if !readable {
+		return Client{}, nil
+	}
+	return maskClient(client, actor, readMembers, readAll), nil
 }
 
 // validFieldValue is the validation hook for value writes. It returns the stored

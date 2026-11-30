@@ -17,6 +17,9 @@ templ generalSettingsView(data viewmodel.PageData) {
 			if data.Error != "" {
 				@molecules.ErrorAlert(data.Error)
 			}
+			if data.CanManage {
+				<a class="btn btn-outline" href={ "/workspaces/" + data.Workspace.ID.String() + "/settings/reminder-authority" }>{ data.T("reminder_authority.title") }</a>
+			}
 			if data.CatalogEnabled {
 				<section class="settings-panel card min-w-0 p-5" aria-labelledby="currency-settings-title">
 					<h2 id="currency-settings-title">{ data.T("currency.title") }</h2>
@@ -33,6 +36,7 @@ templ generalSettingsView(data viewmodel.PageData) {
 						ID: "workspace-locale", Name: "locale", Label: data.T("common.language"),
 						Attrs: templ.Attributes{"aria-describedby": "workspace-locale-help", "disabled": !data.CanManage},
 						Options: []atoms.SelectOption{
+							{Label: data.T("workspace.language_choose"), Value: "", Selected: !data.CanReadWorkspaceSettings},
 							{Label: data.T("common.english"), Value: "en", Selected: data.Workspace.Locale == "en"},
 							{Label: data.T("common.spanish"), Value: "es", Selected: data.Workspace.Locale == "es"},
 						},
@@ -42,6 +46,7 @@ templ generalSettingsView(data viewmodel.PageData) {
 					}
 				</form>
 			</section>
+			if data.CanReadWorkspaceSettings {
 			<section class="settings-panel card min-w-0 p-5" aria-labelledby="workspace-notifications-title">
 				<h2 id="workspace-notifications-title">{ data.T("account.notifications") }</h2>
 				if len(data.WorkspaceNotificationPreferences) > 0 {
@@ -79,6 +84,7 @@ templ generalSettingsView(data viewmodel.PageData) {
 					@molecules.SubmitButton(data.T("common.save"), nil)
 				</form>
 			</section>
+			}
 		</div>
 	}
 }
@@ -88,6 +94,9 @@ templ emailSettingsView(data viewmodel.PageData) {
 		<div class="settings-page">
 			@molecules.PageHeading(data.T("email.title"), data.T("navigation.settings_setup"))
 			<p class="settings-intro">{ data.T("email.intro") }</p>
+			if data.CanUpdateWorkspaceEmail {
+				<a class="btn btn-outline" href={ "/workspaces/" + data.Workspace.ID.String() + "/settings/intake-email-authority" }>{ data.T("intake_authority.title") }</a>
+			}
 			if data.Error != "" {
 				@molecules.ErrorAlert(data.Error)
 			}
@@ -97,9 +106,9 @@ templ emailSettingsView(data viewmodel.PageData) {
 			if data.EmailSaved {
 				@molecules.SuccessAlert(data.T("email.saved"))
 			}
-			if data.EmailSettings.Configured {
+			if data.CanReadWorkspaceEmail && data.EmailSettings.Configured {
 				<p>{ data.T("email.configured") }</p>
-			} else {
+			} else if data.CanReadWorkspaceEmail {
 				<p>{ data.T("email.not_configured") }</p>
 			}
 			if data.EmailSettings.Provider == "resend" || data.EmailSettings.Provider == "postmark" {
@@ -114,6 +123,7 @@ templ emailSettingsView(data viewmodel.PageData) {
 			<section class="settings-panel card min-w-0 p-5" aria-label={ data.T("email.title") }>
 				<form action={ "/workspaces/" + data.Workspace.ID.String() + "/settings/email" } method="post" data-dirty-track data-unsaved-warning>
 					<input type="hidden" name="csrf" value={ data.CSRF }/>
+					<fieldset disabled?={ !data.CanUpdateWorkspaceEmail }>
 					@atoms.Select(atoms.SelectProps{
 						ID: "email-provider", Name: "provider", Label: data.T("email.provider"),
 						Options: []atoms.SelectOption{
@@ -154,7 +164,10 @@ templ emailSettingsView(data viewmodel.PageData) {
 						}
 						@atoms.PlainInput(atoms.InputProps{ID: "email-account-token", Name: "account_token", Type: "password", Label: data.T("email.account_token"), MaxLength: "1024", Attrs: templ.Attributes{"autocomplete": "new-password", "aria-describedby": "email-account-token-help"}})
 					</fieldset>
-					@molecules.SubmitButton(data.T("email.save"), nil)
+					</fieldset>
+					if data.CanUpdateWorkspaceEmail {
+						@molecules.SubmitButton(data.T("email.save"), nil)
+					}
 				</form>
 			</section>
 		</div>

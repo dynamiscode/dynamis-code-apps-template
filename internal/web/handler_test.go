@@ -34,6 +34,78 @@ import (
 	"time"
 )
 
+func fixtureWorkspaceRole(t *testing.T, auth *identity.Service, actor identity.Principal, permissions ...identity.Permission) identity.WorkspaceRoleID {
+	t.Helper()
+	ctx := context.Background()
+	grants := make([]identity.RoleGrant, 0, len(permissions))
+	for _, permission := range permissions {
+		grants = append(grants, identity.RoleGrant{Permission: permission})
+	}
+	change := identity.RoleChange{Kind: identity.RoleChangeCreate, Draft: identity.WorkspaceRoleDraft{Name: "Test role", Grants: grants}}
+	preview, err := auth.PreviewWorkspaceRoleChange(ctx, actor, change, identity.RoleImpactQuery{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := auth.ApplyWorkspaceRoleChange(ctx, actor, change, preview.PreviewToken, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	roles, err := auth.ListWorkspaceRoles(ctx, actor)
+	if err != nil || len(roles) != 1 {
+		t.Fatalf("fixture role: %v, %v", roles, err)
+	}
+	return roles[0].ID
+}
+
+func fixtureInvitationProof(t *testing.T, auth *identity.Service, secret string) string {
+	t.Helper()
+	proof, err := auth.BeginInvitationEmailVerification(context.Background(), secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return proof.Secret
+}
+func fixtureInvitedUser(t *testing.T, auth *identity.Service, actor identity.Principal, email string, role identity.Role, permissions ...identity.Permission) identity.UserID {
+	t.Helper()
+	ctx := context.Background()
+	var roleIDs []identity.WorkspaceRoleID
+	if role != identity.Admin {
+		grants := make([]identity.RoleGrant, 0, len(permissions))
+		for _, permission := range permissions {
+			grants = append(grants, identity.RoleGrant{Permission: permission})
+		}
+		change := identity.RoleChange{Kind: identity.RoleChangeCreate, Draft: identity.WorkspaceRoleDraft{Name: email, Grants: grants}}
+		preview, err := auth.PreviewWorkspaceRoleChange(ctx, actor, change, identity.RoleImpactQuery{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := auth.ApplyWorkspaceRoleChange(ctx, actor, change, preview.PreviewToken, identity.AuditContext{}); err != nil {
+			t.Fatal(err)
+		}
+		roles, err := auth.ListWorkspaceRoles(ctx, actor)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, candidate := range roles {
+			if candidate.Name == email {
+				roleIDs = append(roleIDs, candidate.ID)
+			}
+		}
+		if len(roleIDs) != 1 {
+			t.Fatal("fixture role not found")
+		}
+		role = identity.Member
+	}
+	invitation, err := auth.CreateInvitation(ctx, actor, email, role, time.Hour, identity.AuditContext{}, roleIDs...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	user, _, err := auth.CreateInvitedLocalUser(ctx, fixtureInvitationProof(t, auth, invitation.Secret), "long-enough-password", identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return user
+}
+
 func TestMFAOptionsRenderAsJSON(t *testing.T) {
 	catalog, err := i18n.New()
 	if err != nil {
@@ -477,11 +549,12 @@ func TestAccountSecurityPagesUseSharedBrandAndRequireDeletionConfirmation(t *tes
 	if err != nil {
 		t.Fatal(err)
 	}
-	invitation, err := auth.CreateInvitation(context.Background(), principal, "member@example.com", identity.Member, time.Hour, identity.AuditContext{})
+	roleID := fixtureWorkspaceRole(t, auth, principal)
+	invitation, err := auth.CreateInvitation(context.Background(), principal, "member@example.com", identity.Member, time.Hour, identity.AuditContext{}, roleID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	memberID, _, err := auth.CreateInvitedLocalUser(context.Background(), invitation.Secret, "member-long-password", identity.AuditContext{})
+	memberID, _, err := auth.CreateInvitedLocalUser(context.Background(), fixtureInvitationProof(t, auth, invitation.Secret), "member-long-password", identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -534,11 +607,12 @@ func TestSessionsListAndRevocation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	invitation, err := auth.CreateInvitation(context.Background(), ownerPrincipal, "other@example.com", identity.Member, time.Hour, identity.AuditContext{})
+	roleID := fixtureWorkspaceRole(t, auth, ownerPrincipal)
+	invitation, err := auth.CreateInvitation(context.Background(), ownerPrincipal, "other@example.com", identity.Member, time.Hour, identity.AuditContext{}, roleID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	foreignUserID, _, err := auth.CreateInvitedLocalUser(context.Background(), invitation.Secret, "other-owner-password", identity.AuditContext{})
+	foreignUserID, _, err := auth.CreateInvitedLocalUser(context.Background(), fixtureInvitationProof(t, auth, invitation.Secret), "other-owner-password", identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -717,11 +791,12 @@ func TestInvitationEmailUsesWorkspaceLocale(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	roleID := invitationTestWorkspaceRole(t, auth, ownerPrincipal)
 	request(handler, http.MethodPost, "/workspaces/"+workspaceID.String()+"/settings/invitations", url.Values{
-		"action": {"create"}, "csrf": {session.CSRFSecret}, "email": {"invite@example.com"}, "role": {"member"},
+		"action": {"create"}, "csrf": {session.CSRFSecret}, "email": {"invite@example.com"}, "role": {"member"}, "role_ids": {string(roleID)},
 	}, []*http.Cookie{{Name: "session", Value: session.Secret}, {Name: "csrf", Value: session.CSRFSecret}}, nil)
 	if mailer.subject != "Has sido invitado a Dynamis Code" || !strings.HasPrefix(mailer.body, "Abre este enlace de invitación:") {
-		t.Fatalf("invitation email = subject %q body %q", mailer.subject, mailer.body)
+		t.Fatalf("invitation email subject = %q; localized body missing", mailer.subject)
 	}
 }
 
@@ -863,7 +938,8 @@ func TestBrowserPagesRenderSpanishDocuments(t *testing.T) {
 			t.Errorf("%s = %d language=%q body=%s", path, response.Code, response.Header().Get("Content-Language"), body)
 		}
 	}
-	invitation, err := auth.CreateInvitation(context.Background(), ownerPrincipal, "recipient@example.com", identity.Member, time.Hour, identity.AuditContext{})
+	roleID := fixtureWorkspaceRole(t, auth, ownerPrincipal)
+	invitation, err := auth.CreateInvitation(context.Background(), ownerPrincipal, "recipient@example.com", identity.Member, time.Hour, identity.AuditContext{}, roleID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1069,11 +1145,12 @@ func TestWebAuditHistoryIsScopedRedactedAndNotWebMCP(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	invitation, err := auth.CreateInvitation(ctx, invitations, "viewer@example.com", identity.Viewer, time.Hour, identity.AuditContext{})
+	roleID := fixtureWorkspaceRole(t, auth, invitations, identity.WorkspaceRead, identity.MembersRead)
+	invitation, err := auth.CreateInvitation(ctx, invitations, "viewer@example.com", identity.Viewer, time.Hour, identity.AuditContext{}, roleID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	viewerID, _, err := auth.CreateInvitedLocalUser(ctx, invitation.Secret, "viewer-long-password", identity.AuditContext{})
+	viewerID, _, err := auth.CreateInvitedLocalUser(ctx, fixtureInvitationProof(t, auth, invitation.Secret), "viewer-long-password", identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1194,6 +1271,10 @@ func TestWebSCIMProvisioningSettingsLifecycle(t *testing.T) {
 		strings.Contains(page.Body.String(), "data-webmcp-page") {
 		t.Fatalf("SCIM provisioning page = %d, headers=%v, body=%s", page.Code, page.Header(), page.Body.String())
 	}
+	if !strings.Contains(page.Body.String(), `id="scim-default-role-scroll">If the name is cut off, scroll sideways or focus the area and use the arrow keys.</p>`) ||
+		!strings.Contains(page.Body.String(), `<div class="max-w-full overflow-x-auto" role="group" aria-labelledby="scim-default-role-heading" aria-describedby="scim-default-role-scroll" tabindex="0"><select class="select w-auto" id="scim-default-role" name="role_id" required>`) {
+		t.Fatal("SCIM role selector must be a keyboard-scrollable group without JavaScript")
+	}
 
 	withoutCSRF := request(handler, http.MethodPost, path, url.Values{"action": {"create"}}, cookies, nil)
 	if withoutCSRF.Code != http.StatusForbidden {
@@ -1217,25 +1298,25 @@ func TestWebSCIMProvisioningSettingsLifecycle(t *testing.T) {
 	if _, err := auth.AuthenticateSCIMToken(context.Background(), secret, workspaceID); err != nil {
 		t.Fatalf("created SCIM credential = %v", err)
 	}
-	scimPrincipal, err := auth.AuthenticateSCIMToken(context.Background(), secret, workspaceID)
+	ownerPrincipal, err := auth.Authorize(context.Background(), owner.UserID, workspaceID, identity.InvitationsManage)
 	if err != nil {
 		t.Fatal(err)
 	}
-	scimUser, err := auth.CreateSCIMUser(context.Background(), scimPrincipal, identity.SCIMUserInput{
-		UserName: "provisioned@example.com",
-	}, identity.AuditContext{})
+	roleID := fixtureWorkspaceRole(t, auth, ownerPrincipal, "provisioning:manage")
+	invitation, err := auth.CreateInvitation(context.Background(), ownerPrincipal, "provisioned@example.com", identity.Member, time.Hour, identity.AuditContext{}, roleID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	adminSession, err := auth.CreateSession(context.Background(), scimUser.UserID, "local", "", time.Hour, identity.AuditContext{})
+	userID, _, err := auth.CreateInvitedLocalUser(context.Background(), fixtureInvitationProof(t, auth, invitation.Secret), "provisioned-password", identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	adminSession, err := auth.CreateSession(context.Background(), userID, "local", "", time.Hour, identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	adminCookies := []*http.Cookie{{Name: "session", Value: adminSession.Secret}, {Name: "csrf", Value: adminSession.CSRFSecret}}
-	if adminPage := request(handler, http.MethodGet, path+"?all=1", nil, adminCookies, nil); adminPage.Code != http.StatusForbidden {
-		t.Fatalf("SCIM member page = %d", adminPage.Code)
-	}
-	ownerPrincipal, err := auth.Authorize(context.Background(), owner.UserID, workspaceID, identity.MembersManage)
+	ownerPrincipal, err = auth.Authorize(context.Background(), owner.UserID, workspaceID, identity.MembersManage)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1245,14 +1326,20 @@ func TestWebSCIMProvisioningSettingsLifecycle(t *testing.T) {
 	}
 	var memberID identity.MemberID
 	for _, member := range members {
-		if member.UserID == scimUser.UserID {
+		if member.UserID == userID {
 			memberID = member.ID
 		}
 	}
 	if memberID == 0 {
 		t.Fatal("scim user is not a workspace member")
 	}
-	if err := auth.ChangeMemberRole(context.Background(), ownerPrincipal, memberID, identity.Admin, identity.AuditContext{}); err != nil {
+	if err := auth.SetMemberWorkspaceRoles(context.Background(), ownerPrincipal, memberID, nil, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	if adminPage := request(handler, http.MethodGet, path+"?all=1", nil, adminCookies, nil); adminPage.Code != http.StatusForbidden {
+		t.Fatalf("SCIM member page = %d", adminPage.Code)
+	}
+	if err := auth.SetMemberWorkspaceRoles(context.Background(), ownerPrincipal, memberID, []identity.WorkspaceRoleID{roleID}, identity.AuditContext{}); err != nil {
 		t.Fatal(err)
 	}
 	if adminPage := request(handler, http.MethodGet, path+"?all=1", nil, adminCookies, nil); adminPage.Code != http.StatusOK {
@@ -1995,11 +2082,12 @@ func TestWebRootShowsNoMembershipsInSingleMode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	invitation, err := auth.CreateInvitation(ctx, inviter, "former@example.com", identity.Member, time.Hour, identity.AuditContext{})
+	roleID := fixtureWorkspaceRole(t, auth, inviter)
+	invitation, err := auth.CreateInvitation(ctx, inviter, "former@example.com", identity.Member, time.Hour, identity.AuditContext{}, roleID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	formerID, _, err := auth.CreateInvitedLocalUser(ctx, invitation.Secret, "former-long-password", identity.AuditContext{})
+	formerID, _, err := auth.CreateInvitedLocalUser(ctx, fixtureInvitationProof(t, auth, invitation.Secret), "former-long-password", identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -88,11 +88,12 @@ func TestNoJavaScriptInvitationSignInAcceptsForExistingAccount(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The member account already exists: it joins the first workspace by invitation.
-	first, err := auth.CreateInvitation(ctx, ownerPrincipal, "member@example.com", identity.Member, time.Hour, identity.AuditContext{})
+	firstRole := fixtureWorkspaceRole(t, auth, ownerPrincipal)
+	first, err := auth.CreateInvitation(ctx, ownerPrincipal, "member@example.com", identity.Member, time.Hour, identity.AuditContext{}, firstRole)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := auth.CreateInvitedLocalUser(ctx, first.Secret, "member-long-password", identity.AuditContext{}); err != nil {
+	if _, _, err := auth.CreateInvitedLocalUser(ctx, fixtureInvitationProof(t, auth, first.Secret), "member-long-password", identity.AuditContext{}); err != nil {
 		t.Fatal(err)
 	}
 	// A second workspace invites the existing account through the no-JS flow.
@@ -104,7 +105,8 @@ func TestNoJavaScriptInvitationSignInAcceptsForExistingAccount(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	invitation, err := auth.CreateInvitation(ctx, secondPrincipal, "member@example.com", identity.Member, time.Hour, identity.AuditContext{})
+	secondRole := fixtureWorkspaceRole(t, auth, secondPrincipal, identity.WorkspaceRead)
+	invitation, err := auth.CreateInvitation(ctx, secondPrincipal, "member@example.com", identity.Member, time.Hour, identity.AuditContext{}, secondRole)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -193,24 +195,29 @@ func TestNoJavaScriptSettingsFormsRenderAndValidate(t *testing.T) {
 	}
 
 	provisioning := request(handler, http.MethodGet, base+"/provisioning", nil, cookies, nil)
-	if provisioning.Code != http.StatusOK || strings.Count(provisioning.Body.String(), `action="`+base+`/provisioning" method="post"`) != 2 {
-		t.Fatalf("provisioning page should render two ordinary POST forms: %d", provisioning.Code)
+	if provisioning.Code != http.StatusOK || strings.Count(provisioning.Body.String(), `action="`+base+`/provisioning" method="post"`) != 3 {
+		t.Fatalf("provisioning page should render three ordinary POST forms: %d", provisioning.Code)
 	}
 }
 
 func TestNoJavaScriptWebhookDeleteNeedsNativeConfirmation(t *testing.T) {
 	handler, _, auth, _, workspaceID, owner, _ := webhookWebTest(t)
 	cookies, csrf := noJSSession(t, auth, owner.UserID)
+	token, err := auth.CreateAPIToken(context.Background(), mustPrincipal(t, auth, owner.UserID, workspaceID, "clients:read"), "webhook authority", []identity.Permission{"clients:read"}, nil, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
 	base := "/workspaces/" + workspaceID.String() + "/settings/webhooks"
+	page := request(handler, http.MethodGet, base, nil, cookies, nil)
 
 	created := request(handler, http.MethodPost, base, url.Values{
 		"action": {"create"}, "csrf": {csrf}, "name": {"No-JS fixture"},
-		"url": {"https://hooks.example.test/no-js"}, "events": {"client.created"},
+		"url": {"https://hooks.example.test/no-js"}, "events": {"client.created"}, "token_id": {token.ID.String()}, "form_nonce": {webhookFormNonce(t, page.Body.String(), base)},
 	}, cookies, nil)
 	if created.Code != http.StatusOK {
 		t.Fatalf("webhook create = %d: %s", created.Code, created.Body.String())
 	}
-	page := request(handler, http.MethodGet, base, nil, cookies, nil)
+	page = request(handler, http.MethodGet, base, nil, cookies, nil)
 	historyPath := regexp.MustCompile(`href="(` + regexp.QuoteMeta(base) + `/[^"]+/deliveries)"`).FindStringSubmatch(page.Body.String())
 	if len(historyPath) != 2 {
 		t.Fatalf("webhook history link missing: %s", page.Body.String())

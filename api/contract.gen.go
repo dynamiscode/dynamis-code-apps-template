@@ -9,7 +9,7 @@ type Operation struct {
 }
 
 const OpenAPIVersion = "3.1.0"
-const OpenAPISHA256 = "d2b9ec413570a10029ded6d7dd9c15c881caec28809b5c4b9700ba25325fa904"
+const OpenAPISHA256 = "b76c128caf9fbab98036c1205352a708c84e6b01745d3408c340c9bafaa0e224"
 
 var Operations = []Operation{
 	{Method: "GET", Path: "/api/openapi.json", ID: "getOpenAPI"},
@@ -88,7 +88,18 @@ var Operations = []Operation{
 	{Method: "GET", Path: "/api/v1/workspaces/{workspaceId}/members", ID: "listMembers"},
 	{Method: "DELETE", Path: "/api/v1/workspaces/{workspaceId}/members/{memberId}", ID: "removeMember"},
 	{Method: "PATCH", Path: "/api/v1/workspaces/{workspaceId}/members/{memberId}", ID: "changeMemberRole"},
+	{Method: "GET", Path: "/api/v1/workspaces/{workspaceId}/members/{memberId}/roles", ID: "listMemberWorkspaceRoles"},
+	{Method: "PUT", Path: "/api/v1/workspaces/{workspaceId}/members/{memberId}/roles", ID: "setMemberWorkspaceRoles"},
+	{Method: "GET", Path: "/api/v1/workspaces/{workspaceId}/members/{memberId}/tokens", ID: "listMemberTokens"},
+	{Method: "POST", Path: "/api/v1/workspaces/{workspaceId}/members/{memberId}/tokens", ID: "createMemberToken"},
+	{Method: "DELETE", Path: "/api/v1/workspaces/{workspaceId}/members/{memberId}/tokens/{tokenId}", ID: "revokeMemberToken"},
+	{Method: "PATCH", Path: "/api/v1/workspaces/{workspaceId}/members/{memberId}/tokens/{tokenId}", ID: "updateMemberToken"},
 	{Method: "POST", Path: "/api/v1/workspaces/{workspaceId}/ownership", ID: "transferOwnership"},
+	{Method: "POST", Path: "/api/v1/workspaces/{workspaceId}/role-changes/apply", ID: "applyWorkspaceRoleChange"},
+	{Method: "POST", Path: "/api/v1/workspaces/{workspaceId}/role-changes/preview", ID: "previewWorkspaceRoleChange"},
+	{Method: "GET", Path: "/api/v1/workspaces/{workspaceId}/roles", ID: "listWorkspaceRoles"},
+	{Method: "GET", Path: "/api/v1/workspaces/{workspaceId}/roles/catalog", ID: "listWorkspaceRoleCatalog"},
+	{Method: "GET", Path: "/api/v1/workspaces/{workspaceId}/roles/{roleId}", ID: "getWorkspaceRole"},
 	{Method: "PUT", Path: "/api/v1/workspaces/{workspaceId}/scheduling/bookings/{bookingId}/engagement", ID: "setSchedulingEngagement"},
 	{Method: "GET", Path: "/api/v1/workspaces/{workspaceId}/scheduling/resources", ID: "listSchedulingResources"},
 	{Method: "POST", Path: "/api/v1/workspaces/{workspaceId}/scheduling/resources", ID: "createSchedulingResource"},

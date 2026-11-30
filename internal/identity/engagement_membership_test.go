@@ -41,6 +41,7 @@ func TestMembershipRemovalClearsEngagementReferences(t *testing.T) {
 			ctx := context.Background()
 			boot := bootstrapOwner(t, service)
 			owner := mustAuthorize(t, service, boot.UserID, boot.WorkspaceID, SCIMManage)
+			configureSCIMTestRole(t, service, owner, "scim-member")
 			token, err := service.CreateSCIMToken(ctx, owner, AuditContext{})
 			if err != nil {
 				t.Fatal(err)
@@ -76,16 +77,22 @@ func TestMembershipRemovalClearsEngagementReferences(t *testing.T) {
 			case "scim-user":
 				_, err = service.PatchSCIMUser(ctx, provisioner, user.ID, SCIMUserPatch{Active: boolPtr(false)}, user.Version, AuditContext{})
 			case "scim-group":
-				groups, listErr := service.ListSCIMGroups(ctx, provisioner)
-				if listErr != nil {
-					t.Fatal(listErr)
+				group, groupErr := service.GetSCIMGroup(ctx, provisioner, "scim-member")
+				if groupErr != nil {
+					t.Fatal(groupErr)
 				}
-				for _, group := range groups {
-					if group.DisplayName == "member" {
-						_, err = service.PatchSCIMGroup(ctx, provisioner, "member", []SCIMGroupOperation{{Operation: "remove", Members: []string{user.ID}}}, group.Version, AuditContext{})
-						break
-					}
+				if _, err := service.PatchSCIMGroup(ctx, provisioner, group.ID, []SCIMGroupOperation{{Operation: "remove", Members: []string{user.ID}}}, group.Version, AuditContext{}); err != nil {
+					t.Fatal(err)
 				}
+				var assignee, actionOwner sql.NullInt64
+				if err := db.QueryRow("SELECT e.assignee_id, a.owner_id FROM engagements e JOIN engagement_next_actions a ON a.workspace_id = e.workspace_id AND a.engagement_id = e.id WHERE e.workspace_id = ?", boot.WorkspaceID).Scan(&assignee, &actionOwner); err != nil || !assignee.Valid || !actionOwner.Valid || assignee.Int64 != int64(user.UserID) || actionOwner.Int64 != int64(user.UserID) {
+					t.Fatalf("role removal changed engagement references: %v %v, %v", assignee, actionOwner, err)
+				}
+				user, err = service.GetSCIMUser(ctx, provisioner, user.ID)
+				if err != nil || !user.Active {
+					t.Fatalf("roleless user = %+v, %v", user, err)
+				}
+				_, err = service.PatchSCIMUser(ctx, provisioner, user.ID, SCIMUserPatch{Active: boolPtr(false)}, user.Version, AuditContext{})
 			}
 			if err != nil {
 				t.Fatal(err)
@@ -103,7 +110,7 @@ func TestMembershipRemovalClearsEngagementReferences(t *testing.T) {
 			if err := db.QueryRow("SELECT owner_id, actor_user_id, action_text FROM engagement_action_history WHERE workspace_id = ?", boot.WorkspaceID).Scan(&historyOwner, &historyActor, &action); err != nil {
 				t.Fatal(err)
 			}
-			if historyOwner.Valid || historyActor.Valid || action != "Previous" {
+			if !historyOwner.Valid || historyOwner.Int64 != int64(user.UserID) || !historyActor.Valid || historyActor.Int64 != int64(user.UserID) || action != "Previous" {
 				t.Fatalf("history references or action: %v %v %q", historyOwner, historyActor, action)
 			}
 		})

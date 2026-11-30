@@ -82,6 +82,79 @@ func TestClientsOmissionRetainsBookingWebTests(t *testing.T) {
 		t.Fatalf("Clients-off scheduling test: %v", err)
 	}
 }
+func TestClientsOmissionKeepsBookingAndCurrencyTests(t *testing.T) {
+	_, file, _, _ := runtime.Caller(0)
+	root := filepath.Clean(filepath.Join(filepath.Dir(file), "..", ".."))
+	for _, tc := range []struct {
+		path    string
+		removed []string
+		kept    []string
+	}{
+		{"internal/scheduling/booking.go", []string{"engagement.", "EngagementID", "engagement_id", "engagementPlan", " link)"}, []string{"func (s *Service) Book(", "func (s *Service) Schedule(", "FROM scheduling_bookings b JOIN catalog_entries"}},
+		{"internal/scheduling/service_test.go", []string{"clients.", "engagement.", "SetEngagement(", "BookWithEngagement(", `"engagements:read"`}, []string{"func TestAuthorizationValidationAndIsolation(", "hidden catalog relationship", "availability without read"}},
+		{"internal/web/catalog_permission_test.go", []string{"newClientsTestEnv"}, []string{"func TestCatalogCreateOnlyConcealsEntries("}},
+		{"internal/httpapi/scheduling.go", []string{"schedulingEngagementID", "setSchedulingEngagement"}, []string{"func (h *handler) schedulingBookingResult(", "func (h *handler) schedulingBookings("}},
+		{"internal/web/currency_permissions_test.go", []string{"newClientsTestEnv"}, []string{"func TestCurrencyUpdateOnlyPreservesHiddenConfiguration(", "database.Open("}},
+	} {
+		t.Run(tc.path, func(t *testing.T) {
+			source, err := os.ReadFile(filepath.Join(root, tc.path))
+			if err != nil {
+				t.Fatal(err)
+			}
+			output := string(disableClientsSource(tc.path, disableReminderSource(tc.path, source)))
+			if tc.path == "internal/web/currency_permissions_test.go" && output != string(source) {
+				t.Fatal("Clients omission changed the independent currency permissions test")
+			}
+			for _, text := range tc.removed {
+				if strings.Contains(output, text) {
+					t.Errorf("retains %q", text)
+				}
+			}
+			for _, text := range tc.kept {
+				if !strings.Contains(output, text) {
+					t.Errorf("lost %q", text)
+				}
+			}
+			if _, err := parser.ParseFile(token.NewFileSet(), tc.path, output, 0); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+func TestClientsOmissionPrunesClientDependentTests(t *testing.T) {
+	_, file, _, _ := runtime.Caller(0)
+	root := filepath.Clean(filepath.Join(filepath.Dir(file), "..", ".."))
+	for _, tc := range []struct{ path, removed, kept string }{
+		{"internal/identity/resource_access_test.go", "TestConditionalResourceTokenAndCurrentGrants", "TestResourceAccessPlanConditions"},
+		{"internal/identity/workspace_role_authorization_test.go", "TestConditionalGrantsFailClosedAndIndependentGrantAllows", "TestAdminTokenCannotExceedScope"},
+		{"internal/jobs/email_test.go", "TestIntakeEmailRechecksCapabilityAndAuthority", "TestEmailJobDeliveryAndRetries"},
+		{"internal/portability/service_test.go", "TestEngagementExportFiltersParentsAndHistoryBeforeLimit", "TestSQLiteWorkspaceExport"},
+		{"internal/httpapi/webhooks_test.go", "TestWebhookRESTContracts", "TestWebhookRoutesAnswerIntegerAndHexIDsAsNotFound"},
+		{"internal/web/admin_writeonly_test.go", "TestWriteOnlyWebhookPageAndConcealedTargets", "TestWriteOnlyEmailPageConcealsConfiguration"},
+		{"internal/web/webhooks_test.go", "TestWebhooksBrowserLifecycleAndRedaction", "TestWebhookSecretKeyErrorIsActionable"},
+		{"internal/web/personal_token_scopes_test.go", "TestPersonalTokenScopesFollowCurrentRole", "TestPersonalTokenCoreScopesFollowCurrentRole"},
+		{"internal/web/mcp_consent_test.go", "TestParseMCPClientScopes", "TestMCPConsentRequiresSessionAndApprovesOnce"},
+		{"internal/web/no_javascript_journeys_test.go", "TestNoJavaScriptWebhookDeleteNeedsNativeConfirmation", "TestNoJavaScriptWorkspaceExport"},
+		{"internal/webhooks/authority_test.go", "TestWebhookDeliveryRechecksTokenAndClientVisibility", "TestWebhookListReportsCurrentAuthorityWithoutCredentialDetails"},
+		{"internal/webhooks/service_test.go", "TestEventsAreSignedEncryptedAndDeliveredOnce", "TestEvaluateDeliveryOutcome"},
+		{"internal/webhooks/delivery_rules_test.go", "TestDeliveredRowIsNotOverwrittenByLaterFailure", "TestDeliveryOutcomeRulesHoldForEveryInput"},
+		{"internal/webhooks/authorization_test.go", "TestWebhookActionsRespectTokenCeilingAndCurrentMembership", "TestWebhookRoleGrantsAreIndependentAndCurrent"},
+	} {
+		t.Run(tc.path, func(t *testing.T) {
+			source, err := os.ReadFile(filepath.Join(root, tc.path))
+			if err != nil {
+				t.Fatal(err)
+			}
+			output := string(disableClientsSource(tc.path, source))
+			if strings.Contains(output, tc.removed) || !strings.Contains(output, tc.kept) {
+				t.Fatal("pruning retained a client-dependent test or removed a generic test")
+			}
+			if _, err := parser.ParseFile(token.NewFileSet(), tc.path, output, 0); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
 
 func TestSchedulingRESTProfileRewrites(t *testing.T) {
 	_, file, _, _ := runtime.Caller(0)
@@ -125,6 +198,22 @@ func TestSchedulingRESTProfileRewrites(t *testing.T) {
 				t.Fatalf("profile output: %v", err)
 			}
 		})
+	}
+}
+
+func TestCatalogOmissionPreservesGeneralSettingsSavedState(t *testing.T) {
+	_, file, _, _ := runtime.Caller(0)
+	path := filepath.Join(filepath.Dir(file), "..", "..", "internal", "web", "localization.go")
+	source, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	output := string(disableCatalogSource("internal/web/localization.go", source))
+	if !strings.Contains(output, `Saved: request.URL.Query().Get("saved") == "1"`) {
+		t.Fatal("catalog omission removed the general settings saved state")
+	}
+	if _, err := parser.ParseFile(token.NewFileSet(), path, output, 0); err != nil {
+		t.Fatal(err)
 	}
 }
 

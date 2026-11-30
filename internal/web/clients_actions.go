@@ -17,11 +17,11 @@ func clientRowActions(data viewmodel.PageData, row viewmodel.ListRow) []organism
 	actions := []organisms.ListAction{open}
 	if row.Archived {
 		// An archived client is read-only until it is restored, so its menu offers restore, open and delete only.
-		if data.CanEditClients {
+		if data.CanRestoreClients {
 			actions = append(actions, organisms.ListAction{Label: data.T("clients.unarchive"), Icon: "unarchive", PostPath: href + "/unarchive"})
 		}
 	} else {
-		if data.CanEditClients {
+		if data.CanArchiveClients {
 			actions = append(actions, organisms.ListAction{Label: data.T("clients.archive"), Icon: "archive", PostPath: clientContextURL(href+"/archive", data.ClientReturnQuery), ClientArchiveName: row.CellText(clients.FieldDisplayName)})
 		}
 	}

@@ -352,11 +352,12 @@ func TestCatalogMemberCannotCreate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	invitation, err := auth.CreateInvitation(ctx, actor, "member@example.com", identity.Member, time.Hour, identity.AuditContext{})
+	roleID := fixtureWorkspaceRole(t, auth, actor, identity.WorkspaceRead, "catalog_entries:read", "prices:read")
+	invitation, err := auth.CreateInvitation(ctx, actor, "member@example.com", identity.Member, time.Hour, identity.AuditContext{}, roleID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	user, _, err := auth.CreateInvitedLocalUser(ctx, invitation.Secret, "long-enough-password", identity.AuditContext{})
+	user, _, err := auth.CreateInvitedLocalUser(ctx, fixtureInvitationProof(t, auth, invitation.Secret), "long-enough-password", identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -445,11 +446,12 @@ func TestCatalogList(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	invitation, err := auth.CreateInvitation(ctx, actor, "viewer@example.com", identity.Viewer, time.Hour, identity.AuditContext{})
+	roleID := fixtureWorkspaceRole(t, auth, actor, identity.WorkspaceRead, "catalog_entries:read", "prices:read")
+	invitation, err := auth.CreateInvitation(ctx, actor, "viewer@example.com", identity.Member, time.Hour, identity.AuditContext{}, roleID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	viewer, _, err := auth.CreateInvitedLocalUser(ctx, invitation.Secret, "viewer-long-password", identity.AuditContext{})
+	viewer, _, err := auth.CreateInvitedLocalUser(ctx, fixtureInvitationProof(t, auth, invitation.Secret), "viewer-long-password", identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
 	}

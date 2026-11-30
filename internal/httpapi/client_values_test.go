@@ -128,7 +128,7 @@ func TestClientValuesReadOnlyTokenReadsButCannotWrite(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	readOnly, err := auth.CreateAPIToken(ctx, principal, "read-only", []identity.Permission{identity.ResourcesRead}, nil, identity.AuditContext{})
+	readOnly, err := auth.CreateAPIToken(ctx, principal, "read-only", []identity.Permission{"clients:read", "client_fields:read"}, nil, identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
 	}

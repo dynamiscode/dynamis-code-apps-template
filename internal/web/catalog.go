@@ -24,7 +24,28 @@ type catalogForm struct {
 	price                  catalog.PriceOption
 }
 
+type catalogAccess struct {
+	read, created, create, update, archive, restore, delete bool
+	priceCreate, priceUpdate, priceDelete                   bool
+}
+
 func (h *Handler) EnableCatalog(service *catalog.Service) { h.catalogService = service }
+
+func (h *Handler) catalogMutationPrincipal(writer http.ResponseWriter, request *http.Request, permission identity.Permission) (identity.Principal, bool) {
+	if err := request.ParseForm(); err != nil {
+		h.renderError(writer, http.StatusBadRequest)
+		return identity.Principal{}, false
+	}
+	principal, session, _, ok := h.workspaceSession(writer, request, identity.ParseWorkspaceIDOrZero(request.PathValue("workspaceId")), permission)
+	if !ok {
+		return identity.Principal{}, false
+	}
+	if !h.identity.VerifyCSRF(request.Context(), session.ID, request.FormValue("csrf")) {
+		h.renderError(writer, http.StatusForbidden)
+		return identity.Principal{}, false
+	}
+	return principal, true
+}
 
 func (h *Handler) catalogList(writer http.ResponseWriter, request *http.Request) {
 	h.renderCatalog(writer, request, http.StatusOK, false)
@@ -35,12 +56,8 @@ func (h *Handler) catalogCreate(writer http.ResponseWriter, request *http.Reques
 		h.renderError(writer, http.StatusNotFound)
 		return
 	}
-	principal, ok := h.mutationPrincipal(writer, request)
+	principal, ok := h.catalogMutationPrincipal(writer, request, "catalog_entries:create")
 	if !ok {
-		return
-	}
-	if !identity.CanWriteCatalog(principal) {
-		h.renderError(writer, http.StatusForbidden)
 		return
 	}
 	if request.FormValue("picker_action") == "currency" {
@@ -73,7 +90,7 @@ func (h *Handler) catalogCreate(writer http.ResponseWriter, request *http.Reques
 		}
 	}
 	price := catalog.PriceOption{Mode: mode, Amount: amount, Currency: request.FormValue("currency"), Variant: variant, Eligibility: request.FormValue("eligibility")}
-	_, err := h.catalogService.Create(request.Context(), principal, workspaceID, request.FormValue("name"), duration, []catalog.PriceOption{price})
+	entry, err := h.catalogService.Create(request.Context(), principal, workspaceID, request.FormValue("name"), duration, []catalog.PriceOption{price})
 	switch {
 	case errors.Is(err, catalog.ErrInvalidInput):
 		h.renderCatalog(writer, request, http.StatusUnprocessableEntity, true)
@@ -81,6 +98,8 @@ func (h *Handler) catalogCreate(writer http.ResponseWriter, request *http.Reques
 		h.renderError(writer, http.StatusForbidden)
 	case err != nil:
 		h.renderError(writer, http.StatusInternalServerError)
+	case entry.ID == 0:
+		h.redirect(writer, request, "/workspaces/"+workspaceID.String()+"/catalog?created=1")
 	default:
 		h.redirect(writer, request, "/workspaces/"+workspaceID.String()+"/catalog")
 	}
@@ -101,7 +120,13 @@ func (h *Handler) catalogMutate(writer http.ResponseWriter, request *http.Reques
 		h.renderError(writer, http.StatusNotFound)
 		return
 	}
-	principal, ok := h.mutationPrincipal(writer, request)
+	permission := identity.Permission("catalog_entries:restore")
+	if action == "archive" {
+		permission = "catalog_entries:archive"
+	} else if action == "delete" {
+		permission = "catalog_entries:delete"
+	}
+	principal, ok := h.catalogMutationPrincipal(writer, request, permission)
 	if !ok {
 		return
 	}
@@ -133,8 +158,14 @@ func (h *Handler) renderCatalog(writer http.ResponseWriter, request *http.Reques
 		return
 	}
 	workspaceID := identity.ParseWorkspaceIDOrZero(request.PathValue("workspaceId"))
-	principal, session, csrf, ok := h.workspaceSession(writer, request, workspaceID, identity.ResourcesRead)
+	principal, session, csrf, ok := h.workspaceSession(writer, request, workspaceID, "")
 	if !ok {
+		return
+	}
+	canRead := principal.Permissions["catalog_entries:read"]
+	canCreate := principal.Permissions["catalog_entries:create"] && principal.Permissions["prices:create"] && principal.Permissions["currencies:read"]
+	if !canRead && !canCreate {
+		h.renderError(writer, http.StatusForbidden)
 		return
 	}
 	includeArchived := request.URL.Query().Get("includeArchived") == "true"
@@ -142,10 +173,18 @@ func (h *Handler) renderCatalog(writer http.ResponseWriter, request *http.Reques
 	if request.PathValue("entryId") != "" && (status != http.StatusOK || request.FormValue("picker_action") == "currency") {
 		entryID = request.PathValue("entryId")
 	}
-	entries, err := h.catalogService.List(request.Context(), principal, workspaceID, true)
-	if err != nil {
-		h.renderError(writer, http.StatusInternalServerError)
+	if !canRead && entryID != "" {
+		h.renderError(writer, http.StatusNotFound)
 		return
+	}
+	var entries []catalog.Entry
+	if canRead {
+		var err error
+		entries, err = h.catalogService.List(request.Context(), principal, workspaceID, true)
+		if err != nil {
+			h.renderError(writer, http.StatusInternalServerError)
+			return
+		}
 	}
 	emptyCatalog := len(entries) == 0
 	hasArchived := false
@@ -199,7 +238,7 @@ func (h *Handler) renderCatalog(writer http.ResponseWriter, request *http.Reques
 		})
 	}
 	currencies, err := h.currencyService.ListCurrencies(request.Context(), principal, workspaceID)
-	if err != nil {
+	if err != nil && !errors.Is(err, identity.ErrForbidden) {
 		h.renderError(writer, http.StatusInternalServerError)
 		return
 	}
@@ -281,11 +320,23 @@ func (h *Handler) renderCatalog(writer http.ResponseWriter, request *http.Reques
 		form.price = catalog.PriceOption{Mode: request.FormValue("mode"), Amount: &amount, Currency: request.FormValue("currency"), Variant: request.FormValue("variant"), Eligibility: request.FormValue("eligibility")}
 	}
 	inUse := status == http.StatusConflict && form.kind != "inline" && form.kind != "edit-entry"
+	access := catalogAccess{
+		read:        canRead,
+		created:     request.URL.Query().Get("created") == "1",
+		create:      canCreate,
+		update:      principal.Permissions["catalog_entries:update"],
+		archive:     principal.Permissions["catalog_entries:archive"],
+		restore:     principal.Permissions["catalog_entries:restore"],
+		delete:      principal.Permissions["catalog_entries:delete"],
+		priceCreate: principal.Permissions["prices:create"] && principal.Permissions["currencies:read"],
+		priceUpdate: principal.Permissions["prices:update"] && principal.Permissions["currencies:read"],
+		priceDelete: principal.Permissions["prices:delete"] && principal.Permissions["currencies:read"],
+	}
 	if request.Header.Get("HX-Request") == "true" && request.Header.Get("HX-History-Restore-Request") != "true" && request.Method == http.MethodGet {
-		_ = catalogContent(data, entries, currencies, identity.CanWriteCatalog(principal), invalid, inUse, includeArchived, emptyCatalog, hasArchived, entryID, false, form).Render(request.Context(), writer)
+		_ = catalogContent(data, entries, currencies, access, invalid, inUse, includeArchived, emptyCatalog, hasArchived, entryID, false, form).Render(request.Context(), writer)
 		return
 	}
-	_ = catalogPage(data, entries, currencies, identity.CanWriteCatalog(principal), invalid, inUse, includeArchived, emptyCatalog, hasArchived, entryID, request.URL.Query().Get("create") == "true", form).Render(request.Context(), writer)
+	_ = catalogPage(data, entries, currencies, access, invalid, inUse, includeArchived, emptyCatalog, hasArchived, entryID, request.URL.Query().Get("create") == "true" || (!canRead && !access.created), form).Render(request.Context(), writer)
 }
 
 func catalogEntryHref(data viewmodel.PageData, entryID string) string {
@@ -315,12 +366,8 @@ func (h *Handler) catalogEdit(writer http.ResponseWriter, request *http.Request)
 		h.renderError(writer, http.StatusNotFound)
 		return
 	}
-	principal, ok := h.mutationPrincipal(writer, request)
+	principal, ok := h.catalogMutationPrincipal(writer, request, "catalog_entries:update")
 	if !ok {
-		return
-	}
-	if !identity.CanWriteCatalog(principal) {
-		h.renderError(writer, http.StatusForbidden)
 		return
 	}
 	workspaceID := identity.ParseWorkspaceIDOrZero(request.PathValue("workspaceId"))
@@ -339,7 +386,7 @@ func (h *Handler) catalogEdit(writer http.ResponseWriter, request *http.Request)
 			h.renderCatalog(writer, request, http.StatusConflict, false)
 			return
 		}
-		h.catalogEditResult(writer, request, workspaceID, err)
+		h.catalogEditResult(writer, request, principal, workspaceID, err)
 		return
 	}
 	var duration *int
@@ -356,7 +403,7 @@ func (h *Handler) catalogEdit(writer http.ResponseWriter, request *http.Request)
 		h.renderCatalog(writer, request, http.StatusConflict, false)
 		return
 	}
-	h.catalogEditResult(writer, request, workspaceID, err)
+	h.catalogEditResult(writer, request, principal, workspaceID, err)
 }
 
 func (h *Handler) catalogEditPrice(writer http.ResponseWriter, request *http.Request) {
@@ -372,15 +419,15 @@ func (h *Handler) catalogChangePrice(writer http.ResponseWriter, request *http.R
 		h.renderError(writer, http.StatusNotFound)
 		return
 	}
-	principal, ok := h.mutationPrincipal(writer, request)
+	permission := identity.Permission("prices:update")
+	if remove {
+		permission = "prices:delete"
+	}
+	principal, ok := h.catalogMutationPrincipal(writer, request, permission)
 	if !ok {
 		return
 	}
 	if !remove && request.FormValue("picker_action") == "currency" {
-		if !identity.CanWriteCatalog(principal) {
-			h.renderError(writer, http.StatusForbidden)
-			return
-		}
 		h.renderCatalog(writer, request, http.StatusOK, false)
 		return
 	}
@@ -398,10 +445,10 @@ func (h *Handler) catalogChangePrice(writer http.ResponseWriter, request *http.R
 		option := catalog.PriceOption{Mode: request.FormValue("mode"), Amount: amount, Currency: request.FormValue("currency"), Variant: request.FormValue("variant"), Eligibility: request.FormValue("eligibility")}
 		err = h.catalogService.UpdatePrice(request.Context(), principal, workspaceID, entryID, priceID, option)
 	}
-	h.catalogEditResult(writer, request, workspaceID, err)
+	h.catalogEditResult(writer, request, principal, workspaceID, err)
 }
 
-func (h *Handler) catalogEditResult(writer http.ResponseWriter, request *http.Request, workspaceID identity.WorkspaceID, err error) {
+func (h *Handler) catalogEditResult(writer http.ResponseWriter, request *http.Request, principal identity.Principal, workspaceID identity.WorkspaceID, err error) {
 	switch {
 	case errors.Is(err, identity.ErrForbidden):
 		h.renderError(writer, http.StatusForbidden)
@@ -414,7 +461,11 @@ func (h *Handler) catalogEditResult(writer http.ResponseWriter, request *http.Re
 	case err != nil:
 		h.renderError(writer, http.StatusInternalServerError)
 	default:
-		h.redirect(writer, request, "/workspaces/"+workspaceID.String()+"/catalog?entry="+request.PathValue("entryId"))
+		path := "/workspaces/" + workspaceID.String() + "/catalog"
+		if principal.Permissions["catalog_entries:read"] {
+			path += "?entry=" + request.PathValue("entryId")
+		}
+		h.redirect(writer, request, path)
 	}
 }
 
@@ -423,15 +474,11 @@ func (h *Handler) catalogCreatePrice(writer http.ResponseWriter, request *http.R
 		h.renderError(writer, http.StatusNotFound)
 		return
 	}
-	principal, ok := h.mutationPrincipal(writer, request)
+	principal, ok := h.catalogMutationPrincipal(writer, request, "prices:create")
 	if !ok {
 		return
 	}
 	if request.FormValue("picker_action") == "currency" {
-		if !identity.CanWriteCatalog(principal) {
-			h.renderError(writer, http.StatusForbidden)
-			return
-		}
 		h.renderCatalog(writer, request, http.StatusOK, false)
 		return
 	}

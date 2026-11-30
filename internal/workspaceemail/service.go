@@ -203,9 +203,9 @@ func (s *Service) SenderFor(ctx context.Context, shortID string) (appmail.Sender
 	return sender, nil
 }
 
-// Get returns the masked settings to a principal who can update the workspace.
+// Get returns the masked settings to a principal who can read workspace email.
 func (s *Service) Get(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID) (Settings, error) {
-	if _, err := s.auth.AuthorizePrincipal(ctx, actor, workspaceID, identity.WorkspaceUpdate); err != nil {
+	if _, err := s.auth.AuthorizePrincipal(ctx, actor, workspaceID, "workspace_email:read"); err != nil {
 		return Settings{}, identity.ErrForbidden
 	}
 	row, found, err := s.load(ctx, workspaceID)
@@ -231,8 +231,12 @@ func (s *Service) Save(ctx context.Context, actor identity.Principal, workspaceI
 	if err != nil {
 		return err
 	}
-	if _, err := s.auth.AuthorizePrincipal(ctx, actor, workspaceID, identity.WorkspaceUpdate); err != nil {
+	if _, err := s.auth.AuthorizePrincipal(ctx, actor, workspaceID, "workspace_email:update"); err != nil {
 		return identity.ErrForbidden
+	}
+	if _, err := s.auth.AuthorizePrincipal(ctx, actor, workspaceID, "workspace_email:read"); err != nil &&
+		(input.Password == "" || (input.Provider == ProviderPostmark && input.AccountToken == "")) {
+		return ErrInvalidInput
 	}
 	existing, found, err := s.load(ctx, workspaceID)
 	if err != nil {
@@ -385,8 +389,12 @@ func (s *Service) store(
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, identity.WorkspaceUpdate); err != nil {
+	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, "workspace_email:update"); err != nil {
 		return identity.ErrForbidden
+	}
+	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, "workspace_email:read"); err != nil &&
+		(input.Password == "" || (input.Provider == ProviderPostmark && input.AccountToken == "")) {
+		return ErrInvalidInput
 	}
 	if _, err := s.exec(ctx, tx, `
 		INSERT INTO workspace_email_settings (

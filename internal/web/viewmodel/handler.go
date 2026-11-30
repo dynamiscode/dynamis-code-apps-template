@@ -33,6 +33,15 @@ type PageData struct {
 	CSRF                       string
 	Workspace                  identity.WorkspaceSummary
 	Workspaces                 []identity.WorkspaceSummary
+	WorkspacePaths             map[identity.WorkspaceID]string
+	NavPaths                   map[string]string
+	CurrentUserID              identity.UserID
+	OwnershipTransfers         []identity.OwnershipTransferRequest
+	NotificationWarning        bool
+	OwnershipAccepted          bool
+	MembershipLeft             bool
+	CanViewWorkspaceRoles      bool
+	ClientsNavPath             string
 	SingleWorkspace            bool
 	DefaultWorkspaceHref       string
 	Clients                    []clients.Client
@@ -101,6 +110,11 @@ type PageData struct {
 	ClientFields               []ClientFieldRow
 	FieldDraft                 clients.FieldInput
 	CanManageFields            bool
+	CanReadClientFields        bool
+	CanCreateClientFields      bool
+	CanArchiveClientFields     bool
+	CanRestoreClientFields     bool
+	CanDeleteClientFields      bool
 	IntakeEnabled              bool
 	IntakeActive               bool
 	IntakeReady                bool
@@ -108,6 +122,11 @@ type PageData struct {
 	IntakeUnavailable          bool
 	FieldsPath                 string
 	CanEditClients             bool
+	CanReadClients             bool
+	CanCreateClients           bool
+	CanUpdateClients           bool
+	CanArchiveClients          bool
+	CanRestoreClients          bool
 	CanDeleteClients           bool
 	ClientsEnabled             bool
 	CatalogEnabled             bool
@@ -126,17 +145,19 @@ type PageData struct {
 	// ListPager is the list's page navigation.
 	ListPager ListPager
 	// TopbarTitleKey names the page title shown in the top bar; empty shows none.
-	TopbarTitleKey       string
-	IsMembersList        bool
-	IsFilesList          bool
-	MemberListQuery      MemberListQuery
-	MemberTotal          int
-	FileListQuery        FileListQuery
-	FileMinSize          string
-	FileMaxSize          string
-	Filter               ListFilterView
-	ClientPreservedQuery []ClientHiddenField
-	ListPreservedQuery   []ClientHiddenField
+	TopbarTitleKey          string
+	IsMembersList           bool
+	IsFilesList             bool
+	MemberListQuery         MemberListQuery
+	MemberTotal             int
+	CanAssignWorkspaceRoles bool
+	MemberWorkspaceRoles    map[identity.MemberID][]string
+	FileListQuery           FileListQuery
+	FileMinSize             string
+	FileMaxSize             string
+	Filter                  ListFilterView
+	ClientPreservedQuery    []ClientHiddenField
+	ListPreservedQuery      []ClientHiddenField
 	// ListLive makes the list's search update the results region in place.
 	ListLive bool
 	// ListSelectable adds a selection column and the bulk bar to a list whose rows can be acted on together.
@@ -176,8 +197,24 @@ type PageData struct {
 	WorkspaceLocale                  string
 	SetupTokenRequired               bool
 	Members                          []identity.MemberSummary
+	MemberProcessed                  bool
 	Invitations                      []identity.Invitation
+	InvitationRoles                  []identity.WorkspaceRole
+	InvitationEmail                  string
+	InvitationLifetime               string
+	InvitationReplacement            string
+	InvitationCanAdmin               bool
+	InvitationCanRead                bool
+	InvitationProcessed              bool
+	InvitationCanCreate              bool
+	InvitationCanResend              bool
+	InvitationCanDelete              bool
 	Tokens                           []identity.APIToken
+	TokenScopes                      []identity.RoleCatalogEntry
+	TokenDraft                       bool
+	TokenName                        string
+	TokenExpiry                      string
+	TokenSelectedScopes              map[identity.Permission]bool
 	Sessions                         []identity.Session
 	AuditHistory                     []identity.AuditHistoryEntry
 	AuditActorEmails                 map[identity.UserID]string
@@ -199,8 +236,11 @@ type PageData struct {
 	TokenSecret                      string
 	SCIMEndpoint                     string
 	SCIMTokenSecret                  string
+	SCIMDefaultRole                  identity.WorkspaceRoleID
+	SCIMDefaultRoles                 []identity.WorkspaceRole
 	DeliveryWarning                  string
 	CanManage                        bool
+	CanReadWorkspaceSettings         bool
 	CanCreateWorkspace               bool
 	CanTransfer                      bool
 	CanShare                         bool
@@ -213,12 +253,28 @@ type PageData struct {
 	MFARecoveryCodes                 []string
 	Passkeys                         []identity.Passkey
 	MFAStatus                        identity.MFAStatus
+	CanReadWebhook                   bool
+	CanReadWorkspaceEmail            bool
+	CanCreateWebhook                 bool
+	CanDeleteWebhook                 bool
+	CanRotateWebhook                 bool
+	CanUpdateWorkspaceEmail          bool
+	CanCreateEngagement              bool
+	CanUpdateEngagement              bool
+	CanReadEngagementStages          bool
+	CanCreateEngagementStage         bool
+	CanUpdateEngagementStage         bool
+	CanArchiveEngagementStage        bool
+	EngagementCanUpdate              map[engagement.ID]bool
 	Webhooks                         []webhooks.Webhook
 	SelectedWebhook                  webhooks.Webhook
 	WebhookDeliveries                []webhooks.Delivery
 	WebhookSecret                    string
 	WebhookSecretKeyConfigured       bool
 	WebhookReadbackFailed            bool
+	WebhookCreateNonce               string
+	WebhookRotateNonce               string
+	WebhookRotateNonces              map[webhooks.WebhookID]string
 }
 
 type FileListQuery struct {

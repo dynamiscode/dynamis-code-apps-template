@@ -15,7 +15,7 @@ func TestBrowserAssetsExcludeUnreviewedContentTypes(t *testing.T) {
 	for name, filesystem := range map[string]fs.FS{"app": appAssets, "preview": assets.Files} {
 		t.Run(name, func(t *testing.T) {
 			want := map[string]bool{
-				"app.css": true, "clients.css": true, "components.css": true, "tokens.css": true,
+				"app.css": true, "clients.css": true, "components.css": true, "tokens.css": true, "no-javascript.css": true,
 				"alpine-components.js": true, "htmx.min.js": true, "js/alpine.min.js": true,
 				"notes-editor.js": true, "notes-editor.css": true,
 			}

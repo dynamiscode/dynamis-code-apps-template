@@ -116,6 +116,7 @@ func TestMFAEnrollmentLoginRecoveryAndReplay(t *testing.T) {
 	if _, err := db.Exec("INSERT INTO workspace_members (workspace_id, user_id, role, created_at) VALUES (?, ?, ?, ?)", secondWorkspaceID, memberID, Member, timestamp(now)); err != nil {
 		t.Fatal(err)
 	}
+	fixtureGrantRole(t, db, secondWorkspaceID, memberID, "mfa-reader", WorkspaceRead)
 	memberPrincipal := mustAuthorize(t, service, memberID, secondWorkspaceID, WorkspaceRead)
 	memberToken, err := service.CreateAPIToken(ctx, memberPrincipal, "member-automation", []Permission{WorkspaceRead}, nil, AuditContext{})
 	if err != nil {

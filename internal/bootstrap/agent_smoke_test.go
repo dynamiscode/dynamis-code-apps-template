@@ -54,7 +54,7 @@ func TestAgentSurfacesLiveSmoke(t *testing.T) {
 		t.Fatal(err)
 	}
 	token, err := app.Identity.CreateAPIToken(ctx, actor, "smoke",
-		[]identity.Permission{identity.ResourcesRead, identity.ResourcesWrite}, nil, identity.AuditContext{})
+		[]identity.Permission{identity.ResourcesRead, identity.ResourcesWrite, "clients:read", "clients:create"}, nil, identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -90,7 +90,7 @@ type UpdateInput struct {
 // EventPublisher writes a webhook event inside the caller's transaction. The
 // webhooks service implements it.
 type EventPublisher interface {
-	PublishInTx(context.Context, *sql.Tx, identity.WorkspaceID, string, []byte, time.Time) error
+	PublishInTx(context.Context, *sql.Tx, identity.WorkspaceID, string, []byte, time.Time, int64) error
 }
 
 type Service struct {
@@ -168,19 +168,24 @@ func (s *Service) Create(
 		return Client{}, err
 	}
 	defer tx.Rollback()
-	if _, err := s.auth.AuthorizePrincipalInTx(
-		ctx, tx, actor, workspaceID, identity.ResourcesWrite,
-	); err != nil {
+	plan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, clientCreate)
+	if err != nil || !plan.Allows(identity.ResourceAttributes{CreatedBy: plan.UserID}) {
 		return Client{}, identity.ErrForbidden
 	}
+	actor.UserID = plan.UserID
 	client, err := s.createInTx(ctx, tx, actor, workspaceID, normalized, audit, nil)
 	if err != nil {
 		return Client{}, err
 	}
+	readable := s.readableClient(ctx, tx, actor, workspaceID, client)
+	readMembers, readAll := s.clientOutputAccess(ctx, tx, actor, workspaceID)
 	if err := tx.Commit(); err != nil {
 		return Client{}, err
 	}
-	return client, nil
+	if !readable {
+		return Client{}, nil
+	}
+	return maskClient(client, actor, readMembers, readAll), nil
 }
 
 // CreateIntakeInTx creates a consented client only for an active workspace link.
@@ -228,10 +233,10 @@ func (s *Service) createInTx(ctx context.Context, tx *sql.Tx, actor identity.Pri
 		client.Notes, client.Version, formatTime(now), formatTime(now), consentAt, client.PossibleDuplicate).Scan(&client.ID); err != nil {
 		return Client{}, err
 	}
-	if err := s.recordChange(ctx, tx, workspaceID, client.ID, "created", client.Version, now); err != nil {
+	if _, err := s.recordChange(ctx, tx, workspaceID, client.ID, "created", client.Version, now); err != nil {
 		return Client{}, err
 	}
-	if err := s.publishEvent(ctx, tx, workspaceID, "client.created", client, now); err != nil {
+	if err := s.publishEvent(ctx, tx, workspaceID, "client.created", client, now, 0); err != nil {
 		return Client{}, err
 	}
 	if err := s.recordAudit(ctx, tx, actor, workspaceID, audit, auditRecord{
@@ -254,24 +259,25 @@ func (s *Service) Get(
 		return Client{}, err
 	}
 	defer tx.Rollback()
-	if _, err := s.auth.AuthorizePrincipalInTx(
-		ctx, tx, actor, workspaceID, identity.ResourcesRead,
-	); err != nil {
-		return Client{}, identity.ErrForbidden
-	}
-	client, err := s.get(ctx, tx, workspaceID, clientID)
+	client, err := s.authorizedClient(ctx, tx, actor, workspaceID, clientID, clientRead)
 	if err != nil {
 		return Client{}, err
 	}
+	readMembers, readAll := s.clientOutputAccess(ctx, tx, actor, workspaceID)
 	if err := tx.Commit(); err != nil {
 		return Client{}, err
 	}
-	return client, nil
+	return maskClient(client, actor, readMembers, readAll), nil
 }
 
 // GetInTx reads a workspace client within the caller's transaction.
-func (s *Service) GetInTx(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID, clientID ClientID) (Client, error) {
-	return s.get(ctx, tx, workspaceID, clientID)
+func (s *Service) GetInTx(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspaceID identity.WorkspaceID, clientID ClientID) (Client, error) {
+	client, err := s.authorizedClient(ctx, tx, actor, workspaceID, clientID, clientRead)
+	if err != nil {
+		return Client{}, err
+	}
+	readMembers, readAll := s.clientOutputAccess(ctx, tx, actor, workspaceID)
+	return maskClient(client, actor, readMembers, readAll), nil
 }
 
 // Update applies a partial change when version matches the stored client.
@@ -302,16 +308,25 @@ func (s *Service) Update(
 		return Client{}, err
 	}
 	defer tx.Rollback()
-	if _, err := s.auth.AuthorizePrincipalInTx(
-		ctx, tx, actor, workspaceID, identity.ResourcesWrite,
-	); err != nil {
+	plan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, clientUpdate)
+	if err != nil {
 		return Client{}, identity.ErrForbidden
 	}
 	client, err := s.get(ctx, tx, workspaceID, clientID)
 	if err != nil {
 		return Client{}, err
 	}
+	if !plan.Allows(clientAttributes(client)) {
+		if s.readableClient(ctx, tx, actor, workspaceID, client) {
+			return Client{}, identity.ErrForbidden
+		}
+		return Client{}, ErrNotFound
+	}
+	readable := s.readableClient(ctx, tx, actor, workspaceID, client)
 	if client.Version != version {
+		if !readable {
+			return Client{}, ErrNotFound
+		}
 		return Client{}, ErrPreconditionFailed
 	}
 	emailChanged := input.Email != nil && *input.Email != client.Email
@@ -327,6 +342,13 @@ func (s *Service) Update(
 	if input.Notes != nil {
 		client.Notes = *input.Notes
 	}
+	if !plan.Allows(clientAttributes(client)) {
+		if readable {
+			return Client{}, identity.ErrForbidden
+		}
+		return Client{}, ErrNotFound
+	}
+	readable = s.readableClient(ctx, tx, actor, workspaceID, client)
 	client.Version++
 	client.UpdatedAt = s.now().UTC()
 	assignments := make([]string, 0, 6)
@@ -362,10 +384,10 @@ func (s *Service) Update(
 			return Client{}, err
 		}
 	}
-	if err := s.recordChange(ctx, tx, workspaceID, client.ID, "updated", client.Version, client.UpdatedAt); err != nil {
+	if _, err := s.recordChange(ctx, tx, workspaceID, client.ID, "updated", client.Version, client.UpdatedAt); err != nil {
 		return Client{}, err
 	}
-	if err := s.publishEvent(ctx, tx, workspaceID, "client.updated", client, client.UpdatedAt); err != nil {
+	if err := s.publishEvent(ctx, tx, workspaceID, "client.updated", client, client.UpdatedAt, 0); err != nil {
 		return Client{}, err
 	}
 	if err := s.recordAudit(ctx, tx, actor, workspaceID, audit, auditRecord{
@@ -374,10 +396,14 @@ func (s *Service) Update(
 	}); err != nil {
 		return Client{}, err
 	}
+	readMembers, readAll := s.clientOutputAccess(ctx, tx, actor, workspaceID)
 	if err := tx.Commit(); err != nil {
 		return Client{}, err
 	}
-	return client, nil
+	if !readable {
+		return Client{}, nil
+	}
+	return maskClient(client, actor, readMembers, readAll), nil
 }
 
 // normalizeUpdate applies the same rules as create to each field the update sets.
@@ -434,12 +460,13 @@ func (s *Service) List(
 		return Page{}, err
 	}
 	defer tx.Rollback()
-	if _, err := s.auth.AuthorizePrincipalInTx(
-		ctx, tx, actor, workspaceID, identity.ResourcesRead,
-	); err != nil {
+	plan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, clientRead)
+	if err != nil {
 		return Page{}, identity.ErrForbidden
 	}
-	query, err := s.buildListQuery(ctx, tx, workspaceID, input)
+	readMembers, readAll := s.clientOutputAccess(ctx, tx, actor, workspaceID)
+	_, fieldReadErr := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, clientFieldsRead)
+	query, err := s.buildListQuery(ctx, tx, workspaceID, input, plan, fieldReadErr == nil)
 	if err != nil {
 		return Page{}, err
 	}
@@ -460,7 +487,7 @@ func (s *Service) List(
 		if err != nil {
 			return Page{}, err
 		}
-		clients = append(clients, client)
+		clients = append(clients, maskClient(client, actor, readMembers, readAll))
 	}
 	if err := rows.Err(); err != nil {
 		return Page{}, err

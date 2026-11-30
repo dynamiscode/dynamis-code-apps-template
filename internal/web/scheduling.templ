@@ -48,9 +48,12 @@ templ schedulingEngagement(data viewmodel.PageData, options []scheduling.Engagem
  }
 }
 
-templ schedulingPage(data viewmodel.PageData, resources []scheduling.Resource, zone string, members []identity.MemberSummary, bookings map[scheduling.ResourceID][]scheduling.Booking, history map[scheduling.BookingID][]scheduling.BookingMove, entries []catalog.Entry, engagements []scheduling.EngagementOption, canWrite bool, canBook bool, invalid bool, draft schedulingDraft) {
+templ schedulingPage(data viewmodel.PageData, resources []scheduling.Resource, zone string, members []identity.MemberSummary, bookings map[scheduling.ResourceID][]scheduling.Booking, history map[scheduling.BookingID][]scheduling.BookingMove, entries []catalog.Entry, engagements []scheduling.EngagementOption, principal identity.Principal, canChangeEngagement bool, invalid bool, draft schedulingDraft) {
  @templates.DashboardShell(data, templates.DashboardHome) {
   @molecules.PageHeading(data.T("scheduling.title"), "")
+  if data.Saved {
+   <p role="status" class="alert alert-success">{ data.T("ui.item_saved") }</p>
+  }
   if invalid {
    <div role="alert" tabindex="-1" autofocus class="alert alert-error">
     if draft.action == "booking" || draft.action == "move" {
@@ -64,8 +67,10 @@ templ schedulingPage(data viewmodel.PageData, resources []scheduling.Resource, z
     }
    </div>
   }
-  <p>{ data.T("scheduling.zone") }: { zone }</p>
-  if canWrite {
+  if principal.Permissions["scheduling_resources:read"] {
+   <p>{ data.T("scheduling.zone") }: { zone }</p>
+  }
+  if principal.Permissions["working_hours:update"] {
    {{ zoneInput := zone }}
    if draft.action == "zone" {
     {{ zoneInput = draft.zone }}
@@ -77,6 +82,8 @@ templ schedulingPage(data viewmodel.PageData, resources []scheduling.Resource, z
     }
     <button class="btn btn-primary w-fit" type="submit">{ data.T("common.save") }</button>
    </form>
+  }
+  if principal.Permissions["scheduling_resources:create"] {
    {{ createName, createUser := "", "" }}
    if draft.action == "create" {
     {{ createName, createUser = draft.name, draft.userID }}
@@ -90,12 +97,28 @@ templ schedulingPage(data viewmodel.PageData, resources []scheduling.Resource, z
     <button class="btn btn-primary w-fit" type="submit">{ data.T("common.create") }</button>
    </form>
   }
+  if !principal.Permissions["scheduling_resources:read"] && principal.Permissions["scheduling_resources:update"] && principal.Permissions[identity.MembersRead] {
+   <form method="post" action={ templ.SafeURL("/workspaces/"+data.Workspace.ID.String()+"/scheduling/target") } class="card bg-base-100 p-4 space-y-3 max-w-xl">
+    <input type="hidden" name="csrf" value={ data.CSRF }/>
+    <input type="hidden" name="operation" value="edit"/>
+    @molecules.EntryField(molecules.EntryFieldProps{ID: "scheduling-target-id", Label: data.T("scheduling.name") + " ID"}) {
+     <input id="scheduling-target-id" class="input input-bordered" name="resource_id" required/>
+    }
+    @molecules.EntryField(molecules.EntryFieldProps{ID: "scheduling-target-name", Label: data.T("scheduling.name")}) {
+     <input id="scheduling-target-name" class="input input-bordered" name="name" required/>
+    }
+    @schedulingUser(data, members, "", "scheduling-target-user")
+    <button class="btn btn-primary w-fit" type="submit">{ data.T("common.save") }</button>
+   </form>
+  }
+  if principal.Permissions["scheduling_resources:read"] {
   if len(resources) == 0 {
    @molecules.EmptyState(data.T("scheduling.empty"))
   } else {
    <ul class="space-y-2">
     for _, resource := range resources {
      <li class="card bg-base-100 p-4"><strong>{ resource.Name }</strong>
+      if principal.Permissions["bookings:read"] {
       <h2 class="font-semibold">{ data.T("scheduling.bookings") }</h2>
       if len(bookings[resource.ID]) == 0 {
        <p>{ data.T("scheduling.no_bookings") }</p>
@@ -103,7 +126,7 @@ templ schedulingPage(data viewmodel.PageData, resources []scheduling.Resource, z
        <ul>
         for _, booking := range bookings[resource.ID] {
          <li>
-          if canBook && booking.Status != scheduling.BookingCancelled && booking.Status != scheduling.BookingNoShow {
+          if principal.Permissions["bookings:update"] && principal.Permissions["working_hours:read"] && booking.Status != scheduling.BookingCancelled && booking.Status != scheduling.BookingNoShow {
            {{ savedStart := booking.Start.Format("2006-01-02T15:04") }}
            {{ moveStart := savedStart }}
            {{ moveDraft := draft.action == "move" && draft.bookingID == booking.ID.String() }}
@@ -126,7 +149,10 @@ templ schedulingPage(data viewmodel.PageData, resources []scheduling.Resource, z
           if len(history[booking.ID]) > 0 {
            <details><summary class="btn btn-outline btn-sm">{ data.T("scheduling.history") }</summary><ul>
             for _, move := range history[booking.ID] {
-             {{ actorName := move.ActorID.String() }}
+             {{ actorName := "" }}
+             if move.ActorID != 0 {
+              {{ actorName = move.ActorID.String() }}
+             }
              for _, member := range members {
               if member.UserID == move.ActorID {
                {{ actorName = member.Email }}
@@ -141,7 +167,7 @@ templ schedulingPage(data viewmodel.PageData, resources []scheduling.Resource, z
             <a class="btn btn-outline btn-sm h-auto min-h-8 max-w-full whitespace-normal break-words" href={ templ.SafeURL("/workspaces/"+data.Workspace.ID.String()+"/clients/"+option.ClientID.String()) }>{ option.Label }</a>
            }
           }
-          if canBook && len(engagements) > 0 {
+          if principal.Permissions["bookings:update"] && canChangeEngagement && len(engagements) > 0 {
            <form method="post" action={ templ.SafeURL("/workspaces/"+data.Workspace.ID.String()+"/scheduling/bookings/"+booking.ID.String()+"/engagement") } data-confirm-select>
             <input type="hidden" name="csrf" value={ data.CSRF }/>
             if booking.EngagementID != nil {
@@ -153,7 +179,7 @@ templ schedulingPage(data viewmodel.PageData, resources []scheduling.Resource, z
             @confirmSelectDialog(data, data.T("scheduling.engagement"))
            </form>
           }
-          if canBook && booking.Status == scheduling.BookingBooked {
+          if principal.Permissions["bookings:update"] && booking.Status == scheduling.BookingBooked {
            <form method="post" action={ templ.SafeURL("/workspaces/"+data.Workspace.ID.String()+"/scheduling/"+resource.ID.String()+"/bookings/"+booking.ID.String()+"/status") }>
             <input type="hidden" name="csrf" value={ data.CSRF }/>
             <button class="btn btn-sm" name="status" value="done">{ data.T("scheduling.done") }</button>
@@ -165,7 +191,8 @@ templ schedulingPage(data viewmodel.PageData, resources []scheduling.Resource, z
         }
        </ul>
       }
-      if canBook && len(entries) > 0 {
+      }
+      if principal.Permissions["bookings:create"] && principal.Permissions["bookings:read"] && principal.Permissions["working_hours:read"] && len(entries) > 0 {
        <details open?={ draft.action == "booking" && draft.resourceID == resource.ID.String() }><summary class="btn btn-sm">{ data.T("scheduling.book") }</summary>
         <form method="post" action={ templ.SafeURL("/workspaces/"+data.Workspace.ID.String()+"/scheduling/"+resource.ID.String()+"/bookings") } class="space-y-3">
          <input type="hidden" name="csrf" value={ data.CSRF }/>
@@ -186,6 +213,7 @@ templ schedulingPage(data viewmodel.PageData, resources []scheduling.Resource, z
         </form>
        </details>
       }
+      if principal.Permissions["working_hours:read"] {
       <p>{ data.T("scheduling.hours") }</p>
       if len(resource.WorkingHours) == 0 {
        <p>{ data.T("scheduling.no_hours") }</p>
@@ -196,12 +224,13 @@ templ schedulingPage(data viewmodel.PageData, resources []scheduling.Resource, z
         }
        </ul>
       }
+      }
       for _, member := range members {
        if resource.UserID != nil && *resource.UserID == member.UserID {
         <span>{ member.Email }</span>
        }
       }
-      if canWrite {
+      if principal.Permissions["working_hours:update"] {
        {{ hours := resource.WorkingHours }}
        if draft.action == "hours" && draft.resourceID == resource.ID.String() {
         {{ hours = draft.hours }}
@@ -217,6 +246,8 @@ templ schedulingPage(data viewmodel.PageData, resources []scheduling.Resource, z
         <button class="btn btn-primary" type="submit">{ data.T("common.save") }</button>
        </form>
        </details>
+      }
+      if principal.Permissions["scheduling_resources:update"] && principal.Permissions[identity.MembersRead] {
        {{ name, userID := resource.Name, "" }}
        if resource.UserID != nil {
         {{ userID = resource.UserID.String() }}
@@ -238,6 +269,7 @@ templ schedulingPage(data viewmodel.PageData, resources []scheduling.Resource, z
      </li>
     }
    </ul>
+  }
   }
  }
 }

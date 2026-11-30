@@ -27,7 +27,7 @@ func TestSchedulingBookingWeb(t *testing.T) {
 	es := engagement.NewService(db, config.SQLite, auth)
 	h.EnableEngagement(es)
 	h.EnableClients(clients.NewService(db, config.SQLite, auth, 50), listprefs.NewService(db, config.SQLite, auth))
-	actor, err := auth.Authorize(ctx, owner.UserID, workspace, identity.ResourcesWrite)
+	actor, err := auth.Authorize(ctx, owner.UserID, workspace, "scheduling_resources:create")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -198,7 +198,7 @@ func TestSchedulingResourcesWeb(t *testing.T) {
 	if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), "Room") {
 		t.Fatalf("list: %d %s", page.Code, page.Body.String())
 	}
-	actor, err := auth.Authorize(context.Background(), owner.UserID, workspace, identity.ResourcesRead)
+	actor, err := auth.Authorize(context.Background(), owner.UserID, workspace, "scheduling_resources:read")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -252,11 +252,12 @@ func TestSchedulingReadOnlyWeb(t *testing.T) {
 	if err := scheduling.NewService(db, auth).MoveBooking(ctx, actor, workspace, resource.ID, booking.ID, time.Date(2026, 11, 23, 10, 0, 0, 0, time.UTC)); err != nil {
 		t.Fatal(err)
 	}
-	inv, err := auth.CreateInvitation(ctx, actor, "viewer@example.com", identity.Viewer, time.Hour, identity.AuditContext{})
+	roleID := fixtureWorkspaceRole(t, auth, actor, identity.WorkspaceRead, "scheduling_resources:read", "working_hours:read", "bookings:read")
+	inv, err := auth.CreateInvitation(ctx, actor, "viewer@example.com", identity.Viewer, time.Hour, identity.AuditContext{}, roleID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	user, _, err := auth.CreateInvitedLocalUser(ctx, inv.Secret, "long-enough-password", identity.AuditContext{})
+	user, _, err := auth.CreateInvitedLocalUser(ctx, fixtureInvitationProof(t, auth, inv.Secret), "long-enough-password", identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -294,5 +295,63 @@ func TestSchedulingReadOnlyWeb(t *testing.T) {
 	response = request(h.Routes(), http.MethodPost, path+"/"+resource.ID.String()+"/working-hours", url.Values{"csrf": {session.CSRFSecret}}, cookies, nil)
 	if response.Code != http.StatusForbidden {
 		t.Fatalf("viewer hours: %d", response.Code)
+	}
+}
+
+func TestSchedulingWriteOnlyCreateWeb(t *testing.T) {
+	ctx := context.Background()
+	h, auth, workspace, owner, db := testWebWithMFARawDB(t, 2, false)
+	h.EnableScheduling(scheduling.NewService(db, auth))
+	actor, err := auth.Authorize(ctx, owner.UserID, workspace, "scheduling_resources:create")
+	if err != nil {
+		t.Fatal(err)
+	}
+	hidden, err := scheduling.NewService(db, auth).Create(ctx, actor, workspace, "Hidden room", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	roleID := fixtureWorkspaceRole(t, auth, actor, "scheduling_resources:create")
+	inv, err := auth.CreateInvitation(ctx, actor, "writer@example.com", identity.Member, time.Hour, identity.AuditContext{}, roleID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	user, _, err := auth.CreateInvitedLocalUser(ctx, fixtureInvitationProof(t, auth, inv.Secret), "long-enough-password", identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := auth.CreateSession(ctx, user, "local", "", time.Hour, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cookies := []*http.Cookie{{Name: "session", Value: session.Secret}, {Name: "csrf", Value: session.CSRFSecret}}
+	path := "/workspaces/" + workspace.String() + "/scheduling"
+	page := request(h.Routes(), http.MethodGet, path, nil, cookies, nil)
+	if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), `name="name"`) || strings.Contains(page.Body.String(), "Hidden room") || strings.Contains(page.Body.String(), hidden.ID.String()) {
+		t.Fatalf("write-only page: %d %s", page.Code, page.Body.String())
+	}
+	response := request(h.Routes(), http.MethodPost, path, url.Values{"csrf": {session.CSRFSecret}, "name": {"Created"}}, cookies, nil)
+	if response.Code != http.StatusSeeOther || response.Header().Get("Location") != path+"?saved=1" {
+		t.Fatalf("write-only create: %d %s", response.Code, response.Body.String())
+	}
+	page = request(h.Routes(), http.MethodGet, path+"?saved=1", nil, cookies, nil)
+	if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), "Item saved.") || strings.Contains(page.Body.String(), "Created") || strings.Contains(page.Body.String(), "Hidden room") {
+		t.Fatalf("write-only success: %d %s", page.Code, page.Body.String())
+	}
+	if _, err := db.ExecContext(ctx, `UPDATE workspace_roles SET grants = ? WHERE workspace_id = ? AND id = ?`, `[{"Permission":"scheduling_resources:update"},{"Permission":"members:read"}]`, workspace, roleID); err != nil {
+		t.Fatal(err)
+	}
+	page = request(h.Routes(), http.MethodGet, path, nil, cookies, nil)
+	if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), `name="resource_id"`) || strings.Contains(page.Body.String(), hidden.ID.String()) {
+		t.Fatalf("blind update page: %d %s", page.Code, page.Body.String())
+	}
+	for _, resourceID := range []string{hidden.ID.String(), "not-an-id"} {
+		result := request(h.Routes(), http.MethodPost, path+"/target", url.Values{"csrf": {session.CSRFSecret}, "operation": {"edit"}, "resource_id": {resourceID}, "name": {"Changed"}}, cookies, nil)
+		if result.Code != http.StatusSeeOther || result.Header().Get("Location") != path {
+			t.Fatalf("blind update: %d %s", result.Code, result.Body.String())
+		}
+	}
+	resources, _, err := scheduling.NewService(db, auth).List(ctx, actor, workspace)
+	if err != nil || len(resources) == 0 || resources[0].Name != "Changed" {
+		t.Fatalf("blind update did not persist: %+v %v", resources, err)
 	}
 }

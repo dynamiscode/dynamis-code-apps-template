@@ -21,41 +21,42 @@ templ DashboardShell(data viewmodel.PageData, navigation DashboardNavigation) {
 				<script defer src="/assets/alpine-components.js"></script>
 			<script defer src="/assets/js/alpine.min.js"></script>
 			<link rel="stylesheet" href="/assets/clients.css"/>
+			<noscript><link rel="stylesheet" href="/assets/no-javascript.css"/></noscript>
 			if data.NavPage == "clients" || data.ListLive {
 				<script defer src="/assets/htmx.min.js"></script>
 			}
 		</head>
-		<body x-data="pageBehaviors" class={ templ.KV("dashboard-workspace", navigation != DashboardStandalone) } data-workspace-home?={ data.NavPage == "workspace" } if data.NavPage != "import" && data.NavPage != "client-detail" && data.NavPage != "client-fields" && data.NavPage != "webhooks" && data.NavPage != "provisioning" { data-webmcp-page={ data.NavPage } }>
+		<body x-data="pageBehaviors" @keydown.escape.window="closeDrawer" @resize.window="closeDrawerOnDesktop" class={ templ.KV("dashboard-workspace", navigation != DashboardStandalone) } data-workspace-home?={ data.NavPage == "workspace" } if data.NavPage != "import" && data.NavPage != "client-detail" && data.NavPage != "client-fields" && data.NavPage != "webhooks" && data.NavPage != "provisioning" { data-webmcp-page={ data.NavPage } }>
 			@molecules.SkipLink(data)
 			if navigation != DashboardStandalone {
 				<div class="drawer lg:drawer-open">
 					<input id="app-drawer" type="checkbox" class="drawer-toggle" aria-hidden="true" tabindex="-1"/>
-					<div class="drawer-content flex min-h-screen flex-col">
+					<div id="app-drawer-content" class="drawer-content flex min-h-screen flex-col">
 						if navigation == DashboardAccount {
 							@organisms.AccountHeader(data)
 						} else {
 							@organisms.DashboardHeader(data)
 						}
+						<noscript>
+							<details class="lg:hidden px-4 py-2">
+								<summary class="btn btn-outline">{ data.T("ui.open_navigation") }</summary>
+								@dashboardNavigation(data, navigation)
+							</details>
+						</noscript>
 						<main id="main" class="workspace-main flex-1">
 							{ children... }
 						</main>
 					</div>
-					<div class="drawer-side z-40">
+					<div class="drawer-side z-40" @keydown.tab="trapDrawerFocus">
 						<button type="button" class="drawer-overlay block" tabindex="-1" aria-hidden="true" @click="toggleDrawer"></button>
-						<div class="min-h-full w-64 border-r border-base-200 bg-base-100 p-4">
+						<div id="app-drawer-navigation" class="min-h-full w-64 border-r border-base-200 bg-base-100 p-4">
+							<button type="button" class="btn btn-sm btn-ghost lg:hidden" @click="toggleDrawer">{ data.T("ui.close") }</button>
 							if data.Workspace.ID != 0 {
 								<div class="mb-3 border-b border-base-200 pb-3">
 									@organisms.WorkspaceContext(data)
 								</div>
 							}
-							switch navigation {
-								case DashboardAccount:
-									@organisms.AccountNavigation(data)
-								case DashboardSettings:
-									@organisms.SettingsSidebar(data)
-								case DashboardHome:
-									@organisms.DashboardHomeNavigation(data)
-							}
+							@dashboardNavigation(data, navigation)
 						</div>
 					</div>
 				</div>
@@ -67,4 +68,15 @@ templ DashboardShell(data viewmodel.PageData, navigation DashboardNavigation) {
 			}
 		</body>
 	</html>
+}
+
+templ dashboardNavigation(data viewmodel.PageData, navigation DashboardNavigation) {
+	switch navigation {
+		case DashboardAccount:
+			@organisms.AccountNavigation(data)
+		case DashboardSettings:
+			@organisms.SettingsSidebar(data)
+		case DashboardHome:
+			@organisms.DashboardHomeNavigation(data)
+	}
 }

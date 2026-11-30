@@ -625,11 +625,45 @@ func matrixInvite(t *testing.T, auth *identity.Service, ownerID identity.UserID,
 	if err != nil {
 		t.Fatal(err)
 	}
-	invitation, err := auth.CreateInvitation(ctx, principal, email, role, time.Hour, identity.AuditContext{})
+	var roleIDs []identity.WorkspaceRoleID
+	if role == identity.Member || role == identity.Viewer {
+		grants := []identity.RoleGrant{{Permission: identity.WorkspaceRead}, {Permission: identity.MembersRead},
+			{Permission: "clients:read"}, {Permission: "client_fields:read"}}
+		if role == identity.Member {
+			grants = append(grants,
+				identity.RoleGrant{Permission: "clients:create"}, identity.RoleGrant{Permission: "clients:update"},
+				identity.RoleGrant{Permission: "clients:archive"}, identity.RoleGrant{Permission: "clients:restore"})
+		}
+		change := identity.RoleChange{Kind: identity.RoleChangeCreate, Draft: identity.WorkspaceRoleDraft{Name: email, Grants: grants}}
+		preview, err := auth.PreviewWorkspaceRoleChange(ctx, principal, change, identity.RoleImpactQuery{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := auth.ApplyWorkspaceRoleChange(ctx, principal, change, preview.PreviewToken, identity.AuditContext{}); err != nil {
+			t.Fatal(err)
+		}
+		roles, err := auth.ListWorkspaceRoles(ctx, principal)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, workspaceRole := range roles {
+			if workspaceRole.Name == email {
+				roleIDs = append(roleIDs, workspaceRole.ID)
+			}
+		}
+		if len(roleIDs) != 1 {
+			t.Fatalf("role for %s not found", email)
+		}
+	}
+	invitation, err := auth.CreateInvitation(ctx, principal, email, role, time.Hour, identity.AuditContext{}, roleIDs...)
 	if err != nil {
 		t.Fatal(err)
 	}
-	userID, _, err := auth.CreateInvitedLocalUser(ctx, invitation.Secret, matrixPassword, identity.AuditContext{})
+	proof, err := auth.BeginInvitationEmailVerification(ctx, invitation.Secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	userID, _, err := auth.CreateInvitedLocalUser(ctx, proof.Secret, matrixPassword, identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -641,7 +675,7 @@ func matrixInvite(t *testing.T, auth *identity.Service, ownerID identity.UserID,
 func matrixSignIn(t *testing.T, auth *identity.Service, userID identity.UserID, wsID identity.WorkspaceID) matrixActor {
 	t.Helper()
 	ctx := context.Background()
-	principal, err := auth.Authorize(ctx, userID, wsID, identity.ResourcesRead)
+	principal, err := auth.Authorize(ctx, userID, wsID, "clients:read")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -652,6 +686,9 @@ func matrixSignIn(t *testing.T, auth *identity.Service, userID identity.UserID, 
 	var scopes []identity.Permission
 	for _, permission := range []identity.Permission{
 		identity.WorkspaceRead, identity.WorkspaceUpdate, identity.ResourcesRead, identity.ResourcesWrite,
+		"clients:read", "clients:create", "clients:update", "clients:archive", "clients:restore", "clients:delete",
+		"client_fields:read", "client_fields:create", "client_fields:archive", "client_fields:restore", "client_fields:delete",
+		"engagements:delete",
 	} {
 		if principal.Permissions[permission] {
 			scopes = append(scopes, permission)
@@ -921,8 +958,18 @@ func TestClientAuthorizationIsolatesWorkspaces(t *testing.T) {
 					before := matrixRecords(t, f)
 					foreignResponse := call(foreign)
 					missingResponse := call(missing)
-					if !refusedCode(surface, foreignResponse.Code) || !refusedCode(surface, missingResponse.Code) {
-						t.Fatalf("B admin reached %s with status %d/%d, want a refusal", row.action, foreignResponse.Code, missingResponse.Code)
+					concealedRedirect := surface == "web" && foreignResponse.Code == http.StatusSeeOther && missingResponse.Code == http.StatusSeeOther
+					if concealedRedirect {
+						location := foreignResponse.Header().Get("Location")
+						if location == "" || location != missingResponse.Header().Get("Location") {
+							t.Fatalf("foreign and missing %s returned different redirect destinations", row.action)
+						}
+						page := serveMatrixWeb(f.app.Handler, f.bAdmin, matrixRequest{method: http.MethodGet, path: location})
+						if page.Code != http.StatusOK || strings.Contains(page.Body.String(), "Acme") || strings.Contains(page.Body.String(), "Referral") {
+							t.Fatalf("foreign %s redirect disclosed workspace A data or failed: %d", row.action, page.Code)
+						}
+					} else if !refusedCode(surface, foreignResponse.Code) || !refusedCode(surface, missingResponse.Code) {
+						t.Fatalf("B admin reached %s with status %d/%d, want a refusal or concealed redirect", row.action, foreignResponse.Code, missingResponse.Code)
 					}
 					if foreignResponse.Code != missingResponse.Code || matrixProblem(t, foreignResponse) != matrixProblem(t, missingResponse) {
 						t.Fatalf("foreign %s = %d %s, missing = %d %s; want identical",
@@ -950,8 +997,7 @@ func TestClientAuthorizationIsolatesWorkspaces(t *testing.T) {
 				}
 
 				// A caller in B naming workspace A itself is refused as not found on
-				// every surface. On MCP the clients tools answer the same not-found a
-				// missing record gets, not the Items "access is denied" (docs/mcp.md).
+				// every surface, regardless of whether the record exists in A.
 				wantOwn := http.StatusNotFound
 				if surface == "appctl" {
 					wantOwn = 4 // exit status for not found, per docs/cli.md
@@ -966,9 +1012,14 @@ func TestClientAuthorizationIsolatesWorkspaces(t *testing.T) {
 					t.Fatalf("workspace A %s changed persisted client data despite refusal", row.action)
 				}
 				if surface == "mcp" && namesRecord {
-					missingResponse := call(missing)
-					if ownResponse.Body.String() != missingResponse.Body.String() {
-						t.Fatalf("B admin on workspace A %s = %q, missing = %q; want identical", row.action, ownResponse.Body.String(), missingResponse.Body.String())
+					missingWorkspaceRecord := missing
+					missingWorkspaceRecord.id = f.a.id
+					missingResponse := call(missingWorkspaceRecord)
+					if ownResponse.Code != missingResponse.Code || ownResponse.Body.String() != missingResponse.Body.String() {
+						t.Fatalf("B admin on workspace A %s distinguished a foreign record from a missing record", row.action)
+					}
+					if row.rest(ownWorkspace).method != http.MethodGet && matrixRecords(t, f) != beforeOwn {
+						t.Fatalf("missing workspace A %s changed persisted client data", row.action)
 					}
 				}
 			})

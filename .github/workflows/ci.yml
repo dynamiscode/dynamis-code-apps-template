@@ -187,7 +187,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        profile: [remaining, omitted, included, clients, both]
+        profile: [remaining, omitted, included, clients, both, files]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -199,7 +199,10 @@ jobs:
           PROFILE: ${{ matrix.profile }}
         run: |
           if [ "$PROFILE" = remaining ]; then
-            go test -race -timeout 30m -skip '^TestGenerateCatalogProfile/(omitted|included|clients|both)$' ./cmd/template-init
+            go test -race -timeout 30m -skip '^(TestGenerateCatalogProfile|TestGenerateFilesProfileCombinations)$' ./cmd/template-init
+            go test -race -timeout 30m -run '^TestGenerateCatalogProfile$' -skip '^TestGenerateCatalogProfile/(omitted|included|clients|both)$' ./cmd/template-init
+          elif [ "$PROFILE" = files ]; then
+            go test -race -timeout 30m -run '^TestGenerateFilesProfileCombinations$' ./cmd/template-init
           else
             go test -race -timeout 30m -run "^TestGenerateCatalogProfile/$PROFILE$" ./cmd/template-init
           fi

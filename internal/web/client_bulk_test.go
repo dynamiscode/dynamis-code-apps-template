@@ -1,6 +1,7 @@
 package web
 
 import (
+	"example.com/dynamis-code/apps-template/internal/clients"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -11,8 +12,7 @@ import (
 var bulkClientInput = regexp.MustCompile(`<input[^>]*\bname="client_id"[^>]*>`)
 var bulkClientValue = regexp.MustCompile(`\bvalue="([^"]+)"`)
 
-// TestClientBulkBarAndEndpoint checks that the bulk bar shows only to users who can act on clients, that the
-// endpoint archives the selected clients and returns to the list, and that a viewer cannot use it.
+// TestClientBulkBarAndEndpoint checks the bulk controls, neutral result, and viewer denial.
 func TestClientBulkBarAndEndpoint(t *testing.T) {
 	env := newClientsTestEnv(t)
 	for _, name := range []string{"Ada", "Bea"} {
@@ -69,8 +69,8 @@ func TestClientBulkBarAndEndpoint(t *testing.T) {
 		t.Fatalf("denied bulk archive changed the active list: %d %s", afterDenied.Code, afterDenied.Body.String())
 	}
 	archived := request(env.routes, http.MethodPost, env.listPath()+"/bulk", selected, env.cookies, nil)
-	if archived.Code != http.StatusSeeOther || archived.Header().Get("Location") != env.listPath() {
-		t.Fatalf("bulk archive = %d to %q, want 303 back to the list", archived.Code, archived.Header().Get("Location"))
+	if archived.Code != http.StatusSeeOther || archived.Header().Get("Location") != env.listPath()+"/result" {
+		t.Fatalf("bulk archive = %d to %q, want neutral result", archived.Code, archived.Header().Get("Location"))
 	}
 	active := request(env.routes, http.MethodGet, env.listPath(), nil, env.cookies, nil)
 	if strings.Contains(active.Body.String(), `name="client_id"`) {
@@ -116,5 +116,41 @@ func TestClientBulkDeleteRequiresConfirmation(t *testing.T) {
 		if got := request(env.routes, http.MethodGet, path, nil, env.cookies, nil); got.Code != want {
 			t.Fatalf("detail %s = %d, want %d", path, got.Code, want)
 		}
+	}
+}
+
+func TestWriteOnlyDeleteConfirmationConcealsTargets(t *testing.T) {
+	env := newClientsTestEnv(t)
+	env.seedClient(t, "Private client")
+	var id clients.ClientID
+	if err := env.db.QueryRow(`SELECT id FROM clients WHERE display_name = 'Private client'`).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := env.db.Exec(`UPDATE workspace_roles SET grants = '[{"Permission":"clients:delete"},{"Permission":"engagements:delete"}]' WHERE workspace_id = ? AND id = 'client-reader'`, env.workspaceID); err != nil {
+		t.Fatal(err)
+	}
+	var bodies []string
+	for _, target := range []clients.ClientID{id, clients.ClientID(999999)} {
+		response := request(env.routes, http.MethodPost, env.listPath()+"/"+target.String()+"/delete", url.Values{"csrf": {env.viewerCSRF}}, env.viewerCookies, nil)
+		body := response.Body.String()
+		if response.Code != http.StatusOK || strings.Contains(body, "Private client") ||
+			!strings.Contains(body, `name="client_id" value="`+target.String()+`"`) ||
+			strings.Contains(body, env.listPath()+"/"+target.String()) {
+			t.Fatalf("neutral confirmation = %d: %s", response.Code, body)
+		}
+		bodies = append(bodies, strings.ReplaceAll(body, target.String(), "TARGET"))
+	}
+	if bodies[0] != bodies[1] {
+		t.Fatal("existing and nonexistent targets produced different confirmations")
+	}
+	confirmed := request(env.routes, http.MethodPost, env.listPath()+"/bulk", url.Values{
+		"csrf": {env.viewerCSRF}, "action": {"delete"}, "confirm_delete": {"yes"}, "client_id": {id.String()},
+	}, env.viewerCookies, nil)
+	if confirmed.Code != http.StatusSeeOther || confirmed.Header().Get("Location") != env.listPath()+"/result" {
+		t.Fatalf("confirmed write-only delete = %d to %q", confirmed.Code, confirmed.Header().Get("Location"))
+	}
+	var remaining int
+	if err := env.db.QueryRow(`SELECT count(*) FROM clients WHERE id = ?`, id).Scan(&remaining); err != nil || remaining != 0 {
+		t.Fatalf("confirmed deletion: remaining=%d, err=%v", remaining, err)
 	}
 }

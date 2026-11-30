@@ -2,6 +2,7 @@ package mcpserver
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"reflect"
 	"sort"
@@ -23,26 +24,30 @@ func WithTransactions(service *transactions.Service) Option {
 		}
 		tools := transactionsTools{service: service}
 		addToolWithTypes(server, h, &mcp.Tool{Name: "transactions_list_v1", Description: "List a page of workspace transactions entries.", Annotations: clientRead}, transactionsContractTypes, func(_, output *jsonschema.Schema) { boundArray(output, "entries", 100) }, tools.list)
-		addToolWithTypes(server, h, &mcp.Tool{Name: "transactions_totals_v1", Description: "Page through workspace transactions currency totals and method and category breakdowns. Owners and admins only.", Annotations: clientRead}, transactionsContractTypes, func(_, output *jsonschema.Schema) { boundArray(output, "items", 100) }, tools.totals)
+		addToolWithTypes(server, h, &mcp.Tool{Name: "transactions_totals_v1", Description: "Page through workspace transactions currency totals and method and category breakdowns.", Annotations: clientRead}, transactionsContractTypes, func(_, output *jsonschema.Schema) { boundArray(output, "items", 100) }, tools.totals)
 		addToolWithTypes(server, h, &mcp.Tool{Name: "transactions_methods_v1", Description: "List enabled workspace transactions payment methods.", Annotations: clientRead}, transactionsContractTypes, func(_, output *jsonschema.Schema) { boundArray(output, "methods", 100) }, tools.methods)
-		addToolWithTypes(server, h, &mcp.Tool{Name: "transactions_method_list_v1", Description: "Page through payment method IDs, names, and enabled states; disabled methods are visible to owners and admins.", Annotations: clientRead}, transactionsContractTypes, func(_, output *jsonschema.Schema) { boundArray(output, "methods", 100) }, tools.listMethods)
-		addToolWithTypes(server, h, &mcp.Tool{Name: "transactions_method_create_v1", Description: "Create an enabled payment method. Owners and admins only.", Annotations: &mcp.ToolAnnotations{DestructiveHint: &falseValue, OpenWorldHint: &falseValue}}, transactionsContractTypes, nil, tools.createMethod)
-		addToolWithTypes(server, h, &mcp.Tool{Name: "transactions_method_update_v1", Description: "Rename or enable or disable a payment method. Owners and admins only.", Annotations: clientWrite}, transactionsContractTypes, nil, tools.updateMethod)
-		addToolWithTypes(server, h, &mcp.Tool{Name: "transactions_create_v1", Description: "Create an immutable workspace transactions entry.", Annotations: &mcp.ToolAnnotations{DestructiveHint: &falseValue, OpenWorldHint: &falseValue}}, transactionsContractTypes, nil, tools.create)
+		addToolWithTypes(server, h, &mcp.Tool{Name: "transactions_method_list_v1", Description: "Page through payment method IDs, names, and enabled states.", Annotations: clientRead}, transactionsContractTypes, func(_, output *jsonschema.Schema) { boundArray(output, "methods", 100) }, tools.listMethods)
+		addToolWithTypes(server, h, &mcp.Tool{Name: "transactions_method_create_v1", Description: "Create an enabled payment method.", Annotations: &mcp.ToolAnnotations{DestructiveHint: &falseValue, OpenWorldHint: &falseValue}}, transactionsContractTypes, allowWriteOnly, tools.createMethod)
+		addToolWithTypes(server, h, &mcp.Tool{Name: "transactions_method_update_v1", Description: "Rename or enable or disable a payment method.", Annotations: clientWrite}, transactionsContractTypes, allowWriteOnly, tools.updateMethod)
+		addToolWithTypes(server, h, &mcp.Tool{Name: "transactions_create_v1", Description: "Create an immutable workspace transactions entry.", Annotations: &mcp.ToolAnnotations{DestructiveHint: &falseValue, OpenWorldHint: &falseValue}}, transactionsContractTypes, allowWriteOnly, tools.create)
 		addToolWithTypes(server, h, &mcp.Tool{Name: "transactions_categories_v1", Description: "List workspace expense categories.", Annotations: clientRead}, transactionsContractTypes, func(_, output *jsonschema.Schema) { boundArray(output, "categories", 100) }, tools.categories)
-		addToolWithTypes(server, h, &mcp.Tool{Name: "transactions_category_create_v1", Description: "Create an expense category.", Annotations: &mcp.ToolAnnotations{DestructiveHint: &falseValue, OpenWorldHint: &falseValue}}, transactionsContractTypes, nil, tools.categoryCreate)
-		addToolWithTypes(server, h, &mcp.Tool{Name: "transactions_category_rename_v1", Description: "Rename an expense category.", Annotations: &mcp.ToolAnnotations{DestructiveHint: &falseValue, OpenWorldHint: &falseValue}}, transactionsContractTypes, nil, tools.categoryRename)
-		addToolWithTypes(server, h, &mcp.Tool{Name: "transactions_category_archive_v1", Description: "Archive an expense category.", Annotations: &mcp.ToolAnnotations{OpenWorldHint: &falseValue}}, transactionsContractTypes, nil, tools.categoryArchive)
-		addToolWithTypes(server, h, &mcp.Tool{Name: "transactions_void_v1", Description: "Void a workspace transactions entry after client-side human approval. Owners and admins only.", Annotations: &mcp.ToolAnnotations{DestructiveHint: &trueValue, OpenWorldHint: &falseValue}}, transactionsContractTypes, nil, tools.void)
+		addToolWithTypes(server, h, &mcp.Tool{Name: "transactions_category_create_v1", Description: "Create an expense category.", Annotations: &mcp.ToolAnnotations{DestructiveHint: &falseValue, OpenWorldHint: &falseValue}}, transactionsContractTypes, allowWriteOnly, tools.categoryCreate)
+		addToolWithTypes(server, h, &mcp.Tool{Name: "transactions_category_rename_v1", Description: "Rename an expense category.", Annotations: &mcp.ToolAnnotations{DestructiveHint: &falseValue, OpenWorldHint: &falseValue}}, transactionsContractTypes, allowWriteOnly, tools.categoryRename)
+		addToolWithTypes(server, h, &mcp.Tool{Name: "transactions_category_archive_v1", Description: "Archive an expense category.", Annotations: &mcp.ToolAnnotations{OpenWorldHint: &falseValue}}, transactionsContractTypes, allowWriteOnly, tools.categoryArchive)
+		addToolWithTypes(server, h, &mcp.Tool{Name: "transactions_void_v1", Description: "Void a workspace transactions entry after client-side human approval.", Annotations: &mcp.ToolAnnotations{DestructiveHint: &trueValue, OpenWorldHint: &falseValue}}, transactionsContractTypes, allowWriteOnly, tools.void)
 	}
 }
 
 type transactionsTools struct{ service *transactions.Service }
 type transactionsDirection string
 type transactionsCurrency string
+type transactionsOutputCurrency string
+type transactionsOutputMethod string
+type transactionsOutputUser string
 type transactionsMethod string
 type transactionsDate string
 type transactionsDescription string
+type transactionsCorrectionKind string
 type transactionsOutputDescription string
 type transactionsNote string
 type transactionsVoidReason string
@@ -66,6 +71,9 @@ var transactionsContractTypes = withContractTypes(clientContractTypes, map[refle
 	reflect.TypeFor[transactionsCategoryName]():      {Type: "string", MinLength: new(1), MaxLength: new(64)},
 	reflect.TypeFor[transactionsDirection]():         {Type: "string", Enum: []any{"in", "out"}},
 	reflect.TypeFor[transactionsCurrency]():          {Type: "string", Pattern: "^[A-Za-z]{3}$"},
+	reflect.TypeFor[transactionsOutputCurrency]():    {Type: "string", Pattern: "^([A-Za-z]{3})?$"},
+	reflect.TypeFor[transactionsOutputMethod]():      {Type: "string", MaxLength: new(64)},
+	reflect.TypeFor[transactionsOutputUser]():        {Type: "string", Pattern: "^([2-9a-hjkmnp-z]{4,})?$", MaxLength: new(32)},
 	reflect.TypeFor[transactionsMethod]():            {Type: "string", MinLength: new(1), MaxLength: new(64)},
 	reflect.TypeFor[transactionsDate]():              {Type: "string", Pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},
 	reflect.TypeFor[transactionsPeriod]():            {Type: "string", Enum: []any{"", "this_month", "last_month", "custom"}},
@@ -79,6 +87,7 @@ var transactionsContractTypes = withContractTypes(clientContractTypes, map[refle
 	reflect.TypeFor[transactionsOutputDescription](): {Type: "string", MaxLength: new(200)},
 	reflect.TypeFor[transactionsNote]():              {Type: "string", MaxLength: new(1000)},
 	reflect.TypeFor[transactionsVoidReason]():        {Type: "string", MaxLength: new(1000)},
+	reflect.TypeFor[transactionsCorrectionKind]():    {Type: "string", Enum: []any{"refund", "non_refund"}},
 	reflect.TypeFor[transactionsAmount]():            {Type: "integer", Minimum: new(1.0)},
 })
 
@@ -146,6 +155,15 @@ type transactionsMethodOutput struct {
 	Name    transactionsMethod `json:"name"`
 	Enabled bool               `json:"enabled"`
 }
+
+func (output transactionsMethodOutput) MarshalJSON() ([]byte, error) {
+	if output.ID == "" {
+		return []byte(`{"processed":true}`), nil
+	}
+	type plain transactionsMethodOutput
+	return json.Marshal(plain(output))
+}
+
 type transactionsMethodListOutput struct {
 	Methods    []transactionsMethodOutput `json:"methods"`
 	NextCursor transactionsMethod         `json:"nextCursor,omitempty"`
@@ -165,23 +183,24 @@ type transactionsCreateInput struct {
 	RefundOfEntryID *transactionsEntryID    `json:"refundOfEntryId,omitempty"`
 }
 type transactionsVoidInput struct {
-	WorkspaceID workspaceShortID       `json:"workspaceId"`
-	EntryID     transactionsEntryID    `json:"entryId"`
-	Reason      transactionsVoidReason `json:"reason,omitempty"`
+	WorkspaceID workspaceShortID           `json:"workspaceId"`
+	EntryID     transactionsEntryID        `json:"entryId"`
+	Kind        transactionsCorrectionKind `json:"kind"`
+	Reason      transactionsVoidReason     `json:"reason,omitempty"`
 }
 type transactionsEntryOutput struct {
 	ID              transactionsEntryID           `json:"id"`
 	Description     transactionsOutputDescription `json:"description"`
 	Direction       transactionsDirection         `json:"direction"`
 	AmountMinor     transactionsAmount            `json:"amountMinor"`
-	Currency        transactionsCurrency          `json:"currency"`
-	PaymentMethod   transactionsMethod            `json:"paymentMethod"`
+	Currency        transactionsOutputCurrency    `json:"currency"`
+	PaymentMethod   transactionsOutputMethod      `json:"paymentMethod"`
 	OccurredOn      transactionsDate              `json:"occurredOn"`
 	ClientID        *clientShortID                `json:"clientId"`
 	CategoryID      *transactionsCategoryID       `json:"categoryId"`
 	CategoryName    string                        `json:"categoryName"`
 	Note            transactionsNote              `json:"note"`
-	CreatedBy       userShortID                   `json:"createdBy"`
+	CreatedBy       transactionsOutputUser        `json:"createdBy"`
 	CreatedAt       time.Time                     `json:"createdAt"`
 	VoidedBy        *userShortID                  `json:"voidedBy"`
 	VoidedAt        string                        `json:"voidedAt"`
@@ -189,6 +208,15 @@ type transactionsEntryOutput struct {
 	ReplacesEntryID *transactionsEntryID          `json:"replacesEntryId"`
 	RefundOfEntryID *transactionsEntryID          `json:"refundOfEntryId"`
 }
+
+func (output transactionsEntryOutput) MarshalJSON() ([]byte, error) {
+	if output.ID == "" {
+		return []byte(`{"processed":true}`), nil
+	}
+	type plain transactionsEntryOutput
+	return json.Marshal(plain(output))
+}
+
 type transactionsListOutput struct {
 	Entries []transactionsEntryOutput `json:"entries"`
 	Page    int                       `json:"page"`
@@ -199,6 +227,9 @@ type transactionsMethodsOutput struct {
 }
 
 func transactionsOutput(entry transactions.Entry) transactionsEntryOutput {
+	if entry.ID == 0 {
+		return transactionsEntryOutput{}
+	}
 	var clientID *clientShortID
 	if entry.ClientID != nil {
 		value := clientShortID(entry.ClientID.String())
@@ -209,7 +240,7 @@ func transactionsOutput(entry transactions.Entry) transactionsEntryOutput {
 		value := transactionsCategoryID(entry.CategoryID.String())
 		categoryID = &value
 	}
-	output := transactionsEntryOutput{ID: transactionsEntryID(entry.ID.String()), Description: transactionsOutputDescription(entry.Description), Direction: transactionsDirection(entry.Direction), AmountMinor: transactionsAmount(entry.AmountMinor), Currency: transactionsCurrency(entry.Currency), PaymentMethod: transactionsMethod(entry.PaymentMethod), OccurredOn: transactionsDate(entry.OccurredOn), ClientID: clientID, CategoryID: categoryID, CategoryName: entry.CategoryName, Note: transactionsNote(entry.Note), CreatedBy: userShortID(entry.CreatedBy.String()), CreatedAt: entry.CreatedAt, VoidedAt: entry.VoidedAt, VoidReason: entry.VoidReason}
+	output := transactionsEntryOutput{ID: transactionsEntryID(entry.ID.String()), Description: transactionsOutputDescription(entry.Description), Direction: transactionsDirection(entry.Direction), AmountMinor: transactionsAmount(entry.AmountMinor), Currency: transactionsOutputCurrency(entry.Currency), PaymentMethod: transactionsOutputMethod(entry.PaymentMethod), OccurredOn: transactionsDate(entry.OccurredOn), ClientID: clientID, CategoryID: categoryID, CategoryName: entry.CategoryName, Note: transactionsNote(entry.Note), CreatedBy: transactionsOutputUser(entry.CreatedBy.String()), CreatedAt: entry.CreatedAt, VoidedAt: entry.VoidedAt, VoidReason: entry.VoidReason}
 	if entry.VoidedBy != 0 {
 		value := userShortID(entry.VoidedBy.String())
 		output.VoidedBy = &value
@@ -226,6 +257,9 @@ func transactionsOutput(entry transactions.Entry) transactionsEntryOutput {
 }
 
 func transactionsRefusal(request *mcp.CallToolRequest, workspaceID identity.WorkspaceID, err error) error {
+	if errors.Is(err, identity.ErrNotFound) {
+		return &toolError{category: "not_found", message: "resource not found"}
+	}
 	if errors.Is(err, transactions.ErrInvalidInput) {
 		return invalidParameters()
 	}
@@ -393,7 +427,7 @@ func (tools transactionsTools) create(ctx context.Context, request *mcp.CallTool
 	}
 	entry, err := tools.service.Create(ctx, principal(request), workspaceID, transactions.Input{Description: string(input.Description), Direction: string(input.Direction), AmountMinor: int64(input.AmountMinor), Currency: string(input.Currency), PaymentMethod: string(input.PaymentMethod), OccurredOn: string(input.OccurredOn), ClientID: clientID, CategoryID: categoryID, Note: string(input.Note), ReplacesEntryID: replacesID, RefundOfEntryID: refundID})
 	run := toolRun{workspaceID: workspaceID, err: transactionsRefusal(request, workspaceID, err)}
-	if err == nil {
+	if err == nil && entry.ID != 0 {
 		run.targetType, run.targetKey = "transactions_entry", int64(entry.ID)
 	}
 	return transactionsOutput(entry), run
@@ -404,6 +438,15 @@ type transactionsCategoryOutput struct {
 	Name     transactionsCategoryName `json:"name"`
 	Archived bool                     `json:"archived"`
 }
+
+func (output transactionsCategoryOutput) MarshalJSON() ([]byte, error) {
+	if output.ID == "" {
+		return []byte(`{"processed":true}`), nil
+	}
+	type plain transactionsCategoryOutput
+	return json.Marshal(plain(output))
+}
+
 type transactionsCategoriesOutput struct {
 	Categories []transactionsCategoryOutput `json:"categories"`
 	Page       int                          `json:"page"`
@@ -423,6 +466,9 @@ type transactionsCategoryArchiveInput struct {
 }
 
 func categoryOutput(c transactions.Category) transactionsCategoryOutput {
+	if c.ID == 0 {
+		return transactionsCategoryOutput{}
+	}
 	return transactionsCategoryOutput{ID: transactionsCategoryID(c.ID.String()), Name: transactionsCategoryName(c.Name), Archived: c.Archived}
 }
 func (tools transactionsTools) categories(ctx context.Context, request *mcp.CallToolRequest, input transactionsCategoriesInput) (transactionsCategoriesOutput, toolRun) {
@@ -454,7 +500,7 @@ func (tools transactionsTools) categoryChange(ctx context.Context, request *mcp.
 	}
 	c, err := tools.service.ChangeCategory(ctx, principal(request), workspace, key, string(name), archive)
 	run := toolRun{workspaceID: workspace, err: transactionsRefusal(request, workspace, err)}
-	if err == nil {
+	if err == nil && c.ID != 0 {
 		run.targetType, run.targetKey = "transactions_category", int64(c.ID)
 	}
 	return categoryOutput(c), run
@@ -481,7 +527,7 @@ func (tools transactionsTools) void(ctx context.Context, request *mcp.CallToolRe
 		run.pending, run.err = pending, err
 		return transactionsEntryOutput{}, run
 	}
-	entry, err := tools.service.Void(ctx, principal(request), workspaceID, transactions.EntryID(key), string(input.Reason))
+	entry, err := tools.service.Void(ctx, principal(request), workspaceID, transactions.EntryID(key), string(input.Reason), string(input.Kind))
 	run.err = transactionsRefusal(request, workspaceID, err)
 	return transactionsOutput(entry), run
 }

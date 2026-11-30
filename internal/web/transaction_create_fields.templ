@@ -13,6 +13,7 @@ templ transactionsCreateFields(data viewmodel.PageData, methods []transactions.M
   amountLocale := draft.amountLocale; if amountLocale == "" { amountLocale = data.Locale }
   amountInfo := transactions.AmountLocale(amountLocale); amountDigits, _ := json.Marshal(amountInfo.Digits)
   amountError := errorKey == "transactions.refund_limit" || errorKey == "transactions.amount_unknown" || errorKey == "transactions.amount_invalid" || errorKey == "transactions.amount_invalid_minor"
+  amountDescription := "transactions-amount-feedback"; if amountError { amountDescription = "transactions-amount-error" }
  }}
  @molecules.EntryField(molecules.EntryFieldProps{ID:"transactions-description", Label:data.T("transactions.description"), Value:draft.description}) {
   <input id="transactions-description" name="description" type="text" value={ draft.description } required { templ.Attributes{"aria-invalid":templ.KV("true", errorKey == "transactions.description_invalid"), "aria-describedby":templ.KV("transactions-description-error", errorKey == "transactions.description_invalid")}... }/>
@@ -28,10 +29,11 @@ templ transactionsCreateFields(data viewmodel.PageData, methods []transactions.M
  }
  <noscript><button class="btn btn-outline btn-sm" type="submit" name="picker_action" value="direction" formnovalidate>{ data.T("transactions.update_direction") }</button></noscript>
  @molecules.EntryField(molecules.EntryFieldProps{ID:"transactions-amount", Label:data.T("transactions.amount"), Value:draft.amount}) {
-  <input id="transactions-amount" name="amount" type="text" inputmode="decimal" data-entry-number="amount" data-entry-number-mode="amount_mode" data-entry-number-positive data-entry-amount-currency="currency" data-entry-amount-digits={ string(amountDigits) } data-entry-amount-decimal={ amountInfo.Decimal } data-entry-amount-group={ amountInfo.Group } data-entry-amount-primary={ strconv.Itoa(amountInfo.Primary) } data-entry-amount-secondary={ strconv.Itoa(amountInfo.Secondary) } data-entry-amount-min-group={ strconv.Itoa(amountInfo.MinGroup) } required value={ draft.amount } autofocus?={ draft.correctionFocus } { templ.Attributes{"aria-invalid":templ.KV("true", amountError), "aria-describedby":templ.KV("transactions-amount-error", amountError)}... }/>
+  <input id="transactions-amount" name="amount" type="text" inputmode="decimal" data-entry-number="amount" data-entry-number-mode="amount_mode" data-entry-number-positive data-entry-amount-currency="currency" data-entry-amount-feedback="transactions-amount-feedback" data-entry-amount-digits={ string(amountDigits) } data-entry-amount-decimal={ amountInfo.Decimal } data-entry-amount-group={ amountInfo.Group } data-entry-amount-primary={ strconv.Itoa(amountInfo.Primary) } data-entry-amount-secondary={ strconv.Itoa(amountInfo.Secondary) } data-entry-amount-min-group={ strconv.Itoa(amountInfo.MinGroup) } required value={ draft.amount } autofocus?={ draft.correctionFocus } aria-describedby={ amountDescription } { templ.Attributes{"aria-invalid":templ.KV("true", amountError)}... }/>
   if amountError {
-   <p id="transactions-amount-error">{ errorMessage }</p>
+   <p id="transactions-amount-error" data-entry-amount-server-error>{ errorMessage }</p>
   }
+  <p id="transactions-amount-feedback" role="status" hidden>{ data.T("transactions.amount_invalid") }</p>
  }
   <details open?={ draft.amountMode == "minor" || errorKey == "transactions.amount_unknown" }>
    <summary class="cursor-pointer">{ data.T("transactions.advanced_amount") }</summary>

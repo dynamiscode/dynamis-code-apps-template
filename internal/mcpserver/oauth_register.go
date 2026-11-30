@@ -93,7 +93,7 @@ func NewAuthorizationServerMetadataHandler(cfg config.MCP) http.Handler {
 		"token_endpoint":                        issuer + "/oauth/token",
 		"revocation_endpoint":                   issuer + "/oauth/revoke",
 		"registration_endpoint":                 issuer + "/oauth/register",
-		"scopes_supported":                      []string{string(identity.ResourcesRead), string(identity.ResourcesWrite)},
+		"scopes_supported":                      supportedScopes,
 		"response_types_supported":              supportedResponseType,
 		"grant_types_supported":                 supportedGrantTypes,
 		"code_challenge_methods_supported":      []string{"S256"},

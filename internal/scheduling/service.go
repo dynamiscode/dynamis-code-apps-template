@@ -47,9 +47,11 @@ type Service struct {
 func NewService(db *sql.DB, auth *identity.Service) *Service { return &Service{db: db, auth: auth} }
 
 func (s *Service) List(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID) ([]Resource, string, error) {
-	if _, err := s.auth.AuthorizePrincipal(ctx, actor, workspace, identity.ResourcesRead); err != nil {
+	if _, err := s.auth.AuthorizePrincipal(ctx, actor, workspace, "scheduling_resources:read"); err != nil {
 		return nil, "", err
 	}
+	_, membersErr := s.auth.AuthorizePrincipal(ctx, actor, workspace, identity.MembersRead)
+	_, hoursErr := s.auth.AuthorizePrincipal(ctx, actor, workspace, "working_hours:read")
 	var zone string
 	if err := s.db.QueryRowContext(ctx, `SELECT time_zone FROM workspaces WHERE id = $1`, workspace).Scan(&zone); err != nil {
 		return nil, "", err
@@ -65,6 +67,9 @@ func (s *Service) List(ctx context.Context, actor identity.Principal, workspace 
 			rows.Close()
 			return nil, "", err
 		}
+		if membersErr != nil {
+			r.UserID = nil
+		}
 		r.WorkingHours = []WorkingHours{}
 		resources = append(resources, r)
 	}
@@ -74,6 +79,9 @@ func (s *Service) List(ctx context.Context, actor identity.Principal, workspace 
 	}
 	if err := rows.Close(); err != nil {
 		return nil, "", err
+	}
+	if hoursErr != nil {
+		return resources, zone, nil
 	}
 	rows, err = s.db.QueryContext(ctx, `SELECT h.resource_id, h.weekday, h.start_time, h.end_time FROM scheduling_working_hours h JOIN scheduling_resources r ON r.id = h.resource_id WHERE r.workspace_id = $1 ORDER BY h.weekday, h.start_time`, workspace)
 	if err != nil {
@@ -97,7 +105,10 @@ func (s *Service) List(ctx context.Context, actor identity.Principal, workspace 
 }
 
 func (s *Service) SetWorkingHours(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, resource ResourceID, hours []WorkingHours) error {
-	return s.write(ctx, actor, workspace, func(tx *sql.Tx) error {
+	return s.write(ctx, actor, workspace, "working_hours:update", func(tx *sql.Tx) error {
+		if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspace, "scheduling_resources:read"); err != nil {
+			return err
+		}
 		for i, h := range hours {
 			start, e1 := time.Parse("15:04", h.Start)
 			end, e2 := time.Parse("15:04", h.End)
@@ -129,18 +140,14 @@ func (s *Service) SetWorkingHours(ctx context.Context, actor identity.Principal,
 	})
 }
 
-func (s *Service) write(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, op func(*sql.Tx) error) error {
+func (s *Service) write(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, permission identity.Permission, op func(*sql.Tx) error) error {
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	p, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspace, identity.ResourcesWrite)
-	if err != nil {
+	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspace, permission); err != nil {
 		return err
-	}
-	if !identity.CanManageScheduling(p) {
-		return identity.ErrForbidden
 	}
 	if err := op(tx); err != nil {
 		return err
@@ -166,7 +173,12 @@ func validResource(ctx context.Context, tx *sql.Tx, workspace identity.Workspace
 
 func (s *Service) Create(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, name string, user *identity.UserID) (Resource, error) {
 	r := Resource{Name: strings.TrimSpace(name), UserID: user, WorkingHours: []WorkingHours{}}
-	err := s.write(ctx, actor, workspace, func(tx *sql.Tx) error {
+	err := s.write(ctx, actor, workspace, "scheduling_resources:create", func(tx *sql.Tx) error {
+		if user != nil {
+			if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspace, identity.MembersRead); err != nil {
+				return err
+			}
+		}
 		if err := validResource(ctx, tx, workspace, r.Name, user); err != nil {
 			return err
 		}
@@ -176,7 +188,10 @@ func (s *Service) Create(ctx context.Context, actor identity.Principal, workspac
 }
 
 func (s *Service) Update(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, resource ResourceID, name string, user *identity.UserID) error {
-	return s.write(ctx, actor, workspace, func(tx *sql.Tx) error {
+	return s.write(ctx, actor, workspace, "scheduling_resources:update", func(tx *sql.Tx) error {
+		if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspace, identity.MembersRead); err != nil {
+			return err
+		}
 		if err := validResource(ctx, tx, workspace, name, user); err != nil {
 			return err
 		}
@@ -196,7 +211,7 @@ func (s *Service) Update(ctx context.Context, actor identity.Principal, workspac
 }
 
 func (s *Service) SetTimeZone(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, zone string) error {
-	return s.write(ctx, actor, workspace, func(tx *sql.Tx) error {
+	return s.write(ctx, actor, workspace, "working_hours:update", func(tx *sql.Tx) error {
 		if zone == "" || zone == "Local" {
 			return ErrInvalidInput
 		}

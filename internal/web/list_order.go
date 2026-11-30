@@ -77,7 +77,14 @@ func (h *Handler) storeColumnOrder(
 		h.renderError(writer, http.StatusNotFound)
 		return
 	}
-	principal, ok := h.clientPreferencePrincipal(writer, request)
+	permission := identity.ResourcesRead
+	if listKey == listprefs.ListMembers {
+		permission = identity.MembersRead
+	}
+	if listKey == listprefs.ListClients {
+		permission = "clients:read"
+	}
+	principal, ok := h.clientPreferencePrincipal(writer, request, permission)
 	if !ok {
 		return
 	}

@@ -7,7 +7,7 @@ import test from "node:test";
 
 test("remaining shard runs new profiles and skips separately sharded profiles", (t) => {
   const workflow = readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8");
-  const match = workflow.match(/-skip '([^']+)' \.\/cmd\/template-init/);
+  const match = workflow.match(/-skip '(\^TestGenerateCatalogProfile\/[^']+)' \.\/cmd\/template-init/);
   assert.ok(match);
   const dir = mkdtempSync(join(tmpdir(), "race-shard-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));

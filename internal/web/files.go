@@ -88,7 +88,7 @@ func (h *Handler) updateFileColumns(writer http.ResponseWriter, request *http.Re
 		h.renderError(writer, http.StatusNotFound)
 		return
 	}
-	principal, ok := h.clientPreferencePrincipal(writer, request)
+	principal, ok := h.clientPreferencePrincipal(writer, request, "files:read")
 	if !ok {
 		return
 	}
@@ -125,8 +125,26 @@ func (h *Handler) filesPage(writer http.ResponseWriter, request *http.Request) {
 
 func (h *Handler) renderFilesPage(writer http.ResponseWriter, request *http.Request, status int, errorKey string) {
 	workspaceID := identity.ParseWorkspaceIDOrZero(request.PathValue("workspaceId"))
-	principal, session, csrf, ok := h.workspaceSession(writer, request, workspaceID, identity.ResourcesRead)
+	principal, session, csrf, ok := h.workspaceSession(writer, request, workspaceID, "")
 	if !ok {
+		return
+	}
+	if !principal.Permissions["files:read"] {
+		if !principal.Permissions["files:create"] {
+			h.renderError(writer, http.StatusForbidden)
+			return
+		}
+		workspaces, err := h.identity.ListWorkspaces(request.Context(), session.UserID)
+		if err != nil {
+			h.renderError(writer, http.StatusInternalServerError)
+			return
+		}
+		data := viewmodel.PageData{
+			Title: "Files", TopbarTitleKey: "files.files", NavPage: "files", NavSection: "workspace",
+			CSRF: csrf, ErrorKey: errorKey, Workspace: workspaceByID(workspaces, workspaceID),
+			Workspaces: workspaces, CurrentPath: h.filesPath(workspaceID),
+		}
+		h.renderFilesTempl(writer, request, status, data, true)
 		return
 	}
 	query, valid := parseFileListQuery(request.URL.Query(), h.cfg.DefaultPageSize)
@@ -196,23 +214,23 @@ func (h *Handler) renderFilesPage(writer http.ResponseWriter, request *http.Requ
 		HasVisibleClientColumns: hasVisibleClientColumns(visible), HasClientFilters: query.Search != "" || query.MIME != "" || query.HasMinSize || query.HasMaxSize,
 		ClearClientFiltersPath: fileClearFiltersPath(request.URL.Path, request.URL.Query()),
 	}
-	h.renderFilesTempl(writer, request, status, data, principal.Permissions[identity.ResourcesWrite])
+	h.renderFilesTempl(writer, request, status, data, principal.Permissions["files:create"])
 }
 
 func (h *Handler) renderFilesTempl(writer http.ResponseWriter, request *http.Request, status int, data viewmodel.PageData, canUpload bool) {
 	data.FilesEnabled = h.filesEnabled
-	data.ClientsEnabled = h.clients != nil
+	data.ClientsEnabled = h.clientsEnabled
 	data.SingleWorkspace = h.workspaceMode == config.WorkspaceModeSingle
 	h.localizePage(writer, &data)
 	data.Title = data.T("files.files")
 	writer.Header().Set("Content-Type", "text/html; charset=utf-8")
 	writer.Header().Set("Cache-Control", "no-store")
 	writer.WriteHeader(status)
-	if listResultsFragment(request) {
+	if data.IsFilesList && listResultsFragment(request) {
 		_ = fileResults(data, canUpload).Render(request.Context(), writer)
 		return
 	}
-	_ = filesPage(data, canUpload).Render(request.Context(), writer)
+	_ = filesPage(data, canUpload, !data.IsFilesList && request.URL.Query().Get("uploaded") == "1").Render(request.Context(), writer)
 }
 
 func fileClearFiltersPath(path string, query url.Values) string {
@@ -231,7 +249,7 @@ func fileClearFiltersPath(path string, query url.Values) string {
 // form both post here.
 func (h *Handler) filesUpload(writer http.ResponseWriter, request *http.Request) {
 	workspaceID := identity.ParseWorkspaceIDOrZero(request.PathValue("workspaceId"))
-	principal, session, _, ok := h.workspaceSession(writer, request, workspaceID, identity.ResourcesWrite)
+	principal, session, _, ok := h.workspaceSession(writer, request, workspaceID, "files:create")
 	if !ok {
 		return
 	}
@@ -271,6 +289,10 @@ func (h *Handler) filesUpload(writer http.ResponseWriter, request *http.Request)
 		h.renderFilesError(writer, request, errorKey)
 		return
 	}
+	if _, err := h.identity.AuthorizePrincipal(request.Context(), principal, workspaceID, "files:read"); err != nil {
+		h.redirect(writer, request, h.filesPath(workspaceID)+"?uploaded=1")
+		return
+	}
 	h.redirect(writer, request, "/workspaces/"+workspaceID.String()+"/files")
 }
 
@@ -280,22 +302,8 @@ func (h *Handler) renderFilesError(writer http.ResponseWriter, request *http.Req
 
 func (h *Handler) fileDownload(writer http.ResponseWriter, request *http.Request) {
 	workspaceID, fileID := identity.ParseWorkspaceIDOrZero(request.PathValue("workspaceId")), appfiles.ParseFileIDOrZero(request.PathValue("fileId"))
-	principal, _, _, ok := h.workspaceSession(writer, request, workspaceID, identity.ResourcesRead)
+	principal, _, _, ok := h.workspaceSession(writer, request, workspaceID, "files:read")
 	if !ok {
-		return
-	}
-	file, url, err := h.files.PresignedGet(request.Context(), principal, workspaceID, fileID)
-	if err == nil {
-		writer.Header().Set("Cache-Control", "private, no-store")
-		http.Redirect(writer, request, url, http.StatusFound)
-		return
-	}
-	if errors.Is(err, appfiles.ErrNotFound) || errors.Is(err, appfiles.ErrInvalidInput) {
-		h.renderError(writer, http.StatusNotFound)
-		return
-	}
-	if !errors.Is(err, appfiles.ErrNotSupported) {
-		h.renderError(writer, http.StatusInternalServerError)
 		return
 	}
 	file, reader, err := h.files.Open(request.Context(), principal, workspaceID, fileID)
@@ -304,6 +312,7 @@ func (h *Handler) fileDownload(writer http.ResponseWriter, request *http.Request
 		return
 	}
 	defer reader.Close()
+	writer.Header().Set("Cache-Control", "private, no-store")
 	writer.Header().Set("Content-Type", fileMIME(file))
 	writer.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": file.OriginalName}))
 	writer.Header().Set("Content-Length", strconv.FormatInt(file.Size, 10))

@@ -21,6 +21,7 @@ import (
 	"example.com/dynamis-code/apps-template/internal/jobs"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 	"example.com/dynamis-code/apps-template/internal/platform/database"
+	"example.com/dynamis-code/apps-template/internal/platform/id"
 	"example.com/dynamis-code/apps-template/internal/platform/secretbox"
 	"example.com/dynamis-code/apps-template/internal/platform/telemetry"
 )
@@ -47,18 +48,21 @@ var SupportedEvents = []string{
 }
 
 type CreateInput struct {
-	Name   string
-	URL    string
-	Events []string
+	Name    string
+	URL     string
+	Events  []string
+	TokenID identity.APITokenID
+	Browser *BrowserMutation
 }
 
 type Webhook struct {
-	ID          WebhookID            `json:"id"`
-	WorkspaceID identity.WorkspaceID `json:"workspaceId"`
-	Name        string               `json:"name"`
-	URL         string               `json:"url"`
-	Events      []string             `json:"events"`
-	CreatedAt   time.Time            `json:"createdAt"`
+	ID              WebhookID            `json:"id"`
+	WorkspaceID     identity.WorkspaceID `json:"workspaceId"`
+	Name            string               `json:"name"`
+	URL             string               `json:"url"`
+	Events          []string             `json:"events"`
+	CreatedAt       time.Time            `json:"createdAt"`
+	AuthorityStatus string               `json:"-"`
 }
 
 type NewWebhook struct {
@@ -141,7 +145,7 @@ func (s *Service) Create(
 	if err != nil {
 		return NewWebhook{}, ErrInvalidInput
 	}
-	if _, err := s.auth.AuthorizePrincipal(ctx, actor, workspaceID, identity.WebhooksManage); err != nil {
+	if _, err := s.auth.AuthorizePrincipal(ctx, actor, workspaceID, "webhooks:create"); err != nil {
 		return NewWebhook{}, identity.ErrForbidden
 	}
 	secret, err := newSecret()
@@ -158,8 +162,47 @@ func (s *Service) Create(
 		return NewWebhook{}, err
 	}
 	defer tx.Rollback()
-	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, identity.WebhooksManage); err != nil {
+	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, "webhooks:create"); err != nil {
 		return NewWebhook{}, identity.ErrForbidden
+	}
+	switch actor.TokenKind {
+	case "":
+	case string(id.TypeToken):
+		if actor.TokenKey != int64(input.TokenID) {
+			return NewWebhook{}, identity.ErrForbidden
+		}
+	default:
+		return NewWebhook{}, identity.ErrForbidden
+	}
+	if err := s.consumeBrowserForm(ctx, tx, actor, workspaceID, "create", 0, input.Browser, struct {
+		Name    string
+		URL     string
+		Events  []string
+		TokenID identity.APITokenID
+	}{name, urlValue, events, input.TokenID}); err != nil {
+		return NewWebhook{}, err
+	}
+	designated, err := s.auth.BackgroundPrincipalInTx(ctx, tx, workspaceID, actor.UserID, input.TokenID)
+	if err != nil {
+		return NewWebhook{}, identity.ErrForbidden
+	}
+	if _, err := s.auth.PlanResourceAccessInTx(ctx, tx, designated, workspaceID, "clients:read"); err != nil {
+		return NewWebhook{}, identity.ErrForbidden
+	}
+	scopes, err := s.auth.BackgroundTokenScopesInTx(ctx, tx, workspaceID, actor.UserID, input.TokenID)
+	if err != nil {
+		return NewWebhook{}, err
+	}
+	if actor.TokenKind != "" {
+		if _, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "clients:read"); err != nil {
+			return NewWebhook{}, err
+		}
+		scopes = "clients:read"
+		if _, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "client_fields:read"); err == nil {
+			scopes += " client_fields:read"
+		} else if !errors.Is(err, identity.ErrForbidden) {
+			return NewWebhook{}, err
+		}
 	}
 	var count int
 	if err := s.queryRow(ctx, tx, "SELECT COUNT(*) FROM webhooks WHERE workspace_id = ?", workspaceID).Scan(&count); err != nil {
@@ -175,13 +218,16 @@ func (s *Service) Create(
 	`, workspaceID, name, urlValue, ciphertext, keyVersion, encodeEvents(events), stamp(now)).Scan(&key); err != nil {
 		return NewWebhook{}, err
 	}
+	if _, err := s.exec(ctx, tx, `INSERT INTO webhook_authority (webhook_id, user_id, token_id, scopes) VALUES (?, ?, ?, ?)`, key, actor.UserID, input.TokenID, scopes); err != nil {
+		return NewWebhook{}, err
+	}
 	webhookID := WebhookID(key)
 	if err := s.auth.RecordAuditInTx(ctx, tx, identity.AuditEvent{
 		EventType: "webhook.created", ActorUserID: actor.UserID, AuthMethod: actor.AuthMethod,
 		WorkspaceID: workspaceID, TargetType: "webhook", TargetKey: int64(webhookID),
 		Action: "webhook.create", Outcome: "success", RequestID: audit.RequestID,
 		SourceAddress: audit.SourceAddress,
-		Metadata:      metadata(map[string]any{"events": events, "host": parsedHost(urlValue)}), CreatedAt: now,
+		Metadata:      metadata(map[string]any{"events": events, "host": parsedHost(urlValue), "credentialId": input.TokenID.String()}), CreatedAt: now,
 	}); err != nil {
 		return NewWebhook{}, err
 	}
@@ -214,7 +260,20 @@ func (s *Service) List(ctx context.Context, actor identity.Principal, workspaceI
 		}
 		result = append(result, webhook)
 	}
-	return result, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	for i := range result {
+		status, err := s.authorityStatus(ctx, workspaceID, result[i].ID)
+		if err != nil {
+			return nil, err
+		}
+		result[i].AuthorityStatus = status
+	}
+	return result, nil
 }
 
 func (s *Service) Delete(
@@ -224,7 +283,7 @@ func (s *Service) Delete(
 	webhookID WebhookID,
 	audit identity.AuditContext,
 ) error {
-	if _, err := s.auth.AuthorizePrincipal(ctx, actor, workspaceID, identity.WebhooksManage); err != nil {
+	if _, err := s.auth.AuthorizePrincipal(ctx, actor, workspaceID, "webhooks:delete"); err != nil {
 		return identity.ErrForbidden
 	}
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
@@ -232,7 +291,7 @@ func (s *Service) Delete(
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, identity.WebhooksManage); err != nil {
+	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, "webhooks:delete"); err != nil {
 		return identity.ErrForbidden
 	}
 	result, err := s.exec(ctx, tx, "DELETE FROM webhooks WHERE id = ? AND workspace_id = ?", webhookID, workspaceID)
@@ -264,10 +323,18 @@ func (s *Service) RotateSecret(
 	webhookID WebhookID,
 	audit identity.AuditContext,
 ) (string, error) {
+	return s.rotateSecret(ctx, actor, workspaceID, webhookID, audit, nil)
+}
+
+func (s *Service) RotateSecretFromBrowser(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, webhookID WebhookID, audit identity.AuditContext, browser BrowserMutation) (string, error) {
+	return s.rotateSecret(ctx, actor, workspaceID, webhookID, audit, &browser)
+}
+
+func (s *Service) rotateSecret(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, webhookID WebhookID, audit identity.AuditContext, browser *BrowserMutation) (string, error) {
 	if !s.secrets.Configured() {
 		return "", ErrSecretKey
 	}
-	if _, err := s.auth.AuthorizePrincipal(ctx, actor, workspaceID, identity.WebhooksManage); err != nil {
+	if _, err := s.auth.AuthorizePrincipal(ctx, actor, workspaceID, "webhooks:rotate"); err != nil {
 		return "", identity.ErrForbidden
 	}
 	secret, err := newSecret()
@@ -284,8 +351,11 @@ func (s *Service) RotateSecret(
 		return "", err
 	}
 	defer tx.Rollback()
-	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, identity.WebhooksManage); err != nil {
+	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, "webhooks:rotate"); err != nil {
 		return "", identity.ErrForbidden
+	}
+	if err := s.consumeBrowserForm(ctx, tx, actor, workspaceID, "rotate", webhookID, browser, webhookID); err != nil {
+		return "", err
 	}
 	result, err := s.exec(ctx, tx, "UPDATE webhooks SET secret_ciphertext = ?, secret_key_version = ? WHERE id = ? AND workspace_id = ?", ciphertext, keyVersion, webhookID, workspaceID)
 	if err != nil {
@@ -296,6 +366,11 @@ func (s *Service) RotateSecret(
 		return "", err
 	}
 	if changed != 1 {
+		if browser != nil {
+			if err := tx.Commit(); err != nil {
+				return "", err
+			}
+		}
 		return "", ErrNotFound
 	}
 	if err := s.auth.RecordAuditInTx(ctx, tx, identity.AuditEvent{
@@ -383,6 +458,7 @@ func (s *Service) PublishInTx(
 	eventType string,
 	data []byte,
 	occurredAt time.Time,
+	clientChangeID int64,
 ) error {
 	if len(data) == 0 || len(data) > maxWebhookPayloadBytes || !contains(SupportedEvents, eventType) {
 		return ErrInvalidInput
@@ -419,6 +495,15 @@ func (s *Service) PublishInTx(
 	if len(targets) == 0 {
 		return nil
 	}
+	var deleted *deletedClientAuthority
+	if eventType == "client.deleted" {
+		deleted = &deletedClientAuthority{}
+		if err := s.queryRow(ctx, tx, `SELECT client_id, COALESCE(created_by_user_id, 0) FROM client_events
+			WHERE id = ? AND workspace_id = ? AND event_type = 'deleted'`, clientChangeID, workspaceID).
+			Scan(&deleted.ClientID, &deleted.CreatorID); err != nil {
+			return err
+		}
+	}
 	var eventKey int64
 	if err := s.queryRow(ctx, tx, `
 		INSERT INTO webhook_events (workspace_id, event_type, created_at)
@@ -428,10 +513,14 @@ func (s *Service) PublishInTx(
 	}
 	eventID := EventID(eventKey)
 	for _, target := range targets {
-		envelope, err := json.Marshal(map[string]any{
+		body := map[string]any{
 			"id": eventID, "type": eventType, "timestamp": occurredAt.UTC(),
 			"workspaceId": workspaceID, "data": raw,
-		})
+		}
+		if deleted != nil {
+			body["_deletedClient"] = deleted
+		}
+		envelope, err := json.Marshal(body)
 		if err != nil {
 			return err
 		}
@@ -526,11 +615,11 @@ func (s *Service) deliverOne(ctx context.Context, workspaceID identity.Workspace
 	var eventType, payload, urlValue, encrypted string
 	var attempt, keyVersion int
 	err := s.queryRow(ctx, s.db, `
-		SELECT d.id, d.webhook_id, d.event_id, d.event_type, d.payload,
+		SELECT d.id, d.webhook_id, d.event_id, d.event_type,
 			d.attempt_count, w.url, w.secret_ciphertext, w.secret_key_version
 		FROM webhook_deliveries d JOIN webhooks w ON w.id = d.webhook_id
 		WHERE d.id = ? AND d.status = 'pending' AND w.workspace_id = ?
-	`, deliveryID, workspaceID).Scan(&deliveryID, &webhookID, &eventKey, &eventType, &payload, &attempt, &urlValue, &encrypted, &keyVersion)
+	`, deliveryID, workspaceID).Scan(&deliveryID, &webhookID, &eventKey, &eventType, &attempt, &urlValue, &encrypted, &keyVersion)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
@@ -540,6 +629,21 @@ func (s *Service) deliverOne(ctx context.Context, workspaceID identity.Workspace
 	attempt++
 	if attempt < jobAttempt {
 		attempt = jobAttempt
+	}
+	payload, err = s.authorizeDeliveryRead(ctx, workspaceID, webhookID, deliveryID)
+	if err != nil {
+		if auditErr := s.auditDelivery(ctx, workspaceID, webhookID, "denied"); auditErr != nil {
+			return jobs.Failure{Category: "storage-error"}
+		}
+		return s.deliveryFailure(ctx, deliveryID, attempt, 0, "authorization-unavailable", now)
+	}
+	storedPayload := payload
+	payload, err = s.authorizedPayload(ctx, workspaceID, webhookID, payload)
+	if err != nil {
+		if auditErr := s.auditDelivery(ctx, workspaceID, webhookID, "denied"); auditErr != nil {
+			return jobs.Failure{Category: "storage-error"}
+		}
+		return s.deliveryFailure(ctx, deliveryID, attempt, 0, "authorization-unavailable", now)
 	}
 	if _, err := s.exec(ctx, s.db, "UPDATE webhook_deliveries SET attempt_count = ? WHERE id = ? AND status = 'pending'", attempt, deliveryID); err != nil {
 		return jobs.Failure{Category: "storage-error"}
@@ -562,6 +666,13 @@ func (s *Service) deliverOne(ctx context.Context, workspaceID identity.Workspace
 	request.Header.Set("Webhook-Id", eventID)
 	request.Header.Set("Webhook-Timestamp", timestamp)
 	request.Header.Set("Webhook-Signature", "v1,"+base64.RawStdEncoding.EncodeToString(mac.Sum(nil)))
+	currentPayload, err := s.authorizedPayload(ctx, workspaceID, webhookID, storedPayload)
+	if err != nil || currentPayload != payload {
+		if auditErr := s.auditDelivery(ctx, workspaceID, webhookID, "denied"); auditErr != nil {
+			return jobs.Failure{Category: "storage-error"}
+		}
+		return s.deliveryFailure(ctx, deliveryID, attempt, 0, "authorization-unavailable", now)
+	}
 	response, err := s.client.Do(request)
 	if err != nil {
 		return s.deliveryFailure(ctx, deliveryID, attempt, 0, "network-error", now)
@@ -572,6 +683,9 @@ func (s *Service) deliverOne(ctx context.Context, workspaceID identity.Workspace
 		return s.deliveryFailure(ctx, deliveryID, attempt, response.StatusCode, "remote-status", now)
 	}
 	outcome := evaluateDeliveryOutcome(attempt, maxAttempts, response.StatusCode, "", now)
+	if err := s.auditDelivery(ctx, workspaceID, webhookID, "success"); err != nil {
+		return jobs.Failure{Category: "storage-error"}
+	}
 	if _, err := s.exec(ctx, s.db, `
 		UPDATE webhook_deliveries SET status = ?, delivered_at = ?,
 		next_attempt_at = NULL, last_status_code = ?, last_error = NULL WHERE id = ? AND status = 'pending'
@@ -653,12 +767,45 @@ func safeDialContext(ctx context.Context, network, address string) (net.Conn, er
 	if err != nil {
 		return nil, err
 	}
-	allowLoopback := isLoopbackHost(host)
+	var dialer net.Dialer
+	return dialWebhookIPs(ctx, network, port, ips, isLoopbackHost(host), dialer.DialContext)
+}
+
+func dialWebhookIPs(ctx context.Context, network, port string, ips []net.IP, allowLoopback bool, dial func(context.Context, string, string) (net.Conn, error)) (net.Conn, error) {
+	if _, ok := ctx.Deadline(); !ok {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, deliveryRequestTimeout)
+		defer cancel()
+	}
+	remaining := 0
+	for _, ip := range ips {
+		if !restrictedIP(ip) || allowLoopback {
+			remaining++
+		}
+	}
+	var lastErr error
 	for _, ip := range ips {
 		if restrictedIP(ip) && !allowLoopback {
 			continue
 		}
-		return (&net.Dialer{}).DialContext(ctx, network, net.JoinHostPort(ip.String(), port))
+		dialCtx := ctx
+		cancel := func() {}
+		if deadline, ok := ctx.Deadline(); ok && remaining > 1 {
+			dialCtx, cancel = context.WithDeadline(ctx, time.Now().Add(time.Until(deadline)/time.Duration(remaining)))
+		}
+		conn, err := dial(dialCtx, network, net.JoinHostPort(ip.String(), port))
+		cancel()
+		remaining--
+		if err == nil {
+			return conn, nil
+		}
+		lastErr = err
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+	}
+	if lastErr != nil {
+		return nil, lastErr
 	}
 	return nil, errors.New("webhook endpoint resolves to a restricted address")
 }

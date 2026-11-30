@@ -1,6 +1,8 @@
 package main
 
 import (
+	"go/parser"
+	"go/token"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -52,6 +54,28 @@ func TestTransactionsPruningRejectsHistoricalViews(t *testing.T) {
 	if strings.Contains(pruned, "ListTransactions") || strings.Contains(pruned, "CanReadTransactions") ||
 		!strings.Contains(pruned, `return listKey != "transactions"`) {
 		t.Fatalf("unexpected list view pruning: %s", pruned)
+	}
+}
+func TestTransactionsOmissionKeepsOtherListTests(t *testing.T) {
+	_, file, _, _ := runtime.Caller(0)
+	root := filepath.Clean(filepath.Join(filepath.Dir(file), "..", ".."))
+	for _, tc := range []struct{ path, kept string }{
+		{"internal/listprefs/service_test.go", "TestPreferencesMergeIndependentlyAndResetByUserWorkspaceAndList"},
+		{"internal/listviews/service_test.go", "TestSharedViewsAreSharedAndRefusedOutsideTheRules"},
+	} {
+		t.Run(tc.path, func(t *testing.T) {
+			source, err := os.ReadFile(filepath.Join(root, tc.path))
+			if err != nil {
+				t.Fatal(err)
+			}
+			output := string(disableTransactionsSource(tc.path, source))
+			if strings.Contains(output, "ListTransactions") || strings.Contains(output, `"transactions:read"`) || !strings.Contains(output, tc.kept) {
+				t.Fatal("transaction pruning removed unrelated tests or retained transaction tests")
+			}
+			if _, err := parser.ParseFile(token.NewFileSet(), tc.path, output, 0); err != nil {
+				t.Fatal(err)
+			}
+		})
 	}
 }
 
@@ -119,5 +143,94 @@ func TestTransactionsProfileGeneration(t *testing.T) {
 				t.Fatalf("generated application tests: %v", err)
 			}
 		})
+	}
+}
+
+func TestTransactionsOmissionPrunesOAuthScopes(t *testing.T) {
+	_, file, _, _ := runtime.Caller(0)
+	root := filepath.Clean(filepath.Join(filepath.Dir(file), "..", ".."))
+	for _, path := range []string{"internal/identity/mcp_oauth.go", "internal/mcpserver/oauth.go", "internal/mcpserver/server.go", "internal/web/mcp_consent.go", "internal/web/public_pages_templ.go"} {
+		raw, err := os.ReadFile(filepath.Join(root, path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, withoutClients := range []bool{false, true} {
+			source := raw
+			if withoutClients {
+				source = disableClientsSource(path, source)
+			}
+			source = disableTransactionsSource(path, source)
+			if strings.Contains(string(source), `"transactions:`) || strings.Contains(string(source), `"payment_methods:`) || strings.Contains(string(source), `"expense_categories:`) || strings.Contains(string(source), `"transactions_`) {
+				t.Errorf("%s retains transaction actions", path)
+			}
+			if path != "internal/mcpserver/server.go" && !strings.Contains(string(source), `"currencies:read"`) {
+				t.Errorf("%s removed shared currency scope", path)
+			}
+			if _, err := parser.ParseFile(token.NewFileSet(), path, source, parser.AllErrors); err != nil {
+				t.Errorf("%s withoutClients=%v: %v", path, withoutClients, err)
+			}
+		}
+	}
+}
+
+func TestCurrencyOAuthScopeProfileMatrix(t *testing.T) {
+	_, file, _, _ := runtime.Caller(0)
+	root := filepath.Clean(filepath.Join(filepath.Dir(file), "..", ".."))
+	for _, path := range []string{"internal/identity/mcp_oauth.go", "internal/mcpserver/oauth.go", "internal/web/mcp_consent.go", "internal/web/public_pages_templ.go"} {
+		raw, err := os.ReadFile(filepath.Join(root, path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, tc := range []struct {
+			name                           string
+			clients, catalog, transactions bool
+		}{
+			{"neither", true, false, false},
+			{"neither-without-clients", false, false, false},
+			{"catalog-only", true, true, false},
+			{"transactions-only", true, false, true},
+			{"both", true, true, true},
+		} {
+			source := raw
+			if !tc.clients {
+				source = disableClientsSource(path, source)
+			}
+			if !tc.catalog {
+				source = disableCatalogSource(path, source)
+			}
+			if !tc.transactions {
+				source = disableTransactionsSource(path, source)
+			}
+			if !tc.catalog && !tc.transactions {
+				source = disableCurrencyOAuthSource(path, source)
+			}
+			if got := strings.Contains(string(source), `"currencies:read"`); got != (tc.catalog || tc.transactions) {
+				t.Errorf("%s %s: currency scope present = %v", path, tc.name, got)
+			}
+			if _, err := parser.ParseFile(token.NewFileSet(), path, source, parser.AllErrors); err != nil {
+				t.Errorf("%s %s: %v", path, tc.name, err)
+			}
+		}
+	}
+}
+
+func TestClientCascadeOAuthScopeProfile(t *testing.T) {
+	_, file, _, _ := runtime.Caller(0)
+	root := filepath.Clean(filepath.Join(filepath.Dir(file), "..", ".."))
+	for _, path := range []string{"internal/identity/mcp_oauth.go", "internal/mcpserver/oauth.go", "internal/web/mcp_consent.go", "internal/web/public_pages_templ.go"} {
+		raw, err := os.ReadFile(filepath.Join(root, path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(raw), `"engagements:delete"`) {
+			t.Errorf("%s lacks cascade scope", path)
+		}
+		pruned := disableClientsSource(path, raw)
+		if strings.Contains(string(pruned), `"engagements:delete"`) {
+			t.Errorf("%s retains cascade scope without Clients", path)
+		}
+		if _, err := parser.ParseFile(token.NewFileSet(), path, pruned, parser.AllErrors); err != nil {
+			t.Errorf("%s: %v", path, err)
+		}
 	}
 }

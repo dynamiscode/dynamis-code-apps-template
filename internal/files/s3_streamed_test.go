@@ -156,7 +156,10 @@ func TestStreamedS3ContentWriteDeniesViewer(t *testing.T) {
 	if err := db.QueryRow("INSERT INTO users (email, password_hash, created_at) VALUES (?, NULL, ?) RETURNING id", "viewer-only@example.com", now).Scan(&viewerID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec("INSERT INTO workspace_members (workspace_id, user_id, role, created_at) VALUES (?, ?, ?, ?)", owner.WorkspaceID, viewerID, "viewer", now); err != nil {
+	if _, err := db.Exec("INSERT INTO workspace_roles (workspace_id, id, version, name, parents, grants) VALUES (?, 'viewer', 1, 'Viewer', '[]', '[{\"Permission\":\"resources:read\"},{\"Permission\":\"files:read\"}]')", owner.WorkspaceID); err != nil {
+		t.Fatal(err)
+	}
+	if err := auth.AddMember(ctx, ownerActor, viewerID, identity.Member, identity.AuditContext{}, "viewer"); err != nil {
 		t.Fatal(err)
 	}
 	viewer, err := auth.Authorize(ctx, viewerID, owner.WorkspaceID, identity.ResourcesRead)

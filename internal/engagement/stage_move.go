@@ -33,11 +33,17 @@ func (s *Service) StageEngagementCount(ctx context.Context, actor identity.Princ
 		return 0, err
 	}
 	defer tx.Rollback()
-	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, identity.WorkspaceUpdate); err != nil {
-		return 0, identity.ErrForbidden
+	if _, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "engagement_stages:read"); err != nil {
+		return 0, err
 	}
+	plan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "engagements:read")
+	if err != nil {
+		return 0, err
+	}
+	predicate, args := engagementPredicate(plan, "e")
+	args = append(args, workspaceID, stageID)
 	var count int
-	err = tx.QueryRowContext(ctx, database.Rebind(s.driver, `SELECT (SELECT COUNT(*) FROM engagements e WHERE e.workspace_id = s.workspace_id AND e.stage_id = s.id) FROM engagement_stages s WHERE s.workspace_id = ? AND s.id = ? AND s.archived_at IS NULL`), workspaceID, stageID).Scan(&count)
+	err = tx.QueryRowContext(ctx, database.Rebind(s.driver, `SELECT (SELECT COUNT(*) FROM engagements e WHERE e.workspace_id = s.workspace_id AND e.stage_id = s.id AND `+predicate+`) FROM engagement_stages s WHERE s.workspace_id = ? AND s.id = ? AND s.archived_at IS NULL`), args...).Scan(&count)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, ErrInvalidInput
 	}
@@ -65,8 +71,8 @@ func (s *Service) MoveStages(ctx context.Context, actor identity.Principal, work
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, identity.WorkspaceUpdate); err != nil {
-		return identity.ErrForbidden
+	if _, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "engagement_stages:update"); err != nil {
+		return err
 	}
 	rows, err := tx.QueryContext(ctx, database.Rebind(s.driver, `SELECT id, name, kind, archived_at IS NOT NULL FROM engagement_stages WHERE workspace_id = ? ORDER BY CASE kind WHEN 'open' THEN 0 WHEN 'won' THEN 1 ELSE 2 END, position`), workspaceID)
 	if err != nil {
@@ -138,11 +144,17 @@ func (s *Service) MoveStages(ctx context.Context, actor identity.Principal, work
 		return ErrInvalidInput
 	}
 	if moved.Kind != newKind {
+		plan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "engagements:read")
+		if err != nil {
+			return err
+		}
 		if !confirmed {
 			return ErrConfirmationRequired
 		}
+		predicate, args := engagementPredicate(plan, "e")
+		args = append([]any{workspaceID, movedID}, args...)
 		var count int
-		if err := tx.QueryRowContext(ctx, database.Rebind(s.driver, `SELECT COUNT(*) FROM engagements WHERE workspace_id = ? AND stage_id = ?`), workspaceID, movedID).Scan(&count); err != nil {
+		if err := tx.QueryRowContext(ctx, database.Rebind(s.driver, `SELECT COUNT(*) FROM engagements e WHERE e.workspace_id = ? AND e.stage_id = ? AND `+predicate), args...).Scan(&count); err != nil {
 			return err
 		}
 		if count != expectedCount {

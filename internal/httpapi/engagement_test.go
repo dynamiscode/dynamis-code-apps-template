@@ -129,7 +129,7 @@ func TestEngagementThroughREST(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	readOnly, err := auth.CreateAPIToken(ctx, principal, "read-only", []identity.Permission{identity.ResourcesRead}, nil, identity.AuditContext{})
+	readOnly, err := auth.CreateAPIToken(ctx, principal, "read-only", []identity.Permission{"engagements:read", "engagement_stages:read", "clients:read", identity.MembersRead}, nil, identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -253,4 +253,112 @@ func TestEngagementThroughREST(t *testing.T) {
 		t.Fatalf("delete client: %d %s", deleted.Code, deleted.Body.String())
 	}
 	assertProblem(t, serveAuthorized(handler, http.MethodGet, base+"/engagements/"+e.ID, "", readOnly.Secret, nil), http.StatusNotFound, "not-found")
+}
+
+func TestEngagementStageCreateWithoutReadThroughREST(t *testing.T) {
+	handler, db, workspace, _ := testHandler(t)
+	auth, err := identity.NewService(db, config.SQLite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var userID identity.UserID
+	var workspaceID identity.WorkspaceID
+	if err := db.QueryRow("SELECT user_id, workspace_id FROM workspace_members LIMIT 1").Scan(&userID, &workspaceID); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	actor, err := auth.Authorize(ctx, userID, workspaceID, "engagement_stages:create")
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, err := auth.CreateAPIToken(ctx, actor, "stage-create-only", []identity.Permission{"engagement_stages:create"}, nil, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := "/api/v1/workspaces/" + workspace + "/engagement-stages"
+	created := serveAuthorized(handler, http.MethodPost, path, `{"name":"Private stage","kind":"open"}`, token.Secret, nil)
+	if created.Code != http.StatusNoContent || created.Body.Len() != 0 {
+		t.Fatalf("create-only response: %d %s", created.Code, created.Body.String())
+	}
+	assertProblem(t, serveAuthorized(handler, http.MethodGet, path, "", token.Secret, nil), http.StatusForbidden, "insufficient-scope")
+	var count int
+	if err := db.QueryRow("SELECT COUNT(*) FROM engagement_stages WHERE workspace_id = ? AND name = ?", workspaceID, "Private stage").Scan(&count); err != nil || count != 1 {
+		t.Fatalf("created stage count = %d, %v", count, err)
+	}
+}
+
+func TestConditionalEngagementCreateThroughREST(t *testing.T) {
+	handler, db, workspace, ownerToken := testHandler(t)
+	base := "/api/v1/workspaces/" + workspace
+	client := serveAuthorized(handler, http.MethodPost, base+"/clients", `{"displayName":"Client"}`, ownerToken, nil)
+	stage := serveAuthorized(handler, http.MethodPost, base+"/engagement-stages", `{"name":"Open","kind":"open"}`, ownerToken, nil)
+	if client.Code != http.StatusCreated || stage.Code != http.StatusCreated {
+		t.Fatalf("fixtures: client=%d stage=%d", client.Code, stage.Code)
+	}
+	var clientID, stageID struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal(client.Body.Bytes(), &clientID); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(stage.Body.Bytes(), &stageID); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	auth, err := identity.NewService(db, config.SQLite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ownerID identity.UserID
+	var workspaceID identity.WorkspaceID
+	if err := db.QueryRowContext(ctx, `SELECT user_id, workspace_id FROM workspace_members LIMIT 1`).Scan(&ownerID, &workspaceID); err != nil {
+		t.Fatal(err)
+	}
+	owner, err := auth.Authorize(ctx, ownerID, workspaceID, identity.RolesCreate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	change := identity.RoleChange{Kind: identity.RoleChangeCreate, Draft: identity.WorkspaceRoleDraft{Name: "Assigned creator", Grants: []identity.RoleGrant{
+		{Permission: "clients:read"}, {Permission: "engagement_stages:read"},
+		{Permission: "engagements:create", Conditions: []identity.RoleCondition{identity.RoleConditionAssignedToCurrentMember}},
+	}}}
+	preview, err := auth.PreviewWorkspaceRoleChange(ctx, owner, change, identity.RoleImpactQuery{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := auth.ApplyWorkspaceRoleChange(ctx, owner, change, preview.PreviewToken, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	roles, err := auth.ListWorkspaceRoles(ctx, owner)
+	if err != nil || len(roles) != 1 {
+		t.Fatalf("roles: %v %v", roles, err)
+	}
+	var userID identity.UserID
+	if err := db.QueryRowContext(ctx, `INSERT INTO users (email, created_at) VALUES (?, ?) RETURNING id`, "creator@example.com", "2026-01-01T00:00:00Z").Scan(&userID); err != nil {
+		t.Fatal(err)
+	}
+	var memberID identity.MemberID
+	if err := db.QueryRowContext(ctx, `INSERT INTO workspace_members (workspace_id, user_id, role, created_at) VALUES (?, ?, ?, ?) RETURNING id`, workspaceID, userID, identity.Member, "2026-01-01T00:00:00Z").Scan(&memberID); err != nil {
+		t.Fatal(err)
+	}
+	if err := auth.SetMemberWorkspaceRoles(ctx, owner, memberID, []identity.WorkspaceRoleID{roles[0].ID}, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	actor := identity.Principal{UserID: userID, WorkspaceID: workspaceID, AuthMethod: "test"}
+	token, err := auth.CreateAPIToken(ctx, actor, "create", []identity.Permission{"engagements:create", "engagement_stages:read", "clients:read"}, nil, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := `{"name":"Denied","clientId":"` + clientID.ID + `","stageId":"` + stageID.ID + `"}`
+	response := serveAuthorized(handler, http.MethodPost, base+"/engagements", body, token.Secret, nil)
+	if response.Code != http.StatusForbidden {
+		t.Fatalf("conditional create: %d %s", response.Code, response.Body.String())
+	}
+	var rows, events int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM engagements WHERE workspace_id = ?`, workspaceID).Scan(&rows); err != nil || rows != 0 {
+		t.Fatalf("denied rows: %d %v", rows, err)
+	}
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM audit_events WHERE workspace_id = ? AND event_type = 'engagement.created'`, workspaceID).Scan(&events); err != nil || events != 0 {
+		t.Fatalf("denied audit: %d %v", events, err)
+	}
 }

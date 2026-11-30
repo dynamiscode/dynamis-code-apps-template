@@ -49,7 +49,7 @@ func TestCategoryWithRefundReplacementAndMethodRename(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Void(ctx, actor, owner.WorkspaceID, refund.ID, "Wrong amount"); err != nil {
+	if _, err := s.Void(ctx, actor, owner.WorkspaceID, refund.ID, "Wrong amount", "refund"); err != nil {
 		t.Fatal(err)
 	}
 	replacement, err := s.Create(ctx, actor, owner.WorkspaceID, Input{Description: "Replacement", Direction: "out", AmountMinor: 150, Currency: "USD", PaymentMethod: method.ID, CategoryID: &category.ID, ReplacesEntryID: refund.ID, RefundOfEntryID: receipt.ID})

@@ -189,4 +189,118 @@ func TestActionQueue(t *testing.T) {
 	if err != nil || dashboard.Overdue != 7 || len(dashboard.OverdueActions) != 5 || len(dashboard.TodayActions) != 1 {
 		t.Fatalf("bounded previews: %+v %v", dashboard, err)
 	}
+	var user identity.UserID
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	if err := db.QueryRowContext(ctx, `INSERT INTO users (email, created_at) VALUES (?, ?) RETURNING id`, "queue-member@example.com", now).Scan(&user); err != nil {
+		t.Fatal(err)
+	}
+	var member identity.MemberID
+	if err := db.QueryRowContext(ctx, `INSERT INTO workspace_members (workspace_id, user_id, role, created_at) VALUES (?, ?, ?, ?) RETURNING id`, boot.WorkspaceID, user, identity.Member, now).Scan(&member); err != nil {
+		t.Fatal(err)
+	}
+	assigned := []identity.RoleCondition{identity.RoleConditionAssignedToCurrentMember}
+	change := identity.RoleChange{Kind: identity.RoleChangeCreate, Draft: identity.WorkspaceRoleDraft{Name: "Assigned queue", Grants: []identity.RoleGrant{
+		{Permission: "engagements:read", Conditions: assigned},
+		{Permission: "engagements:update", Conditions: assigned},
+	}}}
+	preview, err := auth.PreviewWorkspaceRoleChange(ctx, owner, change, identity.RoleImpactQuery{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := auth.ApplyWorkspaceRoleChange(ctx, owner, change, preview.PreviewToken, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	roles, err := auth.ListWorkspaceRoles(ctx, owner)
+	if err != nil || len(roles) != 1 {
+		t.Fatalf("roles: %v %v", roles, err)
+	}
+	if err := auth.SetMemberWorkspaceRoles(ctx, owner, member, []identity.WorkspaceRoleID{roles[0].ID}, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.SetAssignee(ctx, owner, boot.WorkspaceID, ids[1], user, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	actor := identity.Principal{UserID: user, WorkspaceID: boot.WorkspaceID, AuthMethod: "test"}
+	p, err = svc.ListActionQueue(ctx, actor, boot.WorkspaceID, ActionQueueOptions{Page: 1, Limit: 1})
+	if err != nil || len(p.Entries) != 1 || p.HasMore || p.Entries[0].EngagementID != ids[1] || p.Entries[0].ClientID != 0 || p.Entries[0].ClientName != "" || p.Entries[0].Action.OwnerID != 0 || p.Entries[0].OwnerEmail != "" {
+		t.Fatalf("conditional queue: %+v %v", p, err)
+	}
+	p, err = svc.ListActionQueue(ctx, actor, boot.WorkspaceID, ActionQueueOptions{OwnerID: &boot.UserID, Page: 1, Limit: 1})
+	if err != nil || len(p.Entries) != 0 || p.HasMore {
+		t.Fatalf("hidden owner filter: %+v %v", p, err)
+	}
+	due, err := svc.ListDue(ctx, actor, boot.WorkspaceID, dates[1])
+	if err != nil || len(due) != 1 || due[0].ID != ids[1] || due[0].ClientID != 0 || due[0].NextAction.OwnerID != 0 || due[0].AssigneeID != user {
+		t.Fatalf("conditional due: %+v %v", due, err)
+	}
+	if err := svc.SetQuote(ctx, actor, boot.WorkspaceID, ids[0], Quote{Status: "sent"}, identity.AuditContext{}); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("hidden quote update: %v", err)
+	}
+	if _, _, err := svc.ListActionHistory(ctx, actor, boot.WorkspaceID, ids[0], 1); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("hidden action history: %v", err)
+	}
+	if _, _, err := svc.ListActivity(ctx, actor, boot.WorkspaceID, ids[0], 1); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("hidden activity: %v", err)
+	}
+	for name, operation := range map[string]func() error{
+		"agreement": func() error {
+			return svc.SetAgreement(ctx, actor, boot.WorkspaceID, ids[0], Agreement{Recorded: true}, identity.AuditContext{})
+		},
+		"set action": func() error {
+			return svc.SetNextAction(ctx, actor, boot.WorkspaceID, ids[0], NextAction{Text: "Denied"}, identity.AuditContext{})
+		},
+		"complete": func() error {
+			return svc.CompleteNextAction(ctx, actor, boot.WorkspaceID, ids[0], 2, identity.AuditContext{})
+		},
+		"reschedule": func() error {
+			return svc.RescheduleNextAction(ctx, actor, boot.WorkspaceID, ids[0], 2, dates[1], identity.AuditContext{})
+		},
+		"reopen": func() error {
+			return svc.ReopenNextAction(ctx, actor, boot.WorkspaceID, ids[0], 1, 2, identity.AuditContext{})
+		},
+		"assignee": func() error {
+			return svc.SetAssignee(ctx, actor, boot.WorkspaceID, ids[0], user, identity.AuditContext{})
+		},
+	} {
+		if err := operation(); !errors.Is(err, ErrNotFound) {
+			t.Fatalf("hidden %s: %v", name, err)
+		}
+	}
+	if err := svc.SetAssignee(ctx, actor, boot.WorkspaceID, ids[1], boot.UserID, identity.AuditContext{}); !errors.Is(err, identity.ErrForbidden) {
+		t.Fatalf("reassign outside grant: %v", err)
+	}
+	if err := svc.SetQuote(ctx, actor, boot.WorkspaceID, ids[1], Quote{Status: "sent"}, identity.AuditContext{}); err != nil {
+		t.Fatalf("assigned quote update: %v", err)
+	}
+	if err := svc.SetNextAction(ctx, actor, boot.WorkspaceID, ids[1], NextAction{Text: "Replacement", OwnerID: user}, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	history, _, err := svc.ListActionHistory(ctx, actor, boot.WorkspaceID, ids[1], 1)
+	if err != nil || len(history) != 1 || history[0].OwnerName != "" || history[0].ActorName != "queue-member@example.com" {
+		t.Fatalf("masked history: %+v %v", history, err)
+	}
+	activity, _, err := svc.ListActivity(ctx, actor, boot.WorkspaceID, ids[1], 1)
+	if err != nil || len(activity) != 1 || activity[0].OwnerName != "" || activity[0].ActorName != "queue-member@example.com" {
+		t.Fatalf("masked activity: %+v %v", activity, err)
+	}
+	token, err := auth.CreateAPIToken(ctx, actor, "queue read", []identity.Permission{"engagements:read"}, nil, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	credential, err := auth.AuthenticateAPIToken(ctx, token.Secret, "engagements:read", identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := svc.ListActionHistory(ctx, credential, boot.WorkspaceID, ids[1], 1); err != nil {
+		t.Fatalf("scoped history: %v", err)
+	}
+	if err := svc.SetQuote(ctx, credential, boot.WorkspaceID, ids[1], Quote{Status: "sent"}, identity.AuditContext{}); !errors.Is(err, identity.ErrForbidden) {
+		t.Fatalf("token update outside scope: %v", err)
+	}
+	if err := auth.SetMemberWorkspaceRoles(ctx, owner, member, nil, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := svc.ListActionHistory(ctx, credential, boot.WorkspaceID, ids[1], 1); !errors.Is(err, identity.ErrForbidden) {
+		t.Fatalf("revoked history: %v", err)
+	}
 }

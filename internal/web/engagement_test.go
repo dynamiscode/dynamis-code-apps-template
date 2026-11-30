@@ -71,7 +71,7 @@ func TestEngagementLabelThroughWeb(t *testing.T) {
 		t.Fatalf("view: %d %s", r.Code, r.Body.String())
 	}
 	r = request(env.routes, http.MethodGet, "/workspaces/"+env.workspaceID.String()+"/clients", nil, env.viewerCookies, nil)
-	if r.Code != http.StatusOK || strings.Contains(r.Body.String(), `href="`+path+`"`) {
+	if r.Code != http.StatusOK || !strings.Contains(r.Body.String(), `href="`+path+`"`) {
 		t.Fatalf("clients stage settings: %d %s", r.Code, r.Body.String())
 	}
 	for _, suffix := range []string{"", "/engagements", "/clients", "/client-fields"} {
@@ -1095,5 +1095,122 @@ func TestStageGroupMoveConfirmationAndStaleSnapshot(t *testing.T) {
 	stale := request(env.routes, http.MethodPost, path+"/reorder", values, env.cookies, nil)
 	if stale.Code != http.StatusConflict || !strings.Contains(stale.Body.String(), "changed") {
 		t.Fatalf("stale move: %d %s", stale.Code, stale.Body.String())
+	}
+}
+
+func TestConditionalEngagementCreateThroughWeb(t *testing.T) {
+	env := newClientsTestEnv(t)
+	ctx := context.Background()
+	owner, err := env.auth.Authorize(ctx, env.ownerID, env.workspaceID, identity.RolesCreate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client, err := clients.NewService(env.db, config.SQLite, env.auth, 50).Create(ctx, owner, env.workspaceID, clients.Input{DisplayName: "Client"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stage, err := engagement.NewService(env.db, config.SQLite, env.auth).CreateStage(ctx, owner, env.workspaceID, engagement.StageInput{Name: "Open", Kind: "open"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	change := identity.RoleChange{Kind: identity.RoleChangeCreate, Draft: identity.WorkspaceRoleDraft{Name: "Assigned creator", Grants: []identity.RoleGrant{
+		{Permission: "clients:read"}, {Permission: "engagement_stages:read"},
+		{Permission: "engagements:create", Conditions: []identity.RoleCondition{identity.RoleConditionAssignedToCurrentMember}},
+	}}}
+	preview, err := env.auth.PreviewWorkspaceRoleChange(ctx, owner, change, identity.RoleImpactQuery{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := env.auth.ApplyWorkspaceRoleChange(ctx, owner, change, preview.PreviewToken, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	roles, err := env.auth.ListWorkspaceRoles(ctx, owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var roleID identity.WorkspaceRoleID
+	for _, role := range roles {
+		if role.Name == "Assigned creator" {
+			roleID = role.ID
+		}
+	}
+	if roleID == "" {
+		t.Fatal("missing assigned creator role")
+	}
+	var memberID identity.MemberID
+	if err := env.db.QueryRowContext(ctx, `SELECT m.id FROM workspace_members m JOIN users u ON u.id = m.user_id WHERE m.workspace_id = ? AND u.email = ?`, env.workspaceID, "viewer@example.com").Scan(&memberID); err != nil {
+		t.Fatal(err)
+	}
+	if err := env.auth.SetMemberWorkspaceRoles(ctx, owner, memberID, []identity.WorkspaceRoleID{roleID}, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	base := "/workspaces/" + env.workspaceID.String()
+	for _, path := range []string{base + "/engagements/new", base + "/engagements/new?client=" + client.ID.String()} {
+		response := request(env.routes, http.MethodGet, path, nil, env.viewerCookies, nil)
+		if response.Code != http.StatusForbidden || strings.Contains(response.Body.String(), "data-engagement-dialog") || strings.Contains(response.Body.String(), client.ID.String()) || strings.Contains(response.Body.String(), stage.ID.String()) {
+			t.Fatalf("conditional create page %s: %d %s", path, response.Code, response.Body.String())
+		}
+	}
+	for _, tc := range []struct {
+		path string
+		form url.Values
+	}{
+		{base + "/engagements/new", url.Values{"csrf": {env.viewerCSRF}, "name": {"Denied"}, "client": {client.ID.String()}, "stage": {stage.ID.String()}}},
+		{base + "/clients/" + client.ID.String() + "/engagements", url.Values{"csrf": {env.viewerCSRF}, "name": {"Denied"}, "stage": {stage.ID.String()}}},
+	} {
+		response := request(env.routes, http.MethodPost, tc.path, tc.form, env.viewerCookies, nil)
+		if response.Code != http.StatusForbidden {
+			t.Fatalf("conditional create %s: %d %s", tc.path, response.Code, response.Body.String())
+		}
+	}
+	var rows, events int
+	if err := env.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM engagements WHERE workspace_id = ?`, env.workspaceID).Scan(&rows); err != nil || rows != 0 {
+		t.Fatalf("denied rows: %d %v", rows, err)
+	}
+	if err := env.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM audit_events WHERE workspace_id = ? AND event_type = 'engagement.created'`, env.workspaceID).Scan(&events); err != nil || events != 0 {
+		t.Fatalf("denied audit: %d %v", events, err)
+	}
+	unconditional := identity.RoleChange{Kind: identity.RoleChangeCreate, Draft: identity.WorkspaceRoleDraft{Name: "Create all", Grants: []identity.RoleGrant{{Permission: "engagements:create"}}}}
+	preview, err = env.auth.PreviewWorkspaceRoleChange(ctx, owner, unconditional, identity.RoleImpactQuery{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := env.auth.ApplyWorkspaceRoleChange(ctx, owner, unconditional, preview.PreviewToken, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	roles, err = env.auth.ListWorkspaceRoles(ctx, owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var unconditionalID identity.WorkspaceRoleID
+	for _, role := range roles {
+		if role.Name == "Create all" {
+			unconditionalID = role.ID
+		}
+	}
+	if unconditionalID == "" {
+		t.Fatal("missing unconditional creator role")
+	}
+	if err := env.auth.SetMemberWorkspaceRoles(ctx, owner, memberID, []identity.WorkspaceRoleID{roleID, unconditionalID}, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	page := request(env.routes, http.MethodGet, base+"/engagements/new?client="+client.ID.String(), nil, env.viewerCookies, nil)
+	if page.Code != http.StatusOK {
+		t.Fatalf("unconditional create page: %d %s", page.Code, page.Body.String())
+	}
+	for _, tc := range []struct {
+		path string
+		form url.Values
+	}{
+		{base + "/engagements/new", url.Values{"csrf": {env.viewerCSRF}, "name": {"Allowed"}, "client": {client.ID.String()}, "stage": {stage.ID.String()}}},
+		{base + "/clients/" + client.ID.String() + "/engagements", url.Values{"csrf": {env.viewerCSRF}, "name": {"Allowed"}, "stage": {stage.ID.String()}}},
+	} {
+		response := request(env.routes, http.MethodPost, tc.path, tc.form, env.viewerCookies, nil)
+		if response.Code != http.StatusNoContent {
+			t.Fatalf("unconditional create %s: %d %s", tc.path, response.Code, response.Body.String())
+		}
+	}
+	if err := env.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM engagements WHERE workspace_id = ?`, env.workspaceID).Scan(&rows); err != nil || rows != 2 {
+		t.Fatalf("allowed rows: %d %v", rows, err)
 	}
 }

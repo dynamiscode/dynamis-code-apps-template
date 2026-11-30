@@ -6,7 +6,7 @@
       "openWorldHint": false,
       "readOnlyHint": false
     },
-    "description": "Add an option to a single-choice field. Owners and admins only.",
+    "description": "Add an option to a single-choice field.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -32,31 +32,49 @@
     },
     "name": "client_field_options_add_v1",
     "outputSchema": {
-      "additionalProperties": false,
-      "properties": {
-        "createdAt": {
-          "format": "date-time",
-          "type": "string"
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "createdAt": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "fieldId": {
+              "pattern": "^[2-9a-hjkmnp-z]{4,}$",
+              "type": "string"
+            },
+            "id": {
+              "pattern": "^[2-9a-hjkmnp-z]{4,}$",
+              "type": "string"
+            },
+            "label": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "fieldId",
+            "label",
+            "createdAt"
+          ],
+          "type": "object"
         },
-        "fieldId": {
-          "pattern": "^[2-9a-hjkmnp-z]{4,}$",
-          "type": "string"
-        },
-        "id": {
-          "pattern": "^[2-9a-hjkmnp-z]{4,}$",
-          "type": "string"
-        },
-        "label": {
-          "type": "string"
+        {
+          "type": "object",
+          "properties": {
+            "processed": {
+              "type": "boolean",
+              "enum": [
+                true
+              ]
+            }
+          },
+          "required": [
+            "processed"
+          ]
         }
-      },
-      "required": [
-        "id",
-        "fieldId",
-        "label",
-        "createdAt"
-      ],
-      "type": "object"
+      ]
     }
   },
   {
@@ -66,7 +84,7 @@
       "openWorldHint": false,
       "readOnlyHint": false
     },
-    "description": "Delete an option and clear it from every client after client-side human approval. Owners and admins only.",
+    "description": "Delete an option and clear its values after client-side human approval.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -91,16 +109,34 @@
     },
     "name": "client_field_options_delete_v1",
     "outputSchema": {
-      "additionalProperties": false,
-      "properties": {
-        "deleted": {
-          "type": "boolean"
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "deleted": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "deleted"
+          ],
+          "type": "object"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "processed": {
+              "type": "boolean",
+              "enum": [
+                true
+              ]
+            }
+          },
+          "required": [
+            "processed"
+          ]
         }
-      },
-      "required": [
-        "deleted"
-      ],
-      "type": "object"
+      ]
     }
   },
   {
@@ -177,7 +213,7 @@
       "openWorldHint": false,
       "readOnlyHint": false
     },
-    "description": "Archive a custom field, keeping its values. Owners and admins only.",
+    "description": "Archive a custom field, keeping its values.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -197,54 +233,72 @@
     },
     "name": "client_fields_archive_v1",
     "outputSchema": {
-      "additionalProperties": false,
-      "properties": {
-        "archivedAt": {
-          "format": "date-time",
-          "type": [
-            "null",
-            "string"
-          ]
-        },
-        "createdAt": {
-          "format": "date-time",
-          "type": "string"
-        },
-        "id": {
-          "pattern": "^[2-9a-hjkmnp-z]{4,}$",
-          "type": "string"
-        },
-        "label": {
-          "type": "string"
-        },
-        "type": {
-          "enum": [
-            "text",
-            "number",
-            "date",
-            "yes_no",
-            "single_choice"
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "archivedAt": {
+              "format": "date-time",
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "createdAt": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "id": {
+              "pattern": "^[2-9a-hjkmnp-z]{4,}$",
+              "type": "string"
+            },
+            "label": {
+              "type": "string"
+            },
+            "type": {
+              "enum": [
+                "text",
+                "number",
+                "date",
+                "yes_no",
+                "single_choice"
+              ],
+              "type": "string"
+            },
+            "updatedAt": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "workspaceId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "workspaceId",
+            "label",
+            "type",
+            "archivedAt",
+            "createdAt",
+            "updatedAt"
           ],
-          "type": "string"
+          "type": "object"
         },
-        "updatedAt": {
-          "format": "date-time",
-          "type": "string"
-        },
-        "workspaceId": {
-          "type": "string"
+        {
+          "type": "object",
+          "properties": {
+            "processed": {
+              "type": "boolean",
+              "enum": [
+                true
+              ]
+            }
+          },
+          "required": [
+            "processed"
+          ]
         }
-      },
-      "required": [
-        "id",
-        "workspaceId",
-        "label",
-        "type",
-        "archivedAt",
-        "createdAt",
-        "updatedAt"
-      ],
-      "type": "object"
+      ]
     }
   },
   {
@@ -254,7 +308,7 @@
       "openWorldHint": false,
       "readOnlyHint": false
     },
-    "description": "Define a text, number, date, yes/no, or single-choice custom field. Owners and admins only.",
+    "description": "Define a text, number, date, yes/no, or single-choice custom field.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -286,54 +340,72 @@
     },
     "name": "client_fields_define_v1",
     "outputSchema": {
-      "additionalProperties": false,
-      "properties": {
-        "archivedAt": {
-          "format": "date-time",
-          "type": [
-            "null",
-            "string"
-          ]
-        },
-        "createdAt": {
-          "format": "date-time",
-          "type": "string"
-        },
-        "id": {
-          "pattern": "^[2-9a-hjkmnp-z]{4,}$",
-          "type": "string"
-        },
-        "label": {
-          "type": "string"
-        },
-        "type": {
-          "enum": [
-            "text",
-            "number",
-            "date",
-            "yes_no",
-            "single_choice"
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "archivedAt": {
+              "format": "date-time",
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "createdAt": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "id": {
+              "pattern": "^[2-9a-hjkmnp-z]{4,}$",
+              "type": "string"
+            },
+            "label": {
+              "type": "string"
+            },
+            "type": {
+              "enum": [
+                "text",
+                "number",
+                "date",
+                "yes_no",
+                "single_choice"
+              ],
+              "type": "string"
+            },
+            "updatedAt": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "workspaceId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "workspaceId",
+            "label",
+            "type",
+            "archivedAt",
+            "createdAt",
+            "updatedAt"
           ],
-          "type": "string"
+          "type": "object"
         },
-        "updatedAt": {
-          "format": "date-time",
-          "type": "string"
-        },
-        "workspaceId": {
-          "type": "string"
+        {
+          "type": "object",
+          "properties": {
+            "processed": {
+              "type": "boolean",
+              "enum": [
+                true
+              ]
+            }
+          },
+          "required": [
+            "processed"
+          ]
         }
-      },
-      "required": [
-        "id",
-        "workspaceId",
-        "label",
-        "type",
-        "archivedAt",
-        "createdAt",
-        "updatedAt"
-      ],
-      "type": "object"
+      ]
     }
   },
   {
@@ -343,7 +415,7 @@
       "openWorldHint": false,
       "readOnlyHint": false
     },
-    "description": "Permanently delete an archived custom field and clear its values after client-side human approval. Owners and admins only.",
+    "description": "Permanently delete an archived custom field and clear its values after client-side human approval.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -363,16 +435,34 @@
     },
     "name": "client_fields_delete_v1",
     "outputSchema": {
-      "additionalProperties": false,
-      "properties": {
-        "deleted": {
-          "type": "boolean"
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "deleted": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "deleted"
+          ],
+          "type": "object"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "processed": {
+              "type": "boolean",
+              "enum": [
+                true
+              ]
+            }
+          },
+          "required": [
+            "processed"
+          ]
         }
-      },
-      "required": [
-        "deleted"
-      ],
-      "type": "object"
+      ]
     }
   },
   {
@@ -470,7 +560,7 @@
       "openWorldHint": false,
       "readOnlyHint": false
     },
-    "description": "Restore an archived custom field. Owners and admins only.",
+    "description": "Restore an archived custom field.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -490,54 +580,72 @@
     },
     "name": "client_fields_restore_v1",
     "outputSchema": {
-      "additionalProperties": false,
-      "properties": {
-        "archivedAt": {
-          "format": "date-time",
-          "type": [
-            "null",
-            "string"
-          ]
-        },
-        "createdAt": {
-          "format": "date-time",
-          "type": "string"
-        },
-        "id": {
-          "pattern": "^[2-9a-hjkmnp-z]{4,}$",
-          "type": "string"
-        },
-        "label": {
-          "type": "string"
-        },
-        "type": {
-          "enum": [
-            "text",
-            "number",
-            "date",
-            "yes_no",
-            "single_choice"
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "archivedAt": {
+              "format": "date-time",
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "createdAt": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "id": {
+              "pattern": "^[2-9a-hjkmnp-z]{4,}$",
+              "type": "string"
+            },
+            "label": {
+              "type": "string"
+            },
+            "type": {
+              "enum": [
+                "text",
+                "number",
+                "date",
+                "yes_no",
+                "single_choice"
+              ],
+              "type": "string"
+            },
+            "updatedAt": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "workspaceId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "workspaceId",
+            "label",
+            "type",
+            "archivedAt",
+            "createdAt",
+            "updatedAt"
           ],
-          "type": "string"
+          "type": "object"
         },
-        "updatedAt": {
-          "format": "date-time",
-          "type": "string"
-        },
-        "workspaceId": {
-          "type": "string"
+        {
+          "type": "object",
+          "properties": {
+            "processed": {
+              "type": "boolean",
+              "enum": [
+                true
+              ]
+            }
+          },
+          "required": [
+            "processed"
+          ]
         }
-      },
-      "required": [
-        "id",
-        "workspaceId",
-        "label",
-        "type",
-        "archivedAt",
-        "createdAt",
-        "updatedAt"
-      ],
-      "type": "object"
+      ]
     }
   },
   {
@@ -547,7 +655,7 @@
       "openWorldHint": false,
       "readOnlyHint": false
     },
-    "description": "Archive a client. Members and above may archive.",
+    "description": "Archive a client.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -567,68 +675,86 @@
     },
     "name": "clients_archive_v1",
     "outputSchema": {
-      "additionalProperties": false,
-      "properties": {
-        "archivedAt": {
-          "format": "date-time",
-          "type": [
-            "null",
-            "string"
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "archivedAt": {
+              "format": "date-time",
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "createdAt": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "createdByUserId": {
+              "pattern": "^[2-9a-hjkmnp-z]{4,}$",
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "displayName": {
+              "type": "string"
+            },
+            "email": {
+              "type": "string"
+            },
+            "id": {
+              "pattern": "^[2-9a-hjkmnp-z]{4,}$",
+              "type": "string"
+            },
+            "notes": {
+              "type": "string"
+            },
+            "phone": {
+              "type": "string"
+            },
+            "updatedAt": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "version": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "workspaceId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "workspaceId",
+            "createdByUserId",
+            "displayName",
+            "email",
+            "phone",
+            "notes",
+            "archivedAt",
+            "version",
+            "createdAt",
+            "updatedAt"
+          ],
+          "type": "object"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "processed": {
+              "type": "boolean",
+              "enum": [
+                true
+              ]
+            }
+          },
+          "required": [
+            "processed"
           ]
-        },
-        "createdAt": {
-          "format": "date-time",
-          "type": "string"
-        },
-        "createdByUserId": {
-          "pattern": "^[2-9a-hjkmnp-z]{4,}$",
-          "type": [
-            "null",
-            "string"
-          ]
-        },
-        "displayName": {
-          "type": "string"
-        },
-        "email": {
-          "type": "string"
-        },
-        "id": {
-          "pattern": "^[2-9a-hjkmnp-z]{4,}$",
-          "type": "string"
-        },
-        "notes": {
-          "type": "string"
-        },
-        "phone": {
-          "type": "string"
-        },
-        "updatedAt": {
-          "format": "date-time",
-          "type": "string"
-        },
-        "version": {
-          "minimum": 1,
-          "type": "integer"
-        },
-        "workspaceId": {
-          "type": "string"
         }
-      },
-      "required": [
-        "id",
-        "workspaceId",
-        "createdByUserId",
-        "displayName",
-        "email",
-        "phone",
-        "notes",
-        "archivedAt",
-        "version",
-        "createdAt",
-        "updatedAt"
-      ],
-      "type": "object"
+      ]
     }
   },
   {
@@ -638,7 +764,7 @@
       "openWorldHint": false,
       "readOnlyHint": false
     },
-    "description": "Create a client. Members and above may create clients.",
+    "description": "Create a client.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -671,68 +797,86 @@
     },
     "name": "clients_create_v1",
     "outputSchema": {
-      "additionalProperties": false,
-      "properties": {
-        "archivedAt": {
-          "format": "date-time",
-          "type": [
-            "null",
-            "string"
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "archivedAt": {
+              "format": "date-time",
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "createdAt": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "createdByUserId": {
+              "pattern": "^[2-9a-hjkmnp-z]{4,}$",
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "displayName": {
+              "type": "string"
+            },
+            "email": {
+              "type": "string"
+            },
+            "id": {
+              "pattern": "^[2-9a-hjkmnp-z]{4,}$",
+              "type": "string"
+            },
+            "notes": {
+              "type": "string"
+            },
+            "phone": {
+              "type": "string"
+            },
+            "updatedAt": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "version": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "workspaceId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "workspaceId",
+            "createdByUserId",
+            "displayName",
+            "email",
+            "phone",
+            "notes",
+            "archivedAt",
+            "version",
+            "createdAt",
+            "updatedAt"
+          ],
+          "type": "object"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "processed": {
+              "type": "boolean",
+              "enum": [
+                true
+              ]
+            }
+          },
+          "required": [
+            "processed"
           ]
-        },
-        "createdAt": {
-          "format": "date-time",
-          "type": "string"
-        },
-        "createdByUserId": {
-          "pattern": "^[2-9a-hjkmnp-z]{4,}$",
-          "type": [
-            "null",
-            "string"
-          ]
-        },
-        "displayName": {
-          "type": "string"
-        },
-        "email": {
-          "type": "string"
-        },
-        "id": {
-          "pattern": "^[2-9a-hjkmnp-z]{4,}$",
-          "type": "string"
-        },
-        "notes": {
-          "type": "string"
-        },
-        "phone": {
-          "type": "string"
-        },
-        "updatedAt": {
-          "format": "date-time",
-          "type": "string"
-        },
-        "version": {
-          "minimum": 1,
-          "type": "integer"
-        },
-        "workspaceId": {
-          "type": "string"
         }
-      },
-      "required": [
-        "id",
-        "workspaceId",
-        "createdByUserId",
-        "displayName",
-        "email",
-        "phone",
-        "notes",
-        "archivedAt",
-        "version",
-        "createdAt",
-        "updatedAt"
-      ],
-      "type": "object"
+      ]
     }
   },
   {
@@ -742,7 +886,7 @@
       "openWorldHint": false,
       "readOnlyHint": false
     },
-    "description": "Permanently delete a client and its custom values after client-side human approval. Owners and admins only.",
+    "description": "Permanently delete a client and its custom values after client-side human approval.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -762,16 +906,34 @@
     },
     "name": "clients_delete_v1",
     "outputSchema": {
-      "additionalProperties": false,
-      "properties": {
-        "deleted": {
-          "type": "boolean"
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "deleted": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "deleted"
+          ],
+          "type": "object"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "processed": {
+              "type": "boolean",
+              "enum": [
+                true
+              ]
+            }
+          },
+          "required": [
+            "processed"
+          ]
         }
-      },
-      "required": [
-        "deleted"
-      ],
-      "type": "object"
+      ]
     }
   },
   {
@@ -1092,55 +1254,73 @@
     },
     "name": "clients_timeline_add_v1",
     "outputSchema": {
-      "additionalProperties": false,
-      "properties": {
-        "authorId": {
-          "pattern": "^[2-9a-hjkmnp-z]{4,}$",
-          "type": [
-            "null",
-            "string"
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "authorId": {
+              "pattern": "^[2-9a-hjkmnp-z]{4,}$",
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "channel": {
+              "type": "string"
+            },
+            "clientId": {
+              "pattern": "^[2-9a-hjkmnp-z]{4,}$",
+              "type": "string"
+            },
+            "correctsId": {
+              "pattern": "^[2-9a-hjkmnp-z]{4,}$",
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "createdAt": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "id": {
+              "pattern": "^[2-9a-hjkmnp-z]{4,}$",
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "clientId",
+            "authorId",
+            "type",
+            "channel",
+            "text",
+            "correctsId",
+            "createdAt"
+          ],
+          "type": "object"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "processed": {
+              "type": "boolean",
+              "enum": [
+                true
+              ]
+            }
+          },
+          "required": [
+            "processed"
           ]
-        },
-        "channel": {
-          "type": "string"
-        },
-        "clientId": {
-          "pattern": "^[2-9a-hjkmnp-z]{4,}$",
-          "type": "string"
-        },
-        "correctsId": {
-          "pattern": "^[2-9a-hjkmnp-z]{4,}$",
-          "type": [
-            "null",
-            "string"
-          ]
-        },
-        "createdAt": {
-          "format": "date-time",
-          "type": "string"
-        },
-        "id": {
-          "pattern": "^[2-9a-hjkmnp-z]{4,}$",
-          "type": "string"
-        },
-        "text": {
-          "type": "string"
-        },
-        "type": {
-          "type": "string"
         }
-      },
-      "required": [
-        "id",
-        "clientId",
-        "authorId",
-        "type",
-        "channel",
-        "text",
-        "correctsId",
-        "createdAt"
-      ],
-      "type": "object"
+      ]
     }
   },
   {
@@ -1257,7 +1437,7 @@
       "openWorldHint": false,
       "readOnlyHint": false
     },
-    "description": "Unarchive a client. Members and above may unarchive.",
+    "description": "Unarchive a client.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -1277,68 +1457,86 @@
     },
     "name": "clients_unarchive_v1",
     "outputSchema": {
-      "additionalProperties": false,
-      "properties": {
-        "archivedAt": {
-          "format": "date-time",
-          "type": [
-            "null",
-            "string"
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "archivedAt": {
+              "format": "date-time",
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "createdAt": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "createdByUserId": {
+              "pattern": "^[2-9a-hjkmnp-z]{4,}$",
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "displayName": {
+              "type": "string"
+            },
+            "email": {
+              "type": "string"
+            },
+            "id": {
+              "pattern": "^[2-9a-hjkmnp-z]{4,}$",
+              "type": "string"
+            },
+            "notes": {
+              "type": "string"
+            },
+            "phone": {
+              "type": "string"
+            },
+            "updatedAt": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "version": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "workspaceId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "workspaceId",
+            "createdByUserId",
+            "displayName",
+            "email",
+            "phone",
+            "notes",
+            "archivedAt",
+            "version",
+            "createdAt",
+            "updatedAt"
+          ],
+          "type": "object"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "processed": {
+              "type": "boolean",
+              "enum": [
+                true
+              ]
+            }
+          },
+          "required": [
+            "processed"
           ]
-        },
-        "createdAt": {
-          "format": "date-time",
-          "type": "string"
-        },
-        "createdByUserId": {
-          "pattern": "^[2-9a-hjkmnp-z]{4,}$",
-          "type": [
-            "null",
-            "string"
-          ]
-        },
-        "displayName": {
-          "type": "string"
-        },
-        "email": {
-          "type": "string"
-        },
-        "id": {
-          "pattern": "^[2-9a-hjkmnp-z]{4,}$",
-          "type": "string"
-        },
-        "notes": {
-          "type": "string"
-        },
-        "phone": {
-          "type": "string"
-        },
-        "updatedAt": {
-          "format": "date-time",
-          "type": "string"
-        },
-        "version": {
-          "minimum": 1,
-          "type": "integer"
-        },
-        "workspaceId": {
-          "type": "string"
         }
-      },
-      "required": [
-        "id",
-        "workspaceId",
-        "createdByUserId",
-        "displayName",
-        "email",
-        "phone",
-        "notes",
-        "archivedAt",
-        "version",
-        "createdAt",
-        "updatedAt"
-      ],
-      "type": "object"
+      ]
     }
   },
   {
@@ -1424,68 +1622,86 @@
     },
     "name": "clients_update_v1",
     "outputSchema": {
-      "additionalProperties": false,
-      "properties": {
-        "archivedAt": {
-          "format": "date-time",
-          "type": [
-            "null",
-            "string"
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "archivedAt": {
+              "format": "date-time",
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "createdAt": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "createdByUserId": {
+              "pattern": "^[2-9a-hjkmnp-z]{4,}$",
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "displayName": {
+              "type": "string"
+            },
+            "email": {
+              "type": "string"
+            },
+            "id": {
+              "pattern": "^[2-9a-hjkmnp-z]{4,}$",
+              "type": "string"
+            },
+            "notes": {
+              "type": "string"
+            },
+            "phone": {
+              "type": "string"
+            },
+            "updatedAt": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "version": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "workspaceId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "workspaceId",
+            "createdByUserId",
+            "displayName",
+            "email",
+            "phone",
+            "notes",
+            "archivedAt",
+            "version",
+            "createdAt",
+            "updatedAt"
+          ],
+          "type": "object"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "processed": {
+              "type": "boolean",
+              "enum": [
+                true
+              ]
+            }
+          },
+          "required": [
+            "processed"
           ]
-        },
-        "createdAt": {
-          "format": "date-time",
-          "type": "string"
-        },
-        "createdByUserId": {
-          "pattern": "^[2-9a-hjkmnp-z]{4,}$",
-          "type": [
-            "null",
-            "string"
-          ]
-        },
-        "displayName": {
-          "type": "string"
-        },
-        "email": {
-          "type": "string"
-        },
-        "id": {
-          "pattern": "^[2-9a-hjkmnp-z]{4,}$",
-          "type": "string"
-        },
-        "notes": {
-          "type": "string"
-        },
-        "phone": {
-          "type": "string"
-        },
-        "updatedAt": {
-          "format": "date-time",
-          "type": "string"
-        },
-        "version": {
-          "minimum": 1,
-          "type": "integer"
-        },
-        "workspaceId": {
-          "type": "string"
         }
-      },
-      "required": [
-        "id",
-        "workspaceId",
-        "createdByUserId",
-        "displayName",
-        "email",
-        "phone",
-        "notes",
-        "archivedAt",
-        "version",
-        "createdAt",
-        "updatedAt"
-      ],
-      "type": "object"
+      ]
     }
   },
   {
@@ -1525,68 +1741,86 @@
     },
     "name": "clients_value_clear_v1",
     "outputSchema": {
-      "additionalProperties": false,
-      "properties": {
-        "archivedAt": {
-          "format": "date-time",
-          "type": [
-            "null",
-            "string"
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "archivedAt": {
+              "format": "date-time",
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "createdAt": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "createdByUserId": {
+              "pattern": "^[2-9a-hjkmnp-z]{4,}$",
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "displayName": {
+              "type": "string"
+            },
+            "email": {
+              "type": "string"
+            },
+            "id": {
+              "pattern": "^[2-9a-hjkmnp-z]{4,}$",
+              "type": "string"
+            },
+            "notes": {
+              "type": "string"
+            },
+            "phone": {
+              "type": "string"
+            },
+            "updatedAt": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "version": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "workspaceId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "workspaceId",
+            "createdByUserId",
+            "displayName",
+            "email",
+            "phone",
+            "notes",
+            "archivedAt",
+            "version",
+            "createdAt",
+            "updatedAt"
+          ],
+          "type": "object"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "processed": {
+              "type": "boolean",
+              "enum": [
+                true
+              ]
+            }
+          },
+          "required": [
+            "processed"
           ]
-        },
-        "createdAt": {
-          "format": "date-time",
-          "type": "string"
-        },
-        "createdByUserId": {
-          "pattern": "^[2-9a-hjkmnp-z]{4,}$",
-          "type": [
-            "null",
-            "string"
-          ]
-        },
-        "displayName": {
-          "type": "string"
-        },
-        "email": {
-          "type": "string"
-        },
-        "id": {
-          "pattern": "^[2-9a-hjkmnp-z]{4,}$",
-          "type": "string"
-        },
-        "notes": {
-          "type": "string"
-        },
-        "phone": {
-          "type": "string"
-        },
-        "updatedAt": {
-          "format": "date-time",
-          "type": "string"
-        },
-        "version": {
-          "minimum": 1,
-          "type": "integer"
-        },
-        "workspaceId": {
-          "type": "string"
         }
-      },
-      "required": [
-        "id",
-        "workspaceId",
-        "createdByUserId",
-        "displayName",
-        "email",
-        "phone",
-        "notes",
-        "archivedAt",
-        "version",
-        "createdAt",
-        "updatedAt"
-      ],
-      "type": "object"
+      ]
     }
   },
   {
@@ -1631,68 +1865,86 @@
     },
     "name": "clients_value_set_v1",
     "outputSchema": {
-      "additionalProperties": false,
-      "properties": {
-        "archivedAt": {
-          "format": "date-time",
-          "type": [
-            "null",
-            "string"
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "archivedAt": {
+              "format": "date-time",
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "createdAt": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "createdByUserId": {
+              "pattern": "^[2-9a-hjkmnp-z]{4,}$",
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "displayName": {
+              "type": "string"
+            },
+            "email": {
+              "type": "string"
+            },
+            "id": {
+              "pattern": "^[2-9a-hjkmnp-z]{4,}$",
+              "type": "string"
+            },
+            "notes": {
+              "type": "string"
+            },
+            "phone": {
+              "type": "string"
+            },
+            "updatedAt": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "version": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "workspaceId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "workspaceId",
+            "createdByUserId",
+            "displayName",
+            "email",
+            "phone",
+            "notes",
+            "archivedAt",
+            "version",
+            "createdAt",
+            "updatedAt"
+          ],
+          "type": "object"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "processed": {
+              "type": "boolean",
+              "enum": [
+                true
+              ]
+            }
+          },
+          "required": [
+            "processed"
           ]
-        },
-        "createdAt": {
-          "format": "date-time",
-          "type": "string"
-        },
-        "createdByUserId": {
-          "pattern": "^[2-9a-hjkmnp-z]{4,}$",
-          "type": [
-            "null",
-            "string"
-          ]
-        },
-        "displayName": {
-          "type": "string"
-        },
-        "email": {
-          "type": "string"
-        },
-        "id": {
-          "pattern": "^[2-9a-hjkmnp-z]{4,}$",
-          "type": "string"
-        },
-        "notes": {
-          "type": "string"
-        },
-        "phone": {
-          "type": "string"
-        },
-        "updatedAt": {
-          "format": "date-time",
-          "type": "string"
-        },
-        "version": {
-          "minimum": 1,
-          "type": "integer"
-        },
-        "workspaceId": {
-          "type": "string"
         }
-      },
-      "required": [
-        "id",
-        "workspaceId",
-        "createdByUserId",
-        "displayName",
-        "email",
-        "phone",
-        "notes",
-        "archivedAt",
-        "version",
-        "createdAt",
-        "updatedAt"
-      ],
-      "type": "object"
+      ]
     }
   },
   {

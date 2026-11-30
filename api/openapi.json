@@ -273,7 +273,7 @@
     "/api/v1/workspaces/{workspaceId}/transactions/totals": {
       "get": {
         "operationId":"transactionsTotals",
-        "description":"Owners and admins with resources:read can view separate currency totals. Dates are inclusive workspace-local calendar dates; presets use the workspace time zone. Amounts are exact decimal strings in minor units.",
+        "description":"Members with transaction_totals:read can view totals over visible transactions. Dates are inclusive workspace-local calendar dates; presets use the workspace time zone. Amounts are exact decimal strings in minor units.",
         "security":[{"bearerAuth":[]}],
         "parameters":[{"$ref":"#/components/parameters/WorkspaceId"},{"name":"period","in":"query","schema":{"type":"string","enum":["this_month","last_month","custom"],"default":"this_month"}},{"name":"start","in":"query","description":"Required for custom period","schema":{"type":"string","format":"date"}},{"name":"end","in":"query","description":"Required for custom period","schema":{"type":"string","format":"date"}}],
         "responses":{
@@ -290,24 +290,24 @@
       }
     },
     "/api/v1/workspaces/{workspaceId}/transactions/entries": {
-      "get": {"operationId": "listTransactionsEntries", "description": "Owners, admins, and members with resources:read can list entries, newest first, 100 per page. Filters combine with AND; dates are inclusive.", "security": [{"bearerAuth": []}], "parameters": [{"$ref": "#/components/parameters/WorkspaceId"}, {"$ref": "#/components/parameters/PageNumber"}, {"name":"clientId","in":"query","schema":{"type":"string","maxLength":32}}, {"name":"categoryId","in":"query","schema":{"type":"string","maxLength":32}}, {"name":"paymentMethod","in":"query","schema":{"type":"string","maxLength":64}}, {"name":"direction","in":"query","schema":{"type":"string","enum":["in","out"]}}, {"name":"from","in":"query","description":"Inclusive start date (YYYY-MM-DD).","schema":{"type":"string","format":"date"}}, {"name":"to","in":"query","description":"Inclusive end date (YYYY-MM-DD).","schema":{"type":"string","format":"date"}}], "responses": {"200": {"description": "Transactions entries", "content": {"application/json": {"schema": {"type": "array", "items": {"$ref": "#/components/schemas/TransactionsEntry"}}}}}, "400": {"$ref": "#/components/responses/Problem"}, "401": {"$ref": "#/components/responses/Problem"}, "403": {"$ref": "#/components/responses/Problem"}, "404": {"$ref": "#/components/responses/Problem"}}},
-      "post": {"operationId": "createTransactionsEntry", "description": "Owners, admins, and members with resources:write can record an immutable entry. Omit occurredOn to use today in the workspace time zone.", "security": [{"bearerAuth": []}], "parameters": [{"$ref": "#/components/parameters/WorkspaceId"}], "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/TransactionsEntryInput"}}}}, "responses": {"201": {"description": "Created transactions entry", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/TransactionsEntry"}}}}, "400": {"$ref": "#/components/responses/Problem"}, "401": {"$ref": "#/components/responses/Problem"}, "403": {"$ref": "#/components/responses/Problem"}, "404": {"$ref": "#/components/responses/Problem"}}}
+      "get": {"operationId": "listTransactionsEntries", "description": "Members with transactions:read can list visible entries, newest first, 100 per page. Filters combine with AND; dates are inclusive.", "security": [{"bearerAuth": []}], "parameters": [{"$ref": "#/components/parameters/WorkspaceId"}, {"$ref": "#/components/parameters/PageNumber"}, {"name":"clientId","in":"query","schema":{"type":"string","maxLength":32}}, {"name":"categoryId","in":"query","schema":{"type":"string","maxLength":32}}, {"name":"paymentMethod","in":"query","schema":{"type":"string","maxLength":64}}, {"name":"direction","in":"query","schema":{"type":"string","enum":["in","out"]}}, {"name":"from","in":"query","description":"Inclusive start date (YYYY-MM-DD).","schema":{"type":"string","format":"date"}}, {"name":"to","in":"query","description":"Inclusive end date (YYYY-MM-DD).","schema":{"type":"string","format":"date"}}], "responses": {"200": {"description": "Transactions entries", "content": {"application/json": {"schema": {"type": "array", "items": {"$ref": "#/components/schemas/TransactionsEntry"}}}}}, "400": {"$ref": "#/components/responses/Problem"}, "401": {"$ref": "#/components/responses/Problem"}, "403": {"$ref": "#/components/responses/Problem"}, "404": {"$ref": "#/components/responses/Problem"}}},
+      "post": {"operationId": "createTransactionsEntry", "description": "Members with transactions:create can record an immutable entry. Omit occurredOn to use today in the workspace time zone.", "security": [{"bearerAuth": []}], "parameters": [{"$ref": "#/components/parameters/WorkspaceId"}], "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/TransactionsEntryInput"}}}}, "responses": {"201": {"description": "Created transactions entry", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/TransactionsEntry"}}}}, "204":{"description":"Processed without a readable record"},"400": {"$ref": "#/components/responses/Problem"}, "401": {"$ref": "#/components/responses/Problem"}, "403": {"$ref": "#/components/responses/Problem"}, "404": {"$ref": "#/components/responses/Problem"}}}
     },
     "/api/v1/workspaces/{workspaceId}/transactions/entries/{entryId}/void": {
-      "post": {"operationId": "voidTransactionsEntry", "description": "Owners and admins with resources:write can void an entry with an optional reason.", "security": [{"bearerAuth": []}], "parameters": [{"$ref": "#/components/parameters/WorkspaceId"}, {"name": "entryId", "in": "path", "required": true, "schema": {"type": "string"}}], "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "additionalProperties": false, "properties": {"reason": {"type": "string", "maxLength": 1000}}}}}}, "responses": {"200": {"description": "Voided transactions entry", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/TransactionsEntry"}}}}, "400": {"$ref": "#/components/responses/Problem"}, "401": {"$ref": "#/components/responses/Problem"}, "403": {"$ref": "#/components/responses/Problem"}, "404": {"$ref": "#/components/responses/Problem"}}}
+      "post": {"operationId": "voidTransactionsEntry", "description": "Void an entry with a declared correction kind and optional reason.", "security": [{"bearerAuth": []}], "parameters": [{"$ref": "#/components/parameters/WorkspaceId"}, {"name": "entryId", "in": "path", "required": true, "schema": {"type": "string"}}], "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "additionalProperties": false, "required": ["kind"], "properties": {"kind": {"type": "string", "enum": ["refund", "non_refund"]}, "reason": {"type": "string", "maxLength": 1000}}}}}}, "responses": {"200": {"description": "Voided transactions entry", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/TransactionsEntry"}}}}, "204":{"description":"Processed without a readable record"},"400": {"$ref": "#/components/responses/Problem"}, "401": {"$ref": "#/components/responses/Problem"}, "403": {"$ref": "#/components/responses/Problem"}, "404": {"$ref": "#/components/responses/Problem"}}}
     },
     "/api/v1/workspaces/{workspaceId}/transactions/methods": {
-      "get": {"operationId": "listTransactionsMethods", "description": "Owners and admins see all payment methods; members see enabled methods only. Requires resources:read.", "security": [{"bearerAuth": []}], "parameters": [{"$ref": "#/components/parameters/WorkspaceId"}], "responses": {"200": {"description": "Payment methods", "content": {"application/json": {"schema": {"type": "array", "items": {"$ref": "#/components/schemas/TransactionsMethod"}}}}}, "401": {"$ref": "#/components/responses/Problem"}, "403": {"$ref": "#/components/responses/Problem"}, "404": {"$ref": "#/components/responses/Problem"}}},
-      "post": {"operationId": "createTransactionsMethod", "description": "Owners and admins with resources:write create an enabled payment method.", "security": [{"bearerAuth": []}], "parameters": [{"$ref": "#/components/parameters/WorkspaceId"}], "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "additionalProperties": false, "required": ["name"], "properties": {"name": {"type": "string", "minLength": 1, "maxLength": 64}, "enabled": {"type": "boolean", "const": true}}}}}}, "responses": {"201": {"description": "Created method", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/TransactionsMethod"}}}}, "400": {"$ref": "#/components/responses/Problem"}, "401": {"$ref": "#/components/responses/Problem"}, "403": {"$ref": "#/components/responses/Problem"}, "404": {"$ref": "#/components/responses/Problem"}}},
-      "put": {"operationId": "updateTransactionsMethod", "description": "Owners and admins with resources:write rename or change the enabled state by stable ID. The last enabled method cannot be disabled.", "security": [{"bearerAuth": []}], "parameters": [{"$ref": "#/components/parameters/WorkspaceId"}], "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "additionalProperties": false, "required": ["id", "name", "enabled"], "properties": {"id": {"type": "string", "minLength": 1}, "name": {"type": "string", "minLength": 1, "maxLength": 64}, "enabled": {"type": "boolean"}}}}}}, "responses": {"200": {"description": "Updated method", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/TransactionsMethod"}}}}, "400": {"$ref": "#/components/responses/Problem"}, "401": {"$ref": "#/components/responses/Problem"}, "403": {"$ref": "#/components/responses/Problem"}, "404": {"$ref": "#/components/responses/Problem"}, "409": {"$ref": "#/components/responses/Problem"}}}
+      "get": {"operationId": "listTransactionsMethods", "description": "Members with payment_methods:read can list payment methods.", "security": [{"bearerAuth": []}], "parameters": [{"$ref": "#/components/parameters/WorkspaceId"}], "responses": {"200": {"description": "Payment methods", "content": {"application/json": {"schema": {"type": "array", "items": {"$ref": "#/components/schemas/TransactionsMethod"}}}}}, "401": {"$ref": "#/components/responses/Problem"}, "403": {"$ref": "#/components/responses/Problem"}, "404": {"$ref": "#/components/responses/Problem"}}},
+      "post": {"operationId": "createTransactionsMethod", "description": "Members with payment_methods:create can create an enabled payment method.", "security": [{"bearerAuth": []}], "parameters": [{"$ref": "#/components/parameters/WorkspaceId"}], "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "additionalProperties": false, "required": ["name"], "properties": {"name": {"type": "string", "minLength": 1, "maxLength": 64}, "enabled": {"type": "boolean", "const": true}}}}}}, "responses": {"201": {"description": "Created method", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/TransactionsMethod"}}}}, "204":{"description":"Processed without a readable record"},"400": {"$ref": "#/components/responses/Problem"}, "401": {"$ref": "#/components/responses/Problem"}, "403": {"$ref": "#/components/responses/Problem"}, "404": {"$ref": "#/components/responses/Problem"}}},
+      "put": {"operationId": "updateTransactionsMethod", "description": "Members with payment_methods:update can rename or change the enabled state by stable ID. The last enabled method cannot be disabled.", "security": [{"bearerAuth": []}], "parameters": [{"$ref": "#/components/parameters/WorkspaceId"}], "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "additionalProperties": false, "required": ["id", "name", "enabled"], "properties": {"id": {"type": "string", "minLength": 1}, "name": {"type": "string", "minLength": 1, "maxLength": 64}, "enabled": {"type": "boolean"}}}}}}, "responses": {"200": {"description": "Updated method", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/TransactionsMethod"}}}}, "204":{"description":"Processed without a readable record"},"400": {"$ref": "#/components/responses/Problem"}, "401": {"$ref": "#/components/responses/Problem"}, "403": {"$ref": "#/components/responses/Problem"}, "404": {"$ref": "#/components/responses/Problem"}, "409": {"$ref": "#/components/responses/Problem"}}}
     },
     "/api/v1/workspaces/{workspaceId}/transactions/categories": {
       "get": {"operationId":"listTransactionsCategories","security":[{"bearerAuth":[]}],"parameters":[{"$ref":"#/components/parameters/WorkspaceId"}],"responses":{"200":{"description":"Workspace categories, including archived","content":{"application/json":{"schema":{"type":"array","items":{"$ref":"#/components/schemas/TransactionsCategory"}}}}},"401":{"$ref":"#/components/responses/Problem"},"403":{"$ref":"#/components/responses/Problem"}}},
-      "post": {"operationId":"createTransactionsCategory","security":[{"bearerAuth":[]}],"parameters":[{"$ref":"#/components/parameters/WorkspaceId"}],"requestBody":{"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/TransactionsCategoryInput"}}}},"responses":{"201":{"description":"Created","content":{"application/json":{"schema":{"$ref":"#/components/schemas/TransactionsCategory"}}}},"400":{"$ref":"#/components/responses/Problem"},"401":{"$ref":"#/components/responses/Problem"},"403":{"$ref":"#/components/responses/Problem"}}}
+      "post": {"operationId":"createTransactionsCategory","security":[{"bearerAuth":[]}],"parameters":[{"$ref":"#/components/parameters/WorkspaceId"}],"requestBody":{"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/TransactionsCategoryInput"}}}},"responses":{"201":{"description":"Created","content":{"application/json":{"schema":{"$ref":"#/components/schemas/TransactionsCategory"}}}},"204":{"description":"Processed without a readable record"},"400":{"$ref":"#/components/responses/Problem"},"401":{"$ref":"#/components/responses/Problem"},"403":{"$ref":"#/components/responses/Problem"}}}
     },
     "/api/v1/workspaces/{workspaceId}/transactions/categories/{categoryId}": {
-      "patch": {"operationId":"renameTransactionsCategory","security":[{"bearerAuth":[]}],"parameters":[{"$ref":"#/components/parameters/WorkspaceId"},{"name":"categoryId","in":"path","required":true,"schema":{"type":"string"}}],"requestBody":{"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/TransactionsCategoryInput"}}}},"responses":{"200":{"description":"Renamed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/TransactionsCategory"}}}},"400":{"$ref":"#/components/responses/Problem"},"401":{"$ref":"#/components/responses/Problem"},"403":{"$ref":"#/components/responses/Problem"}}},
-      "delete": {"operationId":"archiveTransactionsCategory","description":"Archive without deleting historical references.","security":[{"bearerAuth":[]}],"parameters":[{"$ref":"#/components/parameters/WorkspaceId"},{"name":"categoryId","in":"path","required":true,"schema":{"type":"string"}}],"responses":{"200":{"description":"Archived","content":{"application/json":{"schema":{"$ref":"#/components/schemas/TransactionsCategory"}}}},"400":{"$ref":"#/components/responses/Problem"},"401":{"$ref":"#/components/responses/Problem"},"403":{"$ref":"#/components/responses/Problem"}}}
+      "patch": {"operationId":"renameTransactionsCategory","security":[{"bearerAuth":[]}],"parameters":[{"$ref":"#/components/parameters/WorkspaceId"},{"name":"categoryId","in":"path","required":true,"schema":{"type":"string"}}],"requestBody":{"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/TransactionsCategoryInput"}}}},"responses":{"200":{"description":"Renamed","content":{"application/json":{"schema":{"$ref":"#/components/schemas/TransactionsCategory"}}}},"204":{"description":"Processed without a readable record"},"400":{"$ref":"#/components/responses/Problem"},"401":{"$ref":"#/components/responses/Problem"},"403":{"$ref":"#/components/responses/Problem"}}},
+      "delete": {"operationId":"archiveTransactionsCategory","description":"Archive without deleting historical references.","security":[{"bearerAuth":[]}],"parameters":[{"$ref":"#/components/parameters/WorkspaceId"},{"name":"categoryId","in":"path","required":true,"schema":{"type":"string"}}],"responses":{"200":{"description":"Archived","content":{"application/json":{"schema":{"$ref":"#/components/schemas/TransactionsCategory"}}}},"204":{"description":"Processed without a readable record"},"400":{"$ref":"#/components/responses/Problem"},"401":{"$ref":"#/components/responses/Problem"},"403":{"$ref":"#/components/responses/Problem"}}}
     },
     "/api/v1/workspaces/{workspaceId}/catalog": {
       "get": {
@@ -408,7 +408,7 @@
     "/api/v1/workspaces/{workspaceId}/clients": {
         "get": {
           "operationId": "listClients",
-          "description": "Returns a deterministic page. Archived clients are excluded. Without sort, the page is newest first. Sort orders by one field, with empty values last and ties broken by client ID in the sort direction. Filters combine with AND. Total counts every client the filters and archived selector match. Clients have no free-text search in v1.",
+          "description": "Requires clients:read. Returns a deterministic page and total of visible clients. Archived clients are excluded by default. Sort orders by one field, with empty values last and ties broken by client ID in the sort direction. Filters combine with AND. Clients have no free-text search in v1.",
           "security": [
             {
               "bearerAuth": []
@@ -461,7 +461,7 @@
         },
         "post": {
           "operationId": "createClient",
-          "description": "Creates a client. Members and above may write; viewers are refused.",
+          "description": "Requires clients:create. A caller without access to the created client receives no identifying response.",
           "security": [
             {
               "bearerAuth": []
@@ -505,6 +505,7 @@
                 }
               }
             },
+            "204": {"description": "Client created without disclosing its identifier."},
             "400": {
               "$ref": "#/components/responses/Problem"
             },
@@ -526,7 +527,7 @@
       "/api/v1/workspaces/{workspaceId}/client-fields": {
         "get": {
           "operationId": "listClientFields",
-          "description": "Lists the workspace's custom fields. Archived fields are omitted unless includeArchived is true.",
+          "description": "Requires client_fields:read. Lists the workspace's custom fields. Archived fields are omitted unless includeArchived is true.",
           "security": [
             {
               "bearerAuth": []
@@ -573,7 +574,7 @@
         },
         "post": {
           "operationId": "createClientField",
-          "description": "Defines a text custom field at the lowest free slot. Owners and admins only.",
+          "description": "Requires client_fields:create. A caller without field read access receives no identifying response.",
           "security": [
             {
               "bearerAuth": []
@@ -612,6 +613,7 @@
                 }
               }
             },
+            "204": {"description": "Custom field created without disclosing its identifier."},
             "400": {
               "$ref": "#/components/responses/Problem"
             },
@@ -636,7 +638,7 @@
       "/api/v1/workspaces/{workspaceId}/client-fields/{fieldId}/archive": {
         "post": {
           "operationId": "archiveClientField",
-          "description": "Hides a custom field from forms and keeps its values. Owners and admins only.",
+          "description": "Requires client_fields:archive. Hides a custom field from forms and keeps its values.",
           "security": [
             {
               "bearerAuth": []
@@ -661,6 +663,7 @@
                 }
               }
             },
+            "204": {"description": "Request processed without disclosing whether the target changed."},
             "401": {
               "$ref": "#/components/responses/Problem"
             },
@@ -679,7 +682,7 @@
       "/api/v1/workspaces/{workspaceId}/client-fields/{fieldId}/restore": {
         "post": {
           "operationId": "restoreClientField",
-          "description": "Restores an archived custom field. Owners and admins only.",
+          "description": "Requires client_fields:restore. Restores an archived custom field.",
           "security": [
             {
               "bearerAuth": []
@@ -704,6 +707,7 @@
                 }
               }
             },
+            "204": {"description": "Request processed without disclosing whether the target changed."},
             "401": {
               "$ref": "#/components/responses/Problem"
             },
@@ -722,7 +726,7 @@
       "/api/v1/workspaces/{workspaceId}/client-fields/{fieldId}": {
         "delete": {
           "operationId": "deleteClientField",
-          "description": "Permanently deletes an archived custom field. Its value is cleared from every client, its choice options are removed, and its slot is freed, all in one transaction. Active fields are refused with 409. Owners and admins only.",
+          "description": "Requires client_fields:delete and applicable access to affected values. Permanently deletes an archived custom field, clears its values and options, and frees its slot. Active fields are refused with 409.",
           "security": [{"bearerAuth": []}],
           "parameters": [{"$ref": "#/components/parameters/WorkspaceId"}, {"$ref": "#/components/parameters/FieldId"}],
           "responses": {
@@ -738,7 +742,7 @@
       "/api/v1/workspaces/{workspaceId}/client-fields/{fieldId}/options": {
         "get": {
           "operationId": "listClientFieldOptions",
-          "description": "Choices of a single-choice field in slot order. Any role may read.",
+          "description": "Requires client_fields:read. Lists choices of a single-choice field in slot order.",
           "security": [{"bearerAuth": []}],
           "parameters": [{"$ref": "#/components/parameters/WorkspaceId"}, {"$ref": "#/components/parameters/FieldId"}],
           "responses": {
@@ -751,7 +755,7 @@
         },
         "post": {
           "operationId": "createClientFieldOption",
-          "description": "Adds a choice to a single-choice field. A field has at most 100 choices. Owners and admins only.",
+          "description": "Requires client_fields:create and field read access. Adds a choice to a single-choice field, up to 100 choices.",
           "security": [{"bearerAuth": []}],
           "parameters": [{"$ref": "#/components/parameters/WorkspaceId"}, {"$ref": "#/components/parameters/FieldId"}],
           "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/CreateClientFieldOptionRequest"}}}},
@@ -769,7 +773,7 @@
       "/api/v1/workspaces/{workspaceId}/client-fields/{fieldId}/options/{optionId}": {
         "delete": {
           "operationId": "deleteClientFieldOption",
-          "description": "Deletes a choice and clears it from every client that holds it, in one transaction. Owners and admins only.",
+          "description": "Requires client_fields:delete, field read access, and applicable client update access. Deletes a choice and clears it from clients that hold it.",
           "security": [{"bearerAuth": []}],
           "parameters": [{"$ref": "#/components/parameters/WorkspaceId"}, {"$ref": "#/components/parameters/FieldId"}, {"$ref": "#/components/parameters/OptionId"}],
           "responses": {
@@ -784,7 +788,7 @@
     "/api/v1/workspaces/{workspaceId}/clients/{clientId}/timeline": {
       "get": {
         "operationId": "listClientTimeline",
-        "description": "Lists a page of manual entries in ascending date order. Requires client read permission. Continue until a page contains fewer entries than the limit.",
+        "description": "Requires clients:read. Lists a page of visible manual entries in ascending date order. Continue until a page contains fewer entries than the limit.",
         "security": [{"bearerAuth": []}],
         "parameters": [{"$ref": "#/components/parameters/WorkspaceId"}, {"$ref": "#/components/parameters/ClientId"}, {"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 100, "default": 50}}, {"name": "page", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 1000000, "default": 1}}],
         "responses": {
@@ -794,12 +798,13 @@
       },
       "post": {
         "operationId": "addClientTimelineEntry",
-        "description": "Appends a manual entry. Requires client write permission. Corrections must reference an entry of this client.",
+        "description": "Requires clients:update. Appends a manual entry. Corrections must reference an entry of this client.",
         "security": [{"bearerAuth": []}],
         "parameters": [{"$ref": "#/components/parameters/WorkspaceId"}, {"$ref": "#/components/parameters/ClientId"}],
         "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AddClientTimelineEntryRequest"}}}},
         "responses": {
           "201": {"description": "Created entry", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ClientTimelineEntry"}}}},
+          "204": {"description": "Request processed without disclosing whether the target changed."},
           "400": {"$ref": "#/components/responses/Problem"}, "401": {"$ref": "#/components/responses/Problem"}, "403": {"$ref": "#/components/responses/Problem"}, "404": {"$ref": "#/components/responses/Problem"}, "429": {"$ref": "#/components/responses/RateLimited"}
         }
       }
@@ -807,7 +812,7 @@
     "/api/v1/workspaces/{workspaceId}/clients/{clientId}/values": {
       "get": {
         "operationId": "listClientValues",
-        "description": "Values for the workspace's active custom fields, in creation order. Any role may read.",
+        "description": "Requires clients:read and applicable field access. Lists values for the workspace's active custom fields in creation order.",
         "security": [{"bearerAuth": []}],
         "parameters": [{"$ref": "#/components/parameters/WorkspaceId"}, {"$ref": "#/components/parameters/ClientId"}],
         "responses": {
@@ -822,7 +827,7 @@
     "/api/v1/workspaces/{workspaceId}/clients/{clientId}/values/{fieldId}": {
       "put": {
         "operationId": "setClientValue",
-        "description": "Stores a text value under the field. Send the client ETag from the latest read in If-Match. Members and above.",
+        "description": "Requires clients:update and applicable field access. Stores a text value. Send the client ETag in If-Match.",
         "security": [{"bearerAuth": []}],
         "parameters": [
           {"$ref": "#/components/parameters/WorkspaceId"},
@@ -833,6 +838,7 @@
         "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SetClientValueRequest"}}}},
         "responses": {
           "200": {"description": "Updated client", "headers": {"ETag": {"schema": {"type": "string"}}}, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Client"}}}},
+          "204": {"description": "Request processed without disclosing whether the target changed."},
           "400": {"$ref": "#/components/responses/Problem"},
           "401": {"$ref": "#/components/responses/Problem"},
           "403": {"$ref": "#/components/responses/Problem"},
@@ -844,7 +850,7 @@
       },
       "delete": {
         "operationId": "clearClientValue",
-        "description": "Removes the value from the field. Send the client ETag from the latest read in If-Match. Members and above.",
+        "description": "Requires clients:update and applicable field access. Removes a value. Send the client ETag in If-Match.",
         "security": [{"bearerAuth": []}],
         "parameters": [
           {"$ref": "#/components/parameters/WorkspaceId"},
@@ -854,6 +860,7 @@
         ],
         "responses": {
           "200": {"description": "Updated client", "headers": {"ETag": {"schema": {"type": "string"}}}, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Client"}}}},
+          "204": {"description": "Request processed without disclosing whether the target changed."},
           "400": {"$ref": "#/components/responses/Problem"},
           "401": {"$ref": "#/components/responses/Problem"},
           "403": {"$ref": "#/components/responses/Problem"},
@@ -867,6 +874,7 @@
     "/api/v1/workspaces/{workspaceId}/clients/{clientId}": {
         "get": {
           "operationId": "getClient",
+          "description": "Requires clients:read for this client.",
           "security": [
             {
               "bearerAuth": []
@@ -914,7 +922,7 @@
         },
         "patch": {
           "operationId": "updateClient",
-          "description": "Changes only the fields sent. Send the ETag from the latest read in If-Match.",
+          "description": "Requires clients:update. Changes only the fields sent. Send the client ETag in If-Match.",
           "security": [
             {
               "bearerAuth": []
@@ -965,6 +973,7 @@
                 }
               }
             },
+            "204": {"description": "Request processed without disclosing whether the target changed."},
             "400": {
               "$ref": "#/components/responses/Problem"
             },
@@ -993,7 +1002,7 @@
         },
       "delete": {
         "operationId": "deleteClient",
-        "description": "Permanently deletes a client, its custom values, engagements, next actions and engagement stage history in one transaction. Owners and admins only.",
+        "description": "Requires clients:delete. Permanently deletes a client, its custom values, engagements, next actions and engagement stage history.",
         "security": [{"bearerAuth": []}],
         "parameters": [{"$ref": "#/components/parameters/WorkspaceId"}, {"$ref": "#/components/parameters/ClientId"}],
         "responses": {
@@ -1009,7 +1018,7 @@
     "/api/v1/workspaces/{workspaceId}/clients/{clientId}/archive": {
       "post": {
         "operationId": "archiveClient",
-        "description": "Sets archivedAt. An archived client leaves the default list and shows with archived=archived or archived=all. Archiving an archived client changes nothing. Members and above only.",
+        "description": "Requires clients:archive. Sets archivedAt; archived clients leave the default list. Archiving an archived client changes nothing.",
         "security": [{"bearerAuth": []}],
         "parameters": [{"$ref": "#/components/parameters/WorkspaceId"}, {"$ref": "#/components/parameters/ClientId"}],
         "responses": {
@@ -1018,6 +1027,7 @@
             "headers": {"ETag": {"schema": {"type": "string"}}},
             "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Client"}}}
           },
+          "204": {"description": "Request processed without disclosing whether the target changed."},
           "401": {"$ref": "#/components/responses/Problem"},
           "403": {"$ref": "#/components/responses/Problem"},
           "404": {"$ref": "#/components/responses/Problem"},
@@ -1028,7 +1038,7 @@
     "/api/v1/workspaces/{workspaceId}/clients/{clientId}/unarchive": {
       "post": {
         "operationId": "unarchiveClient",
-        "description": "Clears archivedAt so the client returns to the default list. Unarchiving an active client changes nothing. Members and above only.",
+        "description": "Requires clients:restore. Clears archivedAt so the client returns to the default list. Unarchiving an active client changes nothing.",
         "security": [{"bearerAuth": []}],
         "parameters": [{"$ref": "#/components/parameters/WorkspaceId"}, {"$ref": "#/components/parameters/ClientId"}],
         "responses": {
@@ -1037,12 +1047,32 @@
             "headers": {"ETag": {"schema": {"type": "string"}}},
             "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Client"}}}
           },
+          "204": {"description": "Request processed without disclosing whether the target changed."},
           "401": {"$ref": "#/components/responses/Problem"},
           "403": {"$ref": "#/components/responses/Problem"},
           "404": {"$ref": "#/components/responses/Problem"},
           "429": {"$ref": "#/components/responses/RateLimited"}
         }
       }
+    },
+    "/api/v1/workspaces/{workspaceId}/roles": {
+      "get": {"operationId": "listWorkspaceRoles", "security": [{"bearerAuth": []}], "parameters": [{"$ref": "#/components/parameters/WorkspaceId"}], "responses": {"200": {"description": "Visible workspace roles", "content": {"application/json": {"schema": {"type": "object", "required": ["roles"], "properties": {"roles": {"type": "array", "items": {"$ref": "#/components/schemas/WorkspaceRole"}}}}}}}, "401": {"$ref": "#/components/responses/Problem"}, "403": {"$ref": "#/components/responses/Problem"}, "404": {"$ref": "#/components/responses/Problem"}}}
+    },
+    "/api/v1/workspaces/{workspaceId}/roles/catalog": {
+      "get": {"operationId": "listWorkspaceRoleCatalog", "security": [{"bearerAuth": []}], "parameters": [{"$ref": "#/components/parameters/WorkspaceId"}], "responses": {"200": {"description": "Available actions and supported conditions", "content": {"application/json": {"schema": {"type": "object", "required": ["catalog"], "properties": {"catalog": {"type": "array", "items": {"$ref": "#/components/schemas/RoleCatalogEntry"}}}}}}}, "401": {"$ref": "#/components/responses/Problem"}, "403": {"$ref": "#/components/responses/Problem"}}}
+    },
+    "/api/v1/workspaces/{workspaceId}/roles/{roleId}": {
+      "get": {"operationId": "getWorkspaceRole", "security": [{"bearerAuth": []}], "parameters": [{"$ref": "#/components/parameters/WorkspaceId"}, {"name": "roleId", "in": "path", "required": true, "schema": {"type": "string"}}], "responses": {"200": {"description": "Workspace role", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/WorkspaceRole"}}}}, "401": {"$ref": "#/components/responses/Problem"}, "403": {"$ref": "#/components/responses/Problem"}, "404": {"$ref": "#/components/responses/Problem"}}}
+    },
+    "/api/v1/workspaces/{workspaceId}/role-changes/preview": {
+      "post": {"operationId": "previewWorkspaceRoleChange", "description": "Preview a proposed change. Results and counts include only records visible to the caller. The opaque token binds the caller, exact change, and current revision.", "security": [{"bearerAuth": []}], "parameters": [{"$ref": "#/components/parameters/WorkspaceId"}, {"$ref": "#/components/parameters/PageNumber"}, {"$ref": "#/components/parameters/PageLimit"}, {"name": "search", "in": "query", "schema": {"type": "string", "minLength": 1}}], "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RoleChange"}}}}, "responses": {"200": {"description": "Visible impact and preview token", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RoleImpact"}}}}, "400": {"$ref": "#/components/responses/Problem"}, "401": {"$ref": "#/components/responses/Problem"}, "403": {"$ref": "#/components/responses/Problem"}, "404": {"$ref": "#/components/responses/Problem"}, "409": {"$ref": "#/components/responses/Problem"}}}
+    },
+    "/api/v1/workspaces/{workspaceId}/role-changes/apply": {
+      "post": {"operationId": "applyWorkspaceRoleChange", "description": "Apply exactly the previewed change; stale or mismatched tokens are rejected.", "security": [{"bearerAuth": []}], "parameters": [{"$ref": "#/components/parameters/WorkspaceId"}], "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "additionalProperties": false, "required": ["change", "previewToken"], "properties": {"change": {"$ref": "#/components/schemas/RoleChange"}, "previewToken": {"type": "string", "minLength": 1}}}}}}, "responses": {"204": {"description": "Change applied"}, "400": {"$ref": "#/components/responses/Problem"}, "401": {"$ref": "#/components/responses/Problem"}, "403": {"$ref": "#/components/responses/Problem"}, "404": {"$ref": "#/components/responses/Problem"}, "409": {"$ref": "#/components/responses/Problem"}}}
+    },
+    "/api/v1/workspaces/{workspaceId}/members/{memberId}/roles": {
+      "get": {"operationId": "listMemberWorkspaceRoles", "security": [{"bearerAuth": []}], "parameters": [{"$ref": "#/components/parameters/WorkspaceId"}, {"$ref": "#/components/parameters/MemberId"}], "responses": {"200": {"description": "Assigned role IDs", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/MemberWorkspaceRoles"}}}}, "401": {"$ref": "#/components/responses/Problem"}, "403": {"$ref": "#/components/responses/Problem"}, "404": {"$ref": "#/components/responses/Problem"}}},
+      "put": {"operationId": "setMemberWorkspaceRoles", "description": "Replace assigned roles. An empty array removes all assigned roles. A caller without member-read access receives generic success without disclosure of the target.", "security": [{"bearerAuth": []}], "parameters": [{"$ref": "#/components/parameters/WorkspaceId"}, {"$ref": "#/components/parameters/MemberId"}], "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/MemberWorkspaceRoles"}}}}, "responses": {"204": {"description": "Assignment processed without disclosing target visibility"}, "400": {"$ref": "#/components/responses/Problem"}, "401": {"$ref": "#/components/responses/Problem"}, "403": {"$ref": "#/components/responses/Problem"}, "404": {"$ref": "#/components/responses/Problem"}, "409": {"$ref": "#/components/responses/Problem"}}}
     },
     "/api/v1/workspaces/{workspaceId}/members": {
       "get": {
@@ -1056,47 +1086,79 @@
         "operationId": "changeMemberRole", "security": [{"bearerAuth": []}],
         "parameters": [{"$ref": "#/components/parameters/WorkspaceId"}, {"$ref": "#/components/parameters/MemberId"}],
         "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/MemberRoleRequest"}}}},
-        "responses": {"204": {"description": "Member role changed"}, "400": {"$ref": "#/components/responses/Problem"}, "401": {"$ref": "#/components/responses/Problem"}, "403": {"$ref": "#/components/responses/Problem"}, "409": {"$ref": "#/components/responses/Problem"}}
+        "responses": {"200": {"description": "Member status changed, but notification failed", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/MembershipNotificationWarning"}}}}, "204": {"description": "Member status changed"}, "400": {"$ref": "#/components/responses/Problem"}, "401": {"$ref": "#/components/responses/Problem"}, "403": {"$ref": "#/components/responses/Problem"}, "409": {"$ref": "#/components/responses/Problem"}}
       },
       "delete": {
         "operationId": "removeMember", "security": [{"bearerAuth": []}],
+        "description": "Requires members:delete; protected owners and administrators remain subject to owner-only boundaries.",
         "parameters": [{"$ref": "#/components/parameters/WorkspaceId"}, {"$ref": "#/components/parameters/MemberId"}],
-        "responses": {"204": {"description": "Member removed"}, "401": {"$ref": "#/components/responses/Problem"}, "403": {"$ref": "#/components/responses/Problem"}, "409": {"$ref": "#/components/responses/Problem"}}
+        "responses": {"200": {"description": "Member removed, but notification failed", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/MembershipNotificationWarning"}}}}, "204": {"description": "Request processed; callers without member read access are not told whether a member changed."}, "401": {"$ref": "#/components/responses/Problem"}, "403": {"$ref": "#/components/responses/Problem"}, "409": {"$ref": "#/components/responses/Problem"}}
       }
     },
     "/api/v1/workspaces/{workspaceId}/ownership": {
       "post": {
         "operationId": "transferOwnership", "security": [{"bearerAuth": []}],
-        "parameters": [{"$ref": "#/components/parameters/WorkspaceId"}],
+        "parameters": [{"$ref": "#/components/parameters/WorkspaceId"}, {"in": "cookie", "name": "session", "required": true, "schema": {"type": "string"}, "description": "Active session belonging to the bearer-token owner."}],
         "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/OwnershipRequest"}}}},
-        "responses": {"204": {"description": "Ownership transferred"}, "400": {"$ref": "#/components/responses/Problem"}, "401": {"$ref": "#/components/responses/Problem"}, "403": {"$ref": "#/components/responses/Problem"}, "409": {"$ref": "#/components/responses/Problem"}}
+        "responses": {"202": {"description": "Transfer proposed; the recipient must accept.", "content": {"application/json": {"schema": {"type": "object", "required": ["status"], "properties": {"status": {"const": "pending"}, "notificationWarning": {"type": "string"}}}}}}, "400": {"$ref": "#/components/responses/Problem"}, "401": {"$ref": "#/components/responses/Problem"}, "403": {"$ref": "#/components/responses/Problem"}, "409": {"$ref": "#/components/responses/Problem"}}
       }
     },
     "/api/v1/workspaces/{workspaceId}/invitations": {
       "get": {
         "operationId": "listInvitations", "security": [{"bearerAuth": []}],
+        "description": "Requires invitations:read.",
         "parameters": [{"$ref": "#/components/parameters/WorkspaceId"}],
         "responses": {"200": {"description": "Workspace invitations", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/InvitationPage"}}}}, "401": {"$ref": "#/components/responses/Problem"}, "403": {"$ref": "#/components/responses/Problem"}}
       },
       "post": {
         "operationId": "createInvitation", "security": [{"bearerAuth": []}],
+        "description": "Requires invitations:create and authority over the offered roles. Replacement also requires invitations:delete.",
         "parameters": [{"$ref": "#/components/parameters/WorkspaceId"}],
         "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/CreateInvitationRequest"}}}},
-        "responses": {"201": {"description": "Invitation created", "headers": {"Cache-Control": {"schema": {"type": "string", "const": "no-store"}}}, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/InvitationLinkResponse"}}}}, "400": {"$ref": "#/components/responses/Problem"}, "401": {"$ref": "#/components/responses/Problem"}, "403": {"$ref": "#/components/responses/Problem"}, "409": {"$ref": "#/components/responses/Problem"}}
+        "responses": {"201": {"description": "Invitation created and visible to the caller", "headers": {"Cache-Control": {"schema": {"type": "string", "const": "no-store"}}}, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/InvitationLinkResponse"}}}}, "204": {"description": "Request processed without disclosing whether an invitation was created."}, "400": {"$ref": "#/components/responses/Problem"}, "401": {"$ref": "#/components/responses/Problem"}, "403": {"$ref": "#/components/responses/Problem"}, "409": {"$ref": "#/components/responses/Problem"}}
       }
     },
     "/api/v1/workspaces/{workspaceId}/invitations/{invitationId}/resend": {
       "post": {
         "operationId": "resendInvitation", "security": [{"bearerAuth": []}],
+        "description": "Requires invitations:resend and current authority over the offered roles.",
         "parameters": [{"$ref": "#/components/parameters/WorkspaceId"}, {"$ref": "#/components/parameters/InvitationId"}],
-        "responses": {"200": {"description": "Invitation resent", "headers": {"Cache-Control": {"schema": {"type": "string", "const": "no-store"}}}, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/InvitationLinkResponse"}}}}, "401": {"$ref": "#/components/responses/Problem"}, "403": {"$ref": "#/components/responses/Problem"}, "409": {"$ref": "#/components/responses/Problem"}}
+        "responses": {"200": {"description": "Invitation resent and visible to the caller", "headers": {"Cache-Control": {"schema": {"type": "string", "const": "no-store"}}}, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/InvitationLinkResponse"}}}}, "204": {"description": "Request processed without disclosing whether an invitation was resent."}, "401": {"$ref": "#/components/responses/Problem"}, "403": {"$ref": "#/components/responses/Problem"}, "409": {"$ref": "#/components/responses/Problem"}}
       }
     },
     "/api/v1/workspaces/{workspaceId}/invitations/{invitationId}": {
       "delete": {
         "operationId": "revokeInvitation", "security": [{"bearerAuth": []}],
+        "description": "Requires invitations:delete.",
         "parameters": [{"$ref": "#/components/parameters/WorkspaceId"}, {"$ref": "#/components/parameters/InvitationId"}],
-        "responses": {"204": {"description": "Invitation revoked"}, "401": {"$ref": "#/components/responses/Problem"}, "403": {"$ref": "#/components/responses/Problem"}, "409": {"$ref": "#/components/responses/Problem"}}
+        "responses": {"204": {"description": "Request processed; callers without read access are not told whether an invitation changed."}, "401": {"$ref": "#/components/responses/Problem"}, "403": {"$ref": "#/components/responses/Problem"}, "409": {"$ref": "#/components/responses/Problem"}}
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/members/{memberId}/tokens": {
+      "get": {
+        "operationId": "listMemberTokens", "security": [{"bearerAuth": []}],
+        "parameters": [{"$ref": "#/components/parameters/WorkspaceId"}, {"$ref": "#/components/parameters/MemberId"}],
+        "responses": {"200": {"description": "Member tokens without secrets", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/TokenPage"}}}}, "401": {"$ref": "#/components/responses/Problem"}, "403": {"$ref": "#/components/responses/Problem"}, "404": {"$ref": "#/components/responses/Problem"}}
+      },
+      "post": {
+        "operationId": "createMemberToken", "security": [{"bearerAuth": []}],
+        "description": "Creates a member-owned token within both parties' current authority. Without member read access, returns generic success without a secret or identifying details.",
+        "parameters": [{"$ref": "#/components/parameters/WorkspaceId"}, {"$ref": "#/components/parameters/MemberId"}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/CreateTokenRequest"}}}},
+        "responses": {"201": {"description": "Token created; secret is returned once", "headers": {"Cache-Control": {"schema": {"type": "string", "const": "no-store"}}}, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/TokenSecretResponse"}}}}, "204": {"description": "Request processed without disclosing target visibility"}, "400": {"$ref": "#/components/responses/Problem"}, "401": {"$ref": "#/components/responses/Problem"}, "403": {"$ref": "#/components/responses/Problem"}, "404": {"$ref": "#/components/responses/Problem"}}
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/members/{memberId}/tokens/{tokenId}": {
+      "patch": {
+        "operationId": "updateMemberToken", "security": [{"bearerAuth": []}],
+        "parameters": [{"$ref": "#/components/parameters/WorkspaceId"}, {"$ref": "#/components/parameters/MemberId"}, {"$ref": "#/components/parameters/TokenId"}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/TokenScopesRequest"}}}},
+        "responses": {"204": {"description": "Request processed without disclosing target visibility"}, "400": {"$ref": "#/components/responses/Problem"}, "401": {"$ref": "#/components/responses/Problem"}, "403": {"$ref": "#/components/responses/Problem"}, "404": {"$ref": "#/components/responses/Problem"}}
+      },
+      "delete": {
+        "operationId": "revokeMemberToken", "security": [{"bearerAuth": []}],
+        "parameters": [{"$ref": "#/components/parameters/WorkspaceId"}, {"$ref": "#/components/parameters/MemberId"}, {"$ref": "#/components/parameters/TokenId"}],
+        "responses": {"204": {"description": "Request processed without disclosing target visibility"}, "401": {"$ref": "#/components/responses/Problem"}, "403": {"$ref": "#/components/responses/Problem"}, "404": {"$ref": "#/components/responses/Problem"}}
       }
     },
     "/api/v1/workspaces/{workspaceId}/tokens": {
@@ -1190,6 +1252,15 @@
       "RateLimited": {"description": "Rate limit exceeded", "headers": {"Retry-After": {"required": true, "schema": {"type": "integer", "minimum": 1}}}, "content": {"application/problem+json": {"schema": {"$ref": "#/components/schemas/Problem"}}}}
     },
     "schemas": {
+      "RoleGrant": {"type": "object", "additionalProperties": false, "required": ["permission", "conditions"], "properties": {"permission": {"type": "string"}, "conditions": {"type": "array", "items": {"type": "string", "enum": ["created_by_current_member", "assigned_to_current_member"]}}}},
+      "RoleDraft": {"type": "object", "additionalProperties": false, "required": ["name", "parentIds", "grants"], "properties": {"name": {"type": "string"}, "parentIds": {"type": "array", "items": {"type": "string"}}, "grants": {"type": "array", "items": {"$ref": "#/components/schemas/RoleGrant"}}}},
+      "WorkspaceRole": {"type": "object", "required": ["id", "version", "name", "parentIds", "grants"], "properties": {"id": {"type": "string"}, "version": {"type": "integer", "format": "int64"}, "name": {"type": "string"}, "parentIds": {"type": "array", "items": {"type": "string"}}, "grants": {"type": "array", "items": {"$ref": "#/components/schemas/RoleGrant"}}}},
+      "RoleCatalogEntry": {"type": "object", "required": ["permission", "group", "action", "supportedConditions"], "properties": {"permission": {"type": "string"}, "group": {"type": "string"}, "action": {"type": "string"}, "supportedConditions": {"type": "array", "items": {"type": "string"}}}},
+      "RoleChange": {"type": "object", "additionalProperties": false, "required": ["kind"], "properties": {"kind": {"type": "string", "enum": ["create", "update", "delete"]}, "roleId": {"type": "string"}, "expectedVersion": {"type": "integer", "format": "int64"}, "draft": {"$ref": "#/components/schemas/RoleDraft"}}},
+      "RoleImpactMember": {"type": "object", "required": ["id", "email", "gains", "losses", "uncertain", "becomesRoleless", "becomesPermissionless"], "properties": {"id": {"type": "string"}, "email": {"type": "string"}, "gains": {"type": "array", "items": {"type": "string"}}, "losses": {"type": "array", "items": {"type": "string"}}, "uncertain": {"type": "boolean"}, "becomesRoleless": {"type": "boolean"}, "becomesPermissionless": {"type": "boolean"}}},
+      "RoleImpactRole": {"type": "object", "required": ["id", "name", "gains", "losses", "uncertain"], "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "gains": {"type": "array", "items": {"type": "string"}}, "losses": {"type": "array", "items": {"type": "string"}}, "uncertain": {"type": "boolean"}}},
+      "RoleImpact": {"type": "object", "required": ["previewToken", "members", "dependentRoles", "memberCount", "roleCount", "uncertain"], "properties": {"previewToken": {"type": "string"}, "members": {"type": "array", "items": {"$ref": "#/components/schemas/RoleImpactMember"}}, "dependentRoles": {"type": "array", "items": {"$ref": "#/components/schemas/RoleImpactRole"}}, "memberCount": {"type": "integer"}, "roleCount": {"type": "integer"}, "uncertain": {"type": "boolean"}}},
+      "MemberWorkspaceRoles": {"type": "object", "additionalProperties": false, "required": ["roleIds"], "properties": {"roleIds": {"type": "array", "items": {"type": "string"}}}},
       "TransactionsCategoryInput": {"type":"object","additionalProperties":false,"required":["name"],"properties":{"name":{"type":"string","minLength":1,"maxLength":64}}},
       "TransactionsCategory": {"type":"object","required":["id","name","archived"],"properties":{"id":{"type":"string"},"name":{"type":"string"},"archived":{"type":"boolean"}}},
       "TransactionsMethod": {"type": "object", "required": ["id", "name", "enabled"], "properties": {"id": {"type": "string", "description": "Stable ID used as paymentMethod on entries."}, "name": {"type": "string"}, "enabled": {"type": "boolean"}}},
@@ -1246,11 +1317,12 @@
       "WorkspaceExport": {"type": "object", "required": ["formatVersion", "exportedAt", "workspace", "members", "auditEvents", "excluded"], "properties": {"formatVersion": {"const": "dynamis-code.workspace/v1"}, "exportedAt": {"type": "string", "format": "date-time"}, "workspace": {"$ref": "#/components/schemas/ExportWorkspace"}, "members": {"type": "array", "items": {"$ref": "#/components/schemas/ExportMember"}}, "clients": {"description": "Optional Clients profile export.", "type": "array", "items": {"$ref": "#/components/schemas/ExportClient"}}, "clientFields": {"description": "Additive v1 key. Includes archived fields.", "type": "array", "items": {"$ref": "#/components/schemas/ClientField"}}, "clientFieldOptions": {"description": "Additive v1 key. Choice options of single-choice fields.", "type": "array", "items": {"$ref": "#/components/schemas/ClientFieldOption"}}, "engagementStages": {"type": "array", "items": {"$ref": "#/components/schemas/ExportEngagementStage"}}, "engagements": {"description": "Present when Clients is enabled.", "type": "array", "items": {"$ref": "#/components/schemas/ExportEngagement"}}, "engagementNextActions": {"description": "Present when Clients is enabled.", "type": "array", "items": {"$ref": "#/components/schemas/ExportEngagementNextAction"}}, "engagementActionHistory": {"description": "Present when Clients is enabled, ordered by creation sequence.", "type": "array", "items": {"$ref": "#/components/schemas/ExportEngagementActionHistory"}}, "engagementStageHistory": {"description": "Present when Clients is enabled, ordered by creation sequence.", "type": "array", "items": {"$ref": "#/components/schemas/ExportEngagementStageHistory"}}, "auditEvents": {"type": "array", "items": {"$ref": "#/components/schemas/ExportAuditEvent"}}, "excluded": {"type": "array", "items": {"type": "string"}}}},
       "Member": {"type": "object", "required": ["id", "email", "role", "createdAt"], "properties": {"id": {"type": "string"}, "email": {"type": "string", "format": "email"}, "role": {"type": "string", "enum": ["owner", "admin", "member", "viewer"]}, "createdAt": {"type": "string", "format": "date-time"}}},
       "MemberPage": {"type": "object", "required": ["members"], "properties": {"members": {"type": "array", "items": {"$ref": "#/components/schemas/Member"}}, "total": {"type": "integer", "description": "Every member, before paging."}, "page": {"type": "integer", "description": "The page returned; present when pagination is requested."}}},
-      "MemberRoleRequest": {"type": "object", "additionalProperties": false, "required": ["role"], "properties": {"role": {"type": "string", "enum": ["admin", "member", "viewer"]}}},
-      "OwnershipRequest": {"type": "object", "additionalProperties": false, "required": ["memberId"], "properties": {"memberId": {"type": "string"}}},
-      "Invitation": {"type": "object", "required": ["id", "workspaceId", "email", "role", "createdAt", "expiresAt"], "properties": {"id": {"type": "string"}, "workspaceId": {"type": "string"}, "email": {"type": "string", "format": "email"}, "role": {"type": "string", "enum": ["admin", "member", "viewer"]}, "createdAt": {"type": "string", "format": "date-time"}, "expiresAt": {"type": "string", "format": "date-time"}, "acceptedAt": {"type": ["string", "null"], "format": "date-time"}, "expiredAt": {"type": ["string", "null"], "format": "date-time"}, "revokedAt": {"type": ["string", "null"], "format": "date-time"}}},
-      "InvitationPage": {"type": "object", "required": ["invitations"], "properties": {"invitations": {"type": "array", "items": {"$ref": "#/components/schemas/Invitation"}}}},
-      "CreateInvitationRequest": {"type": "object", "additionalProperties": false, "required": ["email", "role"], "properties": {"email": {"type": "string", "format": "email"}, "role": {"type": "string", "enum": ["admin", "member", "viewer"]}, "lifetimeSeconds": {"type": "integer", "minimum": 60, "maximum": 2592000}}},
+      "MemberRoleRequest": {"type": "object", "additionalProperties": false, "required": ["role"], "properties": {"role": {"type": "string", "enum": ["admin", "member"]}}},
+      "MembershipNotificationWarning": {"type": "object", "required": ["status", "notificationWarning"], "properties": {"status": {"type": "string", "enum": ["updated", "removed"]}, "notificationWarning": {"type": "string"}}},
+      "OwnershipRequest": {"type": "object", "additionalProperties": false, "required": ["memberId", "credential"], "properties": {"memberId": {"type": "string"}, "credential": {"type": "string", "writeOnly": true, "description": "Fresh local password or session-bound OIDC reauthentication proof."}}},
+      "Invitation": {"type": "object", "required": ["id", "workspaceId", "email", "role", "roleIds", "createdAt", "expiresAt"], "properties": {"id": {"type": "string"}, "workspaceId": {"type": "string"}, "email": {"type": "string", "format": "email"}, "role": {"type": "string", "enum": ["admin", "member", "viewer"]}, "roleIds": {"type": ["array", "null"], "items": {"type": "string"}}, "createdAt": {"type": "string", "format": "date-time"}, "expiresAt": {"type": "string", "format": "date-time"}, "acceptedAt": {"type": ["string", "null"], "format": "date-time"}, "expiredAt": {"type": ["string", "null"], "format": "date-time"}, "revokedAt": {"type": ["string", "null"], "format": "date-time"}}},
+      "InvitationPage": {"type": "object", "required": ["invitations", "availableRoles"], "properties": {"invitations": {"type": "array", "items": {"$ref": "#/components/schemas/Invitation"}}, "availableRoles": {"type": "array", "items": {"type": "object", "required": ["id", "name"], "properties": {"id": {"type": "string"}, "name": {"type": "string"}}}}}},
+      "CreateInvitationRequest": {"type": "object", "additionalProperties": false, "required": ["email", "role"], "properties": {"email": {"type": "string", "format": "email"}, "role": {"type": "string", "enum": ["admin", "member", "viewer"]}, "roleIds": {"type": "array", "uniqueItems": true, "items": {"type": "string"}, "description": "Required and nonempty for non-admins."}, "replaceInvitationId": {"type": "string", "description": "Explicitly replace this pending invitation for the same email."}, "lifetimeSeconds": {"type": "integer", "minimum": 60, "maximum": 2592000}}},
       "InvitationLinkResponse": {"type": "object", "required": ["invitation", "invitationUrl", "emailDelivered"], "properties": {"invitation": {"$ref": "#/components/schemas/Invitation"}, "invitationUrl": {"type": "string", "format": "uri-reference"}, "emailDelivered": {"type": "boolean"}}},
       "Token": {"type": "object", "required": ["id", "userId", "workspaceId", "name", "scopes", "createdAt"], "properties": {"id": {"type": "string"}, "userId": {"type": "string"}, "workspaceId": {"type": "string"}, "name": {"type": "string"}, "scopes": {"type": "array", "items": {"type": "string"}}, "createdAt": {"type": "string", "format": "date-time"}, "expiresAt": {"type": ["string", "null"], "format": "date-time"}, "lastUsedAt": {"type": ["string", "null"], "format": "date-time"}, "revokedAt": {"type": ["string", "null"], "format": "date-time"}}},
       "TokenPage": {"type": "object", "required": ["tokens"], "properties": {"tokens": {"type": "array", "items": {"$ref": "#/components/schemas/Token"}}}},
@@ -1259,7 +1331,7 @@
       "TokenSecretResponse": {"type": "object", "required": ["token", "secret"], "properties": {"token": {"$ref": "#/components/schemas/Token"}, "secret": {"type": "string"}}},
       "Session": {"type": "object", "required": ["id", "userId", "authMethod", "authLevel", "createdAt", "expiresAt"], "properties": {"id": {"type": "string"}, "userId": {"type": "string"}, "authMethod": {"type": "string"}, "authLevel": {"type": "integer", "minimum": 1, "maximum": 2}, "oidcProviderId": {"type": "string"}, "createdAt": {"type": "string", "format": "date-time"}, "expiresAt": {"type": "string", "format": "date-time"}, "revokedAt": {"type": ["string", "null"], "format": "date-time"}}},
       "SessionPage": {"type": "object", "required": ["sessions"], "properties": {"sessions": {"type": "array", "items": {"$ref": "#/components/schemas/Session"}}}},
-      "CreateWebhookRequest": {"type": "object", "additionalProperties": false, "required": ["name", "url", "events"], "properties": {"name": {"type": "string", "minLength": 1, "maxLength": 100}, "url": {"type": "string", "format": "uri", "maxLength": 2048}, "events": {"type": "array", "minItems": 1, "maxItems": 4, "items": {"type": "string", "enum": ["client.created", "client.updated", "client.archived", "client.deleted"]}}}},
+      "CreateWebhookRequest": {"type": "object", "additionalProperties": false, "required": ["name", "url", "events", "tokenId"], "properties": {"name": {"type": "string", "minLength": 1, "maxLength": 100}, "url": {"type": "string", "format": "uri", "maxLength": 2048}, "tokenId": {"type": "string"}, "events": {"type": "array", "minItems": 1, "maxItems": 4, "items": {"type": "string", "enum": ["client.created", "client.updated", "client.archived", "client.deleted"]}}}},
       "Webhook": {"type": "object", "required": ["id", "workspaceId", "name", "url", "events", "createdAt"], "properties": {"id": {"type": "string"}, "workspaceId": {"type": "string"}, "name": {"type": "string"}, "url": {"type": "string", "format": "uri"}, "events": {"type": "array", "items": {"type": "string"}}, "createdAt": {"type": "string", "format": "date-time"}}},
       "WebhookPage": {"type": "object", "required": ["webhooks"], "properties": {"webhooks": {"type": "array", "items": {"$ref": "#/components/schemas/Webhook"}}}},
       "WebhookSecretResponse": {"type": "object", "required": ["id", "workspaceId", "name", "url", "events", "createdAt", "secret"], "properties": {"id": {"type": "string"}, "workspaceId": {"type": "string"}, "name": {"type": "string"}, "url": {"type": "string", "format": "uri"}, "events": {"type": "array", "items": {"type": "string"}}, "createdAt": {"type": "string", "format": "date-time"}, "secret": {"type": "string"}}},

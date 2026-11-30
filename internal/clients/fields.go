@@ -71,7 +71,7 @@ func (s *Service) DefineField(
 	}
 	defer tx.Rollback()
 	if _, err := s.auth.AuthorizePrincipalInTx(
-		ctx, tx, actor, workspaceID, identity.WorkspaceUpdate,
+		ctx, tx, actor, workspaceID, identity.Permission("client_fields:create"),
 	); err != nil {
 		return Field{}, identity.ErrForbidden
 	}
@@ -114,8 +114,12 @@ func (s *Service) DefineField(
 	if err := s.recordFieldAudit(ctx, tx, actor, workspaceID, field.ID, "client_field.created", "client_field.create", audit, now); err != nil {
 		return Field{}, err
 	}
+	_, readErr := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, clientFieldsRead)
 	if err := tx.Commit(); err != nil {
 		return Field{}, err
+	}
+	if readErr != nil {
+		return Field{}, nil
 	}
 	return field, nil
 }
@@ -156,11 +160,14 @@ func (s *Service) setFieldArchived(
 		return Field{}, err
 	}
 	defer tx.Rollback()
-	if _, err := s.auth.AuthorizePrincipalInTx(
-		ctx, tx, actor, workspaceID, identity.WorkspaceUpdate,
-	); err != nil {
+	permission := identity.Permission("client_fields:restore")
+	if archive {
+		permission = "client_fields:archive"
+	}
+	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, permission); err != nil {
 		return Field{}, identity.ErrForbidden
 	}
+	_, readErr := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, clientFieldsRead)
 	field, err := s.getField(ctx, tx, workspaceID, fieldID)
 	if err != nil {
 		return Field{}, err
@@ -170,6 +177,9 @@ func (s *Service) setFieldArchived(
 		target = FieldStatusArchived
 	}
 	if field.Status() == target {
+		if readErr != nil {
+			return Field{}, nil
+		}
 		return field, nil
 	}
 	if err := ValidateFieldTransition(field.Status(), target); err != nil {
@@ -197,6 +207,9 @@ func (s *Service) setFieldArchived(
 	if err := tx.Commit(); err != nil {
 		return Field{}, err
 	}
+	if readErr != nil {
+		return Field{}, nil
+	}
 	return field, nil
 }
 
@@ -213,7 +226,7 @@ func (s *Service) ListFields(
 	}
 	defer tx.Rollback()
 	if _, err := s.auth.AuthorizePrincipalInTx(
-		ctx, tx, actor, workspaceID, identity.ResourcesRead,
+		ctx, tx, actor, workspaceID, clientFieldsRead,
 	); err != nil {
 		return nil, identity.ErrForbidden
 	}

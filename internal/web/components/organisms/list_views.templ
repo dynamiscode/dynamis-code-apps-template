@@ -76,6 +76,8 @@ templ listViewPanel(data viewmodel.PageData) {
 										@atoms.PlainInput(atoms.InputProps{ID: "list-view-rename-" + strconv.FormatInt(view.ID, 10), Label: data.T("views.name"), Name: "name", Value: view.Name, Required: true, MaxLength: "60"})
 										<button class="btn btn-outline btn-xs" type="submit">{ data.T("views.rename") }</button>
 									</form>
+								}
+								if view.Deletable {
 									<form method="post" action={ data.ListViewRoute + "/" + strconv.FormatInt(view.ID, 10) + "/delete" } class="list-view-action">
 										<input type="hidden" name="csrf" value={ data.CSRF }/>
 										<button class="btn btn-outline btn-error btn-xs list-danger" type="submit" data-confirm={ data.T("views.delete_confirm") }>{ data.T("common.delete") }</button>

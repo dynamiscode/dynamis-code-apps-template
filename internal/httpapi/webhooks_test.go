@@ -7,18 +7,29 @@ import (
 	"strings"
 	"testing"
 
+	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/webhooks"
 )
 
 func TestWebhookRESTContracts(t *testing.T) {
-	handler, _, workspaceID, token := testHandler(t)
+	handler, db, workspaceID, token := testHandler(t)
+	var tokenKey identity.APITokenID
+	if err := db.QueryRow("SELECT id FROM api_tokens LIMIT 1").Scan(&tokenKey); err != nil {
+		t.Fatal(err)
+	}
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
 		writer.WriteHeader(http.StatusNoContent)
 	}))
 	defer server.Close()
 	base := "/api/v1/workspaces/" + workspaceID + "/webhooks"
-	created := serveAuthorized(handler, http.MethodPost, base,
+	missingToken := serveAuthorized(handler, http.MethodPost, base,
 		`{"name":"clients","url":"`+server.URL+`/hook","events":["client.created"]}`,
+		token, nil)
+	if missingToken.Code == http.StatusCreated {
+		t.Fatalf("webhook creation accepted a missing token: %s", missingToken.Body.String())
+	}
+	created := serveAuthorized(handler, http.MethodPost, base,
+		`{"name":"clients","url":"`+server.URL+`/hook","events":["client.created"],"tokenId":"`+tokenKey.String()+`"}`,
 		token, nil)
 	if created.Code != http.StatusCreated || !strings.Contains(created.Body.String(), `"secret"`) || created.Header().Get("Cache-Control") != "no-store" {
 		t.Fatalf("webhook create = %d, %s", created.Code, created.Body.String())

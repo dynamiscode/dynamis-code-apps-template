@@ -20,6 +20,7 @@ import (
 	"example.com/dynamis-code/apps-template/internal/jobs"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 	"example.com/dynamis-code/apps-template/internal/platform/database"
+	"example.com/dynamis-code/apps-template/internal/platform/id"
 	"example.com/dynamis-code/apps-template/internal/platform/secretbox"
 )
 
@@ -31,11 +32,18 @@ func publishTestEvent(t *testing.T, db *sql.DB, service *Service, workspaceID id
 		t.Fatal(err)
 	}
 	defer tx.Rollback()
-	payload, err := json.Marshal(map[string]string{"displayName": name})
+	var clientID int64
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	if err := tx.QueryRowContext(ctx, `INSERT INTO clients (workspace_id, created_by_user_id, display_name, version, created_at, updated_at)
+		VALUES (?, (SELECT user_id FROM workspace_members WHERE workspace_id = ? LIMIT 1), ?, 1, ?, ?) RETURNING id`,
+		workspaceID, workspaceID, name, now, now).Scan(&clientID); err != nil {
+		t.Fatal(err)
+	}
+	payload, err := json.Marshal(map[string]string{"id": id.EncodeKey(id.TypeClient, clientID), "displayName": name})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := service.PublishInTx(ctx, tx, workspaceID, "client.created", payload, time.Now()); err != nil {
+	if err := service.PublishInTx(ctx, tx, workspaceID, "client.created", payload, time.Now(), 0); err != nil {
 		t.Fatal(err)
 	}
 	if err := tx.Commit(); err != nil {
@@ -74,7 +82,7 @@ func TestEventsAreSignedEncryptedAndDeliveredOnce(t *testing.T) {
 	}
 	service.client = server.Client()
 	created, err := service.Create(ctx, owner, owner.WorkspaceID, CreateInput{
-		Name: "items", URL: server.URL + "/hook", Events: []string{"client.created"},
+		Name: "items", URL: server.URL + "/hook", Events: []string{"client.created"}, TokenID: webhookTestToken(t, auth, owner),
 	}, identity.AuditContext{RequestID: "webhook-create"})
 	if err != nil {
 		t.Fatal(err)
@@ -150,7 +158,7 @@ func TestDeliveryRetriesAreBoundedAndRedacted(t *testing.T) {
 	}
 	service.client = server.Client()
 	created, err := service.Create(ctx, owner, owner.WorkspaceID, CreateInput{
-		Name: "failing", URL: server.URL, Events: []string{"client.created"},
+		Name: "failing", URL: server.URL, Events: []string{"client.created"}, TokenID: webhookTestToken(t, auth, owner),
 	}, identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
@@ -205,7 +213,7 @@ func TestExhaustedWebhookJobSettlesDelivery(t *testing.T) {
 	}
 	service.client = server.Client()
 	created, err := service.Create(ctx, owner, owner.WorkspaceID, CreateInput{
-		Name: "exhausted", URL: server.URL, Events: []string{"client.created"},
+		Name: "exhausted", URL: server.URL, Events: []string{"client.created"}, TokenID: webhookTestToken(t, auth, owner),
 	}, identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
@@ -375,6 +383,15 @@ func webhookTestDB(t *testing.T) (*sql.DB, *identity.Service, identity.Principal
 	return db, auth, owner
 }
 
+func webhookTestToken(t *testing.T, auth *identity.Service, owner identity.Principal) identity.APITokenID {
+	t.Helper()
+	token, err := auth.CreateAPIToken(context.Background(), owner, "webhook delivery", []identity.Permission{"clients:read", "client_fields:read"}, nil, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return token.ID
+}
+
 func testKeyring() secretbox.Keyring {
 	return secretbox.New(map[int][]byte{config.GeneralKeyVersion: []byte("01234567890123456789012345678901")}, config.GeneralKeyVersion)
 }
@@ -401,7 +418,7 @@ func TestLegacyWebhookSecretsDeliverAfterGeneralKeyIsAdded(t *testing.T) {
 	before := NewService(db, config.SQLite, auth, secretbox.New(map[int][]byte{config.WebhookKeyVersion: legacyKey}, config.WebhookKeyVersion), queue)
 	before.client = server.Client()
 	created, err := before.Create(ctx, owner, owner.WorkspaceID, CreateInput{
-		Name: "items", URL: server.URL + "/hook", Events: []string{"client.created"},
+		Name: "items", URL: server.URL + "/hook", Events: []string{"client.created"}, TokenID: webhookTestToken(t, auth, owner),
 	}, identity.AuditContext{RequestID: "webhook-create"})
 	if err != nil {
 		t.Fatal(err)
@@ -439,7 +456,7 @@ func TestLegacyWebhookSecretsDeliverAfterGeneralKeyIsAdded(t *testing.T) {
 func TestCreateRefusesWithoutKeyAndRotateRecordsGeneralVersion(t *testing.T) {
 	ctx := context.Background()
 	db, auth, owner := webhookTestDB(t)
-	input := CreateInput{Name: "items", URL: "https://hooks.example.com/items", Events: []string{"client.created"}}
+	input := CreateInput{Name: "items", URL: "https://hooks.example.com/items", Events: []string{"client.created"}, TokenID: webhookTestToken(t, auth, owner)}
 	queue := jobs.NewQueue(db, config.SQLite, nil)
 
 	unconfigured := NewService(db, config.SQLite, auth, secretbox.New(nil, 0), queue)

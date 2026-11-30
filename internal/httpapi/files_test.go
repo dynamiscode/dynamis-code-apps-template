@@ -90,8 +90,8 @@ func TestLocalInitiatedUploadOmitsCompletionURL(t *testing.T) {
 
 // On S3 storage the initiate response points at the application's content
 // route with no upload headers. The bytes stream through the application, the
-// file stays pending until complete verifies it, and downloads still redirect
-// to a presigned URL.
+// file stays pending until complete verifies it, and downloads stream through
+// the authorized application route.
 func TestS3InitiatedUploadStreamsThroughApplication(t *testing.T) {
 	handler, db, workspaceID, token := testHandlerWithStorage(t, func(storage *config.Storage) {
 		storage.Driver = config.StorageS3
@@ -152,8 +152,8 @@ func TestS3InitiatedUploadStreamsThroughApplication(t *testing.T) {
 	}
 
 	download := serveAuthorized(handler, http.MethodGet, fileBase+"/content", "", token, nil)
-	if download.Code != http.StatusFound || !strings.Contains(download.Header().Get("Location"), "X-Amz-Signature") {
-		t.Fatalf("download = %d, location %q; want presigned redirect", download.Code, download.Header().Get("Location"))
+	if download.Code != http.StatusOK || download.Body.String() != "hello" || download.Header().Get("Location") != "" {
+		t.Fatalf("download = %d, body %q, location %q; want streamed content", download.Code, download.Body.String(), download.Header().Get("Location"))
 	}
 
 	second := serveAuthorized(handler, http.MethodPost, base+"/uploads", initiateBody, token, jsonHeaders)
@@ -185,15 +185,21 @@ func viewerAPIToken(t *testing.T, db *sql.DB, workspaceID string) string {
 	if _, err := db.Exec("INSERT INTO workspace_members (workspace_id, user_id, role, created_at) VALUES (?, ?, ?, ?)", workspaceKey, userID, "viewer", now); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := db.Exec(`INSERT INTO workspace_roles (workspace_id, id, version, name, parents, grants) VALUES (?, 'file-reader', 1, 'File reader', '[]', '[{"Permission":"files:read"}]')`, workspaceKey); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO workspace_role_assignments (workspace_id, member_id, role_id) SELECT workspace_id, id, 'file-reader' FROM workspace_members WHERE workspace_id = ? AND user_id = ?`, workspaceKey, userID); err != nil {
+		t.Fatal(err)
+	}
 	auth, err := identity.NewService(db, config.SQLite)
 	if err != nil {
 		t.Fatal(err)
 	}
-	principal, err := auth.Authorize(ctx, userID, workspaceKey, identity.ResourcesRead)
+	principal, err := auth.Authorize(ctx, userID, workspaceKey, "files:read")
 	if err != nil {
 		t.Fatal(err)
 	}
-	token, err := auth.CreateAPIToken(ctx, principal, "viewer", []identity.Permission{identity.ResourcesRead}, nil, identity.AuditContext{})
+	token, err := auth.CreateAPIToken(ctx, principal, "viewer", []identity.Permission{"files:read"}, nil, identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -269,5 +275,70 @@ func TestFileRoutesAreShortIDOnlyAndUniform(t *testing.T) {
 		if !reflect.DeepEqual(reference, body) {
 			t.Fatalf("%s response = %v, want the same body as %v", name, body, reference)
 		}
+	}
+}
+
+func TestFileScopedUploadAndDownloadRevocation(t *testing.T) {
+	handler, db, workspaceID, _ := testHandler(t)
+	ctx := context.Background()
+	workspaceKey, err := identity.ParseWorkspaceID(workspaceID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ownerID identity.UserID
+	if err := db.QueryRow("SELECT user_id FROM workspace_members WHERE workspace_id = ? AND role = 'owner'", workspaceKey).Scan(&ownerID); err != nil {
+		t.Fatal(err)
+	}
+	auth, err := identity.NewService(db, config.SQLite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, err := auth.Authorize(ctx, ownerID, workspaceKey, "files:create")
+	if err != nil {
+		t.Fatal(err)
+	}
+	createToken := func(name string, scopes ...identity.Permission) string {
+		t.Helper()
+		token, err := auth.CreateAPIToken(ctx, owner, name, scopes, nil, identity.AuditContext{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return token.Secret
+	}
+	writer := createToken("file-writer", "files:create")
+	reader := createToken("file-reader", "files:read")
+	base := "/api/v1/workspaces/" + workspaceID + "/files"
+	initiated := serveAuthorized(handler, http.MethodPost, base+"/uploads",
+		`{"originalName":"private.txt","size":5,"contentType":"text/plain"}`, writer,
+		map[string]string{"Content-Type": "application/json"})
+	if initiated.Code != http.StatusCreated {
+		t.Fatalf("initiate = %d, %s", initiated.Code, initiated.Body.String())
+	}
+	var response map[string]any
+	if err := json.Unmarshal(initiated.Body.Bytes(), &response); err != nil {
+		t.Fatal(err)
+	}
+	uploadURL, ok := response["uploadUrl"].(string)
+	if !ok || len(response) != 2 || response["id"] == nil {
+		t.Fatalf("write-only initiate response = %v", response)
+	}
+	written := serveAuthorized(handler, http.MethodPut, uploadURL, "hello", writer, nil)
+	if written.Code != http.StatusNoContent || written.Body.Len() != 0 {
+		t.Fatalf("write-only content response = %d, %s", written.Code, written.Body.String())
+	}
+	denied := serveAuthorized(handler, http.MethodGet, uploadURL, "", writer, nil)
+	if denied.Code != http.StatusForbidden {
+		t.Fatalf("write-only download = %d", denied.Code)
+	}
+	download := serveAuthorized(handler, http.MethodGet, uploadURL, "", reader, nil)
+	if download.Code != http.StatusOK || download.Body.String() != "hello" || download.Header().Get("Location") != "" {
+		t.Fatalf("read download = %d, %q", download.Code, download.Body.String())
+	}
+	if _, err := db.Exec("UPDATE api_tokens SET revoked_at = ? WHERE name = ?", time.Now().UTC().Format(time.RFC3339Nano), "file-reader"); err != nil {
+		t.Fatal(err)
+	}
+	revoked := serveAuthorized(handler, http.MethodGet, uploadURL, "", reader, nil)
+	if revoked.Code == http.StatusOK || revoked.Code == http.StatusFound {
+		t.Fatalf("revoked download = %d", revoked.Code)
 	}
 }
