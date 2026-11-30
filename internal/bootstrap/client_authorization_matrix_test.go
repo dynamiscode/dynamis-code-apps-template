@@ -503,19 +503,19 @@ type matrixActor struct {
 	token   string
 }
 
-// matrixFixture is a fresh application with workspace A seeded for every row,
-// one signed-in actor per role in A, and a second workspace B whose admin is
-// not a member of A.
+// matrixFixture is a fresh application with workspace A seeded for every row.
+// Isolation cases also have workspace B with an admin who is not a member of A.
 type matrixFixture struct {
 	app    *App
 	a      matrixWorkspace
-	actors map[identity.Role]matrixActor
+	actor  matrixActor
 	b      matrixWorkspace
 	bAdmin matrixActor
 }
 
-func newClientAuthorizationFixture(t *testing.T) matrixFixture {
+func newClientAuthorizationFixture(t *testing.T, role identity.Role, isolation bool) matrixFixture {
 	t.Helper()
+	started := time.Now()
 	ctx := context.Background()
 	cfg, err := config.LoadFrom(func(string) (string, bool) { return "", false })
 	if err != nil {
@@ -542,24 +542,25 @@ func newClientAuthorizationFixture(t *testing.T) matrixFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	workspaceB, err := auth.CreateWorkspace(ctx, ownerPrincipal, identity.WorkspaceCreateInput{Name: "Matrix B"}, audit)
-	if err != nil {
-		t.Fatal(err)
+	f := matrixFixture{app: app}
+	if isolation {
+		workspaceB, err := auth.CreateWorkspace(ctx, ownerPrincipal, identity.WorkspaceCreateInput{Name: "Matrix B"}, audit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		bAdminID := matrixInvite(t, auth, owner.UserID, workspaceB, "b-admin@example.com", identity.Admin)
+		f.bAdmin = matrixSignIn(t, auth, bAdminID, workspaceB)
+		f.b = matrixWorkspace{id: workspaceB}
+	} else {
+		userID := owner.UserID
+		if role != identity.Owner {
+			userID = matrixInvite(t, auth, owner.UserID, owner.WorkspaceID, string(role)+"@example.com", role)
+		}
+		f.actor = matrixSignIn(t, auth, userID, owner.WorkspaceID)
 	}
-
-	f := matrixFixture{app: app, actors: map[identity.Role]matrixActor{}}
-	f.actors[identity.Owner] = matrixSignIn(t, auth, owner.UserID, owner.WorkspaceID)
-	for role, email := range map[identity.Role]string{
-		identity.Admin: "admin@example.com", identity.Member: "member@example.com", identity.Viewer: "viewer@example.com",
-	} {
-		userID := matrixInvite(t, auth, owner.UserID, owner.WorkspaceID, email, role)
-		f.actors[role] = matrixSignIn(t, auth, userID, owner.WorkspaceID)
-	}
-	bAdminID := matrixInvite(t, auth, owner.UserID, workspaceB, "b-admin@example.com", identity.Admin)
-	f.bAdmin = matrixSignIn(t, auth, bAdminID, workspaceB)
 
 	f.a = seedMatrixWorkspace(t, app, cfg.Data.ClientFieldsMaxPerWorkspace, ownerPrincipal, owner.WorkspaceID)
-	f.b = matrixWorkspace{id: workspaceB}
+	t.Logf("authorization fixture setup: %s", time.Since(started))
 	return f
 }
 
@@ -854,13 +855,13 @@ func TestClientAuthorizationMatrix(t *testing.T) {
 			for _, role := range clientAuthorizationRoles {
 				t.Run(surface.name+"/"+row.action+"/"+string(role), func(t *testing.T) {
 					t.Parallel()
-					f := newClientAuthorizationFixture(t)
+					f := newClientAuthorizationFixture(t, role, false)
 					var before string
 					deniedWrite := !slices.Contains(row.allow, role) && row.rest(f.a).method != http.MethodGet
 					if deniedWrite {
 						before = matrixRecords(t, f)
 					}
-					response := surface.call(f, f.actors[role], row)
+					response := surface.call(f, f.actor, row)
 					if slices.Contains(row.allow, role) {
 						if want := surface.allowed(row); response.Code != want {
 							t.Fatalf("%s %s as %s = %d, want %d: %s", surface.name, row.action, role, response.Code, want, response.Body.String())
@@ -892,7 +893,7 @@ func TestClientAuthorizationIsolatesWorkspaces(t *testing.T) {
 			}
 			t.Run(surface+"/"+row.action, func(t *testing.T) {
 				t.Parallel()
-				f := newClientAuthorizationFixture(t)
+				f := newClientAuthorizationFixture(t, identity.Owner, true)
 				call := func(ws matrixWorkspace) *httptest.ResponseRecorder {
 					switch surface {
 					case "rest":
