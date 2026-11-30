@@ -914,6 +914,12 @@ func disableClientsSource(relative string, raw []byte) []byte {
 	case "internal/web/mcp_consent.go":
 		value = removeLinesContaining(value, `"clients:read",`)
 		value = removeLinesContaining(value, `"client_fields:read",`)
+	case "internal/web/mcp_consent_test.go":
+		value = removeBlockIncludingEnd(value, "func TestMCPClientCascadeConsent(", "\n}\n")
+	case "internal/web/public_pages.templ", "internal/web/public_pages_templ.go":
+		value = removeText(value, "\tcase \"engagements:delete\":", "\tcase \"client_fields:read\":")
+	case "internal/i18n/locales/en.json", "internal/i18n/locales/es.json":
+		value = removeLinesContaining(value, `"oauth.scope_engagements_delete"`)
 	case "internal/portability/service.go":
 		value = removeText(value, "\tif s.clients != nil {\n\t\tpermissions = append(permissions, \"clients:read\"", "\tfor _, entry := range catalog {")
 	case "internal/platform/database/migrate.go":

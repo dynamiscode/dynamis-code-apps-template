@@ -197,7 +197,7 @@ func TestMCPWriteOnlyDeletesReportProcessed(t *testing.T) {
 	if added.IsError || archived.IsError {
 		t.Fatal("setup failed")
 	}
-	token, err := state.auth.CreateAPIToken(context.Background(), state.actor, "delete-only", []identity.Permission{"clients:delete", "clients:update", "client_fields:delete"}, nil, identity.AuditContext{})
+	token, err := state.auth.CreateAPIToken(context.Background(), state.actor, "delete-only", []identity.Permission{"clients:delete", "clients:update", "client_fields:delete", "engagements:delete"}, nil, identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -225,6 +225,48 @@ func TestMCPWriteOnlyDeletesReportProcessed(t *testing.T) {
 	}
 	if err := state.db.QueryRow("SELECT COUNT(*) FROM client_fields WHERE label = ?", "Hidden choice").Scan(&count); err != nil || count != 0 {
 		t.Fatalf("field count = %d, %v", count, err)
+	}
+}
+
+func TestMCPOAuthClientDeleteRequiresExplicitCascadeScope(t *testing.T) {
+	ctx := context.Background()
+	state := newTestStateWith(t, testOAuthConfig(), true)
+	owner := connectClient(t, state.handler, state.token.Secret, true)
+	created := createClientTool(t, owner, state.workspaceID, "OAuth cascade")
+	client, err := state.auth.RegisterOAuthClient(ctx, "OAuth cascade", []string{"https://client.example/callback"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := state.auth.CreateSession(ctx, state.actor.UserID, "local", "", time.Hour, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	token := func(scopes []identity.Permission) string {
+		t.Helper()
+		code, err := state.auth.ApproveOAuthConsent(ctx, session.Session, state.workspaceKey, client.ClientID, scopes, "https://client.example/callback", s256(testPKCEVerifier), testOAuthResourceURL, identity.AuditContext{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		tokens, err := state.auth.ExchangeOAuthCode(ctx, code, client.ClientID, "https://client.example/callback", testPKCEVerifier, testOAuthResourceURL, identity.AuditContext{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return tokens.AccessToken
+	}
+	args := map[string]any{"workspaceId": state.workspaceID, "clientId": string(created.ID)}
+	without := connectClient(t, state.handler, token([]identity.Permission{"clients:read", "clients:delete"}), true)
+	if result := callTool(t, without, "clients_delete_v1", args); !result.IsError {
+		t.Fatal("client deletion succeeded without the cascade scope")
+	}
+	if result := callTool(t, owner, "clients_get_v1", args); result.IsError {
+		t.Fatal("denied client deletion removed the client")
+	}
+	with := connectClient(t, state.handler, token([]identity.Permission{"clients:read", "clients:delete", "engagements:delete"}), true)
+	if result := callTool(t, with, "clients_delete_v1", args); result.IsError || !decodeOutput[deletedOutput](t, result).Deleted {
+		t.Fatalf("authorized client deletion: %+v", result)
+	}
+	if result := callTool(t, owner, "clients_get_v1", args); !result.IsError {
+		t.Fatal("authorized client deletion did not remove the client")
 	}
 }
 

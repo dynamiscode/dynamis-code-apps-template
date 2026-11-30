@@ -120,7 +120,7 @@ func parseMCPScopes(value string) ([]identity.Permission, error) {
 		scope := identity.Permission(field)
 		switch scope {
 		case identity.ResourcesRead, identity.ResourcesWrite,
-			"clients:read", "clients:create", "clients:update", "clients:archive", "clients:restore", "clients:delete",
+			"clients:read", "clients:create", "clients:update", "clients:archive", "clients:restore", "clients:delete", "engagements:delete",
 			"client_fields:read", "client_fields:create", "client_fields:archive", "client_fields:restore", "client_fields:delete",
 			"transactions:read", "transactions:create", "transactions:update", "transactions:void", "transaction_totals:read",
 			"payment_methods:read", "payment_methods:create", "payment_methods:update",

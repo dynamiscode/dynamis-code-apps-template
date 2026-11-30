@@ -421,6 +421,8 @@ func mcpScopeKey(scope string) string {
 		return "oauth.scope_clients_restore"
 	case "clients:delete":
 		return "oauth.scope_clients_delete"
+	case "engagements:delete":
+		return "oauth.scope_engagements_delete"
 	case "client_fields:read":
 		return "oauth.scope_client_fields_read"
 	case "client_fields:create":

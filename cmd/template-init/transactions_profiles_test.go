@@ -191,3 +191,24 @@ func TestCurrencyOAuthScopeProfileMatrix(t *testing.T) {
 		}
 	}
 }
+
+func TestClientCascadeOAuthScopeProfile(t *testing.T) {
+	_, file, _, _ := runtime.Caller(0)
+	root := filepath.Clean(filepath.Join(filepath.Dir(file), "..", ".."))
+	for _, path := range []string{"internal/identity/mcp_oauth.go", "internal/mcpserver/oauth.go", "internal/web/mcp_consent.go", "internal/web/public_pages_templ.go"} {
+		raw, err := os.ReadFile(filepath.Join(root, path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(raw), `"engagements:delete"`) {
+			t.Errorf("%s lacks cascade scope", path)
+		}
+		pruned := disableClientsSource(path, raw)
+		if strings.Contains(string(pruned), `"engagements:delete"`) {
+			t.Errorf("%s retains cascade scope without Clients", path)
+		}
+		if _, err := parser.ParseFile(token.NewFileSet(), path, pruned, parser.AllErrors); err != nil {
+			t.Errorf("%s: %v", path, err)
+		}
+	}
+}

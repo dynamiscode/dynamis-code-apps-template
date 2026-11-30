@@ -1126,6 +1126,7 @@
   "oauth.scope_clients_archive": "Archivar clientes",
   "oauth.scope_clients_restore": "Restaurar clientes",
   "oauth.scope_clients_delete": "Eliminar clientes",
+  "oauth.scope_engagements_delete": "Eliminar gestiones",
   "oauth.scope_client_fields_read": "Leer campos de clientes",
   "oauth.scope_client_fields_create": "Crear campos y opciones de clientes",
   "oauth.scope_client_fields_archive": "Archivar campos de clientes",
