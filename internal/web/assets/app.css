@@ -1,6 +1,7 @@
 html { background: var(--canvas); }
 body { margin: 0; background: var(--canvas); color: var(--ink); }
 .workspace-name { display: inline-flex; align-items: center; min-height: 2.75rem; max-width: 20rem; padding: .45rem .65rem; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dashboard-workspace .drawer-side { transition: none; }
 @media (max-width: 24rem) {
   .dashboard-workspace .workspace-name { display: none; }
   .dashboard-workspace .drawer-button { flex-shrink: 0; }
