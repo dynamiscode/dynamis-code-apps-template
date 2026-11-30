@@ -300,7 +300,11 @@ func TestInvitationManagementSelectsAndReplacesRoles(t *testing.T) {
 
 func TestInvitationNewAccountRequiresEmailedProof(t *testing.T) {
 	mailer := &recordingMailer{}
-	handler, auth, workspaceID, owner := testWeb(t, 10, mailer)
+	raw, auth, workspaceID, owner := testWebRaw(t, 10, mailer)
+	mux := http.NewServeMux()
+	raw.registerInvitationProofRoutes(mux)
+	mux.Handle("/", raw.Routes())
+	handler := raw.localeMiddleware(mux)
 	ctx := context.Background()
 	principal, err := auth.Authorize(ctx, owner.UserID, workspaceID, identity.InvitationsManage)
 	if err != nil {

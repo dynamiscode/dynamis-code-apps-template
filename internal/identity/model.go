@@ -239,17 +239,18 @@ type NewSession struct {
 }
 
 type Invitation struct {
-	ID              InvitationID
-	WorkspaceID     WorkspaceID
-	WorkspaceLocale string
-	Email           string
-	Role            Role
-	RoleIDs         []WorkspaceRoleID
-	CreatedAt       time.Time
-	ExpiresAt       time.Time
-	AcceptedAt      *time.Time
-	ExpiredAt       *time.Time
-	RevokedAt       *time.Time
+	ID                InvitationID
+	WorkspaceID       WorkspaceID
+	WorkspaceLocale   string
+	Email             string
+	Role              Role
+	RoleIDs           []WorkspaceRoleID
+	CreatedAt         time.Time
+	ExpiresAt         time.Time
+	AcceptedAt        *time.Time
+	ExpiredAt         *time.Time
+	RevokedAt         *time.Time
+	membershipCreated bool
 }
 
 type NewInvitation struct {

@@ -109,8 +109,12 @@ func (h *Handler) memberMutation(writer http.ResponseWriter, request *http.Reque
 	switch request.FormValue("action") {
 	case "role":
 		role := identity.Role(request.FormValue("role"))
-		if role != identity.Admin && role != identity.Member && role != identity.Viewer {
+		if role != identity.Admin && role != identity.Member {
 			h.managementError(writer, request, workspaceID, "The member role is invalid.")
+			return
+		}
+		if request.FormValue("confirm_role") != "yes" {
+			h.managementError(writer, request, workspaceID, "Confirm the member status change to continue.")
 			return
 		}
 		err = h.identity.ChangeMemberRole(request.Context(), principal, memberID, role, auditContext(request))
@@ -121,13 +125,14 @@ func (h *Handler) memberMutation(writer http.ResponseWriter, request *http.Reque
 		}
 		err = h.identity.RemoveMember(request.Context(), principal, memberID, auditContext(request))
 	case "transfer":
-		if request.FormValue("confirm_transfer") != "yes" {
-			h.managementError(writer, request, workspaceID, "Confirm ownership transfer to continue.")
-			return
-		}
-		err = h.identity.TransferOwnership(request.Context(), principal, memberID, auditContext(request))
+		h.redirect(writer, request, "/workspaces/"+workspaceID.String()+"/ownership?member_id="+url.QueryEscape(memberID.String()))
+		return
 	default:
 		h.managementError(writer, request, workspaceID, "The requested member action is invalid.")
+		return
+	}
+	if errors.Is(err, identity.ErrMembershipNotification) {
+		h.redirect(writer, request, "/workspaces/"+workspaceID.String()+"/settings/members?notification_warning=1")
 		return
 	}
 	if err != nil {
@@ -648,7 +653,10 @@ func (h *Handler) invitationPost(request *http.Request) invitationOutput {
 		link := accountURL(h.publicURL, "/invitations/verify/", verification.Secret)
 		subject := h.catalog.Translate(locale, "email.verification_subject", nil)
 		body := h.catalog.Translate(locale, "email.verification_body", map[string]any{"link": link})
-		if err := appmail.SendFor(request.Context(), h.mailer, invitation.WorkspaceID.String(), verification.Email, subject, body); err != nil {
+		if !appmail.Enabled(h.mailer) {
+			return h.invitationPageResult(request, http.StatusServiceUnavailable, "invitations.verification_delivery_failed")
+		}
+		if err := h.mailer.Send(request.Context(), verification.Email, subject, body); err != nil {
 			return h.invitationPageResult(request, http.StatusServiceUnavailable, "invitations.verification_delivery_failed")
 		}
 		return invitationOutput{kind: invitationProofSent, status: http.StatusOK, data: viewmodel.PageData{
@@ -670,6 +678,9 @@ func (h *Handler) invitationPost(request *http.Request) invitationOutput {
 		return invitationOutput{kind: invitationHandoff, handoff: handoff, target: "/account"}
 	}
 	workspaceID, err := h.identity.AcceptInvitation(request.Context(), secret, session.UserID, auditContext(request))
+	if errors.Is(err, identity.ErrMembershipNotification) {
+		return invitationOutput{kind: invitationNotice, target: "/workspaces/" + workspaceID.String()}
+	}
 	if err != nil {
 		return h.invitationPageResult(request, http.StatusUnprocessableEntity, "invitations.accept_failed")
 	}

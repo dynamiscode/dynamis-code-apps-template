@@ -291,7 +291,11 @@ func TestIdentityRESTContracts(t *testing.T) {
 		t.Fatal(err)
 	}
 	memberPath := base + "/members/" + identity.MemberID(memberKey).String()
-	changed := serveAuthorized(handler, http.MethodPatch, memberPath, `{"role":"viewer"}`, token, nil)
+	viewer := serveAuthorized(handler, http.MethodPatch, memberPath, `{"role":"viewer"}`, token, nil)
+	if viewer.Code != http.StatusBadRequest {
+		t.Fatalf("viewer status = %d", viewer.Code)
+	}
+	changed := serveAuthorized(handler, http.MethodPatch, memberPath, `{"role":"admin"}`, token, nil)
 	if changed.Code != http.StatusNoContent {
 		t.Fatalf("member role = %d, %s", changed.Code, changed.Body.String())
 	}
@@ -441,6 +445,7 @@ func TestPublicSharePathIsRedactedFromLogs(t *testing.T) {
 		"/api/v1/intake/intake-secret":         "/api/v1/intake/[redacted]",
 		"/invitations/invite-secret":           "/invitations/[redacted]",
 		"/invitations/invite-secret/sign-in":   "/invitations/[redacted]/sign-in",
+		"/invitations/verify/proof-secret":     "/invitations/[redacted]",
 		"/invitations/continue":                "/invitations/continue",
 		"/invitations/continue/unexpected":     "/invitations/[redacted]",
 		"/invitations/another-secret/register": "/invitations/[redacted]/register",

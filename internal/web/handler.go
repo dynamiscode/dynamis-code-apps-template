@@ -361,8 +361,6 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("GET /invitations/{secret}", h.serveInvitation(h.invitationPage))
 	mux.HandleFunc("POST /invitations/{secret}", h.serveInvitation(h.invitationPost))
 	mux.HandleFunc("POST /invitations/{secret}/sign-in", h.serveInvitation(h.invitationSignIn))
-	mux.HandleFunc("GET /invitations/verify/{secret}", h.serveInvitation(h.invitationProofPage))
-	mux.HandleFunc("POST /invitations/verify/{secret}", h.serveInvitation(h.invitationProofPost))
 	mux.HandleFunc("GET /invitations/continue", h.serveInvitation(h.invitationContinuePage))
 	mux.HandleFunc("POST /invitations/continue", h.serveInvitation(h.invitationContinuePost))
 	return h.localeMiddleware(mux)

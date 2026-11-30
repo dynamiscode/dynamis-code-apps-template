@@ -226,6 +226,14 @@ templ invitationProofView(data viewmodel.PageData) {
 	}
 }
 
+templ invitationNoticeView(data viewmodel.PageData) {
+	@authLayout(data, data.T("invitations.workspace_invitation")) {
+		<h1>{ data.T("invitations.joined") }</h1>
+		<p>{ data.T("invitations.notification_failed") }</p>
+		<p><a class="btn btn-primary" href={ data.ReturnTo }>{ data.T("invitations.open_workspace") }</a></p>
+	}
+}
+
 func invitationStatusKey(invitation identity.Invitation, now time.Time) string {
 	switch invitation.Status(now) {
 	case identity.InvitationAccepted:

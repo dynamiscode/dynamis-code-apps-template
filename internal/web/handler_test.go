@@ -717,11 +717,12 @@ func TestInvitationEmailUsesWorkspaceLocale(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	roleID := invitationTestWorkspaceRole(t, auth, ownerPrincipal)
 	request(handler, http.MethodPost, "/workspaces/"+workspaceID.String()+"/settings/invitations", url.Values{
-		"action": {"create"}, "csrf": {session.CSRFSecret}, "email": {"invite@example.com"}, "role": {"member"},
+		"action": {"create"}, "csrf": {session.CSRFSecret}, "email": {"invite@example.com"}, "role": {"member"}, "role_ids": {string(roleID)},
 	}, []*http.Cookie{{Name: "session", Value: session.Secret}, {Name: "csrf", Value: session.CSRFSecret}}, nil)
 	if mailer.subject != "Has sido invitado a Dynamis Code" || !strings.HasPrefix(mailer.body, "Abre este enlace de invitación:") {
-		t.Fatalf("invitation email = subject %q body %q", mailer.subject, mailer.body)
+		t.Fatalf("invitation email subject = %q; localized body missing", mailer.subject)
 	}
 }
 

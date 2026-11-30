@@ -1,6 +1,8 @@
 package web
 
 import (
+	"errors"
+	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 	"example.com/dynamis-code/apps-template/internal/platform/id"
 	"example.com/dynamis-code/apps-template/internal/web/viewmodel"
@@ -13,6 +15,11 @@ const (
 	invitationContinuePath  = "/invitations/continue"
 	invitationLoginLocation = "/login?return_to=%2Finvitations%2Fcontinue"
 )
+
+func (h *Handler) registerInvitationProofRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /invitations/verify/{secret}", h.serveInvitation(h.invitationProofPage))
+	mux.HandleFunc("POST /invitations/verify/{secret}", h.serveInvitation(h.invitationProofPost))
+}
 
 func (h *Handler) invitationReturnActive(request *http.Request) bool {
 	_, err := h.identity.InvitationForReturn(
@@ -115,6 +122,9 @@ func (h *Handler) invitationContinuePost(request *http.Request) invitationOutput
 	workspaceID, err := h.identity.AcceptInvitationReturn(
 		request.Context(), token, binding, session.UserID, auditContext(request),
 	)
+	if errors.Is(err, identity.ErrMembershipNotification) {
+		return invitationOutput{kind: invitationNotice, target: "/workspaces/" + workspaceID.String()}
+	}
 	if err != nil {
 		return invitationOutput{kind: invitationContinueMarkup, status: http.StatusUnprocessableEntity, data: viewmodel.PageData{
 			Title: "Workspace invitation", CSRF: cookieValue(request, "csrf"),
@@ -157,12 +167,16 @@ func (h *Handler) invitationProofPost(request *http.Request) invitationOutput {
 		return invitationOutput{status: http.StatusForbidden}
 	}
 	userID, workspaceID, err := h.identity.CreateInvitedLocalUser(request.Context(), request.PathValue("secret"), request.FormValue("password"), auditContext(request))
-	if err != nil {
+	notificationFailed := errors.Is(err, identity.ErrMembershipNotification)
+	if err != nil && !notificationFailed {
 		return h.invitationProofResult(request, http.StatusUnprocessableEntity, "invitations.registration_failed")
 	}
 	session, err := h.identity.CreateSession(request.Context(), userID, "local", "", 0, auditContext(request))
 	if err != nil {
 		return invitationOutput{status: http.StatusInternalServerError}
+	}
+	if notificationFailed {
+		return invitationOutput{kind: invitationNotice, session: session, target: "/workspaces/" + workspaceID.String()}
 	}
 	return invitationOutput{kind: invitationRegistered, session: session, target: "/workspaces/" + workspaceID.String()}
 }

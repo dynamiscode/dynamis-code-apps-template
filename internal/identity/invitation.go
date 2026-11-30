@@ -203,6 +203,11 @@ func (s *Service) AcceptInvitationReturn(
 	if err := tx.Commit(); err != nil {
 		return 0, err
 	}
+	if invitation.membershipCreated {
+		if err := s.notifyMembershipChange(ctx, invitation.WorkspaceID, userID, "Workspace membership added"); err != nil {
+			return invitation.WorkspaceID, err
+		}
+	}
 	return invitation.WorkspaceID, nil
 }
 
@@ -268,6 +273,9 @@ func (s *Service) ReplaceInvitation(ctx context.Context, actor Principal, invita
 
 func (s *Service) createInvitation(ctx context.Context, actor Principal, email string, role Role, lifetime time.Duration, audit AuditContext, replaceID InvitationID, roleIDs []WorkspaceRoleID) (NewInvitation, error) {
 	if s.require(ctx, actor, InvitationsManage) != nil {
+		if err := s.auditInvitationDenied(ctx, actor, replaceID, "create", audit); err != nil {
+			return NewInvitation{}, err
+		}
 		return NewInvitation{}, ErrForbidden
 	}
 	email, err := normalizeEmail(email)
@@ -305,10 +313,20 @@ func (s *Service) createInvitation(ctx context.Context, actor Principal, email s
 	}
 	currentActor, err := s.authorizePrincipal(ctx, tx, actor, actor.WorkspaceID, InvitationsManage)
 	if err != nil || (role == Admin && currentActor.Role != Owner) {
+		_ = tx.Rollback()
+		if err := s.auditInvitationDenied(ctx, actor, replaceID, "create", audit); err != nil {
+			return NewInvitation{}, err
+		}
 		return NewInvitation{}, ErrForbidden
 	}
 	snapshot, err := s.invitationRoleAccess(ctx, tx, currentActor, role, roleIDs)
 	if err != nil {
+		if errors.Is(err, ErrForbidden) {
+			_ = tx.Rollback()
+			if auditErr := s.auditInvitationDenied(ctx, actor, replaceID, "create", audit); auditErr != nil {
+				return NewInvitation{}, auditErr
+			}
+		}
 		return NewInvitation{}, err
 	}
 	roleJSON, err := json.Marshal(roleIDs)
@@ -377,6 +395,9 @@ func (s *Service) ResendInvitation(
 	audit AuditContext,
 ) (string, error) {
 	if s.require(ctx, actor, InvitationsManage) != nil {
+		if err := s.auditInvitationDenied(ctx, actor, invitationID, "resend", audit); err != nil {
+			return "", err
+		}
 		return "", ErrForbidden
 	}
 	if lifetime == 0 {
@@ -400,6 +421,10 @@ func (s *Service) ResendInvitation(
 	}
 	currentActor, err := s.authorizePrincipal(ctx, tx, actor, actor.WorkspaceID, InvitationsManage)
 	if err != nil {
+		_ = tx.Rollback()
+		if err := s.auditInvitationDenied(ctx, actor, invitationID, "resend", audit); err != nil {
+			return "", err
+		}
 		return "", ErrForbidden
 	}
 	var email string
@@ -420,6 +445,12 @@ func (s *Service) ResendInvitation(
 	}
 	snapshot, err := s.invitationRoleAccess(ctx, tx, currentActor, role, roleIDs)
 	if err != nil {
+		if errors.Is(err, ErrForbidden) {
+			_ = tx.Rollback()
+			if auditErr := s.auditInvitationDenied(ctx, actor, invitationID, "resend", audit); auditErr != nil {
+				return "", auditErr
+			}
+		}
 		return "", err
 	}
 	if snapshot != offeredSnapshot {
@@ -496,6 +527,9 @@ func (s *Service) RevokeInvitation(
 	audit AuditContext,
 ) error {
 	if s.require(ctx, actor, InvitationsManage) != nil {
+		if err := s.auditInvitationDenied(ctx, actor, invitationID, "revoke", audit); err != nil {
+			return err
+		}
 		return ErrForbidden
 	}
 	now := s.now().UTC()
@@ -505,6 +539,10 @@ func (s *Service) RevokeInvitation(
 	}
 	defer tx.Rollback()
 	if s.requireTx(ctx, tx, actor, InvitationsManage) != nil {
+		_ = tx.Rollback()
+		if err := s.auditInvitationDenied(ctx, actor, invitationID, "revoke", audit); err != nil {
+			return err
+		}
 		return ErrForbidden
 	}
 	var role Role
@@ -704,6 +742,11 @@ func (s *Service) AcceptInvitation(
 	if err := tx.Commit(); err != nil {
 		return 0, err
 	}
+	if invitation.membershipCreated {
+		if err := s.notifyMembershipChange(ctx, invitation.WorkspaceID, userID, "Workspace membership added"); err != nil {
+			return invitation.WorkspaceID, err
+		}
+	}
 	return invitation.WorkspaceID, nil
 }
 
@@ -768,6 +811,9 @@ func (s *Service) CreateInvitedLocalUser(
 	}
 	if err := tx.Commit(); err != nil {
 		return 0, 0, err
+	}
+	if err := s.notifyMembershipChange(ctx, invitation.WorkspaceID, userID, "Workspace membership added"); err != nil {
+		return userID, invitation.WorkspaceID, err
 	}
 	return userID, invitation.WorkspaceID, nil
 }
@@ -894,6 +940,7 @@ func (s *Service) acceptLoadedInvitation(
 		return Invitation{}, err
 	}
 	if added == 1 {
+		invitation.membershipCreated = true
 		var memberID MemberID
 		if err := s.queryRow(ctx, tx, `SELECT id FROM workspace_members WHERE workspace_id = ? AND user_id = ?`, invitation.WorkspaceID, userID).Scan(&memberID); err != nil {
 			return Invitation{}, err
@@ -1041,6 +1088,17 @@ func (s *Service) auditRejectedInvitation(ctx context.Context, invitation Invita
 		AuthMethod: "invitation", WorkspaceID: invitation.WorkspaceID,
 		TargetType: "invitation", TargetKey: int64(invitation.ID),
 		Action: "invitation.accepted", Outcome: "denied",
+		RequestID: audit.RequestID, SourceAddress: audit.SourceAddress,
+		CreatedAt: s.now().UTC(),
+	})
+}
+
+func (s *Service) auditInvitationDenied(ctx context.Context, actor Principal, invitationID InvitationID, action string, audit AuditContext) error {
+	return s.audit(ctx, s.db, AuditEvent{
+		EventType: "invitation." + action, ActorUserID: actor.UserID,
+		AuthMethod: actor.AuthMethod, WorkspaceID: actor.WorkspaceID,
+		TargetType: "invitation", TargetKey: int64(invitationID),
+		Action: "invitation." + action, Outcome: "denied",
 		RequestID: audit.RequestID, SourceAddress: audit.SourceAddress,
 		CreatedAt: s.now().UTC(),
 	})

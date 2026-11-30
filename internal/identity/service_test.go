@@ -375,6 +375,7 @@ func TestInvitationLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ResendInvitation(expired) error = %v", err)
 	}
+	verifyInvitationFixture(t, service, expiredUser)
 	if _, err := service.AcceptInvitation(
 		ctx, revivedSecret, expiredUser, AuditContext{},
 	); err != nil {

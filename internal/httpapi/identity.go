@@ -60,7 +60,8 @@ type memberRoleRequest struct {
 }
 
 type ownershipRequest struct {
-	MemberID identity.MemberID `json:"memberId"`
+	MemberID   identity.MemberID `json:"memberId"`
+	Credential string            `json:"credential"`
 }
 
 type createInvitationRequest struct {
@@ -164,11 +165,16 @@ func (h *handler) changeMemberRole(writer http.ResponseWriter, request *http.Req
 	}
 	var input memberRoleRequest
 	if err := decodeJSON(request, &input); err != nil ||
-		(input.Role != identity.Admin && input.Role != identity.Member && input.Role != identity.Viewer) {
+		(input.Role != identity.Admin && input.Role != identity.Member) {
 		h.badJSON(writer, request, errors.New("invalid member role"))
 		return
 	}
-	if err := h.identity.ChangeMemberRole(request.Context(), principal, memberID, input.Role, h.auditContext(request)); err != nil {
+	err := h.identity.ChangeMemberRole(request.Context(), principal, memberID, input.Role, h.auditContext(request))
+	if errors.Is(err, identity.ErrMembershipNotification) {
+		writeJSON(writer, http.StatusOK, map[string]string{"status": "updated", "notificationWarning": "The member status changed, but the notification could not be delivered."})
+		return
+	}
+	if err != nil {
 		h.identityProblem(writer, request, err)
 		return
 	}
@@ -186,7 +192,12 @@ func (h *handler) removeMember(writer http.ResponseWriter, request *http.Request
 	if !ok {
 		return
 	}
-	if err := h.identity.RemoveMember(request.Context(), principal, memberID, h.auditContext(request)); err != nil {
+	err := h.identity.RemoveMember(request.Context(), principal, memberID, h.auditContext(request))
+	if errors.Is(err, identity.ErrMembershipNotification) {
+		writeJSON(writer, http.StatusOK, map[string]string{"status": "removed", "notificationWarning": "The member was removed, but the notification could not be delivered."})
+		return
+	}
+	if err != nil {
 		h.identityProblem(writer, request, err)
 		return
 	}
@@ -199,7 +210,7 @@ func (h *handler) transferOwnership(writer http.ResponseWriter, request *http.Re
 		h.invalidRequest(writer, request, "The request parameters are invalid.")
 		return
 	}
-	principal, ok := h.workspaceBearer(writer, request, workspaceID, identity.OwnershipTransfer)
+	_, ok := h.workspaceBearer(writer, request, workspaceID, identity.OwnershipTransfer)
 	if !ok {
 		return
 	}
@@ -208,11 +219,22 @@ func (h *handler) transferOwnership(writer http.ResponseWriter, request *http.Re
 		h.badJSON(writer, request, errors.New("invalid owner"))
 		return
 	}
-	if err := h.identity.TransferOwnership(request.Context(), principal, input.MemberID, h.auditContext(request)); err != nil {
+	session, err := request.Cookie("session")
+	if err != nil || session.Value == "" {
+		h.unauthorized(writer, request)
+		return
+	}
+	bearer := strings.Fields(request.Header.Get("Authorization"))[1]
+	err = h.identity.ProposeOwnershipTransferWithAPIToken(request.Context(), bearer, session.Value, workspaceID, input.MemberID, input.Credential, h.auditContext(request))
+	if errors.Is(err, identity.ErrOwnershipNotification) {
+		writeJSON(writer, http.StatusAccepted, map[string]string{"status": "pending", "notificationWarning": "The transfer was proposed, but the notification could not be delivered."})
+		return
+	}
+	if err != nil {
 		h.identityProblem(writer, request, err)
 		return
 	}
-	writer.WriteHeader(http.StatusNoContent)
+	writeJSON(writer, http.StatusAccepted, map[string]string{"status": "pending"})
 }
 
 func (h *handler) listInvitations(writer http.ResponseWriter, request *http.Request) {
