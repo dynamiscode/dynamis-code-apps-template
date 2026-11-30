@@ -23,14 +23,22 @@ func (h *Handler) currencySettingsPage(writer http.ResponseWriter, request *http
 		return
 	}
 	workspaceID := identity.ParseWorkspaceIDOrZero(request.PathValue("workspaceId"))
-	principal, session, csrf, ok := h.workspaceSession(writer, request, workspaceID, identity.ResourcesRead)
+	principal, session, csrf, ok := h.workspaceSession(writer, request, workspaceID, "")
 	if !ok {
 		return
 	}
-	currencies, err := h.currencyService.ListCurrencies(request.Context(), principal, workspaceID)
-	if err != nil {
-		h.renderError(writer, http.StatusInternalServerError)
+	if !principal.Permissions["currencies:read"] && !principal.Permissions["currencies:update"] {
+		h.renderError(writer, http.StatusForbidden)
 		return
+	}
+	var currencies []currency.Currency
+	if principal.Permissions["currencies:read"] {
+		var err error
+		currencies, err = h.currencyService.ListCurrencies(request.Context(), principal, workspaceID)
+		if err != nil {
+			h.renderError(writer, http.StatusInternalServerError)
+			return
+		}
 	}
 	rows := make([]currencySettingsRow, 0, len(currencies))
 	for _, c := range currencies {
@@ -47,15 +55,28 @@ func (h *Handler) currencySettingsSave(writer http.ResponseWriter, request *http
 		return
 	}
 	workspaceID := identity.ParseWorkspaceIDOrZero(request.PathValue("workspaceId"))
-	principal, session, csrf, ok := h.managementPrincipal(writer, request, workspaceID, identity.ResourcesWrite)
+	principal, session, csrf, ok := h.managementPrincipal(writer, request, workspaceID, "currencies:update")
 	if !ok {
 		return
 	}
-	if !identity.CanWriteCatalog(principal) {
-		h.renderError(writer, http.StatusForbidden)
+	if !principal.Permissions["currencies:read"] {
+		err := h.currencyService.AddCurrency(request.Context(), principal, workspaceID, request.FormValue("new_code"), request.FormValue("default") == "__new")
+		if err == nil {
+			h.redirect(writer, request, "/workspaces/"+workspaceID.String()+"/settings/currencies?saved=1")
+		} else if errors.Is(err, identity.ErrForbidden) {
+			h.renderError(writer, http.StatusForbidden)
+		} else if errors.Is(err, currency.ErrInvalidInput) || errors.Is(err, currency.ErrInUse) {
+			h.renderCurrencySettings(writer, request, workspaceID, principal, session, csrf, nil, request.FormValue("new_code"), request.FormValue("default"), request.FormValue("q"), "currency.invalid", http.StatusUnprocessableEntity)
+		} else {
+			h.renderError(writer, http.StatusInternalServerError)
+		}
 		return
 	}
 	current, err := h.currencyService.ListCurrencies(request.Context(), principal, workspaceID)
+	if errors.Is(err, identity.ErrForbidden) {
+		h.renderError(writer, http.StatusForbidden)
+		return
+	}
 	if err != nil {
 		h.renderError(writer, http.StatusInternalServerError)
 		return
@@ -125,6 +146,6 @@ func (h *Handler) renderCurrencySettings(writer http.ResponseWriter, request *ht
 	}
 	data := viewmodel.PageData{Title: "Currencies", NavPage: "currencies", NavSection: "settings", Workspace: workspaceByID(workspaces, workspaceID), Workspaces: workspaces, CSRF: csrf, Saved: request.URL.Query().Get("saved") == "1"}
 	h.renderSettingsPage(writer, request, status, data, func(data viewmodel.PageData) templ.Component {
-		return currencySettingsView(data, rows, choices, newCode, query, message, defaultCode == "__new", identity.CanWriteCatalog(principal))
+		return currencySettingsView(data, rows, choices, newCode, query, message, defaultCode == "__new", principal.Permissions["currencies:update"], principal.Permissions[identity.WorkspaceRead])
 	})
 }

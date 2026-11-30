@@ -34,6 +34,23 @@ func TestPreferencesMergeIndependentlyAndResetByUserWorkspaceAndList(t *testing.
 	}
 	service := NewService(db, config.SQLite, auth)
 	defaults := map[string]bool{"name": true, "email": false}
+	token, err := auth.CreateAPIToken(ctx, actor, "files", []identity.Permission{"files:read"}, nil, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fileReader, err := auth.AuthenticateAPIToken(ctx, token.Secret, "files:read", identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := service.Set(ctx, fileReader, boot.WorkspaceID, ListFiles, "name", false, defaults); err != nil {
+		t.Fatalf("file preference set: %v", err)
+	}
+	if got, err := service.Get(ctx, fileReader, boot.WorkspaceID, ListFiles, defaults); err != nil || got["name"] {
+		t.Fatalf("file preferences = %v, %v", got, err)
+	}
+	if _, err := service.Get(ctx, fileReader, boot.WorkspaceID, ListItems, defaults); !errors.Is(err, identity.ErrForbidden) {
+		t.Fatalf("other list access = %v", err)
+	}
 
 	got, err := service.Get(ctx, actor, boot.WorkspaceID, "clients", defaults)
 	if err != nil || !got["name"] || got["email"] {

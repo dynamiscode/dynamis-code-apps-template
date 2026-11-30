@@ -7,7 +7,7 @@ import templates "example.com/dynamis-code/apps-template/internal/web/components
 import atoms "example.com/dynamis-code/apps-template/internal/web/components/atoms"
 import "example.com/dynamis-code/apps-template/internal/web/viewmodel"
 
-templ filesPage(data viewmodel.PageData, canUpload bool) {
+templ filesPage(data viewmodel.PageData, canUpload, uploaded bool) {
 	@templates.DashboardShell(data, templates.DashboardHome) {
 		<div class="feature-list-heading">
 			@molecules.PageHeading(data.T("files.files"), "")
@@ -20,6 +20,9 @@ templ filesPage(data viewmodel.PageData, canUpload bool) {
 		<div class="files-page">
 			if data.ErrorKey != "" {
 				@molecules.ErrorAlert(data.T(data.ErrorKey))
+			}
+			if uploaded {
+				@molecules.StatusLine(data.T("files.status_success"), nil)
 			}
 			if canUpload {
 				<section class="file-upload-panel card my-4 mb-8 gap-2 p-4" aria-labelledby="file-upload-heading">
@@ -40,10 +43,12 @@ templ filesPage(data viewmodel.PageData, canUpload bool) {
 					</form>
 				</section>
 			}
-			<section aria-labelledby="files-list-heading">
-				<h2 id="files-list-heading" class="sr-only">{ data.T("files.recent") }</h2>
-				@fileListView(data, canUpload)
-			</section>
+			if data.IsFilesList {
+				<section aria-labelledby="files-list-heading">
+					<h2 id="files-list-heading" class="sr-only">{ data.T("files.recent") }</h2>
+					@fileListView(data, canUpload)
+				</section>
+			}
 		</div>
 		<script defer src="/assets/htmx.min.js"></script>
 		if canUpload {

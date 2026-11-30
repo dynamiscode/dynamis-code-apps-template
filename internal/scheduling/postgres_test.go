@@ -20,7 +20,7 @@ func TestPostgresResources(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	actor, err := auth.Authorize(ctx, owner.UserID, owner.WorkspaceID, identity.ResourcesRead)
+	actor, err := auth.Authorize(ctx, owner.UserID, owner.WorkspaceID, "scheduling_resources:read")
 	if err != nil {
 		t.Fatal(err)
 	}

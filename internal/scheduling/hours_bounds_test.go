@@ -30,7 +30,7 @@ func TestBookingAndMoveAcrossDaylightSavingTransitions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	actor, err := auth.Authorize(ctx, owner.UserID, owner.WorkspaceID, identity.ResourcesWrite)
+	actor, err := auth.Authorize(ctx, owner.UserID, owner.WorkspaceID, "scheduling_resources:create")
 	if err != nil {
 		t.Fatal(err)
 	}

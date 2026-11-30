@@ -26,16 +26,29 @@ func TestCatalogRESTCompleteRoleMatrix(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO workspace_roles (workspace_id,id,version,name,parents,grants) VALUES (?, 'catalog-reader', 1, 'Catalog reader', '[]', '[{"Permission":"resources:read"},{"Permission":"catalog_entries:read"},{"Permission":"prices:read"},{"Permission":"currencies:read"}]')`, workspaceID); err != nil {
+		t.Fatal(err)
+	}
 	path := "/api/v1/workspaces/" + workspace + "/catalog"
 	for _, role := range []identity.Role{identity.Owner, identity.Admin, identity.Member, identity.Viewer} {
 		t.Run(string(role), func(t *testing.T) {
 			user := ownerID
 			if role != identity.Owner {
-				inv, err := auth.CreateInvitation(ctx, actor, string(role)+"@example.com", role, time.Hour, identity.AuditContext{})
+				invitationRole := role
+				var roleIDs []identity.WorkspaceRoleID
+				if role == identity.Member || role == identity.Viewer {
+					invitationRole = identity.Member
+					roleIDs = append(roleIDs, "catalog-reader")
+				}
+				inv, err := auth.CreateInvitation(ctx, actor, string(role)+"@example.com", invitationRole, time.Hour, identity.AuditContext{}, roleIDs...)
 				if err != nil {
 					t.Fatal(err)
 				}
-				user, _, err = auth.CreateInvitedLocalUser(ctx, inv.Secret, "long-enough-password", identity.AuditContext{})
+				proof, err := auth.BeginInvitationEmailVerification(ctx, inv.Secret)
+				if err != nil {
+					t.Fatal(err)
+				}
+				user, _, err = auth.CreateInvitedLocalUser(ctx, proof.Secret, "long-enough-password", identity.AuditContext{})
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -44,9 +57,9 @@ func TestCatalogRESTCompleteRoleMatrix(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			scopes := []identity.Permission{identity.ResourcesRead}
-			if role != identity.Viewer {
-				scopes = append(scopes, identity.ResourcesWrite)
+			scopes := []identity.Permission{identity.ResourcesRead, "catalog_entries:read", "prices:read", "currencies:read"}
+			if role == identity.Owner || role == identity.Admin {
+				scopes = append(scopes, "catalog_entries:create", "catalog_entries:update", "catalog_entries:archive", "catalog_entries:restore", "catalog_entries:delete", "prices:create", "prices:update", "prices:delete")
 			}
 			token, err := auth.CreateAPIToken(ctx, principal, "catalog", scopes, nil, identity.AuditContext{})
 			if err != nil {
