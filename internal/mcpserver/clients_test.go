@@ -231,6 +231,11 @@ func TestMCPWriteOnlyDeletesReportProcessed(t *testing.T) {
 func TestMCPOAuthClientDeleteRequiresExplicitCascadeScope(t *testing.T) {
 	ctx := context.Background()
 	state := newTestStateWith(t, testOAuthConfig(), true)
+	metadata := httptest.NewRecorder()
+	NewProtectedResourceMetadataHandler(testOAuthConfig()).ServeHTTP(metadata, httptest.NewRequest(http.MethodGet, testOAuthMetadataURL, nil))
+	if metadata.Code != http.StatusOK || !strings.Contains(metadata.Body.String(), `"engagements:delete"`) {
+		t.Fatalf("OAuth discovery omits cascade scope: %d %s", metadata.Code, metadata.Body.String())
+	}
 	owner := connectClient(t, state.handler, state.token.Secret, true)
 	created := createClientTool(t, owner, state.workspaceID, "OAuth cascade")
 	client, err := state.auth.RegisterOAuthClient(ctx, "OAuth cascade", []string{"https://client.example/callback"}, identity.AuditContext{})
