@@ -37,6 +37,8 @@ type clientsTestEnv struct {
 // workspace owner, and signs in a viewer invited to the same workspace.
 func newClientsTestEnv(t *testing.T) clientsTestEnv {
 	t.Helper()
+	start := time.Now()
+	defer func() { t.Logf("clients fixture setup: %s", time.Since(start)) }()
 	ctx := context.Background()
 	cfg, err := config.LoadFrom(func(string) (string, bool) { return "", false })
 	if err != nil {
