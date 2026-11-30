@@ -30,6 +30,16 @@ func consentQuery(clientID string) url.Values {
 	}
 }
 
+func TestParseMCPCoreScopes(t *testing.T) {
+	scopes, err := parseMCPScopes("resources:read resources:write resources:read")
+	if err != nil || len(scopes) != 2 {
+		t.Fatalf("scopes = %v, %v", scopes, err)
+	}
+	if _, err := parseMCPScopes("resources:invented"); err == nil {
+		t.Fatal("unknown scope accepted")
+	}
+}
+
 func TestParseMCPClientScopes(t *testing.T) {
 	raw := "clients:read clients:create clients:update clients:archive clients:restore clients:delete client_fields:read client_fields:create client_fields:archive client_fields:restore client_fields:delete resources:read resources:write clients:read"
 	scopes, err := parseMCPScopes(raw)

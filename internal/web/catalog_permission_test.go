@@ -15,39 +15,44 @@ import (
 )
 
 func TestCatalogCreateOnlyConcealsEntries(t *testing.T) {
-	env := newClientsTestEnv(t)
+	_, db, auth, _, workspaceID, boot := emailWebTest(t)
 	ctx := context.Background()
 	cfg, err := config.LoadFrom(func(string) (string, bool) { return "", false })
 	if err != nil {
 		t.Fatal(err)
 	}
-	h, err := NewHandlerWithServices(env.auth, nil, nil, cfg.HTTP, "", "", nil)
+	h, err := NewHandlerWithServices(auth, nil, nil, cfg.HTTP, "", "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	h.EnableCatalog(catalog.NewService(env.db, env.auth, nil))
-	h.SetCurrencyService(currency.NewService(env.db, env.auth))
+	h.EnableCatalog(catalog.NewService(db, auth, nil))
+	h.SetCurrencyService(currency.NewService(db, auth))
 	routes := h.Routes()
-	path := "/workspaces/" + env.workspaceID.String() + "/catalog"
-	seed := request(routes, http.MethodPost, path, url.Values{"csrf": {env.csrf}, "name": {"Private entry"}, "mode": {"manual"}, "currency": {"USD"}, "variant": {"Standard"}}, env.cookies, nil)
+	path := "/workspaces/" + workspaceID.String() + "/catalog"
+	ownerSession, err := auth.CreateSession(ctx, boot.UserID, "local", "", time.Hour, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ownerCookies := []*http.Cookie{{Name: "session", Value: ownerSession.Secret}, {Name: "csrf", Value: ownerSession.CSRFSecret}}
+	seed := request(routes, http.MethodPost, path, url.Values{"csrf": {ownerSession.CSRFSecret}, "name": {"Private entry"}, "mode": {"manual"}, "currency": {"USD"}, "variant": {"Standard"}}, ownerCookies, nil)
 	if seed.Code != http.StatusSeeOther {
 		t.Fatalf("seed: %d", seed.Code)
 	}
-	if _, err := env.db.Exec(`INSERT INTO workspace_roles (workspace_id,id,version,name,parents,grants) VALUES (?, 'catalog-creator', 1, 'Catalog creator', '[]', '[{"Permission":"catalog_entries:create"},{"Permission":"prices:create"},{"Permission":"currencies:read"}]')`, env.workspaceID); err != nil {
+	if _, err := db.Exec(`INSERT INTO workspace_roles (workspace_id,id,version,name,parents,grants) VALUES (?, 'catalog-creator', 1, 'Catalog creator', '[]', '[{"Permission":"catalog_entries:create"},{"Permission":"prices:create"},{"Permission":"currencies:read"}]')`, workspaceID); err != nil {
 		t.Fatal(err)
 	}
 	var user identity.UserID
-	if err := env.db.QueryRow(`INSERT INTO users (email,created_at) VALUES ('catalog-creator@example.com','now') RETURNING id`).Scan(&user); err != nil {
+	if err := db.QueryRow(`INSERT INTO users (email,created_at) VALUES ('catalog-creator@example.com','now') RETURNING id`).Scan(&user); err != nil {
 		t.Fatal(err)
 	}
-	owner, err := env.auth.Authorize(ctx, env.ownerID, env.workspaceID, identity.MembersCreate)
+	owner, err := auth.Authorize(ctx, boot.UserID, workspaceID, identity.MembersCreate)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := env.auth.AddMember(ctx, owner, user, identity.Member, identity.AuditContext{}, "catalog-creator"); err != nil {
+	if err := auth.AddMember(ctx, owner, user, identity.Member, identity.AuditContext{}, "catalog-creator"); err != nil {
 		t.Fatal(err)
 	}
-	session, err := env.auth.CreateSession(ctx, user, "local", "", time.Hour, identity.AuditContext{})
+	session, err := auth.CreateSession(ctx, user, "local", "", time.Hour, identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
 	}

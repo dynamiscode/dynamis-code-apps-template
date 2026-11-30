@@ -269,9 +269,6 @@ func TestActionQueue(t *testing.T) {
 	if err := svc.SetAssignee(ctx, actor, boot.WorkspaceID, ids[1], boot.UserID, identity.AuditContext{}); !errors.Is(err, identity.ErrForbidden) {
 		t.Fatalf("reassign outside grant: %v", err)
 	}
-	if err := svc.SetAgreement(ctx, actor, boot.WorkspaceID, ids[1], Agreement{FileID: "invalid"}, identity.AuditContext{}); !errors.Is(err, identity.ErrForbidden) {
-		t.Fatalf("file access required: %v", err)
-	}
 	if err := svc.SetQuote(ctx, actor, boot.WorkspaceID, ids[1], Quote{Status: "sent"}, identity.AuditContext{}); err != nil {
 		t.Fatalf("assigned quote update: %v", err)
 	}

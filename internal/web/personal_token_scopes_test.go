@@ -46,6 +46,52 @@ func tokenScopeInputs(t *testing.T, body string) map[string]bool {
 	return scopes
 }
 
+func TestPersonalTokenCoreScopesFollowCurrentRole(t *testing.T) {
+	ctx := context.Background()
+	handler, db, auth, _, workspace, owner := emailWebTest(t)
+	principal := mustPrincipal(t, auth, owner.UserID, workspace, identity.RolesCreate)
+	user := fixtureInvitedUser(t, auth, principal, "core-token@example.com", identity.Member, identity.WorkspaceRead, identity.WorkspaceUpdate)
+	var member identity.MemberID
+	if err := db.QueryRow(`SELECT id FROM workspace_members WHERE workspace_id = ? AND user_id = ?`, workspace, user).Scan(&member); err != nil {
+		t.Fatal(err)
+	}
+	session, err := auth.CreateSession(ctx, user, "local", "", time.Hour, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cookies := []*http.Cookie{{Name: "session", Value: session.Secret}, {Name: "csrf", Value: session.CSRFSecret}}
+	path := "/workspaces/" + workspace.String() + "/settings/tokens"
+	page := request(handler, http.MethodGet, path, nil, cookies, nil)
+	scopes := tokenScopeInputs(t, page.Body.String())
+	if page.Code != http.StatusOK || len(scopes) != 2 {
+		t.Fatalf("offered scopes = %v, status %d", scopes, page.Code)
+	}
+	if _, ok := scopes["workspace:read"]; !ok {
+		t.Fatal("workspace:read missing")
+	}
+	if _, ok := scopes["workspace:update"]; !ok {
+		t.Fatal("workspace:update missing")
+	}
+	created := request(handler, http.MethodPost, path, url.Values{"csrf": {session.CSRFSecret}, "action": {"create"}, "name": {"core automation"}, "scope": {"workspace:read"}}, cookies, nil)
+	if created.Code != http.StatusOK {
+		t.Fatalf("token create = %d", created.Code)
+	}
+	secret := extractAPITokenSecret(t, created.Body.String())
+	if _, err := auth.AuthenticateAPIToken(ctx, secret, identity.WorkspaceRead, identity.AuditContext{}); err != nil {
+		t.Fatalf("created token authentication = %v", err)
+	}
+	if err := auth.SetMemberWorkspaceRoles(ctx, principal, member, nil, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := auth.AuthenticateAPIToken(ctx, secret, identity.WorkspaceRead, identity.AuditContext{}); err == nil {
+		t.Fatal("token retained removed authority")
+	}
+	page = request(handler, http.MethodGet, path, nil, cookies, nil)
+	if page.Code != http.StatusOK || len(tokenScopeInputs(t, page.Body.String())) != 0 {
+		t.Fatalf("roleless token page = %d", page.Code)
+	}
+}
+
 func TestPersonalTokenScopesFollowCurrentRole(t *testing.T) {
 	ctx := context.Background()
 	handler, db, auth, _, workspace, owner := emailWebTest(t)

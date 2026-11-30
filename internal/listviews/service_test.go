@@ -41,18 +41,18 @@ func newTestService(t *testing.T) (*Service, identity.Principal, identity.Worksp
 func TestSavedViewsAreListedMadeDefaultAndChanged(t *testing.T) {
 	ctx := context.Background()
 	service, actor, workspace := newTestService(t)
-	view, err := service.Create(ctx, actor, workspace, ListClients, "Big deals", false, State{Query: "sort=displayName&order=asc"})
+	view, err := service.Create(ctx, actor, workspace, ListMembers, "Big deals", false, State{Query: "sort=displayName&order=asc"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	views, defaultID, err := service.List(ctx, actor, workspace, ListClients)
+	views, defaultID, err := service.List(ctx, actor, workspace, ListMembers)
 	if err != nil || len(views) != 1 || views[0].Name != "Big deals" || defaultID != 0 {
 		t.Fatalf("list = %+v default %d, %v", views, defaultID, err)
 	}
-	if err := service.SetDefault(ctx, actor, workspace, ListClients, view.ID); err != nil {
+	if err := service.SetDefault(ctx, actor, workspace, ListMembers, view.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, defaultID, err = service.List(ctx, actor, workspace, ListClients); err != nil || defaultID != view.ID {
+	if _, defaultID, err = service.List(ctx, actor, workspace, ListMembers); err != nil || defaultID != view.ID {
 		t.Fatalf("default = %d, err = %v, want %d", defaultID, err, view.ID)
 	}
 	if err := service.Update(ctx, actor, workspace, view.ID, "Renamed", State{Query: "sort=email"}); err != nil {
@@ -61,16 +61,16 @@ func TestSavedViewsAreListedMadeDefaultAndChanged(t *testing.T) {
 	if got, err := service.Get(ctx, actor, workspace, view.ID); err != nil || got.Name != "Renamed" || got.State.Query != "sort=email" {
 		t.Fatalf("after update = %+v, %v", got, err)
 	}
-	if err := service.SetDefault(ctx, actor, workspace, ListClients, 0); err != nil {
+	if err := service.SetDefault(ctx, actor, workspace, ListMembers, 0); err != nil {
 		t.Fatal(err)
 	}
-	if _, defaultID, err = service.List(ctx, actor, workspace, ListClients); err != nil || defaultID != 0 {
+	if _, defaultID, err = service.List(ctx, actor, workspace, ListMembers); err != nil || defaultID != 0 {
 		t.Fatalf("cleared default = %d, %v", defaultID, err)
 	}
 	if err := service.Delete(ctx, actor, workspace, view.ID); err != nil {
 		t.Fatal(err)
 	}
-	if views, _, err = service.List(ctx, actor, workspace, ListClients); err != nil || len(views) != 0 {
+	if views, _, err = service.List(ctx, actor, workspace, ListMembers); err != nil || len(views) != 0 {
 		t.Fatalf("views after delete = %+v, %v", views, err)
 	}
 }
@@ -205,7 +205,7 @@ func TestTransactionsViewsRequireTransactionsReadPermission(t *testing.T) {
 func TestSharedViewsRequireIndependentActions(t *testing.T) {
 	ctx := context.Background()
 	service, owner, workspace := newTestService(t)
-	token, err := service.auth.CreateAPIToken(ctx, owner, "create shared", []identity.Permission{"clients:read", "shared_views:create"}, nil, identity.AuditContext{})
+	token, err := service.auth.CreateAPIToken(ctx, owner, "create shared", []identity.Permission{"resources:read", "shared_views:create"}, nil, identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -213,11 +213,11 @@ func TestSharedViewsRequireIndependentActions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	view, err := service.Create(ctx, actor, workspace, ListClients, "Shared", true, State{})
+	view, err := service.Create(ctx, actor, workspace, ListMembers, "Shared", true, State{})
 	if err != nil {
 		t.Fatalf("create-only shared view: %v", err)
 	}
-	views, _, err := service.List(ctx, actor, workspace, ListClients)
+	views, _, err := service.List(ctx, actor, workspace, ListMembers)
 	if err != nil || len(views) != 0 {
 		t.Fatalf("create-only shared view list = %v, %v", views, err)
 	}

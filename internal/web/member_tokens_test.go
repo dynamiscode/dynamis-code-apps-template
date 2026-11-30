@@ -15,7 +15,7 @@ func TestMemberTokenManagementBrowser(t *testing.T) {
 	ctx := context.Background()
 	handler, _, auth, _, workspace, owner, _ := webhookWebTest(t)
 	principal := mustPrincipal(t, auth, owner.UserID, workspace, identity.InvitationsManage)
-	role := fixtureWorkspaceRole(t, auth, principal, "clients:read")
+	role := fixtureWorkspaceRole(t, auth, principal, identity.WorkspaceRead)
 	invitation, err := auth.CreateInvitation(ctx, principal, "recipient@example.com", identity.Member, time.Hour, identity.AuditContext{}, role)
 	if err != nil {
 		t.Fatal(err)
@@ -47,7 +47,7 @@ func TestMemberTokenManagementBrowser(t *testing.T) {
 	if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), "recipient@example.com") {
 		t.Fatalf("member token page = %d, %s", page.Code, page.Body.String())
 	}
-	created := request(handler, http.MethodPost, base, url.Values{"csrf": {session.CSRFSecret}, "action": {"create"}, "member_id": {target.String()}, "name": {"recipient token"}, "scopes": {"clients:read"}}, cookies, nil)
+	created := request(handler, http.MethodPost, base, url.Values{"csrf": {session.CSRFSecret}, "action": {"create"}, "member_id": {target.String()}, "name": {"recipient token"}, "scopes": {"workspace:read"}}, cookies, nil)
 	if created.Code != http.StatusOK || !strings.Contains(created.Body.String(), "Copy this token now") {
 		t.Fatalf("member token create = %d, %s", created.Code, created.Body.String())
 	}
@@ -60,7 +60,7 @@ func TestMemberTokenManagementBrowser(t *testing.T) {
 		t.Fatalf("member token list = %d, %s", listed.Code, listed.Body.String())
 	}
 	for _, action := range []string{"update", "revoke"} {
-		response := request(handler, http.MethodPost, base, url.Values{"csrf": {session.CSRFSecret}, "action": {action}, "member_id": {target.String()}, "token_id": {tokens[0].ID.String()}, "scopes": {"clients:read"}}, cookies, nil)
+		response := request(handler, http.MethodPost, base, url.Values{"csrf": {session.CSRFSecret}, "action": {action}, "member_id": {target.String()}, "token_id": {tokens[0].ID.String()}, "scopes": {"workspace:read"}}, cookies, nil)
 		if response.Code != http.StatusOK {
 			t.Fatalf("member token %s = %d, %s", action, response.Code, response.Body.String())
 		}
@@ -70,7 +70,7 @@ func TestMemberTokenManagementBrowser(t *testing.T) {
 func TestMemberTokenWriteOnlyConcealsTargetAndSecret(t *testing.T) {
 	ctx := context.Background()
 	handler, db, auth, _, workspace, owner, _ := webhookWebTest(t)
-	session := writeOnlySession(t, auth, owner, "member_tokens:manage_others", "clients:read")
+	session := writeOnlySession(t, auth, owner, "member_tokens:manage_others", identity.WorkspaceRead)
 	ownerPrincipal := mustPrincipal(t, auth, owner.UserID, workspace, identity.RolesRead)
 	roles, err := auth.ListWorkspaceRoles(ctx, ownerPrincipal)
 	if err != nil || len(roles) != 1 {
@@ -95,7 +95,7 @@ func TestMemberTokenWriteOnlyConcealsTargetAndSecret(t *testing.T) {
 		t.Fatalf("write-only page = %d, %s", page.Code, page.Body.String())
 	}
 	for _, target := range []string{member.String(), "invalid"} {
-		response := request(handler, http.MethodPost, base, url.Values{"csrf": {session.CSRFSecret}, "action": {"create"}, "member_id": {target}, "name": {"blind"}, "scopes": {"clients:read"}}, cookies, nil)
+		response := request(handler, http.MethodPost, base, url.Values{"csrf": {session.CSRFSecret}, "action": {"create"}, "member_id": {target}, "name": {"blind"}, "scopes": {"workspace:read"}}, cookies, nil)
 		if response.Code != http.StatusNoContent || response.Body.Len() != 0 {
 			t.Fatalf("write-only create = %d, %s", response.Code, response.Body.String())
 		}

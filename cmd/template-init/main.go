@@ -584,7 +584,7 @@ func disableTransactionsSource(relative string, raw []byte) []byte {
 		value = strings.ReplaceAll(value, "\tif listKey == ListTransactions {\n\t\t_, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, \"transactions:read\")\n\t\treturn err\n\t}\n", "")
 	case "internal/listprefs/service_test.go":
 		value = removeText(value, "\ttransactionToken, err :=", "\tgot, err := service.Get(ctx, actor")
-		value = removeText(value, "\tif err := service.Set(ctx, actor, boot.WorkspaceID, ListTransactions", "\tgot, err = service.Get(ctx, actor, boot.WorkspaceID, ListClients")
+		value = removeText(value, "\tif err := service.Set(ctx, actor, boot.WorkspaceID, ListTransactions", "\tgot, err = service.Get(ctx, actor, boot.WorkspaceID, ListMembers")
 	case "internal/web/list_views.go":
 		value = removeText(value, "\tcase listviews.ListTransactions:\n", "\t}\n")
 		value = removeBlockIncludingEnd(value, "\tif listKey == listviews.ListTransactions", "\n\t}\n")
@@ -965,6 +965,21 @@ func disableClientsSource(relative string, raw []byte) []byte {
 		value = removeLinesContaining(value, `"client_fields:read",`)
 	case "internal/web/mcp_consent_test.go":
 		value = removeBlockIncludingEnd(value, "func TestMCPClientCascadeConsent(", "\n}\n")
+		value = removeBlockIncludingEnd(value, "func TestParseMCPClientScopes(", "\n}\n")
+	case "internal/web/personal_token_scopes_test.go":
+		value = removeBlockIncludingEnd(value, "func TestPersonalTokenScopesFollowCurrentRole(", "\n}\n")
+		for _, item := range []struct{ ref, name string }{{"context.", `"context"`}, {"http.", `"net/http"`}, {"url.", `"net/url"`}, {"time.", `"time"`}, {"identity.", `/internal/identity"`}} {
+			if !strings.Contains(value, item.ref) {
+				value = removeLinesContaining(value, item.name)
+			}
+		}
+	case "internal/web/admin_writeonly_test.go":
+		value = removeBlockIncludingEnd(value, "func TestWriteOnlyWebhookPageAndConcealedTargets(", "\n}\n")
+		value = removeLinesContaining(value, `/internal/webhooks"`)
+	case "internal/web/webhooks_test.go":
+		value = removeBlockIncludingEnd(value, "func TestWebhooksBrowserLifecycleAndRedaction(", "\n}\n")
+		value = removeBlockIncludingEnd(value, "func TestWebhookSecretSurvivesReadbackFailure(", "\n}\n")
+		value = removeLinesContaining(value, `"errors"`)
 	case "internal/web/no_javascript_journeys_test.go":
 		value = removeBlockIncludingEnd(value, "func TestNoJavaScriptWebhookDeleteNeedsNativeConfirmation(", "\n}\n")
 	case "internal/web/public_pages.templ", "internal/web/public_pages_templ.go":
@@ -1044,6 +1059,8 @@ func disableClientsSource(relative string, raw []byte) []byte {
 		value = removeText(value, "\tif err := clients.NewService", "\tfor _, outcome := range")
 		value = removeLinesContaining(value, `/internal/clients"`)
 		value = removeLinesContaining(value, `/internal/engagement"`)
+		value = removeText(value, "\t\t\t\tclient, err := clients.NewService", "\t\t\t\tgrants = `[{\"Permission\":\"scheduling_resources:read\"},{\"Permission\":\"bookings:create\"}")
+		value = strings.ReplaceAll(value, `,{"Permission":"engagements:read"}`, "")
 		value = removeText(value, "\t\t\t} else if err := s.SetEngagement(", "\t\t\t} else if role == identity.Viewer {")
 	case "internal/httpapi/scheduling_test.go":
 		value = removeText(value, "\tctx := context.Background()\n\tauth, err := identity.NewService", "\tbase := \"/api/v1/workspaces/\" + workspace")
@@ -1181,7 +1198,10 @@ func disableClientsSource(relative string, raw []byte) []byte {
 		value = removeBlockIncludingEnd(value, "\tif withClients {\n\t\t// Field, option", "\t}\n")
 		value = removeBlockIncludingEnd(value, "\tif withClients {\n\t\toptions = append(options, WithClients(", "\t}\n")
 	case "internal/httpapi/webhooks_test.go":
-		value = removeText(value, "\tclient := serveAuthorized(handler, http.MethodPost", "\n\tdeleted := serveAuthorized(handler, http.MethodDelete")
+		value = removeBlockIncludingEnd(value, "func TestWebhookRESTContracts(", "\n}\n")
+		for _, name := range []string{`"encoding/json"`, `"net/http/httptest"`, `/internal/identity"`, `/internal/webhooks"`} {
+			value = removeLinesContaining(value, name)
+		}
 	case "internal/httpapi/handler_test.go":
 		value = removeLinesContaining(value, `/internal/clients"`)
 		value = removeLinesContaining(value, `"engagements:read",`)
