@@ -207,7 +207,7 @@ func (h *Handler) bulkMoveEngagements(w http.ResponseWriter, r *http.Request) {
 		h.renderError(w, http.StatusNotFound)
 		return
 	}
-	actor, ok := h.mutationPrincipal(w, r)
+	actor, ok := h.engagementMutationPrincipal(w, r)
 	if !ok {
 		return
 	}

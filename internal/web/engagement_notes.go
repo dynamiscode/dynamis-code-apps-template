@@ -23,7 +23,7 @@ func (h *Handler) setEngagementNotes(w http.ResponseWriter, r *http.Request) {
 		h.renderError(w, http.StatusNotFound)
 		return
 	}
-	actor, ok := h.mutationPrincipal(w, r)
+	actor, ok := h.engagementMutationPrincipal(w, r)
 	if !ok {
 		return
 	}
@@ -66,7 +66,7 @@ func (h *Handler) previewEngagementNotes(w http.ResponseWriter, r *http.Request)
 	if _, _, _, ok := h.workspaceSession(w, r, workspace, "engagements:update"); !ok {
 		return
 	}
-	if _, ok := h.mutationPrincipal(w, r); !ok {
+	if _, ok := h.engagementMutationPrincipal(w, r); !ok {
 		return
 	}
 	notes := r.FormValue("notes")

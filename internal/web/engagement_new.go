@@ -34,7 +34,7 @@ func (h *Handler) newEngagement(w http.ResponseWriter, r *http.Request) {
 	clientValue := r.URL.Query().Get("client")
 	pickerAction := ""
 	if r.Method == http.MethodPost {
-		actor, ok = h.mutationPrincipal(w, r)
+		actor, ok = h.engagementMutationPrincipal(w, r)
 		if !ok {
 			return
 		}

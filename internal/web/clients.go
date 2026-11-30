@@ -599,16 +599,16 @@ func (h *Handler) renderClientDetailWithTimeline(writer http.ResponseWriter, req
 			}
 		}
 	}
-	if h.scheduling != nil && request.PathValue("engagementId") != "" && len(engagements) > 0 {
+	if h.scheduling != nil && principal.Permissions["scheduling_resources:read"] && principal.Permissions["bookings:read"] && request.PathValue("engagementId") != "" && len(engagements) > 0 {
 		engagementID := engagement.ParseID(request.PathValue("engagementId"))
 		resources, _, err := h.scheduling.List(request.Context(), principal, workspaceID)
-		if err != nil {
+		if err != nil && !errors.Is(err, identity.ErrForbidden) {
 			h.renderError(writer, http.StatusInternalServerError)
 			return
 		}
 		for _, resource := range resources {
 			bookings, _, err := h.scheduling.Schedule(request.Context(), principal, workspaceID, resource.ID)
-			if err != nil {
+			if err != nil && !errors.Is(err, identity.ErrForbidden) {
 				h.renderError(writer, http.StatusInternalServerError)
 				return
 			}

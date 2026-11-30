@@ -14,12 +14,28 @@ import (
 	"example.com/dynamis-code/apps-template/internal/web/viewmodel"
 )
 
+func (h *Handler) engagementMutationPrincipal(w http.ResponseWriter, r *http.Request) (identity.Principal, bool) {
+	if err := r.ParseForm(); err != nil {
+		h.renderError(w, http.StatusBadRequest)
+		return identity.Principal{}, false
+	}
+	actor, session, _, ok := h.workspaceSession(w, r, identity.ParseWorkspaceIDOrZero(r.PathValue("workspaceId")), "")
+	if !ok {
+		return identity.Principal{}, false
+	}
+	if !h.identity.VerifyCSRF(r.Context(), session.ID, r.FormValue("csrf")) {
+		h.renderError(w, http.StatusForbidden)
+		return identity.Principal{}, false
+	}
+	return actor, true
+}
+
 func (h *Handler) setEngagementAgreement(w http.ResponseWriter, r *http.Request) {
 	if h.engagement == nil {
 		h.renderError(w, http.StatusNotFound)
 		return
 	}
-	actor, ok := h.mutationPrincipal(w, r)
+	actor, ok := h.engagementMutationPrincipal(w, r)
 	if !ok {
 		return
 	}
@@ -71,7 +87,7 @@ func (h *Handler) setEngagementAssignee(w http.ResponseWriter, r *http.Request) 
 		h.renderError(w, http.StatusNotFound)
 		return
 	}
-	actor, ok := h.mutationPrincipal(w, r)
+	actor, ok := h.engagementMutationPrincipal(w, r)
 	if !ok {
 		return
 	}
@@ -134,7 +150,7 @@ func (h *Handler) setEngagementQuote(w http.ResponseWriter, r *http.Request) {
 		h.renderError(w, http.StatusNotFound)
 		return
 	}
-	actor, ok := h.mutationPrincipal(w, r)
+	actor, ok := h.engagementMutationPrincipal(w, r)
 	if !ok {
 		return
 	}
@@ -178,7 +194,7 @@ func (h *Handler) setEngagementNextAction(w http.ResponseWriter, r *http.Request
 		h.renderError(w, http.StatusNotFound)
 		return
 	}
-	actor, ok := h.mutationPrincipal(w, r)
+	actor, ok := h.engagementMutationPrincipal(w, r)
 	if !ok {
 		return
 	}
@@ -287,7 +303,7 @@ func (h *Handler) setEngagementName(w http.ResponseWriter, r *http.Request) {
 		h.renderError(w, http.StatusNotFound)
 		return
 	}
-	actor, ok := h.mutationPrincipal(w, r)
+	actor, ok := h.engagementMutationPrincipal(w, r)
 	if !ok {
 		return
 	}
@@ -470,7 +486,7 @@ func (h *Handler) changeQueuedAction(w http.ResponseWriter, r *http.Request) {
 		h.renderError(w, http.StatusNotFound)
 		return
 	}
-	actor, ok := h.mutationPrincipal(w, r)
+	actor, ok := h.engagementMutationPrincipal(w, r)
 	if !ok {
 		return
 	}
@@ -558,7 +574,7 @@ func (h *Handler) moveEngagement(w http.ResponseWriter, r *http.Request) {
 		h.renderError(w, http.StatusNotFound)
 		return
 	}
-	actor, ok := h.mutationPrincipal(w, r)
+	actor, ok := h.engagementMutationPrincipal(w, r)
 	if !ok {
 		return
 	}
@@ -616,7 +632,7 @@ func (h *Handler) setEngagementLabel(w http.ResponseWriter, r *http.Request) {
 		h.renderError(w, http.StatusNotFound)
 		return
 	}
-	actor, ok := h.mutationPrincipal(w, r)
+	actor, ok := h.engagementMutationPrincipal(w, r)
 	if !ok {
 		return
 	}
@@ -637,7 +653,7 @@ func (h *Handler) createEngagement(w http.ResponseWriter, r *http.Request) {
 		h.renderError(w, http.StatusNotFound)
 		return
 	}
-	actor, ok := h.mutationPrincipal(w, r)
+	actor, ok := h.engagementMutationPrincipal(w, r)
 	if !ok {
 		return
 	}
@@ -766,7 +782,7 @@ func (h *Handler) createEngagementStage(w http.ResponseWriter, r *http.Request) 
 		h.renderError(w, http.StatusNotFound)
 		return
 	}
-	actor, ok := h.mutationPrincipal(w, r)
+	actor, ok := h.engagementMutationPrincipal(w, r)
 	if !ok {
 		return
 	}
@@ -823,7 +839,7 @@ func (h *Handler) reorderEngagementStages(w http.ResponseWriter, r *http.Request
 		h.renderError(w, http.StatusNotFound)
 		return
 	}
-	actor, ok := h.mutationPrincipal(w, r)
+	actor, ok := h.engagementMutationPrincipal(w, r)
 	if !ok {
 		return
 	}
@@ -945,7 +961,7 @@ func (h *Handler) archiveEngagementStage(w http.ResponseWriter, r *http.Request)
 		h.renderError(w, http.StatusNotFound)
 		return
 	}
-	actor, ok := h.mutationPrincipal(w, r)
+	actor, ok := h.engagementMutationPrincipal(w, r)
 	if !ok {
 		return
 	}

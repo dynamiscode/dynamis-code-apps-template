@@ -372,7 +372,14 @@ func TestEngagementListArchivedStageIsNotEmpty(t *testing.T) {
 
 func TestEngagementStageCreateControlsAreIndependent(t *testing.T) {
 	env := newClientsTestEnv(t)
-	_, err := env.db.Exec(`UPDATE workspace_roles SET grants = ? WHERE workspace_id = ? AND id = 'client-reader'`, `[{"Permission":"workspace:read"},{"Permission":"engagement_stages:read"},{"Permission":"engagement_stages:create"}]`, env.workspaceID)
+	owner, err := env.auth.Authorize(context.Background(), env.ownerID, env.workspaceID, "engagement_stages:create")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := engagement.NewService(env.db, config.SQLite, env.auth).CreateStage(context.Background(), owner, env.workspaceID, engagement.StageInput{Name: "Existing", Kind: "open"}, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	_, err = env.db.Exec(`UPDATE workspace_roles SET grants = ? WHERE workspace_id = ? AND id = 'client-reader'`, `[{"Permission":"workspace:read"},{"Permission":"engagement_stages:read"},{"Permission":"engagement_stages:create"}]`, env.workspaceID)
 	if err != nil {
 		t.Fatal(err)
 	}
