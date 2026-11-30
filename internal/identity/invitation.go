@@ -446,7 +446,10 @@ func (s *Service) ResendInvitation(
 	`, invitationID, actor.WorkspaceID).Scan(
 		&email, &role, &expiresAt, &acceptedAt, &expiredAt, &revokedAt,
 	); err != nil {
-		return "", ErrNotFound
+		if errors.Is(err, sql.ErrNoRows) {
+			return "", ErrNotFound
+		}
+		return "", err
 	}
 	roleIDs, offeredSnapshot, _, _, err := s.invitationOffer(ctx, tx, invitationID)
 	if err != nil {
@@ -502,15 +505,25 @@ func (s *Service) ResendInvitation(
 			return "", err
 		}
 	}
+	var activeID InvitationID
+	err = s.queryRow(ctx, tx, `SELECT id FROM invitations WHERE workspace_id = ? AND lower(active_email) = lower(?) AND id <> ?`, actor.WorkspaceID, email, invitationID).Scan(&activeID)
+	if err == nil {
+		return "", ErrActiveInvitation
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return "", err
+	}
 	result, err := s.exec(ctx, tx, `
 		UPDATE invitations
 		SET secret_hash = ?, active_email = ?, expires_at = ?, expired_at = NULL, invited_by_user_id = ?, issuer_permission = 'invitations:resend'
 		WHERE id = ? AND accepted_at IS NULL AND revoked_at IS NULL
 	`, hashSecret(secret), email, timestamp(now.Add(lifetime)), actor.UserID, invitationID)
 	if err != nil {
-		return "", ErrInvalidInvitation
+		return "", err
 	}
-	if changed, _ := result.RowsAffected(); changed != 1 {
+	if changed, err := result.RowsAffected(); err != nil {
+		return "", err
+	} else if changed != 1 {
 		return "", ErrInvalidInvitation
 	}
 	if _, err := s.exec(ctx, tx, `
@@ -561,7 +574,10 @@ func (s *Service) RevokeInvitation(
 		SELECT role, expires_at, accepted_at, expired_at, revoked_at FROM invitations
 		WHERE id = ? AND workspace_id = ?
 	`, invitationID, actor.WorkspaceID).Scan(&role, &expiresAt, &acceptedAt, &expiredAt, &revokedAt); err != nil {
-		return ErrNotFound
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		return err
 	}
 	expires, err := parseTimestamp(expiresAt)
 	if err != nil {

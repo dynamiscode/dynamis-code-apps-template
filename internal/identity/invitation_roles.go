@@ -136,7 +136,10 @@ func (s *Service) invitationOffer(ctx context.Context, tx *sql.Tx, invitationID 
 	var inviter UserID
 	var issuerPermission Permission
 	if err := s.queryRow(ctx, tx, `SELECT role_ids, role_snapshot, invited_by_user_id, issuer_permission FROM invitations WHERE id = ?`, invitationID).Scan(&raw, &snapshot, &inviter, &issuerPermission); err != nil {
-		return nil, "", 0, "", ErrInvalidInvitation
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, "", 0, "", ErrInvalidInvitation
+		}
+		return nil, "", 0, "", err
 	}
 	if issuerPermission != "invitations:create" && issuerPermission != "invitations:resend" {
 		return nil, "", 0, "", ErrInvalidInvitation

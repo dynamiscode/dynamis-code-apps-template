@@ -293,8 +293,17 @@ func (h *handler) createInvitation(writer http.ResponseWriter, request *http.Req
 	var invit identity.NewInvitation
 	var err error
 	if input.ReplaceInvitationID != "" {
+		if !principal.Permissions["invitations:delete"] {
+			h.identityProblem(writer, request, identity.ErrForbidden)
+			return
+		}
 		id, parseErr := identity.ParseInvitationID(input.ReplaceInvitationID)
 		if parseErr != nil {
+			if !principal.Permissions["invitations:read"] {
+				writer.Header().Set("Cache-Control", "no-store")
+				writer.WriteHeader(http.StatusNoContent)
+				return
+			}
 			h.invalidRequest(writer, request, "The invitation to replace is invalid.")
 			return
 		}
@@ -303,7 +312,16 @@ func (h *handler) createInvitation(writer http.ResponseWriter, request *http.Req
 		invit, err = h.identity.CreateInvitation(request.Context(), principal, input.Email, input.Role, lifetime, h.auditContext(request), input.RoleIDs...)
 	}
 	if err != nil {
+		if h.blindInvitationError(writer, request, principal, "invitations:create", err, false) {
+			return
+		}
 		h.identityProblem(writer, request, err)
+		return
+	}
+	if !principal.Permissions["invitations:read"] {
+		h.deliverInvitation(request, invit.WorkspaceID.String(), invit.Email, invitationURL(h.publicURL, invit.Secret))
+		writer.Header().Set("Cache-Control", "no-store")
+		writer.WriteHeader(http.StatusNoContent)
 		return
 	}
 	h.writeInvitation(writer, request, http.StatusCreated, invit)
@@ -322,12 +340,21 @@ func (h *handler) resendInvitation(writer http.ResponseWriter, request *http.Req
 	}
 	secret, err := h.identity.ResendInvitation(request.Context(), principal, invitationID, 0, h.auditContext(request))
 	if err != nil {
+		if h.blindInvitationError(writer, request, principal, "invitations:resend", err, true) {
+			return
+		}
 		h.identityProblem(writer, request, err)
 		return
 	}
 	invitation, err := h.identity.InvitationForSecret(request.Context(), secret)
 	if err != nil {
 		h.identityProblem(writer, request, err)
+		return
+	}
+	if !principal.Permissions["invitations:read"] {
+		h.deliverInvitation(request, invitation.WorkspaceID.String(), invitation.Email, invitationURL(h.publicURL, secret))
+		writer.Header().Set("Cache-Control", "no-store")
+		writer.WriteHeader(http.StatusNoContent)
 		return
 	}
 	h.writeInvitationLink(writer, request, http.StatusOK, invitation, secret)
@@ -345,10 +372,37 @@ func (h *handler) revokeInvitation(writer http.ResponseWriter, request *http.Req
 		return
 	}
 	if err := h.identity.RevokeInvitation(request.Context(), principal, invitationID, h.auditContext(request)); err != nil {
+		if h.blindInvitationError(writer, request, principal, "invitations:delete", err, true) {
+			return
+		}
 		h.identityProblem(writer, request, err)
 		return
 	}
+	if !principal.Permissions["invitations:read"] {
+		writer.Header().Set("Cache-Control", "no-store")
+	}
 	writer.WriteHeader(http.StatusNoContent)
+}
+
+func (h *handler) blindInvitationError(writer http.ResponseWriter, request *http.Request, principal identity.Principal, permission identity.Permission, err error, hideForbidden bool) bool {
+	if principal.Permissions["invitations:read"] {
+		return false
+	}
+	if errors.Is(err, identity.ErrForbidden) && hideForbidden {
+		if _, authErr := h.identity.AuthorizePrincipal(request.Context(), principal, principal.WorkspaceID, permission); authErr != nil {
+			if errors.Is(authErr, identity.ErrForbidden) {
+				h.identityProblem(writer, request, authErr)
+			} else {
+				h.internal(writer, request)
+			}
+			return true
+		}
+	} else if !errors.Is(err, identity.ErrActiveInvitation) && !errors.Is(err, identity.ErrInvalidInvitation) && !errors.Is(err, identity.ErrNotFound) && !errors.Is(err, identity.ErrInvalidRole) {
+		return false
+	}
+	writer.Header().Set("Cache-Control", "no-store")
+	writer.WriteHeader(http.StatusNoContent)
+	return true
 }
 
 func (h *handler) writeInvitation(writer http.ResponseWriter, request *http.Request, status int, invitation identity.NewInvitation) {
