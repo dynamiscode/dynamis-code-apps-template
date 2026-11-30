@@ -25,6 +25,7 @@ templ invitationManagementView(data viewmodel.PageData) {
 				<p role="status">{ data.T("invitations.copy_link") }</p>
 				@atoms.PlainInput(atoms.InputProps{Value: data.InvitationURL, Attrs: templ.Attributes{"readonly": true, "aria-label": data.T("invitations.copy_link")}})
 			}
+			if data.InvitationCanCreate {
 			<section class="settings-panel card min-w-0 p-5" aria-labelledby="invitation-create-title">
 				<h2 id="invitation-create-title">{ data.T("invitations.create") }</h2>
 				<form action={ "/workspaces/" + data.Workspace.ID.String() + "/settings/invitations" } method="post" data-persist="invitation-create">
@@ -52,6 +53,7 @@ templ invitationManagementView(data viewmodel.PageData) {
 							<label><input class="checkbox" type="checkbox" name="role_ids" value={ string(role.ID) }/> { role.Name }</label>
 						}
 					</fieldset>
+					if data.InvitationCanRead && data.InvitationCanDelete {
 					<label for="replace-invitation">{ data.T("invitations.replace") }</label>
 					<select class="select" id="replace-invitation" name="replace_invitation_id">
 						<option value="">{ data.T("invitations.no_replacement") }</option>
@@ -62,6 +64,7 @@ templ invitationManagementView(data viewmodel.PageData) {
 						}
 					</select>
 					<p>{ data.T("invitations.replace_help") }</p>
+					}
 					@atoms.PlainInput(atoms.InputProps{
 						ID:    "invite-life",
 						Label: data.T("invitations.lifetime") + " " + data.T("ui.optional"),
@@ -74,6 +77,8 @@ templ invitationManagementView(data viewmodel.PageData) {
 					@molecules.SubmitButton(data.T("invitations.create"), templ.Attributes{"name": "action", "value": "create"})
 				</form>
 			</section>
+			}
+			if data.InvitationCanRead {
 			<section class="settings-panel card min-w-0 p-5" aria-labelledby="invitation-list-title">
 				<h2 id="invitation-list-title">{ data.T("invitations.invitations") }</h2>
 				if len(data.Invitations) == 0 {
@@ -98,13 +103,13 @@ templ invitationManagementView(data viewmodel.PageData) {
 									<td>{ data.T(invitationStatusKey(invitation, time.Now())) }</td>
 									<td>{ data.DateTime(invitation.ExpiresAt) }</td>
 									<td>
-										if invitation.Status(time.Now()) == identity.InvitationPending || invitation.Status(time.Now()) == identity.InvitationExpired {
+										if data.InvitationCanResend && (invitation.Status(time.Now()) == identity.InvitationPending || invitation.Status(time.Now()) == identity.InvitationExpired) {
 											<form class="inline" action={ "/workspaces/" + data.Workspace.ID.String() + "/settings/invitations" } method="post">
 												<input type="hidden" name="csrf" value={ data.CSRF }/><input type="hidden" name="invitation_id" value={ invitation.ID.String() }/>
 												@atoms.Button(atoms.ButtonProps{Class: "btn-outline", Label: data.T("invitations.resend"), Attrs: templ.Attributes{"type": "submit", "name": "action", "value": "resend"}})
 											</form>
 										}
-										if invitation.Status(time.Now()) == identity.InvitationPending {
+										if data.InvitationCanDelete && invitation.Status(time.Now()) == identity.InvitationPending {
 											<form class="inline" data-webmcp-actions="invitation-revoke" data-webmcp-id={ invitation.ID.String() } action={ "/workspaces/" + data.Workspace.ID.String() + "/settings/invitations" } method="post">
 												<input type="hidden" name="csrf" value={ data.CSRF }/><input type="hidden" name="invitation_id" value={ invitation.ID.String() }/>
 												@molecules.ConfirmationField("revoke-" + invitation.ID.String(), "confirm_revoke", data.T("invitations.revoke_confirm"))
@@ -118,6 +123,7 @@ templ invitationManagementView(data viewmodel.PageData) {
 					}
 				}
 			</section>
+			}
 			</div>
 	}
 }

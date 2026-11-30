@@ -131,17 +131,21 @@ func (s *Service) lockInvitationRoles(ctx context.Context, tx *sql.Tx, workspace
 	return err
 }
 
-func (s *Service) invitationOffer(ctx context.Context, tx *sql.Tx, invitationID InvitationID) ([]WorkspaceRoleID, string, UserID, error) {
+func (s *Service) invitationOffer(ctx context.Context, tx *sql.Tx, invitationID InvitationID) ([]WorkspaceRoleID, string, UserID, Permission, error) {
 	var raw, snapshot string
 	var inviter UserID
-	if err := s.queryRow(ctx, tx, `SELECT role_ids, role_snapshot, invited_by_user_id FROM invitations WHERE id = ?`, invitationID).Scan(&raw, &snapshot, &inviter); err != nil {
-		return nil, "", 0, ErrInvalidInvitation
+	var issuerPermission Permission
+	if err := s.queryRow(ctx, tx, `SELECT role_ids, role_snapshot, invited_by_user_id, issuer_permission FROM invitations WHERE id = ?`, invitationID).Scan(&raw, &snapshot, &inviter, &issuerPermission); err != nil {
+		return nil, "", 0, "", ErrInvalidInvitation
+	}
+	if issuerPermission != "invitations:create" && issuerPermission != "invitations:resend" {
+		return nil, "", 0, "", ErrInvalidInvitation
 	}
 	var roles []WorkspaceRoleID
 	if json.Unmarshal([]byte(raw), &roles) != nil {
-		return nil, "", 0, ErrInvalidInvitation
+		return nil, "", 0, "", ErrInvalidInvitation
 	}
-	return roles, snapshot, inviter, nil
+	return roles, snapshot, inviter, issuerPermission, nil
 }
 
 // ListInvitationRoles lists roles the current invitation manager may offer.
@@ -151,7 +155,7 @@ func (s *Service) ListInvitationRoles(ctx context.Context, actor Principal) ([]W
 		return nil, err
 	}
 	defer tx.Rollback()
-	current, err := s.authorizePrincipal(ctx, tx, actor, actor.WorkspaceID, InvitationsManage)
+	current, err := s.authorizePrincipal(ctx, tx, actor, actor.WorkspaceID, "invitations:create")
 	if err != nil {
 		return nil, err
 	}

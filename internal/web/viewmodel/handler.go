@@ -182,6 +182,10 @@ type PageData struct {
 	Invitations                      []identity.Invitation
 	InvitationRoles                  []identity.WorkspaceRole
 	InvitationCanAdmin               bool
+	InvitationCanRead                bool
+	InvitationCanCreate              bool
+	InvitationCanResend              bool
+	InvitationCanDelete              bool
 	Tokens                           []identity.APIToken
 	Sessions                         []identity.Session
 	AuditHistory                     []identity.AuditHistoryEntry
