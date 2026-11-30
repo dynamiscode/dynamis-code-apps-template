@@ -184,7 +184,7 @@ func (s *Service) Create(ctx context.Context, actor identity.Principal, workspac
 	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, identity.ResourcesWrite); err != nil {
 		return Engagement{}, identity.ErrForbidden
 	}
-	value, err := s.createInTx(ctx, tx, actor, workspaceID, input, audit)
+	value, err := s.createInTx(ctx, tx, actor, workspaceID, input, nil, audit)
 	if err != nil {
 		return Engagement{}, err
 	}
@@ -195,38 +195,39 @@ func (s *Service) Create(ctx context.Context, actor identity.Principal, workspac
 }
 
 // CreateIntakeInTx creates an engagement only for an active workspace link.
-func (s *Service) CreateIntakeInTx(ctx context.Context, tx *sql.Tx, token string, workspaceID identity.WorkspaceID, clientID clients.ClientID, audit identity.AuditContext) (Engagement, error) {
+func (s *Service) CreateIntakeInTx(ctx context.Context, tx *sql.Tx, token string, workspaceID identity.WorkspaceID, client *clients.Client, audit identity.AuditContext) (Engagement, error) {
 	if err := s.auth.AuthorizeIntakeInTx(ctx, tx, token, workspaceID); err != nil {
 		return Engagement{}, err
 	}
-	client, err := clients.NewService(s.db, s.driver, s.auth, 0).GetInTx(ctx, tx, workspaceID, clientID)
-	if err != nil {
-		return Engagement{}, err
+	if client == nil || client.ID == 0 || client.WorkspaceID != workspaceID {
+		return Engagement{}, ErrInvalidInput
 	}
 	var stageID StageID
-	err = tx.QueryRowContext(ctx, database.Rebind(s.driver, `SELECT id FROM engagement_stages WHERE workspace_id = ? AND kind = 'open' AND archived_at IS NULL ORDER BY position LIMIT 1`), workspaceID).Scan(&stageID)
+	err := tx.QueryRowContext(ctx, database.Rebind(s.driver, `SELECT id FROM engagement_stages WHERE workspace_id = ? AND kind = 'open' AND archived_at IS NULL ORDER BY position LIMIT 1`), workspaceID).Scan(&stageID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Engagement{}, ErrNoOpenStage
 	}
 	if err != nil {
 		return Engagement{}, err
 	}
-	return s.createInTx(ctx, tx, identity.Principal{AuthMethod: "public_intake"}, workspaceID, Input{Name: client.DisplayName, ClientID: clientID, StageID: stageID}, audit)
+	return s.createInTx(ctx, tx, identity.Principal{AuthMethod: "public_intake"}, workspaceID, Input{Name: client.DisplayName, ClientID: client.ID, StageID: stageID}, client, audit)
 }
 
-func (s *Service) createInTx(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspaceID identity.WorkspaceID, input Input, audit identity.AuditContext) (Engagement, error) {
-	clientService := clients.NewService(s.db, s.driver, s.auth, 0)
-	client, err := clientService.GetInTx(ctx, tx, workspaceID, input.ClientID)
-	if errors.Is(err, clients.ErrNotFound) {
-		return Engagement{}, ErrInvalidInput
-	} else if err != nil {
-		return Engagement{}, err
+func (s *Service) createInTx(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspaceID identity.WorkspaceID, input Input, intakeClient *clients.Client, audit identity.AuditContext) (Engagement, error) {
+	if intakeClient == nil {
+		client, err := clients.NewService(s.db, s.driver, s.auth, 0).GetInTx(ctx, tx, actor, workspaceID, input.ClientID)
+		if errors.Is(err, clients.ErrNotFound) {
+			return Engagement{}, ErrInvalidInput
+		} else if err != nil {
+			return Engagement{}, err
+		}
+		intakeClient = &client
 	}
-	if client.ArchivedAt != nil {
+	if intakeClient.ArchivedAt != nil {
 		return Engagement{}, ErrInvalidInput
 	}
 	var stageID StageID
-	err = tx.QueryRowContext(ctx, database.Rebind(s.driver, `SELECT id FROM engagement_stages WHERE workspace_id = ? AND id = ? AND kind = 'open' AND archived_at IS NULL`), workspaceID, input.StageID).Scan(&stageID)
+	err := tx.QueryRowContext(ctx, database.Rebind(s.driver, `SELECT id FROM engagement_stages WHERE workspace_id = ? AND id = ? AND kind = 'open' AND archived_at IS NULL`), workspaceID, input.StageID).Scan(&stageID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Engagement{}, ErrInvalidStage
 	}

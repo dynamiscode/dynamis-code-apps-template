@@ -62,7 +62,7 @@ func (s *Service) Submit(ctx context.Context, token string, input Submission, au
 	if err != nil {
 		return err
 	}
-	_, err = s.engagement.CreateIntakeInTx(ctx, tx, token, workspace, client.ID, audit)
+	_, err = s.engagement.CreateIntakeInTx(ctx, tx, token, workspace, &client, audit)
 	if errors.Is(err, engagement.ErrNoOpenStage) || errors.Is(err, identity.ErrForbidden) {
 		return ErrNotFound
 	}
