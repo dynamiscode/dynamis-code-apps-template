@@ -91,3 +91,91 @@ func TestMemberWorkspaceRoleAssignment(t *testing.T) {
 		t.Fatalf("invalid CSRF = %d", response.Code)
 	}
 }
+
+func TestRoleAssignerCanOpenMembersWithoutResourceRead(t *testing.T) {
+	handler, auth, workspaceID, owner := testWeb(t, 10)
+	ctx := context.Background()
+	ownerPrincipal, err := auth.Authorize(ctx, owner.UserID, workspaceID, identity.RolesCreate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	change := identity.RoleChange{Kind: identity.RoleChangeCreate, Draft: identity.WorkspaceRoleDraft{
+		Name:   "Member reader",
+		Grants: []identity.RoleGrant{{Permission: identity.WorkspaceRead}, {Permission: identity.MembersRead}, {Permission: identity.RolesRead}, {Permission: identity.RolesAssign}},
+	}}
+	impact, err := auth.PreviewWorkspaceRoleChange(ctx, ownerPrincipal, change, identity.RoleImpactQuery{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := auth.ApplyWorkspaceRoleChange(ctx, ownerPrincipal, change, impact.PreviewToken, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	roles, err := auth.ListWorkspaceRoles(ctx, ownerPrincipal)
+	if err != nil || len(roles) != 1 {
+		t.Fatalf("roles = %v, %v", roles, err)
+	}
+	invitation, err := auth.CreateInvitation(ctx, ownerPrincipal, "reader@example.com", identity.Admin, time.Hour, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	userID, _, err := auth.CreateInvitedLocalUser(ctx, invitation.Secret, "long-enough-password", identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	members, err := auth.ListMembers(ctx, ownerPrincipal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var memberID identity.MemberID
+	for _, member := range members {
+		if member.UserID == userID {
+			memberID = member.ID
+		}
+	}
+	if memberID == 0 {
+		t.Fatal("invited member missing")
+	}
+	if err := auth.SetMemberWorkspaceRoles(ctx, ownerPrincipal, memberID, []identity.WorkspaceRoleID{roles[0].ID}, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := auth.ChangeMemberRole(ctx, ownerPrincipal, memberID, identity.Member, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := auth.Authorize(ctx, userID, workspaceID, identity.ResourcesRead); err == nil {
+		t.Fatal("member unexpectedly has legacy resource read")
+	}
+	session, err := auth.CreateSession(ctx, userID, "local", "", time.Hour, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cookies := []*http.Cookie{{Name: "session", Value: session.Secret}, {Name: "csrf", Value: session.CSRFSecret}}
+	path := "/workspaces/" + workspaceID.String() + "/settings/members"
+	page := request(handler, http.MethodGet, path, nil, cookies, nil)
+	if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), "reader@example.com") {
+		t.Fatalf("members page = %d: %s", page.Code, page.Body.String())
+	}
+	form := url.Values{"csrf": {session.CSRFSecret}, "order": {"email,role,id,created_at"}}
+	response := request(handler, http.MethodPost, path+"/preferences/columns/order", form, cookies, nil)
+	if response.Code != http.StatusSeeOther {
+		t.Fatalf("member column order = %d", response.Code)
+	}
+}
+
+func TestMemberGuidanceDescribesAssignedRoles(t *testing.T) {
+	handler, auth, workspaceID, owner := testWeb(t, 10)
+	session, err := auth.CreateSession(context.Background(), owner.UserID, "local", "", time.Hour, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cookies := []*http.Cookie{{Name: "session", Value: session.Secret}, {Name: "csrf", Value: session.CSRFSecret}}
+	path := "/workspaces/" + workspaceID.String() + "/settings/members"
+	page := request(handler, http.MethodGet, path, nil, cookies, nil)
+	if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), "Other members receive access from assigned roles.") {
+		t.Fatalf("member guidance = %d: %s", page.Code, page.Body.String())
+	}
+	spanishCookies := append(cookies, &http.Cookie{Name: "locale", Value: "es"})
+	spanish := request(handler, http.MethodGet, path, nil, spanishCookies, nil)
+	if spanish.Code != http.StatusOK || !strings.Contains(spanish.Body.String(), "Los demás miembros reciben acceso mediante los roles asignados.") {
+		t.Fatalf("Spanish member guidance = %d: %s", spanish.Code, spanish.Body.String())
+	}
+}
