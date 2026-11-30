@@ -71,6 +71,7 @@ var contractTypes = map[reflect.Type]*jsonschema.Schema{
 type toolError struct {
 	category string
 	message  string
+	cause    error
 }
 
 func (e *toolError) Error() string { return e.message }

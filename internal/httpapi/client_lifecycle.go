@@ -45,7 +45,7 @@ func (h *handler) changeClient(writer http.ResponseWriter, request *http.Request
 		client, err = h.clients.Unarchive(request.Context(), principal, workspaceID, clientID, h.auditContext(request))
 	}
 	if err != nil {
-		h.clientError(writer, request, err)
+		h.clientMutationError(writer, request, principal, err)
 		return
 	}
 	if client.ID == 0 {
@@ -73,7 +73,7 @@ func (h *handler) deleteClient(writer http.ResponseWriter, request *http.Request
 		return
 	}
 	if err := h.clients.Delete(request.Context(), principal, workspaceID, clientID, h.auditContext(request)); err != nil {
-		h.clientError(writer, request, err)
+		h.clientMutationError(writer, request, principal, err)
 		return
 	}
 	writer.WriteHeader(http.StatusNoContent)

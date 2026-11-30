@@ -32,31 +32,49 @@
     },
     "name": "client_field_options_add_v1",
     "outputSchema": {
-      "additionalProperties": false,
-      "properties": {
-        "createdAt": {
-          "format": "date-time",
-          "type": "string"
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "createdAt": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "fieldId": {
+              "pattern": "^[2-9a-hjkmnp-z]{4,}$",
+              "type": "string"
+            },
+            "id": {
+              "pattern": "^[2-9a-hjkmnp-z]{4,}$",
+              "type": "string"
+            },
+            "label": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "fieldId",
+            "label",
+            "createdAt"
+          ],
+          "type": "object"
         },
-        "fieldId": {
-          "pattern": "^[2-9a-hjkmnp-z]{4,}$",
-          "type": "string"
-        },
-        "id": {
-          "pattern": "^[2-9a-hjkmnp-z]{4,}$",
-          "type": "string"
-        },
-        "label": {
-          "type": "string"
+        {
+          "type": "object",
+          "properties": {
+            "success": {
+              "type": "boolean",
+              "enum": [
+                true
+              ]
+            }
+          },
+          "required": [
+            "success"
+          ]
         }
-      },
-      "required": [
-        "id",
-        "fieldId",
-        "label",
-        "createdAt"
-      ],
-      "type": "object"
+      ]
     }
   },
   {

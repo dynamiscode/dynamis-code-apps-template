@@ -81,7 +81,7 @@ func (h *handler) addClientTimelineEntry(writer http.ResponseWriter, request *ht
 	}
 	entry, err := h.clients.AddTimelineEntry(request.Context(), principal, workspaceID, clientID, clients.TimelineInput{Type: input.Type, Channel: input.Channel, Text: input.Text, CorrectsID: correctsID}, h.auditContext(request))
 	if err != nil {
-		h.clientError(writer, request, err)
+		h.clientMutationError(writer, request, principal, err)
 		return
 	}
 	if entry.ID == 0 {

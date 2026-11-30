@@ -64,7 +64,7 @@ func (h *handler) createClientFieldOption(writer http.ResponseWriter, request *h
 	}
 	option, err := h.clients.AddOption(request.Context(), principal, workspaceID, fieldID, input.Label, h.auditContext(request))
 	if err != nil {
-		h.clientError(writer, request, err)
+		h.clientMutationError(writer, request, principal, err)
 		return
 	}
 	writer.Header().Set(
@@ -90,7 +90,7 @@ func (h *handler) deleteClientFieldOption(writer http.ResponseWriter, request *h
 		return
 	}
 	if err := h.clients.DeleteOption(request.Context(), principal, workspaceID, fieldID, optionID, h.auditContext(request)); err != nil {
-		h.clientError(writer, request, err)
+		h.clientMutationError(writer, request, principal, err)
 		return
 	}
 	writer.WriteHeader(http.StatusNoContent)

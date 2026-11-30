@@ -126,7 +126,7 @@ func (h *handler) changeClientField(writer http.ResponseWriter, request *http.Re
 		field, err = h.clients.RestoreField(request.Context(), principal, workspaceID, fieldID, h.auditContext(request))
 	}
 	if err != nil {
-		h.clientError(writer, request, err)
+		h.clientMutationError(writer, request, principal, err)
 		return
 	}
 	if field.ID == 0 {
@@ -152,7 +152,7 @@ func (h *handler) deleteClientField(writer http.ResponseWriter, request *http.Re
 		return
 	}
 	if err := h.clients.DeleteField(request.Context(), principal, workspaceID, fieldID, h.auditContext(request)); err != nil {
-		h.clientError(writer, request, err)
+		h.clientMutationError(writer, request, principal, err)
 		return
 	}
 	writer.WriteHeader(http.StatusNoContent)

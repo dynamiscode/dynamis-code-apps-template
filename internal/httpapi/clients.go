@@ -210,7 +210,7 @@ func (h *handler) updateClient(writer http.ResponseWriter, request *http.Request
 		h.auditContext(request),
 	)
 	if err != nil {
-		h.clientError(writer, request, err)
+		h.clientMutationError(writer, request, principal, err)
 		return
 	}
 	if client.ID == 0 {
@@ -227,6 +227,61 @@ type createClientBody struct {
 	Email       string `json:"email"`
 	Phone       string `json:"phone"`
 	Notes       string `json:"notes"`
+}
+
+// clientMutationError conceals target state when the credential cannot read it.
+func (h *handler) clientMutationError(writer http.ResponseWriter, request *http.Request, principal identity.Principal, err error) {
+	targetError := errors.Is(err, identity.ErrForbidden) || errors.Is(err, clients.ErrNotFound) ||
+		errors.Is(err, clients.ErrFieldNotFound) || errors.Is(err, clients.ErrOptionNotFound) ||
+		errors.Is(err, clients.ErrPreconditionFailed) || errors.Is(err, clients.ErrFieldArchived) ||
+		errors.Is(err, clients.ErrFieldNotArchived) || errors.Is(err, clients.ErrNotChoiceField) ||
+		errors.Is(err, clients.ErrOptionLimit) || errors.Is(err, clients.ErrInvalidOption) ||
+		errors.Is(err, clients.ErrTimelineCorrection)
+	if !targetError {
+		h.clientError(writer, request, err)
+		return
+	}
+	workspaceID := principal.WorkspaceID
+	if errors.Is(err, identity.ErrForbidden) && request.Method == http.MethodDelete && request.PathValue("fieldId") != "" && request.PathValue("clientId") == "" {
+		if _, accessErr := h.identity.PlanResourceAccess(request.Context(), principal, workspaceID, "clients:update"); accessErr != nil {
+			h.clientError(writer, request, accessErr)
+			return
+		}
+	}
+	if raw := request.PathValue("clientId"); raw != "" {
+		plan, readErr := h.identity.PlanResourceAccess(request.Context(), principal, workspaceID, "clients:read")
+		if errors.Is(readErr, identity.ErrForbidden) {
+			writer.WriteHeader(http.StatusNoContent)
+			return
+		}
+		if readErr != nil {
+			h.clientError(writer, request, readErr)
+			return
+		}
+		if !plan.Allows(identity.ResourceAttributes{}) {
+			_, readErr = h.clients.Get(request.Context(), principal, workspaceID, clients.ParseClientIDOrZero(raw))
+			if errors.Is(readErr, clients.ErrNotFound) || errors.Is(readErr, identity.ErrForbidden) {
+				writer.WriteHeader(http.StatusNoContent)
+				return
+			}
+			if readErr != nil {
+				h.clientError(writer, request, readErr)
+				return
+			}
+		}
+	}
+	if request.PathValue("fieldId") != "" {
+		plan, readErr := h.identity.PlanResourceAccess(request.Context(), principal, workspaceID, "client_fields:read")
+		if errors.Is(readErr, identity.ErrForbidden) || (readErr == nil && !plan.Allows(identity.ResourceAttributes{})) {
+			writer.WriteHeader(http.StatusNoContent)
+			return
+		}
+		if readErr != nil {
+			h.clientError(writer, request, readErr)
+			return
+		}
+	}
+	h.clientError(writer, request, err)
 }
 
 func (h *handler) clientError(writer http.ResponseWriter, request *http.Request, err error) {

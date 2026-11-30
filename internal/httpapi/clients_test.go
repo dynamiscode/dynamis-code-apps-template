@@ -153,6 +153,62 @@ func TestClientCreateWithWriteOnlyScopeReturnsNoContent(t *testing.T) {
 	if err := db.QueryRow("SELECT phone FROM clients WHERE id = ?", clientID).Scan(&phone); err != nil || phone != "123" {
 		t.Fatalf("committed phone = %q, %v", phone, err)
 	}
+	for _, id := range []clients.ClientID{clientID, 999999} {
+		response := serveAuthorized(handler, http.MethodPatch, "/api/v1/workspaces/"+workspaceID+"/clients/"+id.String(), `{"phone":"456"}`, updateToken.Secret, map[string]string{"If-Match": `"v1"`})
+		if response.Code != http.StatusNoContent || response.Body.Len() != 0 || response.Header().Get("Location") != "" || response.Header().Get("ETag") != "" {
+			t.Fatalf("hidden or missing update = %d headers %v body %q", response.Code, response.Header(), response.Body.String())
+		}
+	}
+}
+
+func TestClientConditionalWriteConcealsUnauthorizedTarget(t *testing.T) {
+	handler, db, workspaceID, ownerToken := testHandler(t)
+	base := "/api/v1/workspaces/" + workspaceID + "/clients"
+	created := serveAuthorized(handler, http.MethodPost, base, `{"displayName":"Other"}`, ownerToken, nil)
+	var client struct {
+		ID string `json:"id"`
+	}
+	if created.Code != http.StatusCreated || json.Unmarshal(created.Body.Bytes(), &client) != nil {
+		t.Fatalf("create = %d %s", created.Code, created.Body.String())
+	}
+	auth, err := identity.NewService(db, config.SQLite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var owner, member identity.UserID
+	var workspace identity.WorkspaceID
+	if err := db.QueryRow("SELECT user_id, workspace_id FROM workspace_members LIMIT 1").Scan(&owner, &workspace); err != nil {
+		t.Fatal(err)
+	}
+	actor, err := auth.Authorize(context.Background(), owner, workspace, identity.ResourcesWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.QueryRow(`INSERT INTO users (email, created_at) VALUES ('conditional-rest@example.com', '2026-01-01T00:00:00Z') RETURNING id`).Scan(&member); err != nil {
+		t.Fatal(err)
+	}
+	roleID := identity.WorkspaceRoleID("conditional-rest")
+	grants := `[{"Permission":"workspace:read"},{"Permission":"clients:read","Conditions":["created_by_current_member"]},{"Permission":"clients:update","Conditions":["created_by_current_member"]}]`
+	if _, err := db.Exec(`INSERT INTO workspace_roles (workspace_id,id,version,name,parents,grants) VALUES (?, ?, 1, ?, '[]', ?)`, workspace, roleID, "Conditional REST", grants); err != nil {
+		t.Fatal(err)
+	}
+	if err := auth.AddMember(context.Background(), actor, member, identity.Member, identity.AuditContext{}, roleID); err != nil {
+		t.Fatal(err)
+	}
+	memberActor, err := auth.Authorize(context.Background(), member, workspace, identity.WorkspaceRead)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, err := auth.CreateAPIToken(context.Background(), memberActor, "conditional", []identity.Permission{"clients:read", "clients:update"}, nil, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{client.ID, clients.ClientID(999999).String()} {
+		response := serveAuthorized(handler, http.MethodPatch, base+"/"+id, `{"phone":"456"}`, token.Secret, map[string]string{"If-Match": `"v1"`})
+		if response.Code != http.StatusNoContent || response.Body.Len() != 0 || response.Header().Get("ETag") != "" {
+			t.Fatalf("inaccessible update = %d headers %v body %q", response.Code, response.Header(), response.Body.String())
+		}
+	}
 }
 
 func TestClientWritesNeedWriteScope(t *testing.T) {

@@ -74,6 +74,48 @@ func TestClientFieldDefineArchiveRestoreOverREST(t *testing.T) {
 	assertProblem(t, integer, http.StatusNotFound, "not-found")
 }
 
+func TestClientFieldWriteOnlyConcealsMissingTarget(t *testing.T) {
+	handler, db, workspaceID, ownerToken := testHandler(t)
+	base := "/api/v1/workspaces/" + workspaceID + "/client-fields"
+	created := serveAuthorized(handler, http.MethodPost, base, `{"label":"Hidden","type":"text"}`, ownerToken, nil)
+	var field struct {
+		ID string `json:"id"`
+	}
+	if created.Code != http.StatusCreated || json.Unmarshal(created.Body.Bytes(), &field) != nil {
+		t.Fatalf("create field = %d %s", created.Code, created.Body.String())
+	}
+	auth, err := identity.NewService(db, config.SQLite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var user identity.UserID
+	var workspace identity.WorkspaceID
+	if err := db.QueryRow("SELECT user_id, workspace_id FROM workspace_members LIMIT 1").Scan(&user, &workspace); err != nil {
+		t.Fatal(err)
+	}
+	actor, err := auth.Authorize(context.Background(), user, workspace, identity.ResourcesWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, err := auth.CreateAPIToken(context.Background(), actor, "field archive only", []identity.Permission{"client_fields:archive"}, nil, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{field.ID, clients.FieldID(999999).String()} {
+		response := serveAuthorized(handler, http.MethodPost, base+"/"+id+"/archive", "", token.Secret, nil)
+		if response.Code != http.StatusNoContent || response.Body.Len() != 0 || response.Header().Get("ETag") != "" || response.Header().Get("Location") != "" {
+			t.Fatalf("archive = %d headers %v body %q", response.Code, response.Header(), response.Body.String())
+		}
+	}
+	deleteToken, err := auth.CreateAPIToken(context.Background(), actor, "field delete only", []identity.Permission{"client_fields:delete"}, nil, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{field.ID, clients.FieldID(999999).String()} {
+		assertProblem(t, serveAuthorized(handler, http.MethodDelete, base+"/"+id, "", deleteToken.Secret, nil), http.StatusForbidden, "forbidden")
+	}
+}
+
 func TestClientFieldWritesRefuseMembers(t *testing.T) {
 	handler, db, workspaceID, _ := testHandler(t)
 	ctx := context.Background()

@@ -24,13 +24,14 @@ func WithClients(service *clients.Service) Option {
 		if service == nil {
 			return
 		}
-		c := clientTools{service: service}
+		c := clientTools{service: service, identity: h.identity}
 		c.register(h, server)
 	}
 }
 
 type clientTools struct {
-	service *clients.Service
+	service  *clients.Service
+	identity *identity.Service
 }
 
 // Annotations match the Items tool classes: reads are read-only, writes are
@@ -184,72 +185,106 @@ type (
 	}
 )
 
+func addClientTool[In, Out any](c clientTools, server *mcp.Server, h *handler, tool *mcp.Tool,
+	types map[reflect.Type]*jsonschema.Schema, adjust func(*jsonschema.Schema, *jsonschema.Schema),
+	run func(context.Context, *mcp.CallToolRequest, In) (Out, toolRun)) {
+	addToolWithTypes(server, h, tool, types, adjust, func(ctx context.Context, request *mcp.CallToolRequest, input In) (Out, toolRun) {
+		out, result := run(ctx, request, input)
+		if result.err == nil || result.workspaceID != principal(request).WorkspaceID {
+			return out, result
+		}
+		public, ok := result.err.(*toolError)
+		if !ok || public.cause == nil {
+			return out, result
+		}
+		hidden, err := c.hiddenClientMutation(ctx, request, tool.Name, input, public.cause)
+		if err != nil {
+			result.err = publicError(err)
+		} else if hidden {
+			switch value := any(&out).(type) {
+			case *clientOutput:
+				*value = clientOutput{}
+			case *fieldOutput:
+				*value = fieldOutput{}
+			case *timelineMutationOutput:
+				*value = timelineMutationOutput{}
+			case *optionOutput:
+				*value = optionOutput{}
+			case *deletedOutput:
+				*value = deletedOutput{Deleted: true}
+			}
+			result.err = nil
+		}
+		return out, result
+	})
+}
+
 func (c clientTools) register(h *handler, server *mcp.Server) {
-	addToolWithTypes(server, h, &mcp.Tool{Name: "clients_timeline_list_v1", Description: "List a page of client timeline entries in date order.", Annotations: clientRead}, clientContractTypes, func(_, output *jsonschema.Schema) { boundArray(output, "entries", 100) }, c.listTimeline)
-	addToolWithTypes(server, h, &mcp.Tool{Name: "clients_timeline_add_v1", Description: "Add an append-only client timeline entry.", Annotations: &mcp.ToolAnnotations{DestructiveHint: &falseValue, OpenWorldHint: &falseValue}}, clientContractTypes, allowWriteOnly, c.addTimeline)
-	addToolWithTypes(server, h, &mcp.Tool{
+	addClientTool(c, server, h, &mcp.Tool{Name: "clients_timeline_list_v1", Description: "List a page of client timeline entries in date order.", Annotations: clientRead}, clientContractTypes, func(_, output *jsonschema.Schema) { boundArray(output, "entries", 100) }, c.listTimeline)
+	addClientTool(c, server, h, &mcp.Tool{Name: "clients_timeline_add_v1", Description: "Add an append-only client timeline entry.", Annotations: &mcp.ToolAnnotations{DestructiveHint: &falseValue, OpenWorldHint: &falseValue}}, clientContractTypes, allowWriteOnly, c.addTimeline)
+	addClientTool(c, server, h, &mcp.Tool{
 		Name: "clients_list_v1", Description: "List one workspace's clients with filter, sort, archived selector, and bounded page pagination.",
 		Annotations: clientRead,
 	}, clientContractTypes, func(input, output *jsonschema.Schema) {
 		boundArray(input, "filters", 10)
 		boundArray(output, "clients", 100)
 	}, c.listClients)
-	addToolWithTypes(server, h, &mcp.Tool{
+	addClientTool(c, server, h, &mcp.Tool{
 		Name: "clients_get_v1", Description: "Get one client in an authorized workspace.", Annotations: clientRead,
 	}, clientContractTypes, nil, c.getClient)
-	addToolWithTypes(server, h, &mcp.Tool{
+	addClientTool(c, server, h, &mcp.Tool{
 		Name: "clients_create_v1", Description: "Create a client.", Annotations: clientWrite,
 	}, clientContractTypes, allowWriteOnly, c.createClient)
-	addToolWithTypes(server, h, &mcp.Tool{
+	addClientTool(c, server, h, &mcp.Tool{
 		Name: "clients_update_v1", Description: "Update a client's common fields when its version matches.", Annotations: clientWrite,
 	}, clientContractTypes, func(input, output *jsonschema.Schema) {
 		requireOneOf("displayName", "email", "phone", "notes")(input, output)
 		allowWriteOnly(input, output)
 	}, c.updateClient)
-	addToolWithTypes(server, h, &mcp.Tool{
+	addClientTool(c, server, h, &mcp.Tool{
 		Name: "clients_archive_v1", Description: "Archive a client.", Annotations: clientWrite,
 	}, clientContractTypes, allowWriteOnly, c.archiveClient)
-	addToolWithTypes(server, h, &mcp.Tool{
+	addClientTool(c, server, h, &mcp.Tool{
 		Name: "clients_unarchive_v1", Description: "Unarchive a client.", Annotations: clientWrite,
 	}, clientContractTypes, allowWriteOnly, c.unarchiveClient)
-	addToolWithTypes(server, h, &mcp.Tool{
+	addClientTool(c, server, h, &mcp.Tool{
 		Name: "clients_delete_v1", Description: "Permanently delete a client and its custom values after client-side human approval.",
 		Annotations: clientDestructive,
 	}, clientContractTypes, nil, c.deleteClient)
-	addToolWithTypes(server, h, &mcp.Tool{
+	addClientTool(c, server, h, &mcp.Tool{
 		Name: "clients_values_list_v1", Description: "List a client's values for the workspace's active custom fields.", Annotations: clientRead,
 	}, clientContractTypes, func(_, output *jsonschema.Schema) { boundArray(output, "values", 50) }, c.listValues)
-	addToolWithTypes(server, h, &mcp.Tool{
+	addClientTool(c, server, h, &mcp.Tool{
 		Name: "clients_value_set_v1", Description: "Set one custom field value on a client when the client's version matches.", Annotations: clientWrite,
 	}, clientContractTypes, allowWriteOnly, c.setValue)
-	addToolWithTypes(server, h, &mcp.Tool{
+	addClientTool(c, server, h, &mcp.Tool{
 		Name: "clients_value_clear_v1", Description: "Clear one custom field value on a client when the client's version matches.", Annotations: clientWrite,
 	}, clientContractTypes, allowWriteOnly, c.clearValue)
 
-	addToolWithTypes(server, h, &mcp.Tool{
+	addClientTool(c, server, h, &mcp.Tool{
 		Name: "client_fields_list_v1", Description: "List the workspace's custom field definitions. Archived fields are omitted unless requested.", Annotations: clientRead,
 	}, clientContractTypes, func(_, output *jsonschema.Schema) { boundArray(output, "fields", 50) }, c.listFields)
-	addToolWithTypes(server, h, &mcp.Tool{
+	addClientTool(c, server, h, &mcp.Tool{
 		Name: "client_fields_define_v1", Description: "Define a text, number, date, yes/no, or single-choice custom field.", Annotations: clientWrite,
 	}, clientContractTypes, allowWriteOnly, c.defineField)
-	addToolWithTypes(server, h, &mcp.Tool{
+	addClientTool(c, server, h, &mcp.Tool{
 		Name: "client_fields_archive_v1", Description: "Archive a custom field, keeping its values.", Annotations: clientWrite,
 	}, clientContractTypes, allowWriteOnly, c.archiveField)
-	addToolWithTypes(server, h, &mcp.Tool{
+	addClientTool(c, server, h, &mcp.Tool{
 		Name: "client_fields_restore_v1", Description: "Restore an archived custom field.", Annotations: clientWrite,
 	}, clientContractTypes, allowWriteOnly, c.restoreField)
-	addToolWithTypes(server, h, &mcp.Tool{
+	addClientTool(c, server, h, &mcp.Tool{
 		Name: "client_fields_delete_v1", Description: "Permanently delete an archived custom field and clear its values after client-side human approval.",
 		Annotations: clientDestructive,
 	}, clientContractTypes, nil, c.deleteField)
 
-	addToolWithTypes(server, h, &mcp.Tool{
+	addClientTool(c, server, h, &mcp.Tool{
 		Name: "client_field_options_list_v1", Description: "List a single-choice field's options.", Annotations: clientRead,
 	}, clientContractTypes, func(_, output *jsonschema.Schema) { boundArray(output, "options", 100) }, c.listOptions)
-	addToolWithTypes(server, h, &mcp.Tool{
+	addClientTool(c, server, h, &mcp.Tool{
 		Name: "client_field_options_add_v1", Description: "Add an option to a single-choice field.", Annotations: clientWrite,
-	}, clientContractTypes, nil, c.addOption)
-	addToolWithTypes(server, h, &mcp.Tool{
+	}, clientContractTypes, allowWriteOnly, c.addOption)
+	addClientTool(c, server, h, &mcp.Tool{
 		Name: "client_field_options_delete_v1", Description: "Delete an option and clear its values after client-side human approval.",
 		Annotations: clientDestructive,
 	}, clientContractTypes, nil, c.deleteOption)
@@ -276,6 +311,14 @@ func (output fieldOutput) MarshalJSON() ([]byte, error) {
 		return []byte(`{"success":true}`), nil
 	}
 	type plain fieldOutput
+	return json.Marshal(plain(output))
+}
+
+func (output optionOutput) MarshalJSON() ([]byte, error) {
+	if output.ID == "" {
+		return []byte(`{"success":true}`), nil
+	}
+	type plain optionOutput
 	return json.Marshal(plain(output))
 }
 
@@ -560,7 +603,80 @@ func clientRefusal(request *mcp.CallToolRequest, workspaceID identity.WorkspaceI
 	if errors.Is(err, identity.ErrForbidden) && principal(request).WorkspaceID != workspaceID {
 		return publicClientError(missing)
 	}
-	return publicClientError(err)
+	public := publicClientError(err)
+	if mapped, ok := public.(*toolError); ok {
+		mapped.cause = err
+	}
+	return public
+}
+
+func (c clientTools) hiddenClientMutation(ctx context.Context, request *mcp.CallToolRequest, name string, input any, err error) (bool, error) {
+	permission, ok := clientToolScopes[name]
+	if !ok || permission == "clients:read" || permission == "client_fields:read" {
+		return false, nil
+	}
+	if !errors.Is(err, identity.ErrForbidden) && !errors.Is(err, clients.ErrNotFound) &&
+		!errors.Is(err, clients.ErrFieldNotFound) && !errors.Is(err, clients.ErrOptionNotFound) &&
+		!errors.Is(err, clients.ErrPreconditionFailed) && !errors.Is(err, clients.ErrFieldArchived) &&
+		!errors.Is(err, clients.ErrFieldNotArchived) && !errors.Is(err, clients.ErrNotChoiceField) &&
+		!errors.Is(err, clients.ErrOptionLimit) && !errors.Is(err, clients.ErrInvalidOption) &&
+		!errors.Is(err, clients.ErrTimelineCorrection) {
+		return false, nil
+	}
+	var clientID clientShortID
+	var fieldID fieldShortID
+	switch value := input.(type) {
+	case clientRefInput:
+		clientID = value.ClientID
+	case clientUpdateInput:
+		clientID = value.ClientID
+	case valueSetInput:
+		clientID, fieldID = value.ClientID, value.FieldID
+	case valueClearInput:
+		clientID, fieldID = value.ClientID, value.FieldID
+	case timelineAddInput:
+		clientID = value.ClientID
+	case fieldRefInput:
+		fieldID = value.FieldID
+	case optionAddInput:
+		fieldID = value.FieldID
+	case optionDeleteInput:
+		fieldID = value.FieldID
+	}
+	actor := principal(request)
+	if errors.Is(err, identity.ErrForbidden) && (name == "client_fields_delete_v1" || name == "client_field_options_delete_v1") {
+		if _, accessErr := c.identity.PlanResourceAccess(ctx, actor, actor.WorkspaceID, "clients:update"); accessErr != nil {
+			return false, accessErr
+		}
+	}
+	if clientID != "" {
+		plan, readErr := c.identity.PlanResourceAccess(ctx, actor, actor.WorkspaceID, "clients:read")
+		if errors.Is(readErr, identity.ErrForbidden) {
+			return true, nil
+		}
+		if readErr != nil {
+			return false, readErr
+		}
+		if !plan.Allows(identity.ResourceAttributes{}) {
+			_, readErr = c.service.Get(ctx, actor, actor.WorkspaceID, clients.ParseClientIDOrZero(string(clientID)))
+			if errors.Is(readErr, clients.ErrNotFound) || errors.Is(readErr, identity.ErrForbidden) {
+				return true, nil
+			}
+			if readErr != nil {
+				return false, readErr
+			}
+		}
+	}
+	if fieldID != "" {
+		plan, readErr := c.identity.PlanResourceAccess(ctx, actor, actor.WorkspaceID, "client_fields:read")
+		if errors.Is(readErr, identity.ErrForbidden) || (readErr == nil && !plan.Allows(identity.ResourceAttributes{})) {
+			return true, nil
+		}
+		if readErr != nil {
+			return false, readErr
+		}
+	}
+	return false, nil
 }
 
 // publicClientError maps Clients errors to the safe tool messages. Authorization

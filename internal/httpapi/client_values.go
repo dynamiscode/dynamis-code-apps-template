@@ -68,7 +68,7 @@ func (h *handler) setClientValue(writer http.ResponseWriter, request *http.Reque
 		request.Context(), principal, workspaceID, clientID, version, fieldID, input.Value, h.auditContext(request),
 	)
 	if err != nil {
-		h.clientError(writer, request, err)
+		h.clientMutationError(writer, request, principal, err)
 		return
 	}
 	if client.ID == 0 {
@@ -103,7 +103,7 @@ func (h *handler) clearClientValue(writer http.ResponseWriter, request *http.Req
 		request.Context(), principal, workspaceID, clientID, version, fieldID, h.auditContext(request),
 	)
 	if err != nil {
-		h.clientError(writer, request, err)
+		h.clientMutationError(writer, request, principal, err)
 		return
 	}
 	if client.ID == 0 {

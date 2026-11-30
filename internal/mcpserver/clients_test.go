@@ -151,6 +151,41 @@ func TestMCPClientCreateWithWriteOnlyScope(t *testing.T) {
 	}
 }
 
+func TestMCPWriteOnlyMutationsConcealTargetState(t *testing.T) {
+	state := newTestStateWith(t, config.MCP{}, true)
+	owner := connectClient(t, state.handler, state.token.Secret, true)
+	client := createClientTool(t, owner, state.workspaceID, "Hidden")
+	field := defineFieldTool(t, owner, state.workspaceID, "Hidden field", "text")
+	token, err := state.auth.CreateAPIToken(context.Background(), state.actor, "write-only", []identity.Permission{"clients:update", "client_fields:archive"}, nil, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	session := connectClient(t, state.handler, token.Secret, true)
+	for _, id := range []string{string(client.ID), string(client.ID), clients.ClientID(999999).String()} {
+		result := callTool(t, session, "clients_update_v1", map[string]any{"workspaceId": state.workspaceID, "clientId": id, "version": 1, "phone": "123"})
+		if result.IsError || !reflect.DeepEqual(decodeOutput[map[string]any](t, result), map[string]any{"success": true}) {
+			t.Fatalf("hidden update = %+v", result)
+		}
+	}
+	for _, id := range []string{string(field.ID), clients.FieldID(999999).String()} {
+		result := callTool(t, session, "client_fields_archive_v1", map[string]any{"workspaceId": state.workspaceID, "fieldId": id})
+		if result.IsError || !reflect.DeepEqual(decodeOutput[map[string]any](t, result), map[string]any{"success": true}) {
+			t.Fatalf("hidden field archive = %+v", result)
+		}
+	}
+	deleteToken, err := state.auth.CreateAPIToken(context.Background(), state.actor, "field delete only", []identity.Permission{"client_fields:delete"}, nil, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	deleteSession := connectClient(t, state.handler, deleteToken.Secret, true)
+	for _, id := range []string{string(field.ID), clients.FieldID(999999).String()} {
+		result := callTool(t, deleteSession, "client_fields_delete_v1", map[string]any{"workspaceId": state.workspaceID, "fieldId": id})
+		if !result.IsError || contentText(result) != "access is denied" {
+			t.Fatalf("delete without client update = %+v", result)
+		}
+	}
+}
+
 func TestMCPConditionalClientScopeFiltersResults(t *testing.T) {
 	state := newTestStateWith(t, config.MCP{}, true)
 	owner := connectClient(t, state.handler, state.token.Secret, true)
@@ -161,7 +196,7 @@ func TestMCPConditionalClientScopeFiltersResults(t *testing.T) {
 		t.Fatal(err)
 	}
 	roleID := identity.WorkspaceRoleID("conditional-client")
-	grants := `[{"Permission":"workspace:read"},{"Permission":"clients:read","Conditions":["created_by_current_member"]},{"Permission":"clients:create","Conditions":["created_by_current_member"]}]`
+	grants := `[{"Permission":"workspace:read"},{"Permission":"clients:read","Conditions":["created_by_current_member"]},{"Permission":"clients:create","Conditions":["created_by_current_member"]},{"Permission":"clients:update","Conditions":["created_by_current_member"]}]`
 	if _, err := state.db.Exec(`INSERT INTO workspace_roles (workspace_id,id,version,name,parents,grants) VALUES (?, ?, 1, ?, '[]', ?)`, state.workspaceKey, roleID, "Conditional client", grants); err != nil {
 		t.Fatal(err)
 	}
@@ -172,7 +207,7 @@ func TestMCPConditionalClientScopeFiltersResults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	token, err := state.auth.CreateAPIToken(ctx, actor, "conditional", []identity.Permission{"clients:read", "clients:create"}, nil, identity.AuditContext{})
+	token, err := state.auth.CreateAPIToken(ctx, actor, "conditional", []identity.Permission{"clients:read", "clients:create", "clients:update"}, nil, identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -186,6 +221,12 @@ func TestMCPConditionalClientScopeFiltersResults(t *testing.T) {
 	missing := callTool(t, session, "clients_get_v1", map[string]any{"workspaceId": state.workspaceID, "clientId": clients.ClientID(999999).String()})
 	if !hidden.IsError || !missing.IsError || contentText(hidden) != contentText(missing) {
 		t.Fatalf("hidden = %v, missing = %v", contentText(hidden), contentText(missing))
+	}
+	for _, id := range []string{string(other.ID), clients.ClientID(999999).String()} {
+		result := callTool(t, session, "clients_update_v1", map[string]any{"workspaceId": state.workspaceID, "clientId": id, "version": 1, "phone": "123"})
+		if result.IsError || !reflect.DeepEqual(decodeOutput[map[string]any](t, result), map[string]any{"success": true}) {
+			t.Fatalf("inaccessible update = %+v", result)
+		}
 	}
 }
 
