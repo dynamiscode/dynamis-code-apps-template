@@ -65,6 +65,27 @@ func runExportContract(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 		t.Fatal(err)
 	}
 	actor.AuthMethod = "test"
+	change := identity.RoleChange{Kind: identity.RoleChangeCreate, Draft: identity.WorkspaceRoleDraft{
+		Name: "Workspace reader", Grants: []identity.RoleGrant{{Permission: identity.WorkspaceRead}},
+	}}
+	preview, err := auth.PreviewWorkspaceRoleChange(ctx, actor, change, identity.RoleImpactQuery{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := auth.ApplyWorkspaceRoleChange(ctx, actor, change, preview.PreviewToken, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	roles, err := auth.ListWorkspaceRoles(ctx, actor)
+	if err != nil || len(roles) != 1 {
+		t.Fatalf("workspace roles: %v, %v", roles, err)
+	}
+	var viewerMemberID identity.MemberID
+	if err := db.QueryRowContext(ctx, database.Rebind(driver, "SELECT id FROM workspace_members WHERE workspace_id = ? AND user_id = ?"), workspaceID, viewerID).Scan(&viewerMemberID); err != nil {
+		t.Fatal(err)
+	}
+	if err := auth.SetMemberWorkspaceRoles(ctx, actor, viewerMemberID, []identity.WorkspaceRoleID{roles[0].ID}, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
 	token, err := auth.CreateAPIToken(ctx, actor, "export test",
 		[]identity.Permission{identity.WorkspaceExport}, nil, identity.AuditContext{})
 	if err != nil {
