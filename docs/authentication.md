@@ -80,7 +80,7 @@ listing. Workspace management is available through the Settings screens at
 `/workspaces/{workspaceId}/settings/export`, and
 `/workspaces/{workspaceId}/settings/import`;
 `/workspaces/{workspaceId}/settings/audit` is the read-only audit history
-for authorized owners and administrators;
+for members with `audit:read`;
 the export screen's `Download JSON` action uses
 `/workspaces/{workspaceId}/settings/export/download`. `/sessions` manages the
 current user's browser sessions. `/account` manages the profile, locale,
@@ -189,10 +189,9 @@ promote or demote an administrator. Ownership transfer requires the current
 owner and recipient to reauthenticate; the recipient must accept before the
 previous owner becomes an administrator.
 
-The read-only Settings → Audit history page reuses `workspace:export`, so only
-current owners and administrators may view the bounded history for that
-workspace. Members, viewers, missing memberships, and cross-workspace requests
-are denied.
+The read-only Settings → Audit history page requires `audit:read`.
+It does not use the separate `exports:create` permission. Access also requires
+current membership in the requested workspace.
 
 ## Invitations and API tokens
 
@@ -214,10 +213,12 @@ raw invitation secret. Acceptance checks the verified account email and consumes
 the handoff in the same transaction as membership and role assignment. Resend
 removes active handoffs. Expired handoffs are pruned by maintenance.
 
-API tokens belong to one user and workspace. Their named scopes cannot exceed
-the creator's current permissions. Secrets are shown only by the creation
-result and stored as SHA-256 hashes. Expiration, scope changes, last use, role
-changes, and revocation are enforced.
+API tokens belong to one user and workspace. Their scopes limit the permissions
+available through the token; current membership, role grants, and applicable
+record conditions still apply. A member with `member_tokens:manage_others` can
+manage eligible members' tokens within the manager's and recipient's authority.
+Secrets appear only in the creation result and are stored as SHA-256 hashes.
+Expiration, scope changes, last use, role changes, and revocation are enforced.
 
 Bearer REST management uses the same workspace permission checks. Workspace listing and creation
 remain browser-only. Invitation create/resend returns a copyable URL and delivery
@@ -227,28 +228,31 @@ attempted.
 ## SCIM provisioning
 
 Enterprise provisioning uses REST-only SCIM 2.0 at `/scim/v2/{workspaceId}`
-and supports Users and Groups. Owners or admins create/revoke the dedicated
-workspace credential with `POST`/`DELETE
-/api/v1/workspaces/{workspaceId}/scim-token`; its secret is shown once and
-stored as a SHA-256 hash. It is never accepted as an ordinary API token.
-Owners and admins can also manage that credential from the browser Settings →
-Provisioning page. The browser does not provide a SCIM directory; Users and
-Groups remain REST/IdP-only. CLI, MCP, and WebMCP surfaces do not manage SCIM
-or expose its credentials.
+and supports Users and Groups. Members with `provisioning:manage` can
+create or revoke the dedicated workspace credential with `POST` or `DELETE`
+at `/api/v1/workspaces/{workspaceId}/scim-token`. The secret is shown once,
+stored as a SHA-256 hash, and never accepted as an ordinary API token.
+Creating a credential revokes the previous active credential. Its authority is
+bounded by the creator's permissions at issuance and current permissions.
+Authorized members can also manage the credential and the default provisioning
+role from the browser Settings → Provisioning page. The browser does not provide
+a SCIM directory; Users and Groups remain REST/IdP-only. CLI, MCP, and WebMCP
+surfaces do not manage SCIM or expose its credentials.
 
 SCIM normalizes `userName` and email to the account email and keeps a stable
 workspace mapping from the user's short ID (the SCIM resource `id`) to the IdP
 `externalId`. Account email, `userName`, and `displayName` are
 immutable through SCIM; `displayName` is read-only because account profile
 fields are not workspace-scoped.
-New users are active members with no local password and
-may claim their account through a verified OIDC email or the existing
-password-reset enrollment flow; SCIM never sets a password. Groups map only to `admin`,
-`member`, and `viewer`; owner membership is never exposed or assignable.
+New users are active members with no local password and receive the configured
+default workspace role. Provisioning fails if that role is missing or deleted.
+Users may claim their account through a verified OIDC email or the existing
+password-reset enrollment flow; SCIM never sets a password. Groups map to
+workspace roles; owner membership is never exposed or assignable.
 `PATCH` and `DELETE` require the current strong ETag. Deactivation removes
-only workspace membership, revokes the user's sessions and API/SCIM tokens,
-and retains the account, workspace, audit history, and final owner. DELETE is
-deactivation, not destruction.
+workspace membership and revokes relevant credentials and sessions while retaining
+the account, workspace, audit history, and final owner. DELETE is deactivation,
+not destruction.
 
 ## OIDC
 
