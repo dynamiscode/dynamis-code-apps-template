@@ -26,7 +26,7 @@ func TestIntakeManagerWithoutStageReadCanManageLink(t *testing.T) {
 		t.Fatalf("intake-only settings: %d %s", page.Code, page.Body.String())
 	}
 	created := request(env.routes, http.MethodPost, path, url.Values{"csrf": {env.viewerCSRF}, "action": {"create"}, "consent": {"I agree"}}, env.viewerCookies, nil)
-	if created.Code != http.StatusOK || !strings.Contains(created.Body.String(), `data-copy-target="intake-link"`) {
+	if created.Code != http.StatusOK || !strings.Contains(created.Body.String(), `data-copy-target="intake-link"`) || !strings.Contains(created.Body.String(), "Link active") {
 		t.Fatalf("intake-only create: %d %s", created.Code, created.Body.String())
 	}
 }

@@ -157,7 +157,7 @@ func intakeSettingsPage(data viewmodel.PageData, settings intake.Settings, messa
 					return templ_7745c5c3_Err
 				}
 			}
-			if settings.Active && settings.StageAvailabilityKnown && settings.HasOpenStage {
+			if settings.Active && (!settings.StageAvailabilityKnown || settings.HasOpenStage) {
 				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 11, "<p>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err

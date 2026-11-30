@@ -29,7 +29,7 @@ templ intakeSettingsPage(data viewmodel.PageData, settings intake.Settings, mess
 			if message != "" {
 				@molecules.ErrorAlert(data.T(message))
 			}
-			if settings.Active && settings.StageAvailabilityKnown && settings.HasOpenStage {
+			if settings.Active && (!settings.StageAvailabilityKnown || settings.HasOpenStage) {
 				<p>{ data.T("intake.active") }</p>
 			} else if !settings.Active {
 				<p>{ data.T("intake.disabled") }</p>
