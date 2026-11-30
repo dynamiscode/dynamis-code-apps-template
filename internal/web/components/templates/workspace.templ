@@ -21,6 +21,7 @@ templ DashboardShell(data viewmodel.PageData, navigation DashboardNavigation) {
 				<script defer src="/assets/alpine-components.js"></script>
 			<script defer src="/assets/js/alpine.min.js"></script>
 			<link rel="stylesheet" href="/assets/clients.css"/>
+			<noscript><link rel="stylesheet" href="/assets/no-javascript.css"/></noscript>
 			if data.NavPage == "clients" || data.ListLive {
 				<script defer src="/assets/htmx.min.js"></script>
 			}
@@ -36,6 +37,12 @@ templ DashboardShell(data viewmodel.PageData, navigation DashboardNavigation) {
 						} else {
 							@organisms.DashboardHeader(data)
 						}
+						<noscript>
+							<details class="lg:hidden px-4 py-2">
+								<summary class="btn btn-outline">{ data.T("ui.open_navigation") }</summary>
+								@dashboardNavigation(data, navigation)
+							</details>
+						</noscript>
 						<main id="main" class="workspace-main flex-1">
 							{ children... }
 						</main>
@@ -48,14 +55,7 @@ templ DashboardShell(data viewmodel.PageData, navigation DashboardNavigation) {
 									@organisms.WorkspaceContext(data)
 								</div>
 							}
-							switch navigation {
-								case DashboardAccount:
-									@organisms.AccountNavigation(data)
-								case DashboardSettings:
-									@organisms.SettingsSidebar(data)
-								case DashboardHome:
-									@organisms.DashboardHomeNavigation(data)
-							}
+							@dashboardNavigation(data, navigation)
 						</div>
 					</div>
 				</div>
@@ -67,4 +67,15 @@ templ DashboardShell(data viewmodel.PageData, navigation DashboardNavigation) {
 			}
 		</body>
 	</html>
+}
+
+templ dashboardNavigation(data viewmodel.PageData, navigation DashboardNavigation) {
+	switch navigation {
+		case DashboardAccount:
+			@organisms.AccountNavigation(data)
+		case DashboardSettings:
+			@organisms.SettingsSidebar(data)
+		case DashboardHome:
+			@organisms.DashboardHomeNavigation(data)
+	}
 }
