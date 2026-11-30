@@ -42,7 +42,7 @@ templ webhooksPage(data viewmodel.PageData) {
 								<td class="num">{ webhookStatusCode(delivery.LastStatusCode) }</td>
 								<td>{ data.DateTime(delivery.CreatedAt) }</td>
 								<td>{ webhookDeliveredAt(data, delivery.DeliveredAt) }</td>
-								<td>{ webhookLastError(delivery.LastError) }</td>
+								<td>{ webhookLastError(data, delivery.LastError) }</td>
 							</tr>
 						}
 					</tbody>
@@ -125,6 +125,7 @@ templ webhooksPage(data viewmodel.PageData) {
 						for _, webhook := range data.Webhooks {
 							<li class="card webhook-card">
 								<h3>{ webhook.Name }</h3>
+								<p>{ data.T("webhooks.authority_" + webhook.AuthorityStatus) }</p>
 								<p><strong>{ data.T("webhooks.endpoint") }:</strong> <code class="webhook-endpoint break-words">{ webhook.URL }</code></p>
 								<p><strong>{ data.T("webhooks.events") }:</strong></p><ul>
 									for _, event := range webhook.Events {
@@ -145,7 +146,7 @@ templ webhooksPage(data viewmodel.PageData) {
 										}
 										if data.CanDeleteWebhook {
 										<form action={ "/workspaces/" + data.Workspace.ID.String() + "/settings/webhooks/" + webhook.ID.String() } method="post"><input type="hidden" name="csrf" value={ data.CSRF }/>
-											@atoms.PlainCheckbox(atoms.CheckboxProps{Name: "confirm_delete", After: data.T("webhooks.delete_confirm"), Attrs: templ.Attributes{"value": "yes", "required": true}})
+											@atoms.PlainCheckbox(atoms.CheckboxProps{Name: "confirm_delete", LabelClass: "confirmation justify-start", After: data.T("webhooks.delete_confirm"), Attrs: templ.Attributes{"value": "yes", "required": true}})
 											@atoms.Button(atoms.ButtonProps{Class: "btn-error danger", Label: data.T("webhooks.delete"), Attrs: templ.Attributes{"type": "submit", "name": "action", "value": "delete"}})</form>
 										}
 									</div>
@@ -166,6 +167,7 @@ templ webhooksPage(data viewmodel.PageData) {
 templ webhookEventCheckbox(event string) {
 	@atoms.CheckboxWithLabel(atoms.CheckboxProps{
 		Name:    "events",
+		LabelClass: "justify-start",
 		Attrs:   templ.Attributes{"value": event},
 	}) {
 		@webhookEventCode(event)
@@ -190,9 +192,13 @@ func webhookDeliveredAt(data viewmodel.PageData, deliveredAt *time.Time) string 
 	return data.DateTime(*deliveredAt)
 }
 
-func webhookLastError(message string) string {
-	if message == "" {
+func webhookLastError(data viewmodel.PageData, message string) string {
+	switch message {
+	case "":
 		return "—"
+	case "authorization-unavailable", "secret-unavailable", "request-invalid", "network-error", "remote-status", "worker-exhausted":
+		return data.T("webhooks.delivery_error_" + message)
+	default:
+		return data.T("webhooks.delivery_error_unknown")
 	}
-	return message
 }

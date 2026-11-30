@@ -10,6 +10,12 @@ templ integrationAuthorityView(data viewmodel.PageData, page integrationAuthorit
 		<div class="settings-page">
 			@molecules.PageHeading(data.T(page.Prefix + ".title"), data.T("navigation.settings_setup"))
 			<p>{ data.T(page.Prefix + ".intro") }</p>
+			if page.ReminderStatus != "" {
+				<p>{ data.T(page.ReminderStatus) }</p>
+			}
+			if page.ReminderFailed {
+				@molecules.ErrorAlert(data.T("reminder_authority.status_failed"))
+			}
 			if page.Saved {
 				@molecules.SuccessAlert(data.T(page.Prefix + ".saved"))
 			}
