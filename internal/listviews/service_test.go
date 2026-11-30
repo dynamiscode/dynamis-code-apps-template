@@ -86,7 +86,7 @@ func TestSharedViewsAreSharedAndRefusedOutsideTheRules(t *testing.T) {
 	if views, _, err := service.List(ctx, actor, workspace, ListFiles); err != nil || len(views) != 1 || !views[0].Shared || views[0].Name != "PDFs" {
 		t.Fatalf("shared view = %+v, %v", views, err)
 	}
-	token, err := service.auth.CreateAPIToken(ctx, actor, "files", []identity.Permission{"files:read"}, nil, identity.AuditContext{})
+	token, err := service.auth.CreateAPIToken(ctx, actor, "files", []identity.Permission{"files:read", "shared_views:read"}, nil, identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
 	}
