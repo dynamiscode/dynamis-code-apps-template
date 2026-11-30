@@ -93,13 +93,9 @@ func (h *Handler) localizePage(writer http.ResponseWriter, data *viewmodel.PageD
 	data.EngagementEnabled = h.engagement != nil
 	if state, ok := writer.(*localeWriter); ok {
 		if state.principal.WorkspaceID == data.Workspace.ID {
-			for _, permission := range []identity.Permission{identity.RolesRead, identity.RolesCreate, identity.RolesUpdate, identity.RolesDelete, identity.RolesAssign} {
-				if state.principal.Permissions[permission] {
-					data.CanViewWorkspaceRoles = true
-					break
-				}
-			}
-			data.ClientsNavPath = h.clientNavigationPath(state.context, state.principal, data.Workspace.ID)
+			data.NavPaths = h.workspaceNavigationPaths(state.context, state.principal, data.Workspace.ID)
+			data.CanViewWorkspaceRoles = data.NavPaths["roles"] != ""
+			data.ClientsNavPath = data.NavPaths["clients"]
 		}
 		if state.engagementLoaded && state.engagementWorkspace == data.Workspace.ID {
 			data.EngagementLabel = state.engagementLabel
@@ -130,11 +126,83 @@ func (h *Handler) clientNavigationPath(ctx context.Context, principal identity.P
 		{"client_fields:read", "/client-fields"},
 		{"client_fields:create", "/client-fields"},
 	} {
-		if _, err := h.identity.PlanResourceAccess(ctx, principal, workspaceID, destination.permission); err == nil {
+		if principal.Permissions[destination.permission] {
 			return "/workspaces/" + workspaceID.String() + destination.path
+		}
+		if destination.permission == "clients:read" || destination.permission == "clients:create" {
+			if _, err := h.identity.PlanResourceAccess(ctx, principal, workspaceID, destination.permission); err == nil {
+				return "/workspaces/" + workspaceID.String() + destination.path
+			}
 		}
 	}
 	return ""
+}
+
+func (h *Handler) workspaceNavigationPaths(ctx context.Context, principal identity.Principal, workspaceID identity.WorkspaceID) map[string]string {
+	paths := make(map[string]string)
+	if workspaceID == 0 {
+		return paths
+	}
+	base := "/workspaces/" + workspaceID.String()
+	has := func(permission identity.Permission) bool {
+		if principal.Permissions[permission] {
+			return true
+		}
+		switch permission {
+		case "clients:read", "clients:create", "engagements:read", "engagements:create", "transactions:read", "transactions:create":
+			_, err := h.identity.PlanResourceAccess(ctx, principal, workspaceID, permission)
+			return err == nil
+		default:
+			return false
+		}
+	}
+	add := func(key, suffix string, allowed bool) {
+		if allowed {
+			paths[key] = base + suffix
+		}
+	}
+	add("home", "", has(identity.WorkspaceRead))
+	if path := h.clientNavigationPath(ctx, principal, workspaceID); path != "" {
+		paths["clients"] = path
+	}
+	if h.engagement != nil {
+		add("engagements", "/engagements", has("engagements:read"))
+		if paths["engagements"] == "" {
+			add("engagements", "/engagements/new", has("engagements:create") && has("clients:read") && has("engagement_stages:read"))
+		}
+		add("engagement_create", "/engagements/new", has("engagements:create") && has("clients:read") && has("engagement_stages:read"))
+		add("stages", "/engagement-stages", has("engagement_stages:read"))
+	}
+	add("catalog", "/catalog", h.catalogService != nil && (has("catalog_entries:read") || (has("catalog_entries:create") && has("prices:create") && has("currencies:read"))))
+	add("scheduling", "/scheduling", h.scheduling != nil && (has("scheduling_resources:read") || has("scheduling_resources:create") || has("working_hours:update") || (has("scheduling_resources:update") && has(identity.MembersRead))))
+	add("transactions", "/transactions", h.transactions != nil && (has("transactions:read") || has("transactions:create")))
+	add("files", "/files", h.filesEnabled && (has("files:read") || has("files:create")))
+	add("general", "/settings/general", has(identity.WorkspaceRead) || has(identity.WorkspaceUpdate))
+	add("currencies", "/settings/currencies", has("currencies:read") || has("currencies:update"))
+	add("email", "/settings/email", has("workspace_email:read") || has("workspace_email:update"))
+	add("methods", "/settings/transactions/methods", h.transactions != nil && has("payment_methods:read"))
+	add("categories", "/settings/transactions/categories", h.transactions != nil && has("expense_categories:read"))
+	add("intake", "/intake", h.clientsEnabled && has("public_intake:manage"))
+	add("members", "/settings/members", has(identity.MembersRead) || has(identity.MembersDelete))
+	add("invitations", "/settings/invitations", has("invitations:read") || has("invitations:create") || has("invitations:resend") || has("invitations:delete"))
+	paths["people"] = paths["members"]
+	if paths["people"] == "" {
+		paths["people"] = paths["invitations"]
+	}
+	add("roles", "/settings/roles", has(identity.RolesRead) || has(identity.RolesCreate) || has(identity.RolesUpdate) || has(identity.RolesDelete) || has(identity.RolesAssign))
+	add("tokens", "/settings/tokens", true)
+	add("member_tokens", "/settings/member-tokens", has("member_tokens:manage_others"))
+	add("webhooks", "/settings/webhooks", has("webhooks:read") || has("webhooks:create") || has("webhooks:delete") || has("webhooks:rotate"))
+	add("provisioning", "/settings/provisioning", has("provisioning:manage"))
+	add("export", "/settings/export", has("exports:create"))
+	add("audit", "/settings/audit", has("audit:read"))
+	for _, key := range []string{"people", "roles", "general", "currencies", "email", "methods", "categories", "intake", "tokens", "member_tokens", "webhooks", "provisioning", "export", "audit"} {
+		if paths[key] != "" {
+			paths["settings"] = paths[key]
+			break
+		}
+	}
+	return paths
 }
 
 func localizedLegacy(catalog *i18n.Catalog, locale i18n.Locale, value string) string {

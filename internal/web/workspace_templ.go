@@ -868,34 +868,36 @@ func workspaceHome(data viewmodel.PageData) templ.Component {
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				if data.CanEditClients && data.EngagementEnabled {
-					templ_7745c5c3_Err = molecules.LinkedCard("/workspaces/"+data.Workspace.ID.String()+"/engagements/new", data.T("engagement.create"), "").Render(ctx, templ_7745c5c3_Buffer)
+				if data.NavPaths["engagement_create"] != "" {
+					templ_7745c5c3_Err = molecules.LinkedCard(data.NavPaths["engagement_create"], data.T("engagement.create"), "").Render(ctx, templ_7745c5c3_Buffer)
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 				}
 			}
-			if data.CatalogEnabled {
-				templ_7745c5c3_Err = molecules.LinkedCard("/workspaces/"+data.Workspace.ID.String()+"/catalog", data.T("catalog.title"), "").Render(ctx, templ_7745c5c3_Buffer)
+			if data.NavPaths["catalog"] != "" {
+				templ_7745c5c3_Err = molecules.LinkedCard(data.NavPaths["catalog"], data.T("catalog.title"), "").Render(ctx, templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			}
-			if data.SchedulingEnabled {
-				templ_7745c5c3_Err = molecules.LinkedCard("/workspaces/"+data.Workspace.ID.String()+"/scheduling", data.T("scheduling.title"), "").Render(ctx, templ_7745c5c3_Buffer)
+			if data.NavPaths["scheduling"] != "" {
+				templ_7745c5c3_Err = molecules.LinkedCard(data.NavPaths["scheduling"], data.T("scheduling.title"), "").Render(ctx, templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			}
-			if data.FilesEnabled {
-				templ_7745c5c3_Err = molecules.LinkedCard("/workspaces/"+data.Workspace.ID.String()+"/files", data.T("files.files"), data.T("files.description")).Render(ctx, templ_7745c5c3_Buffer)
+			if data.NavPaths["files"] != "" {
+				templ_7745c5c3_Err = molecules.LinkedCard(data.NavPaths["files"], data.T("files.files"), data.T("files.description")).Render(ctx, templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = molecules.LinkedCard("/workspaces/"+data.Workspace.ID.String()+"/settings", data.T("navigation.settings"), data.T("workspace.settings_description")).Render(ctx, templ_7745c5c3_Buffer)
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
+			if data.NavPaths["settings"] != "" {
+				templ_7745c5c3_Err = molecules.LinkedCard(data.NavPaths["settings"], data.T("navigation.settings"), data.T("workspace.settings_description")).Render(ctx, templ_7745c5c3_Buffer)
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
 			}
 			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 79, "</ul></section>")
 			if templ_7745c5c3_Err != nil {
