@@ -363,6 +363,13 @@ func testHandlerWithBodyLimit(t *testing.T, storage func(*config.Storage), bodyL
 		identity.RolesRead, identity.RolesCreate, identity.RolesUpdate, identity.RolesDelete, identity.RolesAssign,
 		"invitations:read", "invitations:create", "invitations:resend", "invitations:delete", "members:delete", identity.WebhooksRead, identity.WebhooksManage, "webhooks:create", "webhooks:delete", "webhooks:rotate",
 		identity.ResourcesRead, identity.ResourcesWrite, identity.SCIMManage,
+		"files:read", "files:create",
+		"scheduling_resources:read", "scheduling_resources:create", "scheduling_resources:update",
+		"working_hours:read", "working_hours:update", "bookings:read", "bookings:create", "bookings:update",
+		"catalog_entries:read", "catalog_entries:create", "catalog_entries:update",
+		"prices:read", "prices:create", "currencies:read",
+		"engagements:read", "engagements:create", "engagements:update", "engagements:delete",
+		"engagement_stages:read", "engagement_stages:create", "engagement_stages:update", "engagement_stages:archive",
 		"clients:read", "clients:create", "clients:update", "clients:archive", "clients:restore", "clients:delete",
 		"client_fields:read", "client_fields:create", "client_fields:archive", "client_fields:restore", "client_fields:delete",
 	}, nil, identity.AuditContext{})

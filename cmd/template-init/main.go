@@ -768,6 +768,7 @@ func clientsPath(relative string) bool {
 		relative == "internal/identity/engagement_membership_test.go" ||
 		relative == "internal/identity/mcp_oauth_conditional_test.go" ||
 		relative == "internal/engagement/engagement.go" || relative == "internal/engagement/list.go" || relative == "internal/engagement/list_test.go" ||
+		relative == "internal/engagement/access.go" || relative == "internal/engagement/access_list_test.go" ||
 		relative == "internal/engagement/action_queue.go" || relative == "internal/engagement/action_queue_test.go" || relative == "internal/engagement/dashboard.go" ||
 		relative == "internal/engagement/agreement.go" ||
 		relative == "internal/engagement/agreement_test.go" ||
@@ -1011,8 +1012,11 @@ func disableClientsSource(relative string, raw []byte) []byte {
 			value = value[:i] + "\n"
 		}
 	case "internal/engagement/stage_move.go":
-		value = strings.Replace(value, "(SELECT COUNT(*) FROM engagements e WHERE e.workspace_id = s.workspace_id AND e.stage_id = s.id)", "0", 1)
-		value = strings.Replace(value, "SELECT COUNT(*) FROM engagements WHERE workspace_id = ? AND stage_id = ?", "SELECT 0 WHERE ? IS NOT NULL AND ? IS NOT NULL", 1)
+		value = removeText(value, "\tplan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, \"engagements:read\")", "\tvar count int")
+		value = strings.Replace(value, "`SELECT (SELECT COUNT(*) FROM engagements e WHERE e.workspace_id = s.workspace_id AND e.stage_id = s.id AND `+predicate+`) FROM engagement_stages s WHERE s.workspace_id = ? AND s.id = ? AND s.archived_at IS NULL`), args...", "`SELECT 0 FROM engagement_stages s WHERE s.workspace_id = ? AND s.id = ? AND s.archived_at IS NULL`), workspaceID, stageID", 1)
+		value = removeText(value, "\t\tplan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, \"engagements:read\")", "\t\tif !confirmed {")
+		value = removeText(value, "\t\tpredicate, args := engagementPredicate(plan, \"e\")", "\t\tif count != expectedCount {")
+		value = strings.Replace(value, "\t\tif count != expectedCount {", "\t\tif expectedCount != 0 {", 1)
 	case "internal/engagement/service_test.go":
 		value = removeLinesContaining(value, `"encoding/json"`)
 		value = removeLinesContaining(value, `"strings"`)

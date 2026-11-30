@@ -196,6 +196,9 @@ func (s *Service) Delete(
 	if _, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, clientDelete); err != nil {
 		return identity.ErrForbidden
 	}
+	if err := s.authorizeEngagementCascade(ctx, tx, actor, workspaceID); err != nil {
+		return err
+	}
 	if err := s.deleteInTx(ctx, tx, actor, workspaceID, clientID, audit); err != nil {
 		return err
 	}
@@ -221,12 +224,28 @@ func (s *Service) BulkDelete(
 	if _, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, clientDelete); err != nil {
 		return identity.ErrForbidden
 	}
+	if err := s.authorizeEngagementCascade(ctx, tx, actor, workspaceID); err != nil {
+		return err
+	}
 	for _, clientID := range uniqueClientIDs(clientIDs) {
 		if err := s.deleteInTx(ctx, tx, actor, workspaceID, clientID, audit); err != nil && !errors.Is(err, ErrNotFound) && !errors.Is(err, identity.ErrForbidden) {
 			return err
 		}
 	}
 	return tx.Commit()
+}
+
+func (s *Service) authorizeEngagementCascade(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspaceID identity.WorkspaceID) error {
+	plan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "engagements:delete")
+	if err != nil {
+		return identity.ErrForbidden
+	}
+	for _, grant := range plan.Grants {
+		if len(grant) == 0 {
+			return nil
+		}
+	}
+	return identity.ErrForbidden
 }
 
 // deleteInTx removes one client inside a transaction whose caller has already authorized the actor and will commit.

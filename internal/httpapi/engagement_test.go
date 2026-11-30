@@ -129,7 +129,7 @@ func TestEngagementThroughREST(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	readOnly, err := auth.CreateAPIToken(ctx, principal, "read-only", []identity.Permission{identity.ResourcesRead}, nil, identity.AuditContext{})
+	readOnly, err := auth.CreateAPIToken(ctx, principal, "read-only", []identity.Permission{"engagements:read", "engagement_stages:read", "clients:read", identity.MembersRead}, nil, identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -253,4 +253,36 @@ func TestEngagementThroughREST(t *testing.T) {
 		t.Fatalf("delete client: %d %s", deleted.Code, deleted.Body.String())
 	}
 	assertProblem(t, serveAuthorized(handler, http.MethodGet, base+"/engagements/"+e.ID, "", readOnly.Secret, nil), http.StatusNotFound, "not-found")
+}
+
+func TestEngagementStageCreateWithoutReadThroughREST(t *testing.T) {
+	handler, db, workspace, _ := testHandler(t)
+	auth, err := identity.NewService(db, config.SQLite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var userID identity.UserID
+	var workspaceID identity.WorkspaceID
+	if err := db.QueryRow("SELECT user_id, workspace_id FROM workspace_members LIMIT 1").Scan(&userID, &workspaceID); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	actor, err := auth.Authorize(ctx, userID, workspaceID, "engagement_stages:create")
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, err := auth.CreateAPIToken(ctx, actor, "stage-create-only", []identity.Permission{"engagement_stages:create"}, nil, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := "/api/v1/workspaces/" + workspace + "/engagement-stages"
+	created := serveAuthorized(handler, http.MethodPost, path, `{"name":"Private stage","kind":"open"}`, token.Secret, nil)
+	if created.Code != http.StatusNoContent || created.Body.Len() != 0 {
+		t.Fatalf("create-only response: %d %s", created.Code, created.Body.String())
+	}
+	assertProblem(t, serveAuthorized(handler, http.MethodGet, path, "", token.Secret, nil), http.StatusForbidden, "insufficient-scope")
+	var count int
+	if err := db.QueryRow("SELECT COUNT(*) FROM engagement_stages WHERE workspace_id = ? AND name = ?", workspaceID, "Private stage").Scan(&count); err != nil || count != 1 {
+		t.Fatalf("created stage count = %d, %v", count, err)
+	}
 }

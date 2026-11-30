@@ -25,7 +25,7 @@ func (h *Handler) renderIntake(w http.ResponseWriter, r *http.Request, status in
 		return
 	}
 	workspace := identity.ParseWorkspaceIDOrZero(r.PathValue("workspaceId"))
-	actor, session, csrf, ok := h.workspaceSession(w, r, workspace, identity.WorkspaceUpdate)
+	actor, session, csrf, ok := h.workspaceSession(w, r, workspace, "public_intake:manage")
 	if !ok {
 		return
 	}
@@ -89,11 +89,19 @@ func (h *Handler) intakeMutation(w http.ResponseWriter, r *http.Request) {
 		h.renderError(w, http.StatusNotFound)
 		return
 	}
-	actor, ok := h.mutationPrincipal(w, r)
-	if !ok {
+	if err := r.ParseForm(); err != nil {
+		h.renderError(w, http.StatusBadRequest)
 		return
 	}
 	workspace := identity.ParseWorkspaceIDOrZero(r.PathValue("workspaceId"))
+	actor, session, _, ok := h.workspaceSession(w, r, workspace, "public_intake:manage")
+	if !ok {
+		return
+	}
+	if !h.identity.VerifyCSRF(r.Context(), session.ID, r.FormValue("csrf")) {
+		h.renderError(w, http.StatusForbidden)
+		return
+	}
 	var token string
 	var err error
 	action := r.FormValue("action")

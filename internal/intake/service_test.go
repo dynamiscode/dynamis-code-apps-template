@@ -119,13 +119,10 @@ func TestLinkLifecycle(t *testing.T) {
 	if err := db.QueryRowContext(ctx, `INSERT INTO users (email, created_at) VALUES (?, ?) RETURNING id`, "member@example.com", time.Now().UTC().Format(time.RFC3339Nano)).Scan(&memberID); err != nil {
 		t.Fatal(err)
 	}
-	if err := auth.AddMember(ctx, owner, memberID, identity.Member, identity.AuditContext{}); err != nil {
+	if _, err := db.ExecContext(ctx, `INSERT INTO workspace_members (workspace_id, user_id, role, created_at) VALUES (?, ?, ?, ?)`, boot.WorkspaceID, memberID, identity.Member, time.Now().UTC().Format(time.RFC3339Nano)); err != nil {
 		t.Fatal(err)
 	}
-	member, err := auth.Authorize(ctx, memberID, boot.WorkspaceID, identity.ResourcesRead)
-	if err != nil {
-		t.Fatal(err)
-	}
+	member := identity.Principal{UserID: memberID, WorkspaceID: boot.WorkspaceID, AuthMethod: "test"}
 	if _, err := svc.GetToken(ctx, member, boot.WorkspaceID); !errors.Is(err, identity.ErrForbidden) {
 		t.Fatalf("member retrieval: %v", err)
 	}

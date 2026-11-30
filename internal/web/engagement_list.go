@@ -21,7 +21,7 @@ func (h *Handler) listEngagements(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	workspace := identity.ParseWorkspaceIDOrZero(r.PathValue("workspaceId"))
-	actor, session, csrf, ok := h.workspaceSession(w, r, workspace, identity.ResourcesRead)
+	actor, session, csrf, ok := h.workspaceSession(w, r, workspace, "engagements:read")
 	if !ok {
 		return
 	}
@@ -89,7 +89,7 @@ func (h *Handler) listEngagements(w http.ResponseWriter, r *http.Request) {
 		empty = all.Total == 0
 	}
 	stages, err := h.engagement.ListStages(r.Context(), actor, workspace)
-	if err != nil {
+	if err != nil && !errors.Is(err, identity.ErrForbidden) {
 		h.renderError(w, http.StatusInternalServerError)
 		return
 	}
@@ -112,7 +112,7 @@ func (h *Handler) listEngagements(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	members, err := h.identity.ListMembers(r.Context(), actor)
-	if err != nil {
+	if err != nil && !errors.Is(err, identity.ErrForbidden) {
 		h.renderError(w, http.StatusInternalServerError)
 		return
 	}
@@ -122,10 +122,18 @@ func (h *Handler) listEngagements(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	path := "/workspaces/" + workspace.String() + "/engagements"
-	data := viewmodel.PageData{CSRF: csrf, Workspace: workspaceByID(workspaces, workspace), Workspaces: workspaces, NavPage: "clients", NavSection: "clients", CurrentPath: path, ClientsEnabled: h.clients != nil, FilesEnabled: h.filesEnabled, SingleWorkspace: h.workspaceMode == config.WorkspaceModeSingle, CanEditClients: actor.Permissions[identity.ResourcesWrite], CanManageFields: actor.Permissions[identity.WorkspaceUpdate]}
+	data := viewmodel.PageData{CSRF: csrf, Workspace: workspaceByID(workspaces, workspace), Workspaces: workspaces, NavPage: "clients", NavSection: "clients", CurrentPath: path, ClientsEnabled: h.clients != nil, FilesEnabled: h.filesEnabled, SingleWorkspace: h.workspaceMode == config.WorkspaceModeSingle, CanCreateEngagement: actor.Permissions["engagements:create"], CanReadEngagementStages: actor.Permissions["engagement_stages:read"], CanManageFields: actor.Permissions[identity.WorkspaceUpdate], EngagementCanUpdate: make(map[engagement.ID]bool)}
+	for _, item := range page.Engagements {
+		data.EngagementCanUpdate[item.ID] = h.engagement.AuthorizeClientEngagementUpdate(r.Context(), actor, workspace, item.ClientID, item.ID) == nil
+	}
+	for _, column := range columns {
+		for _, item := range column.Page.Engagements {
+			data.EngagementCanUpdate[item.ID] = h.engagement.AuthorizeClientEngagementUpdate(r.Context(), actor, workspace, item.ClientID, item.ID) == nil
+		}
+	}
 	data.ClientQuerySuffix = "?" + q.Encode()
 	for _, stage := range stages {
-		if !stage.Archived && data.CanEditClients {
+		if !stage.Archived && actor.Permissions["engagements:update"] {
 			data.ListSelectable = true
 			break
 		}
@@ -199,7 +207,7 @@ func (h *Handler) bulkMoveEngagements(w http.ResponseWriter, r *http.Request) {
 		h.renderError(w, http.StatusNotFound)
 		return
 	}
-	actor, ok := h.mutationPrincipal(w, r)
+	actor, ok := h.engagementMutationPrincipal(w, r)
 	if !ok {
 		return
 	}

@@ -16,7 +16,11 @@ templ intakeSettingsPage(data viewmodel.PageData, settings intake.Settings, mess
 			if data.Saved {
 				@molecules.SuccessAlert(data.T("intake.saved"))
 			}
-			if !settings.HasOpenStage {
+			if !settings.StageAvailabilityKnown {
+				<div class="alert" role="status">
+					<span>{ data.T("intake.stage_availability_unavailable") }</span>
+				</div>
+			} else if !settings.HasOpenStage {
 				<div class="alert alert-warning" role="status">
 					<span>{ data.T("intake.no_open_stage") }</span>
 					<a class="btn btn-outline btn-sm" href={ templ.SafeURL(strings.TrimSuffix(data.CurrentPath, "/intake") + "/engagement-stages") }>{ data.T("engagement.stages") }</a>
@@ -25,7 +29,7 @@ templ intakeSettingsPage(data viewmodel.PageData, settings intake.Settings, mess
 			if message != "" {
 				@molecules.ErrorAlert(data.T(message))
 			}
-			if settings.Active && settings.HasOpenStage {
+			if settings.Active && (!settings.StageAvailabilityKnown || settings.HasOpenStage) {
 				<p>{ data.T("intake.active") }</p>
 			} else if !settings.Active {
 				<p>{ data.T("intake.disabled") }</p>
@@ -36,7 +40,7 @@ templ intakeSettingsPage(data viewmodel.PageData, settings intake.Settings, mess
 			if link != "" {
 				<p>{ data.T("intake.copy") }</p>
 				<p><input id="intake-link" class="input input-bordered w-full" aria-label={ data.T("intake.link") } readonly value={ link }/></p>
-				if settings.HasOpenStage {
+				if !settings.StageAvailabilityKnown || settings.HasOpenStage {
 					<div class="flex flex-wrap items-center gap-3">
 						<button type="button" class="btn btn-primary" data-copy-target="intake-link" data-copy-success={ data.T("intake.copied") }>{ data.T("intake.copy_button") }</button>
 						<span role="status" aria-live="polite" data-copy-status></span>

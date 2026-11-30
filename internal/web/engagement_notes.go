@@ -23,7 +23,7 @@ func (h *Handler) setEngagementNotes(w http.ResponseWriter, r *http.Request) {
 		h.renderError(w, http.StatusNotFound)
 		return
 	}
-	actor, ok := h.mutationPrincipal(w, r)
+	actor, ok := h.engagementMutationPrincipal(w, r)
 	if !ok {
 		return
 	}
@@ -50,6 +50,9 @@ func (h *Handler) setEngagementNotes(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		h.renderError(w, http.StatusInternalServerError)
 	default:
+		if !h.engagementWriteVisible(w, r, actor, workspace) {
+			return
+		}
 		h.redirect(w, r, engagementContextURL(clientContextURL(h.clientsPath(workspace)+"/"+r.PathValue("clientId")+"/engagements/"+r.PathValue("engagementId")+"?saved=1", r.URL.Query().Get("return")), engagementReturnPath(workspace, r.URL.Query().Get("engagement_return"))))
 	}
 }
@@ -60,10 +63,10 @@ func (h *Handler) previewEngagementNotes(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	workspace := identity.ParseWorkspaceIDOrZero(r.PathValue("workspaceId"))
-	if _, _, _, ok := h.workspaceSession(w, r, workspace, identity.ResourcesWrite); !ok {
+	if _, _, _, ok := h.workspaceSession(w, r, workspace, "engagements:update"); !ok {
 		return
 	}
-	if _, ok := h.mutationPrincipal(w, r); !ok {
+	if _, ok := h.engagementMutationPrincipal(w, r); !ok {
 		return
 	}
 	notes := r.FormValue("notes")

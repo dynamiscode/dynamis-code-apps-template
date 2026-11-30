@@ -235,11 +235,14 @@ func TestCreateEngagementRequiresOpenStageAndClient(t *testing.T) {
 	if err := svc.SetQuote(ctx, owner, boot.WorkspaceID, created.ID, Quote{Status: "invalid"}, identity.AuditContext{}); !errors.Is(err, ErrInvalidInput) {
 		t.Fatalf("invalid quote: %v", err)
 	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO workspace_roles (workspace_id,id,version,name,parents,grants) VALUES (?, 'viewer', 1, 'Viewer', '[]', '[{"Permission":"resources:read"},{"Permission":"clients:read"},{"Permission":"engagements:read"},{"Permission":"engagement_stages:read"},{"Permission":"members:read"}]')`, boot.WorkspaceID); err != nil {
+		t.Fatal(err)
+	}
 	var viewerID identity.UserID
 	if err := db.QueryRowContext(ctx, `INSERT INTO users (email, created_at) VALUES (?, ?) RETURNING id`, "viewer@example.com", time.Now().UTC().Format(time.RFC3339Nano)).Scan(&viewerID); err != nil {
 		t.Fatal(err)
 	}
-	if err := auth.AddMember(ctx, owner, viewerID, identity.Viewer, identity.AuditContext{}); err != nil {
+	if err := auth.AddMember(ctx, owner, viewerID, identity.Member, identity.AuditContext{}, "viewer"); err != nil {
 		t.Fatal(err)
 	}
 	viewer, err := auth.Authorize(ctx, viewerID, boot.WorkspaceID, identity.ResourcesRead)
@@ -388,11 +391,14 @@ func TestCreateEngagementRequiresOpenStageAndClient(t *testing.T) {
 	if err := svc.Move(ctx, viewer, boot.WorkspaceID, created.ID, stages[1].ID, identity.AuditContext{}); !errors.Is(err, identity.ErrForbidden) {
 		t.Fatalf("viewer reopen: %v", err)
 	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO workspace_roles (workspace_id,id,version,name,parents,grants) VALUES (?, 'staff', 1, 'Staff', '[]', '[{"Permission":"resources:write"},{"Permission":"engagements:update"},{"Permission":"engagement_stages:read"}]')`, boot.WorkspaceID); err != nil {
+		t.Fatal(err)
+	}
 	var memberID identity.UserID
 	if err := db.QueryRowContext(ctx, `INSERT INTO users (email, created_at) VALUES (?, ?) RETURNING id`, "staff@example.com", time.Now().UTC().Format(time.RFC3339Nano)).Scan(&memberID); err != nil {
 		t.Fatal(err)
 	}
-	if err := auth.AddMember(ctx, owner, memberID, identity.Member, identity.AuditContext{}); err != nil {
+	if err := auth.AddMember(ctx, owner, memberID, identity.Member, identity.AuditContext{}, "staff"); err != nil {
 		t.Fatal(err)
 	}
 	member, err := auth.Authorize(ctx, memberID, boot.WorkspaceID, identity.ResourcesWrite)

@@ -18,7 +18,7 @@ func (s *Service) Label(ctx context.Context, actor identity.Principal, workspace
 		return "", err
 	}
 	defer tx.Rollback()
-	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, identity.ResourcesRead); err != nil {
+	if _, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, identity.WorkspaceRead); err != nil {
 		return "", identity.ErrForbidden
 	}
 	var label string

@@ -113,6 +113,7 @@ templ WorkspaceNav(data viewmodel.PageData) {
 				@sidebarNavLi(data, data.NavPaths["engagements"], "engagement.title", isEngagement)
 				@sidebarNavLi(data, data.NavPaths["stages"], "engagement.stages", isStages)
 				@sidebarNavLi(data, data.NavPaths["catalog"], "catalog.title", data.NavPage == "catalog")
+				@sidebarNavLi(data, data.NavPaths["scheduling"], "scheduling.title", data.NavPage == "scheduling")
 				@sidebarNavLi(data, data.NavPaths["transactions"], "transactions.title", data.NavPage == "transactions")
 				@sidebarNavLi(data, data.NavPaths["files"], "files.files", data.NavPage == "files")
 				if data.NavPaths["settings"] != "" {

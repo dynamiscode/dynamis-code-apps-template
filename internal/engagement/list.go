@@ -75,11 +75,30 @@ func (s *Service) List(ctx context.Context, actor identity.Principal, workspaceI
 		return Page{}, err
 	}
 	defer tx.Rollback()
-	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, identity.ResourcesRead); err != nil {
+	plan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "engagements:read")
+	if err != nil {
+		return Page{}, identity.ErrForbidden
+	}
+	clientPlan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "clients:read")
+	if err != nil {
+		return Page{}, identity.ErrForbidden
+	}
+	if _, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "engagement_stages:read"); err != nil {
+		return Page{}, identity.ErrForbidden
+	}
+	memberPlan, memberErr := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "members:read")
+	readMembers := memberErr == nil && memberPlan.Allows(identity.ResourceAttributes{})
+	if !readMembers && (input.Sort == "assignee" || (input.AssigneeID != nil && *input.AssigneeID != actor.UserID)) {
 		return Page{}, identity.ErrForbidden
 	}
 	where := ` FROM engagements e JOIN clients c ON c.workspace_id = e.workspace_id AND c.id = e.client_id JOIN engagement_stages s ON s.workspace_id = e.workspace_id AND s.id = e.stage_id LEFT JOIN users u ON u.id = e.assignee_id WHERE e.workspace_id = ?`
 	args := []any{workspaceID}
+	predicate, predicateArgs := engagementPredicate(plan, "e")
+	where += ` AND ` + predicate
+	args = append(args, predicateArgs...)
+	predicate, predicateArgs = clientPredicate(clientPlan, "c")
+	where += ` AND ` + predicate
+	args = append(args, predicateArgs...)
 	if search := strings.TrimSpace(input.Search); search != "" {
 		needle := database.ASCIILowerExpr(s.driver, "?")
 		where += ` AND (` + database.ContainsExpr(s.driver, database.ASCIILowerExpr(s.driver, "e.name"), needle) + ` OR ` + database.ContainsExpr(s.driver, database.ASCIILowerExpr(s.driver, "c.display_name"), needle) + `)`
@@ -113,6 +132,9 @@ func (s *Service) List(ctx context.Context, actor identity.Principal, workspaceI
 		var item ListItem
 		if err := rows.Scan(&item.ID, &item.Name, &item.ClientID, &item.ClientName, &item.StageID, &item.AssigneeID); err != nil {
 			return Page{}, err
+		}
+		if !readMembers && item.AssigneeID != actor.UserID {
+			item.AssigneeID = 0
 		}
 		result.Engagements = append(result.Engagements, item)
 	}

@@ -66,13 +66,24 @@ func TestListWorkspaceFiltersAndPages(t *testing.T) {
 	if err := db.QueryRowContext(ctx, `INSERT INTO users (email, created_at) VALUES (?, ?) RETURNING id`, "viewer@example.com", time.Now().UTC().Format(time.RFC3339Nano)).Scan(&viewerID); err != nil {
 		t.Fatal(err)
 	}
-	if err := auth.AddMember(ctx, owner, viewerID, identity.Viewer, identity.AuditContext{}); err != nil {
-		t.Fatal(err)
-	}
-	viewer, err := auth.Authorize(ctx, viewerID, boot.WorkspaceID, identity.ResourcesRead)
+	change := identity.RoleChange{Kind: identity.RoleChangeCreate, Draft: identity.WorkspaceRoleDraft{Name: "Viewer", Grants: []identity.RoleGrant{
+		{Permission: "clients:read"}, {Permission: "engagements:read"}, {Permission: "engagement_stages:read"}, {Permission: "members:read"},
+	}}}
+	preview, err := auth.PreviewWorkspaceRoleChange(ctx, owner, change, identity.RoleImpactQuery{})
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := auth.ApplyWorkspaceRoleChange(ctx, owner, change, preview.PreviewToken, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	roles, err := auth.ListWorkspaceRoles(ctx, owner)
+	if err != nil || len(roles) != 1 {
+		t.Fatalf("roles: %v %v", roles, err)
+	}
+	if err := auth.AddMember(ctx, owner, viewerID, identity.Member, identity.AuditContext{}, roles[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	viewer := identity.Principal{UserID: viewerID, WorkspaceID: boot.WorkspaceID, AuthMethod: "test"}
 	other, err := auth.CreateWorkspace(ctx, owner, identity.WorkspaceCreateInput{Name: "Other"}, identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)

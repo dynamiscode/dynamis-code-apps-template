@@ -36,8 +36,8 @@ func (s *Service) SetQuote(ctx context.Context, actor identity.Principal, worksp
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, identity.ResourcesWrite); err != nil {
-		return identity.ErrForbidden
+	if err := s.authorizeEngagementInTx(ctx, tx, actor, workspaceID, engagementID, "engagements:update"); err != nil {
+		return err
 	}
 	result, err := tx.ExecContext(ctx, database.Rebind(s.driver, `UPDATE engagements SET quote_status = ?, quote_amount = ?, quote_date_sent = ? WHERE workspace_id = ? AND id = ?`), quote.Status, quote.Amount, quote.DateSent, workspaceID, engagementID)
 	if err != nil {

@@ -49,9 +49,10 @@ func (s *Service) ConfigureNotifications(queue *jobs.Queue, publicURL string) {
 }
 
 type Settings struct {
-	Active       bool
-	HasOpenStage bool
-	ConsentText  string
+	Active                 bool
+	HasOpenStage           bool
+	StageAvailabilityKnown bool
+	ConsentText            string
 }
 
 type LinkStatus string
@@ -122,7 +123,7 @@ func (s *Service) issue(ctx context.Context, actor identity.Principal, workspace
 		return "", err
 	}
 	defer tx.Rollback()
-	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspace, identity.WorkspaceUpdate); err != nil {
+	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspace, "public_intake:manage"); err != nil {
 		return "", identity.ErrForbidden
 	}
 	status, err := s.linkStatus(ctx, tx, workspace)
@@ -174,7 +175,7 @@ func (s *Service) Disable(ctx context.Context, actor identity.Principal, workspa
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspace, identity.WorkspaceUpdate); err != nil {
+	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspace, "public_intake:manage"); err != nil {
 		return identity.ErrForbidden
 	}
 	status, err := s.linkStatus(ctx, tx, workspace)
@@ -207,7 +208,7 @@ func (s *Service) GetSettings(ctx context.Context, actor identity.Principal, wor
 		return Settings{}, err
 	}
 	defer tx.Rollback()
-	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspace, identity.WorkspaceUpdate); err != nil {
+	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspace, "public_intake:manage"); err != nil {
 		return Settings{}, identity.ErrForbidden
 	}
 	var settings Settings
@@ -219,9 +220,13 @@ func (s *Service) GetSettings(ctx context.Context, actor identity.Principal, wor
 		return Settings{}, err
 	}
 	stages, err := s.engagement.ListStages(ctx, actor, workspace)
+	if errors.Is(err, identity.ErrForbidden) {
+		return settings, nil
+	}
 	if err != nil {
 		return Settings{}, err
 	}
+	settings.StageAvailabilityKnown = true
 	for _, stage := range stages {
 		if stage.Kind == "open" && !stage.Archived {
 			settings.HasOpenStage = true
@@ -239,7 +244,7 @@ func (s *Service) GetToken(ctx context.Context, actor identity.Principal, worksp
 		return "", err
 	}
 	defer tx.Rollback()
-	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspace, identity.WorkspaceUpdate); err != nil {
+	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspace, "public_intake:manage"); err != nil {
 		return "", identity.ErrForbidden
 	}
 	var sealed sql.NullString
@@ -275,7 +280,7 @@ func (s *Service) SetConsent(ctx context.Context, actor identity.Principal, work
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspace, identity.WorkspaceUpdate); err != nil {
+	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspace, "public_intake:manage"); err != nil {
 		return identity.ErrForbidden
 	}
 	_, err = tx.ExecContext(ctx, database.Rebind(s.driver, `INSERT INTO public_intake_links (workspace_id, consent_text) VALUES (?, ?) ON CONFLICT (workspace_id) DO UPDATE SET consent_text = excluded.consent_text`), workspace, consent)
