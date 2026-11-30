@@ -419,7 +419,8 @@ func copyTemplate(
 
 func reminderPath(relative string) bool {
 	relative = filepath.ToSlash(relative)
-	return relative == "internal/notifications/reminder.go" || relative == "internal/scheduling/reminder.go" || relative == "internal/scheduling/reminder_test.go"
+	return relative == "internal/notifications/reminder.go" || relative == "internal/scheduling/reminder.go" || relative == "internal/scheduling/reminder_test.go" ||
+		relative == "internal/scheduling/reminder_status.go" || relative == "internal/web/reminder_status_test.go"
 }
 
 func disableReminderSource(relative string, raw []byte) []byte {
