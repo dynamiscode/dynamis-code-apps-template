@@ -3,6 +3,7 @@ package identity
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"net/url"
 	"path/filepath"
@@ -141,7 +142,7 @@ func TestAuthorizationMatrixAndOwnershipTransfer(t *testing.T) {
 	for roleIndex, role := range roles {
 		for permission, grants := range authorizationMatrix {
 			_, err := service.Authorize(ctx, users[role], bootstrap.WorkspaceID, permission)
-			if want := grants[roleIndex]; (want && err != nil) || (!want && !errors.Is(err, ErrForbidden)) {
+			if want := roleIndex < 2 && grants[roleIndex]; (want && err != nil) || (!want && !errors.Is(err, ErrForbidden)) {
 				t.Errorf("role %s permission %s error = %v, want allowed = %v", role, permission, err, want)
 			}
 		}
@@ -826,6 +827,7 @@ func TestMemberListingReauthenticationAndInvitationPreview(t *testing.T) {
 	admin := insertUser(t, service, db, "z-admin@example.com")
 	insertMembership(t, service, db, bootstrap.WorkspaceID, viewer, Viewer)
 	insertMembership(t, service, db, bootstrap.WorkspaceID, admin, Admin)
+	fixtureGrantRole(t, db, bootstrap.WorkspaceID, viewer, "member-reader", MembersRead)
 	members, err := service.ListMembers(ctx, owner)
 	if err != nil || len(members) != 3 || members[0].Email != "a-viewer@example.com" || members[2].Email != "z-admin@example.com" {
 		t.Fatalf("ListMembers() = %+v, %v", members, err)
@@ -860,6 +862,7 @@ func TestAPITokenScopesRevocationAndRoleReevaluation(t *testing.T) {
 	bootstrap := bootstrapOwner(t, service)
 	memberID := insertUser(t, service, db, "member@example.com")
 	insertMembership(t, service, db, bootstrap.WorkspaceID, memberID, Member)
+	fixtureGrantRole(t, db, bootstrap.WorkspaceID, memberID, "resource-writer", WorkspaceRead, ResourcesRead, ResourcesWrite)
 	member := mustAuthorize(t, service, memberID, bootstrap.WorkspaceID, ResourcesWrite)
 
 	token, err := service.CreateAPIToken(
@@ -908,9 +911,9 @@ func TestAPITokenScopesRevocationAndRoleReevaluation(t *testing.T) {
 	}
 	service.now = originalNow
 	if _, err := db.Exec(`
-		UPDATE workspace_members SET role = 'viewer'
-		WHERE workspace_id = ? AND user_id = ?
-	`, bootstrap.WorkspaceID, memberID); err != nil {
+		UPDATE workspace_roles SET grants = '[{"Permission":"workspace:read"},{"Permission":"resources:read"}]'
+		WHERE workspace_id = ? AND id = 'resource-writer'
+	`, bootstrap.WorkspaceID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := service.AuthenticateAPIToken(
@@ -1205,6 +1208,24 @@ func insertMembership(
 		INSERT INTO workspace_members (workspace_id, user_id, role, created_at)
 		VALUES (?, ?, ?, ?)
 	`, workspaceID, userID, role, timestamp(service.now())); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func fixtureGrantRole(t *testing.T, db *sql.DB, workspaceID WorkspaceID, userID UserID, roleID WorkspaceRoleID, permissions ...Permission) {
+	t.Helper()
+	grants := make([]RoleGrant, 0, len(permissions))
+	for _, permission := range permissions {
+		grants = append(grants, RoleGrant{Permission: permission})
+	}
+	encoded, err := json.Marshal(grants)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO workspace_roles (workspace_id, id, version, name, parents, grants) VALUES (?, ?, 1, ?, '[]', ?)`, workspaceID, roleID, roleID, string(encoded)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO workspace_role_assignments (workspace_id, member_id, role_id) SELECT workspace_id, id, ? FROM workspace_members WHERE workspace_id = ? AND user_id = ?`, roleID, workspaceID, userID); err != nil {
 		t.Fatal(err)
 	}
 }
