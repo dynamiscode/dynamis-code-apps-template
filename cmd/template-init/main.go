@@ -586,6 +586,7 @@ func catalogPath(relative string) bool {
 	return relative == "api/catalog_contract_test.go" || relative == "api/catalog_authorization_contract_test.go" || relative == "internal/catalog" || strings.HasPrefix(relative, "internal/catalog/") ||
 		relative == "internal/httpapi/catalog.go" || relative == "internal/httpapi/catalog_test.go" || relative == "internal/httpapi/catalog_authorization_test.go" || relative == "internal/httpapi/catalog_isolation_test.go" ||
 		relative == "internal/web/catalog.go" || relative == "internal/web/catalog_test.go" || relative == "internal/web/catalog_authorization_test.go" || relative == "internal/web/catalog_isolation_test.go" ||
+		relative == "internal/web/catalog_permission_test.go" ||
 		relative == "internal/platform/database/migrate_workspace_currencies_postgres_test.go" ||
 		relative == "internal/platform/database/migrate_catalog_currencies_test.go" ||
 		relative == "internal/web/catalog.templ" || relative == "internal/web/catalog_templ.go" ||
@@ -671,20 +672,18 @@ func disableCatalogSource(relative string, raw []byte) []byte {
 	case "internal/web/scheduling.go":
 		value = removeText(value, "func (h *Handler) schedulingBookingStatus(", "type schedulingDraft struct")
 		value = removeText(value, "\tbookings := make(map[scheduling.ResourceID]", "\tworkspaces, err :=")
-		value = removeText(value, "func (h *Handler) schedulingBook(", "func (h *Handler) schedulingCreate(")
-		value = strings.ReplaceAll(value, "members, bookings, history, entries, engagements, identity.CanManageScheduling(principal), principal.Permissions[identity.ResourcesWrite],", "members, identity.CanManageScheduling(principal),")
-		value = strings.ReplaceAll(value, "members, bookings, history, entries, identity.CanManageScheduling(principal), principal.Permissions[identity.ResourcesWrite],", "members, identity.CanManageScheduling(principal),")
+		value = removeText(value, "func (h *Handler) schedulingBook(", "func (h *Handler) schedulingBlindMutation(")
+		value = strings.ReplaceAll(value, "members, bookings, history, entries, engagements, principal, canChangeEngagement,", "members, principal,")
 		value = removeLinesContaining(value, `/internal/catalog"`)
 		value = removeLinesContaining(value, `/internal/engagement"`)
 		value = removeLinesContaining(value, `"time"`)
 	case "internal/web/scheduling.templ":
 		value = removeLinesContaining(value, `/internal/catalog"`)
 		value = removeText(value, "templ schedulingEngagement(", "templ schedulingPage(")
-		value = strings.ReplaceAll(value, "bookings map[scheduling.ResourceID][]scheduling.Booking, history map[scheduling.BookingID][]scheduling.BookingMove, entries []catalog.Entry, engagements []scheduling.EngagementOption, canWrite bool, canBook bool,", "canWrite bool,")
-		value = strings.ReplaceAll(value, "bookings map[scheduling.ResourceID][]scheduling.Booking, history map[scheduling.BookingID][]scheduling.BookingMove, entries []catalog.Entry, canWrite bool, canBook bool,", "canWrite bool,")
+		value = strings.ReplaceAll(value, "bookings map[scheduling.ResourceID][]scheduling.Booking, history map[scheduling.BookingID][]scheduling.BookingMove, entries []catalog.Entry, engagements []scheduling.EngagementOption, principal identity.Principal, canChangeEngagement bool,", "principal identity.Principal,")
 		value = removeText(value, "    if draft.action == \"booking\" || draft.action == \"move\" {", "    } else if draft.action == \"zone\" {")
 		value = strings.Replace(value, "    } else if draft.action == \"zone\" {", "    if draft.action == \"zone\" {", 1)
-		value = removeText(value, "      <h2 class=\"font-semibold\">{ data.T(\"scheduling.bookings\") }</h2>", "      <p>{ data.T(\"scheduling.hours\") }</p>")
+		value = removeText(value, "      if principal.Permissions[\"bookings:read\"] {", "      if principal.Permissions[\"working_hours:read\"] {")
 	case "internal/web/viewmodel/handler.go":
 		value = removeLinesContaining(value, `/internal/scheduling"`)
 		value = removeLinesContaining(value, "EngagementBookings")
