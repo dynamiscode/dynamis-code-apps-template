@@ -34,7 +34,11 @@ templ clientWriteResultPage(data viewmodel.PageData) {
 // clientNewPage preserves the full-page create flow without JavaScript.
 templ clientNewPage(data viewmodel.PageData) {
 	@templates.DashboardShell(data, templates.DashboardHome) {
-		@molecules.BackLink(data.CurrentPath, data.T("clients.back"))
+		if data.CanReadClients {
+			@molecules.BackLink(data.CurrentPath, data.T("clients.back"))
+		} else {
+			@molecules.BackLink("/", data.T("ownership.back"))
+		}
 		@molecules.PageHeading(data.T("clients.new_client"), data.T("clients.title")) {
 		}
 		<div class="card p-5 mt-4" id="client-new-page">

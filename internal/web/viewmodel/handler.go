@@ -121,6 +121,7 @@ type PageData struct {
 	IntakeUnavailable          bool
 	FieldsPath                 string
 	CanEditClients             bool
+	CanReadClients             bool
 	CanCreateClients           bool
 	CanUpdateClients           bool
 	CanArchiveClients          bool

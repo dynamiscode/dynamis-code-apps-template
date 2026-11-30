@@ -390,7 +390,7 @@
   "clients.filter_remove": "Quitar",
   "clients.clear_filters": "Borrar filtros",
   "clients.hidden_sort": "Ordenado por columna oculta:",
-  "clients.read_only": "Puedes ver los clientes. Los miembros pueden agregarlos y editarlos.",
+  "clients.read_only": "Puedes ver los clientes a los que tienes acceso.",
   "clients.client": "Cliente",
   "clients.back": "Volver a clientes",
   "clients.error_name_required": "El nombre para mostrar es obligatorio.",

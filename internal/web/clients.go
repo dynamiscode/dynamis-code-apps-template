@@ -421,6 +421,7 @@ func (h *Handler) renderClientNew(
 		CurrentPath:     h.clientsPath(workspaceID),
 		FieldsPath:      h.clientFieldsPath(workspaceID),
 		CanManageFields: principal.Permissions[identity.WorkspaceUpdate],
+		CanReadClients:  h.canAttemptClientAction(request, principal, workspaceID, "clients:read"),
 		CanEditClients:  true,
 	}
 	if draft != nil {

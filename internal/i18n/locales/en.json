@@ -390,7 +390,7 @@
   "clients.filter_remove": "Remove",
   "clients.clear_filters": "Clear filters",
   "clients.hidden_sort": "Sorted by hidden column:",
-  "clients.read_only": "You can view clients. Members can add and edit them.",
+  "clients.read_only": "You can view clients you have access to.",
   "clients.client": "Client",
   "clients.back": "Back to clients",
   "clients.error_name_required": "The display name is required.",

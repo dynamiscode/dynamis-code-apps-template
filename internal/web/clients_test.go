@@ -172,6 +172,9 @@ func TestClientCreateOnlyDoesNotRevealCreatedClient(t *testing.T) {
 	if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), `name="display_name"`) {
 		t.Fatalf("create page = %d", page.Code)
 	}
+	if strings.Contains(page.Body.String(), "Back to clients") || !strings.Contains(page.Body.String(), "Back to workspaces") {
+		t.Fatal("create-only client page links to an unreadable list")
+	}
 	created := request(env.routes, http.MethodPost, env.listPath(), url.Values{"csrf": {session.CSRFSecret}, "display_name": {"Hidden client"}}, cookies, nil)
 	if created.Code != http.StatusSeeOther || created.Header().Get("Location") != env.listPath()+"/result" {
 		t.Fatalf("write-only create = %d, location %q", created.Code, created.Header().Get("Location"))
