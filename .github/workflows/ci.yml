@@ -161,39 +161,50 @@ jobs:
           cache: true
       - run: make template-smoke
 
-  template-profile-race:
+  go-race:
+    if: always()
+    needs: [postgres, go-web, go-template]
     runs-on: ubuntu-24.04
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [large-profiles, remaining]
+    steps:
+      - name: Require race verification
+        run: |
+          test '${{ needs.postgres.result }}' = success
+          test '${{ needs.go-web.result }}' = success
+          test '${{ needs.go-template.result }}' = success
+
+  go-web:
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           cache: true
-      - name: Run template profile race tests
-        env:
-          SHARD: ${{ matrix.shard }}
-        run: |
-          set -eu
-          large='^(TestGenerateCatalogProfile|TestGenerateFilesProfileCombinations)$'
-          if [ "$SHARD" = large-profiles ]; then
-            go test -race -timeout 30m ./cmd/template-init -run "$large"
-          else
-            go test -race -timeout 30m ./cmd/template-init -skip "$large"
-          fi
+      - run: go test -race -timeout 30m ./internal/web
 
-  go-race:
-    if: always()
-    needs: [postgres, template-profile-race]
+  go-template:
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [remaining, omitted, included, clients, both, files]
     steps:
-      - name: Require race verification
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Run template tests
+        env:
+          PROFILE: ${{ matrix.profile }}
         run: |
-          test '${{ needs.postgres.result }}' = success
-          test '${{ needs.template-profile-race.result }}' = success
+          if [ "$PROFILE" = remaining ]; then
+            go test -race -timeout 30m -skip '^(TestGenerateCatalogProfile|TestGenerateFilesProfileCombinations)$' ./cmd/template-init
+          elif [ "$PROFILE" = files ]; then
+            go test -race -timeout 30m -run '^TestGenerateFilesProfileCombinations$' ./cmd/template-init
+          else
+            go test -race -timeout 30m -run "^TestGenerateCatalogProfile/$PROFILE$" ./cmd/template-init
+          fi
 
   postgres:
     runs-on: ubuntu-24.04
@@ -244,7 +255,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mapfile -t packages < <(go list ./... | grep -Fvx "$(go list ./cmd/template-init)")
+          go list ./... > "$RUNNER_TEMP/packages"
+          grep -Fx 'example.com/dynamis-code/apps-template/internal/web' "$RUNNER_TEMP/packages"
+          grep -Fx 'example.com/dynamis-code/apps-template/cmd/template-init' "$RUNNER_TEMP/packages"
+          grep -Fvx -e 'example.com/dynamis-code/apps-template/internal/web' -e 'example.com/dynamis-code/apps-template/cmd/template-init' "$RUNNER_TEMP/packages" > "$RUNNER_TEMP/postgres-packages"
+          mapfile -t packages < "$RUNNER_TEMP/postgres-packages"
           go test -race -json -timeout 30m "${packages[@]}" | tee "$RUNNER_TEMP/postgres-test.jsonl"
           sh scripts/check-postgres-test-results.sh "$RUNNER_TEMP/postgres-test.jsonl"
 
