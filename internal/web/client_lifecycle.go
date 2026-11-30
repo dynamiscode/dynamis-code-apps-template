@@ -69,5 +69,9 @@ func (h *Handler) deleteClient(writer http.ResponseWriter, request *http.Request
 		h.clientError(writer, request, err)
 		return
 	}
+	if !h.canAttemptClientAction(request, principal, workspaceID, "clients:read") {
+		h.redirect(writer, request, h.clientsPath(workspaceID)+"/result")
+		return
+	}
 	h.redirect(writer, request, h.clientsPath(workspaceID))
 }

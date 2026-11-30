@@ -75,7 +75,7 @@ func (h *Handler) createClientFieldOption(writer http.ResponseWriter, request *h
 		label, auditContext(request))
 	switch {
 	case err == nil:
-		h.redirect(writer, request, h.clientFieldsPath(workspaceID))
+		h.redirectClientFieldWrite(writer, request, principal, workspaceID)
 	case errors.Is(err, clients.ErrOptionLimit):
 		h.renderClientFieldList(writer, request, http.StatusConflict, "", clients.FieldInput{}, clientOptionError{fieldID, label, "clients.error_option_limit"})
 	case errors.Is(err, clients.ErrFieldArchived):
@@ -105,5 +105,5 @@ func (h *Handler) deleteClientFieldOption(writer http.ResponseWriter, request *h
 		h.clientError(writer, request, err)
 		return
 	}
-	h.redirect(writer, request, h.clientFieldsPath(workspaceID))
+	h.redirectClientFieldWrite(writer, request, principal, workspaceID)
 }

@@ -376,7 +376,7 @@ func (h *Handler) createClient(writer http.ResponseWriter, request *http.Request
 		h.clientError(writer, request, err)
 		return
 	}
-	destination := "/workspaces/" + workspaceID.String()
+	destination := h.clientsPath(workspaceID) + "/result"
 	if client.ID != 0 {
 		destination = h.clientsPath(workspaceID) + "/" + client.ID.String()
 	}
@@ -458,7 +458,11 @@ func (h *Handler) renderClientDetailWithTimeline(writer http.ResponseWriter, req
 	}
 	workspaceID := identity.ParseWorkspaceIDOrZero(request.PathValue("workspaceId"))
 	clientID := clients.ParseClientIDOrZero(request.PathValue("clientId"))
-	principal, session, csrf, ok := h.workspaceSession(writer, request, workspaceID, "clients:read")
+	permission := identity.Permission("clients:read")
+	if request.Method == http.MethodPost && status >= http.StatusBadRequest {
+		permission = ""
+	}
+	principal, session, csrf, ok := h.workspaceSession(writer, request, workspaceID, permission)
 	if !ok {
 		return
 	}
@@ -473,6 +477,10 @@ func (h *Handler) renderClientDetailWithTimeline(writer http.ResponseWriter, req
 	}
 	client, err := h.clients.Get(request.Context(), principal, workspaceID, clientID)
 	if err != nil {
+		if permission == "" && (errors.Is(err, clients.ErrNotFound) || errors.Is(err, identity.ErrForbidden)) {
+			h.renderError(writer, status)
+			return
+		}
 		h.clientError(writer, request, err)
 		return
 	}

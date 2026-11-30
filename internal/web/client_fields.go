@@ -45,7 +45,11 @@ func (h *Handler) renderClientFieldList(
 	canRead := h.canAttemptClientAction(request, principal, workspaceID, "client_fields:read")
 	canCreate := h.canAttemptClientAction(request, principal, workspaceID, "client_fields:create")
 	if !canRead && !canCreate {
-		h.renderError(writer, http.StatusForbidden)
+		if request.Method == http.MethodPost && status >= http.StatusBadRequest {
+			h.renderError(writer, status)
+		} else {
+			h.renderError(writer, http.StatusForbidden)
+		}
 		return
 	}
 	var fields []clients.Field
@@ -131,7 +135,7 @@ func (h *Handler) createClientField(writer http.ResponseWriter, request *http.Re
 		h.clientError(writer, request, err)
 		return
 	}
-	h.redirect(writer, request, h.clientFieldsPath(workspaceID))
+	h.redirectClientFieldWrite(writer, request, principal, workspaceID)
 }
 
 func (h *Handler) archiveClientField(writer http.ResponseWriter, request *http.Request) {
@@ -163,7 +167,7 @@ func (h *Handler) changeClientField(writer http.ResponseWriter, request *http.Re
 		h.clientError(writer, request, err)
 		return
 	}
-	h.redirect(writer, request, h.clientFieldsPath(workspaceID))
+	h.redirectClientFieldWrite(writer, request, principal, workspaceID)
 }
 
 // deleteClientField permanently deletes an archived field. An active field is
@@ -188,5 +192,5 @@ func (h *Handler) deleteClientField(writer http.ResponseWriter, request *http.Re
 		h.clientError(writer, request, err)
 		return
 	}
-	h.redirect(writer, request, h.clientFieldsPath(workspaceID))
+	h.redirectClientFieldWrite(writer, request, principal, workspaceID)
 }

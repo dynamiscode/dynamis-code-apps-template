@@ -65,5 +65,5 @@ func (h *Handler) bulkClients(writer http.ResponseWriter, request *http.Request)
 		h.clientError(writer, request, err)
 		return
 	}
-	h.redirect(writer, request, back)
+	h.redirect(writer, request, h.clientsPath(workspaceID)+"/result")
 }

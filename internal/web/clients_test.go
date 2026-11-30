@@ -142,7 +142,7 @@ func TestClientCreateOnlyDoesNotRevealCreatedClient(t *testing.T) {
 		t.Fatalf("create page = %d", page.Code)
 	}
 	created := request(env.routes, http.MethodPost, env.listPath(), url.Values{"csrf": {session.CSRFSecret}, "display_name": {"Hidden client"}}, cookies, nil)
-	if created.Code != http.StatusSeeOther || created.Header().Get("Location") != "/workspaces/"+env.workspaceID.String() {
+	if created.Code != http.StatusSeeOther || created.Header().Get("Location") != env.listPath()+"/result" {
 		t.Fatalf("write-only create = %d, location %q", created.Code, created.Header().Get("Location"))
 	}
 	fields := request(env.routes, http.MethodGet, "/workspaces/"+env.workspaceID.String()+"/client-fields", nil, cookies, nil)
@@ -165,8 +165,12 @@ func TestClientCreateOnlyDoesNotRevealCreatedClient(t *testing.T) {
 		t.Fatal(err)
 	}
 	updated := request(env.routes, http.MethodPost, env.listPath()+"/"+clientID.String(), url.Values{"csrf": {session.CSRFSecret}, "version": {"1"}, "display_name": {"Updated client"}}, cookies, nil)
-	if updated.Code != http.StatusSeeOther || updated.Header().Get("Location") != "/workspaces/"+env.workspaceID.String() {
+	if updated.Code != http.StatusSeeOther || updated.Header().Get("Location") != env.listPath()+"/result" {
 		t.Fatalf("write-only update = %d, location %q", updated.Code, updated.Header().Get("Location"))
+	}
+	invalid := request(env.routes, http.MethodPost, env.listPath()+"/"+clientID.String(), url.Values{"csrf": {session.CSRFSecret}, "version": {"2"}, "display_name": {""}}, cookies, nil)
+	if invalid.Code != http.StatusUnprocessableEntity || strings.Contains(invalid.Body.String(), clientID.String()) || strings.Contains(invalid.Body.String(), "Updated client") {
+		t.Fatalf("write-only invalid update = %d: %s", invalid.Code, invalid.Body.String())
 	}
 }
 

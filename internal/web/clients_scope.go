@@ -32,9 +32,26 @@ func (h *Handler) canAttemptClientAction(request *http.Request, principal identi
 }
 
 func (h *Handler) redirectClientWrite(writer http.ResponseWriter, request *http.Request, workspaceID identity.WorkspaceID, clientID string, readable bool) {
-	destination := "/workspaces/" + workspaceID.String()
+	destination := h.clientsPath(workspaceID) + "/result"
 	if readable {
 		destination = clientContextURL(h.clientsPath(workspaceID)+"/"+clientID, request.URL.Query().Get("return"))
+	}
+	h.redirect(writer, request, destination)
+}
+
+func (h *Handler) clientWriteResult(writer http.ResponseWriter, request *http.Request) {
+	workspaceID := identity.ParseWorkspaceIDOrZero(request.PathValue("workspaceId"))
+	_, _, csrf, ok := h.workspaceSession(writer, request, workspaceID, "")
+	if !ok {
+		return
+	}
+	h.renderClientPage(writer, request, http.StatusOK, clientWriteResultPage, viewmodel.PageData{CSRF: csrf})
+}
+
+func (h *Handler) redirectClientFieldWrite(writer http.ResponseWriter, request *http.Request, principal identity.Principal, workspaceID identity.WorkspaceID) {
+	destination := h.clientsPath(workspaceID) + "/result"
+	if h.canAttemptClientAction(request, principal, workspaceID, "client_fields:read") {
+		destination = h.clientFieldsPath(workspaceID)
 	}
 	h.redirect(writer, request, destination)
 }

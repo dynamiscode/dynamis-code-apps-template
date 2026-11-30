@@ -24,6 +24,13 @@ templ clientsPage(data viewmodel.PageData) {
 	}
 }
 
+templ clientWriteResultPage(data viewmodel.PageData) {
+	@authLayout(data, data.T("clients.write_processed")) {
+		<h1>{ data.T("clients.write_processed") }</h1>
+		<p><a href="/">{ data.T("navigation.home") }</a></p>
+	}
+}
+
 // clientNewPage preserves the full-page create flow without JavaScript.
 templ clientNewPage(data viewmodel.PageData) {
 	@templates.DashboardShell(data, templates.DashboardHome) {

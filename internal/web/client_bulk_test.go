@@ -11,8 +11,7 @@ import (
 var bulkClientInput = regexp.MustCompile(`<input[^>]*\bname="client_id"[^>]*>`)
 var bulkClientValue = regexp.MustCompile(`\bvalue="([^"]+)"`)
 
-// TestClientBulkBarAndEndpoint checks that the bulk bar shows only to users who can act on clients, that the
-// endpoint archives the selected clients and returns to the list, and that a viewer cannot use it.
+// TestClientBulkBarAndEndpoint checks the bulk controls, neutral result, and viewer denial.
 func TestClientBulkBarAndEndpoint(t *testing.T) {
 	env := newClientsTestEnv(t)
 	for _, name := range []string{"Ada", "Bea"} {
@@ -69,8 +68,8 @@ func TestClientBulkBarAndEndpoint(t *testing.T) {
 		t.Fatalf("denied bulk archive changed the active list: %d %s", afterDenied.Code, afterDenied.Body.String())
 	}
 	archived := request(env.routes, http.MethodPost, env.listPath()+"/bulk", selected, env.cookies, nil)
-	if archived.Code != http.StatusSeeOther || archived.Header().Get("Location") != env.listPath() {
-		t.Fatalf("bulk archive = %d to %q, want 303 back to the list", archived.Code, archived.Header().Get("Location"))
+	if archived.Code != http.StatusSeeOther || archived.Header().Get("Location") != env.listPath()+"/result" {
+		t.Fatalf("bulk archive = %d to %q, want neutral result", archived.Code, archived.Header().Get("Location"))
 	}
 	active := request(env.routes, http.MethodGet, env.listPath(), nil, env.cookies, nil)
 	if strings.Contains(active.Body.String(), `name="client_id"`) {
