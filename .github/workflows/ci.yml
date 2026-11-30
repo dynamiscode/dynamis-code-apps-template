@@ -290,13 +290,7 @@ jobs:
         if: github.event_name == 'pull_request' && needs.changes.outputs.ux == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
-        run: |
-          set -euo pipefail
-          gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}" |
-            jq -e --arg head "$EXPECTED_HEAD" 'if .head.sha == $head then {pull_request: {body: .body, head: {sha: .head.sha}}} else error("PR head changed; run CI for the current head") end' > "$RUNNER_TEMP/ux-review-event.json"
-          node scripts/check-pr-ux-review.mjs "$RUNNER_TEMP/ux-review-event.json"
+        run: node scripts/check-current-pr-ux-review.mjs "$GITHUB_EVENT_PATH"
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod

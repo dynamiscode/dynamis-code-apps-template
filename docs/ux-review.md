@@ -9,6 +9,9 @@ For pull requests touching `internal/` or browser-related commands, CI requires
 a structured review record or a reasoned non-visual exemption. A reviewed
 record must name the current PR head SHA or an unambiguous prefix of at least
 seven hex digits. Update it after new commits and repeat the drive as applicable.
+For a stale revision, the check reports both commit IDs and available changed
+paths. Inspect those paths before updating the record; the check does not decide
+whether a change is visual.
 The check validates field shape, required state classifications, commit identity,
 and HTTPS link syntax. It does not fetch links or establish that artifacts are
 durable, accessible, or genuine; nor does it validate reasons, completeness of
@@ -86,11 +89,16 @@ save an image, use another approved browser with screenshot capture, or record
 the evidence gap as blocked.
 
 The verification procedure's `/tmp/verify-evidence/` directory is staging, not
-durable storage. Before cleanup or handoff, attach the synthetic-data screenshots
-and relevant logs to the pull request or another review-accessible durable
-artifact store. Link each artifact from the review record and check that a
-reviewer can open it. Do not publish HTML, logs, or screenshots until checked for
-credentials, personal data, session values, and other sensitive content.
+durable storage. Inspect every screenshot and log for credentials, personal
+data, session values, and other sensitive content before publishing.
+
+For GitHub pull requests, open `gh pr view <number> --web`, attach inspected
+synthetic-data screenshots to a PR comment, and record the journey, action,
+outcome, viewport, and revision in that comment. Link each attachment or its
+comment from the review record and confirm a reviewer can open it. Attachments
+may be accessible to anyone with their link; do not upload sensitive evidence.
+If PR attachments are unavailable, use another approved, reviewer-accessible
+artifact store. Do not substitute local paths or ephemeral runner artifacts.
 
 If the app, browser, or required state cannot be exercised, mark review
 **blocked**, explain the gap, and do not claim the UI work complete. Automated

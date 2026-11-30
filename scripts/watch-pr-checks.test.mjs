@@ -1,0 +1,146 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import test from "node:test";
+
+const script = fileURLToPath(new URL("./watch-pr-checks.mjs", import.meta.url));
+const pr = { number: 12, state: "open", head: { sha: "head", ref: "feature" }, base: { ref: "main" } };
+const run = { id: 1, head_sha: "head", name: "go", status: "completed", conclusion: "success", app: { id: 5 }, html_url: "https://github.com/acme/app/actions/runs/1" };
+
+function fixture() {
+  const dir = mkdtempSync(path.join(tmpdir(), "watch-ci-"));
+  const data = {
+    "repos/{owner}/{repo}": { full_name: "acme/app" },
+    "repos/acme/app/pulls/12": pr,
+    "repos/acme/app/pulls?state=open&per_page=100": [[pr]],
+    "repos/acme/app/branches/main/protection/required_status_checks": { checks: [{ context: "go", app_id: 5 }] },
+    "repos/acme/app/rulesets?includes_parents=true&per_page=100": [[]],
+    "repos/acme/app/commits/head/check-runs?per_page=100": [{ check_runs: [structuredClone(run)] }],
+    "repos/acme/app/commits/head/statuses?per_page=100": [[]],
+  };
+  writeFileSync(path.join(dir, "git"), `#!/usr/bin/env node\nconsole.log(process.argv[2] === 'rev-parse' ? 'head' : 'feature');\n`, { mode: 0o755 });
+  writeFileSync(path.join(dir, "gh"), `#!/usr/bin/env node
+const fs = require('node:fs');
+const data = JSON.parse(fs.readFileSync(process.env.FIXTURE));
+if (process.argv[2] === 'pr') {
+  if (data.graphqlError) { console.error('GraphQL 504 secret-token'); process.exit(1); }
+  console.log(JSON.stringify({number:12})); process.exit(0);
+}
+const key = process.argv.at(-1);
+if (!(key in data)) { console.error('missing endpoint secret-token'); process.exit(1); }
+let value = data[key];
+if (value && value.sequence) {
+  const file = process.env.FIXTURE + '.counts';
+  let counts = {}; try { counts = JSON.parse(fs.readFileSync(file)); } catch {}
+  const index = counts[key] || 0; counts[key] = index + 1; fs.writeFileSync(file, JSON.stringify(counts));
+  value = value.sequence[Math.min(index, value.sequence.length - 1)];
+}
+console.log(JSON.stringify(value));
+`, { mode: 0o755 });
+  const invoke = () => {
+    writeFileSync(path.join(dir, "data.json"), JSON.stringify(data));
+    try { rmSync(path.join(dir, "data.json.counts")); } catch {}
+    return spawnSync(process.execPath, [script, "--interval", "0.01", "--timeout", "2"], { encoding: "utf8", timeout: 15000, env: { ...process.env, PATH: `${dir}${path.delimiter}${process.env.PATH}`, GH_PATH: path.join(dir, "gh"), FIXTURE: path.join(dir, "data.json") } });
+  };
+  return { dir, data, invoke };
+}
+function check(fn) {
+  const f = fixture();
+  try { fn(f); } finally { rmSync(f.dir, { recursive: true, force: true }); }
+}
+
+test("reports completion for the active head and shows job context", () => check((f) => {
+  const result = f.invoke();
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /check go.*success.*actions\/runs\/1/);
+  assert.match(result.stdout, /CI complete for current head/);
+}));
+
+test("omits untrusted links and credentials from check and status output", () => check((f) => {
+  const checks = f.data["repos/acme/app/commits/head/check-runs?per_page=100"][0].check_runs;
+  checks[0].html_url = "https://attacker.invalid/secret-in-path?token=secret-query";
+  f.data["repos/acme/app/commits/head/statuses?per_page=100"] = [[
+    { id: 2, context: "external", state: "success", target_url: "https://user:secret-password@github.com/acme/app/actions/runs/2?token=secret-query" },
+    { id: 3, context: "wrong-repository", state: "success", target_url: "https://github.com/attacker/app/actions/runs/3" },
+    { id: 4, context: "signed-path", state: "success", target_url: "https://github.com/acme/app/actions/runs/4/secret-signed" },
+    { id: 5, context: "job", state: "success", target_url: "https://github.com/acme/app/actions/runs/5/job/6" },
+  ]];
+  const result = f.invoke();
+  assert.equal(result.status, 0, result.stderr);
+  assert.doesNotMatch(result.stdout + result.stderr, /attacker\.invalid|secret-|attacker\/app/);
+  assert.match(result.stdout, /https:\/\/github\.com\/acme\/app\/actions\/runs\/5\/job\/6/);
+}));
+
+test("falls back to REST when GraphQL is unavailable without exposing errors", () => check((f) => {
+  f.data.graphqlError = true;
+  const result = f.invoke();
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stderr, /using REST/);
+  assert.doesNotMatch(result.stderr, /secret-token/);
+}));
+
+test("missing, pending and unknown checks never report completion", () => check((f) => {
+  const key = "repos/acme/app/commits/head/check-runs?per_page=100";
+  for (const checks of [[], [{ ...run, status: "queued", conclusion: null }], [{ ...run, status: "mystery", conclusion: null }]]) {
+    f.data[key] = [{ check_runs: checks }];
+    const result = f.invoke();
+    assert.notEqual(result.status, 0);
+    assert.doesNotMatch(result.stdout, /CI complete/);
+    assert.match(result.stderr, /Timed out/);
+  }
+}));
+
+test("failure and cancellation fail; skipped jobs are reported", () => check((f) => {
+  const key = "repos/acme/app/commits/head/check-runs?per_page=100";
+  for (const conclusion of ["failure", "cancelled", "timed_out", "action_required"]) {
+    f.data[key][0].check_runs[0].conclusion = conclusion;
+    const result = f.invoke();
+    assert.notEqual(result.status, 0);
+    assert.match(result.stdout, new RegExp(conclusion));
+  }
+  f.data[key][0].check_runs[0].conclusion = "skipped";
+  const skipped = f.invoke();
+  assert.equal(skipped.status, 0, skipped.stderr);
+  assert.match(skipped.stdout, /skipped/);
+}));
+
+test("rejects stale head, wrong check SHA, inaccessible protection and rulesets", () => check((f) => {
+  const prKey = "repos/acme/app/pulls/12";
+  f.data[prKey] = { ...pr, head: { ...pr.head, sha: "stale" } };
+  assert.notEqual(f.invoke().status, 0);
+  f.data[prKey] = pr;
+  const key = "repos/acme/app/commits/head/check-runs?per_page=100";
+  f.data[key][0].check_runs[0].head_sha = "stale";
+  assert.notEqual(f.invoke().status, 0);
+  f.data[key][0].check_runs[0].head_sha = "head";
+  const protection = "repos/acme/app/branches/main/protection/required_status_checks";
+  const saved = f.data[protection];
+  delete f.data[protection];
+  const error = f.invoke();
+  assert.notEqual(error.status, 0);
+  assert.doesNotMatch(error.stderr, /secret-token/);
+  f.data[protection] = saved;
+  f.data["repos/acme/app/rulesets?includes_parents=true&per_page=100"] = [[{ target: "branch", enforcement: "active" }]];
+  assert.notEqual(f.invoke().status, 0);
+}));
+
+test("reports only changes while pending then completes", () => check((f) => {
+  const key = "repos/acme/app/commits/head/check-runs?per_page=100";
+  const waiting = [{ check_runs: [{ ...run, status: "in_progress", conclusion: null }] }];
+  f.data[key] = { sequence: [waiting, waiting, [{ check_runs: [run] }]] };
+  const result = f.invoke();
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal((result.stdout.match(/in_progress/g) || []).length, 1);
+  assert.match(result.stdout, /success/);
+}));
+
+test("rejects a head change during the watch", () => check((f) => {
+  const key = "repos/acme/app/pulls/12";
+  f.data[key] = { sequence: [pr, { ...pr, head: { ...pr.head, sha: "new-head" } }] };
+  const result = f.invoke();
+  assert.notEqual(result.status, 0);
+  assert.doesNotMatch(result.stdout, /CI complete/);
+}));
