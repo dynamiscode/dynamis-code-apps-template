@@ -272,7 +272,7 @@ func (s *Service) ReplaceInvitation(ctx context.Context, actor Principal, invita
 }
 
 func (s *Service) createInvitation(ctx context.Context, actor Principal, email string, role Role, lifetime time.Duration, audit AuditContext, replaceID InvitationID, roleIDs []WorkspaceRoleID) (NewInvitation, error) {
-	if s.require(ctx, actor, InvitationsManage) != nil {
+	if s.require(ctx, actor, "invitations:create") != nil {
 		if err := s.auditInvitationDenied(ctx, actor, replaceID, "create", audit); err != nil {
 			return NewInvitation{}, err
 		}
@@ -311,13 +311,22 @@ func (s *Service) createInvitation(ctx context.Context, actor Principal, email s
 	if err := s.lockInvitationRoles(ctx, tx, actor.WorkspaceID); err != nil {
 		return NewInvitation{}, err
 	}
-	currentActor, err := s.authorizePrincipal(ctx, tx, actor, actor.WorkspaceID, InvitationsManage)
+	currentActor, err := s.authorizePrincipal(ctx, tx, actor, actor.WorkspaceID, "invitations:create")
 	if err != nil || (role == Admin && currentActor.Role != Owner) {
 		_ = tx.Rollback()
 		if err := s.auditInvitationDenied(ctx, actor, replaceID, "create", audit); err != nil {
 			return NewInvitation{}, err
 		}
 		return NewInvitation{}, ErrForbidden
+	}
+	if replaceID != 0 {
+		if _, err := s.authorizePrincipal(ctx, tx, actor, actor.WorkspaceID, "invitations:delete"); err != nil {
+			_ = tx.Rollback()
+			if auditErr := s.auditInvitationDenied(ctx, actor, replaceID, "create", audit); auditErr != nil {
+				return NewInvitation{}, auditErr
+			}
+			return NewInvitation{}, ErrForbidden
+		}
 	}
 	snapshot, err := s.invitationRoleAccess(ctx, tx, currentActor, role, roleIDs)
 	if err != nil {
@@ -394,7 +403,7 @@ func (s *Service) ResendInvitation(
 	lifetime time.Duration,
 	audit AuditContext,
 ) (string, error) {
-	if s.require(ctx, actor, InvitationsManage) != nil {
+	if s.require(ctx, actor, "invitations:resend") != nil {
 		if err := s.auditInvitationDenied(ctx, actor, invitationID, "resend", audit); err != nil {
 			return "", err
 		}
@@ -419,7 +428,7 @@ func (s *Service) ResendInvitation(
 	if err := s.lockInvitationRoles(ctx, tx, actor.WorkspaceID); err != nil {
 		return "", err
 	}
-	currentActor, err := s.authorizePrincipal(ctx, tx, actor, actor.WorkspaceID, InvitationsManage)
+	currentActor, err := s.authorizePrincipal(ctx, tx, actor, actor.WorkspaceID, "invitations:resend")
 	if err != nil {
 		_ = tx.Rollback()
 		if err := s.auditInvitationDenied(ctx, actor, invitationID, "resend", audit); err != nil {
@@ -439,7 +448,7 @@ func (s *Service) ResendInvitation(
 	); err != nil {
 		return "", ErrNotFound
 	}
-	roleIDs, offeredSnapshot, _, err := s.invitationOffer(ctx, tx, invitationID)
+	roleIDs, offeredSnapshot, _, _, err := s.invitationOffer(ctx, tx, invitationID)
 	if err != nil {
 		return "", err
 	}
@@ -495,7 +504,7 @@ func (s *Service) ResendInvitation(
 	}
 	result, err := s.exec(ctx, tx, `
 		UPDATE invitations
-		SET secret_hash = ?, active_email = ?, expires_at = ?, expired_at = NULL, invited_by_user_id = ?
+		SET secret_hash = ?, active_email = ?, expires_at = ?, expired_at = NULL, invited_by_user_id = ?, issuer_permission = 'invitations:resend'
 		WHERE id = ? AND accepted_at IS NULL AND revoked_at IS NULL
 	`, hashSecret(secret), email, timestamp(now.Add(lifetime)), actor.UserID, invitationID)
 	if err != nil {
@@ -526,7 +535,7 @@ func (s *Service) RevokeInvitation(
 	invitationID InvitationID,
 	audit AuditContext,
 ) error {
-	if s.require(ctx, actor, InvitationsManage) != nil {
+	if s.require(ctx, actor, "invitations:delete") != nil {
 		if err := s.auditInvitationDenied(ctx, actor, invitationID, "revoke", audit); err != nil {
 			return err
 		}
@@ -538,7 +547,7 @@ func (s *Service) RevokeInvitation(
 		return err
 	}
 	defer tx.Rollback()
-	if s.requireTx(ctx, tx, actor, InvitationsManage) != nil {
+	if s.requireTx(ctx, tx, actor, "invitations:delete") != nil {
 		_ = tx.Rollback()
 		if err := s.auditInvitationDenied(ctx, actor, invitationID, "revoke", audit); err != nil {
 			return err
@@ -621,7 +630,7 @@ func (s *Service) ListInvitations(
 	ctx context.Context,
 	actor Principal,
 ) ([]Invitation, error) {
-	if s.require(ctx, actor, InvitationsManage) != nil {
+	if s.require(ctx, actor, "invitations:read") != nil {
 		return nil, ErrForbidden
 	}
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
@@ -629,7 +638,7 @@ func (s *Service) ListInvitations(
 		return nil, err
 	}
 	defer tx.Rollback()
-	if s.requireTx(ctx, tx, actor, InvitationsManage) != nil {
+	if s.requireTx(ctx, tx, actor, "invitations:read") != nil {
 		return nil, ErrForbidden
 	}
 	rows, err := tx.QueryContext(ctx, s.bind(`
@@ -912,11 +921,11 @@ func (s *Service) acceptLoadedInvitation(
 	if err := s.lockInvitationRoles(ctx, tx, invitation.WorkspaceID); err != nil {
 		return Invitation{}, err
 	}
-	roleIDs, offeredSnapshot, inviter, err := s.invitationOffer(ctx, tx, invitation.ID)
+	roleIDs, offeredSnapshot, inviter, issuerPermission, err := s.invitationOffer(ctx, tx, invitation.ID)
 	if err != nil {
 		return invitation, errInvitationAuthority
 	}
-	current, err := s.authorize(ctx, tx, inviter, invitation.WorkspaceID, InvitationsManage)
+	current, err := s.authorize(ctx, tx, inviter, invitation.WorkspaceID, issuerPermission)
 	if err != nil {
 		return invitation, errInvitationAuthority
 	}

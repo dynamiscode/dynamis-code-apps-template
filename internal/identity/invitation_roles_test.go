@@ -119,7 +119,7 @@ func TestInvitationDelegationAndCurrentAuthority(t *testing.T) {
 	bootstrap := bootstrapOwner(t, service)
 	owner := mustAuthorize(t, service, bootstrap.UserID, bootstrap.WorkspaceID, InvitationsManage)
 	for _, role := range []struct{ id, grants string }{
-		{"manager", `[{"Permission":"invitations:manage","Conditions":null},{"Permission":"workspace:read","Conditions":null}]`},
+		{"manager", `[{"Permission":"invitations:create","Conditions":null},{"Permission":"workspace:read","Conditions":null}]`},
 		{"allowed", `[{"Permission":"workspace:read","Conditions":null}]`},
 		{"denied", `[{"Permission":"members:read","Conditions":null}]`},
 	} {
@@ -129,7 +129,7 @@ func TestInvitationDelegationAndCurrentAuthority(t *testing.T) {
 	}
 	scoped := owner
 	scoped.AuthMethod = "api_token"
-	scoped.Permissions = map[Permission]bool{InvitationsManage: true}
+	scoped.Permissions = map[Permission]bool{"invitations:create": true}
 	if _, err := service.CreateInvitation(ctx, scoped, "scoped@example.com", Member, 0, AuditContext{}, "allowed"); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("credential delegated beyond scope: %v", err)
 	}
@@ -142,7 +142,7 @@ func TestInvitationDelegationAndCurrentAuthority(t *testing.T) {
 	if err := service.SetMemberWorkspaceRoles(ctx, owner, memberID, []WorkspaceRoleID{"manager"}, AuditContext{}); err != nil {
 		t.Fatal(err)
 	}
-	manager := mustAuthorize(t, service, managerID, bootstrap.WorkspaceID, InvitationsManage)
+	manager := mustAuthorize(t, service, managerID, bootstrap.WorkspaceID, "invitations:create")
 	if _, err := service.CreateInvitation(ctx, manager, "denied@example.com", Member, 0, AuditContext{}, "denied"); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("delegated excess: %v", err)
 	}

@@ -361,7 +361,7 @@ func testHandlerWithBodyLimit(t *testing.T, storage func(*config.Storage), bodyL
 		identity.WorkspaceRead, identity.WorkspaceUpdate, identity.WorkspaceExport,
 		identity.OwnershipTransfer, identity.MembersRead, identity.MembersManage,
 		identity.RolesRead, identity.RolesCreate, identity.RolesUpdate, identity.RolesDelete, identity.RolesAssign,
-		identity.InvitationsManage, identity.WebhooksRead, identity.WebhooksManage,
+		"invitations:read", "invitations:create", "invitations:resend", "invitations:delete", "members:delete", identity.WebhooksRead, identity.WebhooksManage,
 		identity.ResourcesRead, identity.ResourcesWrite, identity.SCIMManage,
 		"clients:read", "clients:create", "clients:update", "clients:archive", "clients:restore", "clients:delete",
 		"client_fields:read", "client_fields:create", "client_fields:archive", "client_fields:restore", "client_fields:delete",

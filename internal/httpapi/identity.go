@@ -188,7 +188,7 @@ func (h *handler) removeMember(writer http.ResponseWriter, request *http.Request
 		h.invalidRequest(writer, request, "The request parameters are invalid.")
 		return
 	}
-	principal, ok := h.workspaceBearer(writer, request, workspaceID, identity.MembersManage)
+	principal, ok := h.workspaceBearer(writer, request, workspaceID, "members:delete")
 	if !ok {
 		return
 	}
@@ -243,7 +243,7 @@ func (h *handler) listInvitations(writer http.ResponseWriter, request *http.Requ
 		h.invalidRequest(writer, request, "The request parameters are invalid.")
 		return
 	}
-	principal, ok := h.workspaceBearer(writer, request, workspaceID, identity.InvitationsManage)
+	principal, ok := h.workspaceBearer(writer, request, workspaceID, "invitations:read")
 	if !ok {
 		return
 	}
@@ -256,14 +256,16 @@ func (h *handler) listInvitations(writer http.ResponseWriter, request *http.Requ
 	for index, invitation := range invitations {
 		result[index] = invitationDTO(invitation)
 	}
-	roles, err := h.identity.ListInvitationRoles(request.Context(), principal)
-	if err != nil {
-		h.identityProblem(writer, request, err)
-		return
-	}
-	available := make([]map[string]any, 0, len(roles))
-	for _, role := range roles {
-		available = append(available, map[string]any{"id": role.ID, "name": role.Name})
+	available := make([]map[string]any, 0)
+	if principal.Permissions["invitations:create"] {
+		roles, err := h.identity.ListInvitationRoles(request.Context(), principal)
+		if err != nil {
+			h.identityProblem(writer, request, err)
+			return
+		}
+		for _, role := range roles {
+			available = append(available, map[string]any{"id": role.ID, "name": role.Name})
+		}
 	}
 	writeJSON(writer, http.StatusOK, map[string]any{"invitations": result, "availableRoles": available})
 }
@@ -274,7 +276,7 @@ func (h *handler) createInvitation(writer http.ResponseWriter, request *http.Req
 		h.invalidRequest(writer, request, "The request parameters are invalid.")
 		return
 	}
-	principal, ok := h.workspaceBearer(writer, request, workspaceID, identity.InvitationsManage)
+	principal, ok := h.workspaceBearer(writer, request, workspaceID, "invitations:create")
 	if !ok {
 		return
 	}
@@ -314,7 +316,7 @@ func (h *handler) resendInvitation(writer http.ResponseWriter, request *http.Req
 		h.invalidRequest(writer, request, "The request parameters are invalid.")
 		return
 	}
-	principal, ok := h.workspaceBearer(writer, request, workspaceID, identity.InvitationsManage)
+	principal, ok := h.workspaceBearer(writer, request, workspaceID, "invitations:resend")
 	if !ok {
 		return
 	}
@@ -323,18 +325,12 @@ func (h *handler) resendInvitation(writer http.ResponseWriter, request *http.Req
 		h.identityProblem(writer, request, err)
 		return
 	}
-	invitations, err := h.identity.ListInvitations(request.Context(), principal)
+	invitation, err := h.identity.InvitationForSecret(request.Context(), secret)
 	if err != nil {
-		h.internal(writer, request)
+		h.identityProblem(writer, request, err)
 		return
 	}
-	for _, invitation := range invitations {
-		if invitation.ID == invitationID {
-			h.writeInvitationLink(writer, request, http.StatusOK, invitation, secret)
-			return
-		}
-	}
-	h.identityProblem(writer, request, identity.ErrInvalidInvitation)
+	h.writeInvitationLink(writer, request, http.StatusOK, invitation, secret)
 }
 
 func (h *handler) revokeInvitation(writer http.ResponseWriter, request *http.Request) {
@@ -344,7 +340,7 @@ func (h *handler) revokeInvitation(writer http.ResponseWriter, request *http.Req
 		h.invalidRequest(writer, request, "The request parameters are invalid.")
 		return
 	}
-	principal, ok := h.workspaceBearer(writer, request, workspaceID, identity.InvitationsManage)
+	principal, ok := h.workspaceBearer(writer, request, workspaceID, "invitations:delete")
 	if !ok {
 		return
 	}

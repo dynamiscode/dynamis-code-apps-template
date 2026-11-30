@@ -100,7 +100,11 @@ func (h *Handler) memberMutation(writer http.ResponseWriter, request *http.Reque
 		return
 	}
 	workspaceID := identity.ParseWorkspaceIDOrZero(request.PathValue("workspaceId"))
-	principal, _, _, ok := h.managementPrincipal(writer, request, workspaceID, identity.MembersManage)
+	permission := identity.MembersManage
+	if request.FormValue("action") == "remove" {
+		permission = "members:delete"
+	}
+	principal, _, _, ok := h.managementPrincipal(writer, request, workspaceID, permission)
 	if !ok {
 		return
 	}
@@ -148,34 +152,24 @@ func (h *Handler) memberMutation(writer http.ResponseWriter, request *http.Reque
 
 func (h *Handler) invitationsPage(writer http.ResponseWriter, request *http.Request) {
 	workspaceID := identity.ParseWorkspaceIDOrZero(request.PathValue("workspaceId"))
-	principal, session, csrf, ok := h.workspaceSession(writer, request, workspaceID, identity.InvitationsManage)
-	if !ok {
-		return
-	}
-	invitations, err := h.identity.ListInvitations(request.Context(), principal)
-	if err != nil {
-		h.renderError(writer, http.StatusInternalServerError)
-		return
-	}
-	roles, err := h.identity.ListInvitationRoles(request.Context(), principal)
-	if err != nil {
-		h.renderError(writer, http.StatusInternalServerError)
-		return
-	}
-	workspaces, err := h.identity.ListWorkspaces(request.Context(), session.UserID)
-	if err != nil {
-		h.renderError(writer, http.StatusInternalServerError)
-		return
-	}
-	h.renderInvitationComponent(writer, request, http.StatusOK, viewmodel.PageData{
-		Title: "Invitations", NavPage: "invitations", NavSection: "settings", CSRF: csrf, Workspace: workspaceByID(workspaces, workspaceID),
-		Workspaces: workspaces, Invitations: invitations, InvitationRoles: roles, InvitationCanAdmin: principal.Role == identity.Owner,
-	}, invitationManagementView)
+	h.renderInvitationResult(writer, request, workspaceID, "", "", "")
 }
 
 func (h *Handler) invitationMutation(writer http.ResponseWriter, request *http.Request) {
 	workspaceID := identity.ParseWorkspaceIDOrZero(request.PathValue("workspaceId"))
-	principal, _, csrf, ok := h.managementPrincipal(writer, request, workspaceID, identity.InvitationsManage)
+	var permission identity.Permission
+	switch request.FormValue("action") {
+	case "create":
+		permission = "invitations:create"
+	case "resend":
+		permission = "invitations:resend"
+	case "revoke":
+		permission = "invitations:delete"
+	default:
+		h.renderError(writer, http.StatusBadRequest)
+		return
+	}
+	principal, _, csrf, ok := h.managementPrincipal(writer, request, workspaceID, permission)
 	if !ok {
 		return
 	}
@@ -219,21 +213,16 @@ func (h *Handler) invitationMutation(writer http.ResponseWriter, request *http.R
 			h.managementError(writer, request, workspaceID, "The invitation could not be resent.")
 			return
 		}
-		invitations, err := h.identity.ListInvitations(request.Context(), principal)
+		invitation, err := h.identity.InvitationForSecret(request.Context(), secret)
 		if err != nil {
-			h.renderError(writer, http.StatusInternalServerError)
+			h.managementError(writer, request, workspaceID, "The invitation could not be found.")
 			return
 		}
-		for _, invitation := range invitations {
-			if invitation.ID == invitationID {
-				link := invitationURL(h.publicURL, secret)
-				workspaceLocale, _ := h.identity.GetWorkspaceLocale(request.Context(), workspaceID)
-				_, warning := h.deliverInvitation(request, workspaceID.String(), invitation.Email, link, workspaceLocale)
-				h.renderInvitationResult(writer, request, workspaceID, csrf, link, warning)
-				return
-			}
-		}
-		h.managementError(writer, request, workspaceID, "The invitation could not be found.")
+		link := invitationURL(h.publicURL, secret)
+		workspaceLocale, _ := h.identity.GetWorkspaceLocale(request.Context(), workspaceID)
+		_, warning := h.deliverInvitation(request, workspaceID.String(), invitation.Email, link, workspaceLocale)
+		h.renderInvitationResult(writer, request, workspaceID, csrf, link, warning)
+		return
 	case "revoke":
 		if request.FormValue("confirm_revoke") != "yes" {
 			h.managementError(writer, request, workspaceID, "Confirm invitation revocation to continue.")
@@ -250,19 +239,37 @@ func (h *Handler) invitationMutation(writer http.ResponseWriter, request *http.R
 }
 
 func (h *Handler) renderInvitationResult(writer http.ResponseWriter, request *http.Request, workspaceID identity.WorkspaceID, csrf, link, warning string) {
-	principal, session, _, ok := h.workspaceSession(writer, request, workspaceID, identity.InvitationsManage)
+	principal, session, currentCSRF, ok := h.workspaceSession(writer, request, workspaceID, "")
 	if !ok {
 		return
 	}
-	invitations, err := h.identity.ListInvitations(request.Context(), principal)
-	if err != nil {
-		h.renderError(writer, http.StatusInternalServerError)
+	canRead := principal.Permissions["invitations:read"]
+	canCreate := principal.Permissions["invitations:create"]
+	canResend := principal.Permissions["invitations:resend"]
+	canDelete := principal.Permissions["invitations:delete"]
+	if !canRead && !canCreate && !canResend && !canDelete {
+		h.renderError(writer, http.StatusForbidden)
 		return
 	}
-	roles, err := h.identity.ListInvitationRoles(request.Context(), principal)
-	if err != nil {
-		h.renderError(writer, http.StatusInternalServerError)
-		return
+	if csrf == "" {
+		csrf = currentCSRF
+	}
+	var invitations []identity.Invitation
+	var roles []identity.WorkspaceRole
+	var err error
+	if canRead {
+		invitations, err = h.identity.ListInvitations(request.Context(), principal)
+		if err != nil {
+			h.renderError(writer, http.StatusInternalServerError)
+			return
+		}
+	}
+	if canCreate {
+		roles, err = h.identity.ListInvitationRoles(request.Context(), principal)
+		if err != nil {
+			h.renderError(writer, http.StatusInternalServerError)
+			return
+		}
 	}
 	workspaces, err := h.identity.ListWorkspaces(request.Context(), session.UserID)
 	if err != nil {
@@ -272,6 +279,7 @@ func (h *Handler) renderInvitationResult(writer http.ResponseWriter, request *ht
 	h.renderInvitationComponent(writer, request, http.StatusOK, viewmodel.PageData{
 		Title: "Invitations", NavPage: "invitations", NavSection: "settings", CSRF: csrf, Workspace: workspaceByID(workspaces, workspaceID),
 		Workspaces: workspaces, Invitations: invitations, InvitationRoles: roles, InvitationCanAdmin: principal.Role == identity.Owner, InvitationURL: link,
+		InvitationCanRead: canRead, InvitationCanCreate: canCreate, InvitationCanResend: canResend, InvitationCanDelete: canDelete,
 		DeliveryWarning: warning,
 	}, invitationManagementView)
 }
