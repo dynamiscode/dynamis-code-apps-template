@@ -12,7 +12,7 @@ func TestWorkspaceRoleTokenCeilingAndRevocation(t *testing.T) {
 	bootstrap := bootstrapOwner(t, service)
 	owner := mustAuthorize(t, service, bootstrap.UserID, bootstrap.WorkspaceID, RolesCreate)
 	change := RoleChange{Kind: RoleChangeCreate, Draft: WorkspaceRoleDraft{
-		Name: "Client readers", Grants: []RoleGrant{{Permission: "clients:read"}},
+		Name: "File readers", Grants: []RoleGrant{{Permission: "files:read"}},
 	}}
 	preview, err := service.PreviewWorkspaceRoleChange(ctx, owner, change, RoleImpactQuery{})
 	if err != nil {
@@ -31,21 +31,21 @@ func TestWorkspaceRoleTokenCeilingAndRevocation(t *testing.T) {
 	if err := service.SetMemberWorkspaceRoles(ctx, owner, member, []WorkspaceRoleID{roles[0].ID}, AuditContext{}); err != nil {
 		t.Fatal(err)
 	}
-	reader := mustAuthorize(t, service, user, bootstrap.WorkspaceID, "clients:read")
-	token, err := service.CreateAPIToken(ctx, reader, "reader", []Permission{"clients:read"}, nil, AuditContext{})
+	reader := mustAuthorize(t, service, user, bootstrap.WorkspaceID, "files:read")
+	token, err := service.CreateAPIToken(ctx, reader, "reader", []Permission{"files:read"}, nil, AuditContext{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := service.AuthenticateAPIToken(ctx, token.Secret, "clients:read", AuditContext{}); err != nil {
+	if _, err := service.AuthenticateAPIToken(ctx, token.Secret, "files:read", AuditContext{}); err != nil {
 		t.Fatalf("assigned permission denied: %v", err)
 	}
-	if _, err := service.AuthenticateAPIToken(ctx, token.Secret, "clients:update", AuditContext{}); !errors.Is(err, ErrForbidden) {
+	if _, err := service.AuthenticateAPIToken(ctx, token.Secret, "files:create", AuditContext{}); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("outside token scope = %v, want forbidden", err)
 	}
 	if err := service.SetMemberWorkspaceRoles(ctx, owner, member, nil, AuditContext{}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := service.AuthenticateAPIToken(ctx, token.Secret, "clients:read", AuditContext{}); !errors.Is(err, ErrForbidden) {
+	if _, err := service.AuthenticateAPIToken(ctx, token.Secret, "files:read", AuditContext{}); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("removed role still authorizes token: %v", err)
 	}
 	ownerToken, err := service.CreateAPIToken(ctx, owner, "owner limited", []Permission{RolesRead}, nil, AuditContext{})

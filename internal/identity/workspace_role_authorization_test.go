@@ -6,6 +6,35 @@ import (
 	"testing"
 )
 
+func TestDisabledPermissionCannotBeGranted(t *testing.T) {
+	service, _ := newTestService(t)
+	ctx := context.Background()
+	bootstrap := bootstrapOwner(t, service)
+	owner := mustAuthorize(t, service, bootstrap.UserID, bootstrap.WorkspaceID, RolesCreate)
+	permissions := []Permission{"disabled_feature:read"}
+	clientsEnabled := false
+	for _, entry := range roleCatalog() {
+		if entry.Permission == "clients:read" {
+			clientsEnabled = true
+			break
+		}
+	}
+	if !clientsEnabled {
+		permissions = append(permissions, "clients:read")
+	}
+	for _, permission := range permissions {
+		change := RoleChange{Kind: RoleChangeCreate, Draft: WorkspaceRoleDraft{
+			Name: "Disabled", Grants: []RoleGrant{{Permission: permission, Conditions: []RoleCondition{RoleConditionCreatedByCurrentMember}}},
+		}}
+		if _, err := service.PreviewWorkspaceRoleChange(ctx, owner, change, RoleImpactQuery{}); !errors.Is(err, ErrInvalidRole) {
+			t.Errorf("preview with disabled permission %q = %v", permission, err)
+		}
+		if _, err := service.Authorize(ctx, bootstrap.UserID, bootstrap.WorkspaceID, permission); !errors.Is(err, ErrForbidden) {
+			t.Errorf("authorize disabled permission %q = %v", permission, err)
+		}
+	}
+}
+
 func TestConditionalGrantsFailClosedAndIndependentGrantAllows(t *testing.T) {
 	service, db := newTestService(t)
 	ctx := context.Background()

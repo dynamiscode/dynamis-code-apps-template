@@ -67,7 +67,10 @@ func TestStagesStartEmptyAndRetainCreationOrder(t *testing.T) {
 	if err := db.QueryRowContext(ctx, `INSERT INTO users (email, created_at) VALUES (?, ?) RETURNING id`, "member@example.com", time.Now().UTC().Format(time.RFC3339Nano)).Scan(&memberID); err != nil {
 		t.Fatal(err)
 	}
-	if err := auth.AddMember(ctx, owner, memberID, identity.Member, identity.AuditContext{}); err != nil {
+	if _, err := db.ExecContext(ctx, `INSERT INTO workspace_roles (workspace_id, id, version, name, parents, grants) VALUES (?, 'stage-reader', 1, 'Stage reader', '[]', '[{"Permission":"resources:read"},{"Permission":"engagement_stages:read"}]')`, boot.WorkspaceID); err != nil {
+		t.Fatal(err)
+	}
+	if err := auth.AddMember(ctx, owner, memberID, identity.Member, identity.AuditContext{}, "stage-reader"); err != nil {
 		t.Fatal(err)
 	}
 	member, err := auth.Authorize(ctx, memberID, boot.WorkspaceID, identity.ResourcesRead)
@@ -557,11 +560,14 @@ func TestCompleteNextAction(t *testing.T) {
 	if err := svc.CompleteNextAction(ctx, owner, boot.WorkspaceID, e.ID, first.NextAction.Version, identity.AuditContext{}); !errors.Is(err, ErrStaleNextAction) {
 		t.Fatalf("stale: %v", err)
 	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO workspace_roles (workspace_id,id,version,name,parents,grants) VALUES (?, 'viewer', 1, 'Viewer', '[]', '[{"Permission":"resources:read"},{"Permission":"engagements:read"}]')`, boot.WorkspaceID); err != nil {
+		t.Fatal(err)
+	}
 	var viewerID identity.UserID
 	if err := db.QueryRowContext(ctx, `INSERT INTO users (email, created_at) VALUES (?, ?) RETURNING id`, "viewer@example.com", time.Now().UTC().Format(time.RFC3339Nano)).Scan(&viewerID); err != nil {
 		t.Fatal(err)
 	}
-	if err := auth.AddMember(ctx, owner, viewerID, identity.Viewer, identity.AuditContext{}); err != nil {
+	if err := auth.AddMember(ctx, owner, viewerID, identity.Member, identity.AuditContext{}, "viewer"); err != nil {
 		t.Fatal(err)
 	}
 	viewer, err := auth.Authorize(ctx, viewerID, boot.WorkspaceID, identity.ResourcesRead)
@@ -754,11 +760,14 @@ func TestNextActionDueList(t *testing.T) {
 			t.Fatalf("invalid action %+v: %v", invalid, err)
 		}
 	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO workspace_roles (workspace_id,id,version,name,parents,grants) VALUES (?, 'viewer', 1, 'Viewer', '[]', '[{"Permission":"resources:read"},{"Permission":"clients:read"},{"Permission":"engagements:read"}]')`, boot.WorkspaceID); err != nil {
+		t.Fatal(err)
+	}
 	var viewerID identity.UserID
 	if err := db.QueryRowContext(ctx, `INSERT INTO users (email, created_at) VALUES (?, ?) RETURNING id`, "viewer@example.com", time.Now().UTC().Format(time.RFC3339Nano)).Scan(&viewerID); err != nil {
 		t.Fatal(err)
 	}
-	if err := auth.AddMember(ctx, owner, viewerID, identity.Viewer, identity.AuditContext{}); err != nil {
+	if err := auth.AddMember(ctx, owner, viewerID, identity.Member, identity.AuditContext{}, "viewer"); err != nil {
 		t.Fatal(err)
 	}
 	viewer, err := auth.Authorize(ctx, viewerID, boot.WorkspaceID, identity.ResourcesRead)

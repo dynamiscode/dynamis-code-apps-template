@@ -2,6 +2,7 @@ package identity
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -66,8 +67,33 @@ func TestPostgresIdentityLifecycle(t *testing.T) {
 	for roleIndex, role := range []Role{Owner, Admin, Member, Viewer} {
 		for permission, grants := range authorizationMatrix {
 			_, err := service.Authorize(ctx, roleUsers[role], bootstrap.WorkspaceID, permission)
-			if want := grants[roleIndex]; (want && err != nil) || (!want && !errors.Is(err, ErrForbidden)) {
+			if want := roleIndex < 2 && grants[roleIndex]; (want && err != nil) || (!want && !errors.Is(err, ErrForbidden)) {
 				t.Errorf("PostgreSQL role %s permission %s error = %v, want allowed = %v", role, permission, err, want)
+			}
+		}
+	}
+	for roleIndex, role := range []Role{Member, Viewer} {
+		var roleGrants []RoleGrant
+		for permission, grants := range authorizationMatrix {
+			if grants[roleIndex+2] {
+				roleGrants = append(roleGrants, RoleGrant{Permission: permission})
+			}
+		}
+		encoded, err := json.Marshal(roleGrants)
+		if err != nil {
+			t.Fatal(err)
+		}
+		roleID := string(role) + "-matrix"
+		if _, err := service.exec(ctx, db, `INSERT INTO workspace_roles (workspace_id, id, version, name, parents, grants) VALUES (?, ?, 1, ?, '[]', ?)`, bootstrap.WorkspaceID, roleID, roleID, string(encoded)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := service.exec(ctx, db, `INSERT INTO workspace_role_assignments (workspace_id, member_id, role_id) SELECT workspace_id, id, ? FROM workspace_members WHERE workspace_id = ? AND user_id = ?`, roleID, bootstrap.WorkspaceID, roleUsers[role]); err != nil {
+			t.Fatal(err)
+		}
+		for permission, grants := range authorizationMatrix {
+			_, err := service.Authorize(ctx, roleUsers[role], bootstrap.WorkspaceID, permission)
+			if want := grants[roleIndex+2]; (want && err != nil) || (!want && !errors.Is(err, ErrForbidden)) {
+				t.Errorf("PostgreSQL assigned role %s permission %s error = %v, want allowed = %v", role, permission, err, want)
 			}
 		}
 	}

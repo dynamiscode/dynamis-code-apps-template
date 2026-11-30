@@ -68,7 +68,7 @@ func addMember(
 	t.Helper()
 	var userID identity.UserID
 	if err := db.QueryRowContext(ctx,
-		"INSERT INTO users (email, created_at) VALUES (?, ?) RETURNING id",
+		"INSERT INTO users (email, created_at) VALUES ($1, $2) RETURNING id",
 		email, time.Now().UTC().Format(time.RFC3339Nano),
 	).Scan(&userID); err != nil {
 		t.Fatal(err)

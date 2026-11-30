@@ -450,6 +450,10 @@ func (h *Handler) transactionsCreate(w http.ResponseWriter, r *http.Request) {
 			h.renderError(w, http.StatusUnprocessableEntity)
 			return
 		}
+		var limit *transactions.RefundLimitError
+		if errors.As(err, &limit) {
+			draft.refundRemaining = transactions.FormatAmount(limit.Remaining, limit.Currency, string(h.pageLocale(w, viewmodel.PageData{})))
+		}
 		h.renderTransactions(w, r, http.StatusUnprocessableEntity, draft, "")
 		return
 	}

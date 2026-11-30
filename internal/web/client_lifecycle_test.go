@@ -20,11 +20,14 @@ func addMemberSession(t *testing.T, env clientsTestEnv, email string, role ident
 	if err != nil {
 		t.Fatal(err)
 	}
-	invitation, err := env.auth.CreateInvitation(ctx, invitations, email, role, time.Hour, identity.AuditContext{})
+	if _, err := env.db.ExecContext(ctx, `INSERT INTO workspace_roles (workspace_id,id,version,name,parents,grants) VALUES (?, 'client-archiver', 1, 'Client archiver', '[]', '[{"Permission":"workspace:read"},{"Permission":"resources:read"},{"Permission":"clients:read"},{"Permission":"clients:archive"},{"Permission":"clients:restore"},{"Permission":"client_fields:read"}]')`, env.workspaceID); err != nil {
+		t.Fatal(err)
+	}
+	invitation, err := env.auth.CreateInvitation(ctx, invitations, email, role, time.Hour, identity.AuditContext{}, "client-archiver")
 	if err != nil {
 		t.Fatal(err)
 	}
-	userID, _, err := env.auth.CreateInvitedLocalUser(ctx, invitation.Secret, "member-long-password", identity.AuditContext{})
+	userID, _, err := env.auth.CreateInvitedLocalUser(ctx, fixtureInvitationProof(t, env.auth, invitation.Secret), "member-long-password", identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
 	}

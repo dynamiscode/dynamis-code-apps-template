@@ -285,7 +285,7 @@ func (h *Handler) renderClientList(
 		ListSelectable:    h.canAttemptClientAction(request, principal, workspaceID, "clients:archive") || h.canAttemptClientAction(request, principal, workspaceID, "clients:delete"),
 		ClientDraft:       draft,
 		FieldsPath:        h.clientFieldsPath(workspaceID),
-		CanManageFields:   h.canAttemptClientAction(request, principal, workspaceID, "client_fields:read"),
+		CanManageFields:   h.canAttemptClientAction(request, principal, workspaceID, "client_fields:create") || h.canAttemptClientAction(request, principal, workspaceID, "client_fields:archive") || h.canAttemptClientAction(request, principal, workspaceID, "client_fields:restore") || h.canAttemptClientAction(request, principal, workspaceID, "client_fields:delete"),
 		IntakeEnabled:     intakeEnabled, IntakeActive: intakeActive, IntakeReady: intakeReady, IntakeUnavailable: intakeUnavailable, IntakeLink: intakeLink,
 	})
 }
@@ -487,7 +487,7 @@ func (h *Handler) renderClientDetailWithTimeline(writer http.ResponseWriter, req
 	}
 	var transactionsEntries []transactions.Entry
 	transactionsPage := 1
-	canReadTransactions := h.transactions != nil && identity.CanReadTransactions(principal) && request.PathValue("engagementId") == ""
+	canReadTransactions := h.transactions != nil && h.canAttemptClientAction(request, principal, workspaceID, "transactions:read") && request.PathValue("engagementId") == ""
 	if canReadTransactions {
 		if raw := request.URL.Query().Get("transactions_page"); raw != "" {
 			transactionsPage, err = strconv.Atoi(raw)
@@ -707,7 +707,7 @@ func (h *Handler) renderClientDetailWithTimeline(writer http.ResponseWriter, req
 		ClientReturnQuery:   request.URL.Query().Get("return"),
 		EngagementReturn:    engagementReturnPath(workspaceID, request.URL.Query().Get("engagement_return")),
 		FieldsPath:          h.clientFieldsPath(workspaceID),
-		CanManageFields:     h.canAttemptClientAction(request, principal, workspaceID, "client_fields:read"),
+		CanManageFields:     h.canAttemptClientAction(request, principal, workspaceID, "client_fields:create") || h.canAttemptClientAction(request, principal, workspaceID, "client_fields:archive") || h.canAttemptClientAction(request, principal, workspaceID, "client_fields:restore") || h.canAttemptClientAction(request, principal, workspaceID, "client_fields:delete"),
 		CanArchiveClients:   h.canAttemptClientAction(request, principal, workspaceID, "clients:archive"),
 		CanRestoreClients:   h.canAttemptClientAction(request, principal, workspaceID, "clients:restore"),
 		CanCreateEngagement: principal.Permissions["engagements:create"], CanUpdateEngagement: canUpdateEngagement,

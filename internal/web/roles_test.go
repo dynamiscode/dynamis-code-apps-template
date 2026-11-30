@@ -3,13 +3,14 @@ package web
 import (
 	"bytes"
 	"context"
+	"net/http"
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"example.com/dynamis-code/apps-template/internal/i18n"
 	"example.com/dynamis-code/apps-template/internal/identity"
-	"example.com/dynamis-code/apps-template/internal/web/components/organisms"
 	"example.com/dynamis-code/apps-template/internal/web/viewmodel"
 )
 
@@ -102,18 +103,28 @@ func TestRoleDraftRecoveryKeepsOnlySubmittedDraft(t *testing.T) {
 }
 
 func TestRoleNavigationFollowsAuthority(t *testing.T) {
-	catalog, err := i18n.New()
-	if err != nil {
+	ctx := context.Background()
+	handler, db, auth, _, workspaceID, owner := emailWebTest(t)
+	principal := mustPrincipal(t, auth, owner.UserID, workspaceID, identity.MembersCreate)
+	roleID := fixtureWorkspaceRole(t, auth, principal, identity.WorkspaceRead)
+	var member identity.UserID
+	if err := db.QueryRowContext(ctx, `INSERT INTO users (email, created_at) VALUES ('role-nav@example.com', 'now') RETURNING id`).Scan(&member); err != nil {
 		t.Fatal(err)
 	}
-	for _, allowed := range []bool{false, true} {
-		data := viewmodel.PageData{Catalog: catalog, Locale: "en", NavSection: "settings", CanViewWorkspaceRoles: allowed}
-		var output bytes.Buffer
-		if err := organisms.WorkspaceNav(data).Render(context.Background(), &output); err != nil {
+	if err := auth.AddMember(ctx, principal, member, identity.Member, identity.AuditContext{}, roleID); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		userID  identity.UserID
+		allowed bool
+	}{{owner.UserID, true}, {member, false}} {
+		session, err := auth.CreateSession(ctx, tc.userID, "local", "", time.Hour, identity.AuditContext{})
+		if err != nil {
 			t.Fatal(err)
 		}
-		if strings.Contains(output.String(), "/settings/roles") != allowed {
-			t.Errorf("role navigation visibility for authority %v", allowed)
+		page := request(handler, http.MethodGet, "/workspaces/"+workspaceID.String()+"/settings/general", nil, []*http.Cookie{{Name: "session", Value: session.Secret}, {Name: "csrf", Value: session.CSRFSecret}}, nil)
+		if page.Code != http.StatusOK || strings.Contains(page.Body.String(), "/settings/roles") != tc.allowed {
+			t.Errorf("role navigation visibility for authority %v: status %d", tc.allowed, page.Code)
 		}
 	}
 }

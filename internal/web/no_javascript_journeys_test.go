@@ -195,19 +195,23 @@ func TestNoJavaScriptSettingsFormsRenderAndValidate(t *testing.T) {
 	}
 
 	provisioning := request(handler, http.MethodGet, base+"/provisioning", nil, cookies, nil)
-	if provisioning.Code != http.StatusOK || strings.Count(provisioning.Body.String(), `action="`+base+`/provisioning" method="post"`) != 2 {
-		t.Fatalf("provisioning page should render two ordinary POST forms: %d", provisioning.Code)
+	if provisioning.Code != http.StatusOK || strings.Count(provisioning.Body.String(), `action="`+base+`/provisioning" method="post"`) != 3 {
+		t.Fatalf("provisioning page should render three ordinary POST forms: %d", provisioning.Code)
 	}
 }
 
 func TestNoJavaScriptWebhookDeleteNeedsNativeConfirmation(t *testing.T) {
 	handler, _, auth, _, workspaceID, owner, _ := webhookWebTest(t)
 	cookies, csrf := noJSSession(t, auth, owner.UserID)
+	token, err := auth.CreateAPIToken(context.Background(), mustPrincipal(t, auth, owner.UserID, workspaceID, "clients:read"), "webhook authority", []identity.Permission{"clients:read"}, nil, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
 	base := "/workspaces/" + workspaceID.String() + "/settings/webhooks"
 
 	created := request(handler, http.MethodPost, base, url.Values{
 		"action": {"create"}, "csrf": {csrf}, "name": {"No-JS fixture"},
-		"url": {"https://hooks.example.test/no-js"}, "events": {"client.created"},
+		"url": {"https://hooks.example.test/no-js"}, "events": {"client.created"}, "token_id": {token.ID.String()},
 	}, cookies, nil)
 	if created.Code != http.StatusOK {
 		t.Fatalf("webhook create = %d: %s", created.Code, created.Body.String())

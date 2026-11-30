@@ -127,16 +127,50 @@ func TestListRequiresWorkspaceRead(t *testing.T) {
 	if entry, err := service.Create(ctx, actor, owner.WorkspaceID, "No duration", nil, testPrices()); err != nil || entry.DurationMinutes != nil {
 		t.Fatalf("optional duration = %+v, %v", entry, err)
 	}
+	change := identity.RoleChange{Kind: identity.RoleChangeCreate, Draft: identity.WorkspaceRoleDraft{
+		Name:   "Catalog reader",
+		Grants: []identity.RoleGrant{{Permission: "catalog_entries:read"}, {Permission: "prices:read"}, {Permission: "currencies:read"}},
+	}}
+	preview, err := auth.PreviewWorkspaceRoleChange(ctx, actor, change, identity.RoleImpactQuery{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := auth.ApplyWorkspaceRoleChange(ctx, actor, change, preview.PreviewToken, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	roles, err := auth.ListWorkspaceRoles(ctx, actor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var readerRole identity.WorkspaceRoleID
+	for _, workspaceRole := range roles {
+		if workspaceRole.Name == "Catalog reader" {
+			readerRole = workspaceRole.ID
+		}
+	}
+	if readerRole == "" {
+		t.Fatal("catalog reader role not found")
+	}
 	for _, role := range []identity.Role{identity.Admin, identity.Member, identity.Viewer} {
-		invitation, err := auth.CreateInvitation(ctx, actor, string(role)+"@example.com", role, time.Hour, identity.AuditContext{})
+		invitationRole := role
+		var roleIDs []identity.WorkspaceRoleID
+		if role != identity.Admin {
+			invitationRole = identity.Member
+			roleIDs = []identity.WorkspaceRoleID{readerRole}
+		}
+		invitation, err := auth.CreateInvitation(ctx, actor, string(role)+"@example.com", invitationRole, time.Hour, identity.AuditContext{}, roleIDs...)
 		if err != nil {
 			t.Fatal(err)
 		}
-		userID, _, err := auth.CreateInvitedLocalUser(ctx, invitation.Secret, "long-enough-password", identity.AuditContext{})
+		proof, err := auth.BeginInvitationEmailVerification(ctx, invitation.Secret)
 		if err != nil {
 			t.Fatal(err)
 		}
-		principal, err := auth.Authorize(ctx, userID, owner.WorkspaceID, identity.ResourcesRead)
+		userID, _, err := auth.CreateInvitedLocalUser(ctx, proof.Secret, "long-enough-password", identity.AuditContext{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		principal, err := auth.Authorize(ctx, userID, owner.WorkspaceID, "catalog_entries:read")
 		if err != nil {
 			t.Fatal(err)
 		}

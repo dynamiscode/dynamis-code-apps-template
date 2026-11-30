@@ -576,12 +576,14 @@ func disableTransactionsSource(relative string, raw []byte) []byte {
 	case "internal/listviews/service_test.go":
 		value = removeText(value, "\ttransactionsView, err :=", "\tif _, err := service.Create(ctx, actor, workspace, \"unknown\"")
 		value = removeBlockIncludingEnd(value, "func TestTransactionsViewsRequireTransactionsReadPermission(", "\n}\n")
+		value = removeBlockIncludingEnd(value, "func TestTransactionViewsRequireTransactionReadNotOtherResourceRead(", "\n}\n")
 	case "internal/listprefs/service.go":
 		value = removeLinesContaining(value, `ListTransactions = "transactions"`)
 		value = strings.ReplaceAll(value, "ListClients, ListItems, ListFiles, ListMembers, ListTransactions", "ListClients, ListItems, ListFiles, ListMembers")
 		value = strings.ReplaceAll(value, "\tif listKey == ListTransactions {\n\t\t_, err := s.auth.PlanResourceAccess(ctx, actor, workspaceID, \"transactions:read\")\n\t\treturn err\n\t}\n", "")
 		value = strings.ReplaceAll(value, "\tif listKey == ListTransactions {\n\t\t_, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, \"transactions:read\")\n\t\treturn err\n\t}\n", "")
 	case "internal/listprefs/service_test.go":
+		value = removeText(value, "\ttransactionToken, err :=", "\tgot, err := service.Get(ctx, actor")
 		value = removeText(value, "\tif err := service.Set(ctx, actor, boot.WorkspaceID, ListTransactions", "\tgot, err = service.Get(ctx, actor, boot.WorkspaceID, ListClients")
 	case "internal/web/list_views.go":
 		value = removeText(value, "\tcase listviews.ListTransactions:\n", "\t}\n")
@@ -670,6 +672,9 @@ func catalogPath(relative string) bool {
 func disableCatalogSource(relative string, raw []byte) []byte {
 	value := string(raw)
 	switch relative {
+	case "internal/httpapi/handler_test.go":
+		value = removeLinesContaining(value, `"catalog_entries:read",`)
+		value = strings.ReplaceAll(value, `"prices:read", "prices:create", "prices:update", "prices:delete", `, "")
 	case "internal/bootstrap/app.go", "internal/httpapi/handler.go", "internal/web/handler.go", "internal/web/handler_test.go":
 		if relative == "internal/httpapi/handler.go" {
 			value = removeText(value, "func NewHandlerWithCatalog(", "func NewHandlerWithCatalogAndEngagement(")
@@ -784,6 +789,7 @@ func disableCatalogSource(relative string, raw []byte) []byte {
 		value = removeLineStarting(value, "Catalog currency migration 000045")
 		value = removeLineStarting(value, "Catalog revision migration 000056")
 	case "internal/web/localization.go":
+		value = strings.ReplaceAll(value, ", CatalogEnabled: h.catalogService != nil && readErr == nil", "")
 		value = removeLinesContaining(value, "h.catalogService")
 	case "api/openapi.json":
 		var document map[string]any
@@ -837,6 +843,7 @@ func clientsPath(relative string) bool {
 		strings.HasPrefix(relative, "internal/web/integration_authority") ||
 		relative == "internal/web/public_intake.go" || relative == "internal/web/public_intake.templ" || relative == "internal/web/public_intake_templ.go" ||
 		relative == "internal/platform/database/migrations/000042_public_intake.sql" || relative == "internal/platform/database/migrations/000055_public_intake_encrypted_token.sql" ||
+		relative == "internal/webhooks/client_events_test.go" || relative == "internal/webhooks/service_ids_test.go" ||
 		relative == "internal/identity/engagement_membership_test.go" ||
 		relative == "internal/identity/mcp_oauth_conditional_test.go" ||
 		relative == "internal/engagement/engagement.go" || relative == "internal/engagement/list.go" || relative == "internal/engagement/list_test.go" ||
@@ -924,6 +931,23 @@ func disableClientsSource(relative string, raw []byte) []byte {
 		for _, group := range []string{`{"clients",`, `{"client_fields",`, `{"engagements",`, `{"public_intake",`} {
 			value = removeLinesContaining(value, group)
 		}
+	case "internal/identity/resource_access_test.go":
+		value = removeBlockIncludingEnd(value, "func TestConditionalResourceTokenAndCurrentGrants(", "\n}\n")
+		value = removeLinesContaining(value, `"context"`)
+		value = removeLinesContaining(value, `"errors"`)
+	case "internal/identity/workspace_role_authorization_test.go":
+		value = removeBlockIncludingEnd(value, "func TestConditionalGrantsFailClosedAndIndependentGrantAllows(", "\n}\n")
+	case "internal/identity/workspace_role_delegation_test.go":
+		value = removeBlockIncludingEnd(value, "func TestConditionalCurrentMemberDoesNotProveDelegation(", "\n}\n")
+		if !strings.Contains(value, "context.") {
+			value = removeLinesContaining(value, `"context"`)
+		}
+		if !strings.Contains(value, "errors.") {
+			value = removeLinesContaining(value, `"errors"`)
+		}
+		if !strings.Contains(value, "testing.") {
+			value = removeLinesContaining(value, `"testing"`)
+		}
 	case "internal/identity/workspace_role_catalog_test.go":
 		value = strings.ReplaceAll(value, `"clients:read", "engagements:update", `, "")
 		value = strings.ReplaceAll(value, `"public_intake:manage", `, "")
@@ -941,12 +965,50 @@ func disableClientsSource(relative string, raw []byte) []byte {
 		value = removeLinesContaining(value, `"client_fields:read",`)
 	case "internal/web/mcp_consent_test.go":
 		value = removeBlockIncludingEnd(value, "func TestMCPClientCascadeConsent(", "\n}\n")
+	case "internal/web/no_javascript_journeys_test.go":
+		value = removeBlockIncludingEnd(value, "func TestNoJavaScriptWebhookDeleteNeedsNativeConfirmation(", "\n}\n")
 	case "internal/web/public_pages.templ", "internal/web/public_pages_templ.go":
 		value = removeText(value, "\tcase \"engagements:delete\":", "\tcase \"client_fields:read\":")
 	case "internal/i18n/locales/en.json", "internal/i18n/locales/es.json":
 		value = removeLinesContaining(value, `"oauth.scope_engagements_delete"`)
 	case "internal/portability/service.go":
 		value = removeText(value, "\tif s.clients != nil {\n\t\tpermissions = append(permissions, \"clients:read\"", "\tfor _, entry := range catalog {")
+	case "internal/portability/service_test.go":
+		value = removeBlockIncludingEnd(value, "func TestEngagementExportFiltersParentsAndHistoryBeforeLimit(", "\n}\n")
+	case "internal/jobs/email_test.go":
+		value = removeBlockIncludingEnd(value, "func TestIntakeEmailRechecksCapabilityAndAuthority(", "\n}\n")
+		for _, name := range []string{`"database/sql"`, `"strconv"`, `"strings"`, `/internal/identity"`} {
+			value = removeLinesContaining(value, name)
+		}
+	case "internal/webhooks/authority_test.go":
+		value = removeBlockIncludingEnd(value, "func TestWebhookDeliveryRechecksTokenAndClientVisibility(", "\n}\n")
+		value = removeBlockIncludingEnd(value, "func TestWebhookDeliveryAuditsAndStopsAfterRevocation(", "\n}\n")
+		for _, name := range []string{`"net/http"`, `"net/http/httptest"`, `/internal/jobs"`, `/internal/platform/id"`} {
+			value = removeLinesContaining(value, name)
+		}
+		value = strings.Replace(value, `[]identity.Permission{"clients:read"}`, `[]identity.Permission{identity.WorkspaceRead}`, 1)
+		value = removeText(value, "\tcreated, err := service.Create(ctx, owner, owner.WorkspaceID,", "\tcheck := func(want string)")
+		value = strings.Replace(value, "\tcheck := func(want string)", "\tvar webhookID int64\n\tif err := db.QueryRow(`INSERT INTO webhooks (workspace_id, name, url, secret_ciphertext, events, created_at) VALUES (?, 'delivery', 'https://example.com/hook', '', '[\"client.created\"]', ?) RETURNING id`, owner.WorkspaceID, time.Now().UTC().Format(time.RFC3339Nano)).Scan(&webhookID); err != nil { t.Fatal(err) }\n\tif _, err := db.Exec(`INSERT INTO webhook_authority (webhook_id, user_id, token_id, scopes) VALUES (?, ?, ?, ?)`, webhookID, owner.UserID, token.ID, `[\"workspace:read\"]`); err != nil { t.Fatal(err) }\n\tcheck := func(want string)", 1)
+		value = removeText(value, "\tcheck(\"active\")", "\tcheck(\"forbidden\")")
+		value = strings.ReplaceAll(value, "created.ID", "webhookID")
+	case "internal/webhooks/authorization_test.go":
+		value = removeBlockIncludingEnd(value, "func TestWebhookActionsRespectTokenCeilingAndCurrentMembership(", "\n}\n")
+	case "internal/webhooks/delivery_rules_test.go":
+		value = removeText(value, "// TestDeliveredRowIsNotOverwrittenByLaterFailure", "func TestDeliveredRowIsNotOverwrittenByLaterFailure")
+		value = removeBlockIncludingEnd(value, "func TestDeliveredRowIsNotOverwrittenByLaterFailure(", "\n}\n")
+		value = removeLinesContaining(value, `"context"`)
+		value = removeLinesContaining(value, `/internal/identity"`)
+		value = removeLinesContaining(value, `/internal/platform/config"`)
+	case "internal/webhooks/service_test.go":
+		value = removeText(value, "// Webhook secrets sealed before ENCRYPTION_KEY existed", "func TestLegacyWebhookSecretsDeliverAfterGeneralKeyIsAdded")
+		value = removeText(value, "// Without a primary key, creation is refused.", "func TestCreateRefusesWithoutKeyAndRotateRecordsGeneralVersion")
+		value = removeBlockIncludingEnd(value, "func publishTestEvent(", "\n}\n")
+		for _, name := range []string{"TestEventsAreSignedEncryptedAndDeliveredOnce", "TestDeliveryRetriesAreBoundedAndRedacted", "TestExhaustedWebhookJobSettlesDelivery", "webhookTestToken", "TestLegacyWebhookSecretsDeliverAfterGeneralKeyIsAdded", "TestCreateRefusesWithoutKeyAndRotateRecordsGeneralVersion"} {
+			value = removeBlockIncludingEnd(value, "func "+name+"(", "\n}\n")
+		}
+		for _, name := range []string{`"crypto/hmac"`, `"crypto/sha256"`, `"encoding/base64"`, `"encoding/json"`, `"io"`, `"net/http"`, `"net/http/httptest"`, `"strings"`, `"sync/atomic"`, `/internal/platform/id"`} {
+			value = removeLinesContaining(value, name)
+		}
 	case "internal/platform/database/migrate.go":
 		value = removeLinesContaining(value, `/internal/platform/id"`)
 		value = removeText(value, "\t\tif migration.version == 51 {", "\t\tif migration.version == 63 {")
@@ -960,15 +1022,20 @@ func disableClientsSource(relative string, raw []byte) []byte {
 		value = removeText(value, "type EngagementOption struct", "func (s *Service) SetBookingStatus(")
 		value = strings.ReplaceAll(value, ", b.engagement_id FROM scheduling_bookings", " FROM scheduling_bookings")
 		value = strings.ReplaceAll(value, ", &b.EngagementID", "")
+		value = removeLinesContaining(value, "engagementPlan, engagementErr :=")
+		value = strings.ReplaceAll(value, ", b.engagement_id, COALESCE(g.assignee_id, 0) FROM scheduling_bookings b JOIN catalog_entries e ON e.id = b.entry_id LEFT JOIN engagements g ON g.id = b.engagement_id AND g.workspace_id = b.workspace_id", " FROM scheduling_bookings b JOIN catalog_entries e ON e.id = b.entry_id")
+		value = removeLinesContaining(value, "var assigned identity.UserID")
+		value = strings.ReplaceAll(value, ", &assigned", "")
+		value = removeBlockIncludingEnd(value, "\t\tif engagementErr != nil", "\t\t}\n")
 		value = removeText(value, "func (s *Service) Book(ctx", "func (s *Service) BookWithEngagement(")
 		value = strings.ReplaceAll(value, "BookWithEngagement(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, resource ResourceID, entry catalog.EntryID, start time.Time, link *engagement.ID)", "Book(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, resource ResourceID, entry catalog.EntryID, start time.Time)")
 		value = strings.ReplaceAll(value, "resource, entry, start, link)", "resource, entry, start)")
 		value = strings.ReplaceAll(value, "start time.Time, link *engagement.ID)", "start time.Time)")
 		value = strings.ReplaceAll(value, ", EngagementID: link", "")
-		value = removeText(value, "\tif err := validateEngagement(", "\t// Lock the resource")
+		value = removeText(value, "\tif err := s.validateEngagement(", "\t// Lock the resource")
 		value = strings.ReplaceAll(value, ", status, engagement_id) VALUES ($1, $2, $3, $4, $5, $6, $7)", ", status) VALUES ($1, $2, $3, $4, $5, $6)")
 		value = strings.ReplaceAll(value, ", b.Status, link).Scan", ", b.Status).Scan")
-		if start := strings.Index(value, "func validateEngagement("); start >= 0 {
+		if start := strings.Index(value, "func (s *Service) validateEngagement("); start >= 0 {
 			value = value[:start]
 		}
 	case "internal/scheduling/service_test.go":
@@ -1006,7 +1073,7 @@ func disableClientsSource(relative string, raw []byte) []byte {
 		value = removeLinesContaining(value, "EngagementID *string")
 		value = removeLinesContaining(value, "link := schedulingEngagementID")
 		value = strings.ReplaceAll(value, "BookWithEngagement(r.Context(), principal, workspace, resource, catalog.ParseEntryID(body.EntryID), body.Start, link)", "Book(r.Context(), principal, workspace, resource, catalog.ParseEntryID(body.EntryID), body.Start)")
-		value = removeText(value, "func schedulingEngagementID(", "func (h *handler) listSchedulingResources(")
+		value = removeText(value, "func schedulingEngagementID(", "func (h *handler) schedulingBookingResult(")
 	case "internal/web/scheduling.go":
 		value = removeLinesContaining(value, `/internal/engagement"`)
 		value = removeText(value, "\tvar engagements []scheduling.EngagementOption", "\tif h.catalogService != nil")
@@ -1117,6 +1184,9 @@ func disableClientsSource(relative string, raw []byte) []byte {
 		value = removeText(value, "\tclient := serveAuthorized(handler, http.MethodPost", "\n\tdeleted := serveAuthorized(handler, http.MethodDelete")
 	case "internal/httpapi/handler_test.go":
 		value = removeLinesContaining(value, `/internal/clients"`)
+		value = removeLinesContaining(value, `"engagements:read",`)
+		value = removeLinesContaining(value, `"clients:read",`)
+		value = removeLinesContaining(value, `"client_fields:read",`)
 		value = removeText(value, "\tcollection := \"/api/v1/workspaces/\" + workspaceID + \"/clients\"", "\n\tif err := db.Close();")
 		value = strings.Replace(value, "handler, db, workspaceID, token := testHandler(t)", "handler, db, _, _ := testHandler(t)", 1)
 		value = strings.Replace(value, "\n\t\tclients.NewService(db, cfg.Database.Driver, auth, cfg.Data.ClientFieldsMaxPerWorkspace, webhookService))", ")", 1)
@@ -1385,6 +1455,7 @@ func disableFilesSource(relative string, raw []byte) []byte {
 		value = strings.ReplaceAll(value, "\tfileService *appfiles.Service,\n", "")
 		value = strings.Replace(value, "webhooks: webhookService, files: fileService", "webhooks: webhookService", 1)
 	case "internal/httpapi/handler_test.go":
+		value = removeLinesContaining(value, `"files:read",`)
 		value = removeImport(value, "appfiles")
 		value = strings.Replace(value, "\tcfg.Storage.LocalPath = t.TempDir()\n", "", 1)
 		value = removeText(value, "\tobjectStore, err := appfiles.NewStore(ctx, cfg.Storage)", "\thandler, err := NewHandlerWithEngagement(")

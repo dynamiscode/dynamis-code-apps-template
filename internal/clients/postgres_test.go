@@ -34,24 +34,12 @@ func newPostgresFixture(t *testing.T) fixture {
 	}
 	suffix := time.Now().UTC().Format("20060102150405.000000000")
 	now := time.Now().UTC().Format(time.RFC3339Nano)
-	var ownerID, memberID, viewerID identity.UserID
+	var ownerID identity.UserID
 	var workspaceID identity.WorkspaceID
 	if err := db.QueryRowContext(ctx,
 		"INSERT INTO users (email, created_at) VALUES ($1, $2) RETURNING id",
 		"clients-owner-"+suffix+"@example.com", now,
 	).Scan(&ownerID); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.QueryRowContext(ctx,
-		"INSERT INTO users (email, created_at) VALUES ($1, $2) RETURNING id",
-		"clients-viewer-"+suffix+"@example.com", now,
-	).Scan(&viewerID); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.QueryRowContext(ctx,
-		"INSERT INTO users (email, created_at) VALUES ($1, $2) RETURNING id",
-		"clients-member-"+suffix+"@example.com", now,
-	).Scan(&memberID); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.QueryRowContext(ctx,
@@ -62,8 +50,8 @@ func newPostgresFixture(t *testing.T) fixture {
 	}
 	if _, err := db.ExecContext(ctx, `
 		INSERT INTO workspace_members (workspace_id, user_id, role, created_at)
-		VALUES ($1, $2, 'owner', $3), ($1, $4, 'viewer', $3), ($1, $5, 'member', $3)
-	`, workspaceID, ownerID, now, viewerID, memberID); err != nil {
+		VALUES ($1, $2, 'owner', $3)
+	`, workspaceID, ownerID, now); err != nil {
 		t.Fatal(err)
 	}
 	auth, err := identity.NewService(db, config.Postgres)
@@ -75,15 +63,9 @@ func newPostgresFixture(t *testing.T) fixture {
 		t.Fatal(err)
 	}
 	owner.AuthMethod = "test"
-	viewer, err := auth.Authorize(ctx, viewerID, workspaceID, identity.ResourcesRead)
-	if err != nil {
-		t.Fatal(err)
-	}
+	member := addMember(t, ctx, db, auth, owner, workspaceID, "clients-member-"+suffix+"@example.com", identity.Member)
+	viewer := addMember(t, ctx, db, auth, owner, workspaceID, "clients-viewer-"+suffix+"@example.com", identity.Viewer)
 	viewer.AuthMethod = "test"
-	member, err := auth.Authorize(ctx, memberID, workspaceID, identity.ResourcesWrite)
-	if err != nil {
-		t.Fatal(err)
-	}
 	member.AuthMethod = "test"
 	service := NewService(db, config.Postgres, auth, 50)
 	return fixture{

@@ -167,13 +167,16 @@ func TestClientInlineFieldRejectsForgedRequests(t *testing.T) {
 		{"field", detail + "/field", url.Values{"csrf": {env.csrf}, "version": {"1"}, "field": {"archived"}, "value": {"forged"}}, env.cookies, http.StatusBadRequest},
 		{"version", detail + "/field", url.Values{"csrf": {env.csrf}, "version": {"-1"}, "field": {"phone"}, "value": {"999"}}, env.cookies, http.StatusBadRequest},
 		{"missing value", detail + "/field", url.Values{"csrf": {env.csrf}, "version": {"1"}, "field": {"phone"}}, env.cookies, http.StatusBadRequest},
-		{"client", env.listPath() + "/" + clients.ClientID(999999).String() + "/field", url.Values{"csrf": {env.csrf}, "version": {"1"}, "field": {"phone"}, "value": {"999"}}, env.cookies, http.StatusNotFound},
+		{"client", env.listPath() + "/" + clients.ClientID(999999).String() + "/field", url.Values{"csrf": {env.csrf}, "version": {"1"}, "field": {"phone"}, "value": {"999"}}, env.cookies, http.StatusSeeOther},
 		{"workspace", "/workspaces/" + identity.WorkspaceID(999999).String() + "/clients/" + strings.TrimPrefix(detail, env.listPath()+"/") + "/field", url.Values{"csrf": {env.csrf}, "version": {"1"}, "field": {"phone"}, "value": {"999"}}, env.cookies, http.StatusNotFound},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := request(env.routes, http.MethodPost, tc.path, tc.values, tc.cookies, nil)
 			if got.Code != tc.status {
 				t.Fatalf("response = %d, want %d: %s", got.Code, tc.status, got.Body.String())
+			}
+			if tc.name == "client" && got.Header().Get("Location") != env.listPath()+"/result" {
+				t.Fatalf("missing client redirected to %q", got.Header().Get("Location"))
 			}
 		})
 	}

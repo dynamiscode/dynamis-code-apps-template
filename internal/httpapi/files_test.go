@@ -185,15 +185,21 @@ func viewerAPIToken(t *testing.T, db *sql.DB, workspaceID string) string {
 	if _, err := db.Exec("INSERT INTO workspace_members (workspace_id, user_id, role, created_at) VALUES (?, ?, ?, ?)", workspaceKey, userID, "viewer", now); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := db.Exec(`INSERT INTO workspace_roles (workspace_id, id, version, name, parents, grants) VALUES (?, 'file-reader', 1, 'File reader', '[]', '[{"Permission":"files:read"}]')`, workspaceKey); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO workspace_role_assignments (workspace_id, member_id, role_id) SELECT workspace_id, id, 'file-reader' FROM workspace_members WHERE workspace_id = ? AND user_id = ?`, workspaceKey, userID); err != nil {
+		t.Fatal(err)
+	}
 	auth, err := identity.NewService(db, config.SQLite)
 	if err != nil {
 		t.Fatal(err)
 	}
-	principal, err := auth.Authorize(ctx, userID, workspaceKey, identity.ResourcesRead)
+	principal, err := auth.Authorize(ctx, userID, workspaceKey, "files:read")
 	if err != nil {
 		t.Fatal(err)
 	}
-	token, err := auth.CreateAPIToken(ctx, principal, "viewer", []identity.Permission{identity.ResourcesRead}, nil, identity.AuditContext{})
+	token, err := auth.CreateAPIToken(ctx, principal, "viewer", []identity.Permission{"files:read"}, nil, identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
 	}

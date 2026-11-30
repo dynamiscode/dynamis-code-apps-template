@@ -102,14 +102,7 @@ func TestTransactionsTotalsWeb(t *testing.T) {
 		t.Fatalf("Spanish totals: %d %s", spanish.Code, spanish.Body)
 	}
 	for _, role := range []identity.Role{identity.Admin, identity.Member, identity.Viewer} {
-		inv, err := auth.CreateInvitation(ctx, actor, string(role)+"@example.com", role, time.Hour, identity.AuditContext{})
-		if err != nil {
-			t.Fatal(err)
-		}
-		user, _, err := auth.CreateInvitedLocalUser(ctx, inv.Secret, "long-enough-password", identity.AuditContext{})
-		if err != nil {
-			t.Fatal(err)
-		}
+		user := fixtureInvitedUser(t, auth, actor, string(role)+"@example.com", role, identity.WorkspaceRead)
 		s, err := auth.CreateSession(ctx, user, "local", "", time.Hour, identity.AuditContext{})
 		if err != nil {
 			t.Fatal(err)

@@ -56,6 +56,28 @@ func TestTransactionsPruningRejectsHistoricalViews(t *testing.T) {
 		t.Fatalf("unexpected list view pruning: %s", pruned)
 	}
 }
+func TestTransactionsOmissionKeepsOtherListTests(t *testing.T) {
+	_, file, _, _ := runtime.Caller(0)
+	root := filepath.Clean(filepath.Join(filepath.Dir(file), "..", ".."))
+	for _, tc := range []struct{ path, kept string }{
+		{"internal/listprefs/service_test.go", "TestPreferencesMergeIndependentlyAndResetByUserWorkspaceAndList"},
+		{"internal/listviews/service_test.go", "TestSharedViewsAreSharedAndRefusedOutsideTheRules"},
+	} {
+		t.Run(tc.path, func(t *testing.T) {
+			source, err := os.ReadFile(filepath.Join(root, tc.path))
+			if err != nil {
+				t.Fatal(err)
+			}
+			output := string(disableTransactionsSource(tc.path, source))
+			if strings.Contains(output, "ListTransactions") || strings.Contains(output, `"transactions:read"`) || !strings.Contains(output, tc.kept) {
+				t.Fatal("transaction pruning removed unrelated tests or retained transaction tests")
+			}
+			if _, err := parser.ParseFile(token.NewFileSet(), tc.path, output, 0); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
 
 func TestTransactionsOmissionPrunesCapabilityEvidence(t *testing.T) {
 	_, file, _, _ := runtime.Caller(0)

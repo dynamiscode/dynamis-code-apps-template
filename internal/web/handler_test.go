@@ -64,6 +64,47 @@ func fixtureInvitationProof(t *testing.T, auth *identity.Service, secret string)
 	}
 	return proof.Secret
 }
+func fixtureInvitedUser(t *testing.T, auth *identity.Service, actor identity.Principal, email string, role identity.Role, permissions ...identity.Permission) identity.UserID {
+	t.Helper()
+	ctx := context.Background()
+	var roleIDs []identity.WorkspaceRoleID
+	if role != identity.Admin {
+		grants := make([]identity.RoleGrant, 0, len(permissions))
+		for _, permission := range permissions {
+			grants = append(grants, identity.RoleGrant{Permission: permission})
+		}
+		change := identity.RoleChange{Kind: identity.RoleChangeCreate, Draft: identity.WorkspaceRoleDraft{Name: email, Grants: grants}}
+		preview, err := auth.PreviewWorkspaceRoleChange(ctx, actor, change, identity.RoleImpactQuery{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := auth.ApplyWorkspaceRoleChange(ctx, actor, change, preview.PreviewToken, identity.AuditContext{}); err != nil {
+			t.Fatal(err)
+		}
+		roles, err := auth.ListWorkspaceRoles(ctx, actor)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, candidate := range roles {
+			if candidate.Name == email {
+				roleIDs = append(roleIDs, candidate.ID)
+			}
+		}
+		if len(roleIDs) != 1 {
+			t.Fatal("fixture role not found")
+		}
+		role = identity.Member
+	}
+	invitation, err := auth.CreateInvitation(ctx, actor, email, role, time.Hour, identity.AuditContext{}, roleIDs...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	user, _, err := auth.CreateInvitedLocalUser(ctx, fixtureInvitationProof(t, auth, invitation.Secret), "long-enough-password", identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return user
+}
 
 func TestMFAOptionsRenderAsJSON(t *testing.T) {
 	catalog, err := i18n.New()

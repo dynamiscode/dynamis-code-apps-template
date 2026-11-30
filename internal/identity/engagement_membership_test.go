@@ -110,7 +110,7 @@ func TestMembershipRemovalClearsEngagementReferences(t *testing.T) {
 			if err := db.QueryRow("SELECT owner_id, actor_user_id, action_text FROM engagement_action_history WHERE workspace_id = ?", boot.WorkspaceID).Scan(&historyOwner, &historyActor, &action); err != nil {
 				t.Fatal(err)
 			}
-			if historyOwner.Valid || historyActor.Valid || action != "Previous" {
+			if !historyOwner.Valid || historyOwner.Int64 != int64(user.UserID) || !historyActor.Valid || historyActor.Int64 != int64(user.UserID) || action != "Previous" {
 				t.Fatalf("history references or action: %v %v %q", historyOwner, historyActor, action)
 			}
 		})

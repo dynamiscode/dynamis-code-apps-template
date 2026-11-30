@@ -34,7 +34,10 @@ func TestCatalogWorkspaceNavigation(t *testing.T) {
 	}
 	data := viewmodel.PageData{Catalog: catalog, Locale: "en", Workspace: identity.WorkspaceSummary{ID: workspaceID}, NavPage: "catalog"}
 	for _, enabled := range []bool{false, true} {
-		data.CatalogEnabled = enabled
+		data.NavPaths = map[string]string{}
+		if enabled {
+			data.NavPaths["catalog"] = "/workspaces/" + workspaceID.String() + "/catalog"
+		}
 		var body bytes.Buffer
 		if err := organisms.WorkspaceNav(data).Render(context.Background(), &body); err != nil {
 			t.Fatal(err)
@@ -155,6 +158,7 @@ func TestNavigationComponentsEscapeInput(t *testing.T) {
 	data := viewmodel.PageData{
 		Catalog: catalog, Locale: "es", NavSection: "settings", NavPage: "invitations",
 		Workspace: identity.WorkspaceSummary{ID: workspaceID, Name: "<script>", Role: identity.Viewer},
+		NavPaths:  map[string]string{"people": "/workspaces/" + workspaceID.String() + "/settings/invitations"},
 		CSRF:      `"><script>`,
 	}
 	for name, component := range components {

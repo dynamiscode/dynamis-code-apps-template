@@ -24,14 +24,7 @@ func TestTransactionsSettingsPagesAndPermissions(t *testing.T) {
 	for _, role := range []identity.Role{identity.Owner, identity.Admin, identity.Member, identity.Viewer} {
 		user := owner.UserID
 		if role != identity.Owner {
-			invite, err := auth.CreateInvitation(ctx, actor, string(role)+"@example.com", role, time.Hour, identity.AuditContext{})
-			if err != nil {
-				t.Fatal(err)
-			}
-			user, _, err = auth.CreateInvitedLocalUser(ctx, invite.Secret, "long-enough-password", identity.AuditContext{})
-			if err != nil {
-				t.Fatal(err)
-			}
+			user = fixtureInvitedUser(t, auth, actor, string(role)+"@example.com", role, identity.WorkspaceRead)
 		}
 		session, err := auth.CreateSession(ctx, user, "local", "", time.Hour, identity.AuditContext{})
 		if err != nil {

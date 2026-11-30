@@ -58,6 +58,14 @@ func seedMember() error {
 	if err != nil {
 		return fmt.Errorf("authorize Playwright workspace roles: %w", err)
 	}
+	catalog, err := auth.ListWorkspaceRoleCatalog(ctx, principal)
+	if err != nil {
+		return fmt.Errorf("list Playwright workspace permissions: %w", err)
+	}
+	enabled := make(map[identity.Permission]bool, len(catalog))
+	for _, entry := range catalog {
+		enabled[entry.Permission] = true
+	}
 	change := identity.RoleChange{Kind: identity.RoleChangeCreate, Draft: identity.WorkspaceRoleDraft{
 		Name: "Browser member",
 		Grants: []identity.RoleGrant{
@@ -67,6 +75,13 @@ func seedMember() error {
 			{Permission: "engagements:read"}, {Permission: "engagements:create"}, {Permission: "engagements:update"},
 		},
 	}}
+	grants := change.Draft.Grants[:0]
+	for _, grant := range change.Draft.Grants {
+		if enabled[grant.Permission] {
+			grants = append(grants, grant)
+		}
+	}
+	change.Draft.Grants = grants
 	preview, err := auth.PreviewWorkspaceRoleChange(ctx, principal, change, identity.RoleImpactQuery{})
 	if err != nil {
 		return fmt.Errorf("preview Playwright member role: %w", err)

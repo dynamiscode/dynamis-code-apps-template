@@ -47,11 +47,20 @@ func TestIntakeNotificationsRespectCurrentClientAccess(t *testing.T) {
 	service, db := newTestService(t)
 	ctx := context.Background()
 	owner := bootstrapOwner(t, service)
-	now := timestamp(service.now())
-	var clientID int64
-	if err := db.QueryRow(`INSERT INTO clients (workspace_id, created_by_user_id, display_name, version, created_at, updated_at)
-		VALUES (?, ?, 'Client', 1, ?, ?) RETURNING id`, owner.WorkspaceID, owner.UserID, now, now).Scan(&clientID); err != nil {
-		t.Fatal(err)
+	clientsEnabled := false
+	for _, entry := range roleCatalog() {
+		if entry.Permission == "clients:read" {
+			clientsEnabled = true
+			break
+		}
+	}
+	var clientID int64 = 1
+	if clientsEnabled {
+		now := timestamp(service.now())
+		if err := db.QueryRow(`INSERT INTO clients (workspace_id, created_by_user_id, display_name, version, created_at, updated_at)
+			VALUES (?, ?, 'Client', 1, ?, ?) RETURNING id`, owner.WorkspaceID, owner.UserID, now, now).Scan(&clientID); err != nil {
+			t.Fatal(err)
+		}
 	}
 	create := func(kind, body string) Notification {
 		t.Helper()
@@ -67,6 +76,20 @@ func TestIntakeNotificationsRespectCurrentClientAccess(t *testing.T) {
 	path := "/workspaces/" + owner.WorkspaceID.String() + "/clients/" + id.EncodeKey(id.TypeClient, clientID)
 	intake := create("public_intake", path)
 	create("public_intake", "invalid path")
+	if !clientsEnabled {
+		listed, err := service.ListNotifications(ctx, owner.UserID, 0, false, 1)
+		if err != nil || len(listed) != 1 || listed[0].ID != system.ID {
+			t.Fatalf("disabled client notification visible: %+v, %v", listed, err)
+		}
+		after, err := service.NotificationsAfter(ctx, owner.UserID, system.ID.String(), 1)
+		if err != nil || len(after) != 0 {
+			t.Fatalf("disabled client events visible: %+v, %v", after, err)
+		}
+		if count, err := service.UnreadNotificationCount(ctx, owner.UserID); err != nil || count != 1 {
+			t.Fatalf("disabled client count = %d, %v", count, err)
+		}
+		return
+	}
 	listed, err := service.ListNotifications(ctx, owner.UserID, 0, false, 1)
 	if err != nil || len(listed) != 1 || listed[0].ID != intake.ID {
 		t.Fatalf("visible page = %+v, %v", listed, err)
@@ -149,8 +172,9 @@ func TestAccountLifecycleAndDeletionBoundaries(t *testing.T) {
 func TestAccountDeletionRetainsOwnedFiles(t *testing.T) {
 	service, db := newTestService(t)
 	ctx := context.Background()
+	owner := bootstrapOwner(t, service)
 	userID := insertUser(t, service, db, "file-owner@example.com")
-	workspaceID := insertWorkspace(t, service, db, "Retained files")
+	workspaceID := owner.WorkspaceID
 	insertMembership(t, service, db, workspaceID, userID, Member)
 	now := timestamp(service.now())
 	if _, err := db.Exec(`

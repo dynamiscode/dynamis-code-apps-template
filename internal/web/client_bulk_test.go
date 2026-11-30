@@ -126,7 +126,7 @@ func TestWriteOnlyDeleteConfirmationConcealsTargets(t *testing.T) {
 	if err := env.db.QueryRow(`SELECT id FROM clients WHERE display_name = 'Private client'`).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := env.db.Exec(`UPDATE workspace_roles SET grants = '[{"Permission":"clients:delete"}]' WHERE workspace_id = ? AND id = 'client-reader'`, env.workspaceID); err != nil {
+	if _, err := env.db.Exec(`UPDATE workspace_roles SET grants = '[{"Permission":"clients:delete"},{"Permission":"engagements:delete"}]' WHERE workspace_id = ? AND id = 'client-reader'`, env.workspaceID); err != nil {
 		t.Fatal(err)
 	}
 	var bodies []string

@@ -443,10 +443,13 @@ func TestTransactionsWebCreateAndValidation(t *testing.T) {
 	if !strings.Contains(legacySpanish.Body.String(), "Sin descripción</a>") {
 		t.Fatalf("legacy fallback must be localized: %s", legacySpanish.Body)
 	}
-	if _, err := db.ExecContext(ctx, `UPDATE workspace_members SET role = 'member' WHERE workspace_id = $1 AND user_id = $2`, workspace, owner.UserID); err != nil {
+	member := fixtureInvitedUser(t, auth, actor, "correction-member@example.com", identity.Member, identity.WorkspaceRead, "transactions:read", "transactions:create", "clients:read", "payment_methods:read", "expense_categories:read", "currencies:read")
+	memberSession, err := auth.CreateSession(ctx, member, "local", "", time.Hour, identity.AuditContext{})
+	if err != nil {
 		t.Fatal(err)
 	}
-	memberPage := request(h.Routes(), http.MethodGet, path+"?view=record", nil, cookies, nil)
+	memberCookies := []*http.Cookie{{Name: "session", Value: memberSession.Secret}, {Name: "csrf", Value: memberSession.CSRFSecret}}
+	memberPage := request(h.Routes(), http.MethodGet, path+"?view=record", nil, memberCookies, nil)
 	if memberPage.Code != http.StatusOK || strings.Contains(memberPage.Body.String(), `name="replaces_entry_id"`) || !strings.Contains(memberPage.Body.String(), `name="refund_of_entry_id"`) {
 		t.Fatalf("member correction controls: %d %s", memberPage.Code, memberPage.Body)
 	}
@@ -504,14 +507,7 @@ func TestTransactionsPaymentMethodsWeb(t *testing.T) {
 		t.Fatalf("disabled method status: %d %s", managementPage.Code, managementPage.Body)
 	}
 	for _, role := range []identity.Role{identity.Admin, identity.Member} {
-		inv, err := auth.CreateInvitation(ctx, actor, string(role)+"@example.com", role, time.Hour, identity.AuditContext{})
-		if err != nil {
-			t.Fatal(err)
-		}
-		user, _, err := auth.CreateInvitedLocalUser(ctx, inv.Secret, "long-enough-password", identity.AuditContext{})
-		if err != nil {
-			t.Fatal(err)
-		}
+		user := fixtureInvitedUser(t, auth, actor, string(role)+"@example.com", role, identity.WorkspaceRead, "transactions:read", "transactions:create", "payment_methods:read", "expense_categories:read", "currencies:read")
 		session, err := auth.CreateSession(ctx, user, "local", "", time.Hour, identity.AuditContext{})
 		if err != nil {
 			t.Fatal(err)
@@ -538,8 +534,12 @@ func TestTransactionsPaymentMethodsWeb(t *testing.T) {
 			t.Fatalf("%s filtered historical method: %d %s", role, filtered.Code, filtered.Body)
 		}
 		management := request(routes, http.MethodGet, path, nil, cookies, nil).Body.String()
-		if strings.Contains(management, "/settings/transactions/methods") != (role == identity.Admin) {
-			t.Fatalf("%s management visibility", role)
+		if !strings.Contains(management, "/settings/transactions/methods") {
+			t.Fatalf("%s cannot access payment method settings", role)
+		}
+		settings := request(routes, http.MethodGet, "/workspaces/"+workspace.String()+"/settings/transactions/methods", nil, cookies, nil)
+		if settings.Code != http.StatusOK || strings.Contains(settings.Body.String(), `action="`+path+`/methods"`) != (role == identity.Admin) {
+			t.Fatalf("%s payment method edit visibility: %d", role, settings.Code)
 		}
 		result := request(routes, http.MethodPost, path+"/methods", url.Values{"csrf": {session.CSRFSecret}, "id": {methodID}, "name": {"Gift certificate"}, "enabled": {"true"}}, cookies, nil)
 		want := http.StatusForbidden

@@ -624,11 +624,45 @@ func matrixInvite(t *testing.T, auth *identity.Service, ownerID identity.UserID,
 	if err != nil {
 		t.Fatal(err)
 	}
-	invitation, err := auth.CreateInvitation(ctx, principal, email, role, time.Hour, identity.AuditContext{})
+	var roleIDs []identity.WorkspaceRoleID
+	if role == identity.Member || role == identity.Viewer {
+		grants := []identity.RoleGrant{{Permission: identity.WorkspaceRead}, {Permission: identity.MembersRead},
+			{Permission: "clients:read"}, {Permission: "client_fields:read"}}
+		if role == identity.Member {
+			grants = append(grants,
+				identity.RoleGrant{Permission: "clients:create"}, identity.RoleGrant{Permission: "clients:update"},
+				identity.RoleGrant{Permission: "clients:archive"}, identity.RoleGrant{Permission: "clients:restore"})
+		}
+		change := identity.RoleChange{Kind: identity.RoleChangeCreate, Draft: identity.WorkspaceRoleDraft{Name: email, Grants: grants}}
+		preview, err := auth.PreviewWorkspaceRoleChange(ctx, principal, change, identity.RoleImpactQuery{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := auth.ApplyWorkspaceRoleChange(ctx, principal, change, preview.PreviewToken, identity.AuditContext{}); err != nil {
+			t.Fatal(err)
+		}
+		roles, err := auth.ListWorkspaceRoles(ctx, principal)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, workspaceRole := range roles {
+			if workspaceRole.Name == email {
+				roleIDs = append(roleIDs, workspaceRole.ID)
+			}
+		}
+		if len(roleIDs) != 1 {
+			t.Fatalf("role for %s not found", email)
+		}
+	}
+	invitation, err := auth.CreateInvitation(ctx, principal, email, role, time.Hour, identity.AuditContext{}, roleIDs...)
 	if err != nil {
 		t.Fatal(err)
 	}
-	userID, _, err := auth.CreateInvitedLocalUser(ctx, invitation.Secret, matrixPassword, identity.AuditContext{})
+	proof, err := auth.BeginInvitationEmailVerification(ctx, invitation.Secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	userID, _, err := auth.CreateInvitedLocalUser(ctx, proof.Secret, matrixPassword, identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -640,7 +674,7 @@ func matrixInvite(t *testing.T, auth *identity.Service, ownerID identity.UserID,
 func matrixSignIn(t *testing.T, auth *identity.Service, userID identity.UserID, wsID identity.WorkspaceID) matrixActor {
 	t.Helper()
 	ctx := context.Background()
-	principal, err := auth.Authorize(ctx, userID, wsID, identity.ResourcesRead)
+	principal, err := auth.Authorize(ctx, userID, wsID, "clients:read")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -651,6 +685,8 @@ func matrixSignIn(t *testing.T, auth *identity.Service, userID identity.UserID, 
 	var scopes []identity.Permission
 	for _, permission := range []identity.Permission{
 		identity.WorkspaceRead, identity.WorkspaceUpdate, identity.ResourcesRead, identity.ResourcesWrite,
+		"clients:read", "clients:create", "clients:update", "clients:archive", "clients:restore", "clients:delete",
+		"client_fields:read", "client_fields:create", "client_fields:archive", "client_fields:restore", "client_fields:delete",
 	} {
 		if principal.Permissions[permission] {
 			scopes = append(scopes, permission)
