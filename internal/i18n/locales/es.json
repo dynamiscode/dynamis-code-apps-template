@@ -1,4 +1,5 @@
 {
+  "intake.stage_availability_unavailable": "No se puede comprobar la disponibilidad de etapas. Pide a una persona que gestione las etapas que la compruebe.",
   "transactions.title": "Transacciones",
   "transactions.totals": "Totales de transacciones",
   "transactions.totals_back": "Volver a transacciones",
