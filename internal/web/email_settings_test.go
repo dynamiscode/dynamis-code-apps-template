@@ -20,11 +20,13 @@ func TestWorkspaceEmailSettingsAreAdminOnlyAndLoginTested(t *testing.T) {
 	handler, db, auth, _, workspaceID, owner := emailWebTest(t)
 	base := "/workspaces/" + workspaceID.String() + "/settings/email"
 
-	invitation, err := auth.CreateInvitation(ctx, mustPrincipal(t, auth, owner.UserID, workspaceID, identity.InvitationsManage), "member@example.com", identity.Member, time.Hour, identity.AuditContext{})
+	principal := mustPrincipal(t, auth, owner.UserID, workspaceID, identity.InvitationsManage)
+	roleID := fixtureWorkspaceRole(t, auth, principal, identity.WorkspaceRead)
+	invitation, err := auth.CreateInvitation(ctx, principal, "member@example.com", identity.Member, time.Hour, identity.AuditContext{}, roleID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	memberID, _, err := auth.CreateInvitedLocalUser(ctx, invitation.Secret, "member-long-password", identity.AuditContext{})
+	memberID, _, err := auth.CreateInvitedLocalUser(ctx, fixtureInvitationProof(t, auth, invitation.Secret), "member-long-password", identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
 	}

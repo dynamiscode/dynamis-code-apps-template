@@ -252,11 +252,12 @@ func TestSchedulingReadOnlyWeb(t *testing.T) {
 	if err := scheduling.NewService(db, auth).MoveBooking(ctx, actor, workspace, resource.ID, booking.ID, time.Date(2026, 11, 23, 10, 0, 0, 0, time.UTC)); err != nil {
 		t.Fatal(err)
 	}
-	inv, err := auth.CreateInvitation(ctx, actor, "viewer@example.com", identity.Viewer, time.Hour, identity.AuditContext{})
+	roleID := fixtureWorkspaceRole(t, auth, actor, identity.WorkspaceRead, "scheduling_resources:read", "working_hours:read", "bookings:read")
+	inv, err := auth.CreateInvitation(ctx, actor, "viewer@example.com", identity.Viewer, time.Hour, identity.AuditContext{}, roleID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	user, _, err := auth.CreateInvitedLocalUser(ctx, inv.Secret, "long-enough-password", identity.AuditContext{})
+	user, _, err := auth.CreateInvitedLocalUser(ctx, fixtureInvitationProof(t, auth, inv.Secret), "long-enough-password", identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
 	}

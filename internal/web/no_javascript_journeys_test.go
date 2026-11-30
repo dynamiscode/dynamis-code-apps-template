@@ -88,11 +88,12 @@ func TestNoJavaScriptInvitationSignInAcceptsForExistingAccount(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The member account already exists: it joins the first workspace by invitation.
-	first, err := auth.CreateInvitation(ctx, ownerPrincipal, "member@example.com", identity.Member, time.Hour, identity.AuditContext{})
+	firstRole := fixtureWorkspaceRole(t, auth, ownerPrincipal)
+	first, err := auth.CreateInvitation(ctx, ownerPrincipal, "member@example.com", identity.Member, time.Hour, identity.AuditContext{}, firstRole)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := auth.CreateInvitedLocalUser(ctx, first.Secret, "member-long-password", identity.AuditContext{}); err != nil {
+	if _, _, err := auth.CreateInvitedLocalUser(ctx, fixtureInvitationProof(t, auth, first.Secret), "member-long-password", identity.AuditContext{}); err != nil {
 		t.Fatal(err)
 	}
 	// A second workspace invites the existing account through the no-JS flow.
@@ -104,7 +105,8 @@ func TestNoJavaScriptInvitationSignInAcceptsForExistingAccount(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	invitation, err := auth.CreateInvitation(ctx, secondPrincipal, "member@example.com", identity.Member, time.Hour, identity.AuditContext{})
+	secondRole := fixtureWorkspaceRole(t, auth, secondPrincipal, identity.WorkspaceRead)
+	invitation, err := auth.CreateInvitation(ctx, secondPrincipal, "member@example.com", identity.Member, time.Hour, identity.AuditContext{}, secondRole)
 	if err != nil {
 		t.Fatal(err)
 	}

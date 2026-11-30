@@ -122,11 +122,13 @@ func TestWebhooksBrowserLifecycleAndRedaction(t *testing.T) {
 	if response := request(handler, http.MethodGet, "/workspaces/"+otherWorkspace+"/settings/webhooks", nil, cookies, nil); response.Code != http.StatusNotFound {
 		t.Fatalf("wrong workspace webhook access = %d", response.Code)
 	}
-	memberInvitation, err := auth.CreateInvitation(ctx, mustPrincipal(t, auth, owner.UserID, workspaceID, identity.InvitationsManage), "member@example.com", identity.Member, time.Hour, identity.AuditContext{})
+	principal := mustPrincipal(t, auth, owner.UserID, workspaceID, identity.InvitationsManage)
+	roleID := fixtureWorkspaceRole(t, auth, principal)
+	memberInvitation, err := auth.CreateInvitation(ctx, principal, "member@example.com", identity.Member, time.Hour, identity.AuditContext{}, roleID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	memberID, _, err := auth.CreateInvitedLocalUser(ctx, memberInvitation.Secret, "long-enough-password", identity.AuditContext{})
+	memberID, _, err := auth.CreateInvitedLocalUser(ctx, fixtureInvitationProof(t, auth, memberInvitation.Secret), "long-enough-password", identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
 	}
