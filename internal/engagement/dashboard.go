@@ -35,16 +35,31 @@ func (s *Service) Dashboard(ctx context.Context, actor identity.Principal, works
 		return DashboardPage{}, err
 	}
 	defer tx.Rollback()
-	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, identity.ResourcesRead); err != nil {
+	plan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "engagements:read")
+	if err != nil {
 		return DashboardPage{}, identity.ErrForbidden
 	}
+	clientPlan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "clients:read")
+	if err != nil {
+		return DashboardPage{}, identity.ErrForbidden
+	}
+	if _, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "engagement_stages:read"); err != nil {
+		return DashboardPage{}, identity.ErrForbidden
+	}
+	ep, ea := engagementPredicate(plan, "e")
+	cp, ca := clientPredicate(clientPlan, "c")
 	var result DashboardPage
-	query := `SELECT COALESCE(SUM(CASE WHEN a.due_date <> '' AND a.due_date < ? THEN 1 ELSE 0 END), 0), COALESCE(SUM(CASE WHEN a.due_date = ? THEN 1 ELSE 0 END), 0) FROM engagement_next_actions a JOIN engagements e ON e.workspace_id = a.workspace_id AND e.id = a.engagement_id JOIN engagement_stages s ON s.workspace_id = e.workspace_id AND s.id = e.stage_id WHERE a.workspace_id = ? AND s.kind = 'open'`
-	if err := tx.QueryRowContext(ctx, database.Rebind(s.driver, query), today, today, workspaceID).Scan(&result.Overdue, &result.Today); err != nil {
+	query := `SELECT COALESCE(SUM(CASE WHEN a.due_date <> '' AND a.due_date < ? THEN 1 ELSE 0 END), 0), COALESCE(SUM(CASE WHEN a.due_date = ? THEN 1 ELSE 0 END), 0) FROM engagement_next_actions a JOIN engagements e ON e.workspace_id = a.workspace_id AND e.id = a.engagement_id JOIN clients c ON c.workspace_id = e.workspace_id AND c.id = e.client_id JOIN engagement_stages s ON s.workspace_id = e.workspace_id AND s.id = e.stage_id WHERE a.workspace_id = ? AND s.kind = 'open' AND ` + ep + ` AND ` + cp
+	args := append([]any{today, today, workspaceID}, ea...)
+	args = append(args, ca...)
+	if err := tx.QueryRowContext(ctx, database.Rebind(s.driver, query), args...).Scan(&result.Overdue, &result.Today); err != nil {
 		return DashboardPage{}, err
 	}
-	query = `SELECT s.id, s.name, s.kind, s.archived_at IS NOT NULL, COUNT(e.id) FROM engagement_stages s LEFT JOIN engagements e ON e.workspace_id = s.workspace_id AND e.stage_id = s.id WHERE s.workspace_id = ? AND s.kind = 'open' GROUP BY s.id, s.name, s.kind, s.archived_at, s.position ORDER BY s.position, s.id LIMIT ? OFFSET ?`
-	rows, err := tx.QueryContext(ctx, database.Rebind(s.driver, query), workspaceID, limit+1, (page-1)*limit)
+	query = `SELECT s.id, s.name, s.kind, s.archived_at IS NOT NULL, COUNT(e.id) FROM engagement_stages s LEFT JOIN (engagements e JOIN clients c ON c.workspace_id = e.workspace_id AND c.id = e.client_id AND ` + cp + `) ON e.workspace_id = s.workspace_id AND e.stage_id = s.id AND ` + ep + ` WHERE s.workspace_id = ? AND s.kind = 'open' GROUP BY s.id, s.name, s.kind, s.archived_at, s.position ORDER BY s.position, s.id LIMIT ? OFFSET ?`
+	args = append([]any{}, ca...)
+	args = append(args, ea...)
+	args = append(args, workspaceID, limit+1, (page-1)*limit)
+	rows, err := tx.QueryContext(ctx, database.Rebind(s.driver, query), args...)
 	if err != nil {
 		return DashboardPage{}, err
 	}
@@ -72,8 +87,10 @@ func (s *Service) Dashboard(ctx context.Context, actor identity.Principal, works
 		operator string
 		entries  *[]ActionQueueEntry
 	}{{"<", &result.OverdueActions}, {"=", &result.TodayActions}} {
-		query := `SELECT c.id, c.display_name, e.id, e.name, a.action_text, a.due_date FROM engagement_next_actions a JOIN engagements e ON e.workspace_id = a.workspace_id AND e.id = a.engagement_id JOIN clients c ON c.workspace_id = e.workspace_id AND c.id = e.client_id JOIN engagement_stages s ON s.workspace_id = e.workspace_id AND s.id = e.stage_id WHERE a.workspace_id = ? AND s.kind = 'open' AND a.due_date <> '' AND a.due_date ` + preview.operator + ` ? ORDER BY a.due_date, e.id LIMIT 5`
-		rows, err := tx.QueryContext(ctx, database.Rebind(s.driver, query), workspaceID, today)
+		query := `SELECT c.id, c.display_name, e.id, e.name, a.action_text, a.due_date FROM engagement_next_actions a JOIN engagements e ON e.workspace_id = a.workspace_id AND e.id = a.engagement_id JOIN clients c ON c.workspace_id = e.workspace_id AND c.id = e.client_id JOIN engagement_stages s ON s.workspace_id = e.workspace_id AND s.id = e.stage_id WHERE a.workspace_id = ? AND s.kind = 'open' AND a.due_date <> '' AND a.due_date ` + preview.operator + ` ? AND ` + ep + ` AND ` + cp + ` ORDER BY a.due_date, e.id LIMIT 5`
+		args := append([]any{workspaceID, today}, ea...)
+		args = append(args, ca...)
+		rows, err := tx.QueryContext(ctx, database.Rebind(s.driver, query), args...)
 		if err != nil {
 			return DashboardPage{}, err
 		}

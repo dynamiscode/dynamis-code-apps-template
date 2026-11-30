@@ -73,24 +73,43 @@ func (s *Service) ListActionQueue(ctx context.Context, actor identity.Principal,
 	default:
 		return ActionQueuePage{}, ErrInvalidInput
 	}
-	if options.OwnerID != nil {
-		condition += " AND COALESCE(a.owner_id, 0) = ?"
-		args = append(args, *options.OwnerID)
-	}
 	table, extra, order := "engagement_next_actions", "a.version, 0, ''", "a.due_date, e.id"
 	if options.Filter == ActionQueueCompleted {
 		table, extra, order = "engagement_action_history", "e.action_version, a.id, a.created_at", "a.created_at DESC, a.id DESC"
 	}
-	args = append(args, options.Limit+1, (options.Page-1)*options.Limit)
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable, ReadOnly: true})
 	if err != nil {
 		return ActionQueuePage{}, err
 	}
 	defer tx.Rollback()
-	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, identity.ResourcesRead); err != nil {
-		return ActionQueuePage{}, identity.ErrForbidden
+	plan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "engagements:read")
+	if err != nil {
+		return ActionQueuePage{}, err
 	}
-	query := `SELECT c.id, c.display_name, e.id, e.name, e.stage_id, a.action_text, a.due_date, COALESCE(a.owner_id, 0), COALESCE(u.email, ''), ` + extra + ` FROM ` + table + ` a JOIN engagements e ON e.workspace_id = a.workspace_id AND e.id = a.engagement_id JOIN clients c ON c.workspace_id = e.workspace_id AND c.id = e.client_id JOIN engagement_stages s ON s.workspace_id = e.workspace_id AND s.id = e.stage_id LEFT JOIN users u ON u.id = a.owner_id WHERE a.workspace_id = ? AND ` + condition + ` ORDER BY ` + order + ` LIMIT ? OFFSET ?`
+	memberPlan, memberErr := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, identity.MembersRead)
+	readMembers := memberErr == nil && memberPlan.Allows(identity.ResourceAttributes{})
+	if options.OwnerID != nil {
+		switch {
+		case readMembers || *options.OwnerID == actor.UserID:
+			condition += " AND COALESCE(a.owner_id, 0) = ?"
+			args = append(args, *options.OwnerID)
+		case *options.OwnerID == 0:
+			condition += " AND COALESCE(a.owner_id, 0) <> ?"
+			args = append(args, actor.UserID)
+		default:
+			condition += " AND 1 = 0"
+		}
+	}
+	predicate, predicateArgs := engagementPredicate(plan, "e")
+	clientPlan, _ := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "clients:read")
+	clientAccess, clientArgs := clientPredicate(clientPlan, "c")
+	queryArgs := append([]any{}, clientArgs...)
+	queryArgs = append(queryArgs, clientArgs...)
+	queryArgs = append(queryArgs, args...)
+	queryArgs = append(queryArgs, predicateArgs...)
+	queryArgs = append(queryArgs, options.Limit+1, (options.Page-1)*options.Limit)
+	args = queryArgs
+	query := `SELECT CASE WHEN ` + clientAccess + ` THEN c.id ELSE 0 END, CASE WHEN ` + clientAccess + ` THEN c.display_name ELSE '' END, e.id, e.name, e.stage_id, a.action_text, a.due_date, COALESCE(a.owner_id, 0), COALESCE(u.email, ''), ` + extra + ` FROM ` + table + ` a JOIN engagements e ON e.workspace_id = a.workspace_id AND e.id = a.engagement_id JOIN clients c ON c.workspace_id = e.workspace_id AND c.id = e.client_id JOIN engagement_stages s ON s.workspace_id = e.workspace_id AND s.id = e.stage_id LEFT JOIN users u ON u.id = a.owner_id WHERE a.workspace_id = ? AND ` + condition + ` AND ` + predicate + ` ORDER BY ` + order + ` LIMIT ? OFFSET ?`
 	rows, err := tx.QueryContext(ctx, database.Rebind(s.driver, query), args...)
 	if err != nil {
 		return ActionQueuePage{}, err
@@ -101,6 +120,10 @@ func (s *Service) ListActionQueue(ctx context.Context, actor identity.Principal,
 		if err := rows.Scan(&entry.ClientID, &entry.ClientName, &entry.EngagementID, &entry.EngagementName, &entry.StageID, &entry.Action.Text, &entry.Action.DueDate, &entry.Action.OwnerID, &entry.OwnerEmail, &entry.Action.Version, &entry.HistoryID, &entry.CompletedAt); err != nil {
 			rows.Close()
 			return ActionQueuePage{}, err
+		}
+		if !readMembers && entry.Action.OwnerID != actor.UserID {
+			entry.Action.OwnerID = 0
+			entry.OwnerEmail = ""
 		}
 		page.Entries = append(page.Entries, entry)
 	}
