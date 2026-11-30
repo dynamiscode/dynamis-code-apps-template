@@ -51,7 +51,12 @@ func TestAdminInvitationRequiresCurrentOwnerInviter(t *testing.T) {
 	newOwner := insertUser(t, service, db, "new-owner@example.com")
 	insertMembership(t, service, db, bootstrap.WorkspaceID, newOwner, Admin)
 	member := memberIDFor(t, service, owner, newOwner)
-	if err := service.TransferOwnership(ctx, owner, member, AuditContext{}); err != nil {
+	ownerSession := ownershipTestSession(t, service, bootstrap.UserID)
+	targetSession := ownershipTestSession(t, service, newOwner)
+	if err := service.ProposeOwnershipTransfer(ctx, ownerSession, bootstrap.WorkspaceID, member, "owner-long-password", AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.AcceptOwnershipTransfer(ctx, targetSession, bootstrap.WorkspaceID, "user-long-password", AuditContext{}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := service.AcceptInvitation(ctx, invite.Secret, invited, AuditContext{}); !errors.Is(err, ErrInvalidInvitation) {

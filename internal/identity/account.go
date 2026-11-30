@@ -426,6 +426,29 @@ func (s *Service) DeleteAccount(
 		return err
 	}
 	defer tx.Rollback()
+	rows, err := tx.QueryContext(ctx, s.bind(`SELECT workspace_id FROM workspace_members WHERE user_id = ? ORDER BY workspace_id`), userID)
+	if err != nil {
+		return err
+	}
+	var workspaces []WorkspaceID
+	for rows.Next() {
+		var workspace WorkspaceID
+		if err := rows.Scan(&workspace); err != nil {
+			rows.Close()
+			return err
+		}
+		workspaces = append(workspaces, workspace)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return err
+	}
+	rows.Close()
+	for _, workspace := range workspaces {
+		if err := s.lockOwnershipWorkspace(ctx, tx, workspace); err != nil {
+			return err
+		}
+	}
 	var owners int
 	if err := s.queryRow(ctx, tx,
 		"SELECT COUNT(*) FROM workspace_members WHERE user_id = ? AND role = ?", userID, Owner,
@@ -436,6 +459,17 @@ func (s *Service) DeleteAccount(
 		return ErrOwnedWorkspace
 	}
 	now := s.now().UTC()
+	for _, workspace := range workspaces {
+		result, err := s.exec(ctx, tx, `DELETE FROM workspace_ownership_transfers WHERE workspace_id = ? AND target_user_id = ?`, workspace, userID)
+		if err != nil {
+			return err
+		}
+		if changed, _ := result.RowsAffected(); changed != 0 {
+			if err := s.audit(ctx, tx, AuditEvent{EventType: "workspace.ownership.cancelled", ActorUserID: userID, AuthMethod: "session", WorkspaceID: workspace, TargetType: "user", TargetKey: int64(userID), Action: "ownership.cancel", Outcome: "success", RequestID: audit.RequestID, SourceAddress: audit.SourceAddress, Metadata: "{}", CreatedAt: now}); err != nil {
+				return err
+			}
+		}
+	}
 	if err := s.audit(ctx, tx, AuditEvent{
 		EventType: "user.account_deleted", ActorUserID: userID, AuthMethod: "session",
 		TargetType: "user", TargetKey: int64(userID), Action: "user.delete", Outcome: "success",
