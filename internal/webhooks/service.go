@@ -706,21 +706,37 @@ func safeDialContext(ctx context.Context, network, address string) (net.Conn, er
 	if err != nil {
 		return nil, err
 	}
-	return dialWebhookIPs(ctx, network, port, ips, isLoopbackHost(host))
+	var dialer net.Dialer
+	return dialWebhookIPs(ctx, network, port, ips, isLoopbackHost(host), dialer.DialContext)
 }
 
-func dialWebhookIPs(ctx context.Context, network, port string, ips []net.IP, allowLoopback bool) (net.Conn, error) {
-	var dialer net.Dialer
+func dialWebhookIPs(ctx context.Context, network, port string, ips []net.IP, allowLoopback bool, dial func(context.Context, string, string) (net.Conn, error)) (net.Conn, error) {
+	remaining := 0
+	for _, ip := range ips {
+		if !restrictedIP(ip) || allowLoopback {
+			remaining++
+		}
+	}
 	var lastErr error
 	for _, ip := range ips {
 		if restrictedIP(ip) && !allowLoopback {
 			continue
 		}
-		conn, err := dialer.DialContext(ctx, network, net.JoinHostPort(ip.String(), port))
+		dialCtx := ctx
+		cancel := func() {}
+		if deadline, ok := ctx.Deadline(); ok && remaining > 1 {
+			dialCtx, cancel = context.WithDeadline(ctx, time.Now().Add(time.Until(deadline)/time.Duration(remaining)))
+		}
+		conn, err := dial(dialCtx, network, net.JoinHostPort(ip.String(), port))
+		cancel()
+		remaining--
 		if err == nil {
 			return conn, nil
 		}
 		lastErr = err
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
 	}
 	if lastErr != nil {
 		return nil, lastErr
