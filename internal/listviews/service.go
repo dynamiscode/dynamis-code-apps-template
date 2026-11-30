@@ -359,24 +359,21 @@ func validate(listKey, name string, state State) (string, string, error) {
 	return name, string(encoded), nil
 }
 
-func canReadList(principal identity.Principal, listKey string) bool {
-	return listKey != ListTransactions || identity.CanReadTransactions(principal)
-}
-
 func (s *Service) authorizeList(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, listKey string) error {
 	if listKey == ListClients {
 		_, err := s.auth.PlanResourceAccess(ctx, actor, workspaceID, "clients:read")
+		return err
+	}
+	if listKey == ListTransactions {
+		_, err := s.auth.PlanResourceAccess(ctx, actor, workspaceID, "transactions:read")
 		return err
 	}
 	if listKey == ListFiles {
 		_, err := s.auth.AuthorizePrincipal(ctx, actor, workspaceID, "files:read")
 		return err
 	}
-	principal, err := s.auth.AuthorizePrincipal(ctx, actor, workspaceID, identity.ResourcesRead)
-	if err != nil || !canReadList(principal, listKey) {
-		return identity.ErrForbidden
-	}
-	return nil
+	_, err := s.auth.AuthorizePrincipal(ctx, actor, workspaceID, identity.ResourcesRead)
+	return err
 }
 
 func (s *Service) authorizeListInTx(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspaceID identity.WorkspaceID, listKey string) error {
@@ -384,15 +381,16 @@ func (s *Service) authorizeListInTx(ctx context.Context, tx *sql.Tx, actor ident
 		_, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "clients:read")
 		return err
 	}
+	if listKey == ListTransactions {
+		_, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "transactions:read")
+		return err
+	}
 	if listKey == ListFiles {
 		_, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, "files:read")
 		return err
 	}
-	principal, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, identity.ResourcesRead)
-	if err != nil || !canReadList(principal, listKey) {
-		return identity.ErrForbidden
-	}
-	return nil
+	_, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, identity.ResourcesRead)
+	return err
 }
 
 func validListKey(listKey string) error {

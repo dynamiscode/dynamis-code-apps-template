@@ -12,7 +12,7 @@ import (
 
 func (h *Handler) transactionsTotals(w http.ResponseWriter, r *http.Request) {
 	workspace := identity.ParseWorkspaceIDOrZero(r.PathValue("workspaceId"))
-	principal, session, csrf, ok := h.workspaceSession(w, r, workspace, identity.ResourcesRead)
+	principal, session, csrf, ok := h.workspaceSession(w, r, workspace, "transaction_totals:read")
 	if !ok {
 		return
 	}

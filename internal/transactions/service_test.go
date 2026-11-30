@@ -545,7 +545,7 @@ func TestCorrectionsAndConcurrentRefundCap(t *testing.T) {
 	if err != nil || len(entries) != 2 || entries[0].CategoryID == nil || *entries[0].CategoryID != category.ID || entries[0].CategoryName != category.Name {
 		t.Fatalf("entries: %+v %v", entries, err)
 	}
-	voided, err := s.Void(ctx, actor, owner.WorkspaceID, entries[0].ID, "mistake")
+	voided, err := s.Void(ctx, actor, owner.WorkspaceID, entries[0].ID, "mistake", "refund")
 	if err != nil || voided.Description != "Refund" || voided.VoidReason != "mistake" || voided.VoidedBy != owner.UserID || voided.VoidedAt == "" || voided.CategoryID == nil || *voided.CategoryID != category.ID || voided.CategoryName != category.Name {
 		t.Fatalf("void: %+v %v", voided, err)
 	}
@@ -571,13 +571,13 @@ func TestCorrectionsAndConcurrentRefundCap(t *testing.T) {
 	if _, err := s.Create(ctx, otherActor, other, refund); !errors.Is(err, ErrInvalidInput) {
 		t.Fatalf("cross-workspace refund: %v", err)
 	}
-	if _, err := s.Void(ctx, otherActor, other, receipt.ID, ""); !errors.Is(err, ErrInvalidInput) {
+	if _, err := s.Void(ctx, otherActor, other, receipt.ID, "", "non_refund"); !errors.Is(err, ErrInvalidInput) {
 		t.Fatalf("cross-workspace void: %v", err)
 	}
 	if _, err := db.ExecContext(ctx, `UPDATE workspace_members SET role = 'member' WHERE workspace_id = $1 AND user_id = $2`, owner.WorkspaceID, owner.UserID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Void(ctx, actor, owner.WorkspaceID, receipt.ID, ""); !errors.Is(err, identity.ErrForbidden) {
+	if _, err := s.Void(ctx, actor, owner.WorkspaceID, receipt.ID, "", "non_refund"); !errors.Is(err, identity.ErrForbidden) {
 		t.Fatalf("member void: %v", err)
 	}
 }

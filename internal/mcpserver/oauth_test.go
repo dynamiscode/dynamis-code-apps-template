@@ -98,6 +98,23 @@ func TestProtectedResourceMetadataDocument(t *testing.T) {
 	if strings.Contains(response.Body.String(), "attacker.example") {
 		t.Fatal("metadata reflected the request Host header")
 	}
+	for _, scope := range []string{
+		"transactions:read", "transactions:create", "transactions:update", "transactions:void",
+		"transaction_totals:read", "payment_methods:read", "payment_methods:create", "payment_methods:update",
+		"expense_categories:read", "expense_categories:create", "expense_categories:update", "expense_categories:archive",
+		"currencies:read", "clients:read",
+	} {
+		found := false
+		for _, supported := range metadata.ScopesSupported {
+			if supported == scope {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Errorf("metadata missing scope %q", scope)
+		}
+	}
 
 	options := httptest.NewRecorder()
 	handler.ServeHTTP(options, httptest.NewRequest(http.MethodOptions, testOAuthMetadataURL, nil))
