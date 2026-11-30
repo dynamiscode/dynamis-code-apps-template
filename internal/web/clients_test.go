@@ -82,7 +82,7 @@ func newClientsTestEnv(t *testing.T) clientsTestEnv {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.ExecContext(ctx, `INSERT INTO workspace_roles (workspace_id,id,version,name,parents,grants) VALUES (?, 'client-reader', 1, 'Client reader', '[]', '[{"Permission":"workspace:read"},{"Permission":"resources:read"},{"Permission":"members:read"},{"Permission":"clients:read"},{"Permission":"client_fields:read"}]')`, owner.WorkspaceID); err != nil {
+	if _, err := db.ExecContext(ctx, `INSERT INTO workspace_roles (workspace_id,id,version,name,parents,grants) VALUES (?, 'client-reader', 1, 'Client reader', '[]', '[{"Permission":"workspace:read"},{"Permission":"resources:read"},{"Permission":"members:read"},{"Permission":"clients:read"},{"Permission":"client_fields:read"},{"Permission":"engagements:read"},{"Permission":"engagement_stages:read"}]')`, owner.WorkspaceID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.ExecContext(ctx, `INSERT INTO users (email, created_at) VALUES ('viewer@example.com', 'now')`); err != nil {
