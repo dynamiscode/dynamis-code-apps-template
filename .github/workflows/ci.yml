@@ -199,7 +199,7 @@ jobs:
           PROFILE: ${{ matrix.profile }}
         run: |
           if [ "$PROFILE" = remaining ]; then
-            go test -race -timeout 30m -skip '^TestGenerateCatalogProfile$' ./cmd/template-init
+            go test -race -timeout 30m -skip '^TestGenerateCatalogProfile/(omitted|included|clients|both)$' ./cmd/template-init
           else
             go test -race -timeout 30m -run "^TestGenerateCatalogProfile/$PROFILE$" ./cmd/template-init
           fi
