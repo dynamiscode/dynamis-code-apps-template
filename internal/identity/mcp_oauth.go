@@ -248,6 +248,9 @@ func (s *Service) ExchangeOAuthCode(
 		!pkceMatches(codeVerifier, row.codeChallenge) {
 		return OAuthTokenSet{}, ErrOAuthInvalidGrant
 	}
+	if !s.oauthScopesHeld(ctx, tx, row) {
+		return OAuthTokenSet{}, ErrOAuthInvalidGrant
+	}
 	if err := s.consumeOAuthSecret(ctx, tx, row.tokenID, now); err != nil {
 		return OAuthTokenSet{}, err
 	}
@@ -292,6 +295,9 @@ func (s *Service) RefreshOAuthToken(
 		return OAuthTokenSet{}, ErrOAuthInvalidGrant
 	}
 	if !row.usable(now) {
+		return OAuthTokenSet{}, ErrOAuthInvalidGrant
+	}
+	if !s.oauthScopesHeld(ctx, tx, row) {
 		return OAuthTokenSet{}, ErrOAuthInvalidGrant
 	}
 	if err := s.consumeOAuthSecret(ctx, tx, row.tokenID, now); err != nil {
@@ -411,6 +417,16 @@ type oauthSecretRow struct {
 func (row oauthSecretRow) usable(now time.Time) bool {
 	return !row.revoked.Valid && !row.grantRevoked.Valid && !row.sessionRevoked.Valid &&
 		!isExpired(now, row.expiresAt) && !isExpired(now, row.sessionExpires)
+}
+
+func (s *Service) oauthScopesHeld(ctx context.Context, tx *sql.Tx, row oauthSecretRow) bool {
+	actor := Principal{UserID: row.userID, WorkspaceID: row.workspaceID, AuthMethod: "session"}
+	for _, scope := range row.scopes {
+		if _, err := s.planResourceAccess(ctx, tx, actor, row.workspaceID, scope); err != nil {
+			return false
+		}
+	}
+	return len(row.scopes) > 0
 }
 
 func (s *Service) loadOAuthSecret(
@@ -540,7 +556,11 @@ func pkceMatches(verifier, challenge string) bool {
 
 func mcpScopesOnly(scopes []Permission) bool {
 	for _, scope := range scopes {
-		if scope != ResourcesRead && scope != ResourcesWrite {
+		switch scope {
+		case ResourcesRead, ResourcesWrite,
+			"clients:read", "clients:create", "clients:update",
+			"clients:archive", "clients:restore", "clients:delete":
+		default:
 			return false
 		}
 	}
