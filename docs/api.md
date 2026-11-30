@@ -165,9 +165,10 @@ record exists or changed.
   `api_token`, `public_share`, `passkey`, and `workspace_email` are retired.
 
 Identity and workspace routes use `Authorization: Bearer <token>`. The token
-must belong to the path workspace and include the permission required by the
-operation: `members:read`, `members:manage`, `ownership:transfer`,
-`invitations:manage`, or `workspace:read`. Export requires `workspace:export`.
+must belong to the path workspace and include each permission required by the
+operation. Member and invitation actions use separate permissions, such as
+`members:read`, `members:delete`, `invitations:read`, and `invitations:create`.
+Ownership transfer is restricted to the owner. Export requires `exports:create`.
 REST intentionally has no workspace list/create endpoint; those operations are browser-only.
 
 Token create returns `secret` once only; token lists never return it. Invitation
@@ -178,7 +179,7 @@ session values, invitation values, connection strings, and signed URLs.
 
 - Engagement stages: `GET` and `POST /api/v1/workspaces/{workspaceId}/engagement-stages` list and append stages. Reads require `engagement_stages:read`; creation requires `engagement_stages:create`. Supply a nonblank name of at most 200 characters and kind `open`, `won`, or `lost`. New workspaces have no stages. Lists include archived stages and their archive state. Archive with `POST .../engagement-stages/{stageId}/archive`, requiring `engagement_stages:archive`. Reordering requires `engagement_stages:update`. Both archive and reorder mutations are audited.
 
-  `GET .../engagement-stages/{stageId}/engagement-count` requires `engagement_stages:read` and returns `{"count": integer}`. A missing, archived, or foreign stage returns HTTP 400; an unauthorized request returns HTTP 403. Use this count as `expectedCount` when preparing a reorder.
+  `GET .../engagement-stages/{stageId}/engagement-count` requires `engagement_stages:read` and, when Clients is enabled, `engagements:read`. The count includes only visible engagements and returns `{"count": integer}`. A missing, archived, or foreign stage returns HTTP 400; an unauthorized request returns HTTP 403. Use this count as `expectedCount` when preparing a reorder.
 
   `POST .../engagement-stages/reorder` requires all of these JSON fields:
 

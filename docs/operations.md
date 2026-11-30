@@ -33,11 +33,12 @@ user, 1,000 export records, and 4 MiB per export payload.
 Files default to 16 MiB per object and 1 GiB per workspace. Local storage uses
 `data/files`; S3-compatible storage uses the configured private bucket and
 prefix. File upload routes apply the object limit separately from the global
-HTTP body limit. Presigned URLs default to five minutes and never appear in
-logs. An issued S3 presigned download remains valid until it expires or its
-signing credential or policy is rotated; changing application permissions does
-not revoke it. Monitor local filesystem capacity or object-store quota separately
-from database capacity. Database backups contain file metadata, not local object
+HTTP body limit. Downloads use application routes that recheck `files:read`.
+S3 presigned download URLs issued by an earlier version remain valid until they
+expire or their signing credential or policy is rotated; changing application
+permissions does not revoke those URLs. Monitor local filesystem capacity or
+object-store quota separately from database capacity. Database backups contain
+file metadata, not local object
 bytes; back up `STORAGE_LOCAL_PATH` separately when using the local driver.
 SQLite uses one database connection; PostgreSQL defaults to four open and two
 idle. OIDC calls use a 10-second client timeout. Limits return bounded 409 or
