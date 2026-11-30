@@ -56,6 +56,9 @@ func (h *Handler) setEngagementAgreement(w http.ResponseWriter, r *http.Request)
 		h.renderError(w, http.StatusInternalServerError)
 		return
 	}
+	if !h.engagementWriteVisible(w, r, actor, workspace) {
+		return
+	}
 	path := h.clientsPath(workspace) + "/" + r.PathValue("clientId")
 	if r.FormValue("return_to") == "detail" {
 		path += "/engagements/" + r.PathValue("engagementId") + "?saved=1"
@@ -116,6 +119,9 @@ func (h *Handler) setEngagementAssignee(w http.ResponseWriter, r *http.Request) 
 		h.renderError(w, http.StatusInternalServerError)
 		return
 	}
+	if !h.engagementWriteVisible(w, r, actor, workspace) {
+		return
+	}
 	path := h.clientsPath(workspace) + "/" + r.PathValue("clientId")
 	if r.FormValue("return_to") == "detail" {
 		path += "/engagements/" + r.PathValue("engagementId") + "?saved=1"
@@ -155,6 +161,9 @@ func (h *Handler) setEngagementQuote(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		h.renderError(w, http.StatusInternalServerError)
+		return
+	}
+	if !h.engagementWriteVisible(w, r, actor, workspace) {
 		return
 	}
 	path := h.clientsPath(workspace) + "/" + r.PathValue("clientId")
@@ -229,6 +238,9 @@ func (h *Handler) setEngagementNextAction(w http.ResponseWriter, r *http.Request
 		h.renderError(w, http.StatusInternalServerError)
 		return
 	}
+	if !h.engagementWriteVisible(w, r, actor, workspace) {
+		return
+	}
 	path := h.clientsPath(workspace) + "/" + r.PathValue("clientId")
 	if r.FormValue("return_to") == "detail" {
 		path += "/engagements/" + r.PathValue("engagementId") + "?saved=1"
@@ -262,6 +274,14 @@ func (h *Handler) engagementMatchesClient(w http.ResponseWriter, r *http.Request
 	return true
 }
 
+func (h *Handler) engagementWriteVisible(w http.ResponseWriter, r *http.Request, actor identity.Principal, workspace identity.WorkspaceID) bool {
+	if _, err := h.engagement.Get(r.Context(), actor, workspace, engagement.ParseID(r.PathValue("engagementId"))); err != nil {
+		w.WriteHeader(http.StatusNoContent)
+		return false
+	}
+	return true
+}
+
 func (h *Handler) setEngagementName(w http.ResponseWriter, r *http.Request) {
 	if h.engagement == nil {
 		h.renderError(w, http.StatusNotFound)
@@ -286,6 +306,9 @@ func (h *Handler) setEngagementName(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		h.renderError(w, http.StatusInternalServerError)
 	default:
+		if !h.engagementWriteVisible(w, r, actor, workspace) {
+			return
+		}
 		h.redirect(w, r, engagementContextURL(clientContextURL(h.clientsPath(workspace)+"/"+r.PathValue("clientId")+"/engagements/"+r.PathValue("engagementId")+"?saved=1", r.URL.Query().Get("return")), engagementReturnPath(workspace, r.URL.Query().Get("engagement_return"))))
 	}
 }
@@ -562,6 +585,9 @@ func (h *Handler) moveEngagement(w http.ResponseWriter, r *http.Request) {
 		h.renderError(w, http.StatusInternalServerError)
 		return
 	}
+	if !h.engagementWriteVisible(w, r, actor, workspace) {
+		return
+	}
 	path := h.clientsPath(workspace) + "/" + clientID.String()
 	if r.FormValue("return_to") == "detail" {
 		path += "/engagements/" + engagementID.String() + "?saved=1"
@@ -621,7 +647,7 @@ func (h *Handler) createEngagement(w http.ResponseWriter, r *http.Request) {
 	if stageID == 0 {
 		stageID = -1
 	}
-	_, err := h.engagement.Create(r.Context(), actor, workspace, engagement.Input{Name: r.FormValue("name"), ClientID: clientID, StageID: stageID, Notes: r.FormValue("notes")}, auditContext(r))
+	created, err := h.engagement.Create(r.Context(), actor, workspace, engagement.Input{Name: r.FormValue("name"), ClientID: clientID, StageID: stageID, Notes: r.FormValue("notes")}, auditContext(r))
 	if errors.Is(err, identity.ErrForbidden) {
 		h.renderError(w, http.StatusForbidden)
 		return
@@ -644,6 +670,10 @@ func (h *Handler) createEngagement(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		h.renderError(w, http.StatusInternalServerError)
+		return
+	}
+	if created.ID == 0 {
+		w.WriteHeader(http.StatusNoContent)
 		return
 	}
 	h.redirect(w, r, h.clientsPath(workspace)+"/"+clientID.String())
