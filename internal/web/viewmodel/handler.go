@@ -34,6 +34,7 @@ type PageData struct {
 	Workspace                  identity.WorkspaceSummary
 	Workspaces                 []identity.WorkspaceSummary
 	WorkspacePaths             map[identity.WorkspaceID]string
+	NavPaths                   map[string]string
 	CurrentUserID              identity.UserID
 	OwnershipTransfers         []identity.OwnershipTransferRequest
 	NotificationWarning        bool

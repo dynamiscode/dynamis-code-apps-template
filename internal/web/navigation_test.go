@@ -79,14 +79,13 @@ func TestWorkspaceSidebarNavigationPermissions(t *testing.T) {
 		present []string
 		absent  []string
 	}{
-		{"viewer settings", viewmodel.PageData{NavSection: "settings", NavPage: "invitations", Workspace: identity.WorkspaceSummary{ID: workspaceID, Role: identity.Viewer}}, []string{base + "/settings/members", base + "/settings/tokens", base + "/settings/export"}, []string{base + "/settings/email", base + "/settings/audit", base + "/settings/provisioning", base + "/intake"}},
-		{"owner settings", viewmodel.PageData{NavSection: "settings", NavPage: "email", ClientsEnabled: true, Workspace: identity.WorkspaceSummary{ID: workspaceID, Role: identity.Owner}}, []string{base + "/settings/email", base + "/settings/audit", base + "/settings/provisioning", base + "/intake"}, nil},
-		{"workspace features disabled", viewmodel.PageData{NavPage: "workspace", Workspace: identity.WorkspaceSummary{ID: workspaceID}}, []string{base + "/settings"}, []string{base + "/clients", base + "/engagements", base + "/catalog", base + "/files"}},
-		{"workspace features enabled", viewmodel.PageData{NavPage: "catalog", ClientsEnabled: true, ClientsNavPath: base + "/clients", EngagementEnabled: true, CatalogEnabled: true, FilesEnabled: true, Workspace: identity.WorkspaceSummary{ID: workspaceID}}, []string{base + "/clients", base + "/engagements", base + "/catalog", base + "/files"}, nil},
-		{"client create only", viewmodel.PageData{NavPage: "clients", ClientsEnabled: true, ClientsNavPath: base + "/clients/new", Workspace: identity.WorkspaceSummary{ID: workspaceID}}, []string{base + "/clients/new"}, []string{base + "/engagements"}},
-		{"transactions member", viewmodel.PageData{NavPage: "transactions", TransactionsEnabled: true, Workspace: identity.WorkspaceSummary{ID: workspaceID, Role: identity.Member}}, []string{base + "/transactions"}, nil},
-		{"transactions viewer", viewmodel.PageData{NavPage: "workspace", TransactionsEnabled: true, Workspace: identity.WorkspaceSummary{ID: workspaceID, Role: identity.Viewer}}, nil, []string{base + "/transactions"}},
-		{"transactions omitted", viewmodel.PageData{NavPage: "workspace", Workspace: identity.WorkspaceSummary{ID: workspaceID, Role: identity.Owner}}, nil, []string{base + "/transactions"}},
+		{"invitation settings", viewmodel.PageData{NavSection: "settings", NavPage: "invitations", Workspace: identity.WorkspaceSummary{ID: workspaceID}, NavPaths: map[string]string{"people": base + "/settings/invitations", "tokens": base + "/settings/tokens"}}, []string{base + "/settings/invitations", base + "/settings/tokens"}, []string{base + "/settings/members", base + "/settings/export", base + "/settings/email", base + "/settings/audit"}},
+		{"owner settings", viewmodel.PageData{NavSection: "settings", NavPage: "email", Workspace: identity.WorkspaceSummary{ID: workspaceID}, NavPaths: map[string]string{"email": base + "/settings/email", "audit": base + "/settings/audit", "provisioning": base + "/settings/provisioning", "intake": base + "/intake"}}, []string{base + "/settings/email", base + "/settings/audit", base + "/settings/provisioning", base + "/intake"}, nil},
+		{"workspace features disabled", viewmodel.PageData{NavPage: "workspace", Workspace: identity.WorkspaceSummary{ID: workspaceID}, NavPaths: map[string]string{"home": base}}, []string{base}, []string{base + "/clients", base + "/engagements", base + "/catalog", base + "/files"}},
+		{"workspace features enabled", viewmodel.PageData{NavPage: "catalog", ClientsNavPath: base + "/clients", Workspace: identity.WorkspaceSummary{ID: workspaceID}, NavPaths: map[string]string{"engagements": base + "/engagements", "catalog": base + "/catalog", "files": base + "/files"}}, []string{base + "/clients", base + "/engagements", base + "/catalog", base + "/files"}, nil},
+		{"client create only", viewmodel.PageData{NavPage: "clients", ClientsNavPath: base + "/clients/new", Workspace: identity.WorkspaceSummary{ID: workspaceID}}, []string{base + "/clients/new"}, []string{base + "/engagements", base + "/catalog", base + "/files"}},
+		{"transactions granted", viewmodel.PageData{NavPage: "transactions", Workspace: identity.WorkspaceSummary{ID: workspaceID}, NavPaths: map[string]string{"transactions": base + "/transactions"}}, []string{base + "/transactions"}, nil},
+		{"transactions denied", viewmodel.PageData{NavPage: "workspace", Workspace: identity.WorkspaceSummary{ID: workspaceID}, NavPaths: map[string]string{"home": base}}, nil, []string{base + "/transactions"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tc.data.Catalog, tc.data.Locale = catalog, "en"
@@ -124,12 +123,12 @@ func TestEngagementSidebarCurrentPage(t *testing.T) {
 	}{
 		{base + "/engagements", "/engagements"},
 		{base + "/engagements/board", "/engagements"},
-		{base + "/engagement-stages", "/engagements"},
-		{base + "/engagement-stages/example", "/engagements"},
+		{base + "/engagement-stages", "/engagement-stages"},
+		{base + "/engagement-stages/example", "/engagement-stages"},
 		{base + "/clients", "/clients"},
 	} {
 		t.Run(tc.path, func(t *testing.T) {
-			data := viewmodel.PageData{Catalog: catalog, Locale: "en", Workspace: identity.WorkspaceSummary{ID: workspaceID}, NavPage: "clients", CurrentPath: tc.path, ClientsEnabled: true, ClientsNavPath: base + "/clients", EngagementEnabled: true}
+			data := viewmodel.PageData{Catalog: catalog, Locale: "en", Workspace: identity.WorkspaceSummary{ID: workspaceID}, NavPage: "clients", CurrentPath: tc.path, ClientsEnabled: true, ClientsNavPath: base + "/clients", EngagementEnabled: true, NavPaths: map[string]string{"engagements": base + "/engagements", "stages": base + "/engagement-stages"}}
 			var body bytes.Buffer
 			if err := organisms.WorkspaceNav(data).Render(context.Background(), &body); err != nil {
 				t.Fatal(err)

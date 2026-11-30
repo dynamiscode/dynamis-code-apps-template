@@ -52,7 +52,11 @@ templ sharedHeader(data viewmodel.PageData, account bool) {
 				<a class="workspace-name min-w-0 border border-base-300 rounded-field" href="/account"><span class="truncate">{ data.T("common.account") }</span></a>
 			} else if data.Workspace.ID != 0 {
 				<button type="button" class="btn btn-outline btn-square drawer-button lg:hidden" aria-label={ data.T("ui.open_navigation") } @click="toggleDrawer">&#9776;</button>
-				<a class="workspace-name min-w-0 border border-base-300 rounded-field [.drawer:has(>_.drawer-toggle:checked)_&]:hidden! lg:[.drawer_&]:hidden!" href={ "/workspaces/" + data.Workspace.ID.String() }><span class="truncate">{ data.Workspace.Name }</span></a>
+				if data.NavPaths["home"] != "" {
+					<a class="workspace-name min-w-0 border border-base-300 rounded-field [.drawer:has(>_.drawer-toggle:checked)_&]:hidden! lg:[.drawer_&]:hidden!" href={ data.NavPaths["home"] }><span class="truncate">{ data.Workspace.Name }</span></a>
+				} else {
+					<span class="workspace-name min-w-0 border border-base-300 rounded-field [.drawer:has(>_.drawer-toggle:checked)_&]:hidden! lg:[.drawer_&]:hidden!"><span class="truncate">{ data.Workspace.Name }</span></span>
+				}
 			} else {
 				<a class="brand inline-flex items-center gap-2 rounded-field border border-base-300 px-2 text-lg font-extrabold no-underline" href="/"><span class="brand-mark" aria-hidden="true"></span>{ data.T("common.product_name") }</a>
 				<div class="hidden min-w-0 items-center gap-2 text-base-content/70 sm:flex">

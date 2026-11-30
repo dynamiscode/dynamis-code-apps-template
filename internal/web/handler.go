@@ -36,7 +36,7 @@ import (
 	"unicode/utf16"
 )
 
-//go:embed assets/app.css assets/clients.css assets/components.css assets/tokens.css
+//go:embed assets/app.css assets/clients.css assets/components.css assets/tokens.css assets/no-javascript.css
 //go:embed assets/alpine-components.js assets/htmx.min.js assets/js/alpine.min.js
 //go:embed assets/notes-editor.js assets/notes-editor.css
 var files embed.FS
@@ -558,15 +558,11 @@ func (h *Handler) home(writer http.ResponseWriter, request *http.Request) {
 			h.renderError(writer, http.StatusInternalServerError)
 			return
 		}
-		if principal.Permissions[identity.WorkspaceRead] {
-			paths[workspace.ID] = "/workspaces/" + workspace.ID.String()
-		} else {
-			paths[workspace.ID] = h.clientNavigationPath(request.Context(), principal, workspace.ID)
-			if paths[workspace.ID] == "" && principal.Permissions[identity.MembersDelete] {
-				paths[workspace.ID] = "/workspaces/" + workspace.ID.String() + "/settings/members"
-			}
-			if paths[workspace.ID] == "" && (principal.Permissions["invitations:create"] || principal.Permissions["invitations:read"] || principal.Permissions["invitations:resend"] || principal.Permissions["invitations:delete"]) {
-				paths[workspace.ID] = "/workspaces/" + workspace.ID.String() + "/settings/invitations"
+		destinations := h.workspaceNavigationPaths(request.Context(), principal, workspace.ID)
+		for _, key := range []string{"home", "clients", "engagements", "stages", "catalog", "scheduling", "transactions", "files", "settings"} {
+			if destinations[key] != "" {
+				paths[workspace.ID] = destinations[key]
+				break
 			}
 		}
 	}
