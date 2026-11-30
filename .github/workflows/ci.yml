@@ -163,11 +163,46 @@ jobs:
 
   go-race:
     if: always()
-    needs: postgres
+    needs: [postgres, go-web, go-template]
     runs-on: ubuntu-24.04
     steps:
       - name: Require race verification
-        run: test '${{ needs.postgres.result }}' = success
+        run: |
+          test '${{ needs.postgres.result }}' = success
+          test '${{ needs.go-web.result }}' = success
+          test '${{ needs.go-template.result }}' = success
+
+  go-web:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - run: go test -race -timeout 30m ./internal/web
+
+  go-template:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [remaining, omitted, included, clients, both]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Run template tests
+        env:
+          PROFILE: ${{ matrix.profile }}
+        run: |
+          if [ "$PROFILE" = remaining ]; then
+            go test -race -timeout 30m -skip '^TestGenerateCatalogProfile$' ./cmd/template-init
+          else
+            go test -race -timeout 30m -run "^TestGenerateCatalogProfile/$PROFILE$" ./cmd/template-init
+          fi
 
   postgres:
     runs-on: ubuntu-24.04
@@ -218,7 +253,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          go test -race -json -timeout 30m ./... | tee "$RUNNER_TEMP/postgres-test.jsonl"
+          go list ./... > "$RUNNER_TEMP/packages"
+          grep -Fx 'example.com/dynamis-code/apps-template/internal/web' "$RUNNER_TEMP/packages"
+          grep -Fx 'example.com/dynamis-code/apps-template/cmd/template-init' "$RUNNER_TEMP/packages"
+          grep -Fvx -e 'example.com/dynamis-code/apps-template/internal/web' -e 'example.com/dynamis-code/apps-template/cmd/template-init' "$RUNNER_TEMP/packages" > "$RUNNER_TEMP/postgres-packages"
+          mapfile -t packages < "$RUNNER_TEMP/postgres-packages"
+          go test -race -json -timeout 30m "${packages[@]}" | tee "$RUNNER_TEMP/postgres-test.jsonl"
           sh scripts/check-postgres-test-results.sh "$RUNNER_TEMP/postgres-test.jsonl"
 
   changes:
