@@ -216,11 +216,23 @@ func TestSchedulingRESTReadOnlyRoles(t *testing.T) {
 		t.Fatalf("seed booking = %d %s, %v", bookingResponse.Code, bookingResponse.Body.String(), err)
 	}
 	for _, role := range []identity.Role{identity.Member, identity.Viewer} {
-		inv, err := auth.CreateInvitation(ctx, actor, string(role)+"@example.com", role, time.Hour, identity.AuditContext{})
+		roleID := identity.WorkspaceRoleID("scheduling-" + string(role))
+		grants := `[{"Permission":"resources:read"}]`
+		if role == identity.Member {
+			grants = `[{"Permission":"resources:read"},{"Permission":"resources:write"}]`
+		}
+		if _, err := db.ExecContext(ctx, `INSERT INTO workspace_roles (workspace_id,id,version,name,parents,grants) VALUES (?, ?, 1, ?, '[]', ?)`, wid, roleID, string(role), grants); err != nil {
+			t.Fatal(err)
+		}
+		inv, err := auth.CreateInvitation(ctx, actor, string(role)+"@example.com", identity.Member, time.Hour, identity.AuditContext{}, roleID)
 		if err != nil {
 			t.Fatal(err)
 		}
-		user, _, err := auth.CreateInvitedLocalUser(ctx, inv.Secret, "long-enough-password", identity.AuditContext{})
+		proof, err := auth.BeginInvitationEmailVerification(ctx, inv.Secret)
+		if err != nil {
+			t.Fatal(err)
+		}
+		user, _, err := auth.CreateInvitedLocalUser(ctx, proof.Secret, "long-enough-password", identity.AuditContext{})
 		if err != nil {
 			t.Fatal(err)
 		}
