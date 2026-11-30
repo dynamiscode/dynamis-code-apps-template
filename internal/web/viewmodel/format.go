@@ -74,7 +74,14 @@ func (p PageData) Scope(value identity.Permission) string {
 		identity.WorkspaceUpdate: "tokens.workspace_update",
 		identity.ResourcesWrite:  "tokens.resources_write", identity.WorkspaceExport: "tokens.workspace_export",
 	}
-	return p.T(keys[value])
+	if key, ok := keys[value]; ok {
+		return p.T(key)
+	}
+	group, action, ok := strings.Cut(string(value), ":")
+	if !ok {
+		return string(value)
+	}
+	return p.T("roles.group."+group) + " — " + p.T("roles.action."+action)
 }
 
 func (p PageData) ScopeList(values []identity.Permission) string {

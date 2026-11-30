@@ -207,6 +207,7 @@ type PageData struct {
 	InvitationCanResend              bool
 	InvitationCanDelete              bool
 	Tokens                           []identity.APIToken
+	TokenScopes                      []identity.RoleCatalogEntry
 	Sessions                         []identity.Session
 	AuditHistory                     []identity.AuditHistoryEntry
 	AuditActorEmails                 map[identity.UserID]string
@@ -232,6 +233,7 @@ type PageData struct {
 	SCIMDefaultRoles                 []identity.WorkspaceRole
 	DeliveryWarning                  string
 	CanManage                        bool
+	CanReadWorkspaceSettings         bool
 	CanCreateWorkspace               bool
 	CanTransfer                      bool
 	CanShare                         bool

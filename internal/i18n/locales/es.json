@@ -1,4 +1,5 @@
 {
+  "workspace.language_choose": "Elige un idioma",
   "member_tokens.readback_warning": "El token se creó, pero no se pudieron cargar sus detalles. Copia el secreto ahora.",
   "member_tokens.title": "Tokens API de miembros",
   "member_tokens.saved": "Cambios guardados.",

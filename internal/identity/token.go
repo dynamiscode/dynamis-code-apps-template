@@ -313,6 +313,21 @@ func (s *Service) ListAPITokens(
 	return tokens, nil
 }
 
+func (s *Service) AvailableAPITokenScopes(ctx context.Context, actor Principal) ([]RoleCatalogEntry, error) {
+	if !s.personalTokenAccess(ctx, s.db, actor) {
+		return nil, ErrForbidden
+	}
+	var available []RoleCatalogEntry
+	for _, entry := range roleCatalog() {
+		if _, err := s.planResourceAccess(ctx, s.db, actor, actor.WorkspaceID, entry.Permission); err == nil {
+			available = append(available, entry)
+		} else if !errors.Is(err, ErrForbidden) {
+			return nil, err
+		}
+	}
+	return available, nil
+}
+
 func (s *Service) personalTokenAccess(ctx context.Context, q rowQueryer, actor Principal) bool {
 	if _, err := s.authorizePrincipal(ctx, q, actor, actor.WorkspaceID, ""); err != nil {
 		return false

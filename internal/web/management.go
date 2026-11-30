@@ -384,10 +384,15 @@ func (h *Handler) renderTokenSettingsPage(
 		h.renderError(writer, http.StatusInternalServerError)
 		return
 	}
+	scopes, err := h.identity.AvailableAPITokenScopes(request.Context(), principal)
+	if err != nil {
+		h.renderError(writer, http.StatusInternalServerError)
+		return
+	}
 	h.renderSettingsPage(writer, request, status, viewmodel.PageData{
 		Title: "API tokens", NavPage: "tokens", NavSection: "settings", CSRF: csrf,
 		Workspace: workspaceByID(workspaces, principal.WorkspaceID), Workspaces: workspaces,
-		Tokens: tokens, TokenSecret: secret, Error: errorMessage,
+		Tokens: tokens, TokenScopes: scopes, TokenSecret: secret, Error: errorMessage,
 	}, apiTokenSettingsPage)
 }
 

@@ -344,8 +344,14 @@ func (h *Handler) languageSettings(request *http.Request) authPageOutput {
 
 func (h *Handler) generalSettingsPage(writer http.ResponseWriter, request *http.Request) {
 	workspaceID := identity.ParseWorkspaceIDOrZero(request.PathValue("workspaceId"))
-	principal, session, csrf, ok := h.workspaceSession(writer, request, workspaceID, identity.WorkspaceRead)
+	principal, session, csrf, ok := h.workspaceSession(writer, request, workspaceID, "")
 	if !ok {
+		return
+	}
+	_, readErr := h.identity.AuthorizePrincipal(request.Context(), principal, workspaceID, identity.WorkspaceRead)
+	_, updateErr := h.identity.AuthorizePrincipal(request.Context(), principal, workspaceID, identity.WorkspaceUpdate)
+	if readErr != nil && updateErr != nil {
+		h.renderError(writer, http.StatusForbidden)
 		return
 	}
 	workspaces, err := h.identity.ListWorkspaces(request.Context(), session.UserID)
@@ -353,17 +359,24 @@ func (h *Handler) generalSettingsPage(writer http.ResponseWriter, request *http.
 		h.renderError(writer, http.StatusInternalServerError)
 		return
 	}
-	preferences, err := h.identity.GetNotificationPreferences(request.Context(), session.UserID, workspaceID)
-	if err != nil {
-		h.renderError(writer, http.StatusInternalServerError)
-		return
+	var preferences []identity.NotificationPreference
+	if readErr == nil {
+		preferences, err = h.identity.GetNotificationPreferences(request.Context(), session.UserID, workspaceID)
+		if err != nil {
+			h.renderError(writer, http.StatusInternalServerError)
+			return
+		}
+	}
+	workspace := workspaceByID(workspaces, workspaceID)
+	if readErr != nil {
+		workspace.Locale = ""
 	}
 	h.renderSettingsPage(writer, request, http.StatusOK, viewmodel.PageData{
 		Title: "General workspace settings", NavPage: "general", NavSection: "settings", CSRF: csrf,
-		Workspace: workspaceByID(workspaces, workspaceID), Workspaces: workspaces,
+		Workspace: workspace, Workspaces: workspaces,
 		WorkspaceNotificationPreferences: preferences,
-		CanManage:                        principal.Permissions[identity.WorkspaceUpdate], Saved: request.URL.Query().Get("saved") == "1",
-		CatalogEnabled: h.catalogService != nil,
+		CanManage:                        updateErr == nil, CanReadWorkspaceSettings: readErr == nil,
+		Saved: request.URL.Query().Get("saved") == "1", CatalogEnabled: h.catalogService != nil && readErr == nil,
 	}, generalSettingsView)
 }
 
@@ -375,6 +388,10 @@ func (h *Handler) generalSettings(writer http.ResponseWriter, request *http.Requ
 	}
 	if err := h.identity.UpdateWorkspaceLocale(request.Context(), principal, request.FormValue("locale"), auditContext(request)); err != nil {
 		h.managementError(writer, request, workspaceID, "The selected language is invalid.")
+		return
+	}
+	if _, err := h.identity.AuthorizePrincipal(request.Context(), principal, workspaceID, identity.WorkspaceRead); err != nil {
+		writer.WriteHeader(http.StatusNoContent)
 		return
 	}
 	h.redirect(writer, request, "/workspaces/"+workspaceID.String()+"/settings/general?saved=1")
