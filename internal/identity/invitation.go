@@ -244,7 +244,7 @@ func (s *Service) CreateInvitation(
 	lifetime time.Duration,
 	audit AuditContext,
 ) (NewInvitation, error) {
-	if s.require(ctx, actor, InvitationsManage) != nil || !validInvitationRole(role) {
+	if s.require(ctx, actor, InvitationsManage) != nil || role != Admin {
 		return NewInvitation{}, ErrForbidden
 	}
 	email, err := normalizeEmail(email)
@@ -277,7 +277,8 @@ func (s *Service) CreateInvitation(
 		return NewInvitation{}, err
 	}
 	defer tx.Rollback()
-	if s.requireTx(ctx, tx, actor, InvitationsManage) != nil {
+	currentActor, err := s.authorizePrincipal(ctx, tx, actor, actor.WorkspaceID, InvitationsManage)
+	if err != nil || (role == Admin && currentActor.Role != Owner) {
 		return NewInvitation{}, ErrForbidden
 	}
 	if err := s.expireInvitations(ctx, tx, actor.WorkspaceID, email, now); err != nil {
@@ -353,7 +354,8 @@ func (s *Service) ResendInvitation(
 		return "", err
 	}
 	defer tx.Rollback()
-	if s.requireTx(ctx, tx, actor, InvitationsManage) != nil {
+	currentActor, err := s.authorizePrincipal(ctx, tx, actor, actor.WorkspaceID, InvitationsManage)
+	if err != nil {
 		return "", ErrForbidden
 	}
 	var email string
@@ -367,6 +369,12 @@ func (s *Service) ResendInvitation(
 		&email, &role, &expiresAt, &acceptedAt, &expiredAt, &revokedAt,
 	); err != nil {
 		return "", ErrNotFound
+	}
+	if role != Admin {
+		return "", ErrInvalidInvitation
+	}
+	if role == Admin && currentActor.Role != Owner {
+		return "", ErrForbidden
 	}
 	expires, err := parseTimestamp(expiresAt)
 	if err != nil {
@@ -407,9 +415,9 @@ func (s *Service) ResendInvitation(
 	}
 	result, err := s.exec(ctx, tx, `
 		UPDATE invitations
-		SET secret_hash = ?, active_email = ?, expires_at = ?, expired_at = NULL
+		SET secret_hash = ?, active_email = ?, expires_at = ?, expired_at = NULL, invited_by_user_id = ?
 		WHERE id = ? AND accepted_at IS NULL AND revoked_at IS NULL
-	`, hashSecret(secret), email, timestamp(now.Add(lifetime)), invitationID)
+	`, hashSecret(secret), email, timestamp(now.Add(lifetime)), actor.UserID, invitationID)
 	if err != nil {
 		return "", ErrInvalidInvitation
 	}
@@ -779,6 +787,17 @@ func (s *Service) acceptLoadedInvitation(
 	audit AuditContext,
 	now time.Time,
 ) (Invitation, error) {
+	if invitation.Role != Admin {
+		return Invitation{}, ErrInvalidInvitation
+	}
+	var authorized int
+	if err := s.queryRow(ctx, tx, `
+		SELECT 1 FROM invitations i JOIN workspace_members m
+		  ON m.workspace_id = i.workspace_id AND m.user_id = i.invited_by_user_id
+		WHERE i.id = ? AND i.workspace_id = ? AND m.role = 'owner'
+	`, invitation.ID, invitation.WorkspaceID).Scan(&authorized); err != nil {
+		return Invitation{}, ErrInvalidInvitation
+	}
 	currentStatus := invitation.Status(now)
 	if err := ValidateInvitationTransition(currentStatus, InvitationAccepted); err != nil {
 		return Invitation{}, err

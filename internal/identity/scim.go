@@ -150,14 +150,13 @@ func (s *Service) AuthenticateSCIMToken(ctx context.Context, secret string, work
 	`, hashSecret(secret), workspaceID).Scan(&tokenID, &userID, &role); err != nil {
 		return Principal{}, ErrInvalidToken
 	}
-	permissions := permissionsForRole(role)
-	if !permissions[SCIMManage] {
+	principal, err := s.authorize(ctx, s.db, userID, workspaceID, SCIMManage)
+	if err != nil {
 		return Principal{}, ErrForbidden
 	}
-	return Principal{
-		UserID: userID, WorkspaceID: workspaceID, Role: role,
-		Permissions: permissions, AuthMethod: "scim_token", TokenKind: string(id.TypeSCIMToken), TokenKey: int64(tokenID),
-	}, nil
+	principal.Permissions = map[Permission]bool{SCIMManage: true}
+	principal.AuthMethod, principal.TokenKind, principal.TokenKey = "scim_token", string(id.TypeSCIMToken), int64(tokenID)
+	return principal, nil
 }
 
 func (s *Service) ListSCIMUsers(ctx context.Context, actor Principal, filterField, filterValue string, startIndex, count int) ([]SCIMUser, int, error) {
@@ -251,123 +250,7 @@ func (s *Service) GetSCIMUser(ctx context.Context, actor Principal, resourceID s
 }
 
 func (s *Service) CreateSCIMUser(ctx context.Context, actor Principal, input SCIMUserInput, audit AuditContext) (SCIMUser, error) {
-	if s.require(ctx, actor, SCIMManage) != nil {
-		return SCIMUser{}, ErrForbidden
-	}
-	email, err := normalizeSCIMEmail(input.UserName, input.Email)
-	if err != nil {
-		return SCIMUser{}, err
-	}
-	displayName := strings.TrimSpace(input.DisplayName)
-	if displayName != "" {
-		return SCIMUser{}, ErrSCIMInvalid
-	}
-	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
-	if err != nil {
-		return SCIMUser{}, err
-	}
-	defer tx.Rollback()
-	if s.requireTx(ctx, tx, actor, SCIMManage) != nil {
-		return SCIMUser{}, ErrForbidden
-	}
-	externalID := strings.TrimSpace(input.ExternalID)
-	if len(externalID) > 256 || externalID == "." || externalID == ".." || strings.ContainsAny(externalID, "/\\") {
-		return SCIMUser{}, ErrSCIMInvalid
-	}
-	var userID UserID
-	if externalID != "" {
-		var existingEmail string
-		err = s.queryRow(ctx, tx, `
-			SELECT s.user_id, u.email FROM scim_users s JOIN users u ON u.id = s.user_id
-			WHERE s.workspace_id = ? AND s.external_id = ?
-		`, actor.WorkspaceID, externalID).Scan(&userID, &existingEmail)
-		if err == nil {
-			if existingEmail != email {
-				return SCIMUser{}, ErrSCIMConflict
-			}
-			user, loadErr := s.getSCIMUserTx(ctx, tx, actor.WorkspaceID, userID)
-			if loadErr != nil {
-				return SCIMUser{}, loadErr
-			}
-			if err := tx.Commit(); err != nil {
-				return SCIMUser{}, err
-			}
-			return user, nil
-		}
-		if !errors.Is(err, sql.ErrNoRows) {
-			return SCIMUser{}, err
-		}
-	}
-	err = s.queryRow(ctx, tx, "SELECT id FROM users WHERE email = ?", email).Scan(&userID)
-	if errors.Is(err, sql.ErrNoRows) {
-		if err := s.queryRow(ctx, tx, `
-			INSERT INTO users (email, password_hash, display_name, created_at)
-			VALUES (?, NULL, ?, ?)
-			RETURNING id
-		`, email, displayName, timestamp(s.now().UTC())).Scan(&userID); err != nil {
-			return SCIMUser{}, fmt.Errorf("create SCIM user: %w", err)
-		}
-	} else if err != nil {
-		return SCIMUser{}, err
-	}
-	var member int
-	if err := s.queryRow(ctx, tx, `SELECT 1 FROM workspace_members WHERE workspace_id = ? AND user_id = ?`, actor.WorkspaceID, userID).Scan(&member); err == nil {
-		if externalID == "" {
-			var mappedExternalID string
-			if mapErr := s.queryRow(ctx, tx, `SELECT external_id FROM scim_users WHERE workspace_id = ? AND user_id = ?`, actor.WorkspaceID, userID).Scan(&mappedExternalID); mapErr == nil {
-				user, loadErr := s.getSCIMUserTx(ctx, tx, actor.WorkspaceID, userID)
-				if loadErr != nil {
-					return SCIMUser{}, loadErr
-				}
-				if err := tx.Commit(); err != nil {
-					return SCIMUser{}, err
-				}
-				return user, nil
-			} else if !errors.Is(mapErr, sql.ErrNoRows) {
-				return SCIMUser{}, mapErr
-			}
-		}
-		return SCIMUser{}, ErrSCIMConflict
-	} else if !errors.Is(err, sql.ErrNoRows) {
-		return SCIMUser{}, err
-	}
-	if externalID == "" {
-		externalID = userID.String()
-	}
-	var mapped int
-	if err := s.queryRow(ctx, tx, `SELECT 1 FROM scim_users WHERE workspace_id = ? AND user_id = ?`, actor.WorkspaceID, userID).Scan(&mapped); err == nil {
-		return SCIMUser{}, ErrSCIMConflict
-	} else if !errors.Is(err, sql.ErrNoRows) {
-		return SCIMUser{}, err
-	}
-	now := s.now().UTC()
-	if _, err := s.exec(ctx, tx, `
-		INSERT INTO workspace_members (workspace_id, user_id, role, created_at)
-		VALUES (?, ?, ?, ?)
-	`, actor.WorkspaceID, userID, Member, timestamp(now)); err != nil {
-		return SCIMUser{}, fmt.Errorf("add SCIM member: %w", err)
-	}
-	if _, err := s.exec(ctx, tx, `
-		INSERT INTO scim_users (workspace_id, external_id, user_id, role, active, version, created_at, updated_at)
-		VALUES (?, ?, ?, ?, TRUE, 1, ?, ?)
-	`, actor.WorkspaceID, externalID, userID, Member, timestamp(now), timestamp(now)); err != nil {
-		return SCIMUser{}, fmt.Errorf("map SCIM user: %w", err)
-	}
-	if err := s.bumpSCIMGroupVersions(ctx, tx, actor.WorkspaceID, Member); err != nil {
-		return SCIMUser{}, err
-	}
-	if err := s.audit(ctx, tx, AuditEvent{
-		EventType: "scim.user.created", ActorUserID: actor.UserID, AuthMethod: actor.AuthMethod,
-		WorkspaceID: actor.WorkspaceID, TargetType: "user", TargetKey: int64(userID),
-		Action: "scim.user.create", Outcome: "success", RequestID: audit.RequestID,
-		SourceAddress: audit.SourceAddress, Metadata: metadata(map[string]any{"role": Member}), CreatedAt: now,
-	}); err != nil {
-		return SCIMUser{}, err
-	}
-	if err := tx.Commit(); err != nil {
-		return SCIMUser{}, err
-	}
-	return SCIMUser{ID: userID.String(), UserID: userID, ExternalID: externalID, UserName: email, Email: email, DisplayName: displayName, Active: true, Role: Member, Version: 1, CreatedAt: now, UpdatedAt: now}, nil
+	return SCIMUser{}, ErrForbidden
 }
 
 func (s *Service) PatchSCIMUser(ctx context.Context, actor Principal, resourceID string, patch SCIMUserPatch, version int64, audit AuditContext) (SCIMUser, error) {
@@ -382,7 +265,8 @@ func (s *Service) PatchSCIMUser(ctx context.Context, actor Principal, resourceID
 		return SCIMUser{}, err
 	}
 	defer tx.Rollback()
-	if s.requireTx(ctx, tx, actor, SCIMManage) != nil {
+	currentActor, err := s.authorizePrincipal(ctx, tx, actor, actor.WorkspaceID, SCIMManage)
+	if err != nil {
 		return SCIMUser{}, ErrForbidden
 	}
 	userID, err := parseSCIMUserID(resourceID)
@@ -403,10 +287,16 @@ func (s *Service) PatchSCIMUser(ctx context.Context, actor Principal, resourceID
 	if patch.Active != nil {
 		active = *patch.Active
 	}
+	if active != current.Active && current.Role == Admin && currentActor.Role != Owner {
+		return SCIMUser{}, ErrForbidden
+	}
 	if !active && current.Role == Owner {
 		return SCIMUser{}, ErrLastOwner
 	}
 	now := s.now().UTC()
+	if active && !current.Active && current.Role != Admin {
+		return SCIMUser{}, ErrForbidden
+	}
 	if active && !current.Active {
 		if _, err := s.exec(ctx, tx, `
 			INSERT INTO workspace_members (workspace_id, user_id, role, created_at)
@@ -516,7 +406,8 @@ func (s *Service) PatchSCIMGroup(ctx context.Context, actor Principal, groupID s
 		return SCIMGroup{}, err
 	}
 	defer tx.Rollback()
-	if s.requireTx(ctx, tx, actor, SCIMManage) != nil {
+	currentActor, err := s.authorizePrincipal(ctx, tx, actor, actor.WorkspaceID, SCIMManage)
+	if err != nil {
 		return SCIMGroup{}, ErrForbidden
 	}
 	if err := s.ensureSCIMGroups(ctx, tx, actor.WorkspaceID, actor, audit); err != nil {
@@ -553,6 +444,12 @@ func (s *Service) PatchSCIMGroup(ctx context.Context, actor Principal, groupID s
 			}
 			if currentRole == Owner {
 				return SCIMGroup{}, ErrLastOwner
+			}
+			if (currentRole == Admin || group.Role == Admin) && currentActor.Role != Owner {
+				return SCIMGroup{}, ErrForbidden
+			}
+			if op == "add" && !active && group.Role != Admin {
+				return SCIMGroup{}, ErrForbidden
 			}
 			switch op {
 			case "add":

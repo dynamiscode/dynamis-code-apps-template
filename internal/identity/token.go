@@ -125,10 +125,9 @@ func (s *Service) AuthenticateAPIToken(
 		}
 		return Principal{}, ErrMFARequired
 	}
-	roleAllowed := permissionsForRole(role)
 	permissions := make(map[Permission]bool)
 	for _, scope := range decodeScopes(encodedScopes) {
-		if roleAllowed[scope] {
+		if _, err := s.authorize(ctx, tx, userID, workspaceID, scope); err == nil {
 			permissions[scope] = true
 		}
 	}

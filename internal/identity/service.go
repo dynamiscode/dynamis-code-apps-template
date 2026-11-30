@@ -303,6 +303,9 @@ func (s *Service) Authorize(
 	workspaceID WorkspaceID,
 	permission Permission,
 ) (Principal, error) {
+	if permission == "" {
+		return Principal{}, ErrForbidden
+	}
 	return s.authorize(ctx, s.db, userID, workspaceID, permission)
 }
 
@@ -313,15 +316,19 @@ func (s *Service) authorize(
 	workspaceID WorkspaceID,
 	permission Permission,
 ) (Principal, error) {
+	var memberID MemberID
 	var role Role
 	if err := s.queryRow(ctx, queryer, `
-		SELECT role FROM workspace_members
+		SELECT id, role FROM workspace_members
 		WHERE workspace_id = ? AND user_id = ?
-	`, workspaceID, userID).Scan(&role); err != nil {
+	`, workspaceID, userID).Scan(&memberID, &role); err != nil {
 		return Principal{}, ErrForbidden
 	}
-	permissions := permissionsForRole(role)
-	if !permissions[permission] {
+	permissions, err := s.workspaceMemberPermissions(ctx, queryer, workspaceID, memberID, role)
+	if err != nil {
+		return Principal{}, err
+	}
+	if permission != "" && !permissions[permission] {
 		return Principal{}, ErrForbidden
 	}
 	return Principal{
@@ -525,19 +532,25 @@ func (s *Service) authorizePrincipal(
 	workspaceID WorkspaceID,
 	permission Permission,
 ) (Principal, error) {
-	if actor.WorkspaceID != workspaceID || !actor.Permissions[permission] {
+	if actor.WorkspaceID != workspaceID {
 		return Principal{}, ErrForbidden
 	}
-	current, err := s.authorize(
-		ctx, queryer, actor.UserID, workspaceID, permission,
-	)
+	current, err := s.authorize(ctx, queryer, actor.UserID, workspaceID, permission)
 	if err != nil {
-		return Principal{}, ErrForbidden
+		return Principal{}, err
 	}
 	current.AuthMethod = actor.AuthMethod
+	current.AuthLevel = actor.AuthLevel
 	current.TokenKind, current.TokenKey = actor.TokenKind, actor.TokenKey
-	if actor.AuthMethod == "api_token" {
-		current.Permissions = actor.Permissions
+	if actor.TokenKind != "" || actor.AuthMethod == "api_token" || actor.AuthMethod == "scim_token" {
+		for granted := range current.Permissions {
+			if !actor.Permissions[granted] {
+				delete(current.Permissions, granted)
+			}
+		}
+		if permission != "" && !current.Permissions[permission] {
+			return Principal{}, ErrForbidden
+		}
 	}
 	return current, nil
 }
@@ -557,7 +570,7 @@ func (s *Service) AddMember(
 	role Role,
 	audit AuditContext,
 ) error {
-	if s.require(ctx, actor, MembersManage) != nil || !validRole(role) || role == Owner {
+	if s.require(ctx, actor, MembersManage) != nil || role != Admin {
 		return ErrForbidden
 	}
 	now := s.now().UTC()
@@ -566,7 +579,8 @@ func (s *Service) AddMember(
 		return err
 	}
 	defer tx.Rollback()
-	if s.requireTx(ctx, tx, actor, MembersManage) != nil {
+	currentActor, err := s.authorizePrincipal(ctx, tx, actor, actor.WorkspaceID, MembersManage)
+	if err != nil || (role == Admin && currentActor.Role != Owner) {
 		return ErrForbidden
 	}
 	if _, err := s.exec(ctx, tx, `
@@ -607,7 +621,8 @@ func (s *Service) ChangeMemberRole(
 		return err
 	}
 	defer tx.Rollback()
-	if s.requireTx(ctx, tx, actor, MembersManage) != nil {
+	currentActor, err := s.authorizePrincipal(ctx, tx, actor, actor.WorkspaceID, MembersManage)
+	if err != nil {
 		return ErrForbidden
 	}
 	var userID UserID
@@ -620,6 +635,9 @@ func (s *Service) ChangeMemberRole(
 	}
 	if current == Owner {
 		return ErrLastOwner
+	}
+	if (current == Admin || role == Admin) && currentActor.Role != Owner {
+		return ErrForbidden
 	}
 	if _, err := s.exec(ctx, tx, `
 		UPDATE workspace_members SET role = ?
@@ -721,7 +739,8 @@ func (s *Service) RemoveMember(
 		return err
 	}
 	defer tx.Rollback()
-	if s.requireTx(ctx, tx, actor, MembersManage) != nil {
+	currentActor, err := s.authorizePrincipal(ctx, tx, actor, actor.WorkspaceID, MembersManage)
+	if err != nil {
 		return ErrForbidden
 	}
 	var userID UserID
@@ -734,6 +753,9 @@ func (s *Service) RemoveMember(
 	}
 	if role == Owner {
 		return ErrLastOwner
+	}
+	if role == Admin && currentActor.Role != Owner {
+		return ErrForbidden
 	}
 	if err := s.clearMemberAssignments(ctx, tx, actor.WorkspaceID, userID); err != nil {
 		return err
