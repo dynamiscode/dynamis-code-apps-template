@@ -86,6 +86,8 @@ func TestWorkspaceSidebarNavigationPermissions(t *testing.T) {
 		{"client create only", viewmodel.PageData{NavPage: "clients", ClientsNavPath: base + "/clients/new", Workspace: identity.WorkspaceSummary{ID: workspaceID}}, []string{base + "/clients/new"}, []string{base + "/engagements", base + "/catalog", base + "/files"}},
 		{"transactions granted", viewmodel.PageData{NavPage: "transactions", Workspace: identity.WorkspaceSummary{ID: workspaceID}, NavPaths: map[string]string{"transactions": base + "/transactions"}}, []string{base + "/transactions"}, nil},
 		{"transactions denied", viewmodel.PageData{NavPage: "workspace", Workspace: identity.WorkspaceSummary{ID: workspaceID}, NavPaths: map[string]string{"home": base}}, nil, []string{base + "/transactions"}},
+		{"scheduling granted", viewmodel.PageData{NavPage: "scheduling", Workspace: identity.WorkspaceSummary{ID: workspaceID}, NavPaths: map[string]string{"scheduling": base + "/scheduling"}}, []string{base + "/scheduling"}, nil},
+		{"scheduling denied", viewmodel.PageData{NavPage: "workspace", Workspace: identity.WorkspaceSummary{ID: workspaceID}, NavPaths: map[string]string{"home": base}}, nil, []string{base + "/scheduling"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tc.data.Catalog, tc.data.Locale = catalog, "en"

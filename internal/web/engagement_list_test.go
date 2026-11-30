@@ -30,8 +30,11 @@ func TestEngagementSettingsMenu(t *testing.T) {
 			for _, query := range []string{"", "?view=board", "?q=missing"} {
 				page := request(env.routes, http.MethodGet, path+query, nil, tc.cookies, nil)
 				body := page.Body.String()
-				for _, link := range []string{stages + "#stages", stages + "#engagement-label"} {
-					if page.Code != http.StatusOK || strings.Contains(body, `href="`+link+`"`) != tc.manage {
+				if page.Code != http.StatusOK || !strings.Contains(body, `href="`+stages+`#stages"`) {
+					t.Fatalf("%s: stages link: status %d", query, page.Code)
+				}
+				for _, link := range []string{stages + "#engagement-label"} {
+					if strings.Contains(body, `href="`+link+`"`) != tc.manage {
 						t.Fatalf("%s: settings link %s: status %d", query, link, page.Code)
 					}
 				}

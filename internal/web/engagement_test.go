@@ -71,7 +71,7 @@ func TestEngagementLabelThroughWeb(t *testing.T) {
 		t.Fatalf("view: %d %s", r.Code, r.Body.String())
 	}
 	r = request(env.routes, http.MethodGet, "/workspaces/"+env.workspaceID.String()+"/clients", nil, env.viewerCookies, nil)
-	if r.Code != http.StatusOK || strings.Contains(r.Body.String(), `href="`+path+`"`) {
+	if r.Code != http.StatusOK || !strings.Contains(r.Body.String(), `href="`+path+`"`) {
 		t.Fatalf("clients stage settings: %d %s", r.Code, r.Body.String())
 	}
 	for _, suffix := range []string{"", "/engagements", "/clients", "/client-fields"} {

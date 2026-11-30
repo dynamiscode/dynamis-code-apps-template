@@ -169,16 +169,6 @@ func validName(name string) bool {
 }
 
 func (s *Service) Create(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, input Input, audit identity.AuditContext) (Engagement, error) {
-	input.Name = strings.TrimSpace(input.Name)
-	if !validName(input.Name) {
-		return Engagement{}, ErrInvalidName
-	}
-	if input.ClientID == 0 {
-		return Engagement{}, ErrInvalidInput
-	}
-	if !utf8.ValidString(input.Notes) || utf8.RuneCountInString(input.Notes) > 5000 {
-		return Engagement{}, ErrInvalidNotes
-	}
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {
 		return Engagement{}, err
@@ -189,6 +179,16 @@ func (s *Service) Create(ctx context.Context, actor identity.Principal, workspac
 	}
 	if _, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "engagement_stages:read"); err != nil {
 		return Engagement{}, identity.ErrForbidden
+	}
+	input.Name = strings.TrimSpace(input.Name)
+	if !validName(input.Name) {
+		return Engagement{}, ErrInvalidName
+	}
+	if input.ClientID == 0 {
+		return Engagement{}, ErrInvalidInput
+	}
+	if !utf8.ValidString(input.Notes) || utf8.RuneCountInString(input.Notes) > 5000 {
+		return Engagement{}, ErrInvalidNotes
 	}
 	value, err := s.createInTx(ctx, tx, actor, workspaceID, input, nil, audit)
 	if err != nil {
