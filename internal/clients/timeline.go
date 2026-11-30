@@ -99,7 +99,7 @@ func (s *Service) AddTimelineEntry(ctx context.Context, actor identity.Principal
 	if err = s.queryRow(ctx, tx, `INSERT INTO client_timeline_entries (workspace_id, client_id, author_id, entry_type, channel, text, corrects_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, workspaceID, clientID, actor.UserID, input.Type, input.Channel, input.Text, input.CorrectsID, formatTime(now)).Scan(&entry.ID); err != nil {
 		return TimelineEntry{}, err
 	}
-	if err = s.recordChange(ctx, tx, workspaceID, clientID, "timeline_added", client.Version, now); err != nil {
+	if _, err = s.recordChange(ctx, tx, workspaceID, clientID, "timeline_added", client.Version, now); err != nil {
 		return TimelineEntry{}, err
 	}
 	if err = s.recordAudit(ctx, tx, actor, workspaceID, audit, auditRecord{eventType: "client.timeline_added", action: "client.timeline.add", targetType: "client", targetKey: int64(clientID), metadata: "{}", at: now}); err != nil {

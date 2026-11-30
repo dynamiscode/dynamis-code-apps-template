@@ -1988,6 +1988,7 @@
 		if (!doc._entryValidation) {
 			const previous = new WeakMap();
 			const buttons = new WeakMap();
+			const serverAmounts = new WeakMap();
 			const numeric = (el) => el.dataset?.entryNumber || (el.hasAttribute?.("data-inline-input") && el.closest("[data-entry-number]")?.dataset.entryNumber);
 			const mode = (el) => {
 				const kind = numeric(el);
@@ -2051,6 +2052,20 @@
 			const update = (form) => {
 				if (!form || form.dataset.submitting === "true" || !(form.hasAttribute?.("data-entry-validate") || form.querySelector("[data-entry-field]") || form.closest?.("[data-entry-field]"))) return;
 				const fields = Array.from(form.elements);
+				for (const el of fields) {
+					const feedback = el.dataset?.entryAmountFeedback && doc.getElementById(el.dataset.entryAmountFeedback);
+					if (!feedback) continue;
+					const serverError = el.closest("[data-entry-field]")?.querySelector("[data-entry-amount-server-error]");
+					if (serverError && !serverAmounts.has(el)) serverAmounts.set(el, el.value);
+					if (serverError && serverAmounts.get(el) !== el.value) {
+						serverError.hidden = true;
+						el.setAttribute("aria-describedby", el.dataset.entryAmountFeedback);
+					}
+					const invalid = !!el.value && mode(el) !== "minor" && !validAmount(el, el);
+					feedback.hidden = !invalid;
+					if (invalid || (serverError && !serverError.hidden)) el.setAttribute("aria-invalid", "true");
+					else el.removeAttribute("aria-invalid");
+				}
 				const valid = fields.every((el) => {
 					if (el.closest?.("[hidden]") || el.disabled) return true;
 					if (el.hasAttribute?.("data-entry-required")) return !!el.value && el.value !== "0";

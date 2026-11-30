@@ -76,6 +76,7 @@ templ webhooksPage(data viewmodel.PageData) {
 					<h2 id="new-webhook-heading">{ data.T("webhooks.new") }</h2>
 					<form action={ "/workspaces/" + data.Workspace.ID.String() + "/settings/webhooks" } method="post" data-persist="webhook-create" data-unsaved-warning>
 						<input type="hidden" name="csrf" value={ data.CSRF }/>
+						<input type="hidden" name="form_nonce" value={ data.WebhookCreateNonce }/>
 						@molecules.TextField("webhook-name", data.T("webhooks.name"), templ.Attributes{"name": "name", "required": true, "maxlength": "100", "data-trim": true})
 						@molecules.TextField("webhook-url", data.T("webhooks.endpoint"), templ.Attributes{"name": "url", "type": "url", "required": true, "maxlength": "2048", "aria-describedby": "webhook-url-help", "data-trim": true})
 						<p id="webhook-url-help">{ data.T("webhooks.endpoint_help") }</p>
@@ -104,6 +105,7 @@ templ webhooksPage(data viewmodel.PageData) {
 			if !data.CanReadWebhook && data.CanRotateWebhook {
 				<form action={ "/workspaces/" + data.Workspace.ID.String() + "/settings/webhooks" } method="post">
 					<input type="hidden" name="csrf" value={ data.CSRF }/>
+					<input type="hidden" name="form_nonce" value={ data.WebhookRotateNonce }/>
 					@molecules.TextField("rotate-webhook-id", "Webhook ID", templ.Attributes{"name": "webhook_id", "required": true})
 					<p>Rotating replaces the secret, but you cannot retrieve the new secret without webhook read access. The receiver may stop accepting deliveries.</p>
 					@atoms.PlainCheckbox(atoms.CheckboxProps{Name: "confirm_rotate", After: "I understand the replacement secret will not be shown.", Attrs: templ.Attributes{"value": "yes", "required": true}})
@@ -137,6 +139,7 @@ templ webhooksPage(data viewmodel.PageData) {
 									<div class="actions">
 										if data.CanRotateWebhook {
 										<form action={ "/workspaces/" + data.Workspace.ID.String() + "/settings/webhooks/" + webhook.ID.String() } method="post"><input type="hidden" name="csrf" value={ data.CSRF }/>
+										<input type="hidden" name="form_nonce" value={ data.WebhookRotateNonces[webhook.ID] }/>
 										if data.WebhookSecretKeyConfigured {
 											@atoms.Button(atoms.ButtonProps{Label: data.T("webhooks.rotate"), Attrs: templ.Attributes{"type": "submit", "name": "action", "value": "rotate"}})
 										} else {

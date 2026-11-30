@@ -55,11 +55,17 @@ func (s *Service) authorityStatus(ctx context.Context, workspace identity.Worksp
 	return "active", nil
 }
 
+type deletedClientAuthority struct {
+	ClientID  int64 `json:"clientId"`
+	CreatorID int64 `json:"creatorId"`
+}
+
 // authorizedPayload rechecks the designated credential and the event's current visibility.
 func (s *Service) authorizedPayload(ctx context.Context, workspace identity.WorkspaceID, webhookID int64, payload string) (string, error) {
 	var envelope struct {
-		Type string          `json:"type"`
-		Data json.RawMessage `json:"data"`
+		Type          string                  `json:"type"`
+		Data          json.RawMessage         `json:"data"`
+		DeletedClient *deletedClientAuthority `json:"_deletedClient"`
 	}
 	var data map[string]json.RawMessage
 	if json.Unmarshal([]byte(payload), &envelope) != nil || json.Unmarshal(envelope.Data, &data) != nil {
@@ -93,19 +99,27 @@ func (s *Service) authorizedPayload(ctx context.Context, workspace identity.Work
 		return "", err
 	}
 	var creator identity.UserID
-	err = s.queryRow(ctx, tx, `SELECT COALESCE(created_by_user_id, 0) FROM clients WHERE workspace_id = ? AND id = ?`, workspace, clientID).Scan(&creator)
-	if err != nil && !(err == sql.ErrNoRows && envelope.Type == "client.deleted" && plan.Allows(identity.ResourceAttributes{})) {
+	if envelope.Type == "client.deleted" {
+		if envelope.DeletedClient == nil || envelope.DeletedClient.ClientID != clientID {
+			return "", identity.ErrForbidden
+		}
+		creator = identity.UserID(envelope.DeletedClient.CreatorID)
+	} else {
+		err = s.queryRow(ctx, tx, `SELECT COALESCE(created_by_user_id, 0) FROM clients WHERE workspace_id = ? AND id = ?`, workspace, clientID).Scan(&creator)
+	}
+	if err != nil || !plan.Allows(identity.ResourceAttributes{CreatedBy: creator}) {
 		return "", identity.ErrForbidden
 	}
-	if err == nil && !plan.Allows(identity.ResourceAttributes{CreatedBy: creator}) {
-		return "", identity.ErrForbidden
-	}
-	if _, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspace, "client_fields:read"); err != nil {
-		delete(data, "customValues")
+	_, fieldsErr := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspace, "client_fields:read")
+	if fieldsErr != nil || envelope.DeletedClient != nil {
+		if fieldsErr != nil {
+			delete(data, "customValues")
+		}
 		var fields map[string]json.RawMessage
 		if err := json.Unmarshal([]byte(payload), &fields); err != nil {
 			return "", err
 		}
+		delete(fields, "_deletedClient")
 		fields["data"], err = json.Marshal(data)
 		if err != nil {
 			return "", err

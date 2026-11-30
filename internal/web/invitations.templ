@@ -31,6 +31,9 @@ templ invitationManagementView(data viewmodel.PageData) {
 			if data.InvitationCanCreate {
 			<section class="settings-panel card min-w-0 p-5" aria-labelledby="invitation-create-title">
 				<h2 id="invitation-create-title">{ data.T("invitations.create") }</h2>
+				if data.ErrorKey != "" {
+					@molecules.ErrorAlert(data.T(data.ErrorKey))
+				}
 				<form action={ "/workspaces/" + data.Workspace.ID.String() + "/settings/invitations" } method="post" data-persist="invitation-create">
 					<input type="hidden" name="csrf" value={ data.CSRF }/>
 					@atoms.PlainInput(atoms.InputProps{
@@ -38,6 +41,7 @@ templ invitationManagementView(data viewmodel.PageData) {
 						Label:     data.T("common.email"),
 						Name:      "email",
 						Type:      "email",
+						Value:     data.InvitationEmail,
 						Required:  true,
 						MaxLength: "320",
 						Attrs:     templ.Attributes{"data-trim": true},
@@ -49,9 +53,9 @@ templ invitationManagementView(data viewmodel.PageData) {
 							<option value="admin">{ data.T("members.admin") }</option>
 						}
 					</select>
-					<fieldset>
+					<fieldset aria-describedby="invitation-roles-help">
 						<legend>{ data.T("invitations.roles") }</legend>
-						<p>{ data.T("invitations.roles_help") }</p>
+						<p id="invitation-roles-help">{ data.T("invitations.roles_help") }</p>
 						for _, role := range data.InvitationRoles {
 							<label><input class="checkbox" type="checkbox" name="role_ids" value={ string(role.ID) }/> { role.Name }</label>
 						}
@@ -62,7 +66,7 @@ templ invitationManagementView(data viewmodel.PageData) {
 						<option value="">{ data.T("invitations.no_replacement") }</option>
 						for _, invitation := range data.Invitations {
 							if invitation.Status(time.Now()) == identity.InvitationPending {
-								<option value={ invitation.ID.String() }>{ invitation.Email }</option>
+								<option value={ invitation.ID.String() } selected?={ data.InvitationReplacement == invitation.ID.String() }>{ invitation.Email }</option>
 							}
 						}
 					</select>
@@ -75,7 +79,7 @@ templ invitationManagementView(data viewmodel.PageData) {
 						Type:  "number",
 						Min:   "1",
 						Max:   "43200",
-						Value: "10080",
+						Value: invitationLifetimeValue(data),
 					})
 					@molecules.SubmitButton(data.T("invitations.create"), templ.Attributes{"name": "action", "value": "create"})
 				</form>
@@ -241,6 +245,13 @@ templ invitationNoticeView(data viewmodel.PageData) {
 		<p>{ data.T("invitations.notification_failed") }</p>
 		<p><a class="btn btn-primary" href={ data.ReturnTo }>{ data.T("invitations.open_workspace") }</a></p>
 	}
+}
+
+func invitationLifetimeValue(data viewmodel.PageData) string {
+	if data.ErrorKey != "" {
+		return data.InvitationLifetime
+	}
+	return "10080"
 }
 
 func invitationStatusKey(invitation identity.Invitation, now time.Time) string {

@@ -78,10 +78,26 @@ func TestWriteOnlyWebhookPageAndConcealedTargets(t *testing.T) {
 	}
 	for _, action := range []string{"rotate", "delete"} {
 		for _, target := range []string{created.ID.String(), "invalid-id", foreign.ID.String()} {
-			response := request(handler, http.MethodPost, base, url.Values{"csrf": {session.CSRFSecret}, "action": {action}, "webhook_id": {target}, "confirm_delete": {"yes"}, "confirm_rotate": {"yes"}}, cookies, nil)
+			nonce := ""
+			if action == "rotate" {
+				rotateStart := strings.Index(page.Body.String(), `id="rotate-webhook-id"`)
+				rotateForm := page.Body.String()[:rotateStart]
+				rotateForm = rotateForm[strings.LastIndex(rotateForm, "<form "):]
+				nonce = webhookFormNonce(t, rotateForm, base)
+			}
+			response := request(handler, http.MethodPost, base, url.Values{"csrf": {session.CSRFSecret}, "action": {action}, "webhook_id": {target}, "confirm_delete": {"yes"}, "confirm_rotate": {"yes"}, "form_nonce": {nonce}}, cookies, nil)
 			if response.Code != http.StatusNoContent || response.Body.Len() != 0 {
 				t.Fatalf("%s target response = %d, %s", action, response.Code, response.Body.String())
 			}
+			if action == "rotate" {
+				for _, replayTarget := range []string{target, "other-invalid-id"} {
+					replay := request(handler, http.MethodPost, base, url.Values{"csrf": {session.CSRFSecret}, "action": {"rotate"}, "webhook_id": {replayTarget}, "confirm_rotate": {"yes"}, "form_nonce": {nonce}}, cookies, nil)
+					if replay.Code != http.StatusConflict || strings.Contains(replay.Body.String(), "private.example") || strings.Contains(replay.Body.String(), created.ID.String()) {
+						t.Fatalf("write-only rotate replay = %d", replay.Code)
+					}
+				}
+			}
+			page = request(handler, http.MethodGet, base, nil, cookies, nil)
 		}
 		if action == "rotate" {
 			var after string

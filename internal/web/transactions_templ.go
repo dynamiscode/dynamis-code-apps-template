@@ -2025,7 +2025,7 @@ func transactionsEntryDetails(data viewmodel.PageData, row transactionsRow, sour
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = transactionsInlineChoice(data, row, draft, query, page, "currency", data.T("transactions.currency"), entry.Currency, entry.Currency, editable).Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = transactionsInlineChoice(data, row, draft, query, page, "currency", data.T("transactions.currency"), entry.Currency, transactionsAvailableLabel(data, entry.Currency), editable).Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -2205,9 +2205,9 @@ func transactionsEntryDetails(data viewmodel.PageData, row transactionsRow, sour
 		}
 		if row.authorName == "" {
 			var templ_7745c5c3_Var108 string
-			templ_7745c5c3_Var108, templ_7745c5c3_Err = templ.JoinStringErrs(data.T("transactions.former_member"))
+			templ_7745c5c3_Var108, templ_7745c5c3_Err = templ.JoinStringErrs(data.T("transactions.unavailable"))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `transactions.templ`, Line: 331, Col: 48}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `transactions.templ`, Line: 331, Col: 46}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var108))
 			if templ_7745c5c3_Err != nil {
@@ -2274,9 +2274,9 @@ func transactionsEntryDetails(data viewmodel.PageData, row transactionsRow, sour
 			}
 			if row.voiderName == "" {
 				var templ_7745c5c3_Var113 string
-				templ_7745c5c3_Var113, templ_7745c5c3_Err = templ.JoinStringErrs(data.T("transactions.former_member"))
+				templ_7745c5c3_Var113, templ_7745c5c3_Err = templ.JoinStringErrs(data.T("transactions.unavailable"))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `transactions.templ`, Line: 340, Col: 49}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `transactions.templ`, Line: 340, Col: 47}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var113))
 				if templ_7745c5c3_Err != nil {

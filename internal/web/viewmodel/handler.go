@@ -200,6 +200,9 @@ type PageData struct {
 	MemberProcessed                  bool
 	Invitations                      []identity.Invitation
 	InvitationRoles                  []identity.WorkspaceRole
+	InvitationEmail                  string
+	InvitationLifetime               string
+	InvitationReplacement            string
 	InvitationCanAdmin               bool
 	InvitationCanRead                bool
 	InvitationProcessed              bool
@@ -208,6 +211,10 @@ type PageData struct {
 	InvitationCanDelete              bool
 	Tokens                           []identity.APIToken
 	TokenScopes                      []identity.RoleCatalogEntry
+	TokenDraft                       bool
+	TokenName                        string
+	TokenExpiry                      string
+	TokenSelectedScopes              map[identity.Permission]bool
 	Sessions                         []identity.Session
 	AuditHistory                     []identity.AuditHistoryEntry
 	AuditActorEmails                 map[identity.UserID]string
@@ -265,6 +272,9 @@ type PageData struct {
 	WebhookSecret                    string
 	WebhookSecretKeyConfigured       bool
 	WebhookReadbackFailed            bool
+	WebhookCreateNonce               string
+	WebhookRotateNonce               string
+	WebhookRotateNonces              map[webhooks.WebhookID]string
 }
 
 type FileListQuery struct {

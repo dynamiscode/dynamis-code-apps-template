@@ -343,10 +343,10 @@ func (s *Service) writeValue(
 	if changed, _ := result.RowsAffected(); changed != 1 {
 		return Client{}, ErrPreconditionFailed
 	}
-	if err := s.recordChange(ctx, tx, workspaceID, client.ID, "updated", client.Version, client.UpdatedAt); err != nil {
+	if _, err := s.recordChange(ctx, tx, workspaceID, client.ID, "updated", client.Version, client.UpdatedAt); err != nil {
 		return Client{}, err
 	}
-	if err := s.publishEvent(ctx, tx, workspaceID, "client.updated", client, client.UpdatedAt); err != nil {
+	if err := s.publishEvent(ctx, tx, workspaceID, "client.updated", client, client.UpdatedAt, 0); err != nil {
 		return Client{}, err
 	}
 	// The audit metadata names the field, never the value.

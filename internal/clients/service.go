@@ -90,7 +90,7 @@ type UpdateInput struct {
 // EventPublisher writes a webhook event inside the caller's transaction. The
 // webhooks service implements it.
 type EventPublisher interface {
-	PublishInTx(context.Context, *sql.Tx, identity.WorkspaceID, string, []byte, time.Time) error
+	PublishInTx(context.Context, *sql.Tx, identity.WorkspaceID, string, []byte, time.Time, int64) error
 }
 
 type Service struct {
@@ -233,10 +233,10 @@ func (s *Service) createInTx(ctx context.Context, tx *sql.Tx, actor identity.Pri
 		client.Notes, client.Version, formatTime(now), formatTime(now), consentAt, client.PossibleDuplicate).Scan(&client.ID); err != nil {
 		return Client{}, err
 	}
-	if err := s.recordChange(ctx, tx, workspaceID, client.ID, "created", client.Version, now); err != nil {
+	if _, err := s.recordChange(ctx, tx, workspaceID, client.ID, "created", client.Version, now); err != nil {
 		return Client{}, err
 	}
-	if err := s.publishEvent(ctx, tx, workspaceID, "client.created", client, now); err != nil {
+	if err := s.publishEvent(ctx, tx, workspaceID, "client.created", client, now, 0); err != nil {
 		return Client{}, err
 	}
 	if err := s.recordAudit(ctx, tx, actor, workspaceID, audit, auditRecord{
@@ -384,10 +384,10 @@ func (s *Service) Update(
 			return Client{}, err
 		}
 	}
-	if err := s.recordChange(ctx, tx, workspaceID, client.ID, "updated", client.Version, client.UpdatedAt); err != nil {
+	if _, err := s.recordChange(ctx, tx, workspaceID, client.ID, "updated", client.Version, client.UpdatedAt); err != nil {
 		return Client{}, err
 	}
-	if err := s.publishEvent(ctx, tx, workspaceID, "client.updated", client, client.UpdatedAt); err != nil {
+	if err := s.publishEvent(ctx, tx, workspaceID, "client.updated", client, client.UpdatedAt, 0); err != nil {
 		return Client{}, err
 	}
 	if err := s.recordAudit(ctx, tx, actor, workspaceID, audit, auditRecord{

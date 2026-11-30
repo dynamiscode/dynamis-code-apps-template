@@ -51,6 +51,7 @@ type CreateInput struct {
 	URL     string
 	Events  []string
 	TokenID identity.APITokenID
+	Browser *BrowserMutation
 }
 
 type Webhook struct {
@@ -162,6 +163,14 @@ func (s *Service) Create(
 	defer tx.Rollback()
 	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, "webhooks:create"); err != nil {
 		return NewWebhook{}, identity.ErrForbidden
+	}
+	if err := s.consumeBrowserForm(ctx, tx, actor, workspaceID, "create", 0, input.Browser, struct {
+		Name    string
+		URL     string
+		Events  []string
+		TokenID identity.APITokenID
+	}{name, urlValue, events, input.TokenID}); err != nil {
+		return NewWebhook{}, err
 	}
 	designated, err := s.auth.BackgroundPrincipalInTx(ctx, tx, workspaceID, actor.UserID, input.TokenID)
 	if err != nil {
@@ -293,6 +302,14 @@ func (s *Service) RotateSecret(
 	webhookID WebhookID,
 	audit identity.AuditContext,
 ) (string, error) {
+	return s.rotateSecret(ctx, actor, workspaceID, webhookID, audit, nil)
+}
+
+func (s *Service) RotateSecretFromBrowser(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, webhookID WebhookID, audit identity.AuditContext, browser BrowserMutation) (string, error) {
+	return s.rotateSecret(ctx, actor, workspaceID, webhookID, audit, &browser)
+}
+
+func (s *Service) rotateSecret(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, webhookID WebhookID, audit identity.AuditContext, browser *BrowserMutation) (string, error) {
 	if !s.secrets.Configured() {
 		return "", ErrSecretKey
 	}
@@ -316,6 +333,9 @@ func (s *Service) RotateSecret(
 	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, "webhooks:rotate"); err != nil {
 		return "", identity.ErrForbidden
 	}
+	if err := s.consumeBrowserForm(ctx, tx, actor, workspaceID, "rotate", webhookID, browser, webhookID); err != nil {
+		return "", err
+	}
 	result, err := s.exec(ctx, tx, "UPDATE webhooks SET secret_ciphertext = ?, secret_key_version = ? WHERE id = ? AND workspace_id = ?", ciphertext, keyVersion, webhookID, workspaceID)
 	if err != nil {
 		return "", err
@@ -325,6 +345,11 @@ func (s *Service) RotateSecret(
 		return "", err
 	}
 	if changed != 1 {
+		if browser != nil {
+			if err := tx.Commit(); err != nil {
+				return "", err
+			}
+		}
 		return "", ErrNotFound
 	}
 	if err := s.auth.RecordAuditInTx(ctx, tx, identity.AuditEvent{
@@ -412,6 +437,7 @@ func (s *Service) PublishInTx(
 	eventType string,
 	data []byte,
 	occurredAt time.Time,
+	clientChangeID int64,
 ) error {
 	if len(data) == 0 || len(data) > maxWebhookPayloadBytes || !contains(SupportedEvents, eventType) {
 		return ErrInvalidInput
@@ -448,6 +474,15 @@ func (s *Service) PublishInTx(
 	if len(targets) == 0 {
 		return nil
 	}
+	var deleted *deletedClientAuthority
+	if eventType == "client.deleted" {
+		deleted = &deletedClientAuthority{}
+		if err := s.queryRow(ctx, tx, `SELECT client_id, COALESCE(created_by_user_id, 0) FROM client_events
+			WHERE id = ? AND workspace_id = ? AND event_type = 'deleted'`, clientChangeID, workspaceID).
+			Scan(&deleted.ClientID, &deleted.CreatorID); err != nil {
+			return err
+		}
+	}
 	var eventKey int64
 	if err := s.queryRow(ctx, tx, `
 		INSERT INTO webhook_events (workspace_id, event_type, created_at)
@@ -457,10 +492,14 @@ func (s *Service) PublishInTx(
 	}
 	eventID := EventID(eventKey)
 	for _, target := range targets {
-		envelope, err := json.Marshal(map[string]any{
+		body := map[string]any{
 			"id": eventID, "type": eventType, "timestamp": occurredAt.UTC(),
 			"workspaceId": workspaceID, "data": raw,
-		})
+		}
+		if deleted != nil {
+			body["_deletedClient"] = deleted
+		}
+		envelope, err := json.Marshal(body)
 		if err != nil {
 			return err
 		}
@@ -577,6 +616,7 @@ func (s *Service) deliverOne(ctx context.Context, workspaceID identity.Workspace
 		}
 		return s.deliveryFailure(ctx, deliveryID, attempt, 0, "authorization-unavailable", now)
 	}
+	storedPayload := payload
 	payload, err = s.authorizedPayload(ctx, workspaceID, webhookID, payload)
 	if err != nil {
 		if auditErr := s.auditDelivery(ctx, workspaceID, webhookID, "denied"); auditErr != nil {
@@ -605,7 +645,7 @@ func (s *Service) deliverOne(ctx context.Context, workspaceID identity.Workspace
 	request.Header.Set("Webhook-Id", eventID)
 	request.Header.Set("Webhook-Timestamp", timestamp)
 	request.Header.Set("Webhook-Signature", "v1,"+base64.RawStdEncoding.EncodeToString(mac.Sum(nil)))
-	currentPayload, err := s.authorizedPayload(ctx, workspaceID, webhookID, payload)
+	currentPayload, err := s.authorizedPayload(ctx, workspaceID, webhookID, storedPayload)
 	if err != nil || currentPayload != payload {
 		if auditErr := s.auditDelivery(ctx, workspaceID, webhookID, "denied"); auditErr != nil {
 			return jobs.Failure{Category: "storage-error"}

@@ -165,10 +165,10 @@ func (s *Service) setArchivedInTx(
 	`, archivedAt, client.Version, formatTime(now), workspaceID, clientID); err != nil {
 		return Client{}, err
 	}
-	if err := s.recordChange(ctx, tx, workspaceID, client.ID, action, client.Version, now); err != nil {
+	if _, err := s.recordChange(ctx, tx, workspaceID, client.ID, action, client.Version, now); err != nil {
 		return Client{}, err
 	}
-	if err := s.publishEvent(ctx, tx, workspaceID, webhookType, client, now); err != nil {
+	if err := s.publishEvent(ctx, tx, workspaceID, webhookType, client, now, 0); err != nil {
 		return Client{}, err
 	}
 	if err := s.recordAudit(ctx, tx, actor, workspaceID, audit, auditRecord{
@@ -262,11 +262,12 @@ func (s *Service) deleteInTx(
 		return err
 	}
 	now := s.now().UTC()
-	// The payload reads the client's values, so it is written before the row goes.
-	if err := s.publishEvent(ctx, tx, workspaceID, "client.deleted", client, now); err != nil {
+	changeID, err := s.recordChange(ctx, tx, workspaceID, client.ID, "deleted", client.Version, now)
+	if err != nil {
 		return err
 	}
-	if err := s.recordChange(ctx, tx, workspaceID, client.ID, "deleted", client.Version, now); err != nil {
+	// The payload reads the client's values, so it is written before the row goes.
+	if err := s.publishEvent(ctx, tx, workspaceID, "client.deleted", client, now, changeID); err != nil {
 		return err
 	}
 	if _, err := s.exec(ctx, tx, `DELETE FROM engagements WHERE workspace_id = ? AND client_id = ?`, workspaceID, clientID); err != nil {

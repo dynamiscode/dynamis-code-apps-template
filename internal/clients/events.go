@@ -198,14 +198,14 @@ func (s *Service) recordChange(
 	action string,
 	version int64,
 	occurredAt time.Time,
-) error {
+) (int64, error) {
 	if _, err := s.exec(ctx, tx, `
 		DELETE FROM client_events WHERE workspace_id = ? AND id NOT IN (
 			SELECT id FROM client_events WHERE workspace_id = ?
 			ORDER BY occurred_at DESC, id DESC LIMIT ?
 		)
 	`, workspaceID, workspaceID, maximumRetainedChanges-1); err != nil {
-		return err
+		return 0, err
 	}
 	var eventID int64
 	if err := s.queryRow(ctx, tx, `
@@ -214,7 +214,7 @@ func (s *Service) recordChange(
 		) VALUES (?, ?, ?, ?, ?, (SELECT created_by_user_id FROM clients WHERE workspace_id = ? AND id = ?))
 		RETURNING id
 	`, workspaceID, clientID, action, version, formatTime(occurredAt), workspaceID, clientID).Scan(&eventID); err != nil {
-		return fmt.Errorf("record client change: %w", err)
+		return 0, fmt.Errorf("record client change: %w", err)
 	}
-	return nil
+	return eventID, nil
 }

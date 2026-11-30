@@ -6,7 +6,8 @@ const { wireEntryValidation } = createRequire(import.meta.url)("./alpine-compone
 
 function fixture() {
   const listeners = {};
-  const doc = { addEventListener(name, fn) { (listeners[name] ||= []).push(fn); }, querySelectorAll() { return [form]; } };
+  const messages = {};
+  const doc = { addEventListener(name, fn) { (listeners[name] ||= []).push(fn); }, querySelectorAll() { return [form]; }, getElementById(id) { return messages[id]; } };
   const submit = { disabled: false, formNoValidate: false, hasAttribute: () => false };
   const search = { disabled: false, formNoValidate: true, hasAttribute: () => false };
   const form = { dataset: {}, elements: [], hasAttribute: () => false, querySelector: () => ({}), closest: () => null, querySelectorAll: () => [submit, search] };
@@ -15,9 +16,12 @@ function fixture() {
     const el = {
       dataset: {}, form, value: "", tagName: "INPUT", type: "text", willValidate: true,
       required: false, disabled: false, selectionStart: 0, selectionEnd: 0,
-      attrs: new Set(), hidden: false, parent: null,
+      attrs: new Set(), attrValues: {}, hidden: false, parent: null,
       get validity() { return { valid: !this.required || !!this.value }; },
       hasAttribute(name) { return this.attrs.has(name); },
+      getAttribute(name) { return this.attrValues[name] ?? (this.attrs.has(name) ? "true" : null); },
+      setAttribute(name, value) { this.attrs.add(name); this.attrValues[name] = value; },
+      removeAttribute(name) { this.attrs.delete(name); delete this.attrValues[name]; },
       closest(selector) { if (selector === "[hidden]") return this.hidden ? {} : null; if (selector === "[data-entry-number]") return this.parent; return null; },
       setSelectionRange(start, end) { this.selectionStart = start; this.selectionEnd = end; },
       ...options,
@@ -27,7 +31,7 @@ function fixture() {
   };
   const fire = (name, target, extra = {}) => { for (const listener of listeners[name] || []) listener({ target, ...extra }); };
   const change = (el, value) => { fire("beforeinput", el); el.value = value; fire("input", el); };
-  return { doc, form, submit, search, field, fire, change };
+  return { doc, form, submit, search, field, fire, change, messages };
 }
 
 test("entry submit tracks required fields, conditional visibility, selection and picker actions", () => {
@@ -116,6 +120,62 @@ test("transaction amounts follow server locale, currency precision, grouping and
   currency.selectedOptions[0].dataset.entryAmountScale = "0";
   f.fire("change", currency);
   assert.equal(f.submit.disabled, true);
+});
+
+test("amount feedback follows precision, currency and amount mode even when another field is invalid", () => {
+  const f = fixture();
+  f.field({ required: true });
+  const currency = f.field({ name: "currency", tagName: "SELECT", selectedOptions: [{ dataset: { entryAmountScale: "2" } }] });
+  const mode = f.field({ name: "amount_mode", value: "decimal", tagName: "SELECT" });
+  const feedback = f.messages.amountFeedback = { hidden: true };
+  const amount = f.field({ required: true, dataset: {
+    entryNumber: "amount", entryNumberMode: "amount_mode", entryAmountCurrency: "currency",
+    entryAmountFeedback: "amountFeedback", entryAmountDigits: JSON.stringify(Array.from("0123456789")),
+    entryAmountDecimal: ".", entryAmountGroup: ",", entryAmountPrimary: "3", entryAmountSecondary: "3"
+  } });
+  wireEntryValidation(f.doc);
+  f.change(amount, "12.345");
+  assert.equal(feedback.hidden, false);
+  assert.equal(amount.getAttribute("aria-invalid"), "true");
+  f.change(amount, "12.34");
+  assert.equal(feedback.hidden, true);
+  assert.equal(amount.getAttribute("aria-invalid"), null);
+  currency.selectedOptions[0].dataset.entryAmountScale = "0";
+  f.fire("change", currency);
+  assert.equal(feedback.hidden, false);
+  mode.value = "minor";
+  f.fire("change", mode);
+  assert.equal(feedback.hidden, true);
+  assert.equal(amount.getAttribute("aria-invalid"), null);
+});
+
+test("server amount error remains until the amount changes, then clears on correction", () => {
+  const f = fixture();
+  f.field({ name: "currency", tagName: "SELECT", selectedOptions: [{ dataset: { entryAmountScale: "2" } }] });
+  const feedback = f.messages.amountFeedback = { hidden: true };
+  const serverError = { id: "amountError", hidden: false };
+  const amount = f.field({ value: "12.345", attrs: new Set(["aria-invalid", "aria-describedby"]),
+    attrValues: { "aria-describedby": "amountError" },
+    closest(selector) { return selector === "[data-entry-field]" ? { querySelector: () => serverError } : null; },
+    dataset: {
+      entryNumber: "amount", entryAmountCurrency: "currency", entryAmountFeedback: "amountFeedback",
+      entryAmountDigits: JSON.stringify(Array.from("0123456789")), entryAmountDecimal: ".",
+      entryAmountGroup: ",", entryAmountPrimary: "3", entryAmountSecondary: "3"
+    }
+  });
+  wireEntryValidation(f.doc);
+  f.fire("change", amount);
+  assert.equal(serverError.hidden, false);
+  assert.equal(amount.getAttribute("aria-describedby"), "amountError");
+  assert.equal(amount.getAttribute("aria-invalid"), "true");
+  f.change(amount, "12.34");
+  assert.equal(serverError.hidden, true);
+  assert.equal(feedback.hidden, true);
+  assert.equal(amount.getAttribute("aria-invalid"), null);
+  assert.equal(amount.getAttribute("aria-describedby"), "amountFeedback");
+  f.change(amount, "12.345");
+  assert.equal(feedback.hidden, false);
+  assert.equal(amount.getAttribute("aria-invalid"), "true");
 });
 
 test("amount input preserves localized paste, caret, IME and signed values", () => {

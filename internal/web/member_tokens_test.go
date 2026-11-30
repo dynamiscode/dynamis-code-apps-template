@@ -47,6 +47,26 @@ func TestMemberTokenManagementBrowser(t *testing.T) {
 	if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), "recipient@example.com") {
 		t.Fatalf("member token page = %d, %s", page.Code, page.Body.String())
 	}
+	var ownerMember identity.MemberID
+	for _, member := range members {
+		if member.UserID == owner.UserID {
+			ownerMember = member.ID
+		}
+	}
+	if ownerMember == 0 || strings.Contains(page.Body.String(), `value="`+ownerMember.String()+`"`) {
+		t.Fatalf("owner must not appear as a member token target: %s", page.Body.String())
+	}
+	if !strings.Contains(page.Body.String(), `href="/workspaces/`+workspace.String()+`/settings/tokens"`) {
+		t.Fatal("personal token settings link missing")
+	}
+	selfList := request(handler, http.MethodGet, base+"?member_id="+ownerMember.String(), nil, cookies, nil)
+	if selfList.Code != http.StatusNotFound {
+		t.Fatalf("self member token list = %d", selfList.Code)
+	}
+	selfCreate := request(handler, http.MethodPost, base, url.Values{"csrf": {session.CSRFSecret}, "action": {"create"}, "member_id": {ownerMember.String()}, "name": {"self token"}, "scopes": {"workspace:read"}}, cookies, nil)
+	if selfCreate.Code != http.StatusUnprocessableEntity || strings.Contains(selfCreate.Body.String(), "Copy this token now") {
+		t.Fatalf("self member token create = %d", selfCreate.Code)
+	}
 	created := request(handler, http.MethodPost, base, url.Values{"csrf": {session.CSRFSecret}, "action": {"create"}, "member_id": {target.String()}, "name": {"recipient token"}, "scopes": {"workspace:read"}}, cookies, nil)
 	if created.Code != http.StatusOK || !strings.Contains(created.Body.String(), "Copy this token now") {
 		t.Fatalf("member token create = %d, %s", created.Code, created.Body.String())

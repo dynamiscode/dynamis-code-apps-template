@@ -43,7 +43,7 @@ func publishTestEvent(t *testing.T, db *sql.DB, service *Service, workspaceID id
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := service.PublishInTx(ctx, tx, workspaceID, "client.created", payload, time.Now()); err != nil {
+	if err := service.PublishInTx(ctx, tx, workspaceID, "client.created", payload, time.Now(), 0); err != nil {
 		t.Fatal(err)
 	}
 	if err := tx.Commit(); err != nil {

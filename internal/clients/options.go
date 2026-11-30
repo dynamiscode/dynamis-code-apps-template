@@ -275,7 +275,7 @@ func (s *Service) clearSlotValues(
 		`, string(encoded), version, formatTime(now), workspaceID, h.id); err != nil {
 			return 0, err
 		}
-		if err := s.recordChange(ctx, tx, workspaceID, h.id, "updated", version, now); err != nil {
+		if _, err := s.recordChange(ctx, tx, workspaceID, h.id, "updated", version, now); err != nil {
 			return 0, err
 		}
 	}

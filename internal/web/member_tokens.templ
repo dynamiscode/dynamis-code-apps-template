@@ -8,6 +8,7 @@ import templates "example.com/dynamis-code/apps-template/internal/web/components
 templ memberTokensView(data viewmodel.PageData, page memberTokenPageData) {
 	@templates.DashboardShell(data, templates.DashboardSettings) {
 		@molecules.PageHeading(data.T("member_tokens.title"), data.T("navigation.settings_access"))
+		<p><a href={ "/workspaces/" + data.Workspace.ID.String() + "/settings/tokens" }>{ data.T("navigation.tokens") }</a></p>
 		if page.Message != "" {
 			@molecules.SuccessAlert(data.T(page.Message))
 		}

@@ -15,8 +15,9 @@ type webhookManager interface {
 	List(context.Context, identity.Principal, identity.WorkspaceID) ([]webhooks.Webhook, error)
 	ListDeliveries(context.Context, identity.Principal, identity.WorkspaceID, webhooks.WebhookID) ([]webhooks.Delivery, error)
 	Create(context.Context, identity.Principal, identity.WorkspaceID, webhooks.CreateInput, identity.AuditContext) (webhooks.NewWebhook, error)
-	RotateSecret(context.Context, identity.Principal, identity.WorkspaceID, webhooks.WebhookID, identity.AuditContext) (string, error)
 	Delete(context.Context, identity.Principal, identity.WorkspaceID, webhooks.WebhookID, identity.AuditContext) error
+	BrowserForm(string, identity.WorkspaceID, string, webhooks.WebhookID) (string, error)
+	RotateSecretFromBrowser(context.Context, identity.Principal, identity.WorkspaceID, webhooks.WebhookID, identity.AuditContext, webhooks.BrowserMutation) (string, error)
 }
 
 func (h *Handler) webhooksPage(writer http.ResponseWriter, request *http.Request) {
@@ -93,6 +94,23 @@ func (h *Handler) renderWebhooksPageForPrincipalWithStatus(
 		CanRotateWebhook: principal.Permissions["webhooks:rotate"], WebhookSecretKeyConfigured: h.webhooks.SecretKeyConfigured(),
 		CanReadWebhook: principal.Permissions[identity.WebhooksRead],
 	}
+	if h.webhooks.SecretKeyConfigured() {
+		var err error
+		if data.CanCreateWebhook {
+			data.WebhookCreateNonce, err = h.webhooks.BrowserForm(session.ID, workspaceID, "create", 0)
+		}
+		if err == nil && data.CanRotateWebhook && !data.CanReadWebhook {
+			data.WebhookRotateNonce, err = h.webhooks.BrowserForm(session.ID, workspaceID, "rotate", 0)
+		}
+		if err != nil {
+			if secret == "" {
+				h.renderError(writer, http.StatusInternalServerError)
+				return
+			}
+			data.CanCreateWebhook, data.CanRotateWebhook = false, false
+			data.WebhookReadbackFailed = true
+		}
+	}
 	if data.CanCreateWebhook {
 		tokens, err := h.identity.ListAPITokens(request.Context(), principal)
 		if err != nil {
@@ -126,6 +144,22 @@ func (h *Handler) renderWebhooksPageForPrincipalWithStatus(
 			return
 		}
 		data.Webhooks = registered
+		if data.CanRotateWebhook && data.CanReadWebhook && h.webhooks.SecretKeyConfigured() {
+			data.WebhookRotateNonces = make(map[webhooks.WebhookID]string, len(registered))
+			for _, webhook := range registered {
+				nonce, err := h.webhooks.BrowserForm(session.ID, workspaceID, "rotate", webhook.ID)
+				if err != nil {
+					if secret == "" {
+						h.renderError(writer, http.StatusInternalServerError)
+						return
+					}
+					data.CanRotateWebhook = false
+					data.WebhookReadbackFailed = true
+					break
+				}
+				data.WebhookRotateNonces[webhook.ID] = nonce
+			}
+		}
 	}
 	workspaces, err := h.identity.ListWorkspaces(request.Context(), session.UserID)
 	if err != nil {
@@ -199,13 +233,16 @@ func (h *Handler) webhookMutation(writer http.ResponseWriter, request *http.Requ
 			return
 		}
 		tokenID, _ := identity.ParseAPITokenID(request.FormValue("token_id"))
+		browser := &webhooks.BrowserMutation{Token: request.FormValue("form_nonce"), SessionID: session.ID}
 		created, err := h.webhooks.Create(request.Context(), principal, workspaceID, webhooks.CreateInput{
-			Name: request.FormValue("name"), URL: request.FormValue("url"), Events: request.Form["events"], TokenID: tokenID,
+			Name: request.FormValue("name"), URL: request.FormValue("url"), Events: request.Form["events"], TokenID: tokenID, Browser: browser,
 		}, auditContext(request))
 		if err != nil {
 			switch {
 			case errors.Is(err, identity.ErrForbidden):
 				h.renderError(writer, http.StatusForbidden)
+			case errors.Is(err, webhooks.ErrBrowserReplay):
+				h.renderWebhooksPageForPrincipalWithStatus(writer, request, workspaceID, principal, session, csrf, "", "", "This form has expired or was already submitted. Reload the page before trying again.", "", http.StatusConflict)
 			case errors.Is(err, webhooks.ErrInvalidInput):
 				h.renderWebhookMutationError(writer, request, workspaceID, principal, session, csrf, "The webhook input is invalid.")
 			case errors.Is(err, webhooks.ErrLimit):
@@ -227,8 +264,12 @@ func (h *Handler) webhookMutation(writer http.ResponseWriter, request *http.Requ
 			h.renderWebhookMutationError(writer, request, workspaceID, principal, session, csrf, "Confirm that the replacement secret will not be shown.")
 			return
 		}
-		secret, err := h.webhooks.RotateSecret(request.Context(), principal, workspaceID, webhookID, auditContext(request))
+		secret, err := h.webhooks.RotateSecretFromBrowser(request.Context(), principal, workspaceID, webhookID, auditContext(request), webhooks.BrowserMutation{Token: request.FormValue("form_nonce"), SessionID: session.ID})
 		_, readErr := h.identity.AuthorizePrincipal(request.Context(), principal, workspaceID, identity.WebhooksRead)
+		if errors.Is(err, webhooks.ErrBrowserReplay) {
+			h.renderWebhooksPageForPrincipalWithStatus(writer, request, workspaceID, principal, session, csrf, "", "", "This form has expired or was already submitted. Reload the page before trying again.", "", http.StatusConflict)
+			return
+		}
 		if readErr != nil && (err == nil || errors.Is(err, webhooks.ErrNotFound)) {
 			writer.WriteHeader(http.StatusNoContent)
 			return

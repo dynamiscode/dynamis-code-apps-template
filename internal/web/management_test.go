@@ -85,6 +85,26 @@ func TestAPITokenSettingsTemplLifecycle(t *testing.T) {
 		!strings.Contains(validation.Body.String(), `role="alert"`) || !strings.Contains(validation.Body.String(), "The token expiration is invalid.") {
 		t.Fatalf("API token validation state = %d, cache-control=%q, alert present=%v", validation.Code, validation.Header().Get("Cache-Control"), strings.Contains(validation.Body.String(), `role="alert"`))
 	}
+	if !strings.Contains(validation.Body.String(), `value="automation"`) || !tokenScopeInputs(t, validation.Body.String())["workspace:read"] {
+		t.Fatal("invalid expiration discarded the token name or selected scope")
+	}
+	for _, tc := range []struct {
+		locale, message string
+	}{
+		{"en", "Select at least one scope for the token."},
+		{"es", "Selecciona al menos un permiso para el token."},
+	} {
+		localeCookies := append(append([]*http.Cookie{}, cookies...), &http.Cookie{Name: "locale", Value: tc.locale})
+		response := request(handler, http.MethodPost, path, url.Values{
+			"action": {"create"}, "name": {"saved name"}, "expires_at": {"2099-01-01"}, "csrf": {session.CSRFSecret},
+		}, localeCookies, nil)
+		body := response.Body.String()
+		if response.Code != http.StatusUnprocessableEntity || !strings.Contains(body, tc.message) ||
+			!strings.Contains(body, `value="saved name"`) || !strings.Contains(body, `value="2099-01-01"`) ||
+			strings.Contains(body, "Copy this token now") {
+			t.Fatalf("%s missing-scope response = %d, body %s", tc.locale, response.Code, body)
+		}
+	}
 	deniedScope := request(handler, http.MethodPost, path, url.Values{
 		"action": {"create"}, "name": {"automation"}, "scope": {"unknown:permission"}, "csrf": {session.CSRFSecret},
 	}, cookies, nil)
@@ -129,6 +149,20 @@ func TestAPITokenSettingsTemplLifecycle(t *testing.T) {
 	page = request(handler, http.MethodGet, path, nil, cookies, nil)
 	if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), "revoked") || strings.Contains(page.Body.String(), `data-webmcp-id="`+tokens[0].ID.String()+`"`) {
 		t.Fatalf("revoked API token state = %d, revoked label present=%v, revoke form absent=%v", page.Code, strings.Contains(page.Body.String(), "revoked"), !strings.Contains(page.Body.String(), `data-webmcp-id="`+tokens[0].ID.String()+`"`))
+	}
+	invalidAfterCreate := request(handler, http.MethodPost, path, url.Values{
+		"action": {"create"}, "name": {"saved name"}, "expires_at": {"2099-01-01"}, "csrf": {session.CSRFSecret},
+	}, cookies, nil)
+	if strings.Contains(invalidAfterCreate.Body.String(), secret) {
+		t.Fatal("validation response redisplayed a previously issued secret")
+	}
+	corrected := request(handler, http.MethodPost, path, url.Values{
+		"action": {"create"}, "name": {"saved name"}, "expires_at": {"2099-01-01"},
+		"scope": {"workspace:read"}, "csrf": {session.CSRFSecret},
+	}, cookies, nil)
+	if corrected.Code != http.StatusOK || !strings.Contains(corrected.Body.String(), "Copy this token now") ||
+		!strings.Contains(corrected.Body.String(), "saved name") || strings.Contains(corrected.Body.String(), secret) {
+		t.Fatalf("corrected token create = %d", corrected.Code)
 	}
 }
 

@@ -298,6 +298,95 @@ func TestInvitationManagementSelectsAndReplacesRoles(t *testing.T) {
 	}
 }
 
+func TestInvitationCreateMissingRoleKeepsForm(t *testing.T) {
+	handler, auth, workspaceID, owner := testWeb(t, 10)
+	ctx := context.Background()
+	principal := mustPrincipal(t, auth, owner.UserID, workspaceID, identity.InvitationsManage)
+	writerSession := writeOnlySession(t, auth, owner, "invitations:create")
+	roles, err := auth.ListWorkspaceRoles(ctx, principal)
+	if err != nil || len(roles) != 1 {
+		t.Fatalf("invitation roles: %v, %v", roles, err)
+	}
+	roleID := roles[0].ID
+	ownerSession, err := auth.CreateSession(ctx, owner.UserID, "local", "", time.Hour, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := "/workspaces/" + workspaceID.String() + "/settings/invitations"
+	for _, tc := range []struct {
+		name    string
+		session identity.NewSession
+	}{
+		{"owner", ownerSession},
+		{"write only", writerSession},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cookies := []*http.Cookie{{Name: "session", Value: tc.session.Secret}, {Name: "csrf", Value: tc.session.CSRFSecret}}
+			form := url.Values{"csrf": {tc.session.CSRFSecret}, "action": {"create"}, "email": {tc.name + "@example.com"}, "role": {"member"}, "lifetime": {"123"}}
+			form.Set("email", strings.ReplaceAll(form.Get("email"), " ", ""))
+			response := request(handler, http.MethodPost, path, form, cookies, nil)
+			body := response.Body.String()
+			for _, want := range []string{"Select at least one workspace role for a member.", `name="email"`, `value="` + form.Get("email") + `"`, `value="123"`, `name="role_ids"`, "Create invitation"} {
+				if !strings.Contains(body, want) {
+					t.Errorf("response missing %q", want)
+				}
+			}
+			if response.Code != http.StatusUnprocessableEntity || strings.Contains(body, "The request was processed.") {
+				t.Fatalf("missing role response = %d", response.Code)
+			}
+			form.Set("role_ids", string(roleID))
+			created := request(handler, http.MethodPost, path, form, cookies, nil)
+			if created.Code != http.StatusOK {
+				t.Fatalf("corrected invitation response = %d", created.Code)
+			}
+			invitations, err := auth.ListInvitations(ctx, principal)
+			if err != nil {
+				t.Fatal(err)
+			}
+			found := false
+			for _, invitation := range invitations {
+				found = found || invitation.Email == form.Get("email")
+			}
+			if !found {
+				t.Fatal("corrected invitation was not created")
+			}
+		})
+	}
+}
+
+func TestInvitationMissingRolePreservesReplacementAndConcealsBlindTarget(t *testing.T) {
+	handler, auth, workspaceID, owner := testWeb(t, 10)
+	ctx := context.Background()
+	principal := mustPrincipal(t, auth, owner.UserID, workspaceID, identity.InvitationsManage)
+	writer := writeOnlySession(t, auth, owner, "invitations:create")
+	roles, err := auth.ListWorkspaceRoles(ctx, principal)
+	if err != nil || len(roles) != 1 {
+		t.Fatalf("invitation roles: %v, %v", roles, err)
+	}
+	roleID := roles[0].ID
+	invitation, err := auth.CreateInvitation(ctx, principal, "existing@example.com", identity.Member, time.Hour, identity.AuditContext{}, roleID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := auth.CreateSession(ctx, owner.UserID, "local", "", time.Hour, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := "/workspaces/" + workspaceID.String() + "/settings/invitations"
+	form := url.Values{"csrf": {session.CSRFSecret}, "action": {"create"}, "email": {"existing@example.com"}, "role": {"member"}, "lifetime": {"60"}, "replace_invitation_id": {invitation.ID.String()}}
+	cookies := []*http.Cookie{{Name: "session", Value: session.Secret}, {Name: "csrf", Value: session.CSRFSecret}}
+	response := request(handler, http.MethodPost, path, form, cookies, nil)
+	if response.Code != http.StatusUnprocessableEntity || !strings.Contains(response.Body.String(), `value="`+invitation.ID.String()+`" selected`) {
+		t.Fatalf("replacement form not preserved: %d", response.Code)
+	}
+	form.Set("csrf", writer.CSRFSecret)
+	cookies = []*http.Cookie{{Name: "session", Value: writer.Secret}, {Name: "csrf", Value: writer.CSRFSecret}}
+	response = request(handler, http.MethodPost, path, form, cookies, nil)
+	if response.Code != http.StatusOK || strings.Contains(response.Body.String(), "Select at least one workspace role for a member.") {
+		t.Fatalf("blind replacement disclosed validation: %d", response.Code)
+	}
+}
+
 func TestInvitationNewAccountRequiresEmailedProof(t *testing.T) {
 	mailer := &recordingMailer{}
 	raw, auth, workspaceID, owner := testWebRaw(t, 10, mailer)

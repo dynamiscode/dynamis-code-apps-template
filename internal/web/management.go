@@ -156,7 +156,7 @@ func (h *Handler) memberMutation(writer http.ResponseWriter, request *http.Reque
 
 func (h *Handler) invitationsPage(writer http.ResponseWriter, request *http.Request) {
 	workspaceID := identity.ParseWorkspaceIDOrZero(request.PathValue("workspaceId"))
-	h.renderInvitationResult(writer, request, workspaceID, "", "", "")
+	h.renderInvitationResult(writer, request, workspaceID, "", "", "", "")
 }
 
 func (h *Handler) invitationMutation(writer http.ResponseWriter, request *http.Request) {
@@ -188,6 +188,11 @@ func (h *Handler) invitationMutation(writer http.ResponseWriter, request *http.R
 		for _, id := range request.Form["role_ids"] {
 			roleIDs = append(roleIDs, identity.WorkspaceRoleID(id))
 		}
+		if request.FormValue("role") == string(identity.Member) && len(roleIDs) == 0 &&
+			(request.FormValue("replace_invitation_id") == "" || canRead) {
+			h.renderInvitationResult(writer, request, workspaceID, csrf, "", "", "invitations.role_required")
+			return
+		}
 		var invitation identity.NewInvitation
 		var err error
 		if replace := request.FormValue("replace_invitation_id"); replace != "" {
@@ -202,7 +207,7 @@ func (h *Handler) invitationMutation(writer http.ResponseWriter, request *http.R
 		}
 		if err != nil {
 			if !canRead && (errors.Is(err, identity.ErrActiveInvitation) || errors.Is(err, identity.ErrInvalidInvitation) || errors.Is(err, identity.ErrInvalidRole) || errors.Is(err, identity.ErrForbidden)) {
-				h.renderInvitationResult(writer, request, workspaceID, csrf, "", "")
+				h.renderInvitationResult(writer, request, workspaceID, csrf, "", "", "")
 				return
 			}
 			h.managementError(writer, request, workspaceID, "The invitation could not be created.")
@@ -214,7 +219,7 @@ func (h *Handler) invitationMutation(writer http.ResponseWriter, request *http.R
 		if !canRead {
 			link, warning = "", ""
 		}
-		h.renderInvitationResult(writer, request, workspaceID, csrf, link, warning)
+		h.renderInvitationResult(writer, request, workspaceID, csrf, link, warning, "")
 		return
 	}
 	invitationID, _ := identity.ParseInvitationID(request.FormValue("invitation_id")) // malformed IDs match no invitation
@@ -223,7 +228,7 @@ func (h *Handler) invitationMutation(writer http.ResponseWriter, request *http.R
 		secret, err := h.identity.ResendInvitation(request.Context(), principal, invitationID, 0, auditContext(request))
 		if err != nil {
 			if !canRead && (errors.Is(err, identity.ErrInvalidInvitation) || errors.Is(err, identity.ErrNotFound) || errors.Is(err, identity.ErrActiveInvitation) || errors.Is(err, identity.ErrForbidden)) {
-				h.renderInvitationResult(writer, request, workspaceID, csrf, "", "")
+				h.renderInvitationResult(writer, request, workspaceID, csrf, "", "", "")
 				return
 			}
 			h.managementError(writer, request, workspaceID, "The invitation could not be resent.")
@@ -232,7 +237,7 @@ func (h *Handler) invitationMutation(writer http.ResponseWriter, request *http.R
 		invitation, err := h.identity.InvitationForSecret(request.Context(), secret)
 		if err != nil {
 			if !canRead && errors.Is(err, identity.ErrInvalidInvitation) {
-				h.renderInvitationResult(writer, request, workspaceID, csrf, "", "")
+				h.renderInvitationResult(writer, request, workspaceID, csrf, "", "", "")
 				return
 			}
 			h.managementError(writer, request, workspaceID, "The invitation could not be found.")
@@ -244,7 +249,7 @@ func (h *Handler) invitationMutation(writer http.ResponseWriter, request *http.R
 		if !canRead {
 			link, warning = "", ""
 		}
-		h.renderInvitationResult(writer, request, workspaceID, csrf, link, warning)
+		h.renderInvitationResult(writer, request, workspaceID, csrf, link, warning, "")
 		return
 	case "revoke":
 		if request.FormValue("confirm_revoke") != "yes" {
@@ -253,14 +258,14 @@ func (h *Handler) invitationMutation(writer http.ResponseWriter, request *http.R
 		}
 		if err := h.identity.RevokeInvitation(request.Context(), principal, invitationID, auditContext(request)); err != nil {
 			if !canRead && (errors.Is(err, identity.ErrInvalidInvitation) || errors.Is(err, identity.ErrNotFound) || errors.Is(err, identity.ErrForbidden)) {
-				h.renderInvitationResult(writer, request, workspaceID, csrf, "", "")
+				h.renderInvitationResult(writer, request, workspaceID, csrf, "", "", "")
 				return
 			}
 			h.managementError(writer, request, workspaceID, "The invitation could not be revoked.")
 			return
 		}
 		if !canRead {
-			h.renderInvitationResult(writer, request, workspaceID, csrf, "", "")
+			h.renderInvitationResult(writer, request, workspaceID, csrf, "", "", "")
 			return
 		}
 		h.redirect(writer, request, "/workspaces/"+workspaceID.String()+"/settings/invitations")
@@ -269,7 +274,7 @@ func (h *Handler) invitationMutation(writer http.ResponseWriter, request *http.R
 	}
 }
 
-func (h *Handler) renderInvitationResult(writer http.ResponseWriter, request *http.Request, workspaceID identity.WorkspaceID, csrf, link, warning string) {
+func (h *Handler) renderInvitationResult(writer http.ResponseWriter, request *http.Request, workspaceID identity.WorkspaceID, csrf, link, warning, errorKey string) {
 	principal, session, currentCSRF, ok := h.workspaceSession(writer, request, workspaceID, "")
 	if !ok {
 		return
@@ -307,13 +312,21 @@ func (h *Handler) renderInvitationResult(writer http.ResponseWriter, request *ht
 		h.renderError(writer, http.StatusInternalServerError)
 		return
 	}
-	h.renderInvitationComponent(writer, request, http.StatusOK, viewmodel.PageData{
+	status := http.StatusOK
+	data := viewmodel.PageData{
 		Title: "Invitations", NavPage: "invitations", NavSection: "settings", CSRF: csrf, Workspace: workspaceByID(workspaces, workspaceID),
 		Workspaces: workspaces, Invitations: invitations, InvitationRoles: roles, InvitationCanAdmin: principal.Role == identity.Owner, InvitationURL: link,
-		InvitationProcessed: request.Method == http.MethodPost && !canRead,
+		InvitationProcessed: request.Method == http.MethodPost && !canRead && errorKey == "",
 		InvitationCanRead:   canRead, InvitationCanCreate: canCreate, InvitationCanResend: canResend, InvitationCanDelete: canDelete,
-		DeliveryWarning: warning,
-	}, invitationManagementView)
+		DeliveryWarning: warning, ErrorKey: errorKey,
+	}
+	if errorKey != "" {
+		status = http.StatusUnprocessableEntity
+		data.InvitationEmail = request.FormValue("email")
+		data.InvitationLifetime = request.FormValue("lifetime")
+		data.InvitationReplacement = request.FormValue("replace_invitation_id")
+	}
+	h.renderInvitationComponent(writer, request, status, data, invitationManagementView)
 }
 
 func (h *Handler) tokensPage(writer http.ResponseWriter, request *http.Request) {
@@ -344,6 +357,10 @@ func (h *Handler) tokenMutation(writer http.ResponseWriter, request *http.Reques
 		scopes := make([]identity.Permission, 0, len(request.Form["scope"]))
 		for _, scope := range request.Form["scope"] {
 			scopes = append(scopes, identity.Permission(scope))
+		}
+		if len(scopes) == 0 {
+			h.renderTokenSettingsPage(writer, request, principal, csrf, http.StatusUnprocessableEntity, "", "tokens.scope_required")
+			return
 		}
 		token, err := h.identity.CreateAPIToken(request.Context(), principal, request.FormValue("name"), scopes, expiresAt, auditContext(request))
 		if err != nil {
@@ -389,11 +406,24 @@ func (h *Handler) renderTokenSettingsPage(
 		h.renderError(writer, http.StatusInternalServerError)
 		return
 	}
-	h.renderSettingsPage(writer, request, status, viewmodel.PageData{
+	data := viewmodel.PageData{
 		Title: "API tokens", NavPage: "tokens", NavSection: "settings", CSRF: csrf,
 		Workspace: workspaceByID(workspaces, principal.WorkspaceID), Workspaces: workspaces,
 		Tokens: tokens, TokenScopes: scopes, TokenSecret: secret, Error: errorMessage,
-	}, apiTokenSettingsPage)
+	}
+	if errorMessage == "tokens.scope_required" {
+		data.Error, data.ErrorKey = "", errorMessage
+	}
+	if status == http.StatusUnprocessableEntity && request.FormValue("action") == "create" {
+		data.TokenDraft = true
+		data.TokenName = request.FormValue("name")
+		data.TokenExpiry = request.FormValue("expires_at")
+		data.TokenSelectedScopes = make(map[identity.Permission]bool)
+		for _, scope := range request.Form["scope"] {
+			data.TokenSelectedScopes[identity.Permission(scope)] = true
+		}
+	}
+	h.renderSettingsPage(writer, request, status, data, apiTokenSettingsPage)
 }
 
 func (h *Handler) provisioningPage(writer http.ResponseWriter, request *http.Request) {

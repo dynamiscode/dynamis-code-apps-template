@@ -98,7 +98,16 @@ func (h *Handler) renderMemberTokens(w http.ResponseWriter, r *http.Request, pri
 				return
 			}
 			page.ReadbackFailed = true
-		} else if memberID != 0 {
+		} else {
+			members := page.Members[:0]
+			for _, member := range page.Members {
+				if member.UserID != principal.UserID && member.Role != identity.Owner && (member.Role != identity.Admin || principal.Role == identity.Owner) {
+					members = append(members, member)
+				}
+			}
+			page.Members = members
+		}
+		if err == nil && memberID != 0 {
 			page.Tokens, err = h.identity.ListMemberAPITokens(r.Context(), principal, memberID)
 			if err != nil {
 				if secret == "" {

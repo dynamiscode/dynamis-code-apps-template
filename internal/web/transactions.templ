@@ -313,7 +313,7 @@ templ transactionsEntryDetails(data viewmodel.PageData, row transactionsRow, sou
         <dt>{ data.T("transactions.description") }</dt><dd>@transactionsInlineField(data, row, draft, query, page, "description", data.T("transactions.description"), entry.Description, entry.Description, "text", "200", true, editable)</dd>
         <dt>{ data.T("transactions.direction") }</dt><dd>@transactionsInlineChoice(data, row, draft, query, page, "direction", data.T("transactions.direction"), entry.Direction, data.T("transactions."+entry.Direction), editable)</dd>
         <dt>{ data.T("transactions.amount") }</dt><dd>@transactionsInlineField(data, row, draft, query, page, "amount_minor", data.T("transactions.amount"), transactionsAmountInput(entry, data.Locale), transactions.FormatAmount(entry.AmountMinor, entry.Currency, data.Locale), "text", "", true, editable)</dd>
-        <dt>{ data.T("transactions.currency") }</dt><dd>@transactionsInlineChoice(data, row, draft, query, page, "currency", data.T("transactions.currency"), entry.Currency, entry.Currency, editable)</dd>
+        <dt>{ data.T("transactions.currency") }</dt><dd>@transactionsInlineChoice(data, row, draft, query, page, "currency", data.T("transactions.currency"), entry.Currency, transactionsAvailableLabel(data, entry.Currency), editable)</dd>
         <dt>{ data.T("transactions.method") }</dt><dd>@transactionsInlineChoice(data, row, draft, query, page, "payment_method", data.T("transactions.method"), entry.PaymentMethod, transactionsMethodLabel(data, entry.PaymentMethod, row.methodName), editable)</dd>
         if categoryID != "" {
          <dt>{ data.T("transactions.category") }</dt><dd>@transactionsInlineChoice(data, row, draft, query, page, "category_id", data.T("transactions.category"), categoryID, entry.CategoryName, editable)</dd>
@@ -328,7 +328,7 @@ templ transactionsEntryDetails(data viewmodel.PageData, row transactionsRow, sou
         <dt>{ data.T("transactions.entry_id") }</dt><dd>{ entry.ID.String() }</dd>
         <dt>{ data.T("transactions.author") }</dt><dd>
          if row.authorName == "" {
-          { data.T("transactions.former_member") }
+          { data.T("transactions.unavailable") }
          } else {
           { row.authorName }
          }
@@ -337,7 +337,7 @@ templ transactionsEntryDetails(data viewmodel.PageData, row transactionsRow, sou
         if entry.VoidedAt != "" {
          <dt>{ data.T("transactions.voided_by") }</dt><dd>
           if row.voiderName == "" {
-           { data.T("transactions.former_member") }
+           { data.T("transactions.unavailable") }
           } else {
            { row.voiderName }
           }

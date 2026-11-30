@@ -14,6 +14,105 @@ import (
 	"example.com/dynamis-code/apps-template/internal/transactions"
 )
 
+func TestTransactionDetailsUnavailableRelatedValues(t *testing.T) {
+	ctx := context.Background()
+	h, auth, workspace, owner, db := testWebWithMFARawDB(t, 10, false)
+	service := transactions.NewService(db, auth)
+	h.EnableTransactions(service)
+	h.clients = clients.NewService(db, config.SQLite, auth, 10)
+	actor, err := auth.Authorize(ctx, owner.UserID, workspace, "transactions:create")
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry, err := service.Create(ctx, actor, workspace, transactions.Input{Description: "Visible entry", Direction: "out", AmountMinor: 125, Currency: "USD", PaymentMethod: "card", OccurredOn: "2026-01-02"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO workspace_roles (workspace_id,id,version,name,parents,grants) VALUES (?,'transaction-reader',1,'Transaction reader','[]','[{"Permission":"transactions:read"}]')`, workspace); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	var user identity.UserID
+	if err := db.QueryRow(`INSERT INTO users (email,created_at) VALUES ('transaction-reader@example.com',?) RETURNING id`, now).Scan(&user); err != nil {
+		t.Fatal(err)
+	}
+	var member identity.MemberID
+	if err := db.QueryRow(`INSERT INTO workspace_members (workspace_id,user_id,role,created_at) VALUES (?,?,'member',?) RETURNING id`, workspace, user, now).Scan(&member); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO workspace_role_assignments (workspace_id,member_id,role_id) VALUES (?,?,'transaction-reader')`, workspace, member); err != nil {
+		t.Fatal(err)
+	}
+	session, err := auth.CreateSession(ctx, user, "local", "", time.Hour, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := "/workspaces/" + workspace.String() + "/transactions?details=" + entry.ID.String()
+	for _, locale := range []struct{ code, unavailable string }{{"en", "Unavailable"}, {"es", "No disponible"}} {
+		cookies := []*http.Cookie{{Name: "session", Value: session.Secret}, {Name: "csrf", Value: session.CSRFSecret}, {Name: "locale", Value: locale.code}}
+		page := request(h.Routes(), http.MethodGet, path, nil, cookies, nil)
+		body := page.Body.String()
+		if page.Code != http.StatusOK || !strings.Contains(body, "Visible entry") || strings.Count(body, locale.unavailable) < 3 || strings.Contains(body, "Former member") || strings.Contains(body, "Exmiembro") || strings.Contains(body, "USD") || strings.Contains(body, "owner@example.com") {
+			t.Fatalf("%s restricted details: %d %s", locale.code, page.Code, body)
+		}
+	}
+}
+
+func TestTransactionsNavigationMatchesAccessiblePage(t *testing.T) {
+	h, auth, workspace, _, db := testWebWithMFARawDB(t, 10, false)
+	h.EnableTransactions(transactions.NewService(db, auth))
+	h.clients = clients.NewService(db, config.SQLite, auth, 10)
+	if _, err := db.Exec(`INSERT INTO workspace_roles (workspace_id,id,version,name,parents,grants) VALUES (?,'transaction-nav',1,'Transaction navigation','[]','[]')`, workspace); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	var user identity.UserID
+	if err := db.QueryRow(`INSERT INTO users (email,created_at) VALUES ('transaction-nav@example.com',?) RETURNING id`, now).Scan(&user); err != nil {
+		t.Fatal(err)
+	}
+	var member identity.MemberID
+	if err := db.QueryRow(`INSERT INTO workspace_members (workspace_id,user_id,role,created_at) VALUES (?,?,'member',?) RETURNING id`, workspace, user, now).Scan(&member); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO workspace_role_assignments (workspace_id,member_id,role_id) VALUES (?,?,'transaction-nav')`, workspace, member); err != nil {
+		t.Fatal(err)
+	}
+	session, err := auth.CreateSession(context.Background(), user, "local", "", time.Hour, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cookies := []*http.Cookie{{Name: "session", Value: session.Secret}, {Name: "csrf", Value: session.CSRFSecret}}
+	path := "/workspaces/" + workspace.String() + "/transactions"
+	for _, tc := range []struct {
+		name, grants string
+		link         bool
+		status       int
+		createOnly   bool
+	}{
+		{"conditional read", `[{"Permission":"transactions:read","Conditions":["created_by_current_member"]}]`, false, http.StatusForbidden, false},
+		{"conditional read and create", `[{"Permission":"transactions:read","Conditions":["created_by_current_member"]},{"Permission":"transactions:create"}]`, true, http.StatusOK, true},
+		{"create only", `[{"Permission":"transactions:create"}]`, true, http.StatusOK, true},
+		{"unrestricted read", `[{"Permission":"transactions:read"}]`, true, http.StatusOK, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := db.Exec(`UPDATE workspace_roles SET grants = ?, version = version + 1 WHERE workspace_id = ? AND id = 'transaction-nav'`, tc.grants, workspace); err != nil {
+				t.Fatal(err)
+			}
+			home := request(h.Routes(), http.MethodGet, "/", nil, cookies, nil)
+			if home.Code != http.StatusOK || strings.Contains(home.Body.String(), `href="`+path+`"`) != tc.link {
+				t.Fatalf("navigation status=%d link=%v", home.Code, tc.link)
+			}
+			page := request(h.Routes(), http.MethodGet, path, nil, cookies, nil)
+			if page.Code != tc.status {
+				t.Fatalf("transactions page status=%d, want %d", page.Code, tc.status)
+			}
+			if tc.createOnly && (!strings.Contains(page.Body.String(), `id="transactions-create-form"`) || strings.Contains(page.Body.String(), `id="list-results"`)) {
+				t.Fatal("create-only page exposes list or lacks create form")
+			}
+		})
+	}
+}
+
 func TestTransactionsSettingsCreateWithoutRead(t *testing.T) {
 	h, auth, workspace, _, db := testWebWithMFARawDB(t, 10, false)
 	h.EnableTransactions(transactions.NewService(db, auth))

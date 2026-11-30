@@ -208,15 +208,16 @@ func TestNoJavaScriptWebhookDeleteNeedsNativeConfirmation(t *testing.T) {
 		t.Fatal(err)
 	}
 	base := "/workspaces/" + workspaceID.String() + "/settings/webhooks"
+	page := request(handler, http.MethodGet, base, nil, cookies, nil)
 
 	created := request(handler, http.MethodPost, base, url.Values{
 		"action": {"create"}, "csrf": {csrf}, "name": {"No-JS fixture"},
-		"url": {"https://hooks.example.test/no-js"}, "events": {"client.created"}, "token_id": {token.ID.String()},
+		"url": {"https://hooks.example.test/no-js"}, "events": {"client.created"}, "token_id": {token.ID.String()}, "form_nonce": {webhookFormNonce(t, page.Body.String(), base)},
 	}, cookies, nil)
 	if created.Code != http.StatusOK {
 		t.Fatalf("webhook create = %d: %s", created.Code, created.Body.String())
 	}
-	page := request(handler, http.MethodGet, base, nil, cookies, nil)
+	page = request(handler, http.MethodGet, base, nil, cookies, nil)
 	historyPath := regexp.MustCompile(`href="(` + regexp.QuoteMeta(base) + `/[^"]+/deliveries)"`).FindStringSubmatch(page.Body.String())
 	if len(historyPath) != 2 {
 		t.Fatalf("webhook history link missing: %s", page.Body.String())

@@ -86,8 +86,8 @@ func TestWebhookDeliveryRechecksTokenAndClientVisibility(t *testing.T) {
 		t.Fatalf("filtered payload = %q, error = %v", filtered, err)
 	}
 	deleted, _ := json.Marshal(map[string]any{"type": "client.deleted", "data": map[string]any{"id": id.EncodeKey(id.TypeClient, client+1000)}})
-	if _, err := s.authorizedPayload(ctx, owner.WorkspaceID, int64(webhook.ID), string(deleted)); err != nil {
-		t.Fatalf("unconditional deleted event: %v", err)
+	if _, err := s.authorizedPayload(ctx, owner.WorkspaceID, int64(webhook.ID), string(deleted)); err == nil {
+		t.Fatal("unbound legacy deleted event was authorized")
 	}
 	if err := auth.UpdateAPITokenScopes(ctx, owner, token.ID, []identity.Permission{"client_fields:read"}, identity.AuditContext{}); err != nil {
 		t.Fatal(err)
@@ -131,7 +131,7 @@ func TestWebhookDeliveryAuditsAndStopsAfterRevocation(t *testing.T) {
 			t.Fatal(err)
 		}
 		data, _ := json.Marshal(map[string]string{"id": id.EncodeKey(id.TypeClient, client)})
-		if err := s.PublishInTx(ctx, tx, owner.WorkspaceID, "client.created", data, time.Now()); err != nil {
+		if err := s.PublishInTx(ctx, tx, owner.WorkspaceID, "client.created", data, time.Now(), 0); err != nil {
 			t.Fatal(err)
 		}
 		if err := tx.Commit(); err != nil {

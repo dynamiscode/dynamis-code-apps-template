@@ -1177,6 +1177,13 @@ func (h *Handler) transactionsError(w http.ResponseWriter, err error) {
 	h.renderError(w, http.StatusInternalServerError)
 }
 
+func transactionsAvailableLabel(data viewmodel.PageData, value string) string {
+	if value == "" {
+		return data.T("transactions.unavailable")
+	}
+	return value
+}
+
 func transactionsMethodLabel(data viewmodel.PageData, id, name string) string {
 	if name == "" {
 		name = id
@@ -1187,7 +1194,7 @@ func transactionsMethodLabel(data viewmodel.PageData, id, name string) string {
 			return data.T("transactions.method_" + id)
 		}
 	}
-	return name
+	return transactionsAvailableLabel(data, name)
 }
 
 func (h *Handler) transactionsCategoryChange(w http.ResponseWriter, r *http.Request) {

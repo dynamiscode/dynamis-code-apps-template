@@ -149,7 +149,7 @@ func (h *Handler) workspaceNavigationPaths(ctx context.Context, principal identi
 			return true
 		}
 		switch permission {
-		case "clients:read", "clients:create", "engagements:read", "engagements:create", "transactions:read", "transactions:create":
+		case "clients:read", "clients:create", "engagements:read", "engagements:create":
 			_, err := h.identity.PlanResourceAccess(ctx, principal, workspaceID, permission)
 			return err == nil
 		default:

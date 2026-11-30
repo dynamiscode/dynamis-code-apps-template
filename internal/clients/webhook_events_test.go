@@ -211,7 +211,7 @@ func checkFailedChangesEmitNothing(t *testing.T, f fixture, driver config.Databa
 type failingPublisher struct{}
 
 func (failingPublisher) PublishInTx(
-	context.Context, *sql.Tx, identity.WorkspaceID, string, []byte, time.Time,
+	context.Context, *sql.Tx, identity.WorkspaceID, string, []byte, time.Time, int64,
 ) error {
 	return errors.New("outbox unavailable")
 }

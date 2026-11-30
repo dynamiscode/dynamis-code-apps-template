@@ -32,6 +32,7 @@ func (s *Service) publishEvent(
 	eventType string,
 	client Client,
 	occurredAt time.Time,
+	changeID int64,
 ) error {
 	if s.publisher == nil {
 		return nil
@@ -48,7 +49,7 @@ func (s *Service) publishEvent(
 	if err != nil {
 		return err
 	}
-	return s.publisher.PublishInTx(ctx, tx, workspaceID, eventType, data, occurredAt)
+	return s.publisher.PublishInTx(ctx, tx, workspaceID, eventType, data, occurredAt, changeID)
 }
 
 // eventValues maps the client's stored values to field short IDs. It covers
