@@ -142,7 +142,7 @@ func TestMCPClientCreateWithWriteOnlyScope(t *testing.T) {
 		t.Fatalf("create: %s", contentText(result))
 	}
 	output := decodeOutput[map[string]any](t, result)
-	if !reflect.DeepEqual(output, map[string]any{"success": true}) {
+	if !reflect.DeepEqual(output, map[string]any{"processed": true}) {
 		t.Fatalf("write-only output = %#v", output)
 	}
 	var count int
@@ -163,13 +163,13 @@ func TestMCPWriteOnlyMutationsConcealTargetState(t *testing.T) {
 	session := connectClient(t, state.handler, token.Secret, true)
 	for _, id := range []string{string(client.ID), string(client.ID), clients.ClientID(999999).String()} {
 		result := callTool(t, session, "clients_update_v1", map[string]any{"workspaceId": state.workspaceID, "clientId": id, "version": 1, "phone": "123"})
-		if result.IsError || !reflect.DeepEqual(decodeOutput[map[string]any](t, result), map[string]any{"success": true}) {
+		if result.IsError || !reflect.DeepEqual(decodeOutput[map[string]any](t, result), map[string]any{"processed": true}) {
 			t.Fatalf("hidden update = %+v", result)
 		}
 	}
 	for _, id := range []string{string(field.ID), clients.FieldID(999999).String()} {
 		result := callTool(t, session, "client_fields_archive_v1", map[string]any{"workspaceId": state.workspaceID, "fieldId": id})
-		if result.IsError || !reflect.DeepEqual(decodeOutput[map[string]any](t, result), map[string]any{"success": true}) {
+		if result.IsError || !reflect.DeepEqual(decodeOutput[map[string]any](t, result), map[string]any{"processed": true}) {
 			t.Fatalf("hidden field archive = %+v", result)
 		}
 	}
@@ -183,6 +183,48 @@ func TestMCPWriteOnlyMutationsConcealTargetState(t *testing.T) {
 		if !result.IsError || contentText(result) != "access is denied" {
 			t.Fatalf("delete without client update = %+v", result)
 		}
+	}
+}
+
+func TestMCPWriteOnlyDeletesReportProcessed(t *testing.T) {
+	state := newTestStateWith(t, config.MCP{}, true)
+	owner := connectClient(t, state.handler, state.token.Secret, true)
+	client := createClientTool(t, owner, state.workspaceID, "Hidden deletion")
+	field := defineFieldTool(t, owner, state.workspaceID, "Hidden choice", "single_choice")
+	added := callTool(t, owner, "client_field_options_add_v1", map[string]any{"workspaceId": state.workspaceID, "fieldId": string(field.ID), "label": "Choice"})
+	option := decodeOutput[optionOutput](t, added)
+	archived := callTool(t, owner, "client_fields_archive_v1", map[string]any{"workspaceId": state.workspaceID, "fieldId": string(field.ID)})
+	if added.IsError || archived.IsError {
+		t.Fatal("setup failed")
+	}
+	token, err := state.auth.CreateAPIToken(context.Background(), state.actor, "delete-only", []identity.Permission{"clients:delete", "clients:update", "client_fields:delete"}, nil, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	session := connectClient(t, state.handler, token.Secret, true)
+	cases := []struct {
+		name string
+		args map[string]any
+	}{
+		{"clients_delete_v1", map[string]any{"workspaceId": state.workspaceID, "clientId": string(client.ID)}},
+		{"clients_delete_v1", map[string]any{"workspaceId": state.workspaceID, "clientId": clients.ClientID(999999).String()}},
+		{"client_field_options_delete_v1", map[string]any{"workspaceId": state.workspaceID, "fieldId": string(field.ID), "optionId": string(option.ID)}},
+		{"client_field_options_delete_v1", map[string]any{"workspaceId": state.workspaceID, "fieldId": string(field.ID), "optionId": clients.OptionID(999999).String()}},
+		{"client_fields_delete_v1", map[string]any{"workspaceId": state.workspaceID, "fieldId": string(field.ID)}},
+		{"client_fields_delete_v1", map[string]any{"workspaceId": state.workspaceID, "fieldId": clients.FieldID(999999).String()}},
+	}
+	for _, tc := range cases {
+		result := callTool(t, session, tc.name, tc.args)
+		if result.IsError || !reflect.DeepEqual(decodeOutput[map[string]any](t, result), map[string]any{"processed": true}) {
+			t.Fatalf("%s = %+v", tc.name, result)
+		}
+	}
+	var count int
+	if err := state.db.QueryRow("SELECT COUNT(*) FROM clients WHERE display_name = ?", "Hidden deletion").Scan(&count); err != nil || count != 0 {
+		t.Fatalf("client count = %d, %v", count, err)
+	}
+	if err := state.db.QueryRow("SELECT COUNT(*) FROM client_fields WHERE label = ?", "Hidden choice").Scan(&count); err != nil || count != 0 {
+		t.Fatalf("field count = %d, %v", count, err)
 	}
 }
 
@@ -224,7 +266,7 @@ func TestMCPConditionalClientScopeFiltersResults(t *testing.T) {
 	}
 	for _, id := range []string{string(other.ID), clients.ClientID(999999).String()} {
 		result := callTool(t, session, "clients_update_v1", map[string]any{"workspaceId": state.workspaceID, "clientId": id, "version": 1, "phone": "123"})
-		if result.IsError || !reflect.DeepEqual(decodeOutput[map[string]any](t, result), map[string]any{"success": true}) {
+		if result.IsError || !reflect.DeepEqual(decodeOutput[map[string]any](t, result), map[string]any{"processed": true}) {
 			t.Fatalf("inaccessible update = %+v", result)
 		}
 	}
