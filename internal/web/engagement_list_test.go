@@ -369,3 +369,28 @@ func TestEngagementListArchivedStageIsNotEmpty(t *testing.T) {
 		}
 	}
 }
+
+func TestEngagementStageCreateControlsAreIndependent(t *testing.T) {
+	env := newClientsTestEnv(t)
+	_, err := env.db.Exec(`UPDATE workspace_roles SET grants = ? WHERE workspace_id = ? AND id = 'client-reader'`, `[{"Permission":"workspace:read"},{"Permission":"engagement_stages:read"},{"Permission":"engagement_stages:create"}]`, env.workspaceID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := "/workspaces/" + env.workspaceID.String() + "/engagement-stages"
+	for _, locale := range []string{"en", "es"} {
+		cookies := append(append([]*http.Cookie{}, env.viewerCookies...), &http.Cookie{Name: "locale", Value: locale})
+		page := request(env.routes, http.MethodGet, path, nil, cookies, nil)
+		body := page.Body.String()
+		if page.Code != http.StatusOK || !strings.Contains(body, `id="stage-name"`) || strings.Contains(body, `data-stage-reorder-form`) || strings.Contains(body, `confirm_archive`) {
+			t.Fatalf("%s create-only controls: %d %s", locale, page.Code, body)
+		}
+	}
+	denied := request(env.routes, http.MethodPost, path, url.Values{"name": {"Prospect"}, "kind": {"open"}}, env.viewerCookies, nil)
+	if denied.Code != http.StatusForbidden {
+		t.Fatalf("missing CSRF: %d", denied.Code)
+	}
+	created := request(env.routes, http.MethodPost, path, url.Values{"csrf": {env.viewerCSRF}, "name": {"Prospect"}, "kind": {"open"}}, env.viewerCookies, nil)
+	if created.Code != http.StatusSeeOther {
+		t.Fatalf("stage create: %d %s", created.Code, created.Body.String())
+	}
+}
