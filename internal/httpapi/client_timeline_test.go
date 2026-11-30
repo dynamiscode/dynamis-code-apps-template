@@ -131,7 +131,7 @@ func TestClientTimelineREST(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	readOnly, err := auth.CreateAPIToken(context.Background(), principal, "read-only", []identity.Permission{identity.ResourcesRead}, nil, identity.AuditContext{})
+	readOnly, err := auth.CreateAPIToken(context.Background(), principal, "read-only", []identity.Permission{"clients:read"}, nil, identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
 	}

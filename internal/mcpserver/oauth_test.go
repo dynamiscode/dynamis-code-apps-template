@@ -91,7 +91,7 @@ func TestProtectedResourceMetadataDocument(t *testing.T) {
 	}
 	if metadata.Resource != testOAuthResourceURL ||
 		!reflect.DeepEqual(metadata.AuthorizationServers, []string{testOAuthAuthServer}) ||
-		!reflect.DeepEqual(metadata.ScopesSupported, []string{"resources:read", "resources:write"}) ||
+		!reflect.DeepEqual(metadata.ScopesSupported, supportedScopes) ||
 		!reflect.DeepEqual(metadata.BearerMethodsSupported, []string{"header"}) {
 		t.Fatalf("metadata = %#v", metadata)
 	}

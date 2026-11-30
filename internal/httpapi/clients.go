@@ -34,7 +34,7 @@ func (h *handler) listClients(writer http.ResponseWriter, request *http.Request)
 		h.invalidRequest(writer, request, "The collection parameters are invalid.")
 		return
 	}
-	principal, ok := h.workspaceBearer(writer, request, workspaceID, identity.ResourcesRead)
+	principal, ok := h.workspaceBearer(writer, request, workspaceID, "clients:read")
 	if !ok {
 		return
 	}
@@ -110,7 +110,7 @@ func (h *handler) createClient(writer http.ResponseWriter, request *http.Request
 		h.invalidRequest(writer, request, "The request parameters are invalid.")
 		return
 	}
-	principal, ok := h.workspaceBearer(writer, request, workspaceID, identity.ResourcesWrite)
+	principal, ok := h.workspaceBearer(writer, request, workspaceID, "clients:create")
 	if !ok {
 		return
 	}
@@ -124,6 +124,10 @@ func (h *handler) createClient(writer http.ResponseWriter, request *http.Request
 	}, h.auditContext(request))
 	if err != nil {
 		h.clientError(writer, request, err)
+		return
+	}
+	if client.ID == 0 {
+		writer.WriteHeader(http.StatusNoContent)
 		return
 	}
 	writer.Header().Set("ETag", etag(client.Version))
@@ -144,7 +148,7 @@ func (h *handler) getClient(writer http.ResponseWriter, request *http.Request) {
 		h.invalidRequest(writer, request, "The request parameters are invalid.")
 		return
 	}
-	principal, ok := h.workspaceBearer(writer, request, workspaceID, identity.ResourcesRead)
+	principal, ok := h.workspaceBearer(writer, request, workspaceID, "clients:read")
 	if !ok {
 		return
 	}
@@ -184,7 +188,7 @@ func (h *handler) updateClient(writer http.ResponseWriter, request *http.Request
 		)
 		return
 	}
-	principal, ok := h.workspaceBearer(writer, request, workspaceID, identity.ResourcesWrite)
+	principal, ok := h.workspaceBearer(writer, request, workspaceID, "clients:update")
 	if !ok {
 		return
 	}
@@ -207,6 +211,10 @@ func (h *handler) updateClient(writer http.ResponseWriter, request *http.Request
 	)
 	if err != nil {
 		h.clientError(writer, request, err)
+		return
+	}
+	if client.ID == 0 {
+		writer.WriteHeader(http.StatusNoContent)
 		return
 	}
 	writer.Header().Set("ETag", etag(client.Version))

@@ -17,6 +17,12 @@ import (
 // configured.
 const ProtectedResourceMetadataPath = "/.well-known/oauth-protected-resource/mcp"
 
+var supportedScopes = []string{
+	string(identity.ResourcesRead), string(identity.ResourcesWrite),
+	"clients:read", "clients:create", "clients:update", "clients:archive", "clients:restore", "clients:delete",
+	"client_fields:read", "client_fields:create", "client_fields:archive", "client_fields:restore", "client_fields:delete",
+}
+
 // NewProtectedResourceMetadataHandler serves RFC 9728 metadata that points
 // clients at the configured authorization server. It returns nil when discovery
 // is disabled. The document contains only the configured resource, issuer,
@@ -28,7 +34,7 @@ func NewProtectedResourceMetadataHandler(cfg config.MCP) http.Handler {
 	return auth.ProtectedResourceMetadataHandler(&oauthex.ProtectedResourceMetadata{
 		Resource:               cfg.OAuthResourceURL,
 		AuthorizationServers:   []string{cfg.OAuthAuthorizationServer},
-		ScopesSupported:        []string{string(identity.ResourcesRead), string(identity.ResourcesWrite)},
+		ScopesSupported:        supportedScopes,
 		BearerMethodsSupported: []string{"header"},
 	})
 }

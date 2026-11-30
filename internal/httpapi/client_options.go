@@ -30,7 +30,7 @@ func (h *handler) listClientFieldOptions(writer http.ResponseWriter, request *ht
 		h.invalidRequest(writer, request, "The request parameters are invalid.")
 		return
 	}
-	principal, ok := h.workspaceBearer(writer, request, workspaceID, identity.ResourcesRead)
+	principal, ok := h.workspaceBearer(writer, request, workspaceID, "client_fields:read")
 	if !ok {
 		return
 	}
@@ -53,7 +53,7 @@ func (h *handler) createClientFieldOption(writer http.ResponseWriter, request *h
 		h.invalidRequest(writer, request, "The request parameters are invalid.")
 		return
 	}
-	principal, ok := h.workspaceBearer(writer, request, workspaceID, identity.WorkspaceUpdate)
+	principal, ok := h.workspaceBearer(writer, request, workspaceID, "client_fields:create")
 	if !ok {
 		return
 	}
@@ -85,7 +85,7 @@ func (h *handler) deleteClientFieldOption(writer http.ResponseWriter, request *h
 		h.invalidRequest(writer, request, "The request parameters are invalid.")
 		return
 	}
-	principal, ok := h.workspaceBearer(writer, request, workspaceID, identity.WorkspaceUpdate)
+	principal, ok := h.workspaceBearer(writer, request, workspaceID, "client_fields:delete")
 	if !ok {
 		return
 	}

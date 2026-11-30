@@ -98,14 +98,19 @@ func TestClientFieldWritesRefuseMembers(t *testing.T) {
 		"rest-member@example.com", "2026-11-13T00:00:00Z").Scan(&memberID); err != nil {
 		t.Fatal(err)
 	}
-	if err := auth.AddMember(ctx, owner, memberID, identity.Member, identity.AuditContext{}); err != nil {
+	roleID := identity.WorkspaceRoleID("client-reader")
+	if _, err := db.Exec(`INSERT INTO workspace_roles (workspace_id,id,version,name,parents,grants) VALUES (?, ?, 1, ?, '[]', ?)`,
+		parsed, roleID, "Client reader", `[{"Permission":"clients:read"}]`); err != nil {
 		t.Fatal(err)
 	}
-	member, err := auth.Authorize(ctx, memberID, parsed, identity.ResourcesWrite)
+	if err := auth.AddMember(ctx, owner, memberID, identity.Member, identity.AuditContext{}, roleID); err != nil {
+		t.Fatal(err)
+	}
+	member, err := auth.Authorize(ctx, memberID, parsed, "clients:read")
 	if err != nil {
 		t.Fatal(err)
 	}
-	writeToken, err := auth.CreateAPIToken(ctx, member, "member-write", []identity.Permission{identity.ResourcesWrite}, nil, identity.AuditContext{})
+	writeToken, err := auth.CreateAPIToken(ctx, member, "member-read", []identity.Permission{"clients:read"}, nil, identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,7 +118,7 @@ func TestClientFieldWritesRefuseMembers(t *testing.T) {
 		`{"label":"Blocked","type":"text"}`, writeToken.Secret, nil)
 	assertProblem(t, response, http.StatusForbidden, "insufficient-scope")
 
-	// An admin mints a token with the owner-level scope, then is demoted. The
+	// An admin mints a token with field creation scope, then is demoted. The
 	// scope gate checks the token against the current role, so the stale scope
 	// no longer counts. Service-level refusal is covered in the clients package.
 	var adminID identity.UserID
@@ -128,7 +133,7 @@ func TestClientFieldWritesRefuseMembers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	demotedToken, err := auth.CreateAPIToken(ctx, admin, "admin-workspace-update", []identity.Permission{identity.WorkspaceUpdate}, nil, identity.AuditContext{})
+	demotedToken, err := auth.CreateAPIToken(ctx, admin, "admin-field-create", []identity.Permission{"client_fields:create"}, nil, identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
 	}
