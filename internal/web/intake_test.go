@@ -25,9 +25,20 @@ func TestIntakeManagerWithoutStageReadCanManageLink(t *testing.T) {
 	if page.Code != http.StatusOK || strings.Contains(page.Body.String(), "public form is unavailable") || !strings.Contains(page.Body.String(), "Stage availability is unavailable") {
 		t.Fatalf("intake-only settings: %d %s", page.Code, page.Body.String())
 	}
+	if strings.Contains(page.Body.String(), ">Email settings</a>") || strings.Contains(page.Body.String(), ">View clients</a>") {
+		t.Fatal("intake-only settings expose unauthorized navigation")
+	}
 	created := request(env.routes, http.MethodPost, path, url.Values{"csrf": {env.viewerCSRF}, "action": {"create"}, "consent": {"I agree"}}, env.viewerCookies, nil)
 	if created.Code != http.StatusOK || !strings.Contains(created.Body.String(), `data-copy-target="intake-link"`) || !strings.Contains(created.Body.String(), "Link active") {
 		t.Fatalf("intake-only create: %d %s", created.Code, created.Body.String())
+	}
+	if _, err := env.db.ExecContext(ctx, `UPDATE workspace_roles SET grants = '[{"Permission":"public_intake:manage"},{"Permission":"clients:create"},{"Permission":"workspace_email:update"}]' WHERE workspace_id = ? AND id = 'client-reader'`, env.workspaceID); err != nil {
+		t.Fatal(err)
+	}
+	page = request(env.routes, http.MethodGet, path, nil, env.viewerCookies, nil)
+	base := "/workspaces/" + env.workspaceID.String()
+	if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), `href="`+base+`/clients/new">View clients</a>`) || !strings.Contains(page.Body.String(), `href="`+base+`/settings/email">Email settings</a>`) {
+		t.Fatalf("authorized navigation: %d %s", page.Code, page.Body.String())
 	}
 }
 

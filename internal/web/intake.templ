@@ -82,10 +82,16 @@ templ intakeSettingsPage(data viewmodel.PageData, settings intake.Settings, mess
 			<section class="settings-panel card min-w-0 p-5" aria-labelledby="intake-delivery-title">
 			<h2 id="intake-delivery-title">{ data.T("intake.delivery") }</h2>
 			<p>{ data.T("intake.delivery_help") }</p>
-			<div class="flex flex-wrap gap-3">
-				<a class="btn btn-outline" href={ templ.SafeURL("/workspaces/" + data.Workspace.ID.String() + "/settings/email") }>{ data.T("intake.email_settings") }</a>
-				<a class="btn btn-outline" href={ templ.SafeURL(strings.TrimSuffix(data.CurrentPath, "/intake") + "/clients") }>{ data.T("intake.view_clients") }</a>
-			</div>
+			if data.NavPaths["email"] != "" || data.ClientsNavPath != "" {
+				<div class="flex flex-wrap gap-3">
+					if data.NavPaths["email"] != "" {
+						<a class="btn btn-outline" href={ templ.SafeURL(data.NavPaths["email"]) }>{ data.T("intake.email_settings") }</a>
+					}
+					if data.ClientsNavPath != "" {
+						<a class="btn btn-outline" href={ templ.SafeURL(data.ClientsNavPath) }>{ data.T("intake.view_clients") }</a>
+					}
+				</div>
+			}
 			</section>
 		</div>
 	}
