@@ -18,6 +18,7 @@ import (
 	"example.com/dynamis-code/apps-template/internal/jobs"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 	"example.com/dynamis-code/apps-template/internal/platform/database"
+	"example.com/dynamis-code/apps-template/internal/platform/id"
 )
 
 func TestClientEventsAreAcceptedAsSubscriptions(t *testing.T) {
@@ -386,5 +387,102 @@ func TestPostgresBrowserMutationConcurrentReplay(t *testing.T) {
 	}
 	if secret, err := services[0].RotateSecretFromBrowser(ctx, actor, workspace, created.id, identity.AuditContext{}, browser); !errors.Is(err, identity.ErrForbidden) || secret != "" {
 		t.Fatalf("revoked authority returned error %v and secret present %t", err, secret != "")
+	}
+}
+
+func TestWebhookTokenScopeSnapshotAndDeliveryRechecks(t *testing.T) {
+	ctx := context.Background()
+	db, auth, owner := webhookTestDB(t)
+	service := NewService(db, config.SQLite, auth, testKeyring(), nil)
+	token, err := auth.CreateAPIToken(ctx, owner, "trigger", []identity.Permission{"webhooks:create", "clients:read"}, nil, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	actor, err := auth.AuthenticateAPIToken(ctx, token.Secret, "webhooks:create", identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := auth.UpdateAPITokenScopes(ctx, owner, token.ID, []identity.Permission{"webhooks:create", "clients:read", "client_fields:read"}, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	created, err := service.Create(ctx, actor, owner.WorkspaceID, CreateInput{Name: "snapshot", URL: "https://example.com/hook", Events: []string{"client.created"}, TokenID: token.ID}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var client int64
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	if err := db.QueryRow(`INSERT INTO clients (workspace_id, created_by_user_id, display_name, version, created_at, updated_at) VALUES (?, ?, 'Example', 1, ?, ?) RETURNING id`, owner.WorkspaceID, owner.UserID, now, now).Scan(&client); err != nil {
+		t.Fatal(err)
+	}
+	payload, err := json.Marshal(map[string]any{"data": map[string]any{"id": id.EncodeKey(id.TypeClient, client), "customValues": map[string]string{"field": "private"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	filtered, err := service.authorizedPayload(ctx, owner.WorkspaceID, int64(created.ID), string(payload))
+	if err != nil || strings.Contains(filtered, "private") {
+		t.Fatalf("scope added after authentication exposed custom fields: %v", err)
+	}
+	fullActor, err := auth.AuthenticateAPIToken(ctx, token.Secret, "webhooks:create", identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	full, err := service.Create(ctx, fullActor, owner.WorkspaceID, CreateInput{Name: "full snapshot", URL: "https://example.com/hook", Events: []string{"client.created"}, TokenID: token.ID}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fullPayload, err := service.authorizedPayload(ctx, owner.WorkspaceID, int64(full.ID), string(payload))
+	if err != nil || !strings.Contains(fullPayload, "private") {
+		t.Fatalf("originally authorized custom fields were omitted: %v", err)
+	}
+	if err := auth.UpdateAPITokenScopes(ctx, owner, token.ID, []identity.Permission{"webhooks:create", "client_fields:read"}, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.authorizedPayload(ctx, owner.WorkspaceID, int64(created.ID), string(payload)); !errors.Is(err, identity.ErrForbidden) {
+		t.Fatalf("narrowed trigger allowed delivery: %v", err)
+	}
+	if err := auth.RevokeAPIToken(ctx, owner, token.ID, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.authorizedPayload(ctx, owner.WorkspaceID, int64(created.ID), string(payload)); !errors.Is(err, identity.ErrForbidden) {
+		t.Fatalf("revoked trigger allowed delivery: %v", err)
+	}
+}
+
+func TestWebhookSessionCanOnlyDesignateOwnCredential(t *testing.T) {
+	ctx := context.Background()
+	db, auth, owner := webhookTestDB(t)
+	service := NewService(db, config.SQLite, auth, testKeyring(), nil)
+	ownToken := webhookTestToken(t, auth, owner)
+	session, err := auth.CreateSession(ctx, owner.UserID, "local", "", time.Hour, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	actor, err := auth.AuthenticateSessionForWorkspace(ctx, session.Secret, owner.WorkspaceID, "webhooks:create")
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	var otherUser identity.UserID
+	if err := db.QueryRow(`INSERT INTO users (email, created_at) VALUES (?, ?) RETURNING id`, "other@example.com", now).Scan(&otherUser); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO workspace_members (workspace_id, user_id, role, created_at) VALUES (?, ?, 'admin', ?)`, owner.WorkspaceID, otherUser, now); err != nil {
+		t.Fatal(err)
+	}
+	other, err := auth.Authorize(ctx, otherUser, owner.WorkspaceID, "clients:read")
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherToken, err := auth.CreateAPIToken(ctx, other, "other member", []identity.Permission{"clients:read"}, nil, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := CreateInput{Name: "session", URL: "https://example.com/hook", Events: []string{"client.created"}, TokenID: otherToken.ID}
+	if value, err := service.Create(ctx, actor, owner.WorkspaceID, input, identity.AuditContext{}); !errors.Is(err, identity.ErrForbidden) || value.Secret != "" {
+		t.Fatalf("session designated another member's token: %v", err)
+	}
+	input.TokenID = ownToken
+	if value, err := service.Create(ctx, actor, owner.WorkspaceID, input, identity.AuditContext{}); err != nil || value.Secret == "" {
+		t.Fatalf("session could not designate its own token: %v", err)
 	}
 }

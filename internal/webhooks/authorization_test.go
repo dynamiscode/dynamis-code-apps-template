@@ -22,9 +22,37 @@ func TestWebhookActionsRespectTokenCeilingAndCurrentMembership(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	created, err := service.Create(ctx, actor, owner.WorkspaceID, CreateInput{Name: "test", URL: "https://example.com/hook", Events: []string{"client.created"}, TokenID: webhookTestToken(t, auth, owner)}, identity.AuditContext{})
+	broadTokenID := webhookTestToken(t, auth, owner)
+	input := CreateInput{Name: "test", URL: "https://example.com/hook", Events: []string{"client.created"}, TokenID: broadTokenID}
+	if created, err := service.Create(ctx, actor, owner.WorkspaceID, input, identity.AuditContext{}); !errors.Is(err, identity.ErrForbidden) || created.Secret != "" {
+		t.Fatalf("narrow token designated another token: %v", err)
+	}
+	input.TokenID = token.ID
+	if created, err := service.Create(ctx, actor, owner.WorkspaceID, input, identity.AuditContext{}); !errors.Is(err, identity.ErrForbidden) || created.Secret != "" {
+		t.Fatalf("token without clients:read created webhook: %v", err)
+	}
+	if err := auth.UpdateAPITokenScopes(ctx, owner, token.ID, []identity.Permission{"webhooks:create", "clients:read"}, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	if created, err := service.Create(ctx, actor, owner.WorkspaceID, input, identity.AuditContext{}); !errors.Is(err, identity.ErrForbidden) || created.Secret != "" {
+		t.Fatalf("new scope exceeded authenticated snapshot: %v", err)
+	}
+	actor, err = auth.AuthenticateAPIToken(ctx, token.Secret, "webhooks:create", identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
+	}
+	var deniedCount int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM webhooks`).Scan(&deniedCount); err != nil || deniedCount != 0 {
+		t.Fatalf("denied requests created %d webhooks: %v", deniedCount, err)
+	}
+	unsupported := actor
+	unsupported.TokenKind = "unsupported"
+	if value, err := service.Create(ctx, unsupported, owner.WorkspaceID, input, identity.AuditContext{}); !errors.Is(err, identity.ErrForbidden) || value.Secret != "" {
+		t.Fatalf("unsupported credential created webhook: %v", err)
+	}
+	created, err := service.Create(ctx, actor, owner.WorkspaceID, input, identity.AuditContext{})
+	if err != nil || created.Secret == "" {
+		t.Fatalf("same credential create: %v", err)
 	}
 	if _, err := service.List(ctx, actor, owner.WorkspaceID); !errors.Is(err, identity.ErrForbidden) {
 		t.Fatalf("list without read scope = %v", err)

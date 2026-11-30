@@ -21,6 +21,7 @@ import (
 	"example.com/dynamis-code/apps-template/internal/jobs"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 	"example.com/dynamis-code/apps-template/internal/platform/database"
+	"example.com/dynamis-code/apps-template/internal/platform/id"
 	"example.com/dynamis-code/apps-template/internal/platform/secretbox"
 	"example.com/dynamis-code/apps-template/internal/platform/telemetry"
 )
@@ -164,6 +165,15 @@ func (s *Service) Create(
 	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, "webhooks:create"); err != nil {
 		return NewWebhook{}, identity.ErrForbidden
 	}
+	switch actor.TokenKind {
+	case "":
+	case string(id.TypeToken):
+		if actor.TokenKey != int64(input.TokenID) {
+			return NewWebhook{}, identity.ErrForbidden
+		}
+	default:
+		return NewWebhook{}, identity.ErrForbidden
+	}
 	if err := s.consumeBrowserForm(ctx, tx, actor, workspaceID, "create", 0, input.Browser, struct {
 		Name    string
 		URL     string
@@ -182,6 +192,17 @@ func (s *Service) Create(
 	scopes, err := s.auth.BackgroundTokenScopesInTx(ctx, tx, workspaceID, actor.UserID, input.TokenID)
 	if err != nil {
 		return NewWebhook{}, err
+	}
+	if actor.TokenKind != "" {
+		if _, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "clients:read"); err != nil {
+			return NewWebhook{}, err
+		}
+		scopes = "clients:read"
+		if _, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "client_fields:read"); err == nil {
+			scopes += " client_fields:read"
+		} else if !errors.Is(err, identity.ErrForbidden) {
+			return NewWebhook{}, err
+		}
 	}
 	var count int
 	if err := s.queryRow(ctx, tx, "SELECT COUNT(*) FROM webhooks WHERE workspace_id = ?", workspaceID).Scan(&count); err != nil {

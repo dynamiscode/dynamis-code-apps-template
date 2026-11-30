@@ -325,3 +325,42 @@ func TestClientListSortAndFilterParameters(t *testing.T) {
 		assertProblem(t, serveAuthorized(handler, http.MethodGet, base+query, "", token, nil), http.StatusBadRequest, "invalid-request")
 	}
 }
+
+func TestWebhookRESTCreationCannotSwitchTriggerCredential(t *testing.T) {
+	handler, db, workspaceID, broadSecret := testHandler(t)
+	ctx := context.Background()
+	auth, err := identity.NewService(db, config.SQLite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, err := auth.AuthenticateAPIToken(ctx, broadSecret, "webhooks:create", identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	narrow, err := auth.CreateAPIToken(ctx, owner, "create only", []identity.Permission{"webhooks:create"}, nil, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	allowed, err := auth.CreateAPIToken(ctx, owner, "create and read", []identity.Permission{"webhooks:create", "clients:read"}, nil, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := "/api/v1/workspaces/" + workspaceID + "/webhooks"
+	body := func(tokenID identity.APITokenID) string {
+		return `{"name":"clients","url":"https://hooks.example.test","events":["client.created"],"tokenId":"` + tokenID.String() + `"}`
+	}
+	for _, tokenID := range []identity.APITokenID{identity.APITokenID(owner.TokenKey), narrow.ID} {
+		response := serveAuthorized(handler, http.MethodPost, base, body(tokenID), narrow.Secret, nil)
+		if response.Code != http.StatusForbidden || strings.Contains(response.Body.String(), `"secret"`) {
+			t.Fatalf("narrow token create status = %d", response.Code)
+		}
+	}
+	var count int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM webhooks`).Scan(&count); err != nil || count != 0 {
+		t.Fatalf("denied webhook count = %d, %v", count, err)
+	}
+	response := serveAuthorized(handler, http.MethodPost, base, body(allowed.ID), allowed.Secret, nil)
+	if response.Code != http.StatusCreated || !strings.Contains(response.Body.String(), `"secret"`) {
+		t.Fatalf("matching token create status = %d", response.Code)
+	}
+}
