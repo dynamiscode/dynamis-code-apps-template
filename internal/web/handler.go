@@ -239,6 +239,7 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("GET /workspaces/{workspaceId}/catalog", h.catalogList)
 	mux.HandleFunc("GET /workspaces/{workspaceId}/scheduling", h.schedulingList)
 	mux.HandleFunc("POST /workspaces/{workspaceId}/scheduling", h.schedulingCreate)
+	mux.HandleFunc("POST /workspaces/{workspaceId}/scheduling/target", h.schedulingBlindMutation)
 	mux.HandleFunc("POST /workspaces/{workspaceId}/scheduling/time-zone", h.schedulingZone)
 	mux.HandleFunc("POST /workspaces/{workspaceId}/scheduling/{resourceId}/edit", h.schedulingEdit)
 	mux.HandleFunc("POST /workspaces/{workspaceId}/scheduling/{resourceId}/working-hours", h.schedulingHours)

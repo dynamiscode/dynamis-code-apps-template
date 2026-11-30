@@ -25,7 +25,7 @@ func (h *handler) listFiles(writer http.ResponseWriter, request *http.Request) {
 		h.invalidRequest(writer, request, "The file parameters are invalid.")
 		return
 	}
-	principal, ok := h.workspaceBearer(writer, request, workspaceID, identity.ResourcesRead)
+	principal, ok := h.workspaceBearer(writer, request, workspaceID, "files:read")
 	if !ok {
 		return
 	}
@@ -52,7 +52,7 @@ func (h *handler) createFile(writer http.ResponseWriter, request *http.Request) 
 		h.invalidRequest(writer, request, "The file parameters are invalid.")
 		return
 	}
-	principal, ok := h.workspaceBearer(writer, request, workspaceID, identity.ResourcesWrite)
+	principal, ok := h.workspaceBearer(writer, request, workspaceID, "files:create")
 	if !ok {
 		return
 	}
@@ -91,7 +91,16 @@ func (h *handler) createFile(writer http.ResponseWriter, request *http.Request) 
 		if err == nil {
 			writer.Header().Set("Location", "/api/v1/workspaces/"+workspaceID.String()+"/files/"+file.ID.String())
 			writer.Header().Set("Cache-Control", "private, no-store")
-			writeJSON(writer, http.StatusCreated, h.fileUploadResponse(file))
+			response := h.fileUploadResponse(file)
+			if _, readErr := h.identity.AuthorizePrincipal(request.Context(), principal, workspaceID, "files:read"); readErr != nil {
+				body := map[string]any{"id": file.ID, "uploadUrl": response.UploadURL}
+				if response.CompleteURL != "" {
+					body["completeUrl"] = response.CompleteURL
+				}
+				writeJSON(writer, http.StatusCreated, body)
+			} else {
+				writeJSON(writer, http.StatusCreated, response)
+			}
 			return
 		}
 	default:
@@ -102,18 +111,13 @@ func (h *handler) createFile(writer http.ResponseWriter, request *http.Request) 
 		h.fileProblem(writer, request, err)
 		return
 	}
-	response := fileResponse{File: file}
-	if file.Status == appfiles.Ready {
-		response, err = h.fileDownloadResponse(request, principal, file)
-		if err != nil {
-			h.internal(writer, request)
-			return
-		}
+	if _, readErr := h.identity.AuthorizePrincipal(request.Context(), principal, workspaceID, "files:read"); readErr != nil {
+		writer.WriteHeader(http.StatusNoContent)
+		return
 	}
+	response := h.fileDownloadResponse(file)
 	writer.Header().Set("Location", "/api/v1/workspaces/"+workspaceID.String()+"/files/"+file.ID.String())
-	if response.DownloadURL != "" && file.Status == appfiles.Ready {
-		writer.Header().Set("Cache-Control", "private, no-store")
-	}
+	writer.Header().Set("Cache-Control", "private, no-store")
 	writeJSON(writer, http.StatusCreated, response)
 }
 
@@ -127,13 +131,17 @@ func (h *handler) uploadFileContent(writer http.ResponseWriter, request *http.Re
 		h.invalidRequest(writer, request, "The file parameters are invalid.")
 		return
 	}
-	principal, ok := h.workspaceBearer(writer, request, workspaceID, identity.ResourcesWrite)
+	principal, ok := h.workspaceBearer(writer, request, workspaceID, "files:create")
 	if !ok {
 		return
 	}
 	file, err := h.files.PutContent(request.Context(), principal, workspaceID, fileID, request.Body, h.auditContext(request))
 	if err != nil {
 		h.fileProblem(writer, request, err)
+		return
+	}
+	if _, readErr := h.identity.AuthorizePrincipal(request.Context(), principal, workspaceID, "files:read"); readErr != nil {
+		writer.WriteHeader(http.StatusNoContent)
 		return
 	}
 	writeJSON(writer, http.StatusOK, fileResponse{File: file})
@@ -145,13 +153,17 @@ func (h *handler) completeFileUpload(writer http.ResponseWriter, request *http.R
 		h.invalidRequest(writer, request, "The file parameters are invalid.")
 		return
 	}
-	principal, ok := h.workspaceBearer(writer, request, workspaceID, identity.ResourcesWrite)
+	principal, ok := h.workspaceBearer(writer, request, workspaceID, "files:create")
 	if !ok {
 		return
 	}
 	file, err := h.files.Complete(request.Context(), principal, workspaceID, fileID, h.auditContext(request))
 	if err != nil {
 		h.fileProblem(writer, request, err)
+		return
+	}
+	if _, readErr := h.identity.AuthorizePrincipal(request.Context(), principal, workspaceID, "files:read"); readErr != nil {
+		writer.WriteHeader(http.StatusNoContent)
 		return
 	}
 	writeJSON(writer, http.StatusOK, fileResponse{File: file})
@@ -163,7 +175,7 @@ func (h *handler) getFile(writer http.ResponseWriter, request *http.Request) {
 		h.invalidRequest(writer, request, "The file parameters are invalid.")
 		return
 	}
-	principal, ok := h.workspaceBearer(writer, request, workspaceID, identity.ResourcesRead)
+	principal, ok := h.workspaceBearer(writer, request, workspaceID, "files:read")
 	if !ok {
 		return
 	}
@@ -172,11 +184,7 @@ func (h *handler) getFile(writer http.ResponseWriter, request *http.Request) {
 		h.fileProblem(writer, request, err)
 		return
 	}
-	response, err := h.fileDownloadResponse(request, principal, file)
-	if err != nil {
-		h.internal(writer, request)
-		return
-	}
+	response := h.fileDownloadResponse(file)
 	writer.Header().Set("Cache-Control", "private, no-store")
 	writeJSON(writer, http.StatusOK, response)
 }
@@ -191,18 +199,8 @@ func (h *handler) fileContent(writer http.ResponseWriter, request *http.Request)
 		h.invalidRequest(writer, request, "The file parameters are invalid.")
 		return
 	}
-	principal, ok := h.workspaceBearer(writer, request, workspaceID, identity.ResourcesRead)
+	principal, ok := h.workspaceBearer(writer, request, workspaceID, "files:read")
 	if !ok {
-		return
-	}
-	file, url, err := h.files.PresignedGet(request.Context(), principal, workspaceID, fileID)
-	if err == nil {
-		writer.Header().Set("Cache-Control", "private, no-store")
-		http.Redirect(writer, request, url, http.StatusFound)
-		return
-	}
-	if !errors.Is(err, appfiles.ErrNotSupported) {
-		h.fileProblem(writer, request, err)
 		return
 	}
 	file, reader, err := h.files.Open(request.Context(), principal, workspaceID, fileID)
@@ -211,6 +209,7 @@ func (h *handler) fileContent(writer http.ResponseWriter, request *http.Request)
 		return
 	}
 	defer reader.Close()
+	writer.Header().Set("Cache-Control", "private, no-store")
 	writer.Header().Set("Content-Type", contentType(file))
 	writer.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": file.OriginalName}))
 	writer.Header().Set("Content-Length", strconv.FormatInt(file.Size, 10))
@@ -229,18 +228,8 @@ func (h *handler) fileUploadResponse(file appfiles.File) fileResponse {
 	return response
 }
 
-func (h *handler) fileDownloadResponse(request *http.Request, principal identity.Principal, file appfiles.File) (fileResponse, error) {
-	response := fileResponse{File: file}
-	_, url, err := h.files.PresignedGet(request.Context(), principal, file.WorkspaceID, file.ID)
-	if errors.Is(err, appfiles.ErrNotSupported) {
-		response.DownloadURL = "/api/v1/workspaces/" + file.WorkspaceID.String() + "/files/" + file.ID.String() + "/content"
-		return response, nil
-	}
-	if err != nil {
-		return fileResponse{}, err
-	}
-	response.DownloadURL = url
-	return response, nil
+func (h *handler) fileDownloadResponse(file appfiles.File) fileResponse {
+	return fileResponse{File: file, DownloadURL: "/api/v1/workspaces/" + file.WorkspaceID.String() + "/files/" + file.ID.String() + "/content"}
 }
 
 func contentType(file appfiles.File) string {

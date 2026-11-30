@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"database/sql"
 	appfiles "example.com/dynamis-code/apps-template/internal/files"
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/listprefs"
@@ -18,6 +19,7 @@ import (
 
 type filesTestEnv struct {
 	routes        http.Handler
+	db            *sql.DB
 	workspaceID   identity.WorkspaceID
 	cookies       []*http.Cookie
 	csrf          string
@@ -72,16 +74,18 @@ func newFilesTestEnv(t *testing.T, maxObjectBytes, maxWorkspaceBytes int64) file
 	if err != nil {
 		t.Fatal(err)
 	}
-	invitations, err := auth.Authorize(ctx, owner.UserID, owner.WorkspaceID, identity.InvitationsManage)
+	actor, err := auth.Authorize(ctx, owner.UserID, owner.WorkspaceID, identity.MembersManage)
 	if err != nil {
 		t.Fatal(err)
 	}
-	invitation, err := auth.CreateInvitation(ctx, invitations, "viewer@example.com", identity.Viewer, time.Hour, identity.AuditContext{})
-	if err != nil {
+	if _, err := db.ExecContext(ctx, `INSERT INTO workspace_roles (workspace_id,id,version,name,parents,grants) VALUES (?, 'file-reader', 1, 'File reader', '[]', '[{"Permission":"workspace:read"},{"Permission":"files:read"}]')`, owner.WorkspaceID); err != nil {
 		t.Fatal(err)
 	}
-	viewerID, _, err := auth.CreateInvitedLocalUser(ctx, invitation.Secret, "viewer-long-password", identity.AuditContext{})
-	if err != nil {
+	var viewerID identity.UserID
+	if err := db.QueryRowContext(ctx, `INSERT INTO users (email, created_at) VALUES ('viewer@example.com', 'now') RETURNING id`).Scan(&viewerID); err != nil {
+		t.Fatal(err)
+	}
+	if err := auth.AddMember(ctx, actor, viewerID, identity.Member, identity.AuditContext{}, "file-reader"); err != nil {
 		t.Fatal(err)
 	}
 	viewerSession, err := auth.CreateSession(ctx, viewerID, "local", "", time.Hour, identity.AuditContext{})
@@ -90,6 +94,7 @@ func newFilesTestEnv(t *testing.T, maxObjectBytes, maxWorkspaceBytes int64) file
 	}
 	return filesTestEnv{
 		routes:        handler.Routes(),
+		db:            db,
 		workspaceID:   owner.WorkspaceID,
 		cookies:       []*http.Cookie{{Name: "session", Value: session.Secret}, {Name: "csrf", Value: session.CSRFSecret}},
 		csrf:          session.CSRFSecret,
@@ -300,6 +305,25 @@ func TestFilesMultipartUploadDeniesViewer(t *testing.T) {
 	page := request(env.routes, http.MethodGet, env.filesPath()+"?all=1", nil, env.cookies, nil)
 	if strings.Contains(page.Body.String(), "notes.txt") {
 		t.Fatalf("denied viewer upload was stored: %s", page.Body.String())
+	}
+}
+
+func TestFilesCreateOnlyPageAndUpload(t *testing.T) {
+	env := newFilesTestEnv(t, 16<<20, 1<<30)
+	if _, err := env.db.ExecContext(context.Background(), `UPDATE workspace_roles SET grants = '[{"Permission":"workspace:read"},{"Permission":"files:create"}]' WHERE workspace_id = ? AND id = 'file-reader'`, env.workspaceID); err != nil {
+		t.Fatal(err)
+	}
+	page := request(env.routes, http.MethodGet, env.filesPath(), nil, env.viewerCookies, nil)
+	if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), "data-file-upload") || strings.Contains(page.Body.String(), `id="list-results"`) {
+		t.Fatalf("create-only page = %d, %s", page.Code, page.Body.String())
+	}
+	upload := multipartRequest(t, env.routes, env.filesPath(), url.Values{"csrf": {env.viewerCSRF}}, "private.txt", "hello", env.viewerCookies, nil)
+	if upload.Code != http.StatusSeeOther || upload.Header().Get("Location") != env.filesPath()+"?uploaded=1" {
+		t.Fatalf("create-only upload = %d, location %q", upload.Code, upload.Header().Get("Location"))
+	}
+	result := request(env.routes, http.MethodGet, upload.Header().Get("Location"), nil, env.viewerCookies, nil)
+	if result.Code != http.StatusOK || strings.Contains(result.Body.String(), "private.txt") || strings.Contains(result.Body.String(), `id="list-results"`) || !strings.Contains(result.Body.String(), "data-file-upload") {
+		t.Fatalf("create-only result = %d, %s", result.Code, result.Body.String())
 	}
 }
 

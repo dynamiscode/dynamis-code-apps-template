@@ -65,7 +65,8 @@ func NewService(db *sql.DB, auth *identity.Service, inUse func(context.Context, 
 }
 
 func (s *Service) List(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, includeArchived bool) ([]Entry, error) {
-	if _, err := s.auth.AuthorizePrincipal(ctx, actor, workspaceID, identity.ResourcesRead); err != nil {
+	principal, err := s.auth.AuthorizePrincipal(ctx, actor, workspaceID, "catalog_entries:read")
+	if err != nil {
 		return nil, err
 	}
 	query := `SELECT e.id, e.name, e.duration_minutes, e.revision, e.archived_at, p.id, p.mode, p.amount, p.currency, p.variant, p.eligibility FROM catalog_entries e LEFT JOIN catalog_prices p ON p.entry_id = e.id WHERE e.workspace_id = $1`
@@ -94,7 +95,7 @@ func (s *Service) List(ctx context.Context, actor identity.Principal, workspaceI
 			entries = append(entries, Entry{ID: EntryID(key), Name: name, DurationMinutes: duration, Revision: revision, Archived: archived.Valid, Prices: []PriceOption{}})
 			last = key
 		}
-		if mode.Valid {
+		if mode.Valid && principal.Permissions["prices:read"] && principal.Permissions["currencies:read"] {
 			p := PriceOption{ID: PriceID(priceID.Int64), Mode: mode.String, Currency: currency.String, Variant: variant.String, Eligibility: eligibility.String}
 			if amount.Valid {
 				p.Amount = &amount.String
@@ -111,11 +112,11 @@ func (s *Service) Create(ctx context.Context, actor identity.Principal, workspac
 		return Entry{}, err
 	}
 	defer tx.Rollback()
-	principal, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, identity.ResourcesWrite)
+	principal, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, "catalog_entries:create")
 	if err != nil {
 		return Entry{}, err
 	}
-	if !identity.CanWriteCatalog(principal) {
+	if !principal.Permissions["prices:create"] || !principal.Permissions["currencies:read"] {
 		return Entry{}, identity.ErrForbidden
 	}
 	name = strings.TrimSpace(name)
@@ -152,6 +153,12 @@ func (s *Service) Create(ctx context.Context, actor identity.Principal, workspac
 	}
 	if err := tx.Commit(); err != nil {
 		return Entry{}, err
+	}
+	if !principal.Permissions["catalog_entries:read"] {
+		return Entry{}, nil
+	}
+	if !principal.Permissions["prices:read"] || !principal.Permissions["currencies:read"] {
+		prices = nil
 	}
 	return Entry{ID: entryID, Name: name, DurationMinutes: duration, Revision: revision, Prices: prices}, nil
 }
@@ -216,12 +223,9 @@ func (s *Service) updateRevisionOnce(ctx context.Context, actor identity.Princip
 		return err
 	}
 	defer tx.Rollback()
-	principal, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, identity.ResourcesWrite)
+	principal, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, "catalog_entries:update")
 	if err != nil {
 		return err
-	}
-	if !identity.CanWriteCatalog(principal) {
-		return identity.ErrForbidden
 	}
 	result, err := operation(tx)
 	if err != nil {
@@ -232,6 +236,9 @@ func (s *Service) updateRevisionOnce(ctx context.Context, actor identity.Princip
 		return err
 	}
 	if n == 0 {
+		if !principal.Permissions["catalog_entries:read"] {
+			return ErrNotFound
+		}
 		var exists bool
 		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM catalog_entries WHERE workspace_id = $1 AND id = $2)`, workspaceID, entryID).Scan(&exists); err != nil {
 			return err
@@ -248,7 +255,7 @@ func (s *Service) updateRevisionOnce(ctx context.Context, actor identity.Princip
 }
 
 func (s *Service) UpdatePrice(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, entryID EntryID, priceID PriceID, option PriceOption) error {
-	return s.mutate(ctx, actor, workspaceID, entryID, func(tx *sql.Tx) (sql.Result, error) {
+	return s.mutate(ctx, actor, workspaceID, entryID, "prices:update", func(tx *sql.Tx) (sql.Result, error) {
 		if err := validatePrice(&option); err != nil {
 			return nil, err
 		}
@@ -273,7 +280,7 @@ func (s *Service) UpdatePrice(ctx context.Context, actor identity.Principal, wor
 
 func (s *Service) DeletePrice(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, entryID EntryID, priceID PriceID) error {
 	return retrySerialization(ctx, func() error {
-		return s.mutate(ctx, actor, workspaceID, entryID, func(tx *sql.Tx) (sql.Result, error) {
+		return s.mutate(ctx, actor, workspaceID, entryID, "prices:delete", func(tx *sql.Tx) (sql.Result, error) {
 			var count int
 			if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM catalog_prices WHERE entry_id = $1 AND EXISTS (SELECT 1 FROM catalog_entries WHERE id = $1 AND workspace_id = $2)`, entryID, workspaceID).Scan(&count); err != nil {
 				return nil, err
@@ -306,7 +313,11 @@ func retrySerialization(ctx context.Context, operation func() error) error {
 }
 
 func (s *Service) SetArchived(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, entryID EntryID, archived bool) error {
-	return s.mutate(ctx, actor, workspaceID, entryID, func(tx *sql.Tx) (sql.Result, error) {
+	permission := identity.Permission("catalog_entries:restore")
+	if archived {
+		permission = "catalog_entries:archive"
+	}
+	return s.mutate(ctx, actor, workspaceID, entryID, permission, func(tx *sql.Tx) (sql.Result, error) {
 		var at any
 		if archived {
 			at = time.Now().UTC().Format(time.RFC3339Nano)
@@ -315,7 +326,7 @@ func (s *Service) SetArchived(ctx context.Context, actor identity.Principal, wor
 	})
 }
 func (s *Service) Delete(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, entryID EntryID) error {
-	return s.mutate(ctx, actor, workspaceID, entryID, func(tx *sql.Tx) (sql.Result, error) {
+	return s.mutate(ctx, actor, workspaceID, entryID, "catalog_entries:delete", func(tx *sql.Tx) (sql.Result, error) {
 		var found EntryID
 		if err := tx.QueryRowContext(ctx, `SELECT id FROM catalog_entries WHERE workspace_id = $1 AND id = $2`, workspaceID, entryID).Scan(&found); errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
@@ -334,21 +345,30 @@ func (s *Service) Delete(ctx context.Context, actor identity.Principal, workspac
 		return tx.ExecContext(ctx, `DELETE FROM catalog_entries WHERE workspace_id = $1 AND id = $2`, workspaceID, entryID)
 	})
 }
-func (s *Service) mutate(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, entryID EntryID, operation func(*sql.Tx) (sql.Result, error)) error {
+func (s *Service) mutate(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, entryID EntryID, permission identity.Permission, operation func(*sql.Tx) (sql.Result, error)) error {
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	principal, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, identity.ResourcesWrite)
+	principal, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, permission)
 	if err != nil {
 		return err
 	}
-	if !identity.CanWriteCatalog(principal) {
+	if (permission == "prices:update" || permission == "prices:delete") && (!principal.Permissions["catalog_entries:read"] || !principal.Permissions["currencies:read"]) {
 		return identity.ErrForbidden
 	}
 	result, err := operation(tx)
 	if err != nil {
+		if !principal.Permissions["catalog_entries:read"] && (errors.Is(err, ErrInUse) || errors.Is(err, ErrNotFound)) {
+			return ErrNotFound
+		}
+		if errors.Is(err, ErrInUse) && !principal.Permissions["bookings:read"] {
+			return identity.ErrForbidden
+		}
+		if (permission == "prices:update" || permission == "prices:delete") && !principal.Permissions["prices:read"] && (errors.Is(err, ErrNotFound) || errors.Is(err, ErrLastPrice)) {
+			return ErrNotFound
+		}
 		return err
 	}
 	n, err := result.RowsAffected()
@@ -367,11 +387,11 @@ func (s *Service) AddPrice(ctx context.Context, actor identity.Principal, worksp
 		return PriceOption{}, err
 	}
 	defer tx.Rollback()
-	principal, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, identity.ResourcesWrite)
+	principal, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, "prices:create")
 	if err != nil {
 		return PriceOption{}, err
 	}
-	if !identity.CanWriteCatalog(principal) {
+	if !principal.Permissions["catalog_entries:read"] || !principal.Permissions["currencies:read"] {
 		return PriceOption{}, identity.ErrForbidden
 	}
 	if err := validatePrice(&option); err != nil {
@@ -393,6 +413,9 @@ func (s *Service) AddPrice(ctx context.Context, actor identity.Principal, worksp
 	}
 	if err := tx.Commit(); err != nil {
 		return PriceOption{}, err
+	}
+	if !principal.Permissions["prices:read"] {
+		return PriceOption{}, nil
 	}
 	return option, nil
 }

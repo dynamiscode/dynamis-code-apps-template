@@ -256,7 +256,7 @@ func (s *Service) List(ctx context.Context, actor identity.Principal, workspaceI
 		return nil, err
 	}
 	defer tx.Rollback()
-	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, identity.ResourcesRead); err != nil {
+	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, "files:read"); err != nil {
 		return nil, identity.ErrForbidden
 	}
 	rows, err := tx.QueryContext(ctx, database.Rebind(s.driver, `
@@ -310,7 +310,7 @@ func (s *Service) ListPage(ctx context.Context, actor identity.Principal, worksp
 		return Page{}, err
 	}
 	defer tx.Rollback()
-	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, identity.ResourcesRead); err != nil {
+	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, "files:read"); err != nil {
 		return Page{}, identity.ErrForbidden
 	}
 	if input.Page == 0 {
@@ -384,7 +384,7 @@ func (s *Service) ListPage(ctx context.Context, actor identity.Principal, worksp
 }
 
 func (s *Service) Get(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, fileID FileID) (File, error) {
-	return s.get(ctx, actor, workspaceID, fileID, identity.ResourcesRead)
+	return s.get(ctx, actor, workspaceID, fileID, "files:read")
 }
 
 // GetInTx retrieves a ready file within an already authorized transaction.
@@ -409,7 +409,7 @@ func (s *Service) pending(ctx context.Context, actor identity.Principal, workspa
 		return File{}, err
 	}
 	defer tx.Rollback()
-	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, identity.ResourcesWrite); err != nil {
+	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, "files:create"); err != nil {
 		return File{}, identity.ErrForbidden
 	}
 	var file File
@@ -420,6 +420,11 @@ func (s *Service) pending(ctx context.Context, actor identity.Principal, workspa
 	`), fileID, workspaceID, Pending), &file)
 	if errors.Is(err, sql.ErrNoRows) {
 		return File{}, ErrNotFound
+	}
+	if err == nil && (file.OwnerUserID == nil || *file.OwnerUserID != actor.UserID) {
+		if _, readErr := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, "files:read"); readErr != nil {
+			return File{}, ErrNotFound
+		}
 	}
 	return file, err
 }
@@ -439,15 +444,6 @@ func (s *Service) Open(ctx context.Context, actor identity.Principal, workspaceI
 	return file, reader, nil
 }
 
-func (s *Service) PresignedGet(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, fileID FileID) (File, string, error) {
-	file, err := s.Get(ctx, actor, workspaceID, fileID)
-	if err != nil {
-		return File{}, "", err
-	}
-	url, err := s.store.PresignGet(ctx, s.storedObjectKey(file), s.signedURLTTL)
-	return file, url, err
-}
-
 func (s *Service) reserve(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, name string, size int64, audit identity.AuditContext) (File, error) {
 	objectToken, err := id.New()
 	if err != nil {
@@ -459,7 +455,7 @@ func (s *Service) reserve(ctx context.Context, actor identity.Principal, workspa
 		return File{}, err
 	}
 	defer tx.Rollback()
-	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, identity.ResourcesWrite); err != nil {
+	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, "files:create"); err != nil {
 		return File{}, identity.ErrForbidden
 	}
 	var used int64
@@ -498,7 +494,7 @@ func (s *Service) completeDB(ctx context.Context, actor identity.Principal, file
 		return File{}, err
 	}
 	defer tx.Rollback()
-	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, file.WorkspaceID, identity.ResourcesWrite); err != nil {
+	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, file.WorkspaceID, "files:create"); err != nil {
 		return File{}, identity.ErrForbidden
 	}
 	now := s.now().UTC()

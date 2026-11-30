@@ -183,6 +183,9 @@ func listReadPermission(listKey string) identity.Permission {
 	if listKey == ListMembers {
 		return identity.MembersRead
 	}
+	if listKey == ListFiles {
+		return "files:read"
+	}
 	return identity.ResourcesRead
 }
 

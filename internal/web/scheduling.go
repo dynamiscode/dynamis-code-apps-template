@@ -17,17 +17,36 @@ import (
 
 func (h *Handler) EnableScheduling(s *scheduling.Service) { h.scheduling = s }
 
+func (h *Handler) schedulingPrincipal(w http.ResponseWriter, r *http.Request) (identity.Principal, bool) {
+	if err := r.ParseForm(); err != nil {
+		h.renderError(w, http.StatusBadRequest)
+		return identity.Principal{}, false
+	}
+	principal, session, _, ok := h.workspaceSession(w, r, identity.ParseWorkspaceIDOrZero(r.PathValue("workspaceId")), "")
+	if !ok {
+		return identity.Principal{}, false
+	}
+	if !h.identity.VerifyCSRF(r.Context(), session.ID, r.FormValue("csrf")) {
+		h.renderError(w, http.StatusForbidden)
+		return identity.Principal{}, false
+	}
+	return principal, true
+}
+
 func (h *Handler) schedulingBookingStatus(w http.ResponseWriter, r *http.Request) {
 	if h.scheduling == nil {
 		h.renderError(w, http.StatusNotFound)
 		return
 	}
-	principal, ok := h.mutationPrincipal(w, r)
+	principal, ok := h.schedulingPrincipal(w, r)
 	if !ok {
 		return
 	}
 	workspace := identity.ParseWorkspaceIDOrZero(r.PathValue("workspaceId"))
 	err := h.scheduling.SetBookingStatus(r.Context(), principal, workspace, scheduling.ParseResourceID(r.PathValue("resourceId")), scheduling.ParseBookingID(r.PathValue("bookingId")), scheduling.BookingStatus(r.FormValue("status")))
+	if (errors.Is(err, scheduling.ErrNotFound) || errors.Is(err, scheduling.ErrInvalidTransition)) && !principal.Permissions["bookings:read"] {
+		err = nil
+	}
 	switch {
 	case errors.Is(err, identity.ErrForbidden):
 		h.renderError(w, http.StatusForbidden)
@@ -57,19 +76,31 @@ func (h *Handler) renderScheduling(w http.ResponseWriter, r *http.Request, statu
 		return
 	}
 	workspace := identity.ParseWorkspaceIDOrZero(r.PathValue("workspaceId"))
-	principal, session, csrf, ok := h.workspaceSession(w, r, workspace, identity.ResourcesRead)
+	principal, session, csrf, ok := h.workspaceSession(w, r, workspace, "")
 	if !ok {
 		return
 	}
-	resources, zone, err := h.scheduling.List(r.Context(), principal, workspace)
-	if err != nil {
-		h.renderError(w, http.StatusInternalServerError)
+	if !principal.Permissions["scheduling_resources:read"] && !principal.Permissions["scheduling_resources:create"] && !principal.Permissions["working_hours:update"] && !(principal.Permissions["scheduling_resources:update"] && principal.Permissions[identity.MembersRead]) {
+		h.renderError(w, http.StatusForbidden)
 		return
+	}
+	var resources []scheduling.Resource
+	var zone string
+	var err error
+	if principal.Permissions["scheduling_resources:read"] {
+		resources, zone, err = h.scheduling.List(r.Context(), principal, workspace)
+		if err != nil {
+			h.renderError(w, http.StatusInternalServerError)
+			return
+		}
 	}
 	bookings := make(map[scheduling.ResourceID][]scheduling.Booking, len(resources))
 	history := make(map[scheduling.BookingID][]scheduling.BookingMove)
 	for _, resource := range resources {
 		bookings[resource.ID], _, err = h.scheduling.Schedule(r.Context(), principal, workspace, resource.ID)
+		if errors.Is(err, identity.ErrForbidden) {
+			break
+		}
 		if err != nil {
 			h.renderError(w, http.StatusInternalServerError)
 			return
@@ -84,14 +115,16 @@ func (h *Handler) renderScheduling(w http.ResponseWriter, r *http.Request, statu
 	}
 	var entries []catalog.Entry
 	var engagements []scheduling.EngagementOption
+	engagementPlan, engagementErr := h.identity.PlanResourceAccess(r.Context(), principal, workspace, "engagements:read")
+	canChangeEngagement := engagementErr == nil && engagementPlan.Allows(identity.ResourceAttributes{})
 	if h.engagement != nil {
 		engagements, err = h.scheduling.EngagementOptions(r.Context(), principal, workspace)
-		if err != nil {
+		if err != nil && !errors.Is(err, identity.ErrForbidden) {
 			h.renderError(w, http.StatusInternalServerError)
 			return
 		}
 	}
-	if h.catalogService != nil && principal.Permissions[identity.ResourcesWrite] {
+	if h.catalogService != nil && principal.Permissions["bookings:create"] && principal.Permissions["catalog_entries:read"] {
 		entries, err = h.catalogService.List(r.Context(), principal, workspace, false)
 		if err != nil {
 			h.renderError(w, http.StatusInternalServerError)
@@ -103,12 +136,16 @@ func (h *Handler) renderScheduling(w http.ResponseWriter, r *http.Request, statu
 		h.renderError(w, http.StatusInternalServerError)
 		return
 	}
-	members, err := h.identity.ListMembers(r.Context(), principal)
-	if err != nil {
-		h.renderError(w, http.StatusInternalServerError)
-		return
+	var members []identity.MemberSummary
+	if principal.Permissions[identity.MembersRead] {
+		members, err = h.identity.ListMembers(r.Context(), principal)
+		if err != nil {
+			h.renderError(w, http.StatusInternalServerError)
+			return
+		}
 	}
 	data := viewmodel.PageData{CSRF: csrf, Workspace: workspaceByID(workspaces, workspace), Workspaces: workspaces, NavPage: "workspace", NavSection: "workspace", SingleWorkspace: h.workspaceMode == config.WorkspaceModeSingle, FilesEnabled: h.filesEnabled, ClientsEnabled: h.clientsEnabled}
+	data.Saved = r.URL.Query().Get("saved") == "1"
 	h.localizePage(w, &data)
 	data.Title = data.T("scheduling.title")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -137,7 +174,7 @@ func (h *Handler) renderScheduling(w http.ResponseWriter, r *http.Request, statu
 			}
 		}
 	}
-	_ = schedulingPage(data, resources, zone, members, bookings, history, entries, engagements, identity.CanManageScheduling(principal), principal.Permissions[identity.ResourcesWrite], status == http.StatusUnprocessableEntity, draft).Render(r.Context(), w)
+	_ = schedulingPage(data, resources, zone, members, bookings, history, entries, engagements, principal, canChangeEngagement, status == http.StatusUnprocessableEntity, draft).Render(r.Context(), w)
 }
 
 func (h *Handler) schedulingBook(w http.ResponseWriter, r *http.Request) {
@@ -145,7 +182,7 @@ func (h *Handler) schedulingBook(w http.ResponseWriter, r *http.Request) {
 		h.renderError(w, http.StatusNotFound)
 		return
 	}
-	principal, ok := h.mutationPrincipal(w, r)
+	principal, ok := h.schedulingPrincipal(w, r)
 	if !ok {
 		return
 	}
@@ -217,12 +254,15 @@ func (h *Handler) schedulingSetEngagement(w http.ResponseWriter, r *http.Request
 		h.renderError(w, http.StatusNotFound)
 		return
 	}
-	actor, ok := h.mutationPrincipal(w, r)
+	actor, ok := h.schedulingPrincipal(w, r)
 	if !ok {
 		return
 	}
 	workspace := identity.ParseWorkspaceIDOrZero(r.PathValue("workspaceId"))
 	err := h.scheduling.SetEngagement(r.Context(), actor, workspace, scheduling.ParseBookingID(r.PathValue("bookingId")), webEngagementID(r.FormValue("engagement_id")))
+	if errors.Is(err, scheduling.ErrNotFound) && !actor.Permissions["bookings:read"] {
+		err = nil
+	}
 	switch {
 	case errors.Is(err, identity.ErrForbidden):
 		h.renderError(w, http.StatusForbidden)
@@ -234,6 +274,21 @@ func (h *Handler) schedulingSetEngagement(w http.ResponseWriter, r *http.Request
 		h.renderError(w, http.StatusInternalServerError)
 	default:
 		h.redirect(w, r, "/workspaces/"+workspace.String()+"/scheduling")
+	}
+}
+func (h *Handler) schedulingBlindMutation(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil {
+		h.renderError(w, http.StatusBadRequest)
+		return
+	}
+	r.SetPathValue("resourceId", r.FormValue("resource_id"))
+	switch r.FormValue("operation") {
+	case "edit":
+		h.schedulingEdit(w, r)
+	case "hours":
+		h.schedulingHours(w, r)
+	default:
+		h.renderError(w, http.StatusBadRequest)
 	}
 }
 
@@ -277,12 +332,8 @@ func (h *Handler) schedulingMutation(w http.ResponseWriter, r *http.Request, act
 		h.renderError(w, http.StatusNotFound)
 		return
 	}
-	principal, ok := h.mutationPrincipal(w, r)
+	principal, ok := h.schedulingPrincipal(w, r)
 	if !ok {
-		return
-	}
-	if !identity.CanManageScheduling(principal) {
-		h.renderError(w, http.StatusForbidden)
 		return
 	}
 	workspace := identity.ParseWorkspaceIDOrZero(r.PathValue("workspaceId"))
@@ -314,12 +365,20 @@ func (h *Handler) schedulingMutation(w http.ResponseWriter, r *http.Request, act
 	case errors.Is(err, scheduling.ErrInvalidInput):
 		h.renderScheduling(w, r, http.StatusUnprocessableEntity)
 	case errors.Is(err, scheduling.ErrNotFound):
-		h.renderError(w, http.StatusNotFound)
+		if _, readErr := h.identity.AuthorizePrincipal(r.Context(), principal, workspace, "scheduling_resources:read"); readErr != nil {
+			h.redirect(w, r, "/workspaces/"+workspace.String()+"/scheduling")
+		} else {
+			h.renderError(w, http.StatusNotFound)
+		}
 	case errors.Is(err, identity.ErrForbidden):
 		h.renderError(w, http.StatusForbidden)
 	case err != nil:
 		h.renderError(w, http.StatusInternalServerError)
 	default:
-		h.redirect(w, r, "/workspaces/"+workspace.String()+"/scheduling")
+		path := "/workspaces/" + workspace.String() + "/scheduling"
+		if action == "create" && !principal.Permissions["scheduling_resources:read"] {
+			path += "?saved=1"
+		}
+		h.redirect(w, r, path)
 	}
 }

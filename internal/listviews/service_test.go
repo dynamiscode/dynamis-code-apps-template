@@ -86,6 +86,28 @@ func TestSharedViewsAreSharedAndRefusedOutsideTheRules(t *testing.T) {
 	if views, _, err := service.List(ctx, actor, workspace, ListFiles); err != nil || len(views) != 1 || !views[0].Shared || views[0].Name != "PDFs" {
 		t.Fatalf("shared view = %+v, %v", views, err)
 	}
+	token, err := service.auth.CreateAPIToken(ctx, actor, "files", []identity.Permission{"files:read"}, nil, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fileReader, err := service.auth.AuthenticateAPIToken(ctx, token.Secret, "files:read", identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	views, _, err := service.List(ctx, fileReader, workspace, ListFiles)
+	if err != nil || len(views) != 1 {
+		t.Fatalf("file reader views = %+v, %v", views, err)
+	}
+	view, err := service.Create(ctx, fileReader, workspace, ListFiles, "Personal", false, State{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := service.SetDefault(ctx, fileReader, workspace, ListFiles, view.ID); err != nil {
+		t.Fatalf("file default: %v", err)
+	}
+	if _, _, err := service.List(ctx, fileReader, workspace, ListItems); !errors.Is(err, identity.ErrForbidden) {
+		t.Fatalf("other list access = %v", err)
+	}
 	transactionsView, err := service.Create(ctx, actor, workspace, ListTransactions, "Receipts", false, State{Query: "filter=direction%3Aequals%3Ain", Visible: map[string]bool{"amount": true}})
 	if err != nil {
 		t.Fatal(err)

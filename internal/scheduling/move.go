@@ -14,14 +14,18 @@ type BookingMove struct {
 	OldEnd   time.Time       `json:"oldEnd"`
 	NewStart time.Time       `json:"newStart"`
 	NewEnd   time.Time       `json:"newEnd"`
-	ActorID  identity.UserID `json:"actorId"`
+	ActorID  identity.UserID `json:"actorId,omitempty"`
 	MovedAt  time.Time       `json:"movedAt"`
 }
 
 func (s *Service) BookingHistory(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, resource ResourceID, booking BookingID) ([]BookingMove, error) {
-	if _, err := s.auth.AuthorizePrincipal(ctx, actor, workspace, identity.ResourcesRead); err != nil {
+	if _, err := s.auth.AuthorizePrincipal(ctx, actor, workspace, "bookings:read"); err != nil {
 		return nil, err
 	}
+	if _, err := s.auth.AuthorizePrincipal(ctx, actor, workspace, "scheduling_resources:read"); err != nil {
+		return nil, err
+	}
+	_, membersErr := s.auth.AuthorizePrincipal(ctx, actor, workspace, identity.MembersRead)
 	var exists bool
 	if err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM scheduling_bookings WHERE workspace_id = $1 AND resource_id = $2 AND id = $3)`, workspace, resource, booking).Scan(&exists); err != nil {
 		return nil, err
@@ -40,6 +44,9 @@ func (s *Service) BookingHistory(ctx context.Context, actor identity.Principal, 
 		var oldStart, oldEnd, newStart, newEnd, movedAt string
 		if err := rows.Scan(&oldStart, &oldEnd, &newStart, &newEnd, &m.ActorID, &movedAt); err != nil {
 			return nil, err
+		}
+		if membersErr != nil {
+			m.ActorID = 0
 		}
 		for i, value := range []string{oldStart, oldEnd, newStart, newEnd, movedAt} {
 			parsed, err := time.Parse(bookingTimeLayout, value)
@@ -75,8 +82,10 @@ func (s *Service) moveBooking(ctx context.Context, actor identity.Principal, wor
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspace, identity.ResourcesWrite); err != nil {
-		return err
+	for _, permission := range []identity.Permission{"bookings:update", "bookings:read", "working_hours:read", "scheduling_resources:read"} {
+		if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspace, permission); err != nil {
+			return err
+		}
 	}
 	result, err := tx.ExecContext(ctx, `UPDATE scheduling_resources SET name = name WHERE workspace_id = $1 AND id = $2`, workspace, resource)
 	if err != nil {
