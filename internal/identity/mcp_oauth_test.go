@@ -273,3 +273,24 @@ func TestOAuthClientLookupAndRegistrationLimit(t *testing.T) {
 		t.Fatalf("third registration = %v, want ErrOAuthClientLimit", err)
 	}
 }
+
+func TestOAuthTransactionScopeIntersection(t *testing.T) {
+	fixture, _ := newOAuthFixture(t)
+	ctx := context.Background()
+	code := fixture.approve(t, []Permission{"transactions:create", "payment_methods:read", "currencies:read"})
+	tokens := fixture.exchange(t, code)
+	principal, err := fixture.service.AuthenticateOAuthAccessToken(ctx, tokens.AccessToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, permission := range []Permission{"transactions:create", "payment_methods:read", "currencies:read"} {
+		if _, err := fixture.service.PlanResourceAccess(ctx, principal, fixture.workspaceID, permission); err != nil {
+			t.Fatalf("granted %s: %v", permission, err)
+		}
+	}
+	for _, permission := range []Permission{"transactions:read", "transaction_totals:read", "payment_methods:create"} {
+		if _, err := fixture.service.PlanResourceAccess(ctx, principal, fixture.workspaceID, permission); !errors.Is(err, ErrForbidden) {
+			t.Fatalf("ungranted %s: %v", permission, err)
+		}
+	}
+}

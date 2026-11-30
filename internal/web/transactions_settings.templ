@@ -1,12 +1,13 @@
 package web
 
 import "strconv"
+import "example.com/dynamis-code/apps-template/internal/identity"
 import "example.com/dynamis-code/apps-template/internal/transactions"
 import molecules "example.com/dynamis-code/apps-template/internal/web/components/molecules"
 import templates "example.com/dynamis-code/apps-template/internal/web/components/templates"
 import "example.com/dynamis-code/apps-template/internal/web/viewmodel"
 
-templ transactionsSettingsView(data viewmodel.PageData, page string, categories []transactions.Category, methods []transactions.Method, draft transactionsDraft, categoryError, methodError, methodID, methodName string, methodEnabled, categorySaved, methodSaved bool) {
+templ transactionsSettingsView(data viewmodel.PageData, page string, categories []transactions.Category, methods []transactions.Method, draft transactionsDraft, categoryError, methodError, methodID, methodName string, methodEnabled, categorySaved, methodSaved bool, principal identity.Principal) {
  @templates.DashboardShell(data, templates.DashboardSettings) {
   {{ base := "/workspaces/" + data.Workspace.ID.String(); transactionsBase := base + "/transactions" }}
   <div class="settings-page flex flex-col gap-4">
@@ -14,8 +15,12 @@ templ transactionsSettingsView(data viewmodel.PageData, page string, categories 
    if page == "transactions-settings" {
     @molecules.PageHeading(data.T("transactions.manage"), data.T("navigation.settings_setup"))
     <ul class="cards workspace-cards grid list-none gap-4 p-0 grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))]">
-     @molecules.LinkedCard(base + "/settings/transactions/methods", data.T("transactions.methods"), data.T("transactions.method_history_help"))
-     @molecules.LinkedCard(base + "/settings/transactions/categories", data.T("transactions.manage_categories"), data.T("transactions.category_history_help"))
+     if principal.Permissions["payment_methods:read"] || principal.Permissions["payment_methods:create"] {
+      @molecules.LinkedCard(base + "/settings/transactions/methods", data.T("transactions.methods"), data.T("transactions.method_history_help"))
+     }
+     if principal.Permissions["expense_categories:read"] || principal.Permissions["expense_categories:create"] {
+      @molecules.LinkedCard(base + "/settings/transactions/categories", data.T("transactions.manage_categories"), data.T("transactions.category_history_help"))
+     }
     </ul>
    } else if page == "transactions-methods" {
     @molecules.PageHeading(data.T("transactions.methods"), data.T("navigation.settings_setup"))
@@ -33,12 +38,14 @@ templ transactionsSettingsView(data viewmodel.PageData, page string, categories 
      if methodError != "" && methodID != "" && !methodFound {
       @molecules.TextField("transactions-missing-method", data.T("transactions.method_name"), templ.Attributes{"value":methodName, "readonly":true})
      }
+     if principal.Permissions["payment_methods:create"] {
      <form method="post" action={ templ.SafeURL(transactionsBase + "/methods") } class="flex flex-col gap-3 max-w-xl">
       <input type="hidden" name="csrf" value={ data.CSRF }/>
       <input type="hidden" name="enabled" value="true"/>
       @molecules.TextField("transactions-new-method", data.T("transactions.method_name"), templ.Attributes{"name":"name", "required":true, "maxlength":"64", "value":newMethodName, "autofocus":methodError != "" && methodID == "", "aria-invalid":templ.KV("true", methodError != "" && methodID == ""), "aria-describedby":templ.KV("transactions-method-error", methodError != "" && methodID == "")})
       <button class="btn btn-primary" type="submit">{ data.T("transactions.method_add") }</button>
      </form>
+     }
      <ul class="settings-records grid list-none gap-4 p-0">
       for i, method := range methods {
        {{ failed := methodError != "" && methodID == method.ID; name := method.Name; enabled := method.Enabled; if failed { name = methodName; enabled = methodEnabled } }}
@@ -50,6 +57,7 @@ templ transactionsSettingsView(data viewmodel.PageData, page string, categories 
           { data.T("transactions.method_status_disabled") }
          }
         </h3>
+       if principal.Permissions["payment_methods:update"] {
         <form method="post" action={ templ.SafeURL(transactionsBase + "/methods") } class="flex flex-col gap-3 max-w-xl">
          <input type="hidden" name="csrf" value={ data.CSRF }/>
          <input type="hidden" name="id" value={ method.ID }/>
@@ -60,6 +68,7 @@ templ transactionsSettingsView(data viewmodel.PageData, page string, categories 
          </label>
          <button class="btn btn-outline" type="submit" aria-label={ data.T("transactions.method_save")+" — "+transactionsMethodLabel(data, method.ID, method.Name) }>{ data.T("transactions.method_save") }</button>
         </form>
+       }
        </li>
       }
      </ul>
@@ -80,11 +89,13 @@ templ transactionsSettingsView(data viewmodel.PageData, page string, categories 
       @molecules.TextField("transactions-missing-category", data.T("transactions.category_name"), templ.Attributes{"value":draft.categoryName, "readonly":true})
      }
      {{ newName := ""; if categoryError != "" && draft.categoryEditID == "" { newName = draft.categoryName } }}
+     if principal.Permissions["expense_categories:create"] {
      <form method="post" action={ templ.SafeURL(transactionsBase + "/categories") } class="flex flex-col gap-3 max-w-xl">
       <input type="hidden" name="csrf" value={ data.CSRF }/>
       @molecules.TextField("transactions-new-category", data.T("transactions.category_name"), templ.Attributes{"name":"name", "maxlength":"64", "required":true, "value":newName, "autofocus":categoryError != "" && draft.categoryEditID == "", "aria-invalid":templ.KV("true", categoryError != "" && draft.categoryEditID == ""), "aria-describedby":templ.KV("transactions-category-error", categoryError != "" && draft.categoryEditID == "")})
       <button class="btn btn-primary" type="submit">{ data.T("transactions.category_create") }</button>
      </form>
+     }
      <ul class="settings-records grid list-none gap-4 p-0">
       for _, category := range categories {
        <li class="settings-record card card-compact bg-base-200 px-4 py-3">
@@ -92,17 +103,25 @@ templ transactionsSettingsView(data viewmodel.PageData, page string, categories 
          { category.Name } ({ data.T("transactions.category_archived") })
         } else {
          {{ failed := categoryError != "" && draft.categoryEditID == category.ID.String(); name := category.Name; if failed { name = draft.categoryName } }}
+         if principal.Permissions["expense_categories:update"] || principal.Permissions["expense_categories:archive"] {
          <details open?={ failed }>
           <summary>{ category.Name }</summary>
           <form method="post" action={ templ.SafeURL(transactionsBase + "/categories/" + category.ID.String()) } class="flex flex-col gap-3 mt-3 max-w-xl">
            <input type="hidden" name="csrf" value={ data.CSRF }/>
            @molecules.TextField("transactions-category-"+category.ID.String(), data.T("transactions.category_name")+": "+category.Name, templ.Attributes{"name":"name", "maxlength":"64", "required":true, "value":name, "autofocus":failed, "aria-invalid":templ.KV("true", failed), "aria-describedby":templ.KV("transactions-category-error", failed)})
            <div class="flex flex-wrap gap-3">
-            <button class="btn btn-outline" type="submit" name="action" value="rename" aria-label={ data.T("transactions.category_rename") + ": " + category.Name }>{ data.T("transactions.category_rename") }</button>
-            <button class="btn btn-outline" type="submit" name="action" value="archive" formnovalidate aria-label={ data.T("transactions.category_archive") + ": " + category.Name } data-confirm={ data.T("transactions.category_archive_confirm") }>{ data.T("transactions.category_archive") }</button>
+            if principal.Permissions["expense_categories:update"] {
+             <button class="btn btn-outline" type="submit" name="action" value="rename" aria-label={ data.T("transactions.category_rename") + ": " + category.Name }>{ data.T("transactions.category_rename") }</button>
+            }
+            if principal.Permissions["expense_categories:archive"] {
+             <button class="btn btn-outline" type="submit" name="action" value="archive" formnovalidate aria-label={ data.T("transactions.category_archive") + ": " + category.Name } data-confirm={ data.T("transactions.category_archive_confirm") }>{ data.T("transactions.category_archive") }</button>
+            }
            </div>
           </form>
          </details>
+         } else {
+          { category.Name }
+         }
         }
        </li>
       }

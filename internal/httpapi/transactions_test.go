@@ -3,7 +3,9 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -62,7 +64,7 @@ func TestTransactionsREST(t *testing.T) {
 	if voidCandidate.Code != http.StatusCreated || json.Unmarshal(voidCandidate.Body.Bytes(), &voidEntry) != nil || voidEntry.ID == "" {
 		t.Fatalf("totals void candidate = %d %s", voidCandidate.Code, voidCandidate.Body.String())
 	}
-	if voided := serveAuthorized(mux, http.MethodPost, path+"/entries/"+voidEntry.ID+"/void", `{}`, ownerToken, nil); voided.Code != http.StatusOK {
+	if voided := serveAuthorized(mux, http.MethodPost, path+"/entries/"+voidEntry.ID+"/void", `{"kind":"non_refund"}`, ownerToken, nil); voided.Code != http.StatusOK {
 		t.Fatalf("totals void = %d %s", voided.Code, voided.Body.String())
 	}
 	response := serveAuthorized(mux, http.MethodGet, path+"/totals?period=custom&start=2024-01-01&end=2024-01-31", "", ownerToken, nil)
@@ -186,7 +188,7 @@ func TestTransactionsREST(t *testing.T) {
 	if excess.Code != http.StatusBadRequest {
 		t.Fatalf("excess refund = %d %s", excess.Code, excess.Body.String())
 	}
-	if response := serveAuthorized(mux, http.MethodPost, path+"/entries/"+sale.ID+"/void", `{}`, ownerToken, nil); response.Code != http.StatusBadRequest {
+	if response := serveAuthorized(mux, http.MethodPost, path+"/entries/"+sale.ID+"/void", `{"kind":"non_refund"}`, ownerToken, nil); response.Code != http.StatusBadRequest {
 		t.Fatalf("void receipt with active refund = %d %s", response.Code, response.Body.String())
 	}
 	var refundEntry struct {
@@ -195,7 +197,7 @@ func TestTransactionsREST(t *testing.T) {
 	if err := json.Unmarshal(refund.Body.Bytes(), &refundEntry); err != nil || refundEntry.ID == "" {
 		t.Fatalf("refund ID = %q, %v", refundEntry.ID, err)
 	}
-	if response := serveAuthorized(mux, http.MethodPost, path+"/entries/"+refundEntry.ID+"/void", `{}`, ownerToken, nil); response.Code != http.StatusOK {
+	if response := serveAuthorized(mux, http.MethodPost, path+"/entries/"+refundEntry.ID+"/void", `{"kind":"refund"}`, ownerToken, nil); response.Code != http.StatusOK {
 		t.Fatalf("void refund = %d %s", response.Code, response.Body.String())
 	}
 	for _, correction := range []string{
@@ -217,7 +219,7 @@ func TestTransactionsREST(t *testing.T) {
 	if original.Code != http.StatusCreated || json.Unmarshal(original.Body.Bytes(), &correction) != nil || correction.ID == "" {
 		t.Fatalf("original = %d %s", original.Code, original.Body.String())
 	}
-	voided := serveAuthorized(mux, http.MethodPost, path+"/entries/"+correction.ID+"/void", `{"reason":"Wrong amount"}`, ownerToken, nil)
+	voided := serveAuthorized(mux, http.MethodPost, path+"/entries/"+correction.ID+"/void", `{"kind":"non_refund","reason":"Wrong amount"}`, ownerToken, nil)
 	if voided.Code != http.StatusOK || !strings.Contains(voided.Body.String(), `"voidReason":"Wrong amount"`) || !strings.Contains(voided.Body.String(), `"voidedBy":`) || !strings.Contains(voided.Body.String(), `"voidedAt":`) {
 		t.Fatalf("void = %d %s", voided.Code, voided.Body.String())
 	}
@@ -231,13 +233,13 @@ func TestTransactionsREST(t *testing.T) {
 	if err := json.Unmarshal(replacement.Body.Bytes(), &replacementEntry); err != nil || replacementEntry.ID == "" {
 		t.Fatalf("replacement ID = %q, %v", replacementEntry.ID, err)
 	}
-	if response := serveAuthorized(mux, http.MethodPost, path+"/entries/"+replacementEntry.ID+"/void", `{}`, ownerToken, nil); response.Code != http.StatusOK {
+	if response := serveAuthorized(mux, http.MethodPost, path+"/entries/"+replacementEntry.ID+"/void", `{"kind":"non_refund"}`, ownerToken, nil); response.Code != http.StatusOK {
 		t.Fatalf("void replacement = %d %s", response.Code, response.Body.String())
 	}
 	if response := serveAuthorized(mux, http.MethodPost, path+"/entries", `{"description":"Replacement","direction":"in","amountMinor":900,"currency":"USD","paymentMethod":"cash","replacesEntryId":"`+replacementEntry.ID+`"}`, ownerToken, nil); response.Code != http.StatusCreated {
 		t.Fatalf("second replacement = %d %s", response.Code, response.Body.String())
 	}
-	repeated := serveAuthorized(mux, http.MethodPost, path+"/entries/"+correction.ID+"/void", `{"reason":"Again"}`, ownerToken, nil)
+	repeated := serveAuthorized(mux, http.MethodPost, path+"/entries/"+correction.ID+"/void", `{"kind":"non_refund","reason":"Again"}`, ownerToken, nil)
 	if repeated.Code != http.StatusBadRequest {
 		t.Fatalf("repeated void = %d %s", repeated.Code, repeated.Body.String())
 	}
@@ -299,7 +301,7 @@ func TestTransactionsREST(t *testing.T) {
 		{http.MethodGet, "/methods", ""},
 		{http.MethodPost, "/methods", `{"name":"Foreign"}`},
 		{http.MethodPut, "/methods", `{"id":"cash","name":"Cash","enabled":false}`},
-		{http.MethodPost, "/entries/" + probeEntry.ID + "/void", `{"reason":"Wrong"}`},
+		{http.MethodPost, "/entries/" + probeEntry.ID + "/void", `{"kind":"non_refund","reason":"Wrong"}`},
 		{http.MethodPost, "/entries", body},
 	} {
 		response := serveAuthorized(mux, operation.method, otherPath+operation.suffix, operation.body, ownerToken, nil)
@@ -334,13 +336,31 @@ func TestTransactionsREST(t *testing.T) {
 		}
 		return response.Body.String()
 	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO workspace_roles (workspace_id,id,version,name,parents,grants) VALUES (?, 'transactions-member', 1, 'Transactions member', '[]', '[{"Permission":"resources:read"},{"Permission":"resources:write"},{"Permission":"transactions:read"},{"Permission":"transactions:create"},{"Permission":"payment_methods:read"},{"Permission":"expense_categories:read"},{"Permission":"currencies:read"},{"Permission":"clients:read"}]')`, workspaceID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO workspace_roles (workspace_id,id,version,name,parents,grants) VALUES (?, 'transactions-viewer', 1, 'Transactions viewer', '[]', '[{"Permission":"resources:read"}]')`, workspaceID); err != nil {
+		t.Fatal(err)
+	}
 	var adminMethod transactions.Method
 	for _, role := range []identity.Role{identity.Admin, identity.Member, identity.Viewer} {
-		invitation, err := auth.CreateInvitation(ctx, owner, string(role)+"@transactions.example.com", role, time.Hour, identity.AuditContext{})
+		var roleIDs []identity.WorkspaceRoleID
+		invitationRole := role
+		if role == identity.Member {
+			roleIDs = append(roleIDs, "transactions-member")
+		} else if role == identity.Viewer {
+			invitationRole = identity.Member
+			roleIDs = append(roleIDs, "transactions-viewer")
+		}
+		invitation, err := auth.CreateInvitation(ctx, owner, string(role)+"@transactions.example.com", invitationRole, time.Hour, identity.AuditContext{}, roleIDs...)
 		if err != nil {
 			t.Fatal(err)
 		}
-		userID, _, err := auth.CreateInvitedLocalUser(ctx, invitation.Secret, "long-enough-password", identity.AuditContext{})
+		proof, err := auth.BeginInvitationEmailVerification(ctx, invitation.Secret)
+		if err != nil {
+			t.Fatal(err)
+		}
+		userID, _, err := auth.CreateInvitedLocalUser(ctx, proof.Secret, "long-enough-password", identity.AuditContext{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -350,7 +370,10 @@ func TestTransactionsREST(t *testing.T) {
 		}
 		scopes := []identity.Permission{identity.ResourcesRead}
 		if role != identity.Viewer {
-			scopes = append(scopes, identity.ResourcesWrite)
+			scopes = append(scopes, identity.ResourcesWrite, "transactions:read", "transactions:create", "payment_methods:read", "expense_categories:read", "currencies:read", "clients:read")
+			if role == identity.Admin {
+				scopes = append(scopes, "transaction_totals:read", "transactions:void", "transactions:update", "payment_methods:create", "payment_methods:update", "expense_categories:create", "expense_categories:update", "expense_categories:archive")
+			}
 		}
 		token, err := auth.CreateAPIToken(ctx, principal, "transactions", scopes, nil, identity.AuditContext{})
 		if err != nil {
@@ -375,7 +398,7 @@ func TestTransactionsREST(t *testing.T) {
 			}
 			if suffix == "/methods" && response.Code == http.StatusOK {
 				hasDisabled := strings.Contains(response.Body.String(), `"name":"Bank wire"`)
-				if hasDisabled != (role == identity.Admin) {
+				if !hasDisabled {
 					t.Errorf("%s method visibility = %s", role, response.Body.String())
 				}
 			}
@@ -435,7 +458,7 @@ func TestTransactionsREST(t *testing.T) {
 			t.Fatalf("target = %d %s", target.Code, target.Body.String())
 		}
 		entriesBefore = snapshot("/entries")
-		response = serveAuthorized(mux, http.MethodPost, path+"/entries/"+targetEntry.ID+"/void", `{"reason":"Wrong"}`, token.Secret, nil)
+		response = serveAuthorized(mux, http.MethodPost, path+"/entries/"+targetEntry.ID+"/void", `{"kind":"non_refund","reason":"Wrong"}`, token.Secret, nil)
 		if response.Code != want {
 			t.Errorf("%s void = %d %s", role, response.Code, response.Body.String())
 		}
@@ -474,5 +497,200 @@ func TestTransactionsREST(t *testing.T) {
 	entryWithRenamedMethod := serveAuthorized(mux, http.MethodPost, path+"/entries", `{"description":"Receipt","direction":"in","amountMinor":1,"currency":"USD","paymentMethod":"`+wire.ID+`"}`, ownerToken, nil)
 	if entryWithRenamedMethod.Code != http.StatusCreated || !strings.Contains(entryWithRenamedMethod.Body.String(), `"paymentMethod":"`+wire.ID+`"`) {
 		t.Fatalf("renamed method entry = %d %s", entryWithRenamedMethod.Code, entryWithRenamedMethod.Body.String())
+	}
+}
+
+func TestTransactionsRESTIndependentScopes(t *testing.T) {
+	routes, db, workspace, _ := testHandler(t)
+	ctx := context.Background()
+	auth, err := identity.NewService(db, config.SQLite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	workspaceID := identity.ParseWorkspaceIDOrZero(workspace)
+	var ownerID identity.UserID
+	if err := db.QueryRowContext(ctx, "SELECT user_id FROM workspace_members WHERE workspace_id = ? AND role = 'owner'", workspaceID).Scan(&ownerID); err != nil {
+		t.Fatal(err)
+	}
+	actor, err := auth.Authorize(ctx, ownerID, workspaceID, identity.ResourcesRead)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, err := auth.CreateAPIToken(ctx, actor, "transaction-scopes", []identity.Permission{"expense_categories:create", "payment_methods:create"}, nil, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := "/api/v1/workspaces/" + workspace + "/transactions"
+	for _, operation := range []struct {
+		path, body string
+	}{
+		{"/categories", `{"name":"Private category"}`},
+		{"/methods", `{"name":"Private method"}`},
+	} {
+		response := serveAuthorized(routes, http.MethodPost, path+operation.path, operation.body, token.Secret, nil)
+		if response.Code != http.StatusNoContent || response.Body.Len() != 0 {
+			t.Fatalf("write %s = %d %s", operation.path, response.Code, response.Body.String())
+		}
+		response = serveAuthorized(routes, http.MethodGet, path+operation.path, "", token.Secret, nil)
+		if response.Code != http.StatusForbidden {
+			t.Fatalf("read %s = %d %s", operation.path, response.Code, response.Body.String())
+		}
+	}
+	for _, query := range []string{
+		"SELECT COUNT(*) FROM transactions_expense_categories WHERE workspace_id = ? AND name = 'Private category'",
+		"SELECT COUNT(*) FROM transactions_payment_methods WHERE workspace_id = ? AND display_name = 'Private method'",
+	} {
+		var count int
+		if err := db.QueryRowContext(ctx, query, workspaceID).Scan(&count); err != nil || count != 1 {
+			t.Fatalf("write was not persisted: count=%d err=%v", count, err)
+		}
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO workspace_currencies (workspace_id, code, decimals, is_default) VALUES (?, 'USD', 2, TRUE)`, workspaceID); err != nil {
+		t.Fatal(err)
+	}
+	entryToken, err := auth.CreateAPIToken(ctx, actor, "transaction-create-only", []identity.Permission{"transactions:create", "payment_methods:read", "currencies:read"}, nil, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	response := serveAuthorized(routes, http.MethodPost, path+"/entries", `{"description":"Private entry","direction":"in","amountMinor":12,"currency":"USD","paymentMethod":"cash"}`, entryToken.Secret, nil)
+	if response.Code != http.StatusNoContent || response.Body.Len() != 0 {
+		t.Fatalf("create entry = %d %s", response.Code, response.Body.String())
+	}
+	if response = serveAuthorized(routes, http.MethodGet, path+"/entries", "", entryToken.Secret, nil); response.Code != http.StatusForbidden {
+		t.Fatalf("read entries = %d %s", response.Code, response.Body.String())
+	}
+	var count int
+	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM transactions_entries WHERE workspace_id = ? AND description = 'Private entry'", workspaceID).Scan(&count); err != nil || count != 1 {
+		t.Fatalf("entry was not persisted: count=%d err=%v", count, err)
+	}
+}
+
+func TestTransactionsRESTConcealedTarget(t *testing.T) {
+	response := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodPost, "/", nil)
+	(&handler{}).transactionsError(response, request, errors.Join(identity.ErrNotFound, transactions.ErrInvalidInput))
+	if response.Code != http.StatusNotFound {
+		t.Fatalf("concealed target = %d %s", response.Code, response.Body.String())
+	}
+}
+
+func TestTransactionsRESTBlindConfigurationOutcomes(t *testing.T) {
+	routes, db, workspace, ownerToken := testHandler(t)
+	ctx := context.Background()
+	auth, err := identity.NewService(db, config.SQLite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	workspaceID := identity.ParseWorkspaceIDOrZero(workspace)
+	var ownerID identity.UserID
+	if err := db.QueryRowContext(ctx, "SELECT user_id FROM workspace_members WHERE workspace_id = ? AND role = 'owner'", workspaceID).Scan(&ownerID); err != nil {
+		t.Fatal(err)
+	}
+	actor, err := auth.Authorize(ctx, ownerID, workspaceID, identity.ResourcesRead)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, err := auth.CreateAPIToken(ctx, actor, "blind-config", []identity.Permission{"expense_categories:create", "expense_categories:archive", "payment_methods:create", "payment_methods:update"}, nil, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := "/api/v1/workspaces/" + workspace + "/transactions"
+	category := serveAuthorized(routes, http.MethodPost, base+"/categories", `{"name":"Existing"}`, ownerToken, nil)
+	var existing transactions.Category
+	if category.Code != http.StatusCreated || json.Unmarshal(category.Body.Bytes(), &existing) != nil || existing.ID == 0 {
+		t.Fatalf("seed category = %d %s", category.Code, category.Body.String())
+	}
+	if response := serveAuthorized(routes, http.MethodPost, base+"/methods", `{"name":"Existing method"}`, ownerToken, nil); response.Code != http.StatusCreated {
+		t.Fatalf("seed method = %d %s", response.Code, response.Body.String())
+	}
+	if _, err := db.ExecContext(ctx, "UPDATE transactions_payment_methods SET enabled = FALSE WHERE workspace_id = ? AND name <> 'cash'", workspaceID); err != nil {
+		t.Fatal(err)
+	}
+	for _, operation := range []struct{ method, path, body string }{
+		{http.MethodPost, "/categories", `{"name":"New category"}`},
+		{http.MethodPost, "/categories", `{"name":"Existing"}`},
+		{http.MethodDelete, "/categories/" + existing.ID.String(), ""},
+		{http.MethodDelete, "/categories/" + transactions.CategoryID(999999).String(), ""},
+		{http.MethodPut, "/methods", `{"id":"cash","name":"Cash","enabled":false}`},
+		{http.MethodPost, "/methods", `{"name":"New method"}`},
+		{http.MethodPost, "/methods", `{"name":"Existing method"}`},
+		{http.MethodPut, "/methods", `{"id":"missing","name":"Missing","enabled":true}`},
+	} {
+		response := serveAuthorized(routes, operation.method, base+operation.path, operation.body, token.Secret, nil)
+		if response.Code != http.StatusNoContent || response.Body.Len() != 0 {
+			t.Errorf("%s %s = %d %s", operation.method, operation.path, response.Code, response.Body.String())
+		}
+	}
+	var enabled bool
+	if err := db.QueryRowContext(ctx, "SELECT enabled FROM transactions_payment_methods WHERE workspace_id = ? AND name = 'cash'", workspaceID).Scan(&enabled); err != nil || !enabled {
+		t.Fatalf("last method changed: enabled=%v err=%v", enabled, err)
+	}
+	var duplicates int
+	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM transactions_expense_categories WHERE workspace_id = ? AND name = 'Existing'", workspaceID).Scan(&duplicates); err != nil || duplicates != 1 {
+		t.Fatalf("duplicate category changed: count=%d err=%v", duplicates, err)
+	}
+}
+
+func TestTransactionsRESTBlindVoidKinds(t *testing.T) {
+	routes, db, workspace, ownerToken := testHandler(t)
+	ctx := context.Background()
+	auth, err := identity.NewService(db, config.SQLite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	workspaceID := identity.ParseWorkspaceIDOrZero(workspace)
+	if _, err := db.ExecContext(ctx, `INSERT INTO workspace_currencies (workspace_id, code, decimals, is_default) VALUES (?, 'USD', 2, TRUE)`, workspaceID); err != nil {
+		t.Fatal(err)
+	}
+	base := "/api/v1/workspaces/" + workspace + "/transactions/entries"
+	create := func(body string) string {
+		t.Helper()
+		response := serveAuthorized(routes, http.MethodPost, base, body, ownerToken, nil)
+		var entry struct {
+			ID string `json:"id"`
+		}
+		if response.Code != http.StatusCreated || json.Unmarshal(response.Body.Bytes(), &entry) != nil || entry.ID == "" {
+			t.Fatalf("seed entry = %d %s", response.Code, response.Body.String())
+		}
+		return entry.ID
+	}
+	receipt := create(`{"description":"Receipt","direction":"in","amountMinor":20,"currency":"USD","paymentMethod":"cash"}`)
+	refund := create(`{"description":"Refund","direction":"out","amountMinor":5,"currency":"USD","paymentMethod":"cash","refundOfEntryId":"` + receipt + `"}`)
+	ordinary := create(`{"description":"Ordinary","direction":"in","amountMinor":10,"currency":"USD","paymentMethod":"cash"}`)
+	var ownerID identity.UserID
+	if err := db.QueryRowContext(ctx, "SELECT user_id FROM workspace_members WHERE workspace_id = ? AND role = 'owner'", workspaceID).Scan(&ownerID); err != nil {
+		t.Fatal(err)
+	}
+	actor, err := auth.Authorize(ctx, ownerID, workspaceID, identity.ResourcesRead)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, err := auth.CreateAPIToken(ctx, actor, "blind-void", []identity.Permission{"transactions:void"}, nil, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	missing := transactions.EntryID(999999).String()
+	var refundDenial problem
+	for _, target := range []string{refund, ordinary, missing} {
+		response := serveAuthorized(routes, http.MethodPost, base+"/"+target+"/void", `{"kind":"refund"}`, token.Secret, nil)
+		if response.Code != http.StatusForbidden {
+			t.Errorf("refund declaration %s = %d %s", target, response.Code, response.Body.String())
+		}
+		var denial problem
+		if err := json.Unmarshal(response.Body.Bytes(), &denial); err != nil {
+			t.Fatal(err)
+		}
+		denial.Instance, denial.RequestID = "", ""
+		if refundDenial.Code == "" {
+			refundDenial = denial
+		} else if denial != refundDenial {
+			t.Error("refund declarations returned different errors")
+		}
+	}
+	for _, target := range []string{refund, missing, ordinary} {
+		response := serveAuthorized(routes, http.MethodPost, base+"/"+target+"/void", `{"kind":"non_refund"}`, token.Secret, nil)
+		if response.Code != http.StatusNoContent || response.Body.Len() != 0 {
+			t.Errorf("non-refund declaration %s = %d %s", target, response.Code, response.Body.String())
+		}
 	}
 }

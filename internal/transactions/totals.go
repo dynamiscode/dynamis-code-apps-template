@@ -3,6 +3,7 @@ package transactions
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"math/big"
 	"sort"
 	"time"
@@ -44,13 +45,15 @@ type CategoryTotal struct {
 
 // Totals reports separate currency balances over inclusive workspace-local dates.
 func (s *Service) Totals(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, period, start, end string) (Totals, error) {
-	principal, err := s.auth.AuthorizePrincipal(ctx, actor, workspace, identity.ResourcesRead)
-	if err != nil {
-		return Totals{}, err
-	}
-	if principal.Role != identity.Owner && principal.Role != identity.Admin {
+	totalsPlan, err := s.auth.PlanResourceAccess(ctx, actor, workspace, "transaction_totals:read")
+	if err != nil || !totalsPlan.Allows(identity.ResourceAttributes{}) {
 		return Totals{}, identity.ErrForbidden
 	}
+	readPlan, readErr := s.auth.PlanResourceAccess(ctx, actor, workspace, "transactions:read")
+	if readErr != nil && !errors.Is(readErr, identity.ErrForbidden) {
+		return Totals{}, readErr
+	}
+	access := s.outputAccess(ctx, actor, workspace, readPlan)
 	if period == "" {
 		period = "this_month"
 	}
@@ -82,7 +85,12 @@ func (s *Service) Totals(ctx context.Context, actor identity.Principal, workspac
 	default:
 		return Totals{}, ErrInvalidInput
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT e.currency, e.direction, e.amount_minor, e.payment_method, m.display_name, e.category_id, COALESCE(c.name, ''), COALESCE(c.archived, FALSE) FROM transactions_entries e JOIN transactions_payment_methods m ON m.workspace_id = e.workspace_id AND m.name = e.payment_method LEFT JOIN transactions_expense_categories c ON c.workspace_id = e.workspace_id AND c.id = e.category_id WHERE e.workspace_id = $1 AND e.occurred_on >= $2 AND e.occurred_on <= $3 AND e.voided_at IS NULL ORDER BY e.currency, e.payment_method, e.category_id, e.id`, workspace, start, end)
+	args := []any{workspace, start, end}
+	predicate := entryPredicate(readPlan, "e", &args)
+	if !access.currency {
+		predicate = "(" + predicate + ") AND 1 = 0"
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT e.currency, e.direction, e.amount_minor, e.payment_method, m.display_name, e.category_id, COALESCE(c.name, ''), COALESCE(c.archived, FALSE) FROM transactions_entries e JOIN transactions_payment_methods m ON m.workspace_id = e.workspace_id AND m.name = e.payment_method LEFT JOIN transactions_expense_categories c ON c.workspace_id = e.workspace_id AND c.id = e.category_id WHERE e.workspace_id = $1 AND e.occurred_on >= $2 AND e.occurred_on <= $3 AND e.voided_at IS NULL AND `+predicate+` ORDER BY e.currency, e.payment_method, e.category_id, e.id`, args...)
 	if err != nil {
 		return Totals{}, err
 	}
@@ -156,9 +164,15 @@ func (s *Service) Totals(ctx context.Context, actor identity.Principal, workspac
 			method.item.Net = new(big.Int).Sub(&method.amounts.in, &method.amounts.out).String()
 			item.Methods = append(item.Methods, method.item)
 		}
+		if !access.methods {
+			item.Methods = nil
+		}
 		for _, category := range sum.categories {
 			category.item.MoneyOut = category.out.String()
 			item.Categories = append(item.Categories, category.item)
+		}
+		if !access.categories {
+			item.Categories = nil
 		}
 		sort.Slice(item.Methods, func(i, j int) bool { return item.Methods[i].ID < item.Methods[j].ID })
 		sort.Slice(item.Categories, func(i, j int) bool {

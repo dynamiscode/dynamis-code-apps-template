@@ -108,7 +108,7 @@ func TestTransactionsCommandsUseREST(t *testing.T) {
 				t.Errorf("void request = %s %s", r.Method, r.URL.Path)
 			}
 			var body map[string]any
-			if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body["reason"] != "correction" {
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body["reason"] != "correction" || body["kind"] != "non_refund" {
 				t.Errorf("void body = %v, %v", body, err)
 			}
 			_, _ = w.Write([]byte(`{"id":"23456789"}`))
@@ -153,7 +153,7 @@ func TestTransactionsCommandsUseREST(t *testing.T) {
 		{"transactions", "category-archive", "--workspace", "23456789", "--category", "23456789"},
 		{"transactions", "method-create", "--workspace", "23456789", "--name", "Wire"},
 		{"transactions", "method-update", "--workspace", "23456789", "--id", "Wire", "--name", "Bank wire", "--enabled=false"},
-		{"transactions", "void", "--workspace", "23456789", "--entry", "23456789", "--reason", "correction"},
+		{"transactions", "void", "--workspace", "23456789", "--entry", "23456789", "--reason", "correction", "--kind", "non_refund"},
 		{"transactions", "create", "--workspace", "23456789", "--description", "Replacement", "--direction", "in", "--amount-minor", "125", "--currency", "USD", "--payment-method", "cash", "--replaces-entry", "23456789"},
 		{"transactions", "create", "--workspace", "23456789", "--description", "Refund", "--direction", "out", "--amount-minor", "125", "--currency", "USD", "--payment-method", "cash", "--refund-of-entry", "23456789", "--category", "23456789"},
 	} {
@@ -187,6 +187,8 @@ func TestTransactionsRejectsInvalidFlags(t *testing.T) {
 		{"transactions", "methods", "--workspace", "23456789", "--name", "Wire"},
 		{"transactions", "void", "--workspace", "23456789", "--entry", "bad!", "--reason", "x"},
 		{"transactions", "void", "--workspace", "23456789", "--reason", "x"},
+		{"transactions", "void", "--workspace", "23456789", "--entry", "23456789"},
+		{"transactions", "void", "--workspace", "23456789", "--entry", "23456789", "--kind", "other"},
 		{"transactions", "create", "--workspace", "23456789", "--refund-of-entry", "bad!"},
 		{"transactions", "list", "--workspace", "23456789", "--replaces-entry", "23456789"},
 		{"transactions", "list", "--workspace", "23456789", "--client", "bad!"},
@@ -197,5 +199,67 @@ func TestTransactionsRejectsInvalidFlags(t *testing.T) {
 		if code := Run(args, env, &stdout, &stderr); code != 2 || !strings.Contains(stderr.String(), "usage") {
 			t.Fatalf("Run(%v) = %d, stderr %q", args, code, stderr.String())
 		}
+	}
+}
+
+func TestTransactionsWriteOnlySuccess(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.URL.Path != "/api/v1/workspaces/23456789/transactions/categories" {
+			t.Errorf("request = %s %s", r.Method, r.URL.Path)
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer server.Close()
+	env := func(key string) string {
+		switch key {
+		case "APPCTL_BASE_URL":
+			return server.URL
+		case "APPCTL_TOKEN":
+			return "secret"
+		default:
+			return ""
+		}
+	}
+	for _, name := range []string{"New category", "Existing category"} {
+		var stdout, stderr bytes.Buffer
+		code := Run([]string{"transactions", "category-create", "--workspace", "23456789", "--name", name}, env, &stdout, &stderr)
+		if code != 0 || stdout.String() != "{\"processed\":true}\n" || stderr.Len() != 0 {
+			t.Fatalf("%s: code %d, stdout %q, stderr %q", name, code, stdout.String(), stderr.String())
+		}
+	}
+}
+
+func TestTransactionsVoidKindFlags(t *testing.T) {
+	var got []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Kind string `json:"kind"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, body.Kind)
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer server.Close()
+	env := func(key string) string {
+		switch key {
+		case "APPCTL_BASE_URL":
+			return server.URL
+		case "APPCTL_TOKEN":
+			return "secret"
+		default:
+			return ""
+		}
+	}
+	for _, kind := range []string{"refund", "non_refund"} {
+		var stdout, stderr bytes.Buffer
+		code := Run([]string{"transactions", "void", "--workspace", "23456789", "--entry", "23456789", "--kind", kind}, env, &stdout, &stderr)
+		if code != 0 || stdout.String() != "{\"processed\":true}\n" {
+			t.Fatalf("%s: code %d, stdout %q, stderr %q", kind, code, stdout.String(), stderr.String())
+		}
+	}
+	if len(got) != 2 || got[0] != "refund" || got[1] != "non_refund" {
+		t.Fatalf("void kinds = %v", got)
 	}
 }

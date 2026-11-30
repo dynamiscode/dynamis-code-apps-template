@@ -315,6 +315,9 @@ func copyTemplate(
 		if !transactions {
 			raw = disableTransactionsSource(filepath.ToSlash(relative), raw)
 		}
+		if !catalog && !transactions {
+			raw = disableCurrencyOAuthSource(filepath.ToSlash(relative), raw)
+		}
 		if filepath.ToSlash(relative) == "scripts/actioncheck/exceptions.json" && (!agent || !files || !clients || !catalog || !transactions) {
 			var exceptions []json.RawMessage
 			if err := json.Unmarshal(raw, &exceptions); err != nil {
@@ -353,6 +356,9 @@ func copyTemplate(
 					}
 					if !transactions {
 						transformed = disableTransactionsSource(record.Path, transformed)
+					}
+					if !catalog && !transactions {
+						transformed = disableCurrencyOAuthSource(record.Path, transformed)
 					}
 					content := string(transformed)
 					if !strings.Contains(content, record.OpenTag) {
@@ -479,6 +485,27 @@ func transactionsPath(relative string) bool {
 		relative == "internal/platform/database/migrations/000065_transactions_client_revision.sql"
 }
 
+func disableCurrencyOAuthSource(relative string, raw []byte) []byte {
+	value := string(raw)
+	switch relative {
+	case "internal/identity/mcp_oauth.go", "internal/web/mcp_consent.go":
+		value = removeLinesContaining(value, `"currencies:read":`)
+		if strings.Contains(value, `"client_fields:delete",`) {
+			value = strings.Replace(value, `"client_fields:delete",`, `"client_fields:delete":`, 1)
+		} else {
+			value = strings.Replace(value, "ResourcesRead, ResourcesWrite,", "ResourcesRead, ResourcesWrite:", 1)
+			value = strings.Replace(value, "identity.ResourcesRead, identity.ResourcesWrite,", "identity.ResourcesRead, identity.ResourcesWrite:", 1)
+		}
+	case "internal/mcpserver/oauth.go":
+		value = removeLinesContaining(value, `"currencies:read",`)
+	case "internal/web/public_pages.templ", "internal/web/public_pages_templ.go":
+		value = removeText(value, "\tcase \"currencies:read\":", "\tdefault:")
+	case "internal/i18n/locales/en.json", "internal/i18n/locales/es.json":
+		value = removeLinesContaining(value, `"oauth.scope_currencies_read"`)
+	}
+	return []byte(value)
+}
+
 func disableTransactionsSource(relative string, raw []byte) []byte {
 	value := string(raw)
 	switch relative {
@@ -499,6 +526,27 @@ func disableTransactionsSource(relative string, raw []byte) []byte {
 		value = removeLinesContaining(value, `"transactionsTotals":`)
 		value = removeLinesContaining(value, `"listTransactionsCategories":`)
 		value = removeLinesContaining(value, `"createTransactionsMethod":`)
+	case "internal/httpapi/handler_test.go":
+		value = removeLinesContaining(value, `"transactions:read",`)
+		value = removeLinesContaining(value, `"payment_methods:read",`)
+		value = removeLinesContaining(value, `"expense_categories:read",`)
+	case "internal/identity/mcp_oauth.go", "internal/mcpserver/oauth.go", "internal/web/mcp_consent.go":
+		value = removeLinesContaining(value, `"transactions:read",`)
+		value = removeLinesContaining(value, `"payment_methods:read",`)
+		value = removeLinesContaining(value, `"expense_categories:read",`)
+	case "internal/identity/mcp_oauth_test.go":
+		value = removeBlockIncludingEnd(value, "func TestOAuthTransactionScopeIntersection(", "\n}\n")
+	case "internal/web/mcp_consent_test.go":
+		value = removeBlockIncludingEnd(value, "func TestMCPTransactionConsent(", "\n}\n")
+	case "internal/mcpserver/oauth_test.go":
+		value = removeText(value, "\tfor _, scope := range []string{\n\t\t\"transactions:read\",", "\n\toptions := httptest.NewRecorder()")
+	case "internal/web/public_pages.templ", "internal/web/public_pages_templ.go":
+		value = removeText(value, "\tcase \"transactions:read\":", "\tcase \"currencies:read\":")
+	case "internal/i18n/locales/en.json", "internal/i18n/locales/es.json":
+		value = removeLinesContaining(value, `"oauth.scope_transactions_`)
+		value = removeLinesContaining(value, `"oauth.scope_transaction_totals_`)
+		value = removeLinesContaining(value, `"oauth.scope_payment_methods_`)
+		value = removeLinesContaining(value, `"oauth.scope_expense_categories_`)
 	case "internal/listviews/service.go":
 		value = removeLinesContaining(value, `ListTransactions = "transactions"`)
 		value = strings.ReplaceAll(value, "ListClients, ListItems, ListFiles, ListMembers, ListTransactions", "ListClients, ListItems, ListFiles, ListMembers")
@@ -550,11 +598,7 @@ func disableTransactionsSource(relative string, raw []byte) []byte {
 		value = removeBlockIncludingEnd(value, "\n\t\t\t\tif data.TransactionsEnabled", "\n\t\t\t\t}\n")
 		value = removeBlockIncludingEnd(value, "\n\t\t\tif data.TransactionsEnabled", "\n\t\t\t}\n")
 	case "internal/mcpserver/server.go":
-		value = removeLinesContaining(value, `"transactions_create_v1":`)
-		value = removeLinesContaining(value, `"transactions_category_`)
-		value = removeLinesContaining(value, `"transactions_method_create_v1":`)
-		value = removeLinesContaining(value, `"transactions_method_update_v1":`)
-		value = removeLinesContaining(value, `"transactions_void_v1":`)
+		value = removeLinesContaining(value, `"transactions_`)
 	case "internal/appctl/run.go":
 		value = strings.ReplaceAll(value, "<clients|fields|transactions>", "<clients|fields>")
 		value = removeBlockIncludingEnd(value, "\tif args[0] == \"transactions\" {", "\t}\n")
@@ -862,7 +906,6 @@ func disableClientsSource(relative string, raw []byte) []byte {
 		value = removeText(value, `	if len(found["clients:read"].SupportedConditions)`, `	if len(found[RolesAssign].SupportedConditions)`)
 		value = strings.Replace(value, `	if len(found[RolesAssign].SupportedConditions)`, "\tfor _, permission := range []Permission{\"clients:read\", \"client_fields:read\", \"engagements:update\", \"public_intake:manage\"} {\n\t\tif _, ok := found[permission]; ok {\n\t\t\tt.Errorf(\"disabled catalog retains %q\", permission)\n\t\t}\n\t}\n\tif len(found[RolesAssign].SupportedConditions)", 1)
 	case "internal/identity/mcp_oauth.go":
-		value = strings.Replace(value, "case ResourcesRead, ResourcesWrite,", "case ResourcesRead, ResourcesWrite:", 1)
 		value = removeLinesContaining(value, `"clients:read",`)
 		value = removeLinesContaining(value, `"clients:archive",`)
 		value = removeLinesContaining(value, `"client_fields:read",`)
@@ -870,7 +913,6 @@ func disableClientsSource(relative string, raw []byte) []byte {
 		value = removeLinesContaining(value, `"clients:read",`)
 		value = removeLinesContaining(value, `"client_fields:read",`)
 	case "internal/web/mcp_consent.go":
-		value = strings.Replace(value, "case identity.ResourcesRead, identity.ResourcesWrite,", "case identity.ResourcesRead, identity.ResourcesWrite:", 1)
 		value = removeLinesContaining(value, `"clients:read",`)
 		value = removeLinesContaining(value, `"client_fields:read",`)
 	case "internal/portability/service.go":

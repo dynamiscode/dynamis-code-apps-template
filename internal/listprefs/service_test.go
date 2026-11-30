@@ -51,6 +51,23 @@ func TestPreferencesMergeIndependentlyAndResetByUserWorkspaceAndList(t *testing.
 	if _, err := service.Get(ctx, fileReader, boot.WorkspaceID, ListItems, defaults); !errors.Is(err, identity.ErrForbidden) {
 		t.Fatalf("other list access = %v", err)
 	}
+	transactionToken, err := auth.CreateAPIToken(ctx, actor, "transactions", []identity.Permission{"transactions:read"}, nil, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	transactionReader, err := auth.AuthenticateAPIToken(ctx, transactionToken.Secret, "transactions:read", identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := service.Set(ctx, transactionReader, boot.WorkspaceID, ListTransactions, "name", false, defaults); err != nil {
+		t.Fatalf("transaction preference set: %v", err)
+	}
+	if got, err := service.Get(ctx, transactionReader, boot.WorkspaceID, ListTransactions, defaults); err != nil || got["name"] {
+		t.Fatalf("transaction preference = %v, %v", got, err)
+	}
+	if _, err := service.Get(ctx, transactionReader, boot.WorkspaceID, ListFiles, defaults); !errors.Is(err, identity.ErrForbidden) {
+		t.Fatalf("transaction reader accessed file preferences: %v", err)
+	}
 
 	got, err := service.Get(ctx, actor, boot.WorkspaceID, "clients", defaults)
 	if err != nil || !got["name"] || got["email"] {

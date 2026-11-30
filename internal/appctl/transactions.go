@@ -50,6 +50,7 @@ func runTransactions(args []string, getenv func(string) string, stdout, stderr i
 	enabled := flags.Bool("enabled", true, "payment method enabled")
 	entry := flags.String("entry", "", "transactions entry short ID")
 	reason := flags.String("reason", "", "reason for voiding")
+	kind := flags.String("kind", "", "correction kind: refund or non_refund")
 	replaces := flags.String("replaces-entry", "", "voided transactions entry short ID")
 	refund := flags.String("refund-of-entry", "", "money-in transactions entry short ID")
 	if err := flags.Parse(args[2:]); err != nil || len(flags.Args()) != 0 {
@@ -72,7 +73,7 @@ func runTransactions(args []string, getenv func(string) string, stdout, stderr i
 		if value.Name == "category" && command != "create" && command != "list" && command != "category-rename" && command != "category-archive" {
 			invalid = true
 		}
-		if command != "void" && (value.Name == "entry" || value.Name == "reason") {
+		if command != "void" && (value.Name == "entry" || value.Name == "reason" || value.Name == "kind") {
 			invalid = true
 		}
 		if command != "list" && value.Name == "page" {
@@ -214,8 +215,11 @@ func runTransactions(args []string, getenv func(string) string, stdout, stderr i
 		if !validShortID(*entry) {
 			return usage(stderr, "--entry is required")
 		}
+		if *kind != "refund" && *kind != "non_refund" {
+			return usage(stderr, "--kind must be refund or non_refund")
+		}
 		path += "/" + *entry + "/void"
-		verb, body = http.MethodPost, map[string]any{"reason": *reason}
+		verb, body = http.MethodPost, map[string]any{"reason": *reason, "kind": *kind}
 	}
 	return execute(common, base.ResolveReference(&url.URL{Path: path, RawQuery: query.Encode()}), verb, body, nil, stdout, stderr)
 }

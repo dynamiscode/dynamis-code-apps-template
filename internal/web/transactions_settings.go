@@ -20,11 +20,11 @@ func (h *Handler) renderTransactionsSettings(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	workspace := identity.ParseWorkspaceIDOrZero(r.PathValue("workspaceId"))
-	principal, session, csrf, ok := h.workspaceSession(w, r, workspace, identity.ResourcesWrite)
+	principal, session, csrf, ok := h.workspaceSession(w, r, workspace, "")
 	if !ok {
 		return
 	}
-	if !identity.CanManageTransactions(principal) {
+	if !principal.Permissions["payment_methods:read"] && !principal.Permissions["payment_methods:create"] && !principal.Permissions["payment_methods:update"] && !principal.Permissions["expense_categories:read"] && !principal.Permissions["expense_categories:create"] && !principal.Permissions["expense_categories:update"] && !principal.Permissions["expense_categories:archive"] {
 		h.renderError(w, http.StatusForbidden)
 		return
 	}
@@ -39,9 +39,19 @@ func (h *Handler) renderTransactionsSettings(w http.ResponseWriter, r *http.Requ
 	var err error
 	switch page {
 	case "transactions-categories":
-		categories, err = h.transactions.Categories(r.Context(), principal, workspace)
+		if principal.Permissions["expense_categories:read"] {
+			categories, err = h.transactions.Categories(r.Context(), principal, workspace)
+		} else if !principal.Permissions["expense_categories:create"] {
+			h.renderError(w, http.StatusForbidden)
+			return
+		}
 	case "transactions-methods":
-		methods, err = h.transactions.ListMethods(r.Context(), principal, workspace)
+		if principal.Permissions["payment_methods:read"] {
+			methods, err = h.transactions.ListMethods(r.Context(), principal, workspace)
+		} else if !principal.Permissions["payment_methods:create"] {
+			h.renderError(w, http.StatusForbidden)
+			return
+		}
 	}
 	if err != nil {
 		h.transactionsError(w, err)
@@ -68,6 +78,6 @@ func (h *Handler) renderTransactionsSettings(w http.ResponseWriter, r *http.Requ
 			title = "transactions.methods"
 		}
 		data.Title = data.T(title)
-		return transactionsSettingsView(data, page, categories, methods, draft, categoryError, methodError, r.FormValue("id"), r.FormValue("name"), r.FormValue("enabled") == "true", r.URL.Query().Get("category_saved") == "1", r.URL.Query().Get("method_saved") == "1")
+		return transactionsSettingsView(data, page, categories, methods, draft, categoryError, methodError, r.FormValue("id"), r.FormValue("name"), r.FormValue("enabled") == "true", r.URL.Query().Get("category_saved") == "1", r.URL.Query().Get("method_saved") == "1", principal)
 	})
 }

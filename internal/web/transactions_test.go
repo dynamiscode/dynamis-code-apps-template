@@ -244,20 +244,20 @@ func TestTransactionsWebCreateAndValidation(t *testing.T) {
 		t.Fatalf("refund must link to its original outside this filter: %s", linked.Body)
 	}
 	voidPath := path + "/entries/" + entries[0].ID.String() + "/void"
-	if got := request(h.Routes(), http.MethodPost, voidPath, url.Values{"csrf": {session.CSRFSecret}, "reason": {"Keep this reason"}}, cookies, nil); got.Code != http.StatusUnprocessableEntity || !strings.Contains(got.Body.String(), "Confirm that you want to void") {
+	if got := request(h.Routes(), http.MethodPost, voidPath, url.Values{"csrf": {session.CSRFSecret}, "reason": {"Keep this reason"}, "kind": {"non_refund"}}, cookies, nil); got.Code != http.StatusUnprocessableEntity || !strings.Contains(got.Body.String(), "Confirm that you want to void") {
 		t.Fatalf("unconfirmed void: %d %s", got.Code, got.Body)
 	}
-	if got := request(h.Routes(), http.MethodPost, voidPath, url.Values{"csrf": {session.CSRFSecret}, "reason": {"Keep this reason"}, "confirm_void": {"yes"}}, cookies, nil); got.Code != http.StatusUnprocessableEntity || !strings.Contains(got.Body.String(), "Void this receipt&#39;s active refunds first") || !strings.Contains(got.Body.String(), "Keep this reason") || !strings.Contains(got.Body.String(), time.Now().UTC().Format("2006-01-02")) || !strings.Contains(got.Body.String(), `aria-describedby="transactions-void-error-`+entries[0].ID.String()+`-dialog"`) || !strings.Contains(got.Body.String(), "autofocus") {
+	if got := request(h.Routes(), http.MethodPost, voidPath, url.Values{"csrf": {session.CSRFSecret}, "reason": {"Keep this reason"}, "confirm_void": {"yes"}, "kind": {"non_refund"}}, cookies, nil); got.Code != http.StatusUnprocessableEntity || !strings.Contains(got.Body.String(), "Void this receipt&#39;s active refunds first") || !strings.Contains(got.Body.String(), "Keep this reason") || !strings.Contains(got.Body.String(), time.Now().UTC().Format("2006-01-02")) || !strings.Contains(got.Body.String(), `aria-describedby="transactions-void-error-`+entries[0].ID.String()+`-dialog"`) || !strings.Contains(got.Body.String(), "autofocus") {
 		t.Fatalf("blocked void: %d %s", got.Code, got.Body)
 	}
-	if got := request(h.Routes(), http.MethodPost, path+"/entries/"+refundEntries[0].ID.String()+"/void", url.Values{"csrf": {session.CSRFSecret}, "confirm_void": {"yes"}}, cookies, nil); got.Code != http.StatusSeeOther {
+	if got := request(h.Routes(), http.MethodPost, path+"/entries/"+refundEntries[0].ID.String()+"/void", url.Values{"csrf": {session.CSRFSecret}, "confirm_void": {"yes"}, "kind": {"refund"}}, cookies, nil); got.Code != http.StatusSeeOther {
 		t.Fatalf("void refund: %d %s", got.Code, got.Body)
 	}
 	voidedRefund := request(h.Routes(), http.MethodGet, path+"?refund_of_entry_id="+entries[0].ID.String()+"&details="+refundEntries[0].ID.String(), nil, cookies, nil)
 	if voidedRefund.Code != http.StatusOK || !strings.Contains(voidedRefund.Body.String(), "Voided at") || !strings.Contains(voidedRefund.Body.String(), refundEntries[0].ID.String()) {
 		t.Fatalf("voided refund history: %d %s", voidedRefund.Code, voidedRefund.Body)
 	}
-	if got := request(h.Routes(), http.MethodPost, voidPath+"?direction=in&page=2", url.Values{"csrf": {session.CSRFSecret}, "reason": {"Correction"}, "confirm_void": {"yes"}}, cookies, nil); got.Code != http.StatusSeeOther || !strings.Contains(got.Header().Get("Location"), "direction=in&page=2&voided=1") {
+	if got := request(h.Routes(), http.MethodPost, voidPath+"?direction=in&page=2", url.Values{"csrf": {session.CSRFSecret}, "reason": {"Correction"}, "confirm_void": {"yes"}, "kind": {"non_refund"}}, cookies, nil); got.Code != http.StatusSeeOther || !strings.Contains(got.Header().Get("Location"), "direction=in&page=2&voided=1") {
 		t.Fatalf("void: %d %s", got.Code, got.Body)
 	}
 	page = request(h.Routes(), http.MethodGet, path+"?voided=1&details="+entries[0].ID.String(), nil, cookies, nil)
@@ -355,7 +355,7 @@ func TestTransactionsWebCreateAndValidation(t *testing.T) {
 		t.Fatalf("expense lookup: %+v %v", expenseEntries, err)
 	}
 	expenseID := expenseEntries[0].ID.String()
-	voidExpense := request(h.Routes(), http.MethodPost, path+"/entries/"+expenseID+"/void", url.Values{"csrf": {session.CSRFSecret}, "confirm_void": {"yes"}}, cookies, nil)
+	voidExpense := request(h.Routes(), http.MethodPost, path+"/entries/"+expenseID+"/void", url.Values{"csrf": {session.CSRFSecret}, "confirm_void": {"yes"}, "kind": {"non_refund"}}, cookies, nil)
 	if voidExpense.Code != http.StatusSeeOther {
 		t.Fatalf("void expense: %d %s", voidExpense.Code, voidExpense.Body)
 	}
@@ -621,7 +621,7 @@ func TestTransactionsInlineEditAndConflict(t *testing.T) {
 	cookies := []*http.Cookie{{Name: "session", Value: session.Secret}, {Name: "csrf", Value: session.CSRFSecret}}
 	path := "/workspaces/" + workspace.String() + "/transactions"
 	action := path + "/entries/" + entry.ID.String() + "/field?details=" + entry.ID.String() + "&page=1"
-	form := url.Values{"csrf": {session.CSRFSecret}, "field": {"description"}, "value": {"Revised"}, "version": {strconv.FormatInt(entry.Revision, 10)}}
+	form := url.Values{"csrf": {session.CSRFSecret}, "field": {"description"}, "value": {"Revised"}, "version": {strconv.FormatInt(entry.Revision, 10)}, "kind": {"non_refund"}}
 	if result := request(h.Routes(), http.MethodPost, action, form, cookies, nil); result.Code != http.StatusSeeOther || !strings.Contains(result.Header().Get("Location"), "details="+entry.ID.String()) {
 		t.Fatalf("edit: %d %s", result.Code, result.Body)
 	}
