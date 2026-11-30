@@ -21,7 +21,7 @@ func (s *Service) GetOrder(
 	if err := validInput(listKey, "", defaults); err != nil {
 		return nil, err
 	}
-	if _, err := s.auth.AuthorizePrincipal(ctx, actor, workspaceID, identity.ResourcesRead); err != nil {
+	if _, err := s.auth.AuthorizePrincipal(ctx, actor, workspaceID, listReadPermission(listKey)); err != nil {
 		return nil, identity.ErrForbidden
 	}
 	rows, err := s.db.QueryContext(ctx, database.Rebind(s.driver, `

@@ -17,12 +17,24 @@ func TestMemberRoleSelectShowsCurrentRole(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	invitation, err := auth.CreateInvitation(ctx, invitations, "member@example.com", identity.Member, time.Hour, identity.AuditContext{})
+	invitation, err := auth.CreateInvitation(ctx, invitations, "member@example.com", identity.Admin, time.Hour, identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := auth.CreateInvitedLocalUser(ctx, invitation.Secret, "member-long-password", identity.AuditContext{}); err != nil {
+	userID, _, err := auth.CreateInvitedLocalUser(ctx, invitation.Secret, "member-long-password", identity.AuditContext{})
+	if err != nil {
 		t.Fatal(err)
+	}
+	members, err := auth.ListMembers(ctx, invitations)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, member := range members {
+		if member.UserID == userID {
+			if err := auth.ChangeMemberRole(ctx, invitations, member.ID, identity.Member, identity.AuditContext{}); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
 	session, err := auth.CreateSession(ctx, owner.UserID, "local", "", time.Hour, identity.AuditContext{})
 	if err != nil {
@@ -35,7 +47,7 @@ func TestMemberRoleSelectShowsCurrentRole(t *testing.T) {
 	if page.Code != http.StatusOK ||
 		!strings.Contains(body, "2 members") ||
 		!strings.Contains(body, "Filter") ||
-		!strings.Contains(body, "Admins manage members, invitations, and workspace settings. Members can edit resources. Viewers can read resources.") ||
+		!strings.Contains(body, "Owners and admins have full workspace access. Other members receive access from assigned roles.") ||
 		!strings.Contains(body, "Transfer makes the selected member the new owner. Your role becomes admin.") {
 		t.Fatalf("member guidance and role selection = %d: %s", page.Code, body)
 	}
@@ -43,7 +55,7 @@ func TestMemberRoleSelectShowsCurrentRole(t *testing.T) {
 	spanish := request(handler, http.MethodGet, path+"?all=1", nil, spanishCookies, nil)
 	if !strings.Contains(spanish.Body.String(), "2 miembros") ||
 		!strings.Contains(spanish.Body.String(), "Filtrar") ||
-		!strings.Contains(spanish.Body.String(), "Los administradores gestionan miembros, invitaciones") ||
+		!strings.Contains(spanish.Body.String(), "Los propietarios y administradores tienen acceso completo") ||
 		!strings.Contains(spanish.Body.String(), "Al transferir, el miembro seleccionado será el nuevo propietario.") {
 		t.Fatal("member guidance is not translated to Spanish")
 	}

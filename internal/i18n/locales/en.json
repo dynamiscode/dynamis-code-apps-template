@@ -736,7 +736,7 @@
   "members.transfer": "Transfer ownership",
   "members.remove_confirm": "Remove this member?",
   "members.remove_consequence": "This removes their workspace access and stops sharing workspace resources with them.",
-  "members.role_help": "Admins manage members, invitations, and workspace settings. Members can edit resources. Viewers can read resources. Only the owner can transfer ownership.",
+  "members.role_help": "Owners and admins have full workspace access. Other members receive access from assigned roles. Only the owner can transfer ownership.",
   "members.transfer_consequence": "Transfer makes the selected member the new owner. Your role becomes admin.",
   "members.transfer_confirm": "Transfer ownership to this member? They become owner, and your role becomes admin.",
   "members.workspace_roles": "Workspace roles",

@@ -71,7 +71,7 @@ func (h *Handler) setClientColumn(writer http.ResponseWriter, request *http.Requ
 		h.renderError(writer, http.StatusNotFound)
 		return
 	}
-	principal, ok := h.clientPreferencePrincipal(writer, request)
+	principal, ok := h.clientPreferencePrincipal(writer, request, identity.ResourcesRead)
 	if !ok {
 		return
 	}
@@ -103,7 +103,7 @@ func (h *Handler) resetClientColumns(writer http.ResponseWriter, request *http.R
 		h.renderError(writer, http.StatusNotFound)
 		return
 	}
-	principal, ok := h.clientPreferencePrincipal(writer, request)
+	principal, ok := h.clientPreferencePrincipal(writer, request, identity.ResourcesRead)
 	if !ok {
 		return
 	}

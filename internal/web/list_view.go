@@ -42,13 +42,13 @@ func cloneClientQuery(query url.Values) url.Values {
 	return copy
 }
 
-func (h *Handler) clientPreferencePrincipal(writer http.ResponseWriter, request *http.Request) (identity.Principal, bool) {
+func (h *Handler) clientPreferencePrincipal(writer http.ResponseWriter, request *http.Request, permission identity.Permission) (identity.Principal, bool) {
 	if err := request.ParseForm(); err != nil {
 		h.renderError(writer, http.StatusBadRequest)
 		return identity.Principal{}, false
 	}
 	workspaceID := identity.ParseWorkspaceIDOrZero(request.PathValue("workspaceId"))
-	principal, session, _, ok := h.workspaceSession(writer, request, workspaceID, identity.ResourcesRead)
+	principal, session, _, ok := h.workspaceSession(writer, request, workspaceID, permission)
 	if !ok {
 		return identity.Principal{}, false
 	}

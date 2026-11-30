@@ -142,7 +142,11 @@ func (h *Handler) viewRequest(writer http.ResponseWriter, request *http.Request)
 		h.renderError(writer, http.StatusNotFound)
 		return "", identity.Principal{}, 0, false
 	}
-	principal, ok := h.clientPreferencePrincipal(writer, request)
+	permission := identity.ResourcesRead
+	if listKey == listviews.ListMembers {
+		permission = identity.MembersRead
+	}
+	principal, ok := h.clientPreferencePrincipal(writer, request, permission)
 	if !ok {
 		return "", identity.Principal{}, 0, false
 	}

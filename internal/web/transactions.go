@@ -50,7 +50,7 @@ func (h *Handler) transactionsPreferencePrincipal(w http.ResponseWriter, r *http
 		h.renderError(w, http.StatusNotFound)
 		return identity.Principal{}, false
 	}
-	principal, ok := h.clientPreferencePrincipal(w, r)
+	principal, ok := h.clientPreferencePrincipal(w, r, identity.ResourcesRead)
 	if ok && !identity.CanReadTransactions(principal) {
 		h.renderError(w, http.StatusForbidden)
 		return identity.Principal{}, false

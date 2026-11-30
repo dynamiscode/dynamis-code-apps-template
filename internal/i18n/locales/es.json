@@ -736,7 +736,7 @@
   "members.transfer": "Transferir propiedad",
   "members.remove_confirm": "¿Eliminar este miembro?",
   "members.remove_consequence": "Esto quita su acceso al espacio de trabajo y deja de compartir sus recursos con esta persona.",
-  "members.role_help": "Los administradores gestionan miembros, invitaciones y ajustes del espacio de trabajo. Los miembros pueden editar recursos. Los lectores solo pueden consultarlos. Solo el propietario puede transferir la propiedad.",
+  "members.role_help": "Los propietarios y administradores tienen acceso completo al espacio de trabajo. Los demás miembros reciben acceso mediante los roles asignados. Solo el propietario puede transferir la propiedad.",
   "members.transfer_consequence": "Al transferir, el miembro seleccionado será el nuevo propietario. Tu rol pasará a ser administrador.",
   "members.transfer_confirm": "¿Transferir la propiedad a este miembro? Será el propietario y tu rol pasará a ser administrador.",
   "members.workspace_roles": "Roles del espacio de trabajo",

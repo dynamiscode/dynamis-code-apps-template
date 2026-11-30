@@ -16,7 +16,7 @@ func TestInvitationPageExplainsAccountAndRoleRequirements(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	invitation, err := auth.CreateInvitation(context.Background(), principal, "invitee@example.com", identity.Member, time.Hour, identity.AuditContext{})
+	invitation, err := auth.CreateInvitation(context.Background(), principal, "invitee@example.com", identity.Admin, time.Hour, identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +53,7 @@ func TestInvitationPageExplainsAccountAndRoleRequirements(t *testing.T) {
 	}
 	cookies := []*http.Cookie{{Name: "session", Value: session.Secret}, {Name: "csrf", Value: session.CSRFSecret}}
 	adminPage := request(handler, http.MethodGet, "/workspaces/"+workspaceID.String()+"/settings/invitations", nil, cookies, nil)
-	if adminPage.Code != http.StatusOK || !strings.Contains(adminPage.Body.String(), "Admins manage members, invitations, and workspace settings.") {
+	if adminPage.Code != http.StatusOK || !strings.Contains(adminPage.Body.String(), "Owners and admins have full workspace access.") {
 		t.Fatalf("invitation management page = %d; role permissions missing", adminPage.Code)
 	}
 }

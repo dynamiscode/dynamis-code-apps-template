@@ -88,7 +88,7 @@ func (h *Handler) updateFileColumns(writer http.ResponseWriter, request *http.Re
 		h.renderError(writer, http.StatusNotFound)
 		return
 	}
-	principal, ok := h.clientPreferencePrincipal(writer, request)
+	principal, ok := h.clientPreferencePrincipal(writer, request, identity.ResourcesRead)
 	if !ok {
 		return
 	}
