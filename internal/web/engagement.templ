@@ -37,7 +37,7 @@ templ engagementDetailPage(data viewmodel.PageData) {
 			<a class="link lg:hidden" href="#action-history">{ data.T("engagement.activity") }</a>
 			<section class="card my-4 min-w-0 p-6">
 				<header class="flex flex-wrap items-start gap-2">
-				if data.CanEditClients {
+				if data.CanUpdateEngagement {
 					{{ nameValue := item.Name; if data.ErrorKey == "engagement.invalid_name" { nameValue = data.EngagementName } }}
 					@molecules.InlineEditor(molecules.InlineEditorProps{
 						Saved: item.Name, Display: item.Name, Value: nameValue,
@@ -76,7 +76,7 @@ templ engagementDetailPage(data viewmodel.PageData) {
 						</dd>
 					}
 				</dl>
-				if data.CanEditClients {
+				if data.CanUpdateEngagement {
 					<details data-detail-editor data-detail-discard-message={ data.T("ui.unsaved") } data-detail-dirty-on-load?={ data.ErrorKey == "engagement.invalid_next_action" || data.ErrorKey == "engagement.action_conflict" } open?={ data.ErrorKey == "engagement.invalid_next_action" || data.ErrorKey == "engagement.action_conflict" }>
 						<summary class="btn btn-ghost btn-sm"><span aria-hidden="true">✎</span> { data.T("ui.edit") } { data.T("engagement.next_action") }</summary>
 						<dialog class="relative" open data-detail-dialog aria-labelledby="engagement-action-dialog-title">
@@ -142,7 +142,7 @@ templ engagementDetailPage(data viewmodel.PageData) {
 				</section>
 				<div class="detail-engagement-meta grid gap-x-6">
 				<section class="border-t border-base-300 py-4">
-				if data.CanEditClients {
+				if data.CanUpdateEngagement && data.CanReadEngagementStages {
 						<form action={ templ.SafeURL(engagementContextURL(clientContextURL(data.CurrentPath + "/" + data.Client.ID.String() + "/engagements/" + item.ID.String() + "/stage", data.ClientReturnQuery), data.EngagementReturn)) } method="post" data-confirm-select data-dirty-track data-unsaved-warning data-dirty-on-load?={ data.ErrorKey == "engagement.invalid_move" }>
 							<input type="hidden" name="csrf" value={ data.CSRF }/>
 							<input type="hidden" name="return_to" value="detail"/>
@@ -179,7 +179,7 @@ templ engagementDetailPage(data viewmodel.PageData) {
 				}
 				</section>
 				<section class="border-t border-base-300 py-4">
-				if data.CanEditClients {
+				if data.CanUpdateEngagement {
 						<form action={ templ.SafeURL(engagementContextURL(clientContextURL(data.CurrentPath + "/" + data.Client.ID.String() + "/engagements/" + item.ID.String() + "/assignee", data.ClientReturnQuery), data.EngagementReturn)) } method="post" data-confirm-select data-dirty-track data-unsaved-warning data-dirty-on-load?={ data.ErrorKey == "engagement.invalid_assignee" }>
 							<input type="hidden" name="csrf" value={ data.CSRF }/>
 							<input type="hidden" name="return_to" value="detail"/>
@@ -216,7 +216,7 @@ templ engagementDetailPage(data viewmodel.PageData) {
 				</div>
 				<section class="border-t border-base-300 py-4 break-words" aria-labelledby="engagement-notes-heading">
 					<h2 id="engagement-notes-heading">{ data.T("engagement.notes") }</h2>
-					if data.CanEditClients {
+					if data.CanUpdateEngagement {
 						{{ hasDraft := data.ErrorKey == "engagement.invalid_notes" || data.ErrorKey == "engagement.notes_conflict"; value := item.Notes; revision := engagement.NotesRevision(item.Notes); if hasDraft { value = data.EngagementNotes }; if data.ErrorKey == "engagement.invalid_notes" && data.EngagementNotesRevision != "" { revision = data.EngagementNotesRevision } }}
 						@molecules.NotesEditor(molecules.NotesEditorProps{
 							ID: "engagement-notes", Name: "notes", Label: data.T("engagement.notes")+" "+data.T("ui.optional"),
@@ -246,7 +246,7 @@ templ engagementDetailPage(data viewmodel.PageData) {
 						{ item.Agreement.FileID }
 					</dd>
 				</dl>
-				if data.CanEditClients {
+				if data.CanUpdateEngagement {
 					<details data-detail-editor data-detail-discard-message={ data.T("ui.unsaved") } data-detail-dirty-on-load?={ data.ErrorKey == "engagement.invalid_agreement_file" || data.ErrorKey == "engagement.agreement_page" } open?={ data.ErrorKey == "engagement.invalid_agreement_file" || data.ErrorKey == "engagement.agreement_page" }>
 						<summary class="btn btn-ghost btn-sm"><span aria-hidden="true">✎</span> { data.T("ui.edit") } { data.T("engagement.agreement") }</summary>
 						<dialog class="relative" open data-detail-dialog aria-labelledby="engagement-agreement-dialog-title">
@@ -301,7 +301,7 @@ templ engagementDetailPage(data viewmodel.PageData) {
 				<section class="border-t border-base-300 py-4" aria-labelledby="engagement-quote-heading">
 					<h2 id="engagement-quote-heading">{ data.T("engagement.quote") }</h2>
 					<p>{ data.T("engagement.quote_" + item.Quote.Status) } { item.Quote.Amount } { item.Quote.DateSent }</p>
-					if data.CanEditClients {
+					if data.CanUpdateEngagement {
 						<details data-detail-editor data-detail-discard-message={ data.T("ui.unsaved") } data-detail-dirty-on-load?={ data.ErrorKey == "engagement.invalid_quote" } open?={ data.ErrorKey == "engagement.invalid_quote" }>
 							<summary class="btn btn-ghost btn-sm"><span aria-hidden="true">✎</span> { data.T("ui.edit") } { data.T("engagement.quote") }</summary>
 							<dialog class="relative" open data-detail-dialog aria-labelledby="engagement-quote-dialog-title">
@@ -542,7 +542,7 @@ templ dueEngagementsPage(data viewmodel.PageData, page engagement.ActionQueuePag
 							if item.CompletedAt != "" {
 								<p>{ data.T("queue.completed_at") }: { item.CompletedAt }</p>
 							}
-							if data.CanEditClients {
+							if data.EngagementCanUpdate[item.EngagementID] {
 								if item.HistoryID == 0 {
 									<form action={ templ.SafeURL("/workspaces/" + data.Workspace.ID.String() + "/engagements/" + item.EngagementID.String() + "/action/reschedule") } method="post">
 										<input type="hidden" name="csrf" value={ data.CSRF }/>
@@ -612,7 +612,7 @@ templ engagementStagesPage(data viewmodel.PageData, stages []engagement.Stage, c
 			</section>
 			<div id="stages" class="flex flex-wrap items-center justify-between gap-4 py-4">
 				<h2 class={ "text-xl font-semibold", templ.KV("w-full", len(stages) == 0 && !hasArchived) }>{ data.T("engagement.stages_short") }</h2>
-				if canManage {
+				if data.CanCreateEngagementStage {
 					<details class={ templ.KV("mx-auto", len(stages) == 0 && !hasArchived) } data-detail-editor data-detail-discard-message={ data.T("ui.unsaved") } data-detail-dirty-on-load?={ data.ErrorKey == "engagement.invalid" } open?={ data.ErrorKey == "engagement.invalid" }>
 						<summary class="btn btn-primary">{ data.T("engagement.add") }</summary>
 						<dialog open data-detail-dialog data-detail-backdrop-close aria-labelledby="stage-add-title">
@@ -679,7 +679,7 @@ templ engagementStagesPage(data viewmodel.PageData, stages []engagement.Stage, c
 				}
 			}
 			<div data-stage-order>
-				if canManage && data.EngagementStage != "archived" {
+				if data.CanUpdateEngagementStage && data.EngagementStage != "archived" {
 					<form action={ templ.SafeURL(data.CurrentPath + "/reorder") } method="post" data-stage-reorder-form>
 						<input type="hidden" name="csrf" value={ data.CSRF }/>
 						<input type="hidden" name="snapshot" value={ snapshot }/>
@@ -694,18 +694,19 @@ templ engagementStagesPage(data viewmodel.PageData, stages []engagement.Stage, c
 						<h3 id={ "stage-group-" + kind } class="text-lg font-semibold">{ data.T("engagement." + kind) }</h3>
 						<div class="grid gap-2 min-h-12 py-2" data-stage-group={ kind } data-stage-drop-prompt={ data.T("engagement.drop_here") }>
 							for i, stage := range group {
-								<div class="card bg-base-100 border border-base-300 p-4" data-stage-card data-stage-id={ stage.ID.String() } { templ.Attributes{"draggable": templ.KV("true", canManage && !stage.Archived)}... }>
+								<div class="card bg-base-100 border border-base-300 p-4" data-stage-card data-stage-id={ stage.ID.String() } { templ.Attributes{"draggable": templ.KV("true", data.CanUpdateEngagementStage && !stage.Archived)}... }>
 									<div class="flex flex-wrap items-center justify-between gap-3">
 										<div class="flex min-w-0 items-center gap-2">
-											if canManage && !stage.Archived {
+											if data.CanUpdateEngagementStage && !stage.Archived {
 												<span class="list-column-handle" aria-hidden="true">@molecules.ListDragHandleIcon()</span>
 											}
 											<strong class="break-words">{ stage.Name }</strong>
 										</div>
 										if stage.Archived {
 											<span class="badge">{ data.T("engagement.archived") }</span>
-										} else if canManage {
+										} else if data.CanUpdateEngagementStage || data.CanArchiveEngagementStage {
 											<div class="flex flex-wrap items-center gap-2">
+												if data.CanUpdateEngagementStage {
 												<form action={ templ.SafeURL(data.CurrentPath + "/reorder") } method="post" class="flex flex-wrap gap-2" data-stage-reorder-fallback>
 													<input type="hidden" name="csrf" value={ data.CSRF }/>
 													<input type="hidden" name="snapshot" value={ snapshot }/>
@@ -714,12 +715,14 @@ templ engagementStagesPage(data viewmodel.PageData, stages []engagement.Stage, c
 													<button class="btn btn-outline btn-sm" name="before_id" value={ stageBefore(group, i, -1) } disabled?={ i == 0 } aria-label={ data.T("engagement.up") + " " + stage.Name }>{ data.T("engagement.up") }</button>
 													<button class="btn btn-outline btn-sm" name="before_id" value={ stageBefore(group, i, 1) } disabled?={ i == len(group)-1 } aria-label={ data.T("engagement.down") + " " + stage.Name }>{ data.T("engagement.down") }</button>
 												</form>
+												}
 												<details class="dropdown list-menu">
 													<summary class="btn m-1 btn-sm list-row-menu-button" aria-label={ data.T("engagement.move_stage") + " " + stage.Name + " — " + data.T("ui.row_actions") } title={ data.T("engagement.move_stage") }>
 														<span class="stage-move-menu-label">{ data.T("engagement.move_stage") }</span>
 														@molecules.RowMenuGlyph(true)
 													</summary>
 													<ul class="menu dropdown-content list-action-items bg-base-100 rounded-box shadow-lg"><li>
+													if data.CanUpdateEngagementStage {
 													<form action={ templ.SafeURL(data.CurrentPath + "/reorder") } method="post">
 														<input type="hidden" name="csrf" value={ data.CSRF }/>
 														<input type="hidden" name="snapshot" value={ snapshot }/>
@@ -730,6 +733,8 @@ templ engagementStagesPage(data viewmodel.PageData, stages []engagement.Stage, c
 															}
 														}
 													</form>
+													}
+													if data.CanArchiveEngagementStage {
 													<details data-detail-editor data-detail-discard-message={ data.T("ui.unsaved") }>
 														<summary class="btn btn-ghost btn-sm">{ data.T("engagement.archive") } { stage.Name }</summary>
 														<dialog open data-detail-dialog aria-labelledby={ "archive-stage-title-" + stage.ID.String() }>
@@ -746,6 +751,7 @@ templ engagementStagesPage(data viewmodel.PageData, stages []engagement.Stage, c
 															</div>
 														</dialog>
 													</details>
+													}
 													</li></ul>
 												</details>
 											</div>

@@ -60,7 +60,7 @@ func (h *Handler) previewEngagementNotes(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	workspace := identity.ParseWorkspaceIDOrZero(r.PathValue("workspaceId"))
-	if _, _, _, ok := h.workspaceSession(w, r, workspace, identity.ResourcesWrite); !ok {
+	if _, _, _, ok := h.workspaceSession(w, r, workspace, "engagements:update"); !ok {
 		return
 	}
 	if _, ok := h.mutationPrincipal(w, r); !ok {
