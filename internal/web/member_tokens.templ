@@ -30,47 +30,60 @@ templ memberTokensView(data viewmodel.PageData, page memberTokenPageData) {
 			</form>
 			if page.MemberID != 0 {
 				<h2>{ data.T("member_tokens.list") }</h2>
-				<ul>
-					for _, token := range page.Tokens {
-						<li><strong>{ token.Name }</strong> <code>{ token.ID.String() }</code>
-							for _, scope := range token.Scopes {
-								<code>{ string(scope) }</code>
-							}
-							if token.RevokedAt != nil {
-								<span>{ data.T("member_tokens.revoked") }</span>
-							}
-						</li>
-					}
-				</ul>
+				if len(page.Tokens) == 0 {
+					<p>{ data.T("member_tokens.empty") }</p>
+				} else {
+					<ul>
+						for _, token := range page.Tokens {
+							<li><strong>{ token.Name }</strong> <code>{ token.ID.String() }</code>
+								for _, scope := range token.Scopes {
+									<code>{ string(scope) }</code>
+								}
+								if token.RevokedAt != nil {
+									<span>{ data.T("member_tokens.revoked") }</span>
+								}
+							</li>
+						}
+					</ul>
+				}
 			}
 		}
 		<section class="card">
 			<h2>{ data.T("member_tokens.create_title") }</h2>
+			if page.FailedAction == "create" {
+				@molecules.ErrorAlert(data.T("member_tokens.create_error"))
+			}
 			<form method="post" action={ "/workspaces/" + data.Workspace.ID.String() + "/settings/member-tokens" }>
 				<input type="hidden" name="csrf" value={ data.CSRF }/>
 				@memberTokenTarget(data, page)
-				@molecules.TextField("member-token-name", data.T("member_tokens.name"), templ.Attributes{"name": "name", "required": true, "maxlength": "100"})
-				@molecules.TextField("member-token-scopes-create", data.T("member_tokens.scopes"), templ.Attributes{"name": "scopes", "required": true})
-				@molecules.TextField("member-token-expiry", data.T("member_tokens.expiry"), templ.Attributes{"name": "expires_at", "type": "date"})
+				@molecules.TextField("member-token-name", data.T("member_tokens.name"), templ.Attributes{"name": "name", "value": page.Name, "required": true, "maxlength": "100"})
+				@molecules.TextField("member-token-scopes-create", data.T("member_tokens.scopes"), templ.Attributes{"name": "scopes", "value": page.CreateScopes, "required": true})
+				@molecules.TextField("member-token-expiry", data.T("member_tokens.expiry"), templ.Attributes{"name": "expires_at", "value": page.ExpiresAt, "type": "date"})
 				@atoms.Button(atoms.ButtonProps{Label: data.T("member_tokens.create"), Attrs: templ.Attributes{"type": "submit", "name": "action", "value": "create"}})
 			</form>
 		</section>
 		<section class="card">
 			<h2>{ data.T("member_tokens.update_title") }</h2>
+			if page.FailedAction == "update" {
+				@molecules.ErrorAlert(data.T("member_tokens.update_error"))
+			}
 			<form method="post" action={ "/workspaces/" + data.Workspace.ID.String() + "/settings/member-tokens" }>
 				<input type="hidden" name="csrf" value={ data.CSRF }/>
 				@memberTokenTarget(data, page)
-				@molecules.TextField("member-token-update-id", data.T("member_tokens.token_id"), templ.Attributes{"name": "token_id", "required": true})
-				@molecules.TextField("member-token-scopes-update", data.T("member_tokens.scopes"), templ.Attributes{"name": "scopes", "required": true})
+				@molecules.TextField("member-token-update-id", data.T("member_tokens.token_id"), templ.Attributes{"name": "token_id", "value": page.UpdateTokenID, "required": true})
+				@molecules.TextField("member-token-scopes-update", data.T("member_tokens.scopes"), templ.Attributes{"name": "scopes", "value": page.UpdateScopes, "required": true})
 				@atoms.Button(atoms.ButtonProps{Label: data.T("member_tokens.update"), Attrs: templ.Attributes{"type": "submit", "name": "action", "value": "update"}})
 			</form>
 		</section>
 		<section class="card">
 			<h2>{ data.T("member_tokens.revoke_title") }</h2>
+			if page.FailedAction == "revoke" {
+				@molecules.ErrorAlert(data.T("member_tokens.revoke_error"))
+			}
 			<form method="post" action={ "/workspaces/" + data.Workspace.ID.String() + "/settings/member-tokens" }>
 				<input type="hidden" name="csrf" value={ data.CSRF }/>
 				@memberTokenTarget(data, page)
-				@molecules.TextField("member-token-revoke-id", data.T("member_tokens.token_id"), templ.Attributes{"name": "token_id", "required": true})
+				@molecules.TextField("member-token-revoke-id", data.T("member_tokens.token_id"), templ.Attributes{"name": "token_id", "value": page.RevokeTokenID, "required": true})
 				@atoms.Button(atoms.ButtonProps{Class: "btn-error", Label: data.T("member_tokens.revoke"), Attrs: templ.Attributes{"type": "submit", "name": "action", "value": "revoke"}})
 			</form>
 		</section>

@@ -67,6 +67,19 @@ func TestMemberTokenManagementBrowser(t *testing.T) {
 	if selfCreate.Code != http.StatusUnprocessableEntity || strings.Contains(selfCreate.Body.String(), "Copy this token now") {
 		t.Fatalf("self member token create = %d", selfCreate.Code)
 	}
+	empty := request(handler, http.MethodGet, base+"?member_id="+target.String(), nil, cookies, nil)
+	if empty.Code != http.StatusOK || !strings.Contains(empty.Body.String(), "No tokens for this member") {
+		t.Fatalf("empty member token inventory = %d, %s", empty.Code, empty.Body.String())
+	}
+	rejected := request(handler, http.MethodPost, base, url.Values{"csrf": {session.CSRFSecret}, "action": {"create"}, "member_id": {target.String()}, "name": {"draft token"}, "scopes": {"clients:delete"}, "expires_at": {"2099-12-31"}}, cookies, nil)
+	for _, want := range []string{"Could not create the token", "Each scope must be held by both you and the member", `value="draft token"`, `value="clients:delete"`, `value="2099-12-31"`, `value="` + target.String() + `" selected`} {
+		if rejected.Code != http.StatusUnprocessableEntity || !strings.Contains(rejected.Body.String(), want) {
+			t.Fatalf("rejected member token missing %q: %d, %s", want, rejected.Code, rejected.Body.String())
+		}
+	}
+	if strings.Contains(rejected.Body.String(), "Copy this token now") {
+		t.Fatal("rejected request displayed a token secret")
+	}
 	created := request(handler, http.MethodPost, base, url.Values{"csrf": {session.CSRFSecret}, "action": {"create"}, "member_id": {target.String()}, "name": {"recipient token"}, "scopes": {"workspace:read"}}, cookies, nil)
 	if created.Code != http.StatusOK || !strings.Contains(created.Body.String(), "Copy this token now") {
 		t.Fatalf("member token create = %d, %s", created.Code, created.Body.String())
@@ -114,10 +127,21 @@ func TestMemberTokenWriteOnlyConcealsTargetAndSecret(t *testing.T) {
 	if page.Code != http.StatusOK || strings.Contains(page.Body.String(), "target@example.com") || strings.Contains(page.Body.String(), member.String()) {
 		t.Fatalf("write-only page = %d, %s", page.Code, page.Body.String())
 	}
-	for _, target := range []string{member.String(), "invalid"} {
-		response := request(handler, http.MethodPost, base, url.Values{"csrf": {session.CSRFSecret}, "action": {"create"}, "member_id": {target}, "name": {"blind"}, "scopes": {"workspace:read"}}, cookies, nil)
-		if response.Code != http.StatusNoContent || response.Body.Len() != 0 {
-			t.Fatalf("write-only create = %d, %s", response.Code, response.Body.String())
+	var processed string
+	for _, action := range []string{"create", "update", "revoke"} {
+		for _, target := range []string{member.String(), "invalid"} {
+			for _, scope := range []string{"workspace:read", "clients:delete"} {
+				response := request(handler, http.MethodPost, base, url.Values{"csrf": {session.CSRFSecret}, "action": {action}, "member_id": {target}, "name": {"blind"}, "token_id": {"invalid"}, "scopes": {scope}}, cookies, nil)
+				body := response.Body.String()
+				if response.Code != http.StatusOK || !strings.Contains(body, "Request processed. This does not confirm whether a change was made.") || strings.Contains(body, "Copy this token now") || strings.Contains(body, "target@example.com") || strings.Contains(body, member.String()) {
+					t.Fatalf("write-only %s = %d, %s", action, response.Code, body)
+				}
+				if processed == "" {
+					processed = body
+				} else if body != processed {
+					t.Fatal("write-only response revealed the action outcome")
+				}
+			}
 		}
 	}
 	var count int

@@ -18,6 +18,13 @@ type memberTokenPageData struct {
 	CanRead        bool
 	Secret         string
 	Message        string
+	FailedAction   string
+	Name           string
+	CreateScopes   string
+	ExpiresAt      string
+	UpdateScopes   string
+	UpdateTokenID  string
+	RevokeTokenID  string
 	ReadbackFailed bool
 }
 
@@ -51,14 +58,16 @@ func (h *Handler) memberTokensMutation(w http.ResponseWriter, r *http.Request) {
 		if raw := strings.TrimSpace(r.FormValue("expires_at")); raw != "" {
 			value, parseErr := time.Parse("2006-01-02", raw)
 			if parseErr != nil {
-				h.renderError(w, http.StatusUnprocessableEntity)
-				return
+				err = parseErr
+			} else {
+				expiresAt = &value
 			}
-			expiresAt = &value
 		}
-		var created identity.NewAPIToken
-		created, err = h.identity.CreateMemberAPIToken(r.Context(), principal, memberID, r.FormValue("name"), scopes, expiresAt, auditContext(r))
-		secret = created.Secret
+		if err == nil {
+			var created identity.NewAPIToken
+			created, err = h.identity.CreateMemberAPIToken(r.Context(), principal, memberID, r.FormValue("name"), scopes, expiresAt, auditContext(r))
+			secret = created.Secret
+		}
 	case "update":
 		err = h.identity.UpdateMemberAPITokenScopes(r.Context(), principal, memberID, tokenID, scopes, auditContext(r))
 	case "revoke":
@@ -69,11 +78,15 @@ func (h *Handler) memberTokensMutation(w http.ResponseWriter, r *http.Request) {
 	}
 	_, readErr := h.identity.AuthorizePrincipal(r.Context(), principal, workspaceID, identity.MembersRead)
 	if readErr != nil && (err == nil || errors.Is(err, identity.ErrNotFound) || errors.Is(err, identity.ErrForbidden)) {
-		w.WriteHeader(http.StatusNoContent)
+		h.renderMemberTokens(w, r, principal, session, csrf, 0, "", "member_tokens.processed", http.StatusOK)
 		return
 	}
 	if err != nil {
-		h.renderError(w, http.StatusUnprocessableEntity)
+		if readErr != nil {
+			h.renderError(w, http.StatusUnprocessableEntity)
+			return
+		}
+		h.renderMemberTokens(w, r, principal, session, csrf, memberID, "", "", http.StatusUnprocessableEntity)
 		return
 	}
 	h.renderMemberTokens(w, r, principal, session, csrf, memberID, secret, "member_tokens.saved", http.StatusOK)
@@ -91,6 +104,20 @@ func (h *Handler) renderMemberTokens(w http.ResponseWriter, r *http.Request, pri
 	}
 	if _, err := h.identity.AuthorizePrincipal(r.Context(), principal, principal.WorkspaceID, identity.MembersRead); err == nil {
 		page.CanRead = true
+		if status == http.StatusUnprocessableEntity && r.Method == http.MethodPost {
+			page.FailedAction = r.FormValue("action")
+			switch page.FailedAction {
+			case "create":
+				page.Name = r.FormValue("name")
+				page.CreateScopes = r.FormValue("scopes")
+				page.ExpiresAt = r.FormValue("expires_at")
+			case "update":
+				page.UpdateTokenID = r.FormValue("token_id")
+				page.UpdateScopes = r.FormValue("scopes")
+			case "revoke":
+				page.RevokeTokenID = r.FormValue("token_id")
+			}
+		}
 		page.Members, err = h.identity.ListMembers(r.Context(), principal)
 		if err != nil {
 			if secret == "" {
@@ -110,11 +137,13 @@ func (h *Handler) renderMemberTokens(w http.ResponseWriter, r *http.Request, pri
 		if err == nil && memberID != 0 {
 			page.Tokens, err = h.identity.ListMemberAPITokens(r.Context(), principal, memberID)
 			if err != nil {
-				if secret == "" {
+				if secret == "" && status != http.StatusUnprocessableEntity {
 					h.renderError(w, http.StatusNotFound)
 					return
 				}
-				page.ReadbackFailed = true
+				if secret != "" {
+					page.ReadbackFailed = true
+				}
 			} else {
 				page.MemberID = memberID
 			}
