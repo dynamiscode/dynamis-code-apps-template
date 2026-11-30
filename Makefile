@@ -40,7 +40,7 @@ test-unit:
 	node --test internal/web/assets/*.test.mjs
 	node --test scripts/pr-security-inventory.test.mjs
 	node --test scripts/check-action-links.test.mjs
-	node --test scripts/watch-ci.test.mjs scripts/watch-pr-checks.test.mjs scripts/race-shard.test.mjs
+	node --test scripts/watch-ci.test.mjs scripts/watch-pr-checks.test.mjs scripts/race-shard.test.mjs scripts/pre-pr-check.test.mjs
 	sh scripts/test-postgres-routing.sh
 
 test-postgres:
@@ -156,5 +156,9 @@ template-smoke:
 # Excluded (CI-only): workflow-check, vuln-check, docker-smoke, accessibility-smoke,
 # webmcp-smoke, template-smoke, and the Postgres job. See docs/development.md.
 ci-local: lint test-unit race deps-check generate-check templ-check css-check notes-check build secret-check
+
+.PHONY: pre-pr
+pre-pr:
+	sh scripts/pre-pr-check.sh
 
 verify: lint test-unit race deps-check workflow-check generate-check templ-check css-check notes-check build template-smoke
