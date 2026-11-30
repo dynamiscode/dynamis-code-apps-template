@@ -47,9 +47,10 @@ var SupportedEvents = []string{
 }
 
 type CreateInput struct {
-	Name   string
-	URL    string
-	Events []string
+	Name    string
+	URL     string
+	Events  []string
+	TokenID identity.APITokenID
 }
 
 type Webhook struct {
@@ -161,6 +162,17 @@ func (s *Service) Create(
 	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, "webhooks:create"); err != nil {
 		return NewWebhook{}, identity.ErrForbidden
 	}
+	designated, err := s.auth.BackgroundPrincipalInTx(ctx, tx, workspaceID, actor.UserID, input.TokenID)
+	if err != nil {
+		return NewWebhook{}, identity.ErrForbidden
+	}
+	if _, err := s.auth.PlanResourceAccessInTx(ctx, tx, designated, workspaceID, "clients:read"); err != nil {
+		return NewWebhook{}, identity.ErrForbidden
+	}
+	scopes, err := s.auth.BackgroundTokenScopesInTx(ctx, tx, workspaceID, actor.UserID, input.TokenID)
+	if err != nil {
+		return NewWebhook{}, err
+	}
 	var count int
 	if err := s.queryRow(ctx, tx, "SELECT COUNT(*) FROM webhooks WHERE workspace_id = ?", workspaceID).Scan(&count); err != nil {
 		return NewWebhook{}, err
@@ -175,13 +187,16 @@ func (s *Service) Create(
 	`, workspaceID, name, urlValue, ciphertext, keyVersion, encodeEvents(events), stamp(now)).Scan(&key); err != nil {
 		return NewWebhook{}, err
 	}
+	if _, err := s.exec(ctx, tx, `INSERT INTO webhook_authority (webhook_id, user_id, token_id, scopes) VALUES (?, ?, ?, ?)`, key, actor.UserID, input.TokenID, scopes); err != nil {
+		return NewWebhook{}, err
+	}
 	webhookID := WebhookID(key)
 	if err := s.auth.RecordAuditInTx(ctx, tx, identity.AuditEvent{
 		EventType: "webhook.created", ActorUserID: actor.UserID, AuthMethod: actor.AuthMethod,
 		WorkspaceID: workspaceID, TargetType: "webhook", TargetKey: int64(webhookID),
 		Action: "webhook.create", Outcome: "success", RequestID: audit.RequestID,
 		SourceAddress: audit.SourceAddress,
-		Metadata:      metadata(map[string]any{"events": events, "host": parsedHost(urlValue)}), CreatedAt: now,
+		Metadata:      metadata(map[string]any{"events": events, "host": parsedHost(urlValue), "credentialId": input.TokenID.String()}), CreatedAt: now,
 	}); err != nil {
 		return NewWebhook{}, err
 	}
@@ -526,11 +541,11 @@ func (s *Service) deliverOne(ctx context.Context, workspaceID identity.Workspace
 	var eventType, payload, urlValue, encrypted string
 	var attempt, keyVersion int
 	err := s.queryRow(ctx, s.db, `
-		SELECT d.id, d.webhook_id, d.event_id, d.event_type, d.payload,
+		SELECT d.id, d.webhook_id, d.event_id, d.event_type,
 			d.attempt_count, w.url, w.secret_ciphertext, w.secret_key_version
 		FROM webhook_deliveries d JOIN webhooks w ON w.id = d.webhook_id
 		WHERE d.id = ? AND d.status = 'pending' AND w.workspace_id = ?
-	`, deliveryID, workspaceID).Scan(&deliveryID, &webhookID, &eventKey, &eventType, &payload, &attempt, &urlValue, &encrypted, &keyVersion)
+	`, deliveryID, workspaceID).Scan(&deliveryID, &webhookID, &eventKey, &eventType, &attempt, &urlValue, &encrypted, &keyVersion)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
@@ -540,6 +555,20 @@ func (s *Service) deliverOne(ctx context.Context, workspaceID identity.Workspace
 	attempt++
 	if attempt < jobAttempt {
 		attempt = jobAttempt
+	}
+	payload, err = s.authorizeDeliveryRead(ctx, workspaceID, webhookID, deliveryID)
+	if err != nil {
+		if auditErr := s.auditDelivery(ctx, workspaceID, webhookID, "denied"); auditErr != nil {
+			return jobs.Failure{Category: "storage-error"}
+		}
+		return s.deliveryFailure(ctx, deliveryID, attempt, 0, "authorization-unavailable", now)
+	}
+	payload, err = s.authorizedPayload(ctx, workspaceID, webhookID, payload)
+	if err != nil {
+		if auditErr := s.auditDelivery(ctx, workspaceID, webhookID, "denied"); auditErr != nil {
+			return jobs.Failure{Category: "storage-error"}
+		}
+		return s.deliveryFailure(ctx, deliveryID, attempt, 0, "authorization-unavailable", now)
 	}
 	if _, err := s.exec(ctx, s.db, "UPDATE webhook_deliveries SET attempt_count = ? WHERE id = ? AND status = 'pending'", attempt, deliveryID); err != nil {
 		return jobs.Failure{Category: "storage-error"}
@@ -562,6 +591,13 @@ func (s *Service) deliverOne(ctx context.Context, workspaceID identity.Workspace
 	request.Header.Set("Webhook-Id", eventID)
 	request.Header.Set("Webhook-Timestamp", timestamp)
 	request.Header.Set("Webhook-Signature", "v1,"+base64.RawStdEncoding.EncodeToString(mac.Sum(nil)))
+	currentPayload, err := s.authorizedPayload(ctx, workspaceID, webhookID, payload)
+	if err != nil || currentPayload != payload {
+		if auditErr := s.auditDelivery(ctx, workspaceID, webhookID, "denied"); auditErr != nil {
+			return jobs.Failure{Category: "storage-error"}
+		}
+		return s.deliveryFailure(ctx, deliveryID, attempt, 0, "authorization-unavailable", now)
+	}
 	response, err := s.client.Do(request)
 	if err != nil {
 		return s.deliveryFailure(ctx, deliveryID, attempt, 0, "network-error", now)
@@ -572,6 +608,9 @@ func (s *Service) deliverOne(ctx context.Context, workspaceID identity.Workspace
 		return s.deliveryFailure(ctx, deliveryID, attempt, response.StatusCode, "remote-status", now)
 	}
 	outcome := evaluateDeliveryOutcome(attempt, maxAttempts, response.StatusCode, "", now)
+	if err := s.auditDelivery(ctx, workspaceID, webhookID, "success"); err != nil {
+		return jobs.Failure{Category: "storage-error"}
+	}
 	if _, err := s.exec(ctx, s.db, `
 		UPDATE webhook_deliveries SET status = ?, delivered_at = ?,
 		next_attempt_at = NULL, last_status_code = ?, last_error = NULL WHERE id = ? AND status = 'pending'

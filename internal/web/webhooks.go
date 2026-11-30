@@ -7,6 +7,7 @@ import (
 	"example.com/dynamis-code/apps-template/internal/web/viewmodel"
 	"example.com/dynamis-code/apps-template/internal/webhooks"
 	"net/http"
+	"time"
 )
 
 type webhookManager interface {
@@ -91,6 +92,21 @@ func (h *Handler) renderWebhooksPageForPrincipalWithStatus(
 		CanCreateWebhook: principal.Permissions["webhooks:create"], CanDeleteWebhook: principal.Permissions["webhooks:delete"],
 		CanRotateWebhook: principal.Permissions["webhooks:rotate"], WebhookSecretKeyConfigured: h.webhooks.SecretKeyConfigured(),
 		CanReadWebhook: principal.Permissions[identity.WebhooksRead],
+	}
+	if data.CanCreateWebhook {
+		tokens, err := h.identity.ListAPITokens(request.Context(), principal)
+		if err != nil {
+			if secret == "" {
+				h.renderError(writer, http.StatusInternalServerError)
+				return
+			}
+			data.WebhookReadbackFailed = true
+		}
+		for _, token := range tokens {
+			if token.RevokedAt == nil && (token.ExpiresAt == nil || token.ExpiresAt.After(time.Now())) {
+				data.Tokens = append(data.Tokens, token)
+			}
+		}
 	}
 	var registered []webhooks.Webhook
 	if data.CanReadWebhook {
@@ -182,8 +198,9 @@ func (h *Handler) webhookMutation(writer http.ResponseWriter, request *http.Requ
 			h.renderWebhookMutationError(writer, request, workspaceID, principal, session, csrf, "The requested webhook action is invalid.")
 			return
 		}
+		tokenID, _ := identity.ParseAPITokenID(request.FormValue("token_id"))
 		created, err := h.webhooks.Create(request.Context(), principal, workspaceID, webhooks.CreateInput{
-			Name: request.FormValue("name"), URL: request.FormValue("url"), Events: request.Form["events"],
+			Name: request.FormValue("name"), URL: request.FormValue("url"), Events: request.Form["events"], TokenID: tokenID,
 		}, auditContext(request))
 		if err != nil {
 			switch {

@@ -54,6 +54,11 @@ func (r *Resend) fromHeader() string {
 
 // Send posts one message. Response bodies are never echoed into errors.
 func (r *Resend) Send(ctx context.Context, recipient, subject, body string) error {
+	return r.SendIdempotent(ctx, recipient, subject, body, "")
+}
+
+// SendIdempotent asks Resend to deduplicate retries for 24 hours.
+func (r *Resend) SendIdempotent(ctx context.Context, recipient, subject, body, key string) error {
 	if strings.ContainsAny(recipient+subject, "\r\n") {
 		return errors.New("mail header contains invalid characters")
 	}
@@ -69,6 +74,9 @@ func (r *Resend) Send(ctx context.Context, recipient, subject, body string) erro
 	}
 	request.Header.Set("Authorization", "Bearer "+r.apiKey)
 	request.Header.Set("Content-Type", "application/json")
+	if key != "" {
+		request.Header.Set("Idempotency-Key", key)
+	}
 	response, err := resendClient.Do(request)
 	if err != nil {
 		return errors.New("Resend request failed")

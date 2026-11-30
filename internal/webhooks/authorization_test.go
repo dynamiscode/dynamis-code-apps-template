@@ -22,7 +22,7 @@ func TestWebhookActionsRespectTokenCeilingAndCurrentMembership(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	created, err := service.Create(ctx, actor, owner.WorkspaceID, CreateInput{Name: "test", URL: "https://example.com/hook", Events: []string{"client.created"}}, identity.AuditContext{})
+	created, err := service.Create(ctx, actor, owner.WorkspaceID, CreateInput{Name: "test", URL: "https://example.com/hook", Events: []string{"client.created"}, TokenID: webhookTestToken(t, auth, owner)}, identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,7 +38,7 @@ func TestWebhookActionsRespectTokenCeilingAndCurrentMembership(t *testing.T) {
 	if _, err := db.ExecContext(ctx, "DELETE FROM workspace_members WHERE workspace_id = ? AND user_id = ?", owner.WorkspaceID, owner.UserID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := service.Create(ctx, actor, owner.WorkspaceID, CreateInput{Name: "revoked", URL: "https://example.com/hook", Events: []string{"client.created"}}, identity.AuditContext{}); !errors.Is(err, identity.ErrForbidden) {
+	if _, err := service.Create(ctx, actor, owner.WorkspaceID, CreateInput{Name: "revoked", URL: "https://example.com/hook", Events: []string{"client.created"}, TokenID: token.ID}, identity.AuditContext{}); !errors.Is(err, identity.ErrForbidden) {
 		t.Fatalf("create after membership removal = %v", err)
 	}
 }

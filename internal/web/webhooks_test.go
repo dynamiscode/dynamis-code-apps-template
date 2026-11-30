@@ -19,6 +19,10 @@ import (
 func TestWebhooksBrowserLifecycleAndRedaction(t *testing.T) {
 	handler, db, auth, service, workspaceID, owner, _ := webhookWebTest(t)
 	ctx := context.Background()
+	token, err := auth.CreateAPIToken(ctx, mustPrincipal(t, auth, owner.UserID, workspaceID, "clients:read"), "webhook authority", []identity.Permission{"clients:read"}, nil, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
 	session, err := auth.CreateSession(ctx, owner.UserID, "local", "", time.Hour, identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
@@ -29,6 +33,9 @@ func TestWebhooksBrowserLifecycleAndRedaction(t *testing.T) {
 	page := request(handler, http.MethodGet, base, nil, cookies, nil)
 	if page.Code != http.StatusOK || page.Header().Get("Cache-Control") != "no-store" || strings.Contains(page.Body.String(), "data-webmcp-page") {
 		t.Fatalf("webhooks page = %d, headers=%v, body=%s", page.Code, page.Header(), page.Body.String())
+	}
+	if !strings.Contains(page.Body.String(), token.ID.String()) || strings.Contains(page.Body.String(), token.Secret) {
+		t.Fatalf("token selector missing metadata or exposed secret: %s", page.Body.String())
 	}
 	assertAccessiblePage(t, page.Body.String(), "HTTPS endpoint")
 	if !strings.Contains(page.Body.String(), `<html lang="en">`) || !strings.Contains(page.Body.String(), `class="card"`) || !strings.Contains(page.Body.String(), `name="csrf"`) {
@@ -65,7 +72,7 @@ func TestWebhooksBrowserLifecycleAndRedaction(t *testing.T) {
 
 	created := request(handler, http.MethodPost, base, url.Values{
 		"action": {"create"}, "csrf": {session.CSRFSecret}, "name": {"items"},
-		"url": {"https://hooks.example.test/events"}, "events": {"client.created", "client.deleted"},
+		"url": {"https://hooks.example.test/events"}, "events": {"client.created", "client.deleted"}, "token_id": {token.ID.String()},
 	}, cookies, nil)
 	if created.Code != http.StatusOK || created.Header().Get("Cache-Control") != "no-store" {
 		t.Fatalf("create webhook = %d, headers=%v, body=%s", created.Code, created.Header(), created.Body.String())
@@ -164,6 +171,10 @@ func TestWebhooksBrowserLifecycleAndRedaction(t *testing.T) {
 func TestWebhookSecretSurvivesReadbackFailure(t *testing.T) {
 	handler, db, auth, service, workspaceID, owner, rawHandler := webhookWebTest(t)
 	ctx := context.Background()
+	token, err := auth.CreateAPIToken(ctx, mustPrincipal(t, auth, owner.UserID, workspaceID, "clients:read"), "webhook authority", []identity.Permission{"clients:read"}, nil, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
 	session, err := auth.CreateSession(ctx, owner.UserID, "local", "", time.Hour, identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
@@ -174,7 +185,7 @@ func TestWebhookSecretSurvivesReadbackFailure(t *testing.T) {
 
 	created := request(handler, http.MethodPost, base, url.Values{
 		"action": {"create"}, "csrf": {session.CSRFSecret}, "name": {"readback"},
-		"url": {"https://hooks.example.test"}, "events": {"client.created"},
+		"url": {"https://hooks.example.test"}, "events": {"client.created"}, "token_id": {token.ID.String()},
 	}, cookies, nil)
 	if created.Code != http.StatusOK || !strings.Contains(created.Body.String(), "The webhook was saved") {
 		t.Fatalf("create readback failure = %d, %s", created.Code, created.Body.String())

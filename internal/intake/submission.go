@@ -103,7 +103,7 @@ func (s *Service) Submit(ctx context.Context, token string, input Submission, au
 		}
 	}
 	if s.queue != nil && len(emails) > 0 {
-		if err := jobs.EnqueueEmailTx(ctx, s.queue, tx, workspace, int64(client.ID), jobs.Email{
+		if err := jobs.EnqueueIntakeEmailTx(ctx, s.queue, tx, workspace, int64(client.ID), hashToken(token), jobs.Email{
 			Recipients: emails, Subject: "New intake submission", Body: s.publicURL + path,
 		}, time.Now().UTC()); err != nil {
 			return err

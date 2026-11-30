@@ -9,9 +9,10 @@ import (
 )
 
 type createWebhookRequest struct {
-	Name   string   `json:"name"`
-	URL    string   `json:"url"`
-	Events []string `json:"events"`
+	Name    string   `json:"name"`
+	URL     string   `json:"url"`
+	Events  []string `json:"events"`
+	TokenID string   `json:"tokenId"`
 }
 
 func (h *handler) listWebhooks(writer http.ResponseWriter, request *http.Request) {
@@ -55,8 +56,9 @@ func (h *handler) createWebhook(writer http.ResponseWriter, request *http.Reques
 		h.internal(writer, request)
 		return
 	}
+	tokenID, _ := identity.ParseAPITokenID(input.TokenID)
 	created, err := h.webhooks.Create(request.Context(), principal, workspaceID, webhooks.CreateInput{
-		Name: input.Name, URL: input.URL, Events: input.Events,
+		Name: input.Name, URL: input.URL, Events: input.Events, TokenID: tokenID,
 	}, h.auditContext(request))
 	if err != nil {
 		h.webhookProblem(writer, request, err)

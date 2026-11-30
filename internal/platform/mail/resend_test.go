@@ -43,6 +43,45 @@ func TestResendSendPostsToHTTPSAPIWithBearerKey(t *testing.T) {
 	}
 }
 
+func TestResendIdempotencyKey(t *testing.T) {
+	var keys []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		keys = append(keys, r.Header.Get("Idempotency-Key"))
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+	sender, err := NewResend(server.URL, "re_secret", "no-reply@example.com", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	router := &idempotencyTestRouter{sender: sender}
+	for range 2 {
+		if err := SendIdempotentFor(context.Background(), router, "workspace", "client@example.com", "Reminder", "Body", "reminder/123"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(keys) != 2 || keys[0] != "reminder/123" || keys[1] != keys[0] {
+		t.Fatalf("idempotency keys = %v", keys)
+	}
+	if router.workspace != "workspace" {
+		t.Fatalf("workspace = %q", router.workspace)
+	}
+}
+
+type idempotencyTestRouter struct {
+	sender    Sender
+	workspace string
+}
+
+func (r *idempotencyTestRouter) Send(context.Context, string, string, string) error {
+	return ErrNotConfigured
+}
+
+func (r *idempotencyTestRouter) SenderFor(_ context.Context, workspace string) (Sender, error) {
+	r.workspace = workspace
+	return r.sender, nil
+}
+
 func TestResendRejectedKeyIsReportedWithoutEchoingBody(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusUnauthorized)
