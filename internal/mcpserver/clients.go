@@ -189,7 +189,31 @@ func addClientTool[In, Out any](c clientTools, server *mcp.Server, h *handler, t
 	types map[reflect.Type]*jsonschema.Schema, adjust func(*jsonschema.Schema, *jsonschema.Schema),
 	run func(context.Context, *mcp.CallToolRequest, In) (Out, toolRun)) {
 	addToolWithTypes(server, h, tool, types, adjust, func(ctx context.Context, request *mcp.CallToolRequest, input In) (Out, toolRun) {
+		var workspace workspaceShortID
+		switch value := any(input).(type) {
+		case clientRefInput:
+			workspace = value.WorkspaceID
+		case fieldRefInput:
+			workspace = value.WorkspaceID
+		case optionDeleteInput:
+			workspace = value.WorkspaceID
+		}
+		deleteTool := tool.Name == "clients_delete_v1" || tool.Name == "client_fields_delete_v1" || tool.Name == "client_field_options_delete_v1"
+		hiddenBefore := false
+		if deleteTool && c.workspace(workspace) == principal(request).WorkspaceID {
+			var err error
+			hiddenBefore, err = c.hiddenClientMutation(ctx, request, tool.Name, input, clients.ErrNotFound)
+			if err != nil {
+				var out Out
+				return out, toolRun{workspaceID: principal(request).WorkspaceID, err: publicError(err)}
+			}
+		}
 		out, result := run(ctx, request, input)
+		if result.err == nil && result.pending == nil && hiddenBefore {
+			if value, ok := any(&out).(*deletedOutput); ok {
+				*value = deletedOutput{processed: true}
+			}
+		}
 		if result.err == nil || result.workspaceID != principal(request).WorkspaceID {
 			return out, result
 		}
@@ -211,7 +235,7 @@ func addClientTool[In, Out any](c clientTools, server *mcp.Server, h *handler, t
 			case *optionOutput:
 				*value = optionOutput{}
 			case *deletedOutput:
-				*value = deletedOutput{Deleted: true}
+				*value = deletedOutput{processed: true}
 			}
 			result.err = nil
 		}
@@ -250,7 +274,7 @@ func (c clientTools) register(h *handler, server *mcp.Server) {
 	addClientTool(c, server, h, &mcp.Tool{
 		Name: "clients_delete_v1", Description: "Permanently delete a client and its custom values after client-side human approval.",
 		Annotations: clientDestructive,
-	}, clientContractTypes, nil, c.deleteClient)
+	}, clientContractTypes, allowWriteOnly, c.deleteClient)
 	addClientTool(c, server, h, &mcp.Tool{
 		Name: "clients_values_list_v1", Description: "List a client's values for the workspace's active custom fields.", Annotations: clientRead,
 	}, clientContractTypes, func(_, output *jsonschema.Schema) { boundArray(output, "values", 50) }, c.listValues)
@@ -276,7 +300,7 @@ func (c clientTools) register(h *handler, server *mcp.Server) {
 	addClientTool(c, server, h, &mcp.Tool{
 		Name: "client_fields_delete_v1", Description: "Permanently delete an archived custom field and clear its values after client-side human approval.",
 		Annotations: clientDestructive,
-	}, clientContractTypes, nil, c.deleteField)
+	}, clientContractTypes, allowWriteOnly, c.deleteField)
 
 	addClientTool(c, server, h, &mcp.Tool{
 		Name: "client_field_options_list_v1", Description: "List a single-choice field's options.", Annotations: clientRead,
@@ -287,20 +311,20 @@ func (c clientTools) register(h *handler, server *mcp.Server) {
 	addClientTool(c, server, h, &mcp.Tool{
 		Name: "client_field_options_delete_v1", Description: "Delete an option and clear its values after client-side human approval.",
 		Annotations: clientDestructive,
-	}, clientContractTypes, nil, c.deleteOption)
+	}, clientContractTypes, allowWriteOnly, c.deleteOption)
 }
 
 func allowWriteOnly(_, output *jsonschema.Schema) {
 	readable := *output
 	*output = jsonschema.Schema{AnyOf: []*jsonschema.Schema{
 		&readable,
-		{Type: "object", Properties: map[string]*jsonschema.Schema{"success": {Type: "boolean", Enum: []any{true}}}, Required: []string{"success"}},
+		{Type: "object", Properties: map[string]*jsonschema.Schema{"processed": {Type: "boolean", Enum: []any{true}}}, Required: []string{"processed"}},
 	}}
 }
 
 func (output clientOutput) MarshalJSON() ([]byte, error) {
 	if output.ID == "" {
-		return []byte(`{"success":true}`), nil
+		return []byte(`{"processed":true}`), nil
 	}
 	type plain clientOutput
 	return json.Marshal(plain(output))
@@ -308,7 +332,7 @@ func (output clientOutput) MarshalJSON() ([]byte, error) {
 
 func (output fieldOutput) MarshalJSON() ([]byte, error) {
 	if output.ID == "" {
-		return []byte(`{"success":true}`), nil
+		return []byte(`{"processed":true}`), nil
 	}
 	type plain fieldOutput
 	return json.Marshal(plain(output))
@@ -316,7 +340,7 @@ func (output fieldOutput) MarshalJSON() ([]byte, error) {
 
 func (output optionOutput) MarshalJSON() ([]byte, error) {
 	if output.ID == "" {
-		return []byte(`{"success":true}`), nil
+		return []byte(`{"processed":true}`), nil
 	}
 	type plain optionOutput
 	return json.Marshal(plain(output))
@@ -326,7 +350,7 @@ type timelineMutationOutput clients.TimelineEntry
 
 func (output timelineMutationOutput) MarshalJSON() ([]byte, error) {
 	if output.ID == 0 {
-		return []byte(`{"success":true}`), nil
+		return []byte(`{"processed":true}`), nil
 	}
 	return json.Marshal(clients.TimelineEntry(output))
 }
@@ -810,9 +834,18 @@ type (
 		Options []optionOutput `json:"options"`
 	}
 	deletedOutput struct {
-		Deleted bool `json:"deleted"`
+		Deleted   bool `json:"deleted"`
+		processed bool
 	}
 )
+
+func (output deletedOutput) MarshalJSON() ([]byte, error) {
+	if output.processed {
+		return []byte(`{"processed":true}`), nil
+	}
+	type plain deletedOutput
+	return json.Marshal(plain(output))
+}
 
 type timelineOutput struct {
 	Entries []clients.TimelineEntry `json:"entries"`

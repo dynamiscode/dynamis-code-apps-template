@@ -63,7 +63,7 @@
         {
           "type": "object",
           "properties": {
-            "success": {
+            "processed": {
               "type": "boolean",
               "enum": [
                 true
@@ -71,7 +71,7 @@
             }
           },
           "required": [
-            "success"
+            "processed"
           ]
         }
       ]
@@ -109,16 +109,34 @@
     },
     "name": "client_field_options_delete_v1",
     "outputSchema": {
-      "additionalProperties": false,
-      "properties": {
-        "deleted": {
-          "type": "boolean"
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "deleted": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "deleted"
+          ],
+          "type": "object"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "processed": {
+              "type": "boolean",
+              "enum": [
+                true
+              ]
+            }
+          },
+          "required": [
+            "processed"
+          ]
         }
-      },
-      "required": [
-        "deleted"
-      ],
-      "type": "object"
+      ]
     }
   },
   {
@@ -269,7 +287,7 @@
         {
           "type": "object",
           "properties": {
-            "success": {
+            "processed": {
               "type": "boolean",
               "enum": [
                 true
@@ -277,7 +295,7 @@
             }
           },
           "required": [
-            "success"
+            "processed"
           ]
         }
       ]
@@ -376,7 +394,7 @@
         {
           "type": "object",
           "properties": {
-            "success": {
+            "processed": {
               "type": "boolean",
               "enum": [
                 true
@@ -384,7 +402,7 @@
             }
           },
           "required": [
-            "success"
+            "processed"
           ]
         }
       ]
@@ -417,16 +435,34 @@
     },
     "name": "client_fields_delete_v1",
     "outputSchema": {
-      "additionalProperties": false,
-      "properties": {
-        "deleted": {
-          "type": "boolean"
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "deleted": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "deleted"
+          ],
+          "type": "object"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "processed": {
+              "type": "boolean",
+              "enum": [
+                true
+              ]
+            }
+          },
+          "required": [
+            "processed"
+          ]
         }
-      },
-      "required": [
-        "deleted"
-      ],
-      "type": "object"
+      ]
     }
   },
   {
@@ -598,7 +634,7 @@
         {
           "type": "object",
           "properties": {
-            "success": {
+            "processed": {
               "type": "boolean",
               "enum": [
                 true
@@ -606,7 +642,7 @@
             }
           },
           "required": [
-            "success"
+            "processed"
           ]
         }
       ]
@@ -707,7 +743,7 @@
         {
           "type": "object",
           "properties": {
-            "success": {
+            "processed": {
               "type": "boolean",
               "enum": [
                 true
@@ -715,7 +751,7 @@
             }
           },
           "required": [
-            "success"
+            "processed"
           ]
         }
       ]
@@ -829,7 +865,7 @@
         {
           "type": "object",
           "properties": {
-            "success": {
+            "processed": {
               "type": "boolean",
               "enum": [
                 true
@@ -837,7 +873,7 @@
             }
           },
           "required": [
-            "success"
+            "processed"
           ]
         }
       ]
@@ -870,16 +906,34 @@
     },
     "name": "clients_delete_v1",
     "outputSchema": {
-      "additionalProperties": false,
-      "properties": {
-        "deleted": {
-          "type": "boolean"
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "deleted": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "deleted"
+          ],
+          "type": "object"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "processed": {
+              "type": "boolean",
+              "enum": [
+                true
+              ]
+            }
+          },
+          "required": [
+            "processed"
+          ]
         }
-      },
-      "required": [
-        "deleted"
-      ],
-      "type": "object"
+      ]
     }
   },
   {
@@ -1255,7 +1309,7 @@
         {
           "type": "object",
           "properties": {
-            "success": {
+            "processed": {
               "type": "boolean",
               "enum": [
                 true
@@ -1263,7 +1317,7 @@
             }
           },
           "required": [
-            "success"
+            "processed"
           ]
         }
       ]
@@ -1471,7 +1525,7 @@
         {
           "type": "object",
           "properties": {
-            "success": {
+            "processed": {
               "type": "boolean",
               "enum": [
                 true
@@ -1479,7 +1533,7 @@
             }
           },
           "required": [
-            "success"
+            "processed"
           ]
         }
       ]
@@ -1636,7 +1690,7 @@
         {
           "type": "object",
           "properties": {
-            "success": {
+            "processed": {
               "type": "boolean",
               "enum": [
                 true
@@ -1644,7 +1698,7 @@
             }
           },
           "required": [
-            "success"
+            "processed"
           ]
         }
       ]
@@ -1755,7 +1809,7 @@
         {
           "type": "object",
           "properties": {
-            "success": {
+            "processed": {
               "type": "boolean",
               "enum": [
                 true
@@ -1763,7 +1817,7 @@
             }
           },
           "required": [
-            "success"
+            "processed"
           ]
         }
       ]
@@ -1879,7 +1933,7 @@
         {
           "type": "object",
           "properties": {
-            "success": {
+            "processed": {
               "type": "boolean",
               "enum": [
                 true
@@ -1887,7 +1941,7 @@
             }
           },
           "required": [
-            "success"
+            "processed"
           ]
         }
       ]
