@@ -24,11 +24,8 @@ templ ownershipPage(data ownershipPageData) {
 				<p>{ data.Page.T("ownership.expires", map[string]any{"time": data.Pending.ExpiresAt.UTC().Format(time.RFC3339)}) }</p>
 				<form action={ ownershipPath(data.Workspace.ID) } method="post">
 					<input type="hidden" name="csrf" value={ data.Page.CSRF }/>
-					<fieldset>
-						<legend>{ data.Page.T("ownership.cancel_confirm") }</legend>
-						@molecules.ConfirmationField("confirm-cancel-transfer", "confirm", data.Page.T("ownership.cancel_confirm"))
-						@atoms.Button(atoms.ButtonProps{Class: "btn-outline", Label: data.Page.T("ownership.cancel"), Attrs: templ.Attributes{"type": "submit", "name": "action", "value": "cancel"}})
-					</fieldset>
+					@molecules.ConfirmationField("confirm-cancel-transfer", "confirm", data.Page.T("ownership.cancel_confirm"))
+					@atoms.Button(atoms.ButtonProps{Class: "btn-outline", Label: data.Page.T("ownership.cancel"), Attrs: templ.Attributes{"type": "submit", "name": "action", "value": "cancel"}})
 				</form>
 			case "accept":
 				<p>{ data.Page.T("ownership.accept_explanation") }</p>
@@ -39,11 +36,8 @@ templ ownershipPage(data ownershipPageData) {
 				<form action={ ownershipPath(data.Workspace.ID) } method="post">
 					<input type="hidden" name="csrf" value={ data.Page.CSRF }/>
 					<input type="hidden" name="leave" value="1"/>
-					<fieldset>
-						<legend>{ data.Page.T("ownership.leave_confirm") }</legend>
-						@molecules.ConfirmationField("confirm-leave-workspace", "confirm", data.Page.T("ownership.leave_confirm"))
-						@atoms.Button(atoms.ButtonProps{Class: "btn-error", Label: data.Page.T("ownership.leave"), Attrs: templ.Attributes{"type": "submit", "name": "action", "value": "leave"}})
-					</fieldset>
+					@molecules.ConfirmationField("confirm-leave-workspace", "confirm", data.Page.T("ownership.leave_confirm"))
+					@atoms.Button(atoms.ButtonProps{Class: "btn-error", Label: data.Page.T("ownership.leave"), Attrs: templ.Attributes{"type": "submit", "name": "action", "value": "leave"}})
 				</form>
 			case "cancelled":
 				<p role="status">{ data.Page.T("ownership.cancelled") }</p>
@@ -75,11 +69,8 @@ templ ownershipConfirmation(data ownershipPageData, operation string) {
 			} else {
 				@molecules.TextField("ownership-password", data.Page.T("ownership.password"), templ.Attributes{"name": "password", "type": "password", "autocomplete": "current-password", "required": true})
 			}
-			<fieldset>
-				<legend>{ data.Page.T("ownership." + operation + "_confirm") }</legend>
-				@molecules.ConfirmationField("confirm-ownership-"+operation, "confirm", data.Page.T("ownership."+operation+"_confirm"))
-				@atoms.Button(atoms.ButtonProps{Class: "btn-primary", Label: data.Page.T("ownership." + operation), Attrs: templ.Attributes{"type": "submit", "name": "action", "value": operation}})
-			</fieldset>
+			@molecules.ConfirmationField("confirm-ownership-"+operation, "confirm", data.Page.T("ownership."+operation+"_confirm"))
+			@atoms.Button(atoms.ButtonProps{Class: "btn-primary", Label: data.Page.T("ownership." + operation), Attrs: templ.Attributes{"type": "submit", "name": "action", "value": operation}})
 		</form>
 	}
 }
