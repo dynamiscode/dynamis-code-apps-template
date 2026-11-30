@@ -241,6 +241,17 @@ type PageData struct {
 	MFARecoveryCodes                 []string
 	Passkeys                         []identity.Passkey
 	MFAStatus                        identity.MFAStatus
+	CanCreateWebhook                 bool
+	CanDeleteWebhook                 bool
+	CanRotateWebhook                 bool
+	CanUpdateWorkspaceEmail          bool
+	CanCreateEngagement              bool
+	CanUpdateEngagement              bool
+	CanReadEngagementStages          bool
+	CanCreateEngagementStage         bool
+	CanUpdateEngagementStage         bool
+	CanArchiveEngagementStage        bool
+	EngagementCanUpdate              map[engagement.ID]bool
 	Webhooks                         []webhooks.Webhook
 	SelectedWebhook                  webhooks.Webhook
 	WebhookDeliveries                []webhooks.Delivery

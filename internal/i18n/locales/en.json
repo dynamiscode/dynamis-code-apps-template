@@ -1,4 +1,5 @@
 {
+  "intake.stage_availability_unavailable": "Stage availability is unavailable. Ask a stage manager to check it.",
   "transactions.title": "Transactions",
   "transactions.totals": "Transactions totals",
   "transactions.totals_back": "Back to transactions",
