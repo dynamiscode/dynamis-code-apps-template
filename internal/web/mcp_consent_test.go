@@ -30,6 +30,17 @@ func consentQuery(clientID string) url.Values {
 	}
 }
 
+func TestParseMCPClientScopes(t *testing.T) {
+	raw := "clients:read clients:create clients:update clients:archive clients:restore clients:delete client_fields:read client_fields:create client_fields:archive client_fields:restore client_fields:delete resources:read resources:write clients:read"
+	scopes, err := parseMCPScopes(raw)
+	if err != nil || len(scopes) != 13 {
+		t.Fatalf("scopes = %v, %v", scopes, err)
+	}
+	if _, err := parseMCPScopes("clients:invented"); err == nil {
+		t.Fatal("unknown scope accepted")
+	}
+}
+
 func TestMCPConsentRequiresSessionAndApprovesOnce(t *testing.T) {
 	ctx := context.Background()
 	handler, auth, workspaceID, _ := testWebConfigured(t, 10, false, func(h *Handler) {

@@ -54,7 +54,7 @@ func clientsPage(data viewmodel.PageData) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			if data.CanEditClients {
+			if data.CanArchiveClients {
 				templ_7745c5c3_Err = clientArchiveDialog(data).Render(ctx, templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
@@ -233,21 +233,20 @@ func clientDetailPage(data viewmodel.PageData) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			if data.CanEditClients || data.CanManageFields {
+			if data.CanArchiveClients || data.CanRestoreClients || data.CanDeleteClients || data.CanManageFields {
 				actionPath := data.CurrentPath + "/" + data.Client.ID.String()
 				actions := []organisms.ListAction{}
 				if data.CanManageFields {
 					actions = append(actions, organisms.ListAction{Label: data.T("clients.fields_link"), Icon: "edit", Href: data.FieldsPath})
 				}
-				if data.CanEditClients {
-					if data.Client.ArchivedAt == nil {
-						actions = append(actions, organisms.ListAction{Label: data.T("clients.archive"), Icon: "archive", PostPath: clientContextURL(actionPath+"/archive", data.ClientReturnQuery), ClientArchiveName: data.Client.DisplayName})
-					} else {
-						actions = append(actions, organisms.ListAction{Label: data.T("common.restore"), Icon: "unarchive", PostPath: clientContextURL(actionPath+"/unarchive", data.ClientReturnQuery)})
-					}
-					if data.CanDeleteClients {
-						actions = append(actions, organisms.ListAction{Label: data.T("clients.delete_client"), Icon: "delete", PostPath: actionPath + "/delete", Confirm: data.T("clients.delete_client_confirm"), Danger: true, ClientDeleteName: data.Client.DisplayName})
-					}
+				if data.Client.ArchivedAt == nil && data.CanArchiveClients {
+					actions = append(actions, organisms.ListAction{Label: data.T("clients.archive"), Icon: "archive", PostPath: clientContextURL(actionPath+"/archive", data.ClientReturnQuery), ClientArchiveName: data.Client.DisplayName})
+				}
+				if data.Client.ArchivedAt != nil && data.CanRestoreClients {
+					actions = append(actions, organisms.ListAction{Label: data.T("common.restore"), Icon: "unarchive", PostPath: clientContextURL(actionPath+"/unarchive", data.ClientReturnQuery)})
+				}
+				if data.CanDeleteClients {
+					actions = append(actions, organisms.ListAction{Label: data.T("clients.delete_client"), Icon: "delete", PostPath: actionPath + "/delete", Confirm: data.T("clients.delete_client_confirm"), Danger: true, ClientDeleteName: data.Client.DisplayName})
 				}
 				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 9, "<div class=\"absolute right-0 top-0 z-20 [&_.list-action-items]:right-0\">")
 				if templ_7745c5c3_Err != nil {

@@ -1,6 +1,7 @@
 package web
 
 import (
+	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
@@ -8,6 +9,35 @@ import (
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/web/viewmodel"
 )
+
+func (h *Handler) clientMutationPrincipal(writer http.ResponseWriter, request *http.Request) (identity.Principal, bool) {
+	if err := request.ParseForm(); err != nil {
+		h.renderError(writer, http.StatusBadRequest)
+		return identity.Principal{}, false
+	}
+	principal, session, _, ok := h.workspaceSession(writer, request, identity.ParseWorkspaceIDOrZero(request.PathValue("workspaceId")), "")
+	if !ok {
+		return identity.Principal{}, false
+	}
+	if !h.identity.VerifyCSRF(request.Context(), session.ID, request.FormValue("csrf")) {
+		h.renderError(writer, http.StatusForbidden)
+		return identity.Principal{}, false
+	}
+	return principal, true
+}
+
+func (h *Handler) canAttemptClientAction(request *http.Request, principal identity.Principal, workspaceID identity.WorkspaceID, permission identity.Permission) bool {
+	_, err := h.identity.PlanResourceAccess(request.Context(), principal, workspaceID, permission)
+	return err == nil
+}
+
+func (h *Handler) redirectClientWrite(writer http.ResponseWriter, request *http.Request, workspaceID identity.WorkspaceID, clientID string, readable bool) {
+	destination := "/workspaces/" + workspaceID.String()
+	if readable {
+		destination = clientContextURL(h.clientsPath(workspaceID)+"/"+clientID, request.URL.Query().Get("return"))
+	}
+	h.redirect(writer, request, destination)
+}
 
 func clientDetailHref(data viewmodel.PageData, id string) string {
 	href := data.CurrentPath + "/" + id

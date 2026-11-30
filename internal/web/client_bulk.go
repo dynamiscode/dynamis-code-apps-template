@@ -15,7 +15,7 @@ func (h *Handler) bulkClients(writer http.ResponseWriter, request *http.Request)
 		h.renderError(writer, http.StatusNotFound)
 		return
 	}
-	principal, ok := h.mutationPrincipal(writer, request)
+	principal, ok := h.clientMutationPrincipal(writer, request)
 	if !ok {
 		return
 	}

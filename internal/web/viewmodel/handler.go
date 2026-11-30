@@ -102,6 +102,11 @@ type PageData struct {
 	ClientFields               []ClientFieldRow
 	FieldDraft                 clients.FieldInput
 	CanManageFields            bool
+	CanReadClientFields        bool
+	CanCreateClientFields      bool
+	CanArchiveClientFields     bool
+	CanRestoreClientFields     bool
+	CanDeleteClientFields      bool
 	IntakeEnabled              bool
 	IntakeActive               bool
 	IntakeReady                bool
@@ -109,6 +114,10 @@ type PageData struct {
 	IntakeUnavailable          bool
 	FieldsPath                 string
 	CanEditClients             bool
+	CanCreateClients           bool
+	CanUpdateClients           bool
+	CanArchiveClients          bool
+	CanRestoreClients          bool
 	CanDeleteClients           bool
 	ClientsEnabled             bool
 	CatalogEnabled             bool

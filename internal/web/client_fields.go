@@ -38,16 +38,24 @@ func (h *Handler) renderClientFieldList(
 		return
 	}
 	workspaceID := identity.ParseWorkspaceIDOrZero(request.PathValue("workspaceId"))
-	principal, session, csrf, ok := h.workspaceSession(writer, request, workspaceID, identity.ResourcesRead)
+	principal, session, csrf, ok := h.workspaceSession(writer, request, workspaceID, "")
 	if !ok {
 		return
 	}
-	fields, err := h.clients.ListFields(request.Context(), principal, workspaceID, clients.ListFieldsInput{
-		IncludeArchived: true,
-	})
-	if err != nil {
-		h.clientError(writer, request, err)
+	canRead := h.canAttemptClientAction(request, principal, workspaceID, "client_fields:read")
+	canCreate := h.canAttemptClientAction(request, principal, workspaceID, "client_fields:create")
+	if !canRead && !canCreate {
+		h.renderError(writer, http.StatusForbidden)
 		return
+	}
+	var fields []clients.Field
+	var err error
+	if canRead {
+		fields, err = h.clients.ListFields(request.Context(), principal, workspaceID, clients.ListFieldsInput{IncludeArchived: true})
+		if err != nil {
+			h.clientError(writer, request, err)
+			return
+		}
 	}
 	rows, err := h.clientFieldRows(request, principal, workspaceID, fields)
 	if err != nil {
@@ -75,11 +83,15 @@ func (h *Handler) renderClientFieldList(
 		Title: "Custom fields", ErrorKey: errorKey, CSRF: csrf,
 		Workspace: workspaceByID(workspaces, workspaceID), Workspaces: workspaces,
 		NavPage: "clients", NavSection: "clients",
-		CurrentPath:     h.clientFieldsPath(workspaceID),
-		ClientFields:    rows,
-		CanManageFields: principal.Permissions[identity.WorkspaceUpdate],
-		FieldDraft:      draft,
-		FieldsPath:      h.clientFieldsPath(workspaceID),
+		CurrentPath:            h.clientFieldsPath(workspaceID),
+		ClientFields:           rows,
+		CanReadClientFields:    canRead,
+		CanCreateClientFields:  canCreate,
+		CanArchiveClientFields: h.canAttemptClientAction(request, principal, workspaceID, "client_fields:archive"),
+		CanRestoreClientFields: h.canAttemptClientAction(request, principal, workspaceID, "client_fields:restore"),
+		CanDeleteClientFields:  h.canAttemptClientAction(request, principal, workspaceID, "client_fields:delete"),
+		FieldDraft:             draft,
+		FieldsPath:             h.clientFieldsPath(workspaceID),
 	})
 }
 
@@ -100,7 +112,7 @@ func (h *Handler) createClientField(writer http.ResponseWriter, request *http.Re
 		h.renderError(writer, http.StatusNotFound)
 		return
 	}
-	principal, ok := h.mutationPrincipal(writer, request)
+	principal, ok := h.clientMutationPrincipal(writer, request)
 	if !ok {
 		return
 	}
@@ -135,7 +147,7 @@ func (h *Handler) changeClientField(writer http.ResponseWriter, request *http.Re
 		h.renderError(writer, http.StatusNotFound)
 		return
 	}
-	principal, ok := h.mutationPrincipal(writer, request)
+	principal, ok := h.clientMutationPrincipal(writer, request)
 	if !ok {
 		return
 	}
@@ -161,7 +173,7 @@ func (h *Handler) deleteClientField(writer http.ResponseWriter, request *http.Re
 		h.renderError(writer, http.StatusNotFound)
 		return
 	}
-	principal, ok := h.mutationPrincipal(writer, request)
+	principal, ok := h.clientMutationPrincipal(writer, request)
 	if !ok {
 		return
 	}

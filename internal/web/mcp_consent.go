@@ -118,7 +118,11 @@ func parseMCPScopes(value string) ([]identity.Permission, error) {
 	var scopes []identity.Permission
 	for _, field := range strings.Fields(value) {
 		scope := identity.Permission(field)
-		if scope != identity.ResourcesRead && scope != identity.ResourcesWrite {
+		switch scope {
+		case identity.ResourcesRead, identity.ResourcesWrite,
+			"clients:read", "clients:create", "clients:update", "clients:archive", "clients:restore", "clients:delete",
+			"client_fields:read", "client_fields:create", "client_fields:archive", "client_fields:restore", "client_fields:delete":
+		default:
 			return nil, identity.ErrOAuthInvalidRequest
 		}
 		if !slices.Contains(scopes, scope) {
@@ -160,7 +164,8 @@ func (h *Handler) consentWorkspaces(ctx context.Context, userID identity.UserID,
 	for _, workspace := range workspaces {
 		allowed := true
 		for _, scope := range scopes {
-			if _, err := h.identity.Authorize(ctx, userID, workspace.ID, scope); err != nil {
+			actor := identity.Principal{UserID: userID, WorkspaceID: workspace.ID, AuthMethod: "session"}
+			if _, err := h.identity.PlanResourceAccess(ctx, actor, workspace.ID, scope); err != nil {
 				allowed = false
 				break
 			}

@@ -146,6 +146,9 @@ func (h *Handler) viewRequest(writer http.ResponseWriter, request *http.Request)
 	if listKey == listviews.ListMembers {
 		permission = identity.MembersRead
 	}
+	if listKey == listviews.ListClients {
+		permission = "clients:read"
+	}
 	principal, ok := h.clientPreferencePrincipal(writer, request, permission)
 	if !ok {
 		return "", identity.Principal{}, 0, false

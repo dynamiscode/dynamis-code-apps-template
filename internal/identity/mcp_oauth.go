@@ -559,7 +559,8 @@ func mcpScopesOnly(scopes []Permission) bool {
 		switch scope {
 		case ResourcesRead, ResourcesWrite,
 			"clients:read", "clients:create", "clients:update",
-			"clients:archive", "clients:restore", "clients:delete":
+			"clients:archive", "clients:restore", "clients:delete",
+			"client_fields:read", "client_fields:create", "client_fields:archive", "client_fields:restore", "client_fields:delete":
 		default:
 			return false
 		}

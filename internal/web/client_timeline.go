@@ -54,13 +54,13 @@ func (h *Handler) addClientTimelineEntry(w http.ResponseWriter, r *http.Request)
 		h.renderError(w, http.StatusNotFound)
 		return
 	}
-	principal, ok := h.mutationPrincipal(w, r)
+	principal, ok := h.clientMutationPrincipal(w, r)
 	if !ok {
 		return
 	}
 	workspaceID := identity.ParseWorkspaceIDOrZero(r.PathValue("workspaceId"))
 	clientID := clients.ParseClientIDOrZero(r.PathValue("clientId"))
-	if _, _, _, ok := h.workspaceSession(w, r, workspaceID, identity.ResourcesWrite); !ok {
+	if _, _, _, ok := h.workspaceSession(w, r, workspaceID, "clients:update"); !ok {
 		return
 	}
 	draft := viewmodel.TimelineDraft{Type: r.FormValue("type"), Channel: r.FormValue("channel"), Text: r.FormValue("text"), Corrects: r.FormValue("corrects")}
@@ -75,6 +75,7 @@ func (h *Handler) addClientTimelineEntry(w http.ResponseWriter, r *http.Request)
 	}
 	input := clients.TimelineInput{Type: draft.Type, Channel: draft.Channel, Text: draft.Text}
 	var err error
+	var entry clients.TimelineEntry
 	if draft.Corrects != "" {
 		var id clients.TimelineEntryID
 		id, err = clients.ParseTimelineEntryID(draft.Corrects)
@@ -85,7 +86,7 @@ func (h *Handler) addClientTimelineEntry(w http.ResponseWriter, r *http.Request)
 		}
 	}
 	if err == nil {
-		_, err = h.clients.AddTimelineEntry(r.Context(), principal, workspaceID, clientID, input, auditContext(r))
+		entry, err = h.clients.AddTimelineEntry(r.Context(), principal, workspaceID, clientID, input, auditContext(r))
 	}
 	if err != nil {
 		key := ""
@@ -110,5 +111,5 @@ func (h *Handler) addClientTimelineEntry(w http.ResponseWriter, r *http.Request)
 		}
 		return
 	}
-	h.redirect(w, r, clientContextURL(h.clientsPath(workspaceID)+"/"+clientID.String(), r.URL.Query().Get("return")))
+	h.redirectClientWrite(w, r, workspaceID, clientID.String(), entry.ID != 0)
 }

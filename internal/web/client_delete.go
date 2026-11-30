@@ -11,7 +11,7 @@ import (
 
 func (h *Handler) renderClientDeleteConfirmation(writer http.ResponseWriter, request *http.Request, ids []clients.ClientID, back string, bulk bool) {
 	workspaceID := identity.ParseWorkspaceIDOrZero(request.PathValue("workspaceId"))
-	principal, session, csrf, ok := h.workspaceSession(writer, request, workspaceID, identity.WorkspaceUpdate)
+	principal, session, csrf, ok := h.workspaceSession(writer, request, workspaceID, "clients:delete")
 	if !ok {
 		return
 	}

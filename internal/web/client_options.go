@@ -64,7 +64,7 @@ func (h *Handler) createClientFieldOption(writer http.ResponseWriter, request *h
 		h.renderError(writer, http.StatusNotFound)
 		return
 	}
-	principal, ok := h.mutationPrincipal(writer, request)
+	principal, ok := h.clientMutationPrincipal(writer, request)
 	if !ok {
 		return
 	}
@@ -94,7 +94,7 @@ func (h *Handler) deleteClientFieldOption(writer http.ResponseWriter, request *h
 		h.renderError(writer, http.StatusNotFound)
 		return
 	}
-	principal, ok := h.mutationPrincipal(writer, request)
+	principal, ok := h.clientMutationPrincipal(writer, request)
 	if !ok {
 		return
 	}

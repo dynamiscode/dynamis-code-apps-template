@@ -78,3 +78,22 @@ func TestOAuthConditionalClientScopesFollowCurrentAuthority(t *testing.T) {
 		t.Fatalf("revoked access = %v", err)
 	}
 }
+
+func TestOAuthClientFieldScopes(t *testing.T) {
+	fixture, _ := newOAuthFixture(t)
+	scopes := []Permission{"client_fields:read", "client_fields:create", "client_fields:archive", "client_fields:restore", "client_fields:delete"}
+	code := fixture.approve(t, scopes)
+	tokens := fixture.exchange(t, code)
+	principal, err := fixture.service.AuthenticateOAuthAccessToken(context.Background(), tokens.AccessToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, scope := range scopes {
+		if _, err := fixture.service.PlanResourceAccess(context.Background(), principal, fixture.workspaceID, scope); err != nil {
+			t.Errorf("%s: %v", scope, err)
+		}
+	}
+	if _, err := fixture.service.PlanResourceAccess(context.Background(), principal, fixture.workspaceID, "clients:read"); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("unissued client scope = %v", err)
+	}
+}

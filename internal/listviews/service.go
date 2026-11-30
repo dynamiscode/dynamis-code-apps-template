@@ -73,8 +73,7 @@ func (s *Service) List(ctx context.Context, actor identity.Principal, workspaceI
 	if err := validListKey(listKey); err != nil {
 		return nil, 0, err
 	}
-	principal, err := s.auth.AuthorizePrincipal(ctx, actor, workspaceID, identity.ResourcesRead)
-	if err != nil || !canReadList(principal, listKey) {
+	if err := s.authorizeList(ctx, actor, workspaceID, listKey); err != nil {
 		return nil, 0, identity.ErrForbidden
 	}
 	rows, err := s.db.QueryContext(ctx, database.Rebind(s.driver, `
@@ -113,8 +112,7 @@ func (s *Service) Create(ctx context.Context, actor identity.Principal, workspac
 	if err != nil {
 		return View{}, err
 	}
-	principal, err := s.auth.AuthorizePrincipal(ctx, actor, workspaceID, identity.ResourcesRead)
-	if err != nil || !canReadList(principal, listKey) {
+	if err := s.authorizeList(ctx, actor, workspaceID, listKey); err != nil {
 		return View{}, identity.ErrForbidden
 	}
 	if shared {
@@ -198,8 +196,7 @@ func (s *Service) SetDefault(ctx context.Context, actor identity.Principal, work
 		return err
 	}
 	defer tx.Rollback()
-	principal, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, identity.ResourcesRead)
-	if err != nil || !canReadList(principal, listKey) {
+	if err := s.authorizeListInTx(ctx, tx, actor, workspaceID, listKey); err != nil {
 		return identity.ErrForbidden
 	}
 	if _, err := tx.ExecContext(ctx, database.Rebind(s.driver, `
@@ -226,15 +223,11 @@ func (s *Service) SetDefault(ctx context.Context, actor identity.Principal, work
 
 // Get returns one view the actor can see.
 func (s *Service) Get(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, id int64) (View, error) {
-	principal, err := s.auth.AuthorizePrincipal(ctx, actor, workspaceID, identity.ResourcesRead)
-	if err != nil {
-		return View{}, identity.ErrForbidden
-	}
 	view, err := s.visibleTo(ctx, s.db, actor, workspaceID, id)
 	if err != nil {
 		return View{}, err
 	}
-	if !canReadList(principal, view.ListKey) {
+	if err := s.authorizeList(ctx, actor, workspaceID, view.ListKey); err != nil {
 		return View{}, identity.ErrForbidden
 	}
 	return view, nil
@@ -256,16 +249,11 @@ func (s *Service) visibleTo(ctx context.Context, q queryer, actor identity.Princ
 // loadForChange reads a view the actor may change: their own personal view, or a shared view they created or may
 // manage as a workspace admin.
 func (s *Service) loadForChange(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspaceID identity.WorkspaceID, id int64) (View, error) {
-	// A removed member keeps no rights to change views, even their own personal ones.
-	principal, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, identity.ResourcesRead)
-	if err != nil {
-		return View{}, identity.ErrForbidden
-	}
 	view, err := s.visibleTo(ctx, tx, actor, workspaceID, id)
 	if err != nil {
 		return View{}, err
 	}
-	if !canReadList(principal, view.ListKey) {
+	if err := s.authorizeListInTx(ctx, tx, actor, workspaceID, view.ListKey); err != nil {
 		return View{}, identity.ErrForbidden
 	}
 	if view.Shared {
@@ -346,6 +334,30 @@ func validate(listKey, name string, state State) (string, string, error) {
 
 func canReadList(principal identity.Principal, listKey string) bool {
 	return listKey != ListTransactions || identity.CanReadTransactions(principal)
+}
+
+func (s *Service) authorizeList(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, listKey string) error {
+	if listKey == ListClients {
+		_, err := s.auth.PlanResourceAccess(ctx, actor, workspaceID, "clients:read")
+		return err
+	}
+	principal, err := s.auth.AuthorizePrincipal(ctx, actor, workspaceID, identity.ResourcesRead)
+	if err != nil || !canReadList(principal, listKey) {
+		return identity.ErrForbidden
+	}
+	return nil
+}
+
+func (s *Service) authorizeListInTx(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspaceID identity.WorkspaceID, listKey string) error {
+	if listKey == ListClients {
+		_, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "clients:read")
+		return err
+	}
+	principal, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, identity.ResourcesRead)
+	if err != nil || !canReadList(principal, listKey) {
+		return identity.ErrForbidden
+	}
+	return nil
 }
 
 func validListKey(listKey string) error {

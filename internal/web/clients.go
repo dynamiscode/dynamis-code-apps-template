@@ -35,6 +35,9 @@ func (h *Handler) EnableClients(service *clients.Service, preferences *listprefs
 	if service != nil {
 		h.registerListColumns(listviews.ListClients, func(ctx context.Context, principal identity.Principal, workspaceID identity.WorkspaceID) ([]viewmodel.ListColumn, error) {
 			fields, err := service.ListFields(ctx, principal, workspaceID, clients.ListFieldsInput{})
+			if errors.Is(err, identity.ErrForbidden) {
+				return clientColumns(nil), nil
+			}
 			return clientColumns(fields), err
 		})
 	}
@@ -71,13 +74,13 @@ func (h *Handler) setClientColumn(writer http.ResponseWriter, request *http.Requ
 		h.renderError(writer, http.StatusNotFound)
 		return
 	}
-	principal, ok := h.clientPreferencePrincipal(writer, request, identity.ResourcesRead)
+	principal, ok := h.clientPreferencePrincipal(writer, request, "clients:read")
 	if !ok {
 		return
 	}
 	workspaceID := identity.ParseWorkspaceIDOrZero(request.PathValue("workspaceId"))
 	fields, err := h.clients.ListFields(request.Context(), principal, workspaceID, clients.ListFieldsInput{})
-	if err != nil {
+	if err != nil && !errors.Is(err, identity.ErrForbidden) {
 		h.clientError(writer, request, err)
 		return
 	}
@@ -103,7 +106,7 @@ func (h *Handler) resetClientColumns(writer http.ResponseWriter, request *http.R
 		h.renderError(writer, http.StatusNotFound)
 		return
 	}
-	principal, ok := h.clientPreferencePrincipal(writer, request, identity.ResourcesRead)
+	principal, ok := h.clientPreferencePrincipal(writer, request, "clients:read")
 	if !ok {
 		return
 	}
@@ -127,7 +130,7 @@ func (h *Handler) renderClientList(
 		return
 	}
 	workspaceID := identity.ParseWorkspaceIDOrZero(request.PathValue("workspaceId"))
-	principal, session, csrf, ok := h.workspaceSession(writer, request, workspaceID, identity.ResourcesRead)
+	principal, session, csrf, ok := h.workspaceSession(writer, request, workspaceID, "clients:read")
 	if !ok {
 		return
 	}
@@ -137,7 +140,7 @@ func (h *Handler) renderClientList(
 		query.Del("archived")
 	}
 	fields, err := h.clients.ListFields(request.Context(), principal, workspaceID, clients.ListFieldsInput{})
-	if err != nil {
+	if err != nil && !errors.Is(err, identity.ErrForbidden) {
 		h.clientError(writer, request, err)
 		return
 	}
@@ -274,23 +277,20 @@ func (h *Handler) renderClientList(
 		HasVisibleClientColumns: hasVisibleClientColumns(visible), HasClientFilters: len(form.Filter.Filters) > 0,
 		HiddenClientSort:       hiddenSort,
 		ClearClientFiltersPath: clearFilters, ClientQuerySuffix: querySuffix, ClientReturnQuery: cloneClientQuery(query).Encode(),
-		CanEditClients:   principal.Permissions[identity.ResourcesWrite],
-		ListSelectable:   principal.Permissions[identity.ResourcesWrite],
-		CanDeleteClients: principal.Permissions[identity.WorkspaceUpdate],
-		ClientDraft:      draft,
-		FieldsPath:       h.clientFieldsPath(workspaceID),
-		CanManageFields:  principal.Permissions[identity.WorkspaceUpdate],
-		IntakeEnabled:    intakeEnabled, IntakeActive: intakeActive, IntakeReady: intakeReady, IntakeUnavailable: intakeUnavailable, IntakeLink: intakeLink,
+		CanCreateClients:  h.canAttemptClientAction(request, principal, workspaceID, "clients:create"),
+		CanEditClients:    h.canAttemptClientAction(request, principal, workspaceID, "clients:update"),
+		CanArchiveClients: h.canAttemptClientAction(request, principal, workspaceID, "clients:archive"),
+		CanRestoreClients: h.canAttemptClientAction(request, principal, workspaceID, "clients:restore"),
+		CanDeleteClients:  h.canAttemptClientAction(request, principal, workspaceID, "clients:delete"),
+		ListSelectable:    h.canAttemptClientAction(request, principal, workspaceID, "clients:archive") || h.canAttemptClientAction(request, principal, workspaceID, "clients:delete"),
+		ClientDraft:       draft,
+		FieldsPath:        h.clientFieldsPath(workspaceID),
+		CanManageFields:   h.canAttemptClientAction(request, principal, workspaceID, "client_fields:read"),
+		IntakeEnabled:     intakeEnabled, IntakeActive: intakeActive, IntakeReady: intakeReady, IntakeUnavailable: intakeUnavailable, IntakeLink: intakeLink,
 	})
 }
 
 func (h *Handler) renderClientPage(writer http.ResponseWriter, request *http.Request, status int, component func(viewmodel.PageData) templ.Component, data viewmodel.PageData) {
-	if h.engagement != nil {
-		_, _, _, ok := h.workspaceSession(writer, request, data.Workspace.ID, identity.ResourcesRead)
-		if !ok {
-			return
-		}
-	}
 	data.FilesEnabled = h.filesEnabled
 	data.ClientsEnabled = h.clientsEnabled
 	data.SingleWorkspace = h.workspaceMode == config.WorkspaceModeSingle
@@ -357,7 +357,7 @@ func (h *Handler) createClient(writer http.ResponseWriter, request *http.Request
 		h.renderError(writer, http.StatusNotFound)
 		return
 	}
-	principal, ok := h.mutationPrincipal(writer, request)
+	principal, ok := h.clientMutationPrincipal(writer, request)
 	if !ok {
 		return
 	}
@@ -376,12 +376,16 @@ func (h *Handler) createClient(writer http.ResponseWriter, request *http.Request
 		h.clientError(writer, request, err)
 		return
 	}
+	destination := "/workspaces/" + workspaceID.String()
+	if client.ID != 0 {
+		destination = h.clientsPath(workspaceID) + "/" + client.ID.String()
+	}
 	if request.Header.Get("HX-Request") == "true" && request.FormValue("client_modal") == "1" {
-		writer.Header().Set("X-Client-Location", h.clientsPath(workspaceID)+"/"+client.ID.String())
+		writer.Header().Set("X-Client-Location", destination)
 		writer.WriteHeader(http.StatusNoContent)
 		return
 	}
-	h.redirect(writer, request, h.clientsPath(workspaceID)+"/"+client.ID.String())
+	h.redirect(writer, request, destination)
 }
 
 func (h *Handler) clientNew(writer http.ResponseWriter, request *http.Request) {
@@ -401,7 +405,7 @@ func (h *Handler) renderClientNew(
 		return
 	}
 	workspaceID := identity.ParseWorkspaceIDOrZero(request.PathValue("workspaceId"))
-	principal, session, csrf, ok := h.workspaceSession(writer, request, workspaceID, identity.ResourcesWrite)
+	principal, session, csrf, ok := h.workspaceSession(writer, request, workspaceID, "clients:create")
 	if !ok {
 		return
 	}
@@ -454,7 +458,7 @@ func (h *Handler) renderClientDetailWithTimeline(writer http.ResponseWriter, req
 	}
 	workspaceID := identity.ParseWorkspaceIDOrZero(request.PathValue("workspaceId"))
 	clientID := clients.ParseClientIDOrZero(request.PathValue("clientId"))
-	principal, session, csrf, ok := h.workspaceSession(writer, request, workspaceID, identity.ResourcesRead)
+	principal, session, csrf, ok := h.workspaceSession(writer, request, workspaceID, "clients:read")
 	if !ok {
 		return
 	}
@@ -539,7 +543,7 @@ func (h *Handler) renderClientDetailWithTimeline(writer http.ResponseWriter, req
 		return
 	}
 	values, err := h.clients.ListValues(request.Context(), principal, workspaceID, clientID)
-	if err != nil {
+	if err != nil && !errors.Is(err, identity.ErrForbidden) {
 		h.clientError(writer, request, err)
 		return
 	}
@@ -563,11 +567,11 @@ func (h *Handler) renderClientDetailWithTimeline(writer http.ResponseWriter, req
 		engagementNotes = request.FormValue("notes")
 	}
 	members, err = h.identity.ListMembers(request.Context(), principal)
-	if err != nil {
+	if err != nil && !errors.Is(err, identity.ErrForbidden) {
 		h.renderError(writer, http.StatusInternalServerError)
 		return
 	}
-	if h.engagement != nil {
+	if h.engagement != nil && principal.Permissions[identity.ResourcesRead] {
 		engagements, err = h.engagement.ListForClient(request.Context(), principal, workspaceID, clientID)
 		if err != nil {
 			h.renderError(writer, http.StatusInternalServerError)
@@ -690,8 +694,10 @@ func (h *Handler) renderClientDetailWithTimeline(writer http.ResponseWriter, req
 		ClientReturnQuery: request.URL.Query().Get("return"),
 		EngagementReturn:  engagementReturnPath(workspaceID, request.URL.Query().Get("engagement_return")),
 		FieldsPath:        h.clientFieldsPath(workspaceID),
-		CanManageFields:   principal.Permissions[identity.WorkspaceUpdate],
-		Client:            client, ClientValues: rows, ClientTimeline: entries, TimelineCorrectionPages: correctionPages, TimelinePage: page, TimelineDraft: timelineDraft, CanEditClients: principal.Permissions[identity.ResourcesWrite],
+		CanManageFields:   h.canAttemptClientAction(request, principal, workspaceID, "client_fields:read"),
+		CanArchiveClients: h.canAttemptClientAction(request, principal, workspaceID, "clients:archive"),
+		CanRestoreClients: h.canAttemptClientAction(request, principal, workspaceID, "clients:restore"),
+		Client:            client, ClientValues: rows, ClientTimeline: entries, TimelineCorrectionPages: correctionPages, TimelinePage: page, TimelineDraft: timelineDraft, CanEditClients: h.canAttemptClientAction(request, principal, workspaceID, "clients:update"),
 		TimelineCorrectionResults: correctionResults, TimelineCorrectionQuery: correctionQuery, TimelineCorrectionPage: correctionPage, TimelineCorrectionHasMore: correctionHasMore,
 		ClientTransactions: transactionsEntries, ClientTransactionsPage: transactionsPage, CanReadClientTransactions: canReadTransactions,
 		ClientDraft: editDraft, ClientEditRejected: draft != nil,
@@ -710,8 +716,8 @@ func (h *Handler) renderClientDetailWithTimeline(writer http.ResponseWriter, req
 			return ""
 		}(),
 		ClientValueDraft: request.FormValue("value"),
-		CanDeleteClients: principal.Permissions[identity.WorkspaceUpdate],
-		Engagements:      engagements, EngagementBookings: engagementBookings, EngagementStages: stages, EngagementMembers: members, EngagementEnabled: h.engagement != nil,
+		CanDeleteClients: h.canAttemptClientAction(request, principal, workspaceID, "clients:delete"),
+		Engagements:      engagements, EngagementBookings: engagementBookings, EngagementStages: stages, EngagementMembers: members, EngagementEnabled: h.engagement != nil && principal.Permissions[identity.ResourcesRead],
 		Activity: activity, ActivityPrevious: historyPrevious, ActivityNext: historyNext,
 		AgreementFiles: agreementFiles.Files, AgreementFilesTotal: agreementFiles.Total, AgreementFilesAvailable: agreementFilesAvailable,
 		AgreementSelectedFile: request.FormValue("selected_file_id"), AgreementDraftFile: request.FormValue("file_id"), AgreementDraftRecorded: request.FormValue("recorded") == "1",
@@ -749,7 +755,7 @@ func (h *Handler) setClientValue(writer http.ResponseWriter, request *http.Reque
 		h.renderError(writer, http.StatusNotFound)
 		return
 	}
-	principal, ok := h.mutationPrincipal(writer, request)
+	principal, ok := h.clientMutationPrincipal(writer, request)
 	if !ok {
 		return
 	}
@@ -757,13 +763,13 @@ func (h *Handler) setClientValue(writer http.ResponseWriter, request *http.Reque
 	clientID := clients.ParseClientIDOrZero(request.PathValue("clientId"))
 	fieldID := clients.ParseFieldIDOrZero(request.PathValue("fieldId"))
 	version, _ := strconv.ParseInt(request.FormValue("version"), 10, 64)
-	_, err := h.clients.SetValue(request.Context(), principal, workspaceID, clientID, version, fieldID,
+	client, err := h.clients.SetValue(request.Context(), principal, workspaceID, clientID, version, fieldID,
 		request.FormValue("value"), auditContext(request))
 	if err != nil {
 		h.clientValueError(writer, request, err)
 		return
 	}
-	h.redirect(writer, request, clientContextURL(h.clientsPath(workspaceID)+"/"+clientID.String(), request.URL.Query().Get("return")))
+	h.redirectClientWrite(writer, request, workspaceID, clientID.String(), client.ID != 0)
 }
 
 func (h *Handler) clearClientValue(writer http.ResponseWriter, request *http.Request) {
@@ -771,7 +777,7 @@ func (h *Handler) clearClientValue(writer http.ResponseWriter, request *http.Req
 		h.renderError(writer, http.StatusNotFound)
 		return
 	}
-	principal, ok := h.mutationPrincipal(writer, request)
+	principal, ok := h.clientMutationPrincipal(writer, request)
 	if !ok {
 		return
 	}
@@ -779,13 +785,13 @@ func (h *Handler) clearClientValue(writer http.ResponseWriter, request *http.Req
 	clientID := clients.ParseClientIDOrZero(request.PathValue("clientId"))
 	fieldID := clients.ParseFieldIDOrZero(request.PathValue("fieldId"))
 	version, _ := strconv.ParseInt(request.FormValue("version"), 10, 64)
-	_, err := h.clients.ClearValue(request.Context(), principal, workspaceID, clientID, version, fieldID,
+	client, err := h.clients.ClearValue(request.Context(), principal, workspaceID, clientID, version, fieldID,
 		auditContext(request))
 	if err != nil {
 		h.clientValueError(writer, request, err)
 		return
 	}
-	h.redirect(writer, request, clientContextURL(h.clientsPath(workspaceID)+"/"+clientID.String(), request.URL.Query().Get("return")))
+	h.redirectClientWrite(writer, request, workspaceID, clientID.String(), client.ID != 0)
 }
 
 // clientValueError re-renders the detail page with the message for a refused
@@ -812,7 +818,7 @@ func (h *Handler) changeClientProperty(writer http.ResponseWriter, request *http
 		h.renderError(writer, http.StatusNotFound)
 		return
 	}
-	principal, ok := h.mutationPrincipal(writer, request)
+	principal, ok := h.clientMutationPrincipal(writer, request)
 	if !ok {
 		return
 	}
@@ -842,7 +848,7 @@ func (h *Handler) changeClientProperty(writer http.ResponseWriter, request *http
 		h.renderError(writer, http.StatusBadRequest)
 		return
 	}
-	_, err = h.clients.Update(request.Context(), principal, workspaceID, clientID, version, input, auditContext(request))
+	client, err := h.clients.Update(request.Context(), principal, workspaceID, clientID, version, input, auditContext(request))
 	switch {
 	case errors.Is(err, clients.ErrPreconditionFailed):
 		h.renderClientDetail(writer, request, http.StatusConflict, "clients.error_changed", nil)
@@ -851,7 +857,7 @@ func (h *Handler) changeClientProperty(writer http.ResponseWriter, request *http
 	case err != nil:
 		h.clientError(writer, request, err)
 	default:
-		h.redirect(writer, request, clientContextURL(h.clientsPath(workspaceID)+"/"+clientID.String(), request.URL.Query().Get("return")))
+		h.redirectClientWrite(writer, request, workspaceID, clientID.String(), client.ID != 0)
 	}
 }
 
@@ -860,7 +866,7 @@ func (h *Handler) changeClient(writer http.ResponseWriter, request *http.Request
 		h.renderError(writer, http.StatusNotFound)
 		return
 	}
-	principal, ok := h.mutationPrincipal(writer, request)
+	principal, ok := h.clientMutationPrincipal(writer, request)
 	if !ok {
 		return
 	}
@@ -871,7 +877,7 @@ func (h *Handler) changeClient(writer http.ResponseWriter, request *http.Request
 	email := request.FormValue("email")
 	phone := request.FormValue("phone")
 	notes := request.FormValue("notes")
-	_, err := h.clients.Update(request.Context(), principal, workspaceID, clientID, version,
+	client, err := h.clients.Update(request.Context(), principal, workspaceID, clientID, version,
 		clients.UpdateInput{DisplayName: &displayName, Email: &email, Phone: &phone, Notes: &notes},
 		auditContext(request))
 	if err != nil {
@@ -887,7 +893,7 @@ func (h *Handler) changeClient(writer http.ResponseWriter, request *http.Request
 		h.clientError(writer, request, err)
 		return
 	}
-	h.redirect(writer, request, clientContextURL(h.clientsPath(workspaceID)+"/"+clientID.String(), request.URL.Query().Get("return")))
+	h.redirectClientWrite(writer, request, workspaceID, clientID.String(), client.ID != 0)
 }
 
 // clientErrorKey names the catalog message for a rejected client value.
