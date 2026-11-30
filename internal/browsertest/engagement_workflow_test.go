@@ -76,12 +76,14 @@ func TestEngagementFallbackAndRoles(t *testing.T) {
 	navigate(t, owner, detail)
 	click(t, owner, `details:has(#engagement-next-action) > summary`)
 	fill(t, owner, "#engagement-next-action", "   ")
-	click(t, owner, "#engagement-next-action-owner")
-	press(t, owner, kb.ArrowDown)
-	press(t, owner, "\r")
-	eventually(t, owner, `document.querySelector('#engagement-next-action-owner').value !== ''`, "owner was not selected")
+	ownerID := eval[string](t, owner, `Array.from(document.querySelector('#engagement-next-action-owner').options).find(option => option.value && !option.disabled)?.value ?? ''`)
+	if ownerID == "" {
+		t.Fatal("no eligible owner available")
+	}
+	selectByLabelID(t, owner, "engagement-next-action-owner", ownerID)
+	eventually(t, owner, fmt.Sprintf(`document.querySelector('#engagement-next-action-owner').value === %s`, jsString(ownerID)), "owner was not selected")
 	click(t, owner, `form:has(#engagement-next-action) button[type=submit]`)
-	eventually(t, owner, `document.querySelector('#engagement-next-action').value === '   ' && document.querySelector('#engagement-next-action-owner').value !== '' && Boolean(document.querySelector('#engagement-next-action-error'))`, "rejected action did not retain its draft and error")
+	eventually(t, owner, fmt.Sprintf(`document.querySelector('#engagement-next-action').value === '   ' && document.querySelector('#engagement-next-action-owner').value === %s && Boolean(document.querySelector('#engagement-next-action-error'))`, jsString(ownerID)), "rejected action did not retain its draft and error")
 	if eval[bool](t, owner, `!document.querySelector('dd')?.textContent.includes('No next action')`) {
 		t.Fatal("rejected action replaced the saved summary")
 	}
@@ -108,8 +110,11 @@ func TestEngagementFallbackAndRoles(t *testing.T) {
 			if got := eval[bool](t, tc.tab, `Boolean(document.querySelector('[data-engagement-create]'))`); got != tc.writer {
 				t.Fatalf("create control visible=%v, want %v", got, tc.writer)
 			}
-			if got := eval[bool](t, tc.tab, `Boolean(document.querySelector('.feature-list-heading-actions details > summary'))`); got != (tc.name == "owner") {
-				t.Fatalf("settings control visible=%v for %s", got, tc.name)
+			if !eval[bool](t, tc.tab, `Boolean(document.querySelector('.feature-list-heading-actions a[href$="/engagement-stages#stages"]'))`) {
+				t.Fatal("stage settings link missing for stage reader")
+			}
+			if got := eval[bool](t, tc.tab, `Boolean(document.querySelector('.feature-list-heading-actions a[href$="/engagement-stages#engagement-label"]'))`); got != (tc.name == "owner") {
+				t.Fatalf("rename settings control visible=%v for %s", got, tc.name)
 			}
 			navigate(t, tc.tab, detail)
 			eventually(t, tc.tab, fmt.Sprintf(`document.querySelector('h1')?.textContent.includes(%s)`, jsString(updated)), "engagement detail unavailable")
@@ -118,6 +123,21 @@ func TestEngagementFallbackAndRoles(t *testing.T) {
 			}
 			if !tc.writer && !eval[bool](t, tc.tab, fmt.Sprintf(`document.body.textContent.includes(%s)`, jsString(secondStage))) {
 				t.Fatal("viewer cannot read engagement stage")
+			}
+			if tc.name != "owner" {
+				stagesPath := workspace + "/engagement-stages"
+				navigate(t, tc.tab, stagesPath)
+				eventually(t, tc.tab, fmt.Sprintf(`document.querySelector('[data-stage-order]')?.textContent.includes(%s)`, jsString(secondStage)), "stage reader cannot see stages")
+				for _, selector := range []string{"#stage-name", "#engagement-label-input", "[data-stage-reorder-form]", "[data-stage-card] .list-row-menu-button"} {
+					expectCount(t, tc.tab, selector, 0)
+				}
+				csrf := inputValue(t, tc.tab, `form[action="/logout"] input[name="csrf"]`)
+				if csrf == "" {
+					t.Fatal("missing session CSRF token")
+				}
+				if status := postStatus(t, tc.tab, stagesPath, map[string]string{"csrf": csrf, "name": "Unauthorized stage", "kind": "open"}); status != 403 {
+					t.Fatalf("stage creation status %d, want 403", status)
+				}
 			}
 		})
 	}

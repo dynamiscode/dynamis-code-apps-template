@@ -570,9 +570,11 @@ func TestEntryLabelsAndNativeSelectFallback(t *testing.T) {
 	eventually(t, tab, `document.querySelector("#client-field-type").value === "number"`, "entry label did not allow keyboard selection")
 
 	path := eval[string](t, tab, "location.pathname")
+	tab = newTab(t, 1280, 900, "")
 	call(t, tab, emulation.SetScriptExecutionDisabled, emulation.SetScriptExecutionDisabledParams{Value: true})
+	signIn(t, tab)
 	navigate(t, tab, path)
-	click(t, tab, `noscript details > summary`)
+	click(t, tab, `details:has(#fallback-client-field-type) > summary`)
 	if !eval[bool](t, tab, `document.querySelector("#fallback-client-field-type").value === "text"`) {
 		t.Fatal("native select did not retain its default value")
 	}

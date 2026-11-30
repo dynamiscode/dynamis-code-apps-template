@@ -1272,8 +1272,8 @@ func TestWebSCIMProvisioningSettingsLifecycle(t *testing.T) {
 		t.Fatalf("SCIM provisioning page = %d, headers=%v, body=%s", page.Code, page.Header(), page.Body.String())
 	}
 	if !strings.Contains(page.Body.String(), `id="scim-default-role-scroll">If the name is cut off, scroll sideways or focus the area and use the arrow keys.</p>`) ||
-		!strings.Contains(page.Body.String(), `<div class="max-w-full overflow-x-auto" role="region" aria-labelledby="scim-default-role-heading" aria-describedby="scim-default-role-scroll" tabindex="0"><select class="select w-auto" id="scim-default-role" name="role_id" required>`) {
-		t.Fatal("SCIM role selector must be keyboard-scrollable without JavaScript")
+		!strings.Contains(page.Body.String(), `<div class="max-w-full overflow-x-auto" role="group" aria-labelledby="scim-default-role-heading" aria-describedby="scim-default-role-scroll" tabindex="0"><select class="select w-auto" id="scim-default-role" name="role_id" required>`) {
+		t.Fatal("SCIM role selector must be a keyboard-scrollable group without JavaScript")
 	}
 
 	withoutCSRF := request(handler, http.MethodPost, path, url.Values{"action": {"create"}}, cookies, nil)

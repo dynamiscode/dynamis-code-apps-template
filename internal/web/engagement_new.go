@@ -30,6 +30,11 @@ func (h *Handler) newEngagement(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	plan, err := h.identity.PlanResourceAccess(r.Context(), actor, workspace, "engagements:create")
+	if err != nil || !plan.Allows(identity.ResourceAttributes{}) {
+		h.renderError(w, http.StatusForbidden)
+		return
+	}
 	status, errorKey := http.StatusOK, ""
 	clientValue := r.URL.Query().Get("client")
 	pickerAction := ""

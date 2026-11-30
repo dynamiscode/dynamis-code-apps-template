@@ -96,7 +96,7 @@ func TestSeedMemberCreatesInvitedLocalMember(t *testing.T) {
 	for _, permission := range []identity.Permission{
 		identity.WorkspaceRead, "clients:read", "clients:create", "clients:update",
 		"clients:archive", "clients:restore", "client_fields:read",
-		"engagements:read", "engagements:create", "engagements:update",
+		"engagements:read", "engagements:create", "engagements:update", "engagement_stages:read",
 	} {
 		_, err := auth.Authorize(ctx, memberID, bootstrap.WorkspaceID, permission)
 		if enabled[permission] && err != nil {

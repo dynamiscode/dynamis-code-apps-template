@@ -10,6 +10,10 @@ import (
 	"strings"
 	"testing"
 
+	"example.com/dynamis-code/apps-template/internal/identity"
+	"example.com/dynamis-code/apps-template/internal/platform/config"
+	"example.com/dynamis-code/apps-template/internal/platform/database"
+
 	"github.com/chromedp/cdproto/emulation"
 	"github.com/chromedp/cdproto/page"
 	"github.com/chromedp/chromedp"
@@ -37,13 +41,6 @@ func openWorkspaceSettings(t *testing.T, tab context.Context, suffix string) str
 	workspacePath := regexp.MustCompile(`^(/workspaces/[^/]+)`).FindString(eval[string](t, tab, "location.pathname"))
 	navigate(t, tab, workspacePath+suffix)
 	return workspacePath
-}
-
-// selectByLabel chooses an option of the select labelled name.
-func selectByLabel(t *testing.T, tab context.Context, name, value string) {
-	t.Helper()
-	eventually(t, tab, fmt.Sprintf("(() => { return Boolean(%s); })()", labelledControl(name)), "no select labelled "+name)
-	eval[any](t, tab, fmt.Sprintf(`(() => { const control = %s; control.value = %s; control.dispatchEvent(new Event("change", { bubbles: true })); })()`, labelledControl(name), jsString(value)))
 }
 
 // checkByLabel ticks the checkbox labelled name.
@@ -76,10 +73,27 @@ func inputValue(t *testing.T, tab context.Context, selector string) string {
 func acceptInvitation(t *testing.T, link string) context.Context {
 	t.Helper()
 	member := newTab(t, 1280, 900, "")
-	run(t, member, chromedp.Navigate(link))
+	parsed, err := url.Parse(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := database.Open(context.Background(), config.Database{Driver: config.SQLite, SQLitePath: appDBFile, MaxOpenConns: 1, MaxIdleConns: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	auth, err := identity.NewService(db, config.SQLite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	proof, err := auth.BeginInvitationEmailVerification(context.Background(), strings.TrimPrefix(parsed.Path, "/invitations/"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	run(t, member, chromedp.Navigate(baseURL+"/invitations/"+proof.Secret+"/verify"))
 	fill(t, member, "#invite-password", memberFixturePassword)
-	click(t, member, `button[name="action"][value="register"]`)
-	eventually(t, member, `document.querySelector("form[action='/logout'], button[type=submit]") !== null`, "member registration did not render")
+	click(t, member, `form:has(#invite-password) button[type="submit"]`)
+	eventually(t, member, `location.pathname === "/" || /^\/workspaces\/[^/]+$/.test(location.pathname)`, "member registration did not reach a workspace")
 	return member
 }
 
@@ -88,7 +102,11 @@ func inviteMember(t *testing.T, owner context.Context, workspacePath, email, rol
 	t.Helper()
 	navigate(t, owner, workspacePath+"/settings/invitations")
 	fillByLabel(t, owner, "Email", email)
-	selectByLabel(t, owner, "Role", role)
+	roleName := "Browser member"
+	if role == "viewer" {
+		roleName = "Browser viewer"
+	}
+	checkByLabel(t, owner, roleName)
 	click(t, owner, `button[name="action"][value="create"]`)
 	waitVisible(t, owner, `input[aria-label="Copy this invitation link"]`)
 	link := eval[string](t, owner, `(() => { const input = document.querySelector('input[aria-label="Copy this invitation link"]'); const value = input.value; input.value = ""; return value; })()`)
@@ -160,7 +178,7 @@ func TestMembersActionsAndPermissions(t *testing.T) {
 	membersPath := workspacePath + "/settings/members"
 
 	removed := inviteMember(t, owner, workspacePath, "removed@example.com", "member")
-	inviteMember(t, owner, workspacePath, "transferred@example.com", "member")
+	transferred := inviteMember(t, owner, workspacePath, "transferred@example.com", "member")
 	navigate(t, owner, membersPath)
 	waitVisible(t, owner, "#member-list")
 	rowExists := func(email string) string {
@@ -212,13 +230,13 @@ func TestMembersActionsAndPermissions(t *testing.T) {
 		const form = [...document.querySelectorAll('form[data-webmcp-actions="member-role-update"]')]
 			.find((candidate) => candidate.getClientRects().length > 0 && candidate.dataset.webmcpId === %s);
 		form.addEventListener("submit", () => { submitted = true; }, { once: true });
-		const result = await context.executeTool(tool, JSON.stringify({ memberId: %s, role: "viewer" }));
+		const result = await context.executeTool(tool, JSON.stringify({ memberId: %s, role: "admin" }));
 		return { result, selected: form.querySelector('select[name="role"]').value, focused: document.activeElement === form.querySelector('button[value="role"]'), submitted };
 	})()`, jsString(roleMemberID), jsString(roleMemberID)), awaitPromise)
 	if prepared.Result["tool"] != "member-role-update-v1" || prepared.Result["status"] != "ready-for-user-submission" {
 		t.Fatalf("WebMCP prepared result %v", prepared.Result)
 	}
-	if prepared.Selected != "viewer" || !prepared.Focused || prepared.Submitted {
+	if prepared.Selected != "admin" || !prepared.Focused || prepared.Submitted {
 		t.Fatalf("WebMCP preparation %+v", prepared)
 	}
 
@@ -237,14 +255,13 @@ func TestMembersActionsAndPermissions(t *testing.T) {
 	press(t, owner, "\t")
 	eventually(t, owner, fmt.Sprintf(`(() => {
 		const row = [...document.querySelectorAll(".list-view-table tbody tr")].find((r) => r.textContent.includes("removed@example.com"));
-		return document.activeElement === row.querySelector('form[data-webmcp-actions="member-role-update"] button[value="role"]') || document.activeElement?.textContent?.trim() === "Change role";
-	})()`), "Change role did not receive keyboard focus")
-	selectByLabelInRow(t, owner, "removed@example.com", "viewer")
-	clickInRow(t, owner, "removed@example.com", "Change role")
-	eventually(t, owner, fmt.Sprintf(`(() => {
-		const row = [...document.querySelectorAll(".list-view-table tbody tr")].find((r) => r.textContent.includes("removed@example.com"));
-		return Boolean(row) && row.textContent.includes("Viewer");
-	})()`), "role change did not show Viewer")
+		return document.activeElement === row.querySelector('form[data-webmcp-actions="member-role-update"] input[name="confirm_role"]');
+	})()`), "role confirmation did not receive keyboard focus")
+	clickInRow(t, owner, "removed@example.com", "Assign workspace roles")
+	eval[any](t, owner, `document.querySelectorAll('input[name="workspace_role"]').forEach(input => input.checked = false)`)
+	checkByLabel(t, owner, "Browser viewer")
+	click(t, owner, `button[name="action"][value="workspace_roles"]`)
+	eventually(t, owner, rowTextCheck("removed@example.com", "Browser viewer"), "workspace role change did not show Browser viewer")
 
 	if status := navigateStatus(t, removed, membersPath); status != 200 {
 		t.Fatalf("viewer members page status %d, want 200", status)
@@ -265,15 +282,17 @@ func TestMembersActionsAndPermissions(t *testing.T) {
 	}
 
 	navigate(t, owner, "/language?locale=es&return_to="+url.QueryEscape(membersPath))
-	eventually(t, owner, `[...document.querySelectorAll("body *")].some((el) => el.childElementCount === 0 && el.textContent.trim() === "Esto quita su acceso al espacio de trabajo y deja de compartir sus recursos con esta persona.")`, "Spanish removal consequence not shown")
+	eventually(t, owner, `[...document.querySelectorAll("body *")].some((el) => el.childElementCount === 0 && el.textContent.trim() === "Esto quita su acceso al espacio de trabajo, revoca sus tokens y deja de compartir sus recursos con esta persona.")`, "Spanish removal consequence not shown")
 
 	noJS := newTab(t, 1280, 900, "")
 	call(t, noJS, emulation.SetScriptExecutionDisabled, emulation.SetScriptExecutionDisabledParams{Value: true})
 	signInAs(t, noJS, fixtureOwnerEmail, fixturePassword)
 	openWorkspaceSettings(t, noJS, "/settings/members")
-	selectByLabelInRow(t, noJS, "removed@example.com", "member")
-	clickInRow(t, noJS, "removed@example.com", "Change role")
-	eventually(t, noJS, rowTextCheck("removed@example.com", "Member"), "no-JS role change did not show Member")
+	clickInRow(t, noJS, "removed@example.com", "Assign workspace roles")
+	eval[any](t, noJS, `document.querySelectorAll('input[name="workspace_role"]').forEach(input => input.checked = false)`)
+	checkByLabel(t, noJS, "Browser member")
+	click(t, noJS, `button[name="action"][value="workspace_roles"]`)
+	eventually(t, noJS, rowTextCheck("removed@example.com", "Browser member"), "no-JS role change did not show Browser member")
 
 	clickInRow(t, noJS, "removed@example.com", "Remove")
 	eventually(t, noJS, rowTextCheck("removed@example.com", ""), "no-JS remove without confirmation removed the row")
@@ -282,11 +301,26 @@ func TestMembersActionsAndPermissions(t *testing.T) {
 	eventually(t, noJS, fmt.Sprintf(`![...document.querySelectorAll(".list-view-table tbody tr")].some((r) => r.textContent.includes(%s))`, jsString("removed@example.com")), "no-JS remove did not remove the row")
 
 	clickInRow(t, noJS, "transferred@example.com", "Transfer ownership")
-	checkInRow(t, noJS, "transferred@example.com", "Transfer ownership to this member?")
-	clickInRow(t, noJS, "transferred@example.com", "Transfer ownership")
-	eventually(t, noJS, `/settings\/members/.test(location.pathname)`, "transfer did not stay on members settings")
-	eventually(t, noJS, rowTextCheck("transferred@example.com", "Owner"), "no-JS transfer did not make the selected member owner")
-	eventually(t, noJS, rowTextCheck(fixtureOwnerEmail, "Admin"), "no-JS transfer did not make the former owner an admin")
+	fill(t, noJS, "#ownership-password", fixturePassword)
+	eval[any](t, noJS, `document.querySelector('input[name="confirm"]').click()`)
+	click(t, noJS, `button[name="action"][value="propose"]`)
+	navigate(t, transferred, workspacePath+"/ownership")
+	fill(t, transferred, "#ownership-password", memberFixturePassword)
+	eval[any](t, transferred, `document.querySelector('input[name="confirm"]').click()`)
+	click(t, transferred, `button[name="action"][value="accept"]`)
+	navigate(t, transferred, membersPath)
+	eventually(t, transferred, rowTextCheck("transferred@example.com", "Owner"), "transfer did not make the selected member owner")
+	eventually(t, transferred, rowTextCheck(fixtureOwnerEmail, "Admin"), "transfer did not make the former owner an admin")
+	clickInRow(t, transferred, fixtureOwnerEmail, "Transfer ownership")
+	fill(t, transferred, "#ownership-password", memberFixturePassword)
+	eval[any](t, transferred, `document.querySelector('input[name="confirm"]').click()`)
+	click(t, transferred, `button[name="action"][value="propose"]`)
+	navigate(t, noJS, workspacePath+"/ownership")
+	fill(t, noJS, "#ownership-password", fixturePassword)
+	eval[any](t, noJS, `document.querySelector('input[name="confirm"]').click()`)
+	click(t, noJS, `button[name="action"][value="accept"]`)
+	navigate(t, noJS, membersPath)
+	eventually(t, noJS, rowTextCheck(fixtureOwnerEmail, "Owner"), "original owner was not restored")
 
 	if status := navigateStatus(t, removed, membersPath); status != 404 {
 		t.Fatalf("removed member members page status %d, want 404", status)
@@ -310,16 +344,6 @@ func rowTextCheck(email, text string) string {
 		const row = [...document.querySelectorAll(".list-view-table tbody tr")].find((r) => r.textContent.includes(%s));
 		return Boolean(row) && row.textContent.includes(%s);
 	})()`, jsString(email), jsString(text))
-}
-
-func selectByLabelInRow(t *testing.T, tab context.Context, email, value string) {
-	t.Helper()
-	eval[any](t, tab, fmt.Sprintf(`(() => {
-		const row = [...document.querySelectorAll(".list-view-table tbody tr")].find((r) => r.textContent.includes(%s));
-		const select = row.querySelector('select[name="role"]');
-		select.value = %s;
-		select.dispatchEvent(new Event("change", { bubbles: true }));
-	})()`, jsString(email), jsString(value)))
 }
 
 func clickInRow(t *testing.T, tab context.Context, email, name string) {

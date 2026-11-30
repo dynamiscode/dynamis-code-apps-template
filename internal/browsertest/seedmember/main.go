@@ -73,6 +73,7 @@ func seedMember() error {
 			{Permission: "clients:read"}, {Permission: "clients:create"}, {Permission: "clients:update"},
 			{Permission: "clients:archive"}, {Permission: "clients:restore"}, {Permission: "client_fields:read"},
 			{Permission: "engagements:read"}, {Permission: "engagements:create"}, {Permission: "engagements:update"},
+			{Permission: "engagement_stages:read"},
 		},
 	}}
 	grants := change.Draft.Grants[:0]
@@ -88,6 +89,29 @@ func seedMember() error {
 	}
 	if err := auth.ApplyWorkspaceRoleChange(ctx, principal, change, preview.PreviewToken, identity.AuditContext{}); err != nil {
 		return fmt.Errorf("create Playwright member role: %w", err)
+	}
+	viewer := identity.RoleChange{Kind: identity.RoleChangeCreate, Draft: identity.WorkspaceRoleDraft{
+		Name: "Browser viewer",
+		Grants: []identity.RoleGrant{
+			{Permission: identity.WorkspaceRead}, {Permission: "members:read"},
+			{Permission: "clients:read"}, {Permission: "client_fields:read"},
+			{Permission: "engagements:read"}, {Permission: "engagement_stages:read"},
+			{Permission: "files:read"},
+		},
+	}}
+	grants = viewer.Draft.Grants[:0]
+	for _, grant := range viewer.Draft.Grants {
+		if enabled[grant.Permission] {
+			grants = append(grants, grant)
+		}
+	}
+	viewer.Draft.Grants = grants
+	viewerPreview, err := auth.PreviewWorkspaceRoleChange(ctx, principal, viewer, identity.RoleImpactQuery{})
+	if err != nil {
+		return fmt.Errorf("preview Playwright viewer role: %w", err)
+	}
+	if err := auth.ApplyWorkspaceRoleChange(ctx, principal, viewer, viewerPreview.PreviewToken, identity.AuditContext{}); err != nil {
+		return fmt.Errorf("create Playwright viewer role: %w", err)
 	}
 	roles, err := auth.ListWorkspaceRoles(ctx, principal)
 	if err != nil {

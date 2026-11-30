@@ -566,7 +566,7 @@ func scimProvisioningSettingsPage(data viewmodel.PageData) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 42, "</p><div class=\"max-w-full overflow-x-auto\" role=\"region\" aria-labelledby=\"scim-default-role-heading\" aria-describedby=\"scim-default-role-scroll\" tabindex=\"0\"><select class=\"select w-auto\" id=\"scim-default-role\" name=\"role_id\" required><option value=\"\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 42, "</p><div class=\"max-w-full overflow-x-auto\" role=\"group\" aria-labelledby=\"scim-default-role-heading\" aria-describedby=\"scim-default-role-scroll\" tabindex=\"0\"><select class=\"select w-auto\" id=\"scim-default-role\" name=\"role_id\" required><option value=\"\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

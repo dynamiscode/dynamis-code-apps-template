@@ -174,7 +174,8 @@ func (s *Service) Create(ctx context.Context, actor identity.Principal, workspac
 		return Engagement{}, err
 	}
 	defer tx.Rollback()
-	if _, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "engagements:create"); err != nil {
+	plan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "engagements:create")
+	if err != nil || !plan.Allows(identity.ResourceAttributes{}) {
 		return Engagement{}, identity.ErrForbidden
 	}
 	if _, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "engagement_stages:read"); err != nil {

@@ -46,6 +46,7 @@ func TestListConditionalVisibilityBeforePagination(t *testing.T) {
 	change := identity.RoleChange{Kind: identity.RoleChangeCreate, Draft: identity.WorkspaceRoleDraft{Name: "Assigned", Grants: []identity.RoleGrant{
 		{Permission: "clients:read"}, {Permission: "engagement_stages:read"},
 		{Permission: "engagements:read", Conditions: []identity.RoleCondition{identity.RoleConditionAssignedToCurrentMember}},
+		{Permission: "engagements:create", Conditions: []identity.RoleCondition{identity.RoleConditionAssignedToCurrentMember}},
 		{Permission: "engagements:update", Conditions: []identity.RoleCondition{identity.RoleConditionAssignedToCurrentMember}},
 	}}}
 	preview, err := auth.PreviewWorkspaceRoleChange(ctx, owner, change, identity.RoleImpactQuery{})
@@ -70,6 +71,63 @@ func TestListConditionalVisibilityBeforePagination(t *testing.T) {
 	}
 	stage, err := svc.CreateStage(ctx, owner, boot.WorkspaceID, StageInput{Name: "Open", Kind: "open"}, identity.AuditContext{})
 	if err != nil {
+		t.Fatal(err)
+	}
+	input := Input{Name: "Created", ClientID: client.ID, StageID: stage.ID}
+	token, err := auth.CreateAPIToken(ctx, actor, "conditional create", []identity.Permission{"engagements:create", "engagement_stages:read", "clients:read"}, nil, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	credential, err := auth.AuthenticateAPIToken(ctx, token.Secret, "engagements:create", identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, principal := range []identity.Principal{actor, credential} {
+		if _, err := svc.Create(ctx, principal, boot.WorkspaceID, input, identity.AuditContext{}); !errors.Is(err, identity.ErrForbidden) {
+			t.Fatalf("conditional unassigned create: %v", err)
+		}
+	}
+	var createdCount, auditCount int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM engagements WHERE workspace_id = ?`, boot.WorkspaceID).Scan(&createdCount); err != nil || createdCount != 0 {
+		t.Fatalf("denied create rows: %d %v", createdCount, err)
+	}
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM audit_events WHERE workspace_id = ? AND event_type = 'engagement.created'`, boot.WorkspaceID).Scan(&auditCount); err != nil || auditCount != 0 {
+		t.Fatalf("denied create audit: %d %v", auditCount, err)
+	}
+	unconditional := identity.RoleChange{Kind: identity.RoleChangeCreate, Draft: identity.WorkspaceRoleDraft{Name: "Create all", Grants: []identity.RoleGrant{{Permission: "engagements:create"}}}}
+	preview, err = auth.PreviewWorkspaceRoleChange(ctx, owner, unconditional, identity.RoleImpactQuery{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := auth.ApplyWorkspaceRoleChange(ctx, owner, unconditional, preview.PreviewToken, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	allRoles, err := auth.ListWorkspaceRoles(ctx, owner)
+	if err != nil || len(allRoles) != 2 {
+		t.Fatalf("roles: %v %v", allRoles, err)
+	}
+	roleIDs := []identity.WorkspaceRoleID{allRoles[0].ID, allRoles[1].ID}
+	if err := auth.SetMemberWorkspaceRoles(ctx, owner, member, roleIDs, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	limited, err := auth.CreateAPIToken(ctx, actor, "no create scope", []identity.Permission{"engagement_stages:read", "clients:read"}, nil, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	limitedPrincipal, err := auth.AuthenticateAPIToken(ctx, limited.Secret, "clients:read", identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Create(ctx, limitedPrincipal, boot.WorkspaceID, input, identity.AuditContext{}); !errors.Is(err, identity.ErrForbidden) {
+		t.Fatalf("create without token scope: %v", err)
+	}
+	if _, err := svc.Create(ctx, credential, boot.WorkspaceID, input, identity.AuditContext{}); err != nil {
+		t.Fatalf("unconditional alternative: %v", err)
+	}
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM engagements WHERE workspace_id = ? AND assignee_id IS NULL`, boot.WorkspaceID).Scan(&createdCount); err != nil || createdCount != 1 {
+		t.Fatalf("unconditional create rows: %d %v", createdCount, err)
+	}
+	if err := auth.SetMemberWorkspaceRoles(ctx, owner, member, []identity.WorkspaceRoleID{roles[0].ID}, identity.AuditContext{}); err != nil {
 		t.Fatal(err)
 	}
 	visible, err := svc.Create(ctx, owner, boot.WorkspaceID, Input{Name: "Visible", ClientID: client.ID, StageID: stage.ID}, identity.AuditContext{})
