@@ -2,6 +2,7 @@ package identity
 
 import (
 	"context"
+	"database/sql"
 	"time"
 
 	"github.com/coreos/go-oidc/v3/oidc"
@@ -41,6 +42,55 @@ func (r *OIDCRegistry) BeginOwnershipReauthentication(ctx context.Context, s *Se
 	}
 	url := provider.oauth.AuthCodeURL(transaction.State, oauth2.S256ChallengeOption(transaction.PKCEVerifier), oauth2.SetAuthURLParam("nonce", transaction.Nonce), oauth2.SetAuthURLParam("prompt", "login"), oauth2.SetAuthURLParam("max_age", "0"))
 	return transaction, url, nil
+}
+
+// CancelOwnershipReauthentication consumes a denied ownership login without exchanging a code.
+func (r *OIDCRegistry) CancelOwnershipReauthentication(ctx context.Context, s *Service, sessionSecret, state, verifier, nonce string) (WorkspaceID, string, MemberID, error) {
+	session, err := s.AuthenticateSession(ctx, sessionSecret)
+	if err != nil {
+		return 0, "", 0, err
+	}
+	provider, ok := r.providers[session.OIDCProviderID]
+	if session.AuthMethod != "oidc" || !ok {
+		return 0, "", 0, ErrInvalidCredentials
+	}
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
+	if err != nil {
+		return 0, "", 0, err
+	}
+	defer tx.Rollback()
+	var workspace WorkspaceID
+	var target MemberID
+	var operation, storedProvider, browserHash, verifierHash, nonceHash, redirectURI, purpose, expiresAt string
+	var userID sql.NullInt64
+	var consumedAt sql.NullString
+	err = s.queryRow(ctx, tx, `SELECT r.workspace_id, r.operation, r.target_member_id,
+		t.provider_id, t.browser_session_hash, t.pkce_verifier_hash, t.nonce_hash,
+		t.redirect_uri, t.purpose, t.user_id, t.expires_at, t.consumed_at
+		FROM oidc_transactions t JOIN ownership_oidc_requests r ON r.state_hash = t.state_hash
+		WHERE t.state_hash = ?`, hashSecret(state)).Scan(&workspace, &operation, &target,
+		&storedProvider, &browserHash, &verifierHash, &nonceHash, &redirectURI, &purpose, &userID, &expiresAt, &consumedAt)
+	if err != nil {
+		return 0, "", 0, ErrOIDCTransaction
+	}
+	expires, err := parseTimestamp(expiresAt)
+	if err != nil || consumedAt.Valid || !s.now().UTC().Before(expires) ||
+		storedProvider != provider.id || redirectURI != provider.redirectURI ||
+		purpose != string(OIDCPurposeLink) || !userID.Valid || UserID(userID.Int64) != session.UserID ||
+		!equalSecretHash(session.ID, browserHash) || !equalSecretHash(verifier, verifierHash) || !equalSecretHash(nonce, nonceHash) {
+		return 0, "", 0, ErrOIDCTransaction
+	}
+	result, err := s.exec(ctx, tx, `DELETE FROM oidc_transactions WHERE state_hash = ? AND consumed_at IS NULL`, hashSecret(state))
+	if err != nil {
+		return 0, "", 0, err
+	}
+	if n, err := result.RowsAffected(); err != nil || n != 1 {
+		return 0, "", 0, ErrOIDCTransaction
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, "", 0, err
+	}
+	return workspace, operation, target, nil
 }
 
 // CompleteOwnershipReauthentication exchanges the callback once and returns a session-bound, single-use proof.

@@ -93,3 +93,49 @@ func TestOwnershipOIDCSignedFreshAuthentication(t *testing.T) {
 		})
 	}
 }
+
+func TestOwnershipOIDCDenialConsumesBoundTransaction(t *testing.T) {
+	service, db := newTestService(t)
+	ctx := context.Background()
+	bootstrap := bootstrapOwner(t, service)
+	owner := mustAuthorize(t, service, bootstrap.UserID, bootstrap.WorkspaceID, MembersManage)
+	target := insertUser(t, service, db, "denial-target@example.com")
+	insertMembership(t, service, db, bootstrap.WorkspaceID, target, Member)
+	member := memberIDFor(t, service, owner, target)
+	registry := &OIDCRegistry{providers: map[string]*oidcProvider{"company": {id: "company", redirectURI: "https://app.example.com/callback"}}}
+	session, err := service.CreateSession(ctx, bootstrap.UserID, "oidc", "company", time.Hour, AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherSession, err := service.CreateSession(ctx, target, "oidc", "company", time.Hour, AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	transaction, _, err := registry.BeginOwnershipReauthentication(ctx, service, session.Secret, bootstrap.WorkspaceID, "propose", member)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ name, secret, state, verifier, nonce string }{
+		{"wrong user", otherSession.Secret, transaction.State, transaction.PKCEVerifier, transaction.Nonce},
+		{"wrong state", session.Secret, "other", transaction.PKCEVerifier, transaction.Nonce},
+		{"wrong verifier", session.Secret, transaction.State, "other", transaction.Nonce},
+		{"wrong nonce", session.Secret, transaction.State, transaction.PKCEVerifier, "other"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, _, _, err := registry.CancelOwnershipReauthentication(ctx, service, tc.secret, tc.state, tc.verifier, tc.nonce); !errors.Is(err, ErrOIDCTransaction) {
+				t.Fatalf("cancel error = %v", err)
+			}
+		})
+	}
+	workspace, operation, gotMember, err := registry.CancelOwnershipReauthentication(ctx, service, session.Secret, transaction.State, transaction.PKCEVerifier, transaction.Nonce)
+	if err != nil || workspace != bootstrap.WorkspaceID || operation != "propose" || gotMember != member {
+		t.Fatalf("cancel returned workspace %v, operation %q, member %v, error %v", workspace, operation, gotMember, err)
+	}
+	if _, _, _, err := registry.CancelOwnershipReauthentication(ctx, service, session.Secret, transaction.State, transaction.PKCEVerifier, transaction.Nonce); !errors.Is(err, ErrOIDCTransaction) {
+		t.Fatalf("replay error = %v", err)
+	}
+	var count int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM ownership_oidc_requests WHERE state_hash = ?`, hashSecret(transaction.State)).Scan(&count); err != nil || count != 0 {
+		t.Fatalf("remaining ownership requests = %d, %v", count, err)
+	}
+}

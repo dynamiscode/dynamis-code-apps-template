@@ -96,3 +96,77 @@ func TestOwnershipReturnPathRejectsForeignRedirects(t *testing.T) {
 		}
 	}
 }
+
+func TestOwnershipOIDCDenialRejectsInvalidCallbacks(t *testing.T) {
+	handler, auth, workspaceID, owner, db := testWebWithMFARawDB(t, 10, false)
+	ctx := context.Background()
+	registry, err := identity.NewOIDCRegistry(ctx, config.OIDC{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler.oidc = registry
+	var targetID identity.UserID
+	if err := db.QueryRow(`INSERT INTO users (email, password_hash, email_verified_at, created_at)
+		SELECT ?, password_hash, created_at, created_at FROM users WHERE id = ? RETURNING id`, "oidc-recipient@example.com", owner.UserID).Scan(&targetID); err != nil {
+		t.Fatal(err)
+	}
+	var memberID identity.MemberID
+	if err := db.QueryRow(`INSERT INTO workspace_members (workspace_id, user_id, role, created_at)
+		VALUES (?, ?, ?, ?) RETURNING id`, workspaceID, targetID, identity.Member, time.Now().UTC().Format(time.RFC3339Nano)).Scan(&memberID); err != nil {
+		t.Fatal(err)
+	}
+	ownerSession, err := auth.CreateSession(ctx, owner.UserID, "local", "", time.Hour, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := auth.ProposeOwnershipTransfer(ctx, ownerSession.Secret, workspaceID, memberID, identity.OwnershipReauthentication{Password: "long-enough-password"}, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	session, err := auth.CreateSession(ctx, targetID, "oidc", "company", time.Hour, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	routes := handler.Routes()
+	for _, tc := range []struct {
+		name, flow, state, verifier, nonce, context, provider, wantLocation string
+
+		wantStatus int
+	}{
+		{"unknown provider", "ownership", "state", "verifier", "nonce", workspaceID.String() + ":accept:", "company", "", http.StatusUnauthorized},
+		{"mismatched state", "ownership", "other", "verifier", "nonce", workspaceID.String() + ":accept:", "company", "", http.StatusUnauthorized},
+		{"missing verifier", "ownership", "state", "", "nonce", workspaceID.String() + ":accept:", "company", "", http.StatusUnauthorized},
+		{"missing nonce", "ownership", "state", "verifier", "", workspaceID.String() + ":accept:", "company", "", http.StatusUnauthorized},
+		{"invalid context", "ownership", "state", "verifier", "nonce", "https://evil.example", "company", "", http.StatusUnauthorized},
+		{"wrong provider", "ownership", "state", "verifier", "nonce", workspaceID.String() + ":accept:", "other", "", http.StatusUnauthorized},
+		{"sign-in denial", "login", "state", "verifier", "nonce", workspaceID.String() + ":accept:", "company", "", http.StatusUnauthorized},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cookies := []*http.Cookie{
+				{Name: "session", Value: session.Secret},
+				{Name: "csrf", Value: session.CSRFSecret},
+				{Name: "oidc_flow", Value: tc.flow},
+				{Name: "oidc_browser", Value: "browser"},
+				{Name: "oidc_state", Value: "state"},
+				{Name: "oidc_verifier", Value: tc.verifier},
+				{Name: "oidc_nonce", Value: tc.nonce},
+				{Name: "ownership_context", Value: tc.context},
+			}
+			callback := "/auth/oidc/" + tc.provider + "/callback?error=access_denied&state=" + tc.state
+			response := request(routes, http.MethodGet, callback, nil, cookies, nil)
+			if response.Code != tc.wantStatus || response.Header().Get("Location") != tc.wantLocation {
+				t.Fatalf("callback status = %d, location = %q", response.Code, response.Header().Get("Location"))
+			}
+			for _, cookie := range response.Result().Cookies() {
+				if cookie.Name == "session" || cookie.Name == "csrf" || cookie.Name == "ownership_reauth" {
+					t.Errorf("callback unexpectedly changed %s cookie", cookie.Name)
+				}
+			}
+			if _, err := auth.AuthenticateSession(ctx, session.Secret); err != nil {
+				t.Fatalf("session no longer valid: %v", err)
+			}
+			if _, err := auth.PendingOwnershipTransfer(ctx, targetID, workspaceID); err != nil {
+				t.Fatalf("pending transfer changed: %v", err)
+			}
+		})
+	}
+}

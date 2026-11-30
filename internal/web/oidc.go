@@ -114,8 +114,10 @@ func (h *Handler) oidcCallback(request *http.Request) (result authPageOutput) {
 		Nonce:          cookieValue(request, "oidc_nonce"),
 		Code:           request.URL.Query().Get("code"),
 	}
-	if err := validateOIDCCallbackParams(params); err != nil {
-		h.logger.WarnContext(request.Context(), "oidc callback validation failed", "error", err)
+	validationErr := validateOIDCCallbackParams(params)
+	denied := flow == "ownership" && errors.Is(validationErr, ErrMissingAuthCode) && request.URL.Query().Get("error") == "access_denied"
+	if validationErr != nil && !denied {
+		h.logger.WarnContext(request.Context(), "oidc callback validation failed", "error", validationErr)
 		result.kind, result.status, result.data = authPageLogin, http.StatusUnauthorized, h.oidcErrorData()
 		return
 	}
@@ -127,7 +129,21 @@ func (h *Handler) oidcCallback(request *http.Request) (result authPageOutput) {
 			result.kind, result.status, result.data = authPageLogin, http.StatusUnauthorized, h.oidcErrorData()
 			return
 		}
-		proof, err := h.oidc.CompleteOwnershipReauthentication(request.Context(), h.identity, cookieValue(request, "session"), params.StateQuery, params.PKCEVerifier, params.Nonce, params.Code)
+		var proof string
+		err := validationErr
+		if denied {
+			workspace, operation, member, cancelErr := h.oidc.CancelOwnershipReauthentication(request.Context(), h.identity, cookieValue(request, "session"), params.StateQuery, params.PKCEVerifier, params.Nonce)
+			context := workspace.String() + ":" + operation + ":"
+			if operation == "propose" {
+				context += member.String()
+			}
+			if cancelErr != nil || context != cookieValue(request, "ownership_context") {
+				result.kind, result.status, result.data = authPageLogin, http.StatusUnauthorized, h.oidcErrorData()
+				return
+			}
+		} else {
+			proof, err = h.oidc.CompleteOwnershipReauthentication(request.Context(), h.identity, cookieValue(request, "session"), params.StateQuery, params.PKCEVerifier, params.Nonce, params.Code)
+		}
 		if err != nil {
 			separator := "?"
 			if strings.Contains(target, "?") {
