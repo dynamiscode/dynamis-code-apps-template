@@ -22,26 +22,37 @@ func (s *Service) ExportClients(
 	workspaceID identity.WorkspaceID,
 	limit int,
 ) (portability.ClientExport, error) {
+	var result portability.ClientExport
+	var slotIDs map[string]string
+	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, clientFieldsRead); err == nil {
+		var err error
+		result.ClientFields, slotIDs, err = s.exportFields(ctx, tx, workspaceID, limit)
+		if err != nil {
+			return portability.ClientExport{}, err
+		}
+		result.ClientFieldOptions, err = s.exportOptions(ctx, tx, workspaceID, limit)
+		if err != nil {
+			return portability.ClientExport{}, err
+		}
+	}
 	plan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, clientRead)
 	if err != nil {
-		return portability.ClientExport{}, identity.ErrForbidden
+		return result, nil
 	}
-	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, clientFieldsRead); err != nil {
-		return portability.ClientExport{}, identity.ErrForbidden
-	}
-	fields, slotIDs, err := s.exportFields(ctx, tx, workspaceID, limit)
+	result.Clients, err = s.exportClientRecords(ctx, tx, workspaceID, slotIDs, limit, plan)
 	if err != nil {
 		return portability.ClientExport{}, err
 	}
-	options, err := s.exportOptions(ctx, tx, workspaceID, limit)
-	if err != nil {
-		return portability.ClientExport{}, err
+	readMembers, readAll := s.clientOutputAccess(ctx, tx, actor, workspaceID)
+	for i := range result.Clients {
+		if result.Clients[i].CreatedByUserID != nil && *result.Clients[i].CreatedByUserID != actor.UserID && !readMembers {
+			result.Clients[i].CreatedByUserID = nil
+		}
+		if !readAll {
+			result.Clients[i].PossibleDuplicate = false
+		}
 	}
-	records, err := s.exportClientRecords(ctx, tx, workspaceID, slotIDs, limit, plan)
-	if err != nil {
-		return portability.ClientExport{}, err
-	}
-	return portability.ClientExport{Clients: records, ClientFields: fields, ClientFieldOptions: options}, nil
+	return result, nil
 }
 
 // exportFields returns every field and a map from each slot key to its field

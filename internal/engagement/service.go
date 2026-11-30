@@ -59,8 +59,8 @@ func (s *Service) CreateStage(ctx context.Context, actor identity.Principal, wor
 		return Stage{}, err
 	}
 	defer tx.Rollback()
-	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, identity.WorkspaceUpdate); err != nil {
-		return Stage{}, identity.ErrForbidden
+	if _, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "engagement_stages:create"); err != nil {
+		return Stage{}, err
 	}
 	stage := Stage{Name: input.Name, Kind: input.Kind}
 	query := `INSERT INTO engagement_stages (workspace_id, name, kind, position) VALUES (?, ?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM engagement_stages WHERE workspace_id = ?)) RETURNING id`
@@ -79,8 +79,15 @@ func (s *Service) CreateStage(ctx context.Context, actor identity.Principal, wor
 	if err := s.auth.RecordAuditInTx(ctx, tx, identity.AuditEvent{EventType: "engagement_stage.created", ActorUserID: actor.UserID, AuthMethod: actor.AuthMethod, WorkspaceID: workspaceID, TargetType: "engagement_stage", TargetKey: int64(stage.ID), Action: "engagement_stage.create", Outcome: "success", RequestID: audit.RequestID, SourceAddress: audit.SourceAddress, Metadata: "{}", CreatedAt: time.Now().UTC()}); err != nil {
 		return Stage{}, err
 	}
+	_, readErr := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "engagement_stages:read")
+	if readErr != nil && !errors.Is(readErr, identity.ErrForbidden) {
+		return Stage{}, readErr
+	}
 	if err := tx.Commit(); err != nil {
 		return Stage{}, err
+	}
+	if readErr != nil {
+		return Stage{}, nil
 	}
 	return stage, nil
 }
@@ -91,8 +98,8 @@ func (s *Service) ListStages(ctx context.Context, actor identity.Principal, work
 		return nil, err
 	}
 	defer tx.Rollback()
-	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, identity.ResourcesRead); err != nil {
-		return nil, identity.ErrForbidden
+	if _, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "engagement_stages:read"); err != nil {
+		return nil, err
 	}
 	rows, err := tx.QueryContext(ctx, database.Rebind(s.driver, `SELECT id, name, kind, archived_at IS NOT NULL FROM engagement_stages WHERE workspace_id = ? ORDER BY CASE kind WHEN 'open' THEN 0 WHEN 'won' THEN 1 ELSE 2 END, position`), workspaceID)
 	if err != nil {
@@ -126,8 +133,8 @@ func (s *Service) ArchiveStage(ctx context.Context, actor identity.Principal, wo
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, identity.WorkspaceUpdate); err != nil {
-		return identity.ErrForbidden
+	if _, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "engagement_stages:archive"); err != nil {
+		return err
 	}
 	result, err := tx.ExecContext(ctx, database.Rebind(s.driver, `UPDATE engagement_stages SET archived_at = ? WHERE workspace_id = ? AND id = ? AND archived_at IS NULL`), time.Now().UTC().Format(time.RFC3339Nano), workspaceID, stageID)
 	if err != nil {

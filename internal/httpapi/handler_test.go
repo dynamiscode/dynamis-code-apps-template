@@ -368,7 +368,7 @@ func testHandlerWithBodyLimit(t *testing.T, storage func(*config.Storage), bodyL
 		"working_hours:read", "working_hours:update", "bookings:read", "bookings:create", "bookings:update",
 		"catalog_entries:read", "catalog_entries:create", "catalog_entries:update", "catalog_entries:archive", "catalog_entries:restore", "catalog_entries:delete",
 		"prices:read", "prices:create", "prices:update", "prices:delete", "currencies:read", "currencies:update",
-		"engagements:read", "engagements:create", "engagements:update",
+		"engagements:read", "engagements:create", "engagements:update", "engagements:delete",
 		"engagement_stages:read", "engagement_stages:create", "engagement_stages:update", "engagement_stages:archive",
 		"clients:read", "clients:create", "clients:update", "clients:archive", "clients:restore", "clients:delete",
 		"client_fields:read", "client_fields:create", "client_fields:archive", "client_fields:restore", "client_fields:delete",

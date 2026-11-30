@@ -63,13 +63,14 @@ func TestWorkspaceLabel(t *testing.T) {
 		if err := db.QueryRowContext(ctx, `INSERT INTO users (email, created_at) VALUES (?, ?) RETURNING id`, string(role)+"@example.com", time.Now().UTC().Format(time.RFC3339Nano)).Scan(&user); err != nil {
 			t.Fatal(err)
 		}
-		if err := auth.AddMember(ctx, owner, user, role, identity.AuditContext{}); err != nil {
+		memberRole := identity.Member
+		if role == identity.Admin {
+			memberRole = identity.Admin
+		}
+		if _, err := db.ExecContext(ctx, `INSERT INTO workspace_members (workspace_id, user_id, role, created_at) VALUES (?, ?, ?, ?)`, boot.WorkspaceID, user, memberRole, time.Now().UTC().Format(time.RFC3339Nano)); err != nil {
 			t.Fatal(err)
 		}
-		actor, err := auth.Authorize(ctx, user, boot.WorkspaceID, identity.ResourcesRead)
-		if err != nil {
-			t.Fatal(err)
-		}
+		actor := identity.Principal{UserID: user, WorkspaceID: boot.WorkspaceID, AuthMethod: "test"}
 		label := "Denied"
 		if role == identity.Admin {
 			label = "Matter"

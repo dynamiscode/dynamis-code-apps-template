@@ -128,12 +128,12 @@ templ clientDetailPage(data viewmodel.PageData) {	@templates.DashboardShell(data
 			<section class="card my-4 p-6" aria-labelledby="engagement-heading">
 				<div class="flex flex-wrap items-center justify-between gap-4">
 					<h2 id="engagement-heading">{ data.T("engagement.title") }</h2>
-					if data.CanEditClients && data.Client.ArchivedAt == nil && len(data.OpenEngagementStages) > 0 {
+					if data.CanCreateEngagement && data.Client.ArchivedAt == nil && len(data.OpenEngagementStages) > 0 {
 						{{ createPath := clientContextURL("/workspaces/" + data.Workspace.ID.String() + "/engagements/new?client=" + data.Client.ID.String() + "&from_client=" + data.Client.ID.String(), data.ClientReturnQuery) }}
 						<a class="btn btn-primary" href={ templ.SafeURL(createPath) } hx-get={ createPath } hx-target="#engagement-create-modal" hx-swap="innerHTML" data-engagement-create>{ data.T("engagement.create") }</a>
 					}
 				</div>
-				if data.CanEditClients && len(data.OpenEngagementStages) == 0 {
+				if data.CanCreateEngagement && data.CanReadEngagementStages && len(data.OpenEngagementStages) == 0 {
 					<p>{ data.T("engagement.no_open_stage") }</p>
 					if data.CanManageFields {
 						<a class="btn btn-outline btn-sm" href={ "/workspaces/" + data.Workspace.ID.String() + "/engagement-stages" }>{ data.T("engagement.setup_stages") }</a>

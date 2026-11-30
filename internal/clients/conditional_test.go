@@ -3,6 +3,7 @@ package clients
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -111,7 +112,7 @@ func TestConditionalClientVisibilityAndRevocation(t *testing.T) {
 }
 
 func TestWriteOnlyClientMutationsCommitWithoutDisclosure(t *testing.T) {
-	f, actor, _ := conditionalFixture(t, []identity.RoleGrant{{Permission: clientCreate}, {Permission: clientUpdate}, {Permission: clientArchive}, {Permission: clientDelete}})
+	f, actor, _ := conditionalFixture(t, []identity.RoleGrant{{Permission: clientCreate}, {Permission: clientUpdate}, {Permission: clientArchive}, {Permission: clientDelete}, {Permission: "engagements:delete"}})
 	audit := identity.AuditContext{}
 	created, err := f.service.Create(f.ctx, actor, f.workspaceID, Input{DisplayName: "write only"}, audit)
 	if err != nil || created.ID != 0 {
@@ -214,7 +215,7 @@ func TestClientPredicateGrantUnionAndFailClosed(t *testing.T) {
 	}
 }
 
-func TestExportRejectsConditionalAccessWithoutLeakingData(t *testing.T) {
+func TestExportFiltersConditionalAccessWithoutLeakingData(t *testing.T) {
 	f, actor, _ := conditionalFixture(t, []identity.RoleGrant{
 		{Permission: "exports:create"},
 		{Permission: "members:read"},
@@ -229,7 +230,7 @@ func TestExportRejectsConditionalAccessWithoutLeakingData(t *testing.T) {
 	}
 	exporter := portability.NewService(f.db, config.SQLite, f.auth, 100, 1<<20, f.service)
 	data, err := exporter.Export(f.ctx, actor, f.workspaceID, identity.AuditContext{})
-	if !errors.Is(err, identity.ErrForbidden) || len(data) != 0 {
+	if err != nil || strings.Contains(string(data), "hidden") {
 		t.Fatalf("conditional export returned %q, %v", data, err)
 	}
 	if _, err := exporter.Export(f.ctx, f.owner, f.workspaceID, identity.AuditContext{}); err != nil {
@@ -244,7 +245,7 @@ func TestExportRejectsConditionalAccessWithoutLeakingData(t *testing.T) {
 		t.Fatal(err)
 	}
 	data, err = exporter.Export(f.ctx, scoped, f.workspaceID, identity.AuditContext{})
-	if !errors.Is(err, identity.ErrForbidden) || len(data) != 0 {
+	if err != nil || strings.Contains(string(data), "hidden") {
 		t.Fatalf("scoped export returned %q, %v", data, err)
 	}
 }
