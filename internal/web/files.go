@@ -201,7 +201,7 @@ func (h *Handler) renderFilesPage(writer http.ResponseWriter, request *http.Requ
 
 func (h *Handler) renderFilesTempl(writer http.ResponseWriter, request *http.Request, status int, data viewmodel.PageData, canUpload bool) {
 	data.FilesEnabled = h.filesEnabled
-	data.ClientsEnabled = h.clients != nil
+	data.ClientsEnabled = h.clientsEnabled
 	data.SingleWorkspace = h.workspaceMode == config.WorkspaceModeSingle
 	h.localizePage(writer, &data)
 	data.Title = data.T("files.files")

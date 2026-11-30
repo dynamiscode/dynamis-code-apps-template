@@ -770,6 +770,7 @@ func clientsPath(relative string) bool {
 		relative == "internal/engagement/action_queue.go" || relative == "internal/engagement/action_queue_test.go" || relative == "internal/engagement/dashboard.go" ||
 		relative == "internal/engagement/agreement.go" ||
 		relative == "internal/engagement/agreement_test.go" ||
+		relative == "internal/web/agreement_files_test.go" ||
 		relative == "internal/engagement/assignee.go" || relative == "internal/engagement/next_action.go" || relative == "internal/engagement/quote.go" ||
 		relative == "internal/engagement/stage_move_test.go" ||
 		relative == "internal/platform/database/migrations/000033_engagements.sql" ||

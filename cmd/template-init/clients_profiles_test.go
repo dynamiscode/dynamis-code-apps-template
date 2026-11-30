@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -18,6 +19,50 @@ func TestClientsOmissionPreservesWorkspaceCurrencyBackfill(t *testing.T) {
 	pruned := string(disableClientsSource("internal/platform/database/migrate.go", raw))
 	if strings.Contains(pruned, "migration.version == 51") || !strings.Contains(pruned, "migration.version == 63") || !strings.Contains(pruned, "backfillWorkspaceCurrencies(ctx, tx, applied)") || !strings.Contains(pruned, "SELECT id, 'USD', 2, TRUE FROM workspaces") {
 		t.Fatal("Clients omission must retain workspace currency migration and USD backfill")
+	}
+}
+
+func TestGenerateFilesProfileCombinations(t *testing.T) {
+	_, file, _, _ := runtime.Caller(0)
+	root := filepath.Clean(filepath.Join(filepath.Dir(file), "..", ".."))
+	commit := strings.Repeat("a", 40)
+	for _, profiles := range []string{
+		"Core,Identity,Files",
+		"Core,Identity,Files,Catalog",
+		"Core,Identity,Agent,Files",
+		"Core,Identity,Agent,Files,Catalog",
+		"Core,Identity,Agent,Files,Clients",
+	} {
+		t.Run(profiles, func(t *testing.T) {
+			output := filepath.Join(t.TempDir(), "app")
+			if err := run([]string{
+				"-template-dir", root, "-output", output, "-name", "Files Application",
+				"-module", "example.com/acme/files-app",
+				"-repository", "https://github.com/acme/files-app",
+				"-security-url", "https://github.com/acme/files-app/security/advisories/new",
+				"-maintainer", "@acme/platform", "-profiles", profiles,
+				"-source", "https://example.com/acme/template", "-commit", commit,
+			}, time.Now); err != nil {
+				t.Fatalf("generate application: %v", err)
+			}
+			raw, err := os.ReadFile(filepath.Join(output, "template.lock"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var lock lockFile
+			if err := json.Unmarshal(raw, &lock); err != nil {
+				t.Fatal(err)
+			}
+			if strings.Join(lock.Profiles, ",") != profiles || lock.Template.Commit != commit {
+				t.Fatalf("generated lock = %+v", lock)
+			}
+			if _, err := os.Stat(filepath.Join(output, "internal/files")); err != nil {
+				t.Fatalf("generated Files feature: %v", err)
+			}
+			if err := runCommand(output, "go", "test", "./internal/web", "-run", "^$"); err != nil {
+				t.Fatalf("generated web package: %v", err)
+			}
+		})
 	}
 }
 
