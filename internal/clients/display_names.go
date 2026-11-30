@@ -20,7 +20,8 @@ func (s *Service) DisplayNamesByID(ctx context.Context, actor identity.Principal
 		return nil, err
 	}
 	defer tx.Rollback()
-	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, identity.ResourcesRead); err != nil {
+	plan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, clientRead)
+	if err != nil {
 		return nil, identity.ErrForbidden
 	}
 	names := make(map[ClientID]string, len(ids))
@@ -37,8 +38,10 @@ func (s *Service) DisplayNamesByID(ctx context.Context, actor identity.Principal
 		args = append(args, clientID)
 		placeholders[i] = "?"
 	}
+	predicate, accessArgs := clientPredicate(plan)
+	args = append(args, accessArgs...)
 	rows, err := tx.QueryContext(ctx, database.Rebind(s.driver,
-		"SELECT id, display_name FROM clients WHERE workspace_id = ? AND id IN ("+strings.Join(placeholders, ",")+")"), args...)
+		"SELECT id, display_name FROM clients WHERE workspace_id = ? AND id IN ("+strings.Join(placeholders, ",")+") AND "+predicate), args...)
 	if err != nil {
 		return nil, err
 	}

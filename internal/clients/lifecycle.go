@@ -3,6 +3,7 @@ package clients
 import (
 	"context"
 	"database/sql"
+	"errors"
 
 	"example.com/dynamis-code/apps-template/internal/identity"
 )
@@ -18,7 +19,6 @@ const (
 const maxBulkClients = 100
 
 // Archive sets archived_at. Archiving an archived client changes nothing.
-// Members and above may archive; viewers are refused.
 func (s *Service) Archive(
 	ctx context.Context,
 	actor identity.Principal,
@@ -30,7 +30,6 @@ func (s *Service) Archive(
 }
 
 // Unarchive clears archived_at. Unarchiving an active client changes nothing.
-// Members and above may unarchive; viewers are refused.
 func (s *Service) Unarchive(
 	ctx context.Context,
 	actor identity.Principal,
@@ -41,8 +40,7 @@ func (s *Service) Unarchive(
 	return s.setArchived(ctx, actor, workspaceID, clientID, audit, false)
 }
 
-// BulkArchive archives or unarchives every listed client in one transaction. Any failure, including a missing
-// client, changes nothing. The rules are the single-client rules: members and above may do either.
+// BulkArchive archives or restores authorized clients in one transaction. Missing and unauthorized IDs are skipped.
 func (s *Service) BulkArchive(
 	ctx context.Context,
 	actor identity.Principal,
@@ -59,13 +57,15 @@ func (s *Service) BulkArchive(
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := s.auth.AuthorizePrincipalInTx(
-		ctx, tx, actor, workspaceID, identity.ResourcesWrite,
-	); err != nil {
+	permission := clientRestore
+	if archive {
+		permission = clientArchive
+	}
+	if _, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, permission); err != nil {
 		return identity.ErrForbidden
 	}
 	for _, clientID := range uniqueClientIDs(clientIDs) {
-		if _, err := s.setArchivedInTx(ctx, tx, actor, workspaceID, clientID, audit, archive); err != nil {
+		if _, err := s.setArchivedInTx(ctx, tx, actor, workspaceID, clientID, audit, archive); err != nil && !errors.Is(err, ErrNotFound) && !errors.Is(err, identity.ErrForbidden) {
 			return err
 		}
 	}
@@ -85,19 +85,26 @@ func (s *Service) setArchived(
 		return Client{}, err
 	}
 	defer tx.Rollback()
-	if _, err := s.auth.AuthorizePrincipalInTx(
-		ctx, tx, actor, workspaceID, identity.ResourcesWrite,
-	); err != nil {
+	permission := clientRestore
+	if archive {
+		permission = clientArchive
+	}
+	if _, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, permission); err != nil {
 		return Client{}, identity.ErrForbidden
 	}
 	client, err := s.setArchivedInTx(ctx, tx, actor, workspaceID, clientID, audit, archive)
 	if err != nil {
 		return Client{}, err
 	}
+	readable := s.readableClient(ctx, tx, actor, workspaceID, client)
+	readMembers, readAll := s.clientOutputAccess(ctx, tx, actor, workspaceID)
 	if err := tx.Commit(); err != nil {
 		return Client{}, err
 	}
-	return client, nil
+	if !readable {
+		return Client{}, nil
+	}
+	return maskClient(client, actor, readMembers, readAll), nil
 }
 
 // setArchivedInTx changes one client inside a transaction whose caller has already authorized the actor and
@@ -111,9 +118,23 @@ func (s *Service) setArchivedInTx(
 	audit identity.AuditContext,
 	archive bool,
 ) (Client, error) {
+	permission := clientRestore
+	if archive {
+		permission = clientArchive
+	}
+	plan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, permission)
+	if err != nil {
+		return Client{}, identity.ErrForbidden
+	}
 	client, err := s.get(ctx, tx, workspaceID, clientID)
 	if err != nil {
 		return Client{}, err
+	}
+	if !plan.Allows(clientAttributes(client)) {
+		if s.readableClient(ctx, tx, actor, workspaceID, client) {
+			return Client{}, identity.ErrForbidden
+		}
+		return Client{}, ErrNotFound
 	}
 	if (client.ArchivedAt != nil) == archive {
 		return client, nil
@@ -129,6 +150,12 @@ func (s *Service) setArchivedInTx(
 		action, eventType, auditAction = "archived", "client.archived", "client.archive"
 		webhookType = "client.archived"
 		client.ArchivedAt = &now
+	}
+	if !plan.Allows(clientAttributes(client)) {
+		if s.readableClient(ctx, tx, actor, workspaceID, client) {
+			return Client{}, identity.ErrForbidden
+		}
+		return Client{}, ErrNotFound
 	}
 	client.Version++
 	client.UpdatedAt = now
@@ -153,8 +180,7 @@ func (s *Service) setArchivedInTx(
 	return client, nil
 }
 
-// Delete permanently removes a client and its custom values, which live in the
-// same row. Owners and admins only.
+// Delete permanently removes a client and its custom values, which live in the same row.
 func (s *Service) Delete(
 	ctx context.Context,
 	actor identity.Principal,
@@ -167,9 +193,7 @@ func (s *Service) Delete(
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := s.auth.AuthorizePrincipalInTx(
-		ctx, tx, actor, workspaceID, identity.WorkspaceUpdate,
-	); err != nil {
+	if _, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, clientDelete); err != nil {
 		return identity.ErrForbidden
 	}
 	if err := s.deleteInTx(ctx, tx, actor, workspaceID, clientID, audit); err != nil {
@@ -178,8 +202,7 @@ func (s *Service) Delete(
 	return tx.Commit()
 }
 
-// BulkDelete permanently removes every listed client in one transaction. Any failure, including a missing client,
-// removes nothing. Owners and admins only, as for a single client.
+// BulkDelete removes authorized clients in one transaction. Missing and unauthorized IDs are skipped.
 func (s *Service) BulkDelete(
 	ctx context.Context,
 	actor identity.Principal,
@@ -195,13 +218,11 @@ func (s *Service) BulkDelete(
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := s.auth.AuthorizePrincipalInTx(
-		ctx, tx, actor, workspaceID, identity.WorkspaceUpdate,
-	); err != nil {
+	if _, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, clientDelete); err != nil {
 		return identity.ErrForbidden
 	}
 	for _, clientID := range uniqueClientIDs(clientIDs) {
-		if err := s.deleteInTx(ctx, tx, actor, workspaceID, clientID, audit); err != nil {
+		if err := s.deleteInTx(ctx, tx, actor, workspaceID, clientID, audit); err != nil && !errors.Is(err, ErrNotFound) && !errors.Is(err, identity.ErrForbidden) {
 			return err
 		}
 	}
@@ -217,7 +238,7 @@ func (s *Service) deleteInTx(
 	clientID ClientID,
 	audit identity.AuditContext,
 ) error {
-	client, err := s.get(ctx, tx, workspaceID, clientID)
+	client, err := s.authorizedClient(ctx, tx, actor, workspaceID, clientID, clientDelete)
 	if err != nil {
 		return err
 	}
@@ -226,15 +247,15 @@ func (s *Service) deleteInTx(
 	if err := s.publishEvent(ctx, tx, workspaceID, "client.deleted", client, now); err != nil {
 		return err
 	}
+	if err := s.recordChange(ctx, tx, workspaceID, client.ID, "deleted", client.Version, now); err != nil {
+		return err
+	}
 	if _, err := s.exec(ctx, tx, `DELETE FROM engagements WHERE workspace_id = ? AND client_id = ?`, workspaceID, clientID); err != nil {
 		return err
 	}
 	if _, err := s.exec(ctx, tx, `
 		DELETE FROM clients WHERE workspace_id = ? AND id = ?
 	`, workspaceID, clientID); err != nil {
-		return err
-	}
-	if err := s.recordChange(ctx, tx, workspaceID, client.ID, "deleted", client.Version, now); err != nil {
 		return err
 	}
 	return s.recordAudit(ctx, tx, actor, workspaceID, audit, auditRecord{

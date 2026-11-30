@@ -7,9 +7,8 @@ import (
 	"example.com/dynamis-code/apps-template/internal/identity"
 )
 
-// TestBulkArchiveIsAllOrNothing checks that a bulk archive changes every listed client or none, and that viewers
-// are refused as they are for a single client.
-func TestBulkArchiveIsAllOrNothing(t *testing.T) {
+// TestBulkArchiveSkipsMissing checks that missing IDs do not block authorized records.
+func TestBulkArchiveSkipsMissing(t *testing.T) {
 	f := newFixture(t)
 	first, err := f.service.Create(f.ctx, f.member, f.workspaceID, Input{DisplayName: "First"}, identity.AuditContext{})
 	if err != nil {
@@ -27,17 +26,8 @@ func TestBulkArchiveIsAllOrNothing(t *testing.T) {
 	if client, err := f.service.Get(f.ctx, f.member, f.workspaceID, first.ID); err != nil || client.ArchivedAt != nil || client.Version != first.Version {
 		t.Fatalf("client after refused viewer bulk archive = %+v, %v; want unchanged", client, err)
 	}
-	if err := f.service.BulkArchive(f.ctx, f.member, f.workspaceID, []ClientID{first.ID, second.ID, missing}, identity.AuditContext{}, true); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("bulk archive with a missing client error = %v, want ErrNotFound", err)
-	}
-	for _, id := range []ClientID{first.ID, second.ID} {
-		client, err := f.service.Get(f.ctx, f.member, f.workspaceID, id)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if client.ArchivedAt != nil {
-			t.Fatalf("client %d archived after a failed bulk request; the batch must change nothing", id)
-		}
+	if err := f.service.BulkArchive(f.ctx, f.member, f.workspaceID, []ClientID{first.ID, second.ID, missing}, identity.AuditContext{}, true); err != nil {
+		t.Fatalf("bulk archive with a missing client error = %v", err)
 	}
 
 	if err := f.service.BulkArchive(f.ctx, f.member, f.workspaceID, []ClientID{first.ID, second.ID, first.ID}, identity.AuditContext{}, true); err != nil {
@@ -54,9 +44,8 @@ func TestBulkArchiveIsAllOrNothing(t *testing.T) {
 	}
 }
 
-// TestBulkDeleteNeedsOwnerAndIsAllOrNothing checks that only owners and admins can bulk delete, and that a failed
-// batch removes nothing.
-func TestBulkDeleteNeedsOwnerAndIsAllOrNothing(t *testing.T) {
+// TestBulkDeleteSkipsMissing checks authorization and concealed missing IDs.
+func TestBulkDeleteSkipsMissing(t *testing.T) {
 	f := newFixture(t)
 	keep, err := f.service.Create(f.ctx, f.member, f.workspaceID, Input{DisplayName: "Keep"}, identity.AuditContext{})
 	if err != nil {
@@ -70,15 +59,8 @@ func TestBulkDeleteNeedsOwnerAndIsAllOrNothing(t *testing.T) {
 	if err := f.service.BulkDelete(f.ctx, f.member, f.workspaceID, []ClientID{keep.ID}, identity.AuditContext{}); !errors.Is(err, identity.ErrForbidden) {
 		t.Fatalf("member bulk delete error = %v, want ErrForbidden", err)
 	}
-	if err := f.service.BulkDelete(f.ctx, f.owner, f.workspaceID, []ClientID{gone.ID, ClientID(999999)}, identity.AuditContext{}); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("owner bulk delete with a missing client error = %v, want ErrNotFound", err)
-	}
-	if _, err := f.service.Get(f.ctx, f.owner, f.workspaceID, gone.ID); err != nil {
-		t.Fatalf("client removed by a failed bulk delete: %v", err)
-	}
-
-	if err := f.service.BulkDelete(f.ctx, f.owner, f.workspaceID, []ClientID{gone.ID}, identity.AuditContext{}); err != nil {
-		t.Fatalf("owner bulk delete error = %v", err)
+	if err := f.service.BulkDelete(f.ctx, f.owner, f.workspaceID, []ClientID{gone.ID, ClientID(999999)}, identity.AuditContext{}); err != nil {
+		t.Fatalf("owner bulk delete with a missing client error = %v", err)
 	}
 	if _, err := f.service.Get(f.ctx, f.owner, f.workspaceID, gone.ID); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("deleted client Get error = %v, want ErrNotFound", err)

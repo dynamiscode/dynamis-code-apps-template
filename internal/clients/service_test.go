@@ -73,10 +73,38 @@ func addMember(
 	).Scan(&userID); err != nil {
 		t.Fatal(err)
 	}
-	if err := auth.AddMember(ctx, owner, userID, role, identity.AuditContext{}); err != nil {
+	var roleIDs []identity.WorkspaceRoleID
+	if role != identity.Admin {
+		grants := []identity.RoleGrant{{Permission: clientRead}, {Permission: clientFieldsRead}, {Permission: identity.MembersRead}}
+		if role == identity.Member {
+			grants = append(grants, identity.RoleGrant{Permission: clientCreate}, identity.RoleGrant{Permission: clientUpdate}, identity.RoleGrant{Permission: clientArchive}, identity.RoleGrant{Permission: clientRestore})
+		}
+		change := identity.RoleChange{Kind: identity.RoleChangeCreate, Draft: identity.WorkspaceRoleDraft{Name: email, Grants: grants}}
+		preview, err := auth.PreviewWorkspaceRoleChange(ctx, owner, change, identity.RoleImpactQuery{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := auth.ApplyWorkspaceRoleChange(ctx, owner, change, preview.PreviewToken, identity.AuditContext{}); err != nil {
+			t.Fatal(err)
+		}
+		roles, err := auth.ListWorkspaceRoles(ctx, owner)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, workspaceRole := range roles {
+			if workspaceRole.Name == email {
+				roleIDs = append(roleIDs, workspaceRole.ID)
+			}
+		}
+		if len(roleIDs) != 1 {
+			t.Fatalf("role for %s not found", email)
+		}
+		role = identity.Member
+	}
+	if err := auth.AddMember(ctx, owner, userID, role, identity.AuditContext{}, roleIDs...); err != nil {
 		t.Fatal(err)
 	}
-	return principalFor(t, auth, userID, workspaceID, identity.ResourcesRead)
+	return principalFor(t, auth, userID, workspaceID, clientRead)
 }
 
 func principalFor(

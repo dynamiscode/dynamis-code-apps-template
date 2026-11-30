@@ -427,12 +427,15 @@ func (s *Service) buildListQuery(
 	tx *sql.Tx,
 	workspaceID identity.WorkspaceID,
 	input ListInput,
+	access identity.ResourceAccessPlan,
+	fieldRead bool,
 ) (listQuery, error) {
 	query := listQuery{desc: input.Sort.Descending, sorted: input.Sort.Field != ""}
 	if input.Sort.Descending && !query.sorted {
 		return listQuery{}, ErrInvalidQuery
 	}
-	where := []string{"workspace_id = ?"}
+	predicate, accessArgs := clientPredicate(access)
+	where := []string{"workspace_id = ?", predicate}
 	switch query.archived = archivedScope(input.Archived); query.archived {
 	case ArchivedActive:
 		where = append(where, "archived_at IS NULL")
@@ -442,13 +445,16 @@ func (s *Service) buildListQuery(
 	default:
 		return listQuery{}, ErrInvalidQuery
 	}
-	args := []any{workspaceID}
+	args := append([]any{workspaceID}, accessArgs...)
 	joiner, err := matchJoiner(input.Match)
 	if err != nil {
 		return listQuery{}, err
 	}
 	predicates := make([]string, 0, len(input.Filters))
 	for _, filter := range input.Filters {
+		if _, common := commonFieldColumns[filter.Field]; !common && !fieldRead {
+			return listQuery{}, ErrInvalidQuery
+		}
 		t, err := s.resolveField(ctx, tx, workspaceID, filter.Field)
 		if err != nil {
 			return listQuery{}, err
@@ -465,7 +471,7 @@ func (s *Service) buildListQuery(
 	}
 	// The search always combines with AND, whatever the match mode.
 	if input.Search != "" {
-		predicate, searchArgs, err := s.searchPredicate(ctx, tx, workspaceID, input.Search)
+		predicate, searchArgs, err := s.searchPredicate(ctx, tx, workspaceID, input.Search, fieldRead)
 		if err != nil {
 			return listQuery{}, err
 		}
@@ -478,6 +484,9 @@ func (s *Service) buildListQuery(
 	sortExpr := "NULL"
 	order := "id DESC"
 	if query.sorted {
+		if _, common := commonFieldColumns[input.Sort.Field]; !common && !fieldRead {
+			return listQuery{}, ErrInvalidQuery
+		}
 		t, err := s.resolveField(ctx, tx, workspaceID, input.Sort.Field)
 		if err != nil {
 			return listQuery{}, err

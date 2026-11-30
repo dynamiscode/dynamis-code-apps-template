@@ -56,9 +56,12 @@ func (s *Service) AddOption(
 	}
 	defer tx.Rollback()
 	if _, err := s.auth.AuthorizePrincipalInTx(
-		ctx, tx, actor, workspaceID, identity.WorkspaceUpdate,
+		ctx, tx, actor, workspaceID, identity.Permission("client_fields:create"),
 	); err != nil {
 		return Option{}, identity.ErrForbidden
+	}
+	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, clientFieldsRead); err != nil {
+		return Option{}, ErrFieldNotFound
 	}
 	labelText, err := validOptionLabel(label)
 	if err != nil {
@@ -116,8 +119,14 @@ func (s *Service) DeleteOption(
 	}
 	defer tx.Rollback()
 	if _, err := s.auth.AuthorizePrincipalInTx(
-		ctx, tx, actor, workspaceID, identity.WorkspaceUpdate,
+		ctx, tx, actor, workspaceID, identity.Permission("client_fields:delete"),
 	); err != nil {
+		return identity.ErrForbidden
+	}
+	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, clientFieldsRead); err != nil {
+		return ErrFieldNotFound
+	}
+	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, clientUpdate); err != nil {
 		return identity.ErrForbidden
 	}
 	ref, err := s.fieldRef(ctx, tx, workspaceID, fieldID)
@@ -168,7 +177,7 @@ func (s *Service) ListOptions(
 	}
 	defer tx.Rollback()
 	if _, err := s.auth.AuthorizePrincipalInTx(
-		ctx, tx, actor, workspaceID, identity.ResourcesRead,
+		ctx, tx, actor, workspaceID, clientFieldsRead,
 	); err != nil {
 		return nil, identity.ErrForbidden
 	}
