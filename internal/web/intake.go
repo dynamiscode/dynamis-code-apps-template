@@ -25,7 +25,7 @@ func (h *Handler) renderIntake(w http.ResponseWriter, r *http.Request, status in
 		return
 	}
 	workspace := identity.ParseWorkspaceIDOrZero(r.PathValue("workspaceId"))
-	actor, session, csrf, ok := h.workspaceSession(w, r, workspace, identity.WorkspaceUpdate)
+	actor, session, csrf, ok := h.workspaceSession(w, r, workspace, "public_intake:manage")
 	if !ok {
 		return
 	}
