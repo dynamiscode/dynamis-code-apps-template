@@ -191,6 +191,11 @@ func TestClientCreateOnlyDoesNotRevealCreatedClient(t *testing.T) {
 	if list.Code != http.StatusOK || !strings.Contains(list.Body.String(), "Hidden client") || strings.Contains(list.Body.String(), "Another owner") {
 		t.Fatalf("conditional client list = %d: %s", list.Code, list.Body.String())
 	}
+	for _, suffix := range []string{"/engagements", "/catalog", "/transactions", "/files"} {
+		if strings.Contains(list.Body.String(), `href="/workspaces/`+env.workspaceID.String()+suffix+`"`) {
+			t.Fatalf("conditional client navigation exposes unauthorized %s", suffix)
+		}
+	}
 	var clientID clients.ClientID
 	if err := env.db.QueryRowContext(ctx, `SELECT id FROM clients WHERE display_name = 'Hidden client'`).Scan(&clientID); err != nil {
 		t.Fatal(err)

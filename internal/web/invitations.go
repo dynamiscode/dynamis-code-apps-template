@@ -187,11 +187,11 @@ func (h *Handler) invitationDestination(ctx context.Context, sessionSecret strin
 	if err != nil {
 		return "/"
 	}
-	if principal.Permissions[identity.WorkspaceRead] {
-		return "/workspaces/" + workspaceID.String()
-	}
-	if path := h.clientNavigationPath(ctx, principal, workspaceID); path != "" {
-		return path
+	paths := h.workspaceNavigationPaths(ctx, principal, workspaceID)
+	for _, key := range []string{"home", "clients", "engagements", "stages", "catalog", "scheduling", "transactions", "files", "settings"} {
+		if paths[key] != "" {
+			return paths[key]
+		}
 	}
 	return "/"
 }
