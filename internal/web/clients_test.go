@@ -178,6 +178,17 @@ func TestClientCreateOnlyDoesNotRevealCreatedClient(t *testing.T) {
 	if invalid.Code != http.StatusUnprocessableEntity || strings.Contains(invalid.Body.String(), clientID.String()) || strings.Contains(invalid.Body.String(), "Updated client") {
 		t.Fatalf("write-only invalid update = %d: %s", invalid.Code, invalid.Body.String())
 	}
+	if _, err := env.db.ExecContext(ctx, `UPDATE workspace_roles SET grants = '[{"Permission":"clients:update","Conditions":["created_by_current_member"]}]' WHERE workspace_id = ? AND id = 'creator'`, env.workspaceID); err != nil {
+		t.Fatal(err)
+	}
+	var otherID clients.ClientID
+	if err := env.db.QueryRowContext(ctx, `SELECT id FROM clients WHERE display_name = ?`, "Another owner's client").Scan(&otherID); err != nil {
+		t.Fatal(err)
+	}
+	denied := request(env.routes, http.MethodPost, env.listPath()+"/"+otherID.String(), url.Values{"csrf": {session.CSRFSecret}, "version": {"1"}, "display_name": {"Updated client"}}, cookies, nil)
+	if denied.Code != updated.Code || denied.Header().Get("Location") != updated.Header().Get("Location") {
+		t.Fatalf("unreadable conditional denial = %d to %q", denied.Code, denied.Header().Get("Location"))
+	}
 }
 
 // TestClientsListMatchAnyJoinsFilters checks that match=any returns the union of two filters
