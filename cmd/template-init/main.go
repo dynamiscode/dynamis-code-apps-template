@@ -527,6 +527,7 @@ func disableTransactionsSource(relative string, raw []byte) []byte {
 		value = removeText(value, "\t\tif data.CanReadClientTransactions {\n", "\t\tif data.EngagementEnabled {\n")
 	case "internal/web/localization.go":
 		value = removeLinesContaining(value, "data.TransactionsEnabled")
+		value = removeLinesContaining(value, "h.transactions")
 	case "internal/web/viewmodel/handler.go":
 		value = removeLinesContaining(value, `/internal/transactions"`)
 		value = removeLinesContaining(value, "ClientTransactions")
@@ -1048,6 +1049,7 @@ func disableClientsSource(relative string, raw []byte) []byte {
 		value = removeLinesContaining(value, `/internal/scheduling"`)
 		value = removeLinesContaining(value, "EngagementBookings")
 		value = removeLinesContaining(value, "engagement.Engagement")
+		value = removeLinesContaining(value, "engagement.ID")
 		value = removeLinesContaining(value, "engagement.DashboardPage")
 		value = removeLinesContaining(value, "engagement.ActionHistoryEntry")
 		value = removeLinesContaining(value, "engagement.ActivityEntry")
