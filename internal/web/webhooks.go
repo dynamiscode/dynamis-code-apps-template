@@ -36,7 +36,18 @@ func (h *Handler) webhookDeliveriesPage(writer http.ResponseWriter, request *htt
 
 func (h *Handler) renderWebhooksPage(writer http.ResponseWriter, request *http.Request, selectedID, secret string) {
 	workspaceID := identity.ParseWorkspaceIDOrZero(request.PathValue("workspaceId"))
-	principal, session, csrf, ok := h.workspaceSession(writer, request, workspaceID, identity.WebhooksRead)
+	permission := identity.WebhooksRead
+	if selectedID == "" {
+		if session, _, ok := h.checkSession(request); ok {
+			for _, candidate := range []identity.Permission{identity.WebhooksRead, "webhooks:create", "webhooks:delete", "webhooks:rotate"} {
+				if _, err := h.identity.Authorize(request.Context(), session.UserID, workspaceID, candidate); err == nil {
+					permission = candidate
+					break
+				}
+			}
+		}
+	}
+	principal, session, csrf, ok := h.workspaceSession(writer, request, workspaceID, permission)
 	if !ok {
 		return
 	}
@@ -77,19 +88,29 @@ func (h *Handler) renderWebhooksPageForPrincipalWithStatus(
 	data := viewmodel.PageData{
 		Title: "Webhooks", NavPage: "webhooks", NavSection: "settings", Error: message, ErrorKey: errorKey, CSRF: csrf,
 		Workspace: workspaceByID(nil, workspaceID), WebhookSecret: secret,
-		CanManage: principal.Permissions[identity.WebhooksManage], WebhookSecretKeyConfigured: h.webhooks.SecretKeyConfigured(),
+		CanCreateWebhook: principal.Permissions["webhooks:create"], CanDeleteWebhook: principal.Permissions["webhooks:delete"],
+		CanRotateWebhook: principal.Permissions["webhooks:rotate"], WebhookSecretKeyConfigured: h.webhooks.SecretKeyConfigured(),
+		CanReadWebhook: principal.Permissions[identity.WebhooksRead],
 	}
-	registered, err := h.webhooks.List(request.Context(), principal, workspaceID)
-	if err != nil {
-		if secret != "" {
-			data.WebhookReadbackFailed = true
-			h.render(writer, status, "webhooks.html", data)
+	var registered []webhooks.Webhook
+	if data.CanReadWebhook {
+		var err error
+		registered, err = h.webhooks.List(request.Context(), principal, workspaceID)
+		if err != nil {
+			if secret != "" {
+				data.WebhookReadbackFailed = true
+				h.render(writer, status, "webhooks.html", data)
+				return
+			}
+			if errors.Is(err, identity.ErrForbidden) {
+				h.renderError(writer, http.StatusForbidden)
+				return
+			}
+			h.renderError(writer, http.StatusInternalServerError)
 			return
 		}
-		h.renderError(writer, http.StatusInternalServerError)
-		return
+		data.Webhooks = registered
 	}
-	data.Webhooks = registered
 	workspaces, err := h.identity.ListWorkspaces(request.Context(), session.UserID)
 	if err != nil {
 		if secret != "" {
@@ -133,11 +154,27 @@ func (h *Handler) webhookMutation(writer http.ResponseWriter, request *http.Requ
 		return
 	}
 	workspaceID := identity.ParseWorkspaceIDOrZero(request.PathValue("workspaceId"))
-	principal, session, csrf, ok := h.managementPrincipal(writer, request, workspaceID, identity.WebhooksManage)
+	action := request.FormValue("action")
+	var permission identity.Permission
+	switch action {
+	case "create":
+		permission = "webhooks:create"
+	case "delete":
+		permission = "webhooks:delete"
+	case "rotate":
+		permission = "webhooks:rotate"
+	default:
+		h.renderError(writer, http.StatusBadRequest)
+		return
+	}
+	principal, session, csrf, ok := h.managementPrincipal(writer, request, workspaceID, permission)
 	if !ok {
 		return
 	}
-	action, webhookPath := request.FormValue("action"), request.PathValue("webhookId")
+	webhookPath := request.PathValue("webhookId")
+	if webhookPath == "" && action != "create" {
+		webhookPath = request.FormValue("webhook_id")
+	}
 	webhookID := webhooks.ParseWebhookIDOrZero(webhookPath)
 	switch action {
 	case "create":
@@ -150,6 +187,8 @@ func (h *Handler) webhookMutation(writer http.ResponseWriter, request *http.Requ
 		}, auditContext(request))
 		if err != nil {
 			switch {
+			case errors.Is(err, identity.ErrForbidden):
+				h.renderError(writer, http.StatusForbidden)
 			case errors.Is(err, webhooks.ErrInvalidInput):
 				h.renderWebhookMutationError(writer, request, workspaceID, principal, session, csrf, "The webhook input is invalid.")
 			case errors.Is(err, webhooks.ErrLimit):
@@ -167,9 +206,20 @@ func (h *Handler) webhookMutation(writer http.ResponseWriter, request *http.Requ
 			h.renderWebhookMutationError(writer, request, workspaceID, principal, session, csrf, "The requested webhook action is invalid.")
 			return
 		}
+		if !principal.Permissions[identity.WebhooksRead] && request.FormValue("confirm_rotate") != "yes" {
+			h.renderWebhookMutationError(writer, request, workspaceID, principal, session, csrf, "Confirm that the replacement secret will not be shown.")
+			return
+		}
 		secret, err := h.webhooks.RotateSecret(request.Context(), principal, workspaceID, webhookID, auditContext(request))
+		_, readErr := h.identity.AuthorizePrincipal(request.Context(), principal, workspaceID, identity.WebhooksRead)
+		if readErr != nil && (err == nil || errors.Is(err, webhooks.ErrNotFound)) {
+			writer.WriteHeader(http.StatusNoContent)
+			return
+		}
 		if err != nil {
 			switch {
+			case errors.Is(err, identity.ErrForbidden):
+				h.renderError(writer, http.StatusForbidden)
 			case errors.Is(err, webhooks.ErrNotFound):
 				h.renderWebhookMutationError(writer, request, workspaceID, principal, session, csrf, "The webhook could not be found.")
 			case errors.Is(err, webhooks.ErrSecretKey):
@@ -192,12 +242,26 @@ func (h *Handler) webhookMutation(writer http.ResponseWriter, request *http.Requ
 			)
 			return
 		}
-		if err := h.webhooks.Delete(request.Context(), principal, workspaceID, webhookID, auditContext(request)); err != nil {
+		err := h.webhooks.Delete(request.Context(), principal, workspaceID, webhookID, auditContext(request))
+		_, readErr := h.identity.AuthorizePrincipal(request.Context(), principal, workspaceID, identity.WebhooksRead)
+		if err != nil {
+			if errors.Is(err, identity.ErrForbidden) {
+				h.renderError(writer, http.StatusForbidden)
+				return
+			}
+			if readErr != nil && errors.Is(err, webhooks.ErrNotFound) {
+				writer.WriteHeader(http.StatusNoContent)
+				return
+			}
 			if errors.Is(err, webhooks.ErrNotFound) {
 				h.renderWebhookMutationError(writer, request, workspaceID, principal, session, csrf, "The webhook could not be found.")
 				return
 			}
 			h.renderWebhookMutationError(writer, request, workspaceID, principal, session, csrf, "The webhook could not be deleted.")
+			return
+		}
+		if readErr != nil {
+			writer.WriteHeader(http.StatusNoContent)
 			return
 		}
 		h.redirect(writer, request, "/workspaces/"+workspaceID.String()+"/settings/webhooks")

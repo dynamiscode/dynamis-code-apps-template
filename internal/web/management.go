@@ -318,7 +318,7 @@ func (h *Handler) renderInvitationResult(writer http.ResponseWriter, request *ht
 
 func (h *Handler) tokensPage(writer http.ResponseWriter, request *http.Request) {
 	workspaceID := identity.ParseWorkspaceIDOrZero(request.PathValue("workspaceId"))
-	principal, _, csrf, ok := h.workspaceSession(writer, request, workspaceID, identity.WorkspaceRead)
+	principal, _, csrf, ok := h.workspaceSession(writer, request, workspaceID, "")
 	if !ok {
 		return
 	}
@@ -327,7 +327,7 @@ func (h *Handler) tokensPage(writer http.ResponseWriter, request *http.Request) 
 
 func (h *Handler) tokenMutation(writer http.ResponseWriter, request *http.Request) {
 	workspaceID := identity.ParseWorkspaceIDOrZero(request.PathValue("workspaceId"))
-	principal, _, csrf, ok := h.managementPrincipal(writer, request, workspaceID, identity.WorkspaceRead)
+	principal, _, csrf, ok := h.managementPrincipal(writer, request, workspaceID, "")
 	if !ok {
 		return
 	}
@@ -420,6 +420,12 @@ func (h *Handler) provisioningMutation(writer http.ResponseWriter, request *http
 			return
 		}
 		h.redirect(writer, request, "/workspaces/"+workspaceID.String()+"/settings/provisioning")
+	case "default_role":
+		if err := h.identity.SetSCIMDefaultRole(request.Context(), principal, identity.WorkspaceRoleID(request.FormValue("role_id")), auditContext(request)); err != nil {
+			h.renderProvisioningPage(writer, request, principal, session, csrf, http.StatusUnprocessableEntity, "", "The requested SCIM action is invalid.")
+			return
+		}
+		h.redirect(writer, request, "/workspaces/"+workspaceID.String()+"/settings/provisioning")
 	default:
 		h.renderProvisioningPage(writer, request, principal, session, csrf, http.StatusUnprocessableEntity, "", "The requested SCIM action is invalid.")
 	}
@@ -440,11 +446,22 @@ func (h *Handler) renderProvisioningPage(
 		h.renderError(writer, http.StatusInternalServerError)
 		return
 	}
+	defaultRole, err := h.identity.GetSCIMDefaultRole(request.Context(), principal)
+	if err != nil {
+		h.renderError(writer, http.StatusInternalServerError)
+		return
+	}
+	defaultRoles, err := h.identity.ListSCIMDefaultRoles(request.Context(), principal)
+	if err != nil {
+		h.renderError(writer, http.StatusInternalServerError)
+		return
+	}
 	workspaceID := principal.WorkspaceID
 	h.renderSettingsPage(writer, request, status, viewmodel.PageData{
 		Title: "SCIM provisioning", NavPage: "provisioning", NavSection: "settings", CSRF: csrf,
 		Workspace: workspaceByID(workspaces, workspaceID), Workspaces: workspaces,
 		SCIMEndpoint: scimEndpoint(h.publicURL, h.cfg.Secure, request, workspaceID), SCIMTokenSecret: secret, Error: errorMessage,
+		SCIMDefaultRole: defaultRole, SCIMDefaultRoles: defaultRoles,
 	}, scimProvisioningSettingsPage)
 }
 
@@ -488,7 +505,7 @@ func (h *Handler) sessionMutation(request *http.Request) authPageOutput {
 
 func (h *Handler) exportPage(writer http.ResponseWriter, request *http.Request) {
 	workspaceID := identity.ParseWorkspaceIDOrZero(request.PathValue("workspaceId"))
-	_, session, csrf, ok := h.workspaceSession(writer, request, workspaceID, identity.WorkspaceExport)
+	_, session, csrf, ok := h.workspaceSession(writer, request, workspaceID, identity.Permission("exports:create"))
 	if !ok {
 		return
 	}
@@ -510,7 +527,7 @@ func (h *Handler) exportPage(writer http.ResponseWriter, request *http.Request) 
 
 func (h *Handler) auditHistoryPage(writer http.ResponseWriter, request *http.Request) {
 	workspaceID := identity.ParseWorkspaceIDOrZero(request.PathValue("workspaceId"))
-	principal, session, csrf, ok := h.workspaceSession(writer, request, workspaceID, identity.WorkspaceExport)
+	principal, session, csrf, ok := h.workspaceSession(writer, request, workspaceID, identity.AuditRead)
 	if !ok {
 		return
 	}
@@ -568,7 +585,7 @@ func (h *Handler) auditActorEmails(ctx context.Context, principal identity.Princ
 
 func (h *Handler) exportWorkspace(writer http.ResponseWriter, request *http.Request) {
 	workspaceID := identity.ParseWorkspaceIDOrZero(request.PathValue("workspaceId"))
-	principal, _, _, ok := h.workspaceSession(writer, request, workspaceID, identity.WorkspaceExport)
+	principal, _, _, ok := h.workspaceSession(writer, request, workspaceID, identity.Permission("exports:create"))
 	if !ok {
 		return
 	}

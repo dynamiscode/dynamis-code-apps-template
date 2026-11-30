@@ -223,6 +223,8 @@ func newHandlerWithIntake(
 		"resendInvitation": h.resendInvitation, "revokeInvitation": h.revokeInvitation,
 		"listTokens": h.listTokens, "createToken": h.createToken,
 		"updateToken": h.updateToken, "revokeToken": h.revokeToken,
+		"listMemberTokens": h.listMemberTokens, "createMemberToken": h.createMemberToken,
+		"updateMemberToken": h.updateMemberToken, "revokeMemberToken": h.revokeMemberToken,
 		"listSessions": h.listSessions, "revokeSession": h.revokeSession,
 		"listWebhooks": h.listWebhooks, "createWebhook": h.createWebhook,
 		"deleteWebhook": h.deleteWebhook, "rotateWebhookSecret": h.rotateWebhookSecret,
@@ -305,7 +307,7 @@ func (h *handler) exportWorkspace(writer http.ResponseWriter, request *http.Requ
 		h.invalidRequest(writer, request, "The export parameters are invalid.")
 		return
 	}
-	principal, ok := h.workspaceBearer(writer, request, workspaceID, identity.WorkspaceExport)
+	principal, ok := h.workspaceBearer(writer, request, workspaceID, identity.Permission("exports:create"))
 	if !ok {
 		return
 	}

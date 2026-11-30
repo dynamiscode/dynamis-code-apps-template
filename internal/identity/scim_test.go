@@ -7,11 +7,23 @@ import (
 	"time"
 )
 
+func configureSCIMTestRole(t *testing.T, service *Service, owner Principal, roleID WorkspaceRoleID) {
+	t.Helper()
+	ctx := context.Background()
+	if _, err := service.exec(ctx, service.db, `INSERT INTO workspace_roles (workspace_id, id, version, name, parents, grants) VALUES (?, ?, 1, ?, '[]', '[{"Permission":"resources:read"},{"Permission":"resources:write"}]')`, owner.WorkspaceID, roleID, roleID); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.SetSCIMDefaultRole(ctx, owner, roleID, AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestSCIMProvisioningLifecycle(t *testing.T) {
 	service, db := newTestService(t)
 	ctx := context.Background()
 	bootstrap := bootstrapOwner(t, service)
 	owner := mustAuthorize(t, service, bootstrap.UserID, bootstrap.WorkspaceID, WorkspaceUpdate)
+	configureSCIMTestRole(t, service, owner, "scim-member")
 	token, err := service.CreateSCIMToken(ctx, owner, AuditContext{})
 	if err != nil {
 		t.Fatal(err)
@@ -131,13 +143,13 @@ func TestSCIMProvisioningLifecycle(t *testing.T) {
 		t.Fatalf("API token after SCIM deactivation = %v", err)
 	}
 	groups, err := service.ListSCIMGroups(ctx, scimPrincipal)
-	if err != nil || len(groups) != 3 {
+	if err != nil || len(groups) != 2 || groups[0].ID != "admin" || groups[1].ID != "scim-member" {
 		t.Fatalf("SCIM groups = %v, %v", groups, err)
 	}
-	if groups[1].DisplayName != "member" {
-		t.Fatalf("SCIM groups order = %+v", groups)
+	if _, err := service.PatchSCIMUser(ctx, scimPrincipal, user.ID, SCIMUserPatch{Active: boolPtr(true)}, deactivated.Version, AuditContext{}); err != nil {
+		t.Fatal(err)
 	}
-	adminGroup, err := service.PatchSCIMGroup(ctx, scimPrincipal, "admin", []SCIMGroupOperation{{Operation: "add", Members: []string{user.ID}}}, groups[0].Version, AuditContext{})
+	adminGroup, err := service.PatchSCIMGroup(ctx, owner, "admin", []SCIMGroupOperation{{Operation: "add", Members: []string{user.ID}}}, groups[0].Version, AuditContext{})
 	if err != nil || len(adminGroup.Members) != 1 || adminGroup.Members[0] != user.ID {
 		t.Fatalf("SCIM admin group = %+v, %v", adminGroup, err)
 	}
@@ -165,7 +177,7 @@ func TestSCIMProvisioningLifecycle(t *testing.T) {
 	if _, err := service.AuthenticateSCIMToken(ctx, rotated.Secret, bootstrap.WorkspaceID); !errors.Is(err, ErrInvalidToken) {
 		t.Fatalf("revoked SCIM token = %v", err)
 	}
-	if _, err := service.PatchSCIMUser(ctx, scimPrincipal, bootstrap.UserID.String(), SCIMUserPatch{Active: boolPtr(false)}, 1, AuditContext{}); !errors.Is(err, ErrLastOwner) {
+	if _, err := service.PatchSCIMUser(ctx, owner, bootstrap.UserID.String(), SCIMUserPatch{Active: boolPtr(false)}, 1, AuditContext{}); !errors.Is(err, ErrLastOwner) {
 		t.Fatalf("owner deactivation = %v", err)
 	}
 	assertAuditEvent(t, db, "scim.user.created")
@@ -200,89 +212,61 @@ func TestSCIMGroupETagsTrackMembershipChanges(t *testing.T) {
 	service, _ := newTestService(t)
 	ctx := context.Background()
 	bootstrap := bootstrapOwner(t, service)
-	owner := mustAuthorize(t, service, bootstrap.UserID, bootstrap.WorkspaceID, WorkspaceUpdate)
-	token, err := service.CreateSCIMToken(ctx, owner, AuditContext{})
+	owner := mustAuthorize(t, service, bootstrap.UserID, bootstrap.WorkspaceID, SCIMManage)
+	configureSCIMTestRole(t, service, owner, "scim-member")
+	user, err := service.CreateSCIMUser(ctx, owner, SCIMUserInput{UserName: "etag@example.com"}, AuditContext{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	scim, err := service.AuthenticateSCIMToken(ctx, token.Secret, bootstrap.WorkspaceID)
+	group, err := service.GetSCIMGroup(ctx, owner, "scim-member")
 	if err != nil {
 		t.Fatal(err)
 	}
-	user, err := service.CreateSCIMUser(ctx, scim, SCIMUserInput{
-		ExternalID: "etag-user", UserName: "etag@example.com",
-	}, AuditContext{})
+	removed, err := service.PatchSCIMGroup(ctx, owner, group.ID, []SCIMGroupOperation{{Operation: "remove", Members: []string{user.ID}}}, group.Version, AuditContext{})
+	if err != nil || removed.Version == group.Version {
+		t.Fatalf("role removal ETag = %+v, %v", removed, err)
+	}
+	if _, err := service.PatchSCIMGroup(ctx, owner, group.ID, []SCIMGroupOperation{{Operation: "add", Members: []string{user.ID}}}, group.Version, AuditContext{}); !errors.Is(err, ErrSCIMPrecondition) {
+		t.Fatalf("stale role ETag error = %v", err)
+	}
+	added, err := service.PatchSCIMGroup(ctx, owner, group.ID, []SCIMGroupOperation{{Operation: "add", Members: []string{user.ID}}}, removed.Version, AuditContext{})
+	if err != nil || added.Version == removed.Version {
+		t.Fatalf("role addition ETag = %+v, %v", added, err)
+	}
+	user, err = service.GetSCIMUser(ctx, owner, user.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	groups, err := service.ListSCIMGroups(ctx, scim)
+	deactivated, err := service.PatchSCIMUser(ctx, owner, user.ID, SCIMUserPatch{Active: boolPtr(false)}, user.Version, AuditContext{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	memberVersion, adminVersion := groups[1].Version, groups[0].Version
-	if err := service.ChangeMemberRole(ctx, owner, memberIDFor(t, service, owner, user.UserID), Admin, AuditContext{}); err != nil {
+	afterRemoval, err := service.GetSCIMGroup(ctx, owner, group.ID)
+	if err != nil || afterRemoval.Version == added.Version {
+		t.Fatalf("deactivation ETag = %+v, %v", afterRemoval, err)
+	}
+	if _, err := service.PatchSCIMUser(ctx, owner, user.ID, SCIMUserPatch{Active: boolPtr(true)}, deactivated.Version, AuditContext{}); err != nil {
 		t.Fatal(err)
 	}
-	groups, err = service.ListSCIMGroups(ctx, scim)
+	afterRestore, err := service.GetSCIMGroup(ctx, owner, group.ID)
+	if err != nil || afterRestore.Version == afterRemoval.Version {
+		t.Fatalf("reactivation ETag = %+v, %v", afterRestore, err)
+	}
+	admin, err := service.GetSCIMGroup(ctx, owner, "admin")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if groups[1].Version == memberVersion || groups[0].Version == adminVersion {
-		t.Fatalf("role change did not advance affected group ETags: %+v", groups)
+	promoted, err := service.PatchSCIMGroup(ctx, owner, admin.ID, []SCIMGroupOperation{{Operation: "add", Members: []string{user.ID}}}, admin.Version, AuditContext{})
+	if err != nil || promoted.Version == admin.Version {
+		t.Fatalf("admin promotion ETag = %+v, %v", promoted, err)
 	}
-
-	adminVersion = groups[0].Version
-	currentUser, err := service.GetSCIMUser(ctx, scim, user.ID)
-	if err != nil {
-		t.Fatal(err)
+	demote := []SCIMGroupOperation{{Operation: "remove", Members: []string{user.ID}}}
+	if _, err := service.PatchSCIMGroup(ctx, owner, admin.ID, demote, admin.Version, AuditContext{}); !errors.Is(err, ErrSCIMPrecondition) {
+		t.Fatalf("stale admin ETag error = %v", err)
 	}
-	deactivated, err := service.PatchSCIMUser(ctx, scim, user.ID, SCIMUserPatch{Active: boolPtr(false)}, currentUser.Version, AuditContext{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	groups, err = service.ListSCIMGroups(ctx, scim)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if groups[0].Version == adminVersion {
-		t.Fatalf("deactivation did not advance admin group ETag: %+v", groups[0])
-	}
-	adminVersion = groups[0].Version
-	if _, err := service.PatchSCIMUser(ctx, scim, user.ID, SCIMUserPatch{Active: boolPtr(true)}, deactivated.Version, AuditContext{}); err != nil {
-		t.Fatal(err)
-	}
-	groups, err = service.ListSCIMGroups(ctx, scim)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if groups[0].Version == adminVersion {
-		t.Fatalf("reactivation did not advance admin group ETag: %+v", groups[0])
-	}
-
-	second, err := service.CreateSCIMUser(ctx, scim, SCIMUserInput{
-		ExternalID: "etag-second", UserName: "etag-second@example.com",
-	}, AuditContext{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	groups, err = service.ListSCIMGroups(ctx, scim)
-	if err != nil {
-		t.Fatal(err)
-	}
-	memberVersion = groups[1].Version
-	adminVersion = groups[0].Version
-	if _, err := service.PatchSCIMGroup(ctx, scim, "admin", []SCIMGroupOperation{{Operation: "add", Members: []string{second.ID}}}, adminVersion, AuditContext{}); err != nil {
-		t.Fatal(err)
-	}
-	groups, err = service.ListSCIMGroups(ctx, scim)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if groups[1].Version == memberVersion {
-		t.Fatalf("SCIM group move did not advance old group ETag: %+v", groups[1])
-	}
-	if _, err := service.PatchSCIMGroup(ctx, scim, "member", []SCIMGroupOperation{{Operation: "remove", Members: []string{second.ID}}}, memberVersion, AuditContext{}); !errors.Is(err, ErrSCIMPrecondition) {
-		t.Fatalf("stale old-group ETag error = %v", err)
+	demoted, err := service.PatchSCIMGroup(ctx, owner, admin.ID, demote, promoted.Version, AuditContext{})
+	if err != nil || demoted.Version == promoted.Version {
+		t.Fatalf("admin demotion ETag = %+v, %v", demoted, err)
 	}
 }
 
@@ -291,6 +275,7 @@ func TestSCIMDeactivationScopesCredentialsToWorkspace(t *testing.T) {
 	ctx := context.Background()
 	bootstrap := bootstrapOwner(t, service)
 	owner := mustAuthorize(t, service, bootstrap.UserID, bootstrap.WorkspaceID, WorkspaceUpdate)
+	configureSCIMTestRole(t, service, owner, "scim-member")
 	provisioningToken, err := service.CreateSCIMToken(ctx, owner, AuditContext{})
 	if err != nil {
 		t.Fatal(err)
@@ -310,10 +295,7 @@ func TestSCIMDeactivationScopesCredentialsToWorkspace(t *testing.T) {
 		t.Fatal(err)
 	}
 	secondOwner := mustAuthorize(t, service, bootstrap.UserID, workspaceID, MembersManage)
-	if err := service.AddMember(ctx, secondOwner, user.UserID, Member, AuditContext{}); err != nil {
-		t.Fatal(err)
-	}
-	if err := service.ChangeMemberRole(ctx, secondOwner, memberIDFor(t, service, secondOwner, user.UserID), Admin, AuditContext{}); err != nil {
+	if err := service.AddMember(ctx, secondOwner, user.UserID, Admin, AuditContext{}); err != nil {
 		t.Fatal(err)
 	}
 	secondAdmin := mustAuthorize(t, service, user.UserID, workspaceID, SCIMManage)
@@ -374,11 +356,12 @@ func TestSCIMReadsDoNotCreateState(t *testing.T) {
 	}
 }
 
-func TestSCIMGroupRemovalCleansUpAndReturnsAfterSelfDeactivation(t *testing.T) {
+func TestSCIMGroupRemovalPreservesMembershipAndRejectsAdminSelfDemotion(t *testing.T) {
 	service, db := newTestService(t)
 	ctx := context.Background()
 	bootstrap := bootstrapOwner(t, service)
 	owner := mustAuthorize(t, service, bootstrap.UserID, bootstrap.WorkspaceID, SCIMManage)
+	configureSCIMTestRole(t, service, owner, "scim-member")
 	provisioningToken, err := service.CreateSCIMToken(ctx, owner, AuditContext{})
 	if err != nil {
 		t.Fatal(err)
@@ -416,9 +399,12 @@ func TestSCIMGroupRemovalCleansUpAndReturnsAfterSelfDeactivation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	removed, err := service.PatchSCIMGroup(ctx, adminSCIM, "admin", []SCIMGroupOperation{{Operation: "remove", Members: []string{user.ID}}}, groups[0].Version, AuditContext{})
+	if _, err := service.PatchSCIMGroup(ctx, adminSCIM, "admin", []SCIMGroupOperation{{Operation: "remove", Members: []string{user.ID}}}, groups[0].Version, AuditContext{}); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("admin self-demotion = %v", err)
+	}
+	removed, err := service.PatchSCIMGroup(ctx, owner, "admin", []SCIMGroupOperation{{Operation: "remove", Members: []string{user.ID}}}, groups[0].Version, AuditContext{})
 	if err != nil || len(removed.Members) != 0 {
-		t.Fatalf("self-removing group = %+v, %v", removed, err)
+		t.Fatalf("owner demotion = %+v, %v", removed, err)
 	}
 	var preferences, removals int
 	if err := db.QueryRow("SELECT COUNT(*) FROM workspace_notification_preferences WHERE workspace_id = ? AND user_id = ?", bootstrap.WorkspaceID, user.UserID).Scan(&preferences); err != nil {
@@ -427,7 +413,7 @@ func TestSCIMGroupRemovalCleansUpAndReturnsAfterSelfDeactivation(t *testing.T) {
 	if err := db.QueryRow("SELECT COUNT(*) FROM audit_events WHERE event_type = ? AND target_type = 'user' AND target_key = ?", "scim.group.member.removed", int64(user.UserID)).Scan(&removals); err != nil {
 		t.Fatal(err)
 	}
-	if preferences != 0 || removals != 1 {
-		t.Fatalf("group removal cleanup/audit = preferences %d, removals %d", preferences, removals)
+	if preferences != 1 || removals != 1 {
+		t.Fatalf("group removal preserved preferences/audit = preferences %d, removals %d", preferences, removals)
 	}
 }

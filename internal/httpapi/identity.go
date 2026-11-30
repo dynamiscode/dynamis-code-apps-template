@@ -436,7 +436,7 @@ func (h *handler) listTokens(writer http.ResponseWriter, request *http.Request) 
 		h.invalidRequest(writer, request, "The request parameters are invalid.")
 		return
 	}
-	principal, ok := h.workspaceBearer(writer, request, workspaceID, identity.WorkspaceRead)
+	principal, ok := h.workspaceBearer(writer, request, workspaceID, "")
 	if !ok {
 		return
 	}
@@ -458,7 +458,7 @@ func (h *handler) createToken(writer http.ResponseWriter, request *http.Request)
 		h.invalidRequest(writer, request, "The request parameters are invalid.")
 		return
 	}
-	principal, ok := h.workspaceBearer(writer, request, workspaceID, identity.WorkspaceRead)
+	principal, ok := h.workspaceBearer(writer, request, workspaceID, "")
 	if !ok {
 		return
 	}
@@ -483,7 +483,7 @@ func (h *handler) updateToken(writer http.ResponseWriter, request *http.Request)
 		h.invalidRequest(writer, request, "The request parameters are invalid.")
 		return
 	}
-	principal, ok := h.workspaceBearer(writer, request, workspaceID, identity.WorkspaceRead)
+	principal, ok := h.workspaceBearer(writer, request, workspaceID, "")
 	if !ok {
 		return
 	}
@@ -506,7 +506,7 @@ func (h *handler) revokeToken(writer http.ResponseWriter, request *http.Request)
 		h.invalidRequest(writer, request, "The request parameters are invalid.")
 		return
 	}
-	principal, ok := h.workspaceBearer(writer, request, workspaceID, identity.WorkspaceRead)
+	principal, ok := h.workspaceBearer(writer, request, workspaceID, "")
 	if !ok {
 		return
 	}

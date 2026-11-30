@@ -62,6 +62,7 @@ const (
 	WorkspaceUpdate   Permission = "workspace:update"
 	WorkspaceDelete   Permission = "workspace:delete"
 	WorkspaceExport   Permission = "workspace:export"
+	AuditRead         Permission = "audit:read"
 	OwnershipTransfer Permission = "ownership:transfer"
 	MembersRead       Permission = "members:read"
 	MembersCreate     Permission = "members:create"
@@ -72,7 +73,7 @@ const (
 	WebhooksManage    Permission = "webhooks:manage"
 	ResourcesRead     Permission = "resources:read"
 	ResourcesWrite    Permission = "resources:write"
-	SCIMManage        Permission = "scim:manage"
+	SCIMManage        Permission = "provisioning:manage"
 )
 
 type Principal struct {

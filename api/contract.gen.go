@@ -9,7 +9,7 @@ type Operation struct {
 }
 
 const OpenAPIVersion = "3.1.0"
-const OpenAPISHA256 = "2fb26ce02926ee6311f236f442273882ba57a5519a26f328d20396830726c985"
+const OpenAPISHA256 = "49c93494387f952758c078991d6d983b5789c9eeff2cfe6f1d84af94051c36d6"
 
 var Operations = []Operation{
 	{Method: "GET", Path: "/api/openapi.json", ID: "getOpenAPI"},
@@ -90,6 +90,10 @@ var Operations = []Operation{
 	{Method: "PATCH", Path: "/api/v1/workspaces/{workspaceId}/members/{memberId}", ID: "changeMemberRole"},
 	{Method: "GET", Path: "/api/v1/workspaces/{workspaceId}/members/{memberId}/roles", ID: "listMemberWorkspaceRoles"},
 	{Method: "PUT", Path: "/api/v1/workspaces/{workspaceId}/members/{memberId}/roles", ID: "setMemberWorkspaceRoles"},
+	{Method: "GET", Path: "/api/v1/workspaces/{workspaceId}/members/{memberId}/tokens", ID: "listMemberTokens"},
+	{Method: "POST", Path: "/api/v1/workspaces/{workspaceId}/members/{memberId}/tokens", ID: "createMemberToken"},
+	{Method: "DELETE", Path: "/api/v1/workspaces/{workspaceId}/members/{memberId}/tokens/{tokenId}", ID: "revokeMemberToken"},
+	{Method: "PATCH", Path: "/api/v1/workspaces/{workspaceId}/members/{memberId}/tokens/{tokenId}", ID: "updateMemberToken"},
 	{Method: "POST", Path: "/api/v1/workspaces/{workspaceId}/ownership", ID: "transferOwnership"},
 	{Method: "POST", Path: "/api/v1/workspaces/{workspaceId}/role-changes/apply", ID: "applyWorkspaceRoleChange"},
 	{Method: "POST", Path: "/api/v1/workspaces/{workspaceId}/role-changes/preview", ID: "previewWorkspaceRoleChange"},

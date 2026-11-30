@@ -3,6 +3,7 @@ package portability
 import (
 	"context"
 	"database/sql"
+	"strings"
 	"time"
 
 	"example.com/dynamis-code/apps-template/internal/identity"
@@ -57,8 +58,44 @@ type EngagementStageHistory struct {
 	CreatedAt    time.Time       `json:"createdAt"`
 }
 
-func (s *Service) engagementStageHistory(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID) ([]EngagementStageHistory, error) {
-	rows, err := tx.QueryContext(ctx, s.bind(`SELECT engagement_id, actor_user_id, from_stage_id, to_stage_id, created_at FROM engagement_stage_history WHERE workspace_id = ? ORDER BY id LIMIT ?`), workspaceID, s.maxRecords+1)
+func engagementExportFilter(clients, engagements identity.ResourceAccessPlan) (string, []any) {
+	predicate := func(plan identity.ResourceAccessPlan, column string, allowed identity.RoleCondition) (string, []any) {
+		var alternatives []string
+		var args []any
+		for _, grant := range plan.Grants {
+			var conditions []string
+			valid := plan.UserID != 0
+			for _, condition := range grant {
+				if condition != allowed {
+					valid = false
+					break
+				}
+				conditions = append(conditions, column+" = ?")
+			}
+			if !valid {
+				continue
+			}
+			if len(conditions) == 0 {
+				return "1 = 1", nil
+			}
+			alternatives = append(alternatives, "("+strings.Join(conditions, " AND ")+")")
+			for range conditions {
+				args = append(args, plan.UserID)
+			}
+		}
+		if len(alternatives) == 0 {
+			return "1 = 0", nil
+		}
+		return "(" + strings.Join(alternatives, " OR ") + ")", args
+	}
+	clientFilter, clientArgs := predicate(clients, "c.created_by_user_id", identity.RoleConditionCreatedByCurrentMember)
+	engagementFilter, engagementArgs := predicate(engagements, "e.assignee_id", identity.RoleConditionAssignedToCurrentMember)
+	return `SELECT e.id FROM engagements e JOIN clients c ON c.id = e.client_id AND c.workspace_id = e.workspace_id WHERE ` + clientFilter + ` AND ` + engagementFilter, append(clientArgs, engagementArgs...)
+}
+
+func (s *Service) engagementStageHistory(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID, filter string, args []any) ([]EngagementStageHistory, error) {
+	queryArgs := append(append([]any{workspaceID}, args...), s.maxRecords+1)
+	rows, err := tx.QueryContext(ctx, s.bind(`SELECT engagement_id, actor_user_id, from_stage_id, to_stage_id, created_at FROM engagement_stage_history WHERE workspace_id = ? AND engagement_id IN (`+filter+`) ORDER BY id LIMIT ?`), queryArgs...)
 	if err != nil {
 		return nil, err
 	}
@@ -83,8 +120,9 @@ func (s *Service) engagementStageHistory(ctx context.Context, tx *sql.Tx, worksp
 	return result, rows.Err()
 }
 
-func (s *Service) engagementNextActions(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID) ([]EngagementNextAction, error) {
-	rows, err := tx.QueryContext(ctx, s.bind(`SELECT engagement_id, action_text, due_date, owner_id, version FROM engagement_next_actions WHERE workspace_id = ? ORDER BY engagement_id LIMIT ?`), workspaceID, s.maxRecords+1)
+func (s *Service) engagementNextActions(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID, filter string, args []any) ([]EngagementNextAction, error) {
+	queryArgs := append(append([]any{workspaceID}, args...), s.maxRecords+1)
+	rows, err := tx.QueryContext(ctx, s.bind(`SELECT engagement_id, action_text, due_date, owner_id, version FROM engagement_next_actions WHERE workspace_id = ? AND engagement_id IN (`+filter+`) ORDER BY engagement_id LIMIT ?`), queryArgs...)
 	if err != nil {
 		return nil, err
 	}
@@ -107,8 +145,9 @@ func (s *Service) engagementNextActions(ctx context.Context, tx *sql.Tx, workspa
 	return result, rows.Err()
 }
 
-func (s *Service) engagementActionHistory(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID) ([]EngagementActionHistory, error) {
-	rows, err := tx.QueryContext(ctx, s.bind(`SELECT engagement_id, action_text, due_date, owner_id, actor_user_id, outcome, created_at FROM engagement_action_history WHERE workspace_id = ? ORDER BY id LIMIT ?`), workspaceID, s.maxRecords+1)
+func (s *Service) engagementActionHistory(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID, filter string, args []any) ([]EngagementActionHistory, error) {
+	queryArgs := append(append([]any{workspaceID}, args...), s.maxRecords+1)
+	rows, err := tx.QueryContext(ctx, s.bind(`SELECT engagement_id, action_text, due_date, owner_id, actor_user_id, outcome, created_at FROM engagement_action_history WHERE workspace_id = ? AND engagement_id IN (`+filter+`) ORDER BY id LIMIT ?`), queryArgs...)
 	if err != nil {
 		return nil, err
 	}
@@ -167,8 +206,9 @@ func (s *Service) engagementStages(ctx context.Context, tx *sql.Tx, workspaceID 
 	return result, rows.Err()
 }
 
-func (s *Service) engagements(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID) ([]EngagementRecord, error) {
-	rows, err := tx.QueryContext(ctx, s.bind(`SELECT id, client_id, stage_id, name, notes, quote_status, quote_amount, quote_date_sent, assignee_id, agreement_recorded, agreement_file_id FROM engagements WHERE workspace_id = ? ORDER BY id LIMIT ?`), workspaceID, s.maxRecords+1)
+func (s *Service) engagements(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID, filter string, args []any) ([]EngagementRecord, error) {
+	queryArgs := append(append([]any{workspaceID}, args...), s.maxRecords+1)
+	rows, err := tx.QueryContext(ctx, s.bind(`SELECT id, client_id, stage_id, name, notes, quote_status, quote_amount, quote_date_sent, assignee_id, agreement_recorded, agreement_file_id FROM engagements WHERE workspace_id = ? AND id IN (`+filter+`) ORDER BY id LIMIT ?`), queryArgs...)
 	if err != nil {
 		return nil, err
 	}
