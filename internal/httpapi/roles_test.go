@@ -6,8 +6,8 @@ import (
 	"net/http"
 	"testing"
 
-	"example.com/dynamis-code/apps-template/internal/config"
 	"example.com/dynamis-code/apps-template/internal/identity"
+	"example.com/dynamis-code/apps-template/internal/platform/config"
 )
 
 func TestWorkspaceRoleRESTJourney(t *testing.T) {
