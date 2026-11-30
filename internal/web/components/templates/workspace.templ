@@ -26,12 +26,12 @@ templ DashboardShell(data viewmodel.PageData, navigation DashboardNavigation) {
 				<script defer src="/assets/htmx.min.js"></script>
 			}
 		</head>
-		<body x-data="pageBehaviors" class={ templ.KV("dashboard-workspace", navigation != DashboardStandalone) } data-workspace-home?={ data.NavPage == "workspace" } if data.NavPage != "import" && data.NavPage != "client-detail" && data.NavPage != "client-fields" && data.NavPage != "webhooks" && data.NavPage != "provisioning" { data-webmcp-page={ data.NavPage } }>
+		<body x-data="pageBehaviors" @keydown.escape.window="closeDrawer" @resize.window="closeDrawerOnDesktop" class={ templ.KV("dashboard-workspace", navigation != DashboardStandalone) } data-workspace-home?={ data.NavPage == "workspace" } if data.NavPage != "import" && data.NavPage != "client-detail" && data.NavPage != "client-fields" && data.NavPage != "webhooks" && data.NavPage != "provisioning" { data-webmcp-page={ data.NavPage } }>
 			@molecules.SkipLink(data)
 			if navigation != DashboardStandalone {
 				<div class="drawer lg:drawer-open">
 					<input id="app-drawer" type="checkbox" class="drawer-toggle" aria-hidden="true" tabindex="-1"/>
-					<div class="drawer-content flex min-h-screen flex-col">
+					<div id="app-drawer-content" class="drawer-content flex min-h-screen flex-col">
 						if navigation == DashboardAccount {
 							@organisms.AccountHeader(data)
 						} else {
@@ -47,9 +47,10 @@ templ DashboardShell(data viewmodel.PageData, navigation DashboardNavigation) {
 							{ children... }
 						</main>
 					</div>
-					<div class="drawer-side z-40">
+					<div class="drawer-side z-40" @keydown.tab="trapDrawerFocus">
 						<button type="button" class="drawer-overlay block" tabindex="-1" aria-hidden="true" @click="toggleDrawer"></button>
-						<div class="min-h-full w-64 border-r border-base-200 bg-base-100 p-4">
+						<div id="app-drawer-navigation" class="min-h-full w-64 border-r border-base-200 bg-base-100 p-4">
+							<button type="button" class="btn btn-sm btn-ghost lg:hidden" @click="toggleDrawer">{ data.T("ui.close") }</button>
 							if data.Workspace.ID != 0 {
 								<div class="mb-3 border-b border-base-200 pb-3">
 									@organisms.WorkspaceContext(data)

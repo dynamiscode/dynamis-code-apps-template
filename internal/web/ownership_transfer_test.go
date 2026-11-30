@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"example.com/dynamis-code/apps-template/internal/identity"
+	"example.com/dynamis-code/apps-template/internal/platform/config"
 )
 
 func TestOwnershipTransferAndRolelessRecipientJourney(t *testing.T) {
@@ -53,7 +54,16 @@ func TestOwnershipTransferAndRolelessRecipientJourney(t *testing.T) {
 	if _, err := auth.Authorize(ctx, owner.UserID, workspaceID, identity.OwnershipTransfer); err != nil {
 		t.Fatalf("proposal changed owner: %v", err)
 	}
-	selector := request(routes, http.MethodGet, "/", nil, targetCookies, nil)
+	handler.workspaceMode = config.WorkspaceModeSingle
+	landing := request(routes, http.MethodGet, "/", nil, targetCookies, nil)
+	if landing.Code != http.StatusFound || landing.Header().Get("Location") != path {
+		t.Fatalf("single-workspace landing = %d, location %q", landing.Code, landing.Header().Get("Location"))
+	}
+	offer := request(routes, http.MethodGet, path, nil, targetCookies, nil)
+	if offer.Code != http.StatusOK || !strings.Contains(offer.Body.String(), `href="/?workspaces=1"`) {
+		t.Fatalf("offer back link = %d: %s", offer.Code, offer.Body.String())
+	}
+	selector := request(routes, http.MethodGet, "/?workspaces=1", nil, targetCookies, nil)
 	if selector.Code != http.StatusOK || !strings.Contains(selector.Body.String(), path) {
 		t.Fatalf("roleless recipient cannot find proposal: %d: %s", selector.Code, selector.Body.String())
 	}

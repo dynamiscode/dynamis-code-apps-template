@@ -1,6 +1,10 @@
 html { background: var(--canvas); }
 body { margin: 0; background: var(--canvas); color: var(--ink); }
 .workspace-name { display: inline-flex; align-items: center; min-height: 2.75rem; max-width: 20rem; padding: .45rem .65rem; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 24rem) {
+  .dashboard-workspace .workspace-name { display: none; }
+  .dashboard-workspace .drawer-button { flex-shrink: 0; }
+}
 @media (min-width: 38.001rem) {
   /* List screens: the heading carries the actions, the toolbar sits close to the table, and live search needs no button. */
   .dashboard-workspace:has(#list-results) .workspace-heading { margin-bottom: .5rem; }
@@ -318,7 +322,14 @@ li[data-optimistic="hidden"], tr[data-optimistic="hidden"] { display: none; }
 .list-view-table tbody td.list-actions-cell:hover, .list-view-table tbody td.list-actions-cell:focus-within { background: var(--accent-surface); }
 .list-action-items { list-style: none; margin: 0; padding: .375rem; display: grid; gap: .125rem; min-width: 12rem; background: var(--canvas); }
 .list-view-cards .list-action-items { background: var(--surface); }
-.list-action-items:has(.member-actions) { width: min(18rem, 90vw); }
+.list-action-items:has(.member-actions) { width: min(18rem, calc(100vw - 3rem)); }
+.list-action-items:has(.member-actions) > li,
+.list-action-items:has(.member-actions) .member-actions,
+.list-action-items:has(.member-actions) form,
+.list-action-items:has(.member-actions) fieldset { min-width: 0; max-width: 100%; }
+.list-action-items:has(.member-actions) .member-actions { display: block; }
+.list-action-items:has(.member-actions) :is(p, legend, label, .btn) { white-space: normal; overflow-wrap: anywhere; }
+.list-action-items:has(.member-actions) .btn { height: auto; min-height: 2.75rem; max-width: 100%; }
 /* Links and POST buttons in action lists share full-width menu rows. */
 .dropdown-content > .menu { width: 100%; }
 :is(.list-action-items .list-action-item, .dropdown-content.menu > li > a, .dropdown-content.menu > li > button, .dropdown-content.menu > li > form > button, .dropdown-content > .menu > li > a, .dropdown-content > .menu > li > button, .dropdown-content > .menu > li > form > button, .list-views-list .list-view-option) { display: flex; width: 100%; min-height: 2.75rem; align-items: center; gap: .5rem; padding: .4rem .6rem; border: 0; border-radius: .25rem; background: transparent; box-shadow: none; color: var(--ink); font: inherit; font-weight: 500; text-align: left; text-decoration: none; cursor: pointer; }

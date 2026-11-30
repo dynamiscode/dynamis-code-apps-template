@@ -8,7 +8,7 @@ import templates "example.com/dynamis-code/apps-template/internal/web/components
 templ ownershipPage(data ownershipPageData) {
 	@templates.DashboardShell(data.Page, templates.DashboardStandalone) {
 		@molecules.PageHeading(data.Page.T("ownership.title"), data.Workspace.Name)
-		<a href="/">{ data.Page.T("ownership.back") }</a>
+		<a href="/?workspaces=1">{ data.Page.T("ownership.back") }</a>
 		if data.Message != "" {
 			@molecules.ErrorAlert(data.Page.T(data.Message))
 		}

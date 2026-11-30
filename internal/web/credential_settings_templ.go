@@ -159,7 +159,7 @@ func apiTokenSettingsPage(data viewmodel.PageData) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "<fieldset><legend>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "<fieldset class=\"min-w-0\"><legend>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -177,7 +177,7 @@ func apiTokenSettingsPage(data viewmodel.PageData) templ.Component {
 				return templ_7745c5c3_Err
 			}
 			for _, scope := range data.TokenScopes {
-				templ_7745c5c3_Err = atoms.PlainCheckbox(atoms.CheckboxProps{Name: "scope", After: data.Scope(scope.Permission), Attrs: templ.Attributes{"value": string(scope.Permission)}}).Render(ctx, templ_7745c5c3_Buffer)
+				templ_7745c5c3_Err = atoms.PlainCheckbox(atoms.CheckboxProps{Name: "scope", After: data.Scope(scope.Permission), LabelClass: "justify-start! min-w-0 whitespace-normal", Attrs: templ.Attributes{"value": string(scope.Permission)}}).Render(ctx, templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}

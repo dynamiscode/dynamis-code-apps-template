@@ -29,7 +29,7 @@ templ LanguageMenu(data viewmodel.PageData) {
 
 templ ThemeMenu(data viewmodel.PageData) {
 	<details class="dropdown dropdown-end">
-		<summary class="btn btn-sm">{ data.T("account.theme") }: { data.T("account.theme_" + data.Theme) }</summary>
+		<summary class="btn btn-sm" aria-label={ data.T("account.theme") + ": " + data.T("account.theme_" + data.Theme) }><span class="hidden sm:inline">{ data.T("account.theme") }: </span>{ data.T("account.theme_" + data.Theme) }</summary>
 		<ul class="menu dropdown-content z-50 w-40 rounded-box bg-base-100 p-2 shadow-lg">
 			for _, theme := range []string{"system", "light", "dark"} {
 				<li>
@@ -48,10 +48,10 @@ templ sharedHeader(data viewmodel.PageData, account bool) {
 	<header class="navbar sticky top-0 z-30 flex-nowrap gap-2 border-b border-base-200 bg-base-100 px-2 sm:px-4">
 		<div class="navbar-start min-w-0 flex-1 gap-2">
 			if account {
-				<button type="button" class="btn btn-outline btn-square drawer-button lg:hidden" aria-label={ data.T("ui.open_navigation") } @click="toggleDrawer">&#9776;</button>
+				<button id="app-drawer-button" type="button" class="btn btn-outline btn-square drawer-button lg:hidden" aria-label={ data.T("ui.open_navigation") } aria-controls="app-drawer-navigation" aria-expanded="false" @click="toggleDrawer">&#9776;</button>
 				<a class="workspace-name min-w-0 border border-base-300 rounded-field" href="/account"><span class="truncate">{ data.T("common.account") }</span></a>
 			} else if data.Workspace.ID != 0 {
-				<button type="button" class="btn btn-outline btn-square drawer-button lg:hidden" aria-label={ data.T("ui.open_navigation") } @click="toggleDrawer">&#9776;</button>
+				<button id="app-drawer-button" type="button" class="btn btn-outline btn-square drawer-button lg:hidden" aria-label={ data.T("ui.open_navigation") } aria-controls="app-drawer-navigation" aria-expanded="false" @click="toggleDrawer">&#9776;</button>
 				if data.NavPaths["home"] != "" {
 					<a class="workspace-name min-w-0 border border-base-300 rounded-field [.drawer:has(>_.drawer-toggle:checked)_&]:hidden! lg:[.drawer_&]:hidden!" href={ data.NavPaths["home"] }><span class="truncate">{ data.Workspace.Name }</span></a>
 				} else {

@@ -2682,7 +2682,41 @@
 		},
 		toggleDrawer() {
 			const box = document.getElementById("app-drawer");
-			if (box) box.checked = !box.checked;
+			const content = document.getElementById("app-drawer-content");
+			const sidebar = document.getElementById("app-drawer-navigation");
+			const opener = document.getElementById("app-drawer-button");
+			if (!box || !content || !sidebar || !opener) return;
+			box.checked = !box.checked;
+			content.inert = box.checked;
+			opener.setAttribute("aria-expanded", String(box.checked));
+			if (box.checked) {
+				requestAnimationFrame(() => {
+					if (box.checked) sidebar.querySelector("button, a[href], summary")?.focus();
+				});
+			} else {
+				opener.focus();
+			}
+		},
+		closeDrawer() {
+			if (document.getElementById("app-drawer")?.checked) this.toggleDrawer();
+		},
+		closeDrawerOnDesktop() {
+			if (window.matchMedia("(min-width: 64rem)").matches) this.closeDrawer();
+		},
+		trapDrawerFocus(event) {
+			if (!document.getElementById("app-drawer")?.checked) return;
+			const sidebar = document.getElementById("app-drawer-navigation");
+			const items = Array.from(sidebar.querySelectorAll("a[href], button:not([disabled]), summary, [tabindex]:not([tabindex='-1'])"))
+				.filter((item) => item.getClientRects().length);
+			if (!items.length) return;
+			const first = items[0], last = items[items.length - 1];
+			if (event.shiftKey && document.activeElement === first) {
+				event.preventDefault();
+				last.focus();
+			} else if (!event.shiftKey && document.activeElement === last) {
+				event.preventDefault();
+				first.focus();
+			}
 		},
 	});
 
