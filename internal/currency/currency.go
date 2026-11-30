@@ -97,6 +97,19 @@ func (s *Service) ListCurrencies(ctx context.Context, actor identity.Principal, 
 }
 
 func (s *Service) SetCurrencies(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, currencies []Currency) error {
+	return s.setCurrencies(ctx, actor, workspaceID, currencies, nil)
+}
+
+func (s *Service) AddCurrency(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, code string, makeDefault bool) error {
+	c, ok := Canonical(code)
+	if !ok {
+		return ErrInvalidInput
+	}
+	c.Default = makeDefault
+	return s.setCurrencies(ctx, actor, workspaceID, nil, &c)
+}
+
+func (s *Service) setCurrencies(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, currencies []Currency, additional *Currency) error {
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {
 		return err
@@ -113,6 +126,19 @@ func (s *Service) SetCurrencies(ctx context.Context, actor identity.Principal, w
 	previous, err := List(ctx, tx, workspaceID)
 	if err != nil {
 		return err
+	}
+	if additional != nil {
+		currencies = previous
+		found := false
+		for i := range currencies {
+			if additional.Default {
+				currencies[i].Default = currencies[i].Code == additional.Code
+			}
+			found = found || currencies[i].Code == additional.Code
+		}
+		if !found {
+			currencies = append(currencies, *additional)
+		}
 	}
 	old := make(map[string]Currency, len(previous))
 	for _, c := range previous {
