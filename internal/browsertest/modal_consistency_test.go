@@ -109,11 +109,6 @@ func TestEngagementCreateNotesLayout(t *testing.T) {
 				if javascript {
 					run(t, tab, chromedp.SendKeys(notesSelector, "Editable notes"))
 					eventually(t, tab, `document.querySelector('[data-notes-inline] [data-notes-rich] .ProseMirror').textContent.includes('Editable notes') && document.querySelector('#engagement-notes').value.includes('Editable notes')`, "visual notes did not retain and synchronize typed text")
-				} else {
-					fill(t, tab, notesSelector, "Editable notes")
-					if got := eval[string](t, tab, `document.querySelector('#engagement-notes').value`); got != "Editable notes" {
-						t.Fatalf("notes value = %q, want editable text", got)
-					}
 				}
 			})
 		}

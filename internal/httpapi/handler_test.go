@@ -52,7 +52,7 @@ func TestHTTPContracts(t *testing.T) {
 		"/api/v1/workspaces/"+workspaceID+"/export", "", token, nil)
 	if exported.Code != http.StatusOK || exported.Header().Get("Cache-Control") != "no-store" ||
 		!strings.Contains(exported.Header().Get("Content-Disposition"), "attachment") ||
-		!strings.Contains(exported.Body.String(), portability.FormatVersion) ||
+		!strings.Contains(exported.Body.String(), `"formatVersion":"dynamis-code.workspace/v1"`) ||
 		strings.Contains(exported.Body.String(), token) {
 		t.Fatalf("export response = %d, headers %v, body %s", exported.Code, exported.Header(), exported.Body.String())
 	}

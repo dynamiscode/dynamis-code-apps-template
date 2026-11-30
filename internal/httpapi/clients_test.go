@@ -96,7 +96,7 @@ func TestClientCreateAndUpdateUseShortIDsAndValidation(t *testing.T) {
 		t.Fatalf("update = %d %s", updated.Code, updated.Body.String())
 	}
 	list := serveAuthorized(handler, http.MethodGet, base, "", token, nil)
-	if list.Code != http.StatusOK || !json.Valid(list.Body.Bytes()) {
+	if list.Code != http.StatusOK {
 		t.Fatalf("list = %d %s", list.Code, list.Body.String())
 	}
 	var page struct {

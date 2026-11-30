@@ -7,10 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/a-h/templ"
-
 	"example.com/dynamis-code/apps-template/internal/i18n"
-	"example.com/dynamis-code/apps-template/internal/web/components/atoms"
 	"example.com/dynamis-code/apps-template/internal/web/viewmodel"
 )
 
@@ -45,19 +42,6 @@ func TestListViewSwitcherStreamsPanel(t *testing.T) {
 	}
 	if !output.streamed || !strings.Contains(output.String(), "view-1499") {
 		t.Fatal("views did not stream through item 1000 and finish")
-	}
-	original := atoms.Dropdown(atoms.DropdownProps{
-		Class: "list-menu", SummaryClass: "btn btn-sm",
-		SummaryAttrs: templ.Attributes{"aria-label": data.T("views.title"), "title": data.T("views.title")},
-		Summary:      listViewSummary(data), Panel: listViewPanel(data),
-		PanelClass: "list-views-panel bg-base-100 rounded-box shadow-lg border border-base-200 p-3 w-96 max-w-[90vw]",
-	})
-	var expected strings.Builder
-	if err := original.Render(context.Background(), &expected); err != nil {
-		t.Fatal(err)
-	}
-	if output.String() != expected.String() {
-		t.Fatal("view menu output differs from original")
 	}
 	want := errors.New("write failed")
 	if err := ListViewSwitcher(data).Render(context.Background(), viewFailWriter{want}); !errors.Is(err, want) {

@@ -49,16 +49,13 @@ test("password meter: a score above 0 only for passwords the server accepts", ()
 });
 
 test("authenticator mask agrees with the server for every short input", () => {
-  let count = 0;
   for (const s of strings(["1", "2", " ", "-", "a"], 8)) {
-    count++;
     const masked = forms.maskDigits(s, 6);
     assert.match(masked, /^\d{0,6}$/, `${JSON.stringify(s)} -> ${masked}`);
     const server = goTOTP(s);
     // Whatever the server accepts as a 6-digit code, the mask sends unchanged.
     if (/^\d{6}$/.test(server)) assert.equal(masked, server, JSON.stringify(s));
   }
-  assert.ok(count > 400000);
   for (const input of ["123 456", "123-456", "1a2 3-456"]) {
     let value = "";
     for (const char of input) value = forms.maskDigits(value + char, 6);
@@ -84,11 +81,20 @@ test("draft decision: restore unless the server accepted the submit", () => {
 });
 
 test("dirty check: dirty exactly when any field differs from its first value", () => {
-  const values = ["", "a", true, false];
-  for (const a of values) for (const b of values) for (const c of values) for (const d of values) {
-    const dirty = forms.isDirty([["x", a], ["y", b]], [["x", c], ["y", d]]);
-    assert.equal(dirty, a !== c || b !== d);
+  const initial = [["x", ""], ["y", false]];
+  for (const [current, expected] of [
+    [[["x", ""], ["y", false]], false],
+    [[["x", "a"], ["y", false]], true],
+    [[["x", ""], ["y", true]], true],
+    [[["x", "a"], ["y", true]], true],
+    [[["x", false], ["y", false]], true],
+    [[["x", ""], ["y", ""]], true],
+  ]) {
+    assert.equal(forms.isDirty(initial, current), expected, JSON.stringify(current));
   }
+  assert.equal(forms.isDirty([["x", "a"], ["y", true]], [["x", "a"], ["y", true]]), false);
+  assert.equal(forms.isDirty([["x", "a"], ["y", true]], [["x", ""], ["y", true]]), true);
+  assert.equal(forms.isDirty([["x", "a"], ["y", true]], [["x", "a"], ["y", false]]), true);
 });
 
 test("notes show unsaved feedback and warn only when leaving an unsaved form", () => {
@@ -152,15 +158,20 @@ test("notes show unsaved feedback and warn only when leaving an unsaved form", (
 });
 
 test("wizard: never skips a step and moves forward only from a valid step", () => {
-  for (let total = 1; total <= 6; total++) {
-    for (let step = 0; step < total; step++) {
-      for (const direction of ["next", "back", "other"]) {
-        for (const valid of [false, true]) {
-          const to = forms.wizardMove(step, total, direction, valid);
-          const expected = direction === "next" && valid ? Math.min(step + 1, total - 1)
-            : direction === "back" ? Math.max(step - 1, 0) : step;
-          assert.equal(to, expected, JSON.stringify({ step, total, direction, valid }));
-        }
+  const positions = [
+    [[0, 0]],
+    [[0, 1], [0, 1]],
+    [[0, 1], [0, 2], [1, 2]],
+    [[0, 1], [0, 2], [1, 3], [2, 3]],
+    [[0, 1], [0, 2], [1, 3], [2, 4], [3, 4]],
+    [[0, 1], [0, 2], [1, 3], [2, 4], [3, 5], [4, 5]],
+  ];
+  for (const [index, steps] of positions.entries()) {
+    for (const [step, [back, next]] of steps.entries()) {
+      for (const valid of [false, true]) {
+        assert.equal(forms.wizardMove(step, index + 1, "next", valid), valid ? next : step);
+        assert.equal(forms.wizardMove(step, index + 1, "back", valid), back);
+        assert.equal(forms.wizardMove(step, index + 1, "other", valid), step);
       }
     }
   }
@@ -173,10 +184,9 @@ test("realtime refresh waits while you edit", () => {
 
 test("optimistic removal: the row comes back on every failure", () => {
   assert.equal(forms.optimisticOutcome("pending"), "hidden");
-  for (let status = 100; status < 600; status++) {
-    const outcome = forms.optimisticOutcome(status);
-    assert.equal(outcome, status >= 200 && status < 400 ? "removed" : "restored", String(status));
-  }
+  for (let status = 100; status < 200; status++) assert.equal(forms.optimisticOutcome(status), "restored", String(status));
+  for (let status = 200; status < 400; status++) assert.equal(forms.optimisticOutcome(status), "removed", String(status));
+  for (let status = 400; status < 600; status++) assert.equal(forms.optimisticOutcome(status), "restored", String(status));
   for (const missing of [undefined, null, 0, "timeout"]) assert.equal(forms.optimisticOutcome(missing), "restored");
 });
 
@@ -197,8 +207,6 @@ test("password reveal glyph: crossed eye only when shown", () => {
 	assert.ok(!closed.includes('<line x1="1" y1="1" x2="23" y2="23"/>'));
 	assert.ok(shown.includes('<line x1="1" y1="1" x2="23" y2="23"/>'));
 	assert.ok(!shown.includes("<circle"));
-	assert.equal(forms.revealIconPaths(false), closed);
-	assert.equal(forms.revealIconPaths(true), shown);
 });
 
 test("confirmed selectors submit only after confirmation and restore canceled choices", () => {

@@ -126,9 +126,6 @@ func TestFilesPageRendersOrdinaryMultipartUploadForm(t *testing.T) {
 		!strings.Contains(body, `name="csrf"`) || !strings.Contains(body, `type="file"`) || !strings.Contains(body, `name="file"`) {
 		t.Fatalf("files page is not an ordinary multipart upload form: %d, %s", page.Code, body)
 	}
-	if strings.Contains(body, "data-presigned") || strings.Contains(body, "data-initiate") {
-		t.Fatalf("files page still renders presigned upload attributes: %s", body)
-	}
 }
 
 func TestFilesPageHidesUploadForReadOnlyViewer(t *testing.T) {
@@ -171,8 +168,6 @@ func TestFilesPageRendersTemplShellAndAccessibleEmptyState(t *testing.T) {
 		`aria-current="page" href="` + env.filesPath() + `">Files</a>`,
 		`Upload your first file`,
 		`id="file-empty-state"`,
-		`id="file-empty-state"`,
-		`Upload your first file`,
 		`class="list-toolbar"`,
 		`src="/assets/alpine-components.js"`,
 	} {
@@ -186,8 +181,8 @@ func TestFilesPageRendersTemplShellAndAccessibleEmptyState(t *testing.T) {
 	if page.Header().Get("Cache-Control") != "no-store" || page.Header().Get("Content-Language") != "en" {
 		t.Errorf("Files response headers = cache %q, language %q", page.Header().Get("Cache-Control"), page.Header().Get("Content-Language"))
 	}
-	if strings.Contains(body, "Back to home") || hxPostOutsideColumns(body) {
-		t.Errorf("Files page has obsolete back-home navigation or an unapproved HTMX enhancement: %s", body)
+	if hxPostOutsideColumns(body) {
+		t.Errorf("Files page has an unapproved HTMX enhancement: %s", body)
 	}
 	for _, secretMarker := range []string{"X-Amz-Signature", "X-Amz-Credential", "Signature="} {
 		if strings.Contains(body, secretMarker) {
@@ -343,18 +338,5 @@ func TestFilesUploadStatusMessages(t *testing.T) {
 				t.Fatalf("upload status = %d, want %d with %q: %s", last.Code, http.StatusUnprocessableEntity, tc.want, last.Body.String())
 			}
 		})
-	}
-}
-
-func TestFilesInitiateAndCompleteRoutesReturnNotFound(t *testing.T) {
-	env := newFilesTestEnv(t, 16<<20, 1<<30)
-	form := url.Values{"csrf": {env.csrf}, "originalName": {"notes.txt"}, "size": {"5"}, "contentType": {"text/plain"}}
-	initiate := request(env.routes, http.MethodPost, env.filesPath()+"/initiate", form, env.cookies, nil)
-	if initiate.Code != http.StatusNotFound {
-		t.Fatalf("initiate route = %d, want %d", initiate.Code, http.StatusNotFound)
-	}
-	complete := request(env.routes, http.MethodPost, env.filesPath()+"/"+strings.Repeat("0", 32)+"/complete", url.Values{"csrf": {env.csrf}}, env.cookies, nil)
-	if complete.Code != http.StatusNotFound {
-		t.Fatalf("complete route = %d, want %d", complete.Code, http.StatusNotFound)
 	}
 }

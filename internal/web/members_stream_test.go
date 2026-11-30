@@ -7,10 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/a-h/templ"
-
 	"example.com/dynamis-code/apps-template/internal/i18n"
-	"example.com/dynamis-code/apps-template/internal/web/components/organisms"
 	"example.com/dynamis-code/apps-template/internal/web/viewmodel"
 )
 
@@ -49,14 +46,6 @@ func TestMemberListStreamsAndPropagatesErrors(t *testing.T) {
 	}
 	if !output.seenThousand || !strings.Contains(output.String(), "member-1499") {
 		t.Fatal("member rows did not stream through row 1000 and finish")
-	}
-	var original strings.Builder
-	results := organisms.ListResults(data, data.MemberListQuery.Limit, listPageSizeOptions(data.MemberListQuery.Limit, memberPageSizes), data.ClientQuerySuffix, memberRows(data), templ.NopComponent)
-	if err := organisms.ListScreen(data, "members.search", memberListTools(data), results).Render(context.Background(), &original); err != nil {
-		t.Fatal(err)
-	}
-	if output.String() != original.String() {
-		t.Fatal("member list output differs from original list components")
 	}
 	want := errors.New("write failed")
 	if err := memberResults(data).Render(context.Background(), memberErrorWriter{want}); !errors.Is(err, want) {

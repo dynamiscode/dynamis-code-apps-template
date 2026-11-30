@@ -40,7 +40,7 @@ test-unit:
 	node --test internal/web/assets/*.test.mjs
 	node --test scripts/pr-security-inventory.test.mjs
 	node --test scripts/check-action-links.test.mjs
-	node --test scripts/watch-ci.test.mjs
+	node --test scripts/watch-ci.test.mjs scripts/watch-pr-checks.test.mjs
 	sh scripts/test-postgres-routing.sh
 
 test-postgres:
@@ -66,7 +66,7 @@ vet:
 	go vet ./...
 
 race:
-	go test -race ./...
+	go test -race -timeout 30m ./...
 
 deps-check:
 	go mod verify
@@ -136,7 +136,7 @@ accessibility-smoke:
 	./scripts/accessibility-smoke.sh
 
 browser-smoke:
-	go test -tags browser -count=1 ./internal/browsertest/... ./cmd/browsersmoke ./cmd/preview ./cmd/screenshot
+	go test -tags browser -count=1 -timeout 30m ./internal/browsertest/... ./cmd/browsersmoke ./cmd/preview ./cmd/screenshot
 
 profile-preflight:
 	sh scripts/profile-preflight.sh $(BASE)
@@ -152,7 +152,7 @@ template-smoke:
 	(cd "$$work/core-app" && ./scripts/check-doc-links.sh && make web-conformance)
 
 # ci-local mirrors the CI jobs that run without Docker, Postgres, or browser smoke.
-# race (go test -race ./...) replaces plain go test to avoid running the suite twice.
+# race (go test -race -timeout 30m ./...) replaces plain go test to avoid running the suite twice.
 # Excluded (CI-only): workflow-check, vuln-check, docker-smoke, accessibility-smoke,
 # webmcp-smoke, template-smoke, and the Postgres job. See docs/development.md.
 ci-local: lint test-unit race deps-check generate-check templ-check css-check notes-check build secret-check

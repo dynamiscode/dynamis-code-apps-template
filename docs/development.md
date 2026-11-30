@@ -176,18 +176,26 @@ conformance test fails if the link changes.
 
 ## Pull requests and merge guidance
 
-1. Open pull requests targeting `main` with a clear summary, change list, and
-   verification evidence.
+1. Start the pull request description from `.github/pull_request_template.md`.
+   Complete the applicable verification and browser UX review fields, including
+   a reason for any non-visual exemption.
+   Include a clear summary, change list, and verification evidence.
+   Target `main`.
 2. Before requesting re-review or merging, reconcile every actionable review
    finding against the latest diff. Recheck fixes against the finding; add and
    run a focused regression check for behavior fixes. State why any finding
    remains unresolved.
 3. Watch the current PR checks until they finish:
    ```sh
-   node scripts/watch-ci.mjs
+   node scripts/watch-pr-checks.mjs
    ```
-   The watcher needs read access to branch protection and rulesets. It reports
+   The PR watcher needs read access to branch protection and rulesets. It reports
    an inconclusive result when it cannot establish the required checks.
+   For an Actions-only summary of the latest run per workflow, run:
+   ```sh
+   node scripts/watch-ci.mjs dynamiscode/dynamis-code-apps-template --watch
+   ```
+   The Actions-only watcher does not verify required checks or non-Actions statuses.
 4. When merging via CLI, enable auto-merge so squashing occurs automatically
    once all required checks succeed:
    ```sh
@@ -256,6 +264,17 @@ the retained coverage. For consequential overlaps, introduce a representative
 fault in an isolated copy and confirm the retained test fails. Preserve
 security, database-engine, migration, accessibility, and generated-profile
 coverage. Never delete or weaken a failing test merely to pass.
+
+For each removed or rewritten assertion, identify the observer and the outcome
+that remains covered. External request parameters and payloads are observable
+to the receiving service; preserve their contract without pinning irrelevant
+serialization details.
+
+For repository-wide test reviews, keep a temporary file-level inventory with
+the assigned reviewer and each file's status: assigned, reviewed, changed, or
+unreviewed. Report every unreviewed file and do not claim a complete review
+until every in-scope file is accounted for. Keep the inventory out of the
+repository unless the task explicitly requests it.
 
 Before changing CI selection, inventory the cases, subtests, build tags,
 environment prerequisites, and required checks. Fail rather than silently skip

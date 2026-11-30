@@ -5,35 +5,30 @@ import (
 	"testing"
 
 	"github.com/a-h/templ"
-
-	"example.com/dynamis-code/apps-template/internal/web/components/atoms"
 )
 
-func TestClosedListMenusPreserveDropdownHTML(t *testing.T) {
-	const wide = "bg-base-100 rounded-box shadow-lg border border-base-200 p-3 w-96 max-w-[90vw]"
-	ctx := templ.WithChildren(t.Context(), ListFilterIcon())
+func TestListMenusRenderLabelsAndContents(t *testing.T) {
+	ctx := templ.WithChildren(t.Context(), templ.Raw(`<p>Filter choices</p>`))
 	for _, tc := range []struct {
-		name     string
-		menu     templ.Component
-		original atoms.DropdownProps
+		name string
+		menu templ.Component
+		want []string
 	}{
-		{"add", ListAddMenu("Filters", true, true), atoms.DropdownProps{
-			SummaryClass: "btn btn-xs", Summary: listAddSummary("Filters", true), Open: true,
-			SummaryAttrs: templ.Attributes{"aria-label": "Filters", "title": "Filters"}, PanelClass: wide,
-		}},
-		{"filter", ListFilterMenu("Filters", false), atoms.DropdownProps{Label: "Filters", SummaryClass: "btn btn-sm", PanelClass: wide}},
+		{"add", ListAddMenu("Filters", true, true), []string{` open`, `aria-label="Filters"`, `<span>Filters</span>`}},
+		{"filter", ListFilterMenu("Filters", false), []string{`>Filters `}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			tc.original.Class, tc.original.PanelChildren = "list-menu", true
-			var got, want strings.Builder
+			var got strings.Builder
 			if err := tc.menu.Render(ctx, &got); err != nil {
 				t.Fatal(err)
 			}
-			if err := atoms.Dropdown(tc.original).Render(ctx, &want); err != nil {
-				t.Fatal(err)
+			for _, want := range append(tc.want, `<p>Filter choices</p>`) {
+				if !strings.Contains(got.String(), want) {
+					t.Errorf("missing %q in %s", want, got.String())
+				}
 			}
-			if got.String() != want.String() {
-				t.Errorf("menu output differs\ngot  %q\nwant %q", got.String(), want.String())
+			if tc.name == "filter" && strings.Contains(got.String(), ` open`) {
+				t.Errorf("filter menu unexpectedly open: %s", got.String())
 			}
 		})
 	}

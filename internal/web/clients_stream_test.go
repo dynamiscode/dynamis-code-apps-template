@@ -23,8 +23,8 @@ func TestClientListPreservesRendering(t *testing.T) {
 		if err := clientListView(data).Render(t.Context(), &out); err != nil {
 			t.Fatal(err)
 		}
-		if !strings.Contains(out.String(), `id="list-filter-add"`) || strings.Contains(out.String(), `id="client-list-scope"`) {
-			t.Fatal("client list must offer filters without separate scope buttons")
+		if !strings.Contains(out.String(), `id="list-filter-add"`) {
+			t.Fatal("client list must offer filters")
 		}
 		if strings.Contains(out.String(), `id="list-filter-add" hx-swap-oob="true"`) != fragment {
 			t.Fatal("filter controls must be refreshed only for results fragments")

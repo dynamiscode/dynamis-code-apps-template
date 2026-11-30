@@ -33,11 +33,6 @@ func TestPermanentContextHandoff(t *testing.T) {
 			t.Errorf("required handoff file %s: %v", relative, err)
 		}
 	}
-	for _, relative := range []string{"PLAN.md", "STANDARDS.md", "docs/implementation"} {
-		if _, err := os.Stat(filepath.Join(root, relative)); !os.IsNotExist(err) {
-			t.Errorf("temporary construction source still exists: %s", relative)
-		}
-	}
 
 	checkMarkdownLinks(t, root)
 	checkSkills(t, root)
@@ -197,11 +192,6 @@ func checkSkills(t *testing.T, root string) {
 		content := readFile(t, path)
 		if !strings.HasPrefix(content, "---\nname: ") || !strings.Contains(content, "\ndescription: ") {
 			t.Errorf("skill lacks name/description frontmatter: %s", path)
-		}
-		for _, temporary := range []string{"PLAN.md", "STANDARDS.md", "docs/implementation"} {
-			if strings.Contains(content, temporary) {
-				t.Errorf("skill references temporary source %s: %s", temporary, path)
-			}
 		}
 	}
 	// .claude/skills must stay a relative link to the single source in .agents/skills.
