@@ -252,13 +252,13 @@ func (s *Service) Get(ctx context.Context, actor identity.Principal, workspaceID
 	if err != nil {
 		return View{}, err
 	}
+	if err := s.authorizeList(ctx, actor, workspaceID, view.ListKey); err != nil {
+		return View{}, identity.ErrForbidden
+	}
 	if view.Shared {
 		if _, err := s.auth.AuthorizePrincipal(ctx, actor, workspaceID, identity.Permission("shared_views:read")); err != nil {
 			return View{}, ErrNotFound
 		}
-	}
-	if err := s.authorizeList(ctx, actor, workspaceID, view.ListKey); err != nil {
-		return View{}, identity.ErrForbidden
 	}
 	return view, nil
 }
