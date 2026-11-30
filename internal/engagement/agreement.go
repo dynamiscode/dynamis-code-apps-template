@@ -22,11 +22,15 @@ func (s *Service) SetAgreement(ctx context.Context, actor identity.Principal, wo
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, identity.ResourcesWrite); err != nil {
-		return identity.ErrForbidden
+	if err := s.authorizeEngagementInTx(ctx, tx, actor, workspaceID, engagementID, "engagements:update"); err != nil {
+		return err
 	}
 	var fileID any
 	if agreement.FileID != "" {
+		plan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "files:read")
+		if err != nil || !plan.Allows(identity.ResourceAttributes{}) {
+			return identity.ErrForbidden
+		}
 		key, err := files.ParseFileID(agreement.FileID)
 		if err != nil {
 			return ErrInvalidInput

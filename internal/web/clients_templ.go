@@ -829,7 +829,7 @@ func clientDetailPage(data viewmodel.PageData) templ.Component {
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				if data.CanEditClients && data.Client.ArchivedAt == nil && len(data.OpenEngagementStages) > 0 {
+				if data.CanCreateEngagement && data.Client.ArchivedAt == nil && len(data.OpenEngagementStages) > 0 {
 					createPath := clientContextURL("/workspaces/"+data.Workspace.ID.String()+"/engagements/new?client="+data.Client.ID.String()+"&from_client="+data.Client.ID.String(), data.ClientReturnQuery)
 					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 63, "<a class=\"btn btn-primary\" href=\"")
 					if templ_7745c5c3_Err != nil {
@@ -879,7 +879,7 @@ func clientDetailPage(data viewmodel.PageData) templ.Component {
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				if data.CanEditClients && len(data.OpenEngagementStages) == 0 {
+				if data.CanCreateEngagement && data.CanReadEngagementStages && len(data.OpenEngagementStages) == 0 {
 					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 68, "<p>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err

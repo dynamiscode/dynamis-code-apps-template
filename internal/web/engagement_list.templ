@@ -55,18 +55,22 @@ templ engagementListView(data viewmodel.PageData, page engagement.Page, stages [
  <div id="engagement-view" x-data="listScreen">
   <div class="feature-list-heading">
    @molecules.PageHeading(data.T("engagement.title"), "")
-   if data.CanEditClients || data.CanManageFields {
+   if data.CanCreateEngagement || data.CanManageFields || data.CanReadEngagementStages {
     <div class="feature-list-heading-actions">
-     if data.CanEditClients && !empty {
+     if data.CanCreateEngagement && !empty {
       <div class="list-create"><a class="btn btn-primary" href={ templ.SafeURL(createURL) } hx-get={ createURL } hx-target="#engagement-create-modal" hx-swap="innerHTML" data-engagement-create>{ data.T("engagement.create") }</a></div>
      }
-     if data.CanManageFields {
+     if data.CanManageFields || data.CanReadEngagementStages {
       <details class="dropdown dropdown-end">
        <summary class="btn btn-outline btn-square" aria-label={ data.T("navigation.settings") }><span aria-hidden="true">⋮</span></summary>
        <div class="dropdown-content z-50 w-64 max-w-[90vw] rounded-box bg-base-100 p-2 shadow-lg">
         <ul class="menu">
-         <li><a href={ templ.SafeURL("/workspaces/" + data.Workspace.ID.String() + "/engagement-stages#stages") }>{ data.T("engagement.manage_stages") }</a></li>
-         <li><a href={ templ.SafeURL("/workspaces/" + data.Workspace.ID.String() + "/engagement-stages#engagement-label") }>{ data.T("engagement.rename") }</a></li>
+         if data.CanReadEngagementStages {
+          <li><a href={ templ.SafeURL("/workspaces/" + data.Workspace.ID.String() + "/engagement-stages#stages") }>{ data.T("engagement.manage_stages") }</a></li>
+         }
+         if data.CanManageFields {
+          <li><a href={ templ.SafeURL("/workspaces/" + data.Workspace.ID.String() + "/engagement-stages#engagement-label") }>{ data.T("engagement.rename") }</a></li>
+         }
         </ul>
        </div>
       </details>
@@ -150,7 +154,7 @@ templ engagementListView(data viewmodel.PageData, page engagement.Page, stages [
    <section class="my-4 p-6 min-h-80 flex flex-col items-center justify-center text-center">
     <h2>{ data.T("engagement.empty_title") }</h2>
     <p class="mb-4">{ data.T("engagement.empty_description") }</p>
-    if data.CanEditClients {
+    if data.CanCreateEngagement {
      <a class="btn btn-primary" href={ templ.SafeURL(createURL) } hx-get={ createURL } hx-target="#engagement-create-modal" hx-swap="innerHTML" data-engagement-create>{ data.T("engagement.create") }</a>
     }
    </section>
@@ -192,7 +196,9 @@ templ engagementListView(data viewmodel.PageData, page engagement.Page, stages [
        <input type="hidden" name="return" value={ data.CurrentPath + data.ClientQuerySuffix }/>
        <input type="hidden" name="selection" value="all"/>
        for _, item := range page.Engagements {
+        if data.EngagementCanUpdate[item.ID] {
         <input type="hidden" name="page_id" value={ item.ID.String() }/>
+        }
        }
        <label for="bulk-page-stage">{ data.T("engagement.move") }</label>
        <select id="bulk-page-stage" name="stage" class="select select-bordered" required>
@@ -214,7 +220,11 @@ templ engagementListView(data viewmodel.PageData, page engagement.Page, stages [
       for _, item := range page.Engagements {
        @organisms.ListRow(engagementListItemURL(data, item, clientsPath)) {
         if data.ListSelectable {
-         <td class="list-select-cell">@atoms.PlainCheckbox(atoms.CheckboxProps{Name: "engagement_id", LabelClass: "list-select", Attrs: templ.Attributes{"form": "client-bulk", "value": item.ID.String(), "data-bulk-row": true, "aria-label": data.T("clients.bulk_select_row", map[string]any{"name": item.Name})}})</td>
+         if data.EngagementCanUpdate[item.ID] {
+          <td class="list-select-cell">@atoms.PlainCheckbox(atoms.CheckboxProps{Name: "engagement_id", LabelClass: "list-select", Attrs: templ.Attributes{"form": "client-bulk", "value": item.ID.String(), "data-bulk-row": true, "aria-label": data.T("clients.bulk_select_row", map[string]any{"name": item.Name})}})</td>
+         } else {
+          <td class="list-select-cell"></td>
+         }
         }
         @organisms.ListLinkedCell(engagementListItemURL(data, item, clientsPath), nil) { { item.Name } }
         @organisms.ListLinkedCell(clientsPath + "/" + item.ClientID.String(), nil) { { item.ClientName } }
@@ -234,7 +244,7 @@ templ engagementListView(data viewmodel.PageData, page engagement.Page, stages [
         <dt>{ data.T("engagement.stage") }</dt><dd>@engagementListStage(item, stages)</dd>
         <dt>{ data.T("engagement.assignee") }</dt><dd>@engagementListAssignee(data, item, members)</dd>
        </dl>
-       if data.ListSelectable {
+       if data.ListSelectable && data.EngagementCanUpdate[item.ID] {
         @atoms.PlainCheckbox(atoms.CheckboxProps{Name: "engagement_id", LabelClass: "list-select", After: data.T("clients.bulk_select"), Attrs: templ.Attributes{"form": "client-bulk", "value": item.ID.String(), "data-bulk-row": true, "aria-label": data.T("clients.bulk_select_row", map[string]any{"name": item.Name})}})
        }
        @organisms.ListActionsMenu(data, engagementListActions(data, item, clientsPath), true)

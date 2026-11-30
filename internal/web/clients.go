@@ -580,12 +580,14 @@ func (h *Handler) renderClientDetailWithTimeline(writer http.ResponseWriter, req
 		h.renderError(writer, http.StatusInternalServerError)
 		return
 	}
-	if h.engagement != nil && principal.Permissions[identity.ResourcesRead] {
+	if h.engagement != nil && principal.Permissions["engagements:read"] {
 		engagements, err = h.engagement.ListForClient(request.Context(), principal, workspaceID, clientID)
 		if err != nil {
 			h.renderError(writer, http.StatusInternalServerError)
 			return
 		}
+	}
+	if h.engagement != nil && principal.Permissions["engagement_stages:read"] {
 		stages, err = h.engagement.ListStages(request.Context(), principal, workspaceID)
 		if err != nil {
 			h.renderError(writer, http.StatusInternalServerError)
@@ -597,16 +599,16 @@ func (h *Handler) renderClientDetailWithTimeline(writer http.ResponseWriter, req
 			}
 		}
 	}
-	if h.scheduling != nil && request.PathValue("engagementId") != "" && len(engagements) > 0 {
+	if h.scheduling != nil && principal.Permissions["scheduling_resources:read"] && principal.Permissions["bookings:read"] && request.PathValue("engagementId") != "" && len(engagements) > 0 {
 		engagementID := engagement.ParseID(request.PathValue("engagementId"))
 		resources, _, err := h.scheduling.List(request.Context(), principal, workspaceID)
-		if err != nil {
+		if err != nil && !errors.Is(err, identity.ErrForbidden) {
 			h.renderError(writer, http.StatusInternalServerError)
 			return
 		}
 		for _, resource := range resources {
 			bookings, _, err := h.scheduling.Schedule(request.Context(), principal, workspaceID, resource.ID)
-			if err != nil {
+			if err != nil && !errors.Is(err, identity.ErrForbidden) {
 				h.renderError(writer, http.StatusInternalServerError)
 				return
 			}
@@ -645,6 +647,7 @@ func (h *Handler) renderClientDetailWithTimeline(writer http.ResponseWriter, req
 	var agreementFilesAvailable bool
 	var activity []engagement.ActivityEntry
 	var historyPrevious, historyNext string
+	canUpdateEngagement := false
 	if request.PathValue("engagementId") != "" && (request.Method == http.MethodGet || errorKey == "engagement.invalid_notes" || errorKey == "engagement.notes_conflict" || errorKey == "engagement.invalid_name" || errorKey == "engagement.invalid_assignee" || errorKey == "engagement.invalid_quote" || errorKey == "engagement.invalid_agreement_file" || errorKey == "engagement.agreement_page" || errorKey == "engagement.invalid_next_action" || errorKey == "engagement.action_conflict" || (errorKey == "engagement.invalid_move" && request.FormValue("return_to") == "detail")) {
 		component = engagementDetailPage
 		id := engagement.ParseID(request.PathValue("engagementId"))
@@ -660,6 +663,7 @@ func (h *Handler) renderClientDetailWithTimeline(writer http.ResponseWriter, req
 			return
 		}
 		engagements = selected
+		canUpdateEngagement = h.engagement.AuthorizeClientEngagementUpdate(request.Context(), principal, workspaceID, clientID, id) == nil
 		title = selected[0].Name
 		historyPage := 1
 		if raw := request.URL.Query().Get("action_history_page"); raw != "" {
@@ -682,7 +686,7 @@ func (h *Handler) renderClientDetailWithTimeline(writer http.ResponseWriter, req
 		if hasMore {
 			historyNext = engagementContextURL(clientContextURL(historyPath+"?action_history_page="+strconv.Itoa(historyPage+1), request.URL.Query().Get("return")), engagementReturnPath(workspaceID, request.URL.Query().Get("engagement_return"))) + "#action-history"
 		}
-		if principal.Permissions[identity.ResourcesWrite] {
+		if canUpdateEngagement {
 			filePage := listPageNumber(request.URL.Query())
 			if filePage > 1000000 {
 				filePage = 1
@@ -699,14 +703,16 @@ func (h *Handler) renderClientDetailWithTimeline(writer http.ResponseWriter, req
 		Saved:     request.Method == http.MethodGet && request.URL.Query().Get("saved") == "1",
 		Workspace: workspaceByID(workspaces, workspaceID), Workspaces: workspaces,
 		NavPage: "clients", NavSection: "clients",
-		CurrentPath:       h.clientsPath(workspaceID),
-		ClientReturnQuery: request.URL.Query().Get("return"),
-		EngagementReturn:  engagementReturnPath(workspaceID, request.URL.Query().Get("engagement_return")),
-		FieldsPath:        h.clientFieldsPath(workspaceID),
-		CanManageFields:   h.canAttemptClientAction(request, principal, workspaceID, "client_fields:read"),
-		CanArchiveClients: h.canAttemptClientAction(request, principal, workspaceID, "clients:archive"),
-		CanRestoreClients: h.canAttemptClientAction(request, principal, workspaceID, "clients:restore"),
-		Client:            client, ClientValues: rows, ClientTimeline: entries, TimelineCorrectionPages: correctionPages, TimelinePage: page, TimelineDraft: timelineDraft, CanUpdateClients: h.canAttemptClientAction(request, principal, workspaceID, "clients:update"), CanEditClients: principal.Permissions[identity.ResourcesWrite],
+		CurrentPath:         h.clientsPath(workspaceID),
+		ClientReturnQuery:   request.URL.Query().Get("return"),
+		EngagementReturn:    engagementReturnPath(workspaceID, request.URL.Query().Get("engagement_return")),
+		FieldsPath:          h.clientFieldsPath(workspaceID),
+		CanManageFields:     h.canAttemptClientAction(request, principal, workspaceID, "client_fields:read"),
+		CanArchiveClients:   h.canAttemptClientAction(request, principal, workspaceID, "clients:archive"),
+		CanRestoreClients:   h.canAttemptClientAction(request, principal, workspaceID, "clients:restore"),
+		CanCreateEngagement: principal.Permissions["engagements:create"], CanUpdateEngagement: canUpdateEngagement,
+		CanReadEngagementStages: principal.Permissions["engagement_stages:read"],
+		Client:                  client, ClientValues: rows, ClientTimeline: entries, TimelineCorrectionPages: correctionPages, TimelinePage: page, TimelineDraft: timelineDraft, CanUpdateClients: h.canAttemptClientAction(request, principal, workspaceID, "clients:update"), CanEditClients: principal.Permissions[identity.ResourcesWrite],
 		TimelineCorrectionResults: correctionResults, TimelineCorrectionQuery: correctionQuery, TimelineCorrectionPage: correctionPage, TimelineCorrectionHasMore: correctionHasMore,
 		ClientTransactions: transactionsEntries, ClientTransactionsPage: transactionsPage, CanReadClientTransactions: canReadTransactions,
 		ClientDraft: editDraft, ClientEditRejected: draft != nil,
@@ -726,7 +732,7 @@ func (h *Handler) renderClientDetailWithTimeline(writer http.ResponseWriter, req
 		}(),
 		ClientValueDraft: request.FormValue("value"),
 		CanDeleteClients: h.canAttemptClientAction(request, principal, workspaceID, "clients:delete"),
-		Engagements:      engagements, EngagementBookings: engagementBookings, EngagementStages: stages, EngagementMembers: members, EngagementEnabled: h.engagement != nil && principal.Permissions[identity.ResourcesRead],
+		Engagements:      engagements, EngagementBookings: engagementBookings, EngagementStages: stages, EngagementMembers: members, EngagementEnabled: h.engagement != nil && principal.Permissions["engagements:read"],
 		Activity: activity, ActivityPrevious: historyPrevious, ActivityNext: historyNext,
 		AgreementFiles: agreementFiles.Files, AgreementFilesTotal: agreementFiles.Total, AgreementFilesAvailable: agreementFilesAvailable,
 		AgreementSelectedFile: request.FormValue("selected_file_id"), AgreementDraftFile: request.FormValue("file_id"), AgreementDraftRecorded: request.FormValue("recorded") == "1",

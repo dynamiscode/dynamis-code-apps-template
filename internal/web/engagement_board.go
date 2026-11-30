@@ -50,7 +50,7 @@ func (h *Handler) engagementBoard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	workspace := identity.ParseWorkspaceIDOrZero(r.PathValue("workspaceId"))
-	actor, session, csrf, ok := h.workspaceSession(w, r, workspace, identity.ResourcesRead)
+	actor, session, csrf, ok := h.workspaceSession(w, r, workspace, "engagements:read")
 	if !ok {
 		return
 	}
@@ -85,7 +85,12 @@ func (h *Handler) engagementBoard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	path := "/workspaces/" + workspace.String() + "/engagements"
-	data := viewmodel.PageData{CanEditClients: actor.Permissions[identity.ResourcesWrite], CSRF: csrf, Workspace: workspaceByID(workspaces, workspace), Workspaces: workspaces, NavPage: "clients", NavSection: "clients", CurrentPath: path + "/board", ClientsEnabled: h.clients != nil, FilesEnabled: h.filesEnabled, SingleWorkspace: h.workspaceMode == config.WorkspaceModeSingle}
+	data := viewmodel.PageData{CSRF: csrf, Workspace: workspaceByID(workspaces, workspace), Workspaces: workspaces, NavPage: "clients", NavSection: "clients", CurrentPath: path + "/board", ClientsEnabled: h.clients != nil, FilesEnabled: h.filesEnabled, SingleWorkspace: h.workspaceMode == config.WorkspaceModeSingle, EngagementCanUpdate: make(map[engagement.ID]bool)}
+	for _, column := range columns {
+		for _, item := range column.Page.Engagements {
+			data.EngagementCanUpdate[item.ID] = h.engagement.AuthorizeClientEngagementUpdate(r.Context(), actor, workspace, item.ClientID, item.ID) == nil
+		}
+	}
 	h.localizePage(w, &data)
 	data.Title = data.T("engagement.board")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")

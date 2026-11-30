@@ -47,10 +47,10 @@ templ engagementBoardColumns(data viewmodel.PageData, columns []engagementBoardC
          <a class="link rounded-field border border-base-300 px-1" href={ templ.SafeURL(engagementListItemURL(data, item, clientsPath)) }>{ item.Name }</a>
         }
         <span> — </span><a class="link rounded-field border border-base-300 px-1" href={ templ.SafeURL(clientsPath + "/" + item.ClientID.String()) }>{ item.ClientName }</a>
-        if data.CanEditClients && !boardHasMoveTarget(stages, item.StageID) {
+        if data.EngagementCanUpdate[item.ID] && !boardHasMoveTarget(stages, item.StageID) {
          <p>{ data.T("engagement.no_move_target") }</p>
         }
-        if data.CanEditClients && boardHasMoveTarget(stages, item.StageID) {
+        if data.EngagementCanUpdate[item.ID] && boardHasMoveTarget(stages, item.StageID) {
          <details>
           <summary class="btn btn-outline btn-sm">{ data.T("engagement.move") } — { item.Name }</summary>
          <form action={ templ.SafeURL(clientsPath + "/" + item.ClientID.String() + "/engagements/" + item.ID.String() + "/stage") } method="post">
