@@ -58,6 +58,7 @@ func TestLocalePersistenceAndWorkspaceFallback(t *testing.T) {
 
 	viewerID := insertUser(t, service, db, "viewer-locale@example.com")
 	insertMembership(t, service, db, bootstrap.WorkspaceID, viewerID, Viewer)
+	fixtureGrantRole(t, db, bootstrap.WorkspaceID, viewerID, "locale-reader", WorkspaceRead)
 	viewer := mustAuthorize(t, service, viewerID, bootstrap.WorkspaceID, WorkspaceRead)
 	if err := service.UpdateWorkspaceLocale(ctx, viewer, "en", AuditContext{}); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("viewer workspace locale error = %v", err)

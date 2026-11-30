@@ -79,6 +79,7 @@ func TestListAuditHistoryIsScopedBoundedAndRedacted(t *testing.T) {
 
 	adminID := insertUser(t, service, db, "admin@example.com")
 	insertMembership(t, service, db, bootstrap.WorkspaceID, adminID, Admin)
+	fixtureGrantRole(t, db, bootstrap.WorkspaceID, adminID, "audit-export", WorkspaceExport)
 	admin := mustAuthorize(t, service, adminID, bootstrap.WorkspaceID, WorkspaceExport)
 	if _, err := service.ListAuditHistory(ctx, admin, bootstrap.WorkspaceID); err != nil {
 		t.Fatalf("admin audit history error = %v", err)
@@ -86,6 +87,7 @@ func TestListAuditHistoryIsScopedBoundedAndRedacted(t *testing.T) {
 
 	viewerID := insertUser(t, service, db, "viewer@example.com")
 	insertMembership(t, service, db, bootstrap.WorkspaceID, viewerID, Viewer)
+	fixtureGrantRole(t, db, bootstrap.WorkspaceID, viewerID, "audit-reader", WorkspaceRead)
 	viewer := mustAuthorize(t, service, viewerID, bootstrap.WorkspaceID, WorkspaceRead)
 	if _, err := service.ListAuditHistory(ctx, viewer, bootstrap.WorkspaceID); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("viewer audit history error = %v", err)
