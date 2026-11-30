@@ -60,7 +60,7 @@ func TestSchedulingBookingsREST(t *testing.T) {
 	if err := db.QueryRowContext(ctx, `SELECT user_id FROM workspace_members WHERE workspace_id = ? AND role = 'owner'`, wid).Scan(&owner); err != nil {
 		t.Fatal(err)
 	}
-	actor, err := auth.Authorize(ctx, owner, wid, identity.ResourcesWrite)
+	actor, err := auth.Authorize(ctx, owner, wid, "scheduling_resources:create")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -217,9 +217,9 @@ func TestSchedulingRESTReadOnlyRoles(t *testing.T) {
 	}
 	for _, role := range []identity.Role{identity.Member, identity.Viewer} {
 		roleID := identity.WorkspaceRoleID("scheduling-" + string(role))
-		grants := `[{"Permission":"resources:read"}]`
+		grants := `[{"Permission":"scheduling_resources:read"},{"Permission":"working_hours:read"},{"Permission":"bookings:read"},{"Permission":"catalog_entries:read"}]`
 		if role == identity.Member {
-			grants = `[{"Permission":"resources:read"},{"Permission":"resources:write"}]`
+			grants = `[{"Permission":"scheduling_resources:read"},{"Permission":"working_hours:read"},{"Permission":"bookings:read"},{"Permission":"bookings:create"},{"Permission":"bookings:update"},{"Permission":"catalog_entries:read"}]`
 		}
 		if _, err := db.ExecContext(ctx, `INSERT INTO workspace_roles (workspace_id,id,version,name,parents,grants) VALUES (?, ?, 1, ?, '[]', ?)`, wid, roleID, string(role), grants); err != nil {
 			t.Fatal(err)
@@ -236,13 +236,13 @@ func TestSchedulingRESTReadOnlyRoles(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		principal, err := auth.Authorize(ctx, user, wid, identity.ResourcesRead)
+		principal, err := auth.Authorize(ctx, user, wid, "scheduling_resources:read")
 		if err != nil {
 			t.Fatal(err)
 		}
-		scopes := []identity.Permission{identity.ResourcesRead}
+		scopes := []identity.Permission{"scheduling_resources:read", "working_hours:read", "bookings:read", "catalog_entries:read"}
 		if role == identity.Member {
-			scopes = append(scopes, identity.ResourcesWrite)
+			scopes = append(scopes, "bookings:create", "bookings:update")
 		}
 		token, err := auth.CreateAPIToken(ctx, principal, "scheduling", scopes, nil, identity.AuditContext{})
 		if err != nil {
@@ -279,6 +279,40 @@ func TestSchedulingRESTReadOnlyRoles(t *testing.T) {
 		after := serveAuthorized(h, http.MethodGet, path, "", ownerToken, nil)
 		if after.Code != http.StatusOK || !strings.Contains(after.Body.String(), `"name":"Room"`) || strings.Contains(after.Body.String(), `"name":"Denied"`) || !strings.Contains(after.Body.String(), `"start":"09:00"`) {
 			t.Fatalf("%s denied writes changed resources: %d %s", role, after.Code, after.Body.String())
+		}
+		if role == identity.Viewer {
+			if _, err := db.ExecContext(ctx, `UPDATE workspace_roles SET grants = ? WHERE workspace_id = ? AND id = ?`, `[{"Permission":"scheduling_resources:create"}]`, wid, roleID); err != nil {
+				t.Fatal(err)
+			}
+			writer, err := auth.Authorize(ctx, user, wid, "scheduling_resources:create")
+			if err != nil {
+				t.Fatal(err)
+			}
+			writeToken, err := auth.CreateAPIToken(ctx, writer, "write-only", []identity.Permission{"scheduling_resources:create"}, nil, identity.AuditContext{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			response := serveAuthorized(h, http.MethodPost, path, `{"name":"Write only"}`, writeToken.Secret, nil)
+			if response.Code != http.StatusNoContent || response.Body.Len() != 0 {
+				t.Fatalf("write-only create: %d %s", response.Code, response.Body.String())
+			}
+			if _, err := db.ExecContext(ctx, `UPDATE workspace_roles SET grants = ? WHERE workspace_id = ? AND id = ?`, `[{"Permission":"scheduling_resources:update"},{"Permission":"members:read"}]`, wid, roleID); err != nil {
+				t.Fatal(err)
+			}
+			writer, err = auth.Authorize(ctx, user, wid, "scheduling_resources:update")
+			if err != nil {
+				t.Fatal(err)
+			}
+			writeToken, err = auth.CreateAPIToken(ctx, writer, "blind-update", []identity.Permission{"scheduling_resources:update", identity.MembersRead}, nil, identity.AuditContext{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, id := range []string{resource.ID, "not-an-id"} {
+				result := serveAuthorized(h, http.MethodPut, path+"/"+id, `{"name":"Changed"}`, writeToken.Secret, nil)
+				if result.Code != http.StatusNoContent || result.Body.Len() != 0 {
+					t.Fatalf("blind update: %d %s", result.Code, result.Body.String())
+				}
+			}
 		}
 	}
 }

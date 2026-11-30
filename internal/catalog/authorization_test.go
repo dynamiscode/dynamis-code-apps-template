@@ -5,7 +5,6 @@ import (
 	"errors"
 	"reflect"
 	"testing"
-	"time"
 
 	"example.com/dynamis-code/apps-template/internal/currency"
 	"example.com/dynamis-code/apps-template/internal/identity"
@@ -36,20 +35,27 @@ func TestCatalogAuthorizationAndIsolation(t *testing.T) {
 		t.Fatal(err)
 	}
 	service := NewService(db, auth, nil)
+	if _, err := db.ExecContext(ctx, `INSERT INTO workspace_roles (workspace_id, id, version, name, parents, grants) VALUES (?, 'catalog-reader', 1, 'Catalog reader', '[]', '[{"Permission":"catalog_entries:read"},{"Permission":"prices:read"},{"Permission":"currencies:read"}]')`, owner.WorkspaceID); err != nil {
+		t.Fatal(err)
+	}
 	for _, role := range []identity.Role{identity.Owner, identity.Admin, identity.Member, identity.Viewer} {
 		t.Run(string(role), func(t *testing.T) {
 			user := owner.UserID
 			if role != identity.Owner {
-				inv, err := auth.CreateInvitation(ctx, actor, string(role)+"@example.com", role, time.Hour, identity.AuditContext{})
-				if err != nil {
+				invitationRole := role
+				var roleIDs []identity.WorkspaceRoleID
+				if role == identity.Member || role == identity.Viewer {
+					invitationRole = identity.Member
+					roleIDs = []identity.WorkspaceRoleID{"catalog-reader"}
+				}
+				if err := db.QueryRowContext(ctx, `INSERT INTO users (email, created_at) VALUES (?, '2026-01-01T00:00:00Z') RETURNING id`, string(role)+"@example.com").Scan(&user); err != nil {
 					t.Fatal(err)
 				}
-				user, _, err = auth.CreateInvitedLocalUser(ctx, inv.Secret, "long-enough-password", identity.AuditContext{})
-				if err != nil {
+				if err := auth.AddMember(ctx, actor, user, invitationRole, identity.AuditContext{}, roleIDs...); err != nil {
 					t.Fatal(err)
 				}
 			}
-			principal, err := auth.Authorize(ctx, user, owner.WorkspaceID, identity.ResourcesRead)
+			principal, err := auth.Authorize(ctx, user, owner.WorkspaceID, "catalog_entries:read")
 			if err != nil {
 				t.Fatal(err)
 			}

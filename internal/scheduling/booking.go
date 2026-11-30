@@ -48,8 +48,8 @@ func ParseBookingID(value string) BookingID {
 type Booking struct {
 	ID           BookingID       `json:"id"`
 	ResourceID   ResourceID      `json:"resourceId"`
-	EntryID      catalog.EntryID `json:"entryId"`
-	EntryName    string          `json:"entryName"`
+	EntryID      catalog.EntryID `json:"entryId,omitempty"`
+	EntryName    string          `json:"entryName,omitempty"`
 	Start        time.Time       `json:"start"`
 	End          time.Time       `json:"end"`
 	Status       BookingStatus   `json:"status"`
@@ -63,10 +63,18 @@ type EngagementOption struct {
 }
 
 func (s *Service) EngagementOptions(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID) ([]EngagementOption, error) {
-	if _, err := s.auth.AuthorizePrincipal(ctx, actor, workspace, identity.ResourcesRead); err != nil {
+	engagementPlan, err := s.auth.PlanResourceAccess(ctx, actor, workspace, "engagements:read")
+	if err != nil {
 		return nil, err
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT e.id, c.id, c.display_name, st.name FROM engagements e JOIN clients c ON c.id = e.client_id AND c.workspace_id = e.workspace_id JOIN engagement_stages st ON st.id = e.stage_id AND st.workspace_id = e.workspace_id WHERE e.workspace_id = $1 ORDER BY c.display_name, e.id`, workspace)
+	clientPlan, err := s.auth.PlanResourceAccess(ctx, actor, workspace, "clients:read")
+	if err != nil {
+		return nil, err
+	}
+	if _, err := s.auth.AuthorizePrincipal(ctx, actor, workspace, "engagement_stages:read"); err != nil {
+		return nil, err
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT e.id, c.id, c.display_name, st.name, COALESCE(e.assignee_id, 0), COALESCE(c.created_by_user_id, 0) FROM engagements e JOIN clients c ON c.id = e.client_id AND c.workspace_id = e.workspace_id JOIN engagement_stages st ON st.id = e.stage_id AND st.workspace_id = e.workspace_id WHERE e.workspace_id = $1 ORDER BY c.display_name, e.id`, workspace)
 	if err != nil {
 		return nil, err
 	}
@@ -75,8 +83,12 @@ func (s *Service) EngagementOptions(ctx context.Context, actor identity.Principa
 	for rows.Next() {
 		var option EngagementOption
 		var client, stage string
-		if err := rows.Scan(&option.ID, &option.ClientID, &client, &stage); err != nil {
+		var assigned, creator identity.UserID
+		if err := rows.Scan(&option.ID, &option.ClientID, &client, &stage, &assigned, &creator); err != nil {
 			return nil, err
+		}
+		if !engagementPlan.Allows(identity.ResourceAttributes{AssignedTo: assigned}) || !clientPlan.Allows(identity.ResourceAttributes{CreatedBy: creator}) {
+			continue
 		}
 		option.Label = client + " — " + stage + " (" + option.ID.String() + ")"
 		options = append(options, option)
@@ -90,7 +102,10 @@ func (s *Service) SetBookingStatus(ctx context.Context, actor identity.Principal
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspace, identity.ResourcesWrite); err != nil {
+	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspace, "bookings:update"); err != nil {
+		return err
+	}
+	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspace, "scheduling_resources:read"); err != nil {
 		return err
 	}
 	var current BookingStatus
@@ -159,9 +174,14 @@ func CatalogEntryInUse(ctx context.Context, tx *sql.Tx, workspace identity.Works
 }
 
 func (s *Service) Schedule(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, resource ResourceID) ([]Booking, string, error) {
-	if _, err := s.auth.AuthorizePrincipal(ctx, actor, workspace, identity.ResourcesRead); err != nil {
+	if _, err := s.auth.AuthorizePrincipal(ctx, actor, workspace, "bookings:read"); err != nil {
 		return nil, "", err
 	}
+	if _, err := s.auth.AuthorizePrincipal(ctx, actor, workspace, "scheduling_resources:read"); err != nil {
+		return nil, "", err
+	}
+	_, catalogErr := s.auth.AuthorizePrincipal(ctx, actor, workspace, "catalog_entries:read")
+	engagementPlan, engagementErr := s.auth.PlanResourceAccess(ctx, actor, workspace, "engagements:read")
 	var zone string
 	if err := s.db.QueryRowContext(ctx, `SELECT w.time_zone FROM workspaces w JOIN scheduling_resources r ON r.workspace_id = w.id WHERE w.id = $1 AND r.id = $2`, workspace, resource).Scan(&zone); errors.Is(err, sql.ErrNoRows) {
 		return nil, "", ErrNotFound
@@ -172,7 +192,7 @@ func (s *Service) Schedule(ctx context.Context, actor identity.Principal, worksp
 	if err != nil {
 		return nil, "", err
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT b.id, b.entry_id, e.name, b.starts_at, b.ends_at, b.status, b.engagement_id FROM scheduling_bookings b JOIN catalog_entries e ON e.id = b.entry_id WHERE b.workspace_id = $1 AND b.resource_id = $2 ORDER BY b.starts_at, b.id`, workspace, resource)
+	rows, err := s.db.QueryContext(ctx, `SELECT b.id, b.entry_id, e.name, b.starts_at, b.ends_at, b.status, b.engagement_id, COALESCE(g.assignee_id, 0) FROM scheduling_bookings b JOIN catalog_entries e ON e.id = b.entry_id LEFT JOIN engagements g ON g.id = b.engagement_id AND g.workspace_id = b.workspace_id WHERE b.workspace_id = $1 AND b.resource_id = $2 ORDER BY b.starts_at, b.id`, workspace, resource)
 	if err != nil {
 		return nil, "", err
 	}
@@ -182,8 +202,15 @@ func (s *Service) Schedule(ctx context.Context, actor identity.Principal, worksp
 		var b Booking
 		var start, end string
 		b.ResourceID = resource
-		if err := rows.Scan(&b.ID, &b.EntryID, &b.EntryName, &start, &end, &b.Status, &b.EngagementID); err != nil {
+		var assigned identity.UserID
+		if err := rows.Scan(&b.ID, &b.EntryID, &b.EntryName, &start, &end, &b.Status, &b.EngagementID, &assigned); err != nil {
 			return nil, "", err
+		}
+		if catalogErr != nil {
+			b.EntryID, b.EntryName = 0, ""
+		}
+		if engagementErr != nil || !engagementPlan.Allows(identity.ResourceAttributes{AssignedTo: assigned}) {
+			b.EngagementID = nil
 		}
 		b.Start, err = time.Parse(bookingTimeLayout, start)
 		if err != nil {
@@ -226,10 +253,12 @@ func (s *Service) book(ctx context.Context, actor identity.Principal, workspace 
 		return Booking{}, err
 	}
 	defer tx.Rollback()
-	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspace, identity.ResourcesWrite); err != nil {
-		return Booking{}, err
+	for _, permission := range []identity.Permission{"bookings:create", "bookings:read", "working_hours:read", "scheduling_resources:read", "catalog_entries:read"} {
+		if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspace, permission); err != nil {
+			return Booking{}, err
+		}
 	}
-	if err := validateEngagement(ctx, tx, workspace, link); err != nil {
+	if err := s.validateEngagement(ctx, tx, actor, workspace, link); err != nil {
 		return Booking{}, err
 	}
 	// Lock the resource before checking the slot, including on SQLite.
@@ -298,16 +327,24 @@ func (s *Service) book(ctx context.Context, actor identity.Principal, workspace 
 	return b, nil
 }
 
-func validateEngagement(ctx context.Context, tx *sql.Tx, workspace identity.WorkspaceID, link *engagement.ID) error {
+func (s *Service) validateEngagement(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspace identity.WorkspaceID, link *engagement.ID) error {
 	if link == nil {
 		return nil
 	}
-	var exists bool
-	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM engagements WHERE workspace_id = $1 AND id = $2)`, workspace, *link).Scan(&exists); err != nil {
+	plan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspace, "engagements:read")
+	if err != nil {
 		return err
 	}
-	if !exists {
-		return ErrInvalidInput
+	var assigned identity.UserID
+	err = tx.QueryRowContext(ctx, `SELECT COALESCE(assignee_id, 0) FROM engagements WHERE workspace_id = $1 AND id = $2`, workspace, *link).Scan(&assigned)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if !plan.Allows(identity.ResourceAttributes{AssignedTo: assigned}) {
+		return ErrNotFound
 	}
 	return nil
 }
@@ -318,10 +355,17 @@ func (s *Service) SetEngagement(ctx context.Context, actor identity.Principal, w
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspace, identity.ResourcesWrite); err != nil {
+	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspace, "bookings:update"); err != nil {
 		return err
 	}
-	if err := validateEngagement(ctx, tx, workspace, link); err != nil {
+	plan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspace, "engagements:read")
+	if err != nil {
+		return err
+	}
+	if !plan.Allows(identity.ResourceAttributes{}) {
+		return identity.ErrForbidden
+	}
+	if err := s.validateEngagement(ctx, tx, actor, workspace, link); err != nil {
 		return err
 	}
 	result, err := tx.ExecContext(ctx, `UPDATE scheduling_bookings SET engagement_id = $1 WHERE workspace_id = $2 AND id = $3`, link, workspace, booking)

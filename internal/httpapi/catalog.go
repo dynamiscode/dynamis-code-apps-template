@@ -10,7 +10,7 @@ import (
 
 func (h *handler) createCatalog(writer http.ResponseWriter, request *http.Request) {
 	workspaceID := identity.ParseWorkspaceIDOrZero(request.PathValue("workspaceId"))
-	principal, ok := h.workspaceBearer(writer, request, workspaceID, identity.ResourcesWrite)
+	principal, ok := h.workspaceBearer(writer, request, workspaceID, "catalog_entries:create")
 	if !ok {
 		return
 	}
@@ -31,6 +31,8 @@ func (h *handler) createCatalog(writer http.ResponseWriter, request *http.Reques
 		writeProblem(writer, request, http.StatusUnprocessableEntity, "invalid-input", "Catalog entry is invalid.")
 	case err != nil:
 		h.internal(writer, request)
+	case entry.ID == 0:
+		writer.WriteHeader(http.StatusNoContent)
 	default:
 		writeJSON(writer, http.StatusCreated, entry)
 	}
@@ -48,7 +50,13 @@ func (h *handler) deleteCatalog(writer http.ResponseWriter, request *http.Reques
 
 func (h *handler) mutateCatalog(writer http.ResponseWriter, request *http.Request, archived bool) {
 	workspaceID := identity.ParseWorkspaceIDOrZero(request.PathValue("workspaceId"))
-	principal, ok := h.workspaceBearer(writer, request, workspaceID, identity.ResourcesWrite)
+	permission := identity.Permission("catalog_entries:restore")
+	if request.Method == http.MethodDelete {
+		permission = "catalog_entries:delete"
+	} else if archived {
+		permission = "catalog_entries:archive"
+	}
+	principal, ok := h.workspaceBearer(writer, request, workspaceID, permission)
 	if !ok {
 		return
 	}
@@ -76,7 +84,7 @@ func (h *handler) mutateCatalog(writer http.ResponseWriter, request *http.Reques
 
 func (h *handler) listCatalog(writer http.ResponseWriter, request *http.Request) {
 	workspaceID := identity.ParseWorkspaceIDOrZero(request.PathValue("workspaceId"))
-	principal, ok := h.workspaceBearer(writer, request, workspaceID, identity.ResourcesRead)
+	principal, ok := h.workspaceBearer(writer, request, workspaceID, "catalog_entries:read")
 	if !ok {
 		return
 	}
@@ -94,12 +102,8 @@ func (h *handler) listCatalog(writer http.ResponseWriter, request *http.Request)
 
 func (h *handler) updateCatalog(writer http.ResponseWriter, request *http.Request) {
 	workspaceID := identity.ParseWorkspaceIDOrZero(request.PathValue("workspaceId"))
-	principal, ok := h.workspaceBearer(writer, request, workspaceID, identity.ResourcesWrite)
+	principal, ok := h.workspaceBearer(writer, request, workspaceID, "catalog_entries:update")
 	if !ok {
-		return
-	}
-	if !identity.CanWriteCatalog(principal) {
-		writeProblem(writer, request, http.StatusForbidden, "forbidden", "Access is denied.")
 		return
 	}
 	ifMatch := request.Header.Get("If-Match")
@@ -126,12 +130,12 @@ func (h *handler) updateCatalog(writer http.ResponseWriter, request *http.Reques
 
 func (h *handler) editCatalogPrice(writer http.ResponseWriter, request *http.Request) {
 	workspaceID := identity.ParseWorkspaceIDOrZero(request.PathValue("workspaceId"))
-	principal, ok := h.workspaceBearer(writer, request, workspaceID, identity.ResourcesWrite)
-	if !ok {
-		return
+	permission := identity.Permission("prices:update")
+	if request.Method == http.MethodDelete {
+		permission = "prices:delete"
 	}
-	if !identity.CanWriteCatalog(principal) {
-		writeProblem(writer, request, http.StatusForbidden, "forbidden", "Access is denied.")
+	principal, ok := h.workspaceBearer(writer, request, workspaceID, permission)
+	if !ok {
 		return
 	}
 	entryID := catalog.ParseEntryID(request.PathValue("entryId"))
@@ -171,7 +175,7 @@ func (h *handler) catalogEditResult(writer http.ResponseWriter, request *http.Re
 
 func (h *handler) createCatalogPrice(writer http.ResponseWriter, request *http.Request) {
 	workspaceID := identity.ParseWorkspaceIDOrZero(request.PathValue("workspaceId"))
-	principal, ok := h.workspaceBearer(writer, request, workspaceID, identity.ResourcesWrite)
+	principal, ok := h.workspaceBearer(writer, request, workspaceID, "prices:create")
 	if !ok {
 		return
 	}
@@ -188,6 +192,8 @@ func (h *handler) createCatalogPrice(writer http.ResponseWriter, request *http.R
 		writeProblem(writer, request, http.StatusUnprocessableEntity, "invalid-input", "Catalog price is invalid.")
 	case err != nil:
 		h.internal(writer, request)
+	case price.ID == 0:
+		writer.WriteHeader(http.StatusNoContent)
 	default:
 		writeJSON(writer, http.StatusCreated, price)
 	}
