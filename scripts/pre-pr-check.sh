@@ -1,0 +1,29 @@
+#!/bin/sh
+set -u
+
+head=$(git rev-parse --verify HEAD) || exit 1
+status=$(git status --porcelain) || exit 1
+if [ -n "$status" ]; then
+  echo "Pre-PR checks require a clean working tree; commit or stash changes first." >&2
+  exit 1
+fi
+printf 'Checking commit %s (clean working tree)\n' "$head"
+failed=""
+for target in lint test-unit race deps-check workflow-check generate-check templ-check css-check notes-check build secret-check template-smoke; do
+  printf '\n=== %s ===\n' "$target"
+  if ! make "$target"; then
+    failed="$failed $target"
+  fi
+done
+printf '\nNot run: PostgreSQL, browser smoke, vulnerability, container, fuzz, CodeQL, and PR UX evidence; verify in CI or run separately.\n'
+final_head=$(git rev-parse --verify HEAD) || exit 1
+status=$(git status --porcelain) || exit 1
+if [ "$final_head" != "$head" ] || [ -n "$status" ]; then
+  echo "Working tree or HEAD changed during verification; results are invalid." >&2
+  exit 1
+fi
+if [ -n "$failed" ]; then
+  echo "Failed checks:$failed" >&2
+  exit 1
+fi
+printf 'All local checks passed at %s.\n' "$head"
