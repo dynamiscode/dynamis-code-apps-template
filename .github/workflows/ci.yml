@@ -200,6 +200,7 @@ jobs:
         run: |
           if [ "$PROFILE" = remaining ]; then
             go test -race -timeout 30m -skip '^(TestGenerateCatalogProfile|TestGenerateFilesProfileCombinations)$' ./cmd/template-init
+            go test -race -timeout 30m -run '^TestGenerateCatalogProfile$' -skip '^TestGenerateCatalogProfile/(omitted|included|clients|both)$' ./cmd/template-init
           elif [ "$PROFILE" = files ]; then
             go test -race -timeout 30m -run '^TestGenerateFilesProfileCombinations$' ./cmd/template-init
           else
