@@ -3,6 +3,7 @@ package identity
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
 	"time"
 
@@ -22,6 +23,17 @@ func TestPostgresManagementPresetApproval(t *testing.T) {
 		t.Fatal(err)
 	}
 	manager := mustAuthorize(t, service, root.UserID, root.WorkspaceID, InvitationsManage)
+	inviteControls := ManagementPresetControls{}
+	invitePreview, err := service.PreviewManagementPresetInvitation(ctx, manager, "other@example.com", inviteControls)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.CreateManagedWorkspaceInvitationWithPreset(ctx, manager, "other@example.com", inviteControls, invitePreview.Token, AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.CreateManagedWorkspaceInvitationWithPreset(ctx, manager, "other@example.com", inviteControls, invitePreview.Token, AuditContext{}); !errors.Is(err, ErrManagedGrantStale) {
+		t.Fatalf("review replay accepted: %v", err)
+	}
 	invitation, err := service.CreateManagedWorkspaceInvitation(ctx, manager, "child@example.com", ManagementGrants{}, AuditContext{})
 	if err != nil {
 		t.Fatal(err)
@@ -92,5 +104,56 @@ func TestPostgresManagementPresetApproval(t *testing.T) {
 	grantView, err := service.ManagedWorkspaceGrants(ctx, owner, target)
 	if err != nil || grantView.Pending != nil || len(grantView.Changes) == 0 || grantView.Changes[0].Action != "managed_workspace.grants_expired" {
 		t.Fatalf("expiry history: %+v %v", grantView, err)
+	}
+}
+
+func TestPostgresPresetInvitationReviewCannotBeUsedTwice(t *testing.T) {
+	ctx := context.Background()
+	db := testdb.Postgres(t)
+	first, err := NewService(db, config.Postgres)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := NewService(db, config.Postgres)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, err := first.BootstrapFirstOwner(ctx, BootstrapInput{Email: "root@example.com", Password: "long-enough-password", WorkspaceName: "Root"}, AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	actor := mustAuthorize(t, first, root.UserID, root.WorkspaceID, WorkspaceUpdate)
+	controls := ManagementPresetControls{}
+	preview, err := first.PreviewManagementPresetInvitation(ctx, actor, "recipient@example.com", controls)
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := make(chan struct{})
+	results := make(chan error, 2)
+	var wg sync.WaitGroup
+	for _, service := range []*Service{first, second} {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			_, err := service.CreateManagedWorkspaceInvitationWithPreset(ctx, actor, "recipient@example.com", controls, preview.Token, AuditContext{})
+			results <- err
+		}()
+	}
+	close(start)
+	wg.Wait()
+	close(results)
+	successes := 0
+	for err := range results {
+		if err == nil {
+			successes++
+		}
+	}
+	if successes != 1 {
+		t.Fatalf("successful concurrent sends: %d", successes)
+	}
+	var count int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM managed_workspace_invitations`).Scan(&count); err != nil || count != 1 {
+		t.Fatalf("concurrent sends created %d invitations: %v", count, err)
 	}
 }

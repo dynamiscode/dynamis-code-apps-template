@@ -24,10 +24,10 @@ type ManagedWorkspaceInvitation struct {
 }
 
 func (s *Service) CreateManagedWorkspaceInvitation(ctx context.Context, actor Principal, email string, grants ManagementGrants, audit AuditContext) (ManagedWorkspaceInvitation, error) {
-	return s.createManagedWorkspaceInvitation(ctx, actor, email, grants, nil, audit)
+	return s.createManagedWorkspaceInvitation(ctx, actor, email, grants, nil, "", audit)
 }
 
-func (s *Service) createManagedWorkspaceInvitation(ctx context.Context, actor Principal, email string, grants ManagementGrants, controls *ManagementPresetControls, audit AuditContext) (ManagedWorkspaceInvitation, error) {
+func (s *Service) createManagedWorkspaceInvitation(ctx context.Context, actor Principal, email string, grants ManagementGrants, controls *ManagementPresetControls, reviewToken string, audit AuditContext) (ManagedWorkspaceInvitation, error) {
 	email, err := normalizeEmail(email)
 	if err != nil {
 		return ManagedWorkspaceInvitation{}, err
@@ -58,7 +58,7 @@ func (s *Service) createManagedWorkspaceInvitation(ctx context.Context, actor Pr
 	if err != nil {
 		return ManagedWorkspaceInvitation{}, err
 	}
-	if !grants.within(allowed) {
+	if controls == nil && !grants.within(allowed) {
 		return ManagedWorkspaceInvitation{}, ErrForbidden
 	}
 	var connection []byte
@@ -66,10 +66,7 @@ func (s *Service) createManagedWorkspaceInvitation(ctx context.Context, actor Pr
 		if _, err := s.authorizePrincipal(ctx, tx, actor, actor.WorkspaceID, WorkspaceUpdate); err != nil {
 			return ManagedWorkspaceInvitation{}, err
 		}
-		if err := s.validatePresetProvenance(ctx, tx, actor.WorkspaceID, controls.PresetID); err != nil {
-			return ManagedWorkspaceInvitation{}, err
-		}
-		connection, err = s.validatePresetInvitationInTx(ctx, tx, actor, grants, *controls)
+		connection, err = s.consumePresetInvitationReviewInTx(ctx, tx, actor, email, grants, *controls, reviewToken)
 		if err != nil {
 			return ManagedWorkspaceInvitation{}, err
 		}
