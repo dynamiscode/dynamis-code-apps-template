@@ -231,6 +231,15 @@ func TestRetainedBytesEnforceAncestorAndPreserveReservation(t *testing.T) {
 	if _, err := service.Upload(ctx, descendant, child, "blocked.txt", strings.NewReader("x"), identity.AuditContext{}); !errors.Is(err, ErrLimit) {
 		t.Fatalf("growth above ancestor limit = %v, want ErrLimit", err)
 	}
+	if _, err := db.Exec(`UPDATE managed_workspace_limits SET retained_file_bytes_limit = NULL WHERE workspace_id = ?`, owner.WorkspaceID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`UPDATE files SET size = -1 WHERE id = ?`, pending.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.Upload(ctx, parent, owner.WorkspaceID, "uncertain.txt", strings.NewReader("x"), identity.AuditContext{}); !errors.Is(err, identity.ErrManagedWorkspaceCapacityUncertain) {
+		t.Fatalf("growth with invalid retained accounting = %v, want accounting uncertainty", err)
+	}
 }
 
 func TestCopyChargesEachLogicalFile(t *testing.T) {

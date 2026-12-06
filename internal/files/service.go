@@ -627,34 +627,39 @@ func (s *Service) checkGrowth(ctx context.Context, tx *sql.Tx, workspaceID ident
 	if used < 0 {
 		return identity.ErrManagedWorkspaceCapacityUncertain
 	}
-	if size > 0 && used > s.maxWorkspaceBytes-size {
-		return ErrLimit
-	}
 	rows, err := tx.QueryContext(ctx, database.Rebind(s.driver, `WITH RECURSIVE ancestors(id) AS (
 		SELECT CAST(? AS BIGINT) UNION SELECT r.managing_workspace_id FROM managed_workspace_relationships r JOIN ancestors a ON r.workspace_id = a.id
 	), subtree(root, id) AS (
 		SELECT id, id FROM ancestors UNION SELECT t.root, r.workspace_id FROM subtree t JOIN managed_workspace_relationships r ON r.managing_workspace_id = t.id
 	)
-	SELECT l.retained_file_bytes_limit, COALESCE((SELECT SUM(f.size) FROM files f JOIN subtree t ON t.id = f.workspace_id WHERE t.root = l.workspace_id), 0)
-	FROM managed_workspace_limits l JOIN ancestors a ON a.id = l.workspace_id`), workspaceID)
+	SELECT l.retained_file_bytes_limit,
+		COALESCE((SELECT SUM(f.size) FROM files f JOIN subtree t ON t.id = f.workspace_id WHERE t.root = a.id), 0),
+		(SELECT COUNT(*) FROM files f JOIN subtree t ON t.id = f.workspace_id WHERE t.root = a.id AND (f.size < 0 OR (f.status IN ('pending', 'failed') AND f.tracked_staging = 0)))
+	FROM ancestors a LEFT JOIN managed_workspace_limits l ON l.workspace_id = a.id`), workspaceID)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var limit sql.NullInt64
-		var count int64
-		if err := rows.Scan(&limit, &count); err != nil {
+		var count, uncertain int64
+		if err := rows.Scan(&limit, &count, &uncertain); err != nil {
 			return err
 		}
-		if count < 0 {
+		if count < 0 || uncertain != 0 {
 			return identity.ErrManagedWorkspaceCapacityUncertain
 		}
 		if size > 0 && limit.Valid && count > limit.Int64-size {
 			return ErrLimit
 		}
 	}
-	return rows.Err()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if size > 0 && used > s.maxWorkspaceBytes-size {
+		return ErrLimit
+	}
+	return nil
 }
 
 type reservationWriter struct {
