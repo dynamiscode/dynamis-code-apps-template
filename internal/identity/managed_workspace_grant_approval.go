@@ -94,6 +94,9 @@ func (s *Service) ResolveManagedWorkspaceGrants(ctx context.Context, actor Princ
 		if err := s.applyPresetControlsInTx(ctx, tx, managerActor, actor.WorkspaceID, controls, connection, audit); err != nil {
 			return err
 		}
+		if err := s.auditPresetApplication(ctx, tx, actor, manager, actor.WorkspaceID, controls, "applied", audit); err != nil {
+			return err
+		}
 	}
 	now := s.now().UTC()
 	outcome := "rejected"

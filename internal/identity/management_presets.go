@@ -20,6 +20,7 @@ type PresetLimit struct {
 }
 
 type ManagementPresetControls struct {
+	PresetID    string                  `json:"preset_id,omitempty"`
 	Grants      *ManagementGrants       `json:"grants,omitempty"`
 	Descendants *PresetLimit            `json:"descendants,omitempty"`
 	Memberships *PresetLimit            `json:"memberships,omitempty"`
@@ -94,7 +95,7 @@ func (s *Service) ListManagementPresets(ctx context.Context, actor Principal) ([
 
 func (s *Service) SaveManagementPreset(ctx context.Context, actor Principal, preset ManagementPreset, audit AuditContext) (ManagementPreset, error) {
 	preset.Name = strings.TrimSpace(preset.Name)
-	if preset.Name == "" || !validPresetControls(preset.Controls) {
+	if preset.Name == "" || preset.Controls.PresetID != "" || !validPresetControls(preset.Controls) {
 		return ManagementPreset{}, ErrInvalidProfile
 	}
 	encoded, err := json.Marshal(preset.Controls)

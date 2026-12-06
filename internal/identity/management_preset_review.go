@@ -97,6 +97,9 @@ func (s *Service) PreviewManagementPreset(ctx context.Context, actor Principal, 
 	if err := s.managedWorkspaceInvitationManager(ctx, tx, actor, "invitations:create"); err != nil {
 		return ManagementPresetPreview{}, err
 	}
+	if err := s.validatePresetProvenance(ctx, tx, actor.WorkspaceID, controls.PresetID); err != nil {
+		return ManagementPresetPreview{}, err
+	}
 	if err := s.lockManagedGrantGraph(ctx, tx); err != nil {
 		return ManagementPresetPreview{}, err
 	}

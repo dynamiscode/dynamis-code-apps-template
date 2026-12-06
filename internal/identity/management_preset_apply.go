@@ -96,6 +96,13 @@ func (s *Service) ApplyManagementPreset(ctx context.Context, actor Principal, ta
 			}
 		}
 	}
+	action := "applied"
+	if proposal != nil {
+		action = "requested"
+	}
+	if err := s.auditPresetApplication(ctx, tx, actor, actor.WorkspaceID, target, controls, action, audit); err != nil {
+		return nil, err
+	}
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
