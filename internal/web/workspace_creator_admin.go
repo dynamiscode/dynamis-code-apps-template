@@ -28,6 +28,7 @@ func (h *Handler) workspaceCreatorAdministration(w http.ResponseWriter, r *http.
 		return
 	}
 	message := ""
+	var evidenceWorkspace, evidenceUser, evidenceReference string
 	if r.Method == http.MethodPost {
 		if err := r.ParseForm(); err != nil {
 			h.renderError(w, http.StatusBadRequest)
@@ -38,23 +39,40 @@ func (h *Handler) workspaceCreatorAdministration(w http.ResponseWriter, r *http.
 			return
 		}
 		userID, err := identity.ParseUserID(r.FormValue("user_id"))
-		var limit *int64
-		raw := strings.TrimSpace(r.FormValue("limit"))
-		if raw != "" {
-			value, parseErr := strconv.ParseInt(raw, 10, 64)
-			if parseErr != nil || value < 0 {
-				err = identity.ErrInvalidProfile
+		actor := identity.Principal{UserID: session.UserID, AuthMethod: session.AuthMethod, AuthLevel: session.AuthLevel}
+		if r.FormValue("action") == "attest" {
+			evidenceWorkspace, evidenceUser, evidenceReference = r.FormValue("workspace_id"), r.FormValue("user_id"), r.FormValue("reference")
+			workspaceID, workspaceErr := identity.ParseWorkspaceID(evidenceWorkspace)
+			if err == nil && workspaceErr == nil {
+				err = h.identity.AttestWorkspaceCreator(r.Context(), actor, workspaceID, userID, evidenceReference, r.FormValue("attest") == "yes", auditContext(r))
 			} else {
-				limit = &value
+				err = identity.ErrInvalidCreatorEvidence
 			}
-		}
-		if err == nil {
-			err = h.identity.SetWorkspaceCreatorAllowance(r.Context(), identity.Principal{UserID: session.UserID, AuthMethod: session.AuthMethod, AuthLevel: session.AuthLevel}, userID, limit, auditContext(r))
-		}
-		if err != nil {
-			message = "creator_admin.invalid"
+			if err != nil {
+				message = "creator_admin.evidence_invalid"
+			} else {
+				message = "creator_admin.evidence_saved"
+				evidenceWorkspace, evidenceUser, evidenceReference = "", "", ""
+			}
 		} else {
-			message = "creator_admin.saved"
+			var limit *int64
+			raw := strings.TrimSpace(r.FormValue("limit"))
+			if raw != "" {
+				value, parseErr := strconv.ParseInt(raw, 10, 64)
+				if parseErr != nil || value < 0 {
+					err = identity.ErrInvalidProfile
+				} else {
+					limit = &value
+				}
+			}
+			if err == nil {
+				err = h.identity.SetWorkspaceCreatorAllowance(r.Context(), actor, userID, limit, auditContext(r))
+			}
+			if err != nil {
+				message = "creator_admin.invalid"
+			} else {
+				message = "creator_admin.saved"
+			}
 		}
 	}
 	accounts, err := h.identity.ListWorkspaceCreatorAccounts(r.Context(), session.UserID)
@@ -64,7 +82,7 @@ func (h *Handler) workspaceCreatorAdministration(w http.ResponseWriter, r *http.
 	}
 	page := viewmodel.PageData{Title: h.catalog.Translate(h.pageLocale(w, viewmodel.PageData{}), "creator_admin.title", nil), CSRF: csrf}
 	h.renderInvitationComponent(w, r, http.StatusOK, page, func(page viewmodel.PageData) templ.Component {
-		return workspaceCreatorAdministrationView(page, accounts, message)
+		return workspaceCreatorAdministrationView(page, accounts, message, evidenceWorkspace, evidenceUser, evidenceReference)
 	})
 }
 
