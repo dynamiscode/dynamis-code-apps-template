@@ -79,3 +79,20 @@ func TestManagedWorkspaceFeatureDataBoundaryAcrossSurfaces(t *testing.T) {
 		t.Fatal("manager CLI received target feature data")
 	}
 }
+
+func TestManagedConnectionMCPBootstrap(t *testing.T) {
+	f := newClientAuthorizationFixture(t, identity.Owner, true)
+	var target identity.WorkspaceID
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	if err := f.app.DB.QueryRow(`INSERT INTO workspaces (name, created_at) VALUES (?, ?) RETURNING id`, "Managed connection target", now).Scan(&target); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.app.DB.Exec(`INSERT INTO managed_workspace_relationships (workspace_id, managing_workspace_id, created_at, grants) VALUES (?, ?, ?, ?)`, target, f.b.id, now, `{"connections":{"exercise":true,"delegate":true}}`); err != nil {
+		t.Fatal(err)
+	}
+	request := mcpCall("managed_connection_review_v1", map[string]any{"workspaceId": f.b.id.String(), "targetId": target.String()})
+	response := serveMatrixMCP(f.app.Handler, f.bAdmin, request, http.StatusOK)
+	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), "Managed connection target") {
+		t.Fatalf("MCP managed connection review = %d %s", response.Code, response.Body.String())
+	}
+}
