@@ -3,6 +3,7 @@ package httpapi
 import (
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"example.com/dynamis-code/apps-template/internal/identity"
@@ -175,6 +176,11 @@ func (h *handler) resolveManagedGrants(w http.ResponseWriter, r *http.Request) {
 func (h *handler) managedGrantProblem(w http.ResponseWriter, r *http.Request, err error) {
 	if errors.Is(err, identity.ErrManagedGrantStale) {
 		writeProblem(w, r, http.StatusConflict, "management-grant-stale", "The management request or authority changed. Review the current state.")
+		return
+	}
+	if errors.Is(err, identity.ErrManagementPresetUnavailable) {
+		control := strings.TrimPrefix(err.Error(), identity.ErrManagementPresetUnavailable.Error()+": ")
+		writeProblem(w, r, http.StatusUnprocessableEntity, "management-preset-unavailable", "The "+control+" control is unavailable. Remove it or install the required feature.")
 		return
 	}
 	h.identityProblem(w, r, err)

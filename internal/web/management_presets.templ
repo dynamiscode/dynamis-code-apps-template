@@ -45,6 +45,18 @@ templ managementPresetsPage(data managementPresetsPageData) {
 				<input class="input" id="preset-name" name="name" value={ data.Values.Get("name") } required/>
 				<label for="preset-description">{ data.Page.T("preset.description") }</label>
 				<textarea class="textarea" id="preset-description" name="description">{ data.Values.Get("description") }</textarea>
+				@presetControlsEditor(data)
+				<button class="btn" type="submit" name="action" value="save">{ data.Page.T("preset.save") }</button>
+				if data.Values.Get("preset_id") != "" {
+					<label><input class="checkbox" type="checkbox" name="confirm_delete" value="yes"/> { data.Page.T("preset.confirm_delete") }</label>
+					<button class="btn btn-outline" type="submit" name="action" value="delete" formnovalidate>{ data.Page.T("preset.delete") }</button>
+				}
+			</form>
+		</div>
+	}
+}
+
+templ presetControlsEditor(data managementPresetsPageData) {
 				<p>{ data.Page.T("preset.reset_help") }</p>
 				<details>
 					<summary>{ data.Page.T("managed.grants") }</summary>
@@ -80,12 +92,4 @@ templ managementPresetsPage(data managementPresetsPageData) {
 					<p>{ data.Page.T("preset.connection_help") }</p>
 					@presetAction(data.Page, "connection_action", data.Page.T("managed.connection_title"), data.Values.Get("connection_action"), data.Page.T("preset.set"))
 				</details>
-				<button class="btn" type="submit" name="action" value="save">{ data.Page.T("preset.save") }</button>
-				if data.Values.Get("preset_id") != "" {
-					<label><input class="checkbox" type="checkbox" name="confirm_delete" value="yes"/> { data.Page.T("preset.confirm_delete") }</label>
-					<button class="btn btn-outline" type="submit" name="action" value="delete" formnovalidate>{ data.Page.T("preset.delete") }</button>
-				}
-			</form>
-		</div>
-	}
 }

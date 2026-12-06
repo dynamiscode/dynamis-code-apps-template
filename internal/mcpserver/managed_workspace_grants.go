@@ -81,6 +81,13 @@ func managementToolError(err error) error {
 	if errors.Is(err, identity.ErrManagedGrantStale) {
 		return &toolError{category: "conflict", message: "the request or authority changed; review current grants"}
 	}
+	if errors.Is(err, identity.ErrManagementPresetUnavailable) {
+		control := strings.TrimPrefix(err.Error(), identity.ErrManagementPresetUnavailable.Error()+": ")
+		return &toolError{category: "invalid_parameters", message: "the " + control + " control is unavailable; remove it or install the required feature"}
+	}
+	if errors.Is(err, identity.ErrInvalidProfile) {
+		return &toolError{category: "invalid_parameters", message: "the preset name or controls are invalid"}
+	}
 	return publicError(err)
 }
 

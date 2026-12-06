@@ -40,7 +40,6 @@ templ managedWorkspaceManagement(data managedWorkspaceViewData) {
 					<a class="btn btn-outline" href={ data.Link }>{ data.Page.T("managed.open_link") }</a>
 				</div>
 			}
-			<p><a class="link" href={ "/workspaces/" + data.Page.Workspace.ID.String() + "/settings/managed-workspaces/presets" }>{ data.Page.T("preset.title") }</a></p>
 			<section aria-labelledby="managed-workspaces-title">
 				<h2 id="managed-workspaces-title">{ data.Page.T("managed.workspaces") }</h2>
 				if len(data.Workspaces) == 0 {
@@ -48,7 +47,7 @@ templ managedWorkspaceManagement(data managedWorkspaceViewData) {
 				}
 				<ul>
 					for _, workspace := range data.Workspaces {
-						<li><a class="link" href={ "/workspaces/" + data.Page.Workspace.ID.String() + "/settings/managed-workspaces/" + workspace.ID.String() + "/grants" }>{ workspace.Name }</a> · <a class="link" href={ "/workspaces/" + data.Page.Workspace.ID.String() + "/settings/managed-workspaces/" + workspace.ID.String() + "/connections" }>{ data.Page.T("managed.connection_title") }</a></li>
+						<li><a class="link" href={ "/workspaces/" + data.Page.Workspace.ID.String() + "/settings/managed-workspaces/" + workspace.ID.String() + "/grants" }>{ workspace.Name }</a> · <a class="link" href={ "/workspaces/" + data.Page.Workspace.ID.String() + "/settings/managed-workspaces/" + workspace.ID.String() + "/connections" }>{ data.Page.T("managed.connection_title") }</a> · <a class="link" href={ "/workspaces/" + data.Page.Workspace.ID.String() + "/settings/managed-workspaces/presets/apply/" + workspace.ID.String() }>{ data.Page.T("preset.apply_title") }</a></li>
 					}
 				</ul>
 				if len(data.Descendants) > 0 {
@@ -116,7 +115,11 @@ templ managedWorkspaceManagement(data managedWorkspaceViewData) {
 						<button class="btn" name="action" value="review" type="submit" disabled?={ !data.ModeEnabled }>{ data.Page.T("managed.review_button") }</button>
 					}
 				</form>
+				if data.ModeEnabled {
+					<p><a class="link" href={ "/workspaces/" + data.Page.Workspace.ID.String() + "/settings/managed-workspaces/presets/invite" }>{ data.Page.T("preset.invite") }</a></p>
+				}
 			</section>
+			<p><a class="link" href={ "/workspaces/" + data.Page.Workspace.ID.String() + "/settings/managed-workspaces/presets" }>{ data.Page.T("preset.title") }</a></p>
 		</div>
 	}
 }
