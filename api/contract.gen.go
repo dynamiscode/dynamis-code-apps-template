@@ -9,7 +9,7 @@ type Operation struct {
 }
 
 const OpenAPIVersion = "3.1.0"
-const OpenAPISHA256 = "c0684112eeff26ba205888e3d8ce5da76e34d8b9b15fa89d4b54787d5a38e117"
+const OpenAPISHA256 = "2de6ec1dfd6be69bdd6f743397e416f59f42bf6b29cf161ebff84f763852c73b"
 
 var Operations = []Operation{
 	{Method: "GET", Path: "/api/openapi.json", ID: "getOpenAPI"},
@@ -85,6 +85,9 @@ var Operations = []Operation{
 	{Method: "POST", Path: "/api/v1/workspaces/{workspaceId}/invitations", ID: "createInvitation"},
 	{Method: "DELETE", Path: "/api/v1/workspaces/{workspaceId}/invitations/{invitationId}", ID: "revokeInvitation"},
 	{Method: "POST", Path: "/api/v1/workspaces/{workspaceId}/invitations/{invitationId}/resend", ID: "resendInvitation"},
+	{Method: "DELETE", Path: "/api/v1/workspaces/{workspaceId}/managed-workspaces/{targetId}/connection", ID: "removeManagedConnection"},
+	{Method: "GET", Path: "/api/v1/workspaces/{workspaceId}/managed-workspaces/{targetId}/connection", ID: "reviewManagedConnection"},
+	{Method: "PUT", Path: "/api/v1/workspaces/{workspaceId}/managed-workspaces/{targetId}/connection", ID: "applyManagedConnection"},
 	{Method: "GET", Path: "/api/v1/workspaces/{workspaceId}/managed-workspaces/{targetId}/grants", ID: "getManagedGrants"},
 	{Method: "PUT", Path: "/api/v1/workspaces/{workspaceId}/managed-workspaces/{targetId}/grants", ID: "updateManagedGrants"},
 	{Method: "GET", Path: "/api/v1/workspaces/{workspaceId}/managed-workspaces/{targetId}/limits", ID: "getManagedLimits"},

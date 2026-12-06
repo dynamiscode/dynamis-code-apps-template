@@ -253,6 +253,13 @@ func (s *Service) updateManagedWorkspaceGrants(ctx context.Context, actor Princi
 		if _, err := s.exec(ctx, tx, `UPDATE managed_workspace_relationships SET grants = ?, grants_revision = grants_revision + 1 WHERE workspace_id = ?`, encodeManagementGrants(proposed), target); err != nil {
 			return nil, err
 		}
+		needsCheck, err := s.RemoveUnauthorizedManagedEmailInTx(ctx, tx)
+		if err != nil {
+			return nil, err
+		}
+		if needsCheck {
+			s.managedEmailFallbackNoticeInTx(ctx, tx, actor.UserID, actor.WorkspaceID, true)
+		}
 	} else {
 		if _, err := s.exec(ctx, tx, `UPDATE managed_workspace_relationships SET grants_revision = grants_revision + 1 WHERE workspace_id = ?`, target); err != nil {
 			return nil, err
