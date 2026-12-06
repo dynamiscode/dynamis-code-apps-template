@@ -98,6 +98,29 @@ func TestSubmissionCreatesClientAndEngagementTogether(t *testing.T) {
 	if _, err := db.Exec(`DELETE FROM managed_feature_restrictions WHERE workspace_id = ? AND feature = 'clients'`, boot.WorkspaceID); err != nil {
 		t.Fatal(err)
 	}
+	restrictionTx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := auth.FeatureAvailableInTx(ctx, restrictionTx, boot.WorkspaceID, "clients"); err != nil {
+		t.Fatal(err)
+	}
+	submitted := make(chan error, 1)
+	go func() {
+		submitted <- svc.Submit(ctx, token, input, identity.AuditContext{})
+	}()
+	if _, err := restrictionTx.ExecContext(ctx, `INSERT INTO managed_feature_restrictions (workspace_id, feature) VALUES (?, 'clients')`, boot.WorkspaceID); err != nil {
+		t.Fatal(err)
+	}
+	if err := restrictionTx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-submitted; !errors.Is(err, ErrNotFound) {
+		t.Fatalf("submission racing restriction: %v", err)
+	}
+	if _, err := db.Exec(`DELETE FROM managed_feature_restrictions WHERE workspace_id = ? AND feature = 'clients'`, boot.WorkspaceID); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := db.Exec(`CREATE TRIGGER fail_engagement BEFORE INSERT ON engagements BEGIN SELECT RAISE(FAIL, 'forced failure'); END`); err != nil {
 		t.Fatal(err)
 	}

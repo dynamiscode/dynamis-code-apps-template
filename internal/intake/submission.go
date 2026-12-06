@@ -47,24 +47,27 @@ func (s *Service) Submit(ctx context.Context, token string, input Submission, au
 	if !input.Consent || strings.TrimSpace(input.DisplayName) == "" || (strings.TrimSpace(input.Email) == "" && strings.TrimSpace(input.Phone) == "") || !utf8.ValidString(input.Notes) || utf8.RuneCountInString(input.Notes) > 2000 {
 		return ErrInvalidInput
 	}
-	workspace, _, err := s.Resolve(ctx, token)
-	if err != nil {
-		return err
+	if token == "" {
+		return ErrNotFound
 	}
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	var currentWorkspace identity.WorkspaceID
-	err = tx.QueryRowContext(ctx, database.Rebind(s.driver, `SELECT workspace_id FROM public_intake_links WHERE token_hash = ?`), hashToken(token)).Scan(&currentWorkspace)
+	var workspace identity.WorkspaceID
+	err = tx.QueryRowContext(ctx, database.Rebind(s.driver, `SELECT workspace_id FROM public_intake_links WHERE token_hash = ?`), hashToken(token)).Scan(&workspace)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrNotFound
 	}
 	if err != nil {
 		return err
 	}
-	if currentWorkspace != workspace {
+	available, err := s.auth.FeatureAvailableInTx(ctx, tx, workspace, "clients")
+	if err != nil {
+		return err
+	}
+	if !available {
 		return ErrNotFound
 	}
 	client, err := s.clients.CreateIntakeInTx(ctx, tx, token, workspace, clients.Input{DisplayName: input.DisplayName, Email: input.Email, Phone: input.Phone, Notes: input.Notes}, audit)

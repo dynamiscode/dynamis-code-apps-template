@@ -124,17 +124,19 @@ func (s *Service) ReconcileReminders(ctx context.Context) error {
 			return nil
 		}
 		for _, c := range batch {
-			available, err := s.auth.FeatureAvailable(ctx, c.workspace, "clients")
-			if err != nil {
-				return err
-			}
-			if !available {
-				after = c.id
-				continue
-			}
 			tx, err := s.db.BeginTx(ctx, nil)
 			if err != nil {
 				return err
+			}
+			available, err := s.auth.FeatureAvailableInTx(ctx, tx, c.workspace, "clients")
+			if err != nil {
+				tx.Rollback()
+				return err
+			}
+			if !available {
+				tx.Rollback()
+				after = c.id
+				continue
 			}
 			result, err := tx.ExecContext(ctx, `UPDATE scheduling_bookings SET status = status WHERE workspace_id = $1 AND id = $2`, c.workspace, c.id)
 			if err != nil {
@@ -217,12 +219,21 @@ func (s *Service) ReminderHandler(sender mail.Sender) jobs.Handler {
 		if err := json.Unmarshal([]byte(job.Payload), &request); err != nil || request.BookingID <= 0 {
 			return jobs.Failure{Category: "invalid-reminder"}
 		}
-		available, err := s.auth.FeatureAvailable(ctx, job.WorkspaceID, "clients")
+		admission, err := s.db.BeginTx(ctx, nil)
+		if err != nil {
+			return err
+		}
+		defer admission.Rollback()
+		available, err := s.auth.FeatureAvailableInTx(ctx, admission, job.WorkspaceID, "clients")
 		if err != nil {
 			return err
 		}
 		if !available {
-			return jobs.Failure{Category: "reminder-authorization"}
+			return s.denyReminder(ctx, admission, job.WorkspaceID)
+		}
+		// Admission commits before dispatch; later restrictions apply to subsequent attempts.
+		if err := admission.Commit(); err != nil {
+			return err
 		}
 		delivery := sender
 		if resolver, ok := sender.(interface {
