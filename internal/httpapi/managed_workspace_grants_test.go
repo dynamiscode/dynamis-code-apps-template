@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -42,7 +43,11 @@ func TestManagedGrantRESTConsent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ownerToken, err := service.CreateAPIToken(ctx, owner, "child", []identity.Permission{identity.WorkspaceRead}, nil, identity.AuditContext{})
+	ownerToken, err := service.CreateAPIToken(ctx, owner, "child", []identity.Permission{identity.WorkspaceRead, identity.WorkspaceUpdate}, nil, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	readOnlyToken, err := service.CreateAPIToken(ctx, owner, "read only", []identity.Permission{identity.WorkspaceRead}, nil, identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +63,9 @@ func TestManagedGrantRESTConsent(t *testing.T) {
 	}
 	call(http.MethodPut, managerPath, `{"revision":0,"grants":{"limits":{"exercise":true}}}`, managerToken, http.StatusBadRequest)
 	body := `{"revision":0,"grants":{"limits":{"exercise":true,"delegate":false},"features":{"exercise":false,"delegate":false},"connections":{"exercise":false,"delegate":false}}}`
-	call(http.MethodPut, managerPath, body, managerToken, http.StatusNoContent)
+	if result := string(call(http.MethodPut, managerPath, body, managerToken, http.StatusOK)); !strings.Contains(result, `"approval_requested"`) {
+		t.Fatalf("request result: %s", result)
+	}
 	call(http.MethodPut, managerPath, body, managerToken, http.StatusConflict)
 	var view struct {
 		Revision int64                     `json:"revision"`
@@ -75,6 +82,7 @@ func TestManagedGrantRESTConsent(t *testing.T) {
 		t.Fatalf("pending consent: %+v", view)
 	}
 	call(http.MethodPost, ownerPath+"/"+view.Pending.ID, `{"approve":true}`, managerToken, http.StatusNotFound)
+	call(http.MethodPost, ownerPath+"/"+view.Pending.ID, `{"approve":true}`, readOnlyToken.Secret, http.StatusForbidden)
 	call(http.MethodPost, ownerPath+"/"+view.Pending.ID, `{"approve":true}`, ownerToken.Secret, http.StatusNoContent)
 	call(http.MethodPost, ownerPath+"/"+view.Pending.ID, `{"approve":true}`, ownerToken.Secret, http.StatusConflict)
 	if err := json.Unmarshal(call(http.MethodGet, ownerPath, "", ownerToken.Secret, http.StatusOK), &view); err != nil || !view.Direct.Limits.Exercise {
@@ -97,6 +105,9 @@ func TestManagedGrantRESTConsent(t *testing.T) {
 	args := []string{"management", "set", "--workspace", root, "--target", child.String(), "--revision", strconv.FormatInt(view.Revision, 10), "--grants", zero, "--confirm"}
 	if code := appctl.Run(args, env, &stdout, &stderr); code != 0 {
 		t.Fatalf("CLI revocation: %d %s", code, stderr.String())
+	}
+	if !strings.Contains(stdout.String(), `"updated"`) {
+		t.Fatalf("CLI did not report the applied revocation: %s", stdout.String())
 	}
 	view = struct {
 		Revision int64                     `json:"revision"`

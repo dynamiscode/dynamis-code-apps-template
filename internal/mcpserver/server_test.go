@@ -160,7 +160,7 @@ func newTestStateWith(t *testing.T, mcpConfig config.MCP, withClients bool) *tes
 		for _, scope := range supportedScopes[2:] {
 			scopes = append(scopes, identity.Permission(scope))
 		}
-		scopes = append(scopes, identity.WorkspaceUpdate, identity.MembersRead)
+		scopes = append(scopes, identity.MembersRead)
 	}
 	token, err := authService.CreateAPIToken(ctx, actor, "MCP test", scopes, nil, identity.AuditContext{})
 	if err != nil {

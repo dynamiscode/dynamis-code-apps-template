@@ -2,7 +2,9 @@ package mcpserver
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"time"
 
 	"example.com/dynamis-code/apps-template/internal/identity"
@@ -110,6 +112,27 @@ func registerManagementTools(h *handler, server *mcp.Server) {
 			run.err = invalidParameters()
 			return managedGrantMutationOutput{}, run
 		}
+		view, err := h.identity.ManagedWorkspaceGrants(ctx, actor, target)
+		if err != nil {
+			run.err = managementToolError(err)
+			return managedGrantMutationOutput{}, run
+		}
+		if view.Revision != input.Revision || view.ManagingWorkspaceID != workspace {
+			run.err = managementToolError(identity.ErrManagedGrantStale)
+			return managedGrantMutationOutput{}, run
+		}
+		before, _ := json.Marshal(view.Direct)
+		after, _ := json.Marshal(input.Grants)
+		message := fmt.Sprintf("Current grants: %s. Proposed grants: %s. Reductions immediately end authority, including downstream delegation; applied settings remain. Expansions require owner approval.", before, after)
+		pending, err := approvalGate(req, "managed_grants_update_v1", input, message)
+		if err != nil {
+			run.err = err
+			return managedGrantMutationOutput{}, run
+		}
+		if pending != nil {
+			run.pending = pending
+			return managedGrantMutationOutput{}, run
+		}
 		proposal, err := h.identity.UpdateManagedWorkspaceGrants(ctx, actor, target, input.Revision, input.Grants, auditContext(req))
 		run.err = managementToolError(err)
 		status := "updated"
@@ -137,6 +160,32 @@ func registerManagementTools(h *handler, server *mcp.Server) {
 		proposal, err := id.DecodeKey(id.TypeManagedGrantProposal, input.ProposalID)
 		if workspace == 0 || actor.WorkspaceID != workspace || err != nil {
 			run.err = invalidParameters()
+			return managedGrantMutationOutput{}, run
+		}
+		current, err := h.identity.AuthorizePrincipal(ctx, actor, workspace, identity.WorkspaceUpdate)
+		if err != nil || current.Role != identity.Owner {
+			run.err = publicError(identity.ErrForbidden)
+			return managedGrantMutationOutput{}, run
+		}
+		view, err := h.identity.ManagedWorkspaceGrants(ctx, actor, workspace)
+		if err != nil {
+			run.err = managementToolError(err)
+			return managedGrantMutationOutput{}, run
+		}
+		if view.Pending == nil || view.Pending.ID != proposal || view.Pending.Stale {
+			run.err = managementToolError(identity.ErrManagedGrantStale)
+			return managedGrantMutationOutput{}, run
+		}
+		before, _ := json.Marshal(view.Direct)
+		after, _ := json.Marshal(view.Pending.Grants)
+		message := fmt.Sprintf("Manager %s requests these grants. Current: %s. Proposed: %s. Confirm your decision.", view.ManagingWorkspaceName, before, after)
+		pending, err := approvalGate(req, "management_grants_resolve_v1", input, message)
+		if err != nil {
+			run.err = err
+			return managedGrantMutationOutput{}, run
+		}
+		if pending != nil {
+			run.pending = pending
 			return managedGrantMutationOutput{}, run
 		}
 		err = h.identity.ResolveManagedWorkspaceGrants(ctx, actor, proposal, input.Approve, auditContext(req))

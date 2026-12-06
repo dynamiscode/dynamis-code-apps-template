@@ -132,11 +132,16 @@ func (h *handler) updateManagedGrants(w http.ResponseWriter, r *http.Request) {
 		h.badJSON(w, r, errors.New("revision and complete grants are required"))
 		return
 	}
-	if _, err := h.identity.UpdateManagedWorkspaceGrants(r.Context(), actor, target, *input.Revision, grants, h.auditContext(r)); err != nil {
+	proposal, err := h.identity.UpdateManagedWorkspaceGrants(r.Context(), actor, target, *input.Revision, grants, h.auditContext(r))
+	if err != nil {
 		h.managedGrantProblem(w, r, err)
 		return
 	}
-	w.WriteHeader(http.StatusNoContent)
+	status := "updated"
+	if proposal != nil {
+		status = "approval_requested"
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": status})
 }
 func (h *handler) resolveManagedGrants(w http.ResponseWriter, r *http.Request) {
 	workspace := identity.ParseWorkspaceIDOrZero(r.PathValue("workspaceId"))
@@ -145,7 +150,7 @@ func (h *handler) resolveManagedGrants(w http.ResponseWriter, r *http.Request) {
 		h.invalidRequest(w, r, "The request is invalid.")
 		return
 	}
-	actor, ok := h.workspaceBearer(w, r, workspace, identity.WorkspaceRead)
+	actor, ok := h.workspaceBearer(w, r, workspace, identity.WorkspaceUpdate)
 	if !ok {
 		return
 	}

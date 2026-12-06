@@ -904,6 +904,9 @@ func (s *Service) removeWorkspaceMembershipTx(ctx context.Context, tx *sql.Tx, a
 	if _, err := s.exec(ctx, tx, `INSERT INTO workspace_role_revisions (workspace_id, revision) VALUES (?, 1) ON CONFLICT(workspace_id) DO UPDATE SET revision = workspace_role_revisions.revision + 1`, actor.WorkspaceID); err != nil {
 		return err
 	}
+	if _, err := s.exec(ctx, tx, `UPDATE managed_workspace_grant_proposals SET proposer_role_revision = -1 WHERE managing_workspace_id = ? AND proposed_by_user_id = ? AND resolved_at IS NULL`, actor.WorkspaceID, userID); err != nil {
+		return err
+	}
 	if _, err := s.exec(ctx, tx, `DELETE FROM workspace_members WHERE workspace_id = ? AND user_id = ?`, actor.WorkspaceID, userID); err != nil {
 		return err
 	}

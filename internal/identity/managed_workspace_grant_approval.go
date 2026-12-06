@@ -16,7 +16,7 @@ func (s *Service) ResolveManagedWorkspaceGrants(ctx context.Context, actor Princ
 	if err := s.lockOwnershipWorkspace(ctx, tx, actor.WorkspaceID); err != nil {
 		return err
 	}
-	current, err := s.authorizePrincipal(ctx, tx, actor, actor.WorkspaceID, WorkspaceRead)
+	current, err := s.authorizePrincipal(ctx, tx, actor, actor.WorkspaceID, WorkspaceUpdate)
 	if err != nil || current.Role != Owner {
 		return ErrForbidden
 	}

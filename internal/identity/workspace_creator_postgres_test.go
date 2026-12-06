@@ -27,7 +27,7 @@ func TestPostgresCreatorAllowanceCompetingDirectAndInvited(t *testing.T) {
 		t.Fatal(err)
 	}
 	manager := mustAuthorize(t, a, owner.UserID, owner.WorkspaceID, InvitationsManage)
-	invitation, err := a.CreateManagedWorkspaceInvitation(ctx, manager, "recipient@example.com", AuditContext{})
+	invitation, err := a.CreateManagedWorkspaceInvitation(ctx, manager, "recipient@example.com", ManagementGrants{}, AuditContext{})
 	if err != nil {
 		t.Fatal(err)
 	}

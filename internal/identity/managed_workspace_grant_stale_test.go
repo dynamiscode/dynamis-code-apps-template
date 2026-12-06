@@ -42,4 +42,17 @@ func TestManagedGrantRequestInvalidAfterProposerRoleLoss(t *testing.T) {
 	if err != nil || view.Direct != (ManagementGrants{}) {
 		t.Fatalf("stale request granted authority: %+v %v", view, err)
 	}
+	proposal, err = service.UpdateManagedWorkspaceGrants(ctx, manager, child, view.Revision, ManagementGrants{Limits: ManagementRight{Exercise: true}}, AuditContext{})
+	if err != nil || proposal == nil {
+		t.Fatalf("new proposal: %+v %v", proposal, err)
+	}
+	if err := service.RemoveMember(ctx, rootActor, adminMember, AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.AddMember(ctx, rootActor, admin, Admin, AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.ResolveManagedWorkspaceGrants(ctx, owner, proposal.ID, true, AuditContext{}); !errors.Is(err, ErrManagedGrantStale) {
+		t.Fatalf("approval after removal and re-addition: %v", err)
+	}
 }

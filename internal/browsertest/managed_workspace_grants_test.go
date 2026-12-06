@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
@@ -84,10 +85,100 @@ func TestManagedWorkspaceGrantJourney(t *testing.T) {
 	if !eval[bool](t, tab, `document.body.textContent.includes("Approval requested") && document.documentElement.scrollWidth <= innerWidth`) {
 		t.Fatal("approval review is missing or overflows at 320px")
 	}
+	expectNoCriticalOrSeriousAxe(t, tab)
 	run(t, tab, chromedp.Focus("h1"), chromedp.KeyEvent(kb.Tab))
 	if !eval[bool](t, tab, `document.activeElement && document.activeElement !== document.body`) {
 		t.Fatal("keyboard focus did not reach a control")
 	}
 	click(t, tab, `button[value="approve"]`)
 	eventually(t, tab, `document.body.textContent.includes("requested grants were approved")`, "approval outcome was not shown")
+	childManagerPath := childPath + "/settings/managed-workspaces"
+	navigate(t, tab, childManagerPath)
+	fill(t, tab, "#managed-email", fixtureOwnerEmail)
+	click(t, tab, `input[name="limits_exercise"]`)
+	click(t, tab, `button[value="review"]`)
+	click(t, tab, `button[value="send"]`)
+	waitVisible(t, tab, "#managed-invitation-link")
+	link = eval[string](t, tab, `document.querySelector('#managed-invitation-link').value`)
+	navigate(t, tab, link)
+	waitVisible(t, tab, "#managed-name")
+	fill(t, tab, "#managed-name", "Grandchild")
+	click(t, tab, `button[value="accept"]`)
+	eventually(t, tab, `!location.pathname.startsWith('/managed-invitations')`, "grandchild creation did not complete")
+	navigate(t, tab, managerPath)
+	eventually(t, tab, `document.body.textContent.includes("Other managed descendants") && document.body.textContent.includes("Grandchild")`, "authorized descendant missing")
+	descendantPath := eval[string](t, tab, `[...document.querySelectorAll('a')].find(a => a.textContent.trim() === 'Grandchild').getAttribute('href')`)
+	navigate(t, tab, descendantPath)
+	if eval[bool](t, tab, `!!document.querySelector('input[name="limits_exercise"]')`) {
+		t.Fatal("indirect controls were editable")
+	}
+	navigate(t, tab, managerPath)
+	click(t, tab, `a[href$="/grants"]`)
+	click(t, tab, `input[name="limits_delegate"]`)
+	click(t, tab, `button[value="preview"]`)
+	click(t, tab, `button[value="apply"]`)
+	eventually(t, tab, `document.body.textContent.includes("grants were updated")`, "delegation revocation failed")
+	if status := navigateStatus(t, tab, descendantPath); status != 403 {
+		t.Fatalf("descendant authority survived revocation: HTTP %d", status)
+	}
+	navigate(t, tab, managerPath)
+	click(t, tab, `a[href$="/grants"]`)
+	click(t, tab, `input[name="connections_exercise"]`)
+	click(t, tab, `button[value="preview"]`)
+	click(t, tab, `button[value="apply"]`)
+	eventually(t, tab, `document.body.textContent.includes("owner has been asked")`, "first request was not sent")
+	ownerTab := newTab(t, 320, 800, "")
+	signInAs(t, ownerTab, fixtureOwnerEmail, fixturePassword)
+	navigate(t, ownerTab, childPath+"/settings/management")
+	waitVisible(t, ownerTab, `button[value="approve"]`)
+	navigate(t, tab, managerPath)
+	click(t, tab, `a[href$="/grants"]`)
+	click(t, tab, `input[name="connections_delegate"]`)
+	click(t, tab, `button[value="preview"]`)
+	click(t, tab, `button[value="apply"]`)
+	eventually(t, tab, `document.body.textContent.includes("owner has been asked")`, "replacement request was not sent")
+	click(t, ownerTab, `button[value="approve"]`)
+	eventually(t, ownerTab, `document.body.textContent.includes("request or your authority changed")`, "superseded approval was not rejected")
+	click(t, ownerTab, `button[value="reject"]`)
+	eventually(t, ownerTab, `document.body.textContent.includes("requested grants were rejected")`, "rejection outcome was not shown")
+	var admin identity.UserID
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	if err := db.QueryRow(`INSERT INTO users (email, password_hash, created_at, email_verified_at) SELECT ?, password_hash, ?, ? FROM users WHERE id = ? RETURNING id`, "grant-admin@example.com", now, now, owner.UserID).Scan(&admin); err != nil {
+		t.Fatal(err)
+	}
+	rootActor, err := auth.Authorize(ctx, owner.UserID, owner.WorkspaceID, identity.MembersManage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := auth.AddMember(ctx, rootActor, admin, identity.Admin, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	var member identity.MemberID
+	if err := db.QueryRow(`SELECT id FROM workspace_members WHERE workspace_id = ? AND user_id = ?`, owner.WorkspaceID, admin).Scan(&member); err != nil {
+		t.Fatal(err)
+	}
+	adminTab := newTab(t, 320, 800, "")
+	signInAs(t, adminTab, "grant-admin@example.com", fixturePassword)
+	navigate(t, adminTab, managerPath)
+	click(t, adminTab, `a[href$="/grants"]`)
+	click(t, adminTab, `input[name="connections_exercise"]`)
+	click(t, adminTab, `button[value="preview"]`)
+	click(t, adminTab, `button[value="apply"]`)
+	eventually(t, adminTab, `document.body.textContent.includes("owner has been asked")`, "administrator request was not sent")
+	navigate(t, ownerTab, childPath+"/settings/management")
+	waitVisible(t, ownerTab, `button[value="approve"]`)
+	run(t, tab, chromedp.EmulateViewport(1280, 800))
+	navigate(t, tab, "/workspaces/"+owner.WorkspaceID.String()+"/settings/members")
+	roleForm := `form[data-webmcp-actions="member-role-update"][data-webmcp-id="` + member.String() + `"]`
+	click(t, tab, `tr:has(`+roleForm+`) summary`)
+	tableForm := `tr:has(` + roleForm + `) ` + roleForm
+	click(t, tab, tableForm+` select[name="role"]`)
+	run(t, tab, chromedp.KeyEvent(kb.ArrowDown), chromedp.KeyEvent(kb.Enter))
+	click(t, tab, tableForm+` input[name="confirm_role"]`)
+	click(t, tab, tableForm+` button[value="role"]`)
+	if status := navigateStatus(t, adminTab, managerPath); status != 403 {
+		t.Fatalf("former administrator retained management access: HTTP %d", status)
+	}
+	click(t, ownerTab, `button[value="approve"]`)
+	eventually(t, ownerTab, `document.body.textContent.includes("request or your authority changed")`, "role loss did not invalidate the request")
 }

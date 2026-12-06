@@ -29,12 +29,18 @@ func TestManagedGrantMCPConsent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ownerToken, err := state.auth.CreateAPIToken(ctx, owner, "child", []identity.Permission{identity.WorkspaceRead}, nil, identity.AuditContext{})
+	ownerToken, err := state.auth.CreateAPIToken(ctx, owner, "child", []identity.Permission{identity.WorkspaceRead, identity.WorkspaceUpdate}, nil, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	readOnlyToken, err := state.auth.CreateAPIToken(ctx, owner, "child read only", []identity.Permission{identity.WorkspaceRead}, nil, identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	manager := connectClient(t, state.handler, state.token.Secret, true)
+	decliningManager := connectClient(t, state.handler, state.token.Secret, false)
 	managedOwner := connectClient(t, state.handler, ownerToken.Secret, true)
+	readOnlyOwner := connectClient(t, state.handler, readOnlyToken.Secret, true)
 	args := map[string]any{"workspaceId": state.workspaceID, "targetId": child.String()}
 	result := callTool(t, manager, "managed_grants_get_v1", args)
 	if result.IsError {
@@ -46,6 +52,10 @@ func TestManagedGrantMCPConsent(t *testing.T) {
 		t.Fatal("incomplete grant snapshot was accepted")
 	}
 	grants := identity.ManagementGrants{Limits: identity.ManagementRight{Exercise: true}}
+	declined := callTool(t, decliningManager, "managed_grants_update_v1", map[string]any{"workspaceId": state.workspaceID, "targetId": child.String(), "revision": view.Revision, "grants": grants})
+	if !declined.IsError {
+		t.Fatal("unconfirmed grant change was accepted")
+	}
 	result = callTool(t, manager, "managed_grants_update_v1", map[string]any{"workspaceId": state.workspaceID, "targetId": child.String(), "revision": view.Revision, "grants": grants})
 	if result.IsError || decodeOutput[managedGrantMutationOutput](t, result).Status != "approval_requested" {
 		t.Fatalf("request: %+v", result)
@@ -61,6 +71,9 @@ func TestManagedGrantMCPConsent(t *testing.T) {
 	resolve := map[string]any{"workspaceId": child.String(), "proposalId": pending.Pending.ID, "approve": true}
 	if result := callTool(t, manager, "management_grants_resolve_v1", resolve); !result.IsError {
 		t.Fatal("manager token approved target request")
+	}
+	if result, err := readOnlyOwner.CallTool(ctx, &mcp.CallToolParams{Name: "management_grants_resolve_v1", Arguments: resolve}); err == nil && (result == nil || !result.IsError) {
+		t.Fatal("read-only owner token approved a request")
 	}
 	if result := callTool(t, managedOwner, "management_grants_resolve_v1", resolve); result.IsError {
 		t.Fatalf("approval: %s", contentText(result))
