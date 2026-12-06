@@ -198,26 +198,26 @@ func (s *Service) SenderFor(ctx context.Context, shortID string) (appmail.Sender
 	if row.ciphertext != "" {
 		secret, err = s.secrets.Open(row.keyVersion, row.ciphertext)
 		if err != nil {
-			return nil, ErrUnreadable
+			return nil, s.managedResolutionError(ctx, workspaceID, control.ManagerID, row.updatedAt, ErrUnreadable)
 		}
 	}
 	if row.Provider == ProviderResend {
 		sender, err := appmail.NewResend(s.resendBase, secret, row.SenderAddress, row.SenderName)
 		if err != nil {
-			return nil, ErrInvalidInput
+			return nil, s.managedResolutionError(ctx, workspaceID, control.ManagerID, row.updatedAt, ErrInvalidInput)
 		}
 		return s.wrapManagedSender(sender, workspaceID, control.ManagerID, row.updatedAt), nil
 	}
 	if row.Provider == ProviderPostmark {
 		sender, err := appmail.NewPostmark(s.postmarkBase, secret, row.SenderAddress, row.SenderName)
 		if err != nil {
-			return nil, ErrInvalidInput
+			return nil, s.managedResolutionError(ctx, workspaceID, control.ManagerID, row.updatedAt, ErrInvalidInput)
 		}
 		return s.wrapManagedSender(sender, workspaceID, control.ManagerID, row.updatedAt), nil
 	}
 	sender, err := appmail.NewWorkspaceSMTP(smtpConfig(row.SaveInput, secret), row.SenderName)
 	if err != nil {
-		return nil, ErrInvalidInput
+		return nil, s.managedResolutionError(ctx, workspaceID, control.ManagerID, row.updatedAt, ErrInvalidInput)
 	}
 	return s.wrapManagedSender(sender, workspaceID, control.ManagerID, row.updatedAt), nil
 }

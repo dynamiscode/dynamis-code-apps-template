@@ -24,6 +24,13 @@ func (s *Service) wrapManagedSender(sender appmail.Sender, target, manager ident
 	return &managedSender{service: s, sender: sender, target: target, manager: manager, version: stamp(version)}
 }
 
+func (s *Service) managedResolutionError(ctx context.Context, target, manager identity.WorkspaceID, version time.Time, err error) error {
+	if manager == 0 {
+		return err
+	}
+	return (&managedSender{service: s, target: target, manager: manager, version: stamp(version)}).record(ctx, err)
+}
+
 func (s *managedSender) record(ctx context.Context, err error) error {
 	failed := 0
 	if err != nil {

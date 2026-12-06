@@ -97,4 +97,17 @@ func TestManagedConnectionDeliveryKeepsSnapshotUntilReapplied(t *testing.T) {
 	if preview.DeliveryFailed {
 		t.Fatal("old snapshot changed the new snapshot's delivery status")
 	}
+	if _, err := db.Exec(`UPDATE managed_email_connections SET secret_key_version = 999 WHERE workspace_id = ?`, target); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.SenderFor(ctx, target.String()); err == nil {
+		t.Fatal("unreadable snapshot unexpectedly resolved")
+	}
+	preview, err = service.Managed(ctx, manager, target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !preview.DeliveryFailed {
+		t.Fatal("unreadable snapshot did not report a delivery failure")
+	}
 }
