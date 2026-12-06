@@ -10,6 +10,11 @@ import (
 	"github.com/a-h/templ"
 )
 
+type creatorAllowanceReview struct {
+	Account identity.WorkspaceCreatorAccount
+	Limit   int64
+}
+
 func (h *Handler) workspaceCreatorAdministration(w http.ResponseWriter, r *http.Request) {
 	session, csrf, ok := h.session(w, r)
 	if !ok {
@@ -27,6 +32,17 @@ func (h *Handler) workspaceCreatorAdministration(w http.ResponseWriter, r *http.
 		}
 		return
 	}
+	accounts, err := h.identity.ListWorkspaceCreatorAccounts(r.Context(), session.UserID)
+	if err != nil {
+		h.renderError(w, http.StatusInternalServerError)
+		return
+	}
+	incomplete, err := h.identity.WorkspaceCreatorAttributionIncomplete(r.Context(), session.UserID)
+	if err != nil {
+		h.renderError(w, http.StatusInternalServerError)
+		return
+	}
+	var review *creatorAllowanceReview
 	message := ""
 	var evidenceWorkspace, evidenceUser, evidenceReference string
 	if r.Method == http.MethodPost {
@@ -65,24 +81,41 @@ func (h *Handler) workspaceCreatorAdministration(w http.ResponseWriter, r *http.
 					limit = &value
 				}
 			}
-			if err == nil {
+			var account *identity.WorkspaceCreatorAccount
+			for i := range accounts {
+				if accounts[i].UserID == userID {
+					account = &accounts[i]
+					break
+				}
+			}
+			if account == nil {
+				err = identity.ErrNotFound
+			}
+			if err == nil && limit != nil && (*limit < account.Count || incomplete) && (r.FormValue("action") != "confirm_allowance" || r.FormValue("review_count") != strconv.FormatInt(account.Count, 10) || r.FormValue("review_incomplete") != strconv.FormatBool(incomplete)) {
+				review = &creatorAllowanceReview{Account: *account, Limit: *limit}
+			} else if err == nil {
 				err = h.identity.SetWorkspaceCreatorAllowance(r.Context(), actor, userID, limit, auditContext(r))
 			}
 			if err != nil {
 				message = "creator_admin.invalid"
-			} else {
+			} else if review == nil {
 				message = "creator_admin.saved"
 			}
 		}
 	}
-	accounts, err := h.identity.ListWorkspaceCreatorAccounts(r.Context(), session.UserID)
+	accounts, err = h.identity.ListWorkspaceCreatorAccounts(r.Context(), session.UserID)
+	if err != nil {
+		h.renderError(w, http.StatusInternalServerError)
+		return
+	}
+	incomplete, err = h.identity.WorkspaceCreatorAttributionIncomplete(r.Context(), session.UserID)
 	if err != nil {
 		h.renderError(w, http.StatusInternalServerError)
 		return
 	}
 	page := viewmodel.PageData{Title: h.catalog.Translate(h.pageLocale(w, viewmodel.PageData{}), "creator_admin.title", nil), CSRF: csrf}
 	h.renderInvitationComponent(w, r, http.StatusOK, page, func(page viewmodel.PageData) templ.Component {
-		return workspaceCreatorAdministrationView(page, accounts, message, evidenceWorkspace, evidenceUser, evidenceReference)
+		return workspaceCreatorAdministrationView(page, accounts, message, evidenceWorkspace, evidenceUser, evidenceReference, incomplete, review)
 	})
 }
 

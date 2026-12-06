@@ -3,6 +3,7 @@
 package browsertest
 
 import (
+	"fmt"
 	"regexp"
 	"testing"
 )
@@ -13,16 +14,26 @@ func TestWorkspaceCreatorAllowanceJourney(t *testing.T) {
 	navigateTo(t, tab, baseURL+"/?workspaces=1")
 	click(t, tab, `a[href="/instance/workspace-allowances"]`)
 	expectText(t, tab, "h1", regexp.MustCompile("Workspace creation allowances"))
-	waitVisible(t, tab, `input[name="limit"]`)
-	for i := 0; i < 30 && !eval[bool](t, tab, `document.activeElement.matches('input[name="limit"]')`); i++ {
+	ownerInput := "#" + eval[string](t, tab, fmt.Sprintf(`[...document.querySelectorAll('section')].find(s => s.querySelector('h2')?.textContent.trim() === %s).querySelector('input[name="limit"]').id`, jsString(fixtureOwnerEmail)))
+	waitVisible(t, tab, ownerInput)
+	for i := 0; i < 30 && !eval[bool](t, tab, fmt.Sprintf(`document.activeElement === document.querySelector(%s)`, jsString(ownerInput))); i++ {
 		press(t, tab, "\t")
 	}
-	expectFocused(t, tab, `input[name="limit"]`)
+	expectFocused(t, tab, ownerInput)
 	press(t, tab, "0")
 	press(t, tab, "\t")
-	expectFocused(t, tab, `form[action="/instance/workspace-allowances"] button`)
+	expectFocused(t, tab, ownerInput+` + button`)
 	press(t, tab, "\r")
-	eventually(t, tab, `document.body.textContent.includes("Allowance saved")`, "keyboard submission did not save")
+	eventually(t, tab, `document.body.textContent.includes("Review this allowance")`, "warning was not shown before saving")
+	click(t, tab, `a[href="/instance/workspace-allowances"]`)
+	if got := eval[string](t, tab, fmt.Sprintf(`document.querySelector(%s).value`, jsString(ownerInput))); got != "" {
+		t.Fatalf("cancel changed allowance to %q", got)
+	}
+	fill(t, tab, ownerInput, "0")
+	click(t, tab, ownerInput+` + button`)
+	eventually(t, tab, `document.body.textContent.includes("Review this allowance")`, "warning was not shown on retry")
+	click(t, tab, `button[name="action"][value="confirm_allowance"]`)
+	eventually(t, tab, `document.body.textContent.includes("Allowance saved")`, "confirmed allowance was not saved")
 	navigateTo(t, tab, baseURL+"/?workspaces=1")
 	click(t, tab, "details.collapse summary")
 	fill(t, tab, `input[name="name"]`, "Blocked workspace")

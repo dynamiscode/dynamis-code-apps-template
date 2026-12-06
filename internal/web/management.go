@@ -47,14 +47,25 @@ func (h *Handler) createWorkspace(writer http.ResponseWriter, request *http.Requ
 			h.renderError(writer, http.StatusInternalServerError)
 			return
 		}
-		message := "Enter a workspace name between 1 and 120 characters."
+		key := "creator_admin.creation_failed"
+		status := http.StatusServiceUnavailable
+		var values map[string]any
 		var allowance *identity.WorkspaceCreatorAllowanceError
-		if errors.As(err, &allowance) {
-			message = h.catalog.Translate(h.pageLocale(writer, viewmodel.PageData{}), "managed.allowance_reached", map[string]any{"count": allowance.Count, "limit": allowance.Limit})
-		} else if errors.Is(err, identity.ErrWorkspaceCreatorUnknown) {
-			message = h.catalog.Translate(h.pageLocale(writer, viewmodel.PageData{}), "managed.attribution_unknown", nil)
+		switch {
+		case errors.As(err, &allowance):
+			key, status = "managed.allowance_reached", http.StatusUnprocessableEntity
+			values = map[string]any{"count": allowance.Count, "limit": allowance.Limit}
+		case errors.Is(err, identity.ErrWorkspaceCreatorUnknown):
+			key, status = "managed.attribution_unknown", http.StatusUnprocessableEntity
+		case errors.Is(err, identity.ErrWorkspaceCreationDisabled):
+			key, status = "creator_admin.creation_disabled", http.StatusForbidden
+		case errors.Is(err, identity.ErrInvalidWorkspaceName):
+			key, status = "creator_admin.invalid_name", http.StatusUnprocessableEntity
+		case errors.Is(err, identity.ErrInvalidLocale):
+			key, status = "creator_admin.invalid_locale", http.StatusUnprocessableEntity
 		}
-		h.render(writer, http.StatusUnprocessableEntity, "home.html", viewmodel.PageData{
+		message := h.catalog.Translate(h.pageLocale(writer, viewmodel.PageData{}), key, values)
+		h.render(writer, status, "home.html", viewmodel.PageData{
 			Title: "Workspaces", NavPage: "home", CSRF: csrf, Workspaces: workspaces,
 			CanCreateWorkspace: h.workspaceCreationEnabled(),
 			Error:              message, WorkspaceName: request.FormValue("name"), WorkspaceLocale: request.FormValue("locale"),

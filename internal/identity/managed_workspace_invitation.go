@@ -150,6 +150,12 @@ func (s *Service) ManagedWorkspaceInvitationOffer(ctx context.Context, sessionSe
 }
 
 func (s *Service) AcceptManagedWorkspaceInvitation(ctx context.Context, sessionSecret, token, binding string, input WorkspaceCreateInput, audit AuditContext) (WorkspaceID, error) {
+	return retryWorkspaceAdmission(ctx, func() (WorkspaceID, error) {
+		return s.acceptManagedWorkspaceInvitation(ctx, sessionSecret, token, binding, input, audit)
+	})
+}
+
+func (s *Service) acceptManagedWorkspaceInvitation(ctx context.Context, sessionSecret, token, binding string, input WorkspaceCreateInput, audit AuditContext) (WorkspaceID, error) {
 	session, err := s.ownershipSession(ctx, sessionSecret, Owner)
 	if err != nil {
 		return 0, err
