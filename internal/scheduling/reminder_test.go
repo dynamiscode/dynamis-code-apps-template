@@ -16,6 +16,7 @@ import (
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 	"example.com/dynamis-code/apps-template/internal/platform/database"
 	"example.com/dynamis-code/apps-template/internal/platform/mail"
+	"example.com/dynamis-code/apps-template/internal/platform/testdb"
 )
 
 func TestBookingRequestsReminderAndReplacesOrCancelsIt(t *testing.T) {
@@ -100,23 +101,25 @@ func TestBookingRequestsReminderAndReplacesOrCancelsIt(t *testing.T) {
 	if _, err := db.Exec(`INSERT INTO managed_workspace_relationships (workspace_id, managing_workspace_id, created_at) VALUES (?, ?, '2026-01-01T00:00:00Z')`, owner.WorkspaceID, manager); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(`INSERT INTO managed_feature_restrictions (workspace_id, feature) VALUES (?, 'clients')`, owner.WorkspaceID); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.ReconcileReminders(ctx); err != nil {
-		t.Fatal(err)
-	}
-	assertNoReminderRequest(t, db, b.ID)
 	restrictedPayload, err := json.Marshal(notifications.BookingReminder{BookingID: int64(b.ID), EngagementID: int64(e.ID), Start: start})
 	if err != nil {
 		t.Fatal(err)
 	}
 	restrictedSender := &recordingReminderSender{}
-	if err := s.ReminderHandler(restrictedSender)(ctx, jobs.Job{WorkspaceID: owner.WorkspaceID, Payload: string(restrictedPayload)}); err == nil || restrictedSender.calls != 0 {
-		t.Fatalf("restricted reminder: calls=%d err=%v", restrictedSender.calls, err)
-	}
-	if _, err := db.Exec(`DELETE FROM managed_feature_restrictions WHERE workspace_id = ? AND feature = 'clients'`, owner.WorkspaceID); err != nil {
-		t.Fatal(err)
+	for _, feature := range []string{"clients", "catalog"} {
+		if _, err := db.Exec(`INSERT INTO managed_feature_restrictions (workspace_id, feature) VALUES (?, ?)`, owner.WorkspaceID, feature); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.ReconcileReminders(ctx); err != nil {
+			t.Fatal(err)
+		}
+		assertNoReminderRequest(t, db, b.ID)
+		if err := s.ReminderHandler(restrictedSender)(ctx, jobs.Job{WorkspaceID: owner.WorkspaceID, Payload: string(restrictedPayload)}); err == nil || restrictedSender.calls != 0 {
+			t.Fatalf("reminder with %s restricted: calls=%d err=%v", feature, restrictedSender.calls, err)
+		}
+		if _, err := db.Exec(`DELETE FROM managed_feature_restrictions WHERE workspace_id = ? AND feature = ?`, owner.WorkspaceID, feature); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err := s.ReconcileReminders(ctx); err != nil {
 		t.Fatal(err)
@@ -416,6 +419,104 @@ func TestBookingRequestsReminderAndReplacesOrCancelsIt(t *testing.T) {
 	if err := s.ReminderHandler(restrictedSender)(ctx, jobs.Job{WorkspaceID: owner.WorkspaceID, Payload: string(restrictedPayload)}); err == nil || restrictedSender.calls != 0 {
 		t.Fatalf("reminder with failed availability lookup: calls=%d err=%v", restrictedSender.calls, err)
 	}
+}
+
+func TestPostgresRestrictionDuringReminderDispatch(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	db := testdb.Postgres(t)
+	auth, err := identity.NewService(db, config.Postgres)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, err := auth.BootstrapFirstOwner(ctx, identity.BootstrapInput{Email: "dispatch@example.com", Password: "long-enough-password", WorkspaceName: "Manager"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	manager, err := auth.Authorize(ctx, owner.UserID, owner.WorkspaceID, identity.ResourcesWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	child, err := auth.CreateWorkspace(ctx, manager, identity.WorkspaceCreateInput{Name: "Child"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	actor, err := auth.Authorize(ctx, owner.UserID, child, identity.ResourcesWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO managed_workspace_relationships (workspace_id, managing_workspace_id, created_at, grants) VALUES ($1, $2, $3, $4)`, child, owner.WorkspaceID, time.Now().UTC().Format(time.RFC3339Nano), `{"features":{"exercise":true,"delegate":true}}`); err != nil {
+		t.Fatal(err)
+	}
+	s := NewService(db, auth)
+	token, err := auth.CreateAPIToken(ctx, actor, "reminders", []identity.Permission{"bookings:read", "engagements:read", "clients:read"}, nil, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetReminderAuthority(ctx, actor, child, owner.UserID, token.ID); err != nil {
+		t.Fatal(err)
+	}
+	resource, err := s.Create(ctx, actor, child, "Room", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	day := time.Now().UTC().Add(72 * time.Hour)
+	start := time.Date(day.Year(), day.Month(), day.Day(), 12, 0, 0, 0, time.UTC)
+	if err := s.SetWorkingHours(ctx, actor, child, resource.ID, []WorkingHours{{Weekday: int(start.Weekday()), Start: "00:00", End: "23:59"}}); err != nil {
+		t.Fatal(err)
+	}
+	duration := 60
+	entry, err := catalog.NewService(db, auth, nil).Create(ctx, actor, child, "Visit", &duration, []catalog.PriceOption{{Mode: "manual", Currency: "USD", Variant: "Standard"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	client, err := clients.NewService(db, config.Postgres, auth, 50).Create(ctx, actor, child, clients.Input{DisplayName: "Client", Email: "client@example.com"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	es := engagement.NewService(db, config.Postgres, auth)
+	stage, err := es.CreateStage(ctx, actor, child, engagement.StageInput{Name: "Open", Kind: "open"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	eng, err := es.Create(ctx, actor, child, engagement.Input{Name: "Visit", ClientID: client.ID, StageID: stage.ID}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	booking, err := s.BookWithEngagement(ctx, actor, child, resource.ID, entry.ID, start, &eng.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var job jobs.Job
+	if err := db.QueryRowContext(ctx, `SELECT id, payload FROM background_jobs WHERE kind = $1 AND deduplication_key = $2`, notifications.BookingReminderKind, booking.ID).Scan(&job.ID, &job.Payload); err != nil {
+		t.Fatal(err)
+	}
+	job.WorkspaceID, job.LeaseToken = child, "dispatch"
+	if _, err := db.ExecContext(ctx, `UPDATE background_jobs SET status = 'running', lease_token = $1 WHERE id = $2`, job.LeaseToken, job.ID); err != nil {
+		t.Fatal(err)
+	}
+	sender := &dispatchRestrictionSender{restrict: func() error {
+		return auth.SetManagedFeatureRestriction(ctx, manager, child, "catalog", true, identity.AuditContext{})
+	}}
+	if err := s.ReminderHandler(sender)(ctx, job); err != nil || sender.calls != 1 {
+		t.Fatalf("dispatch admitted before restriction: calls=%d err=%v", sender.calls, err)
+	}
+	if err := s.ReminderHandler(sender)(ctx, job); err == nil || sender.calls != 1 {
+		t.Fatalf("subsequent restricted dispatch: calls=%d err=%v", sender.calls, err)
+	}
+}
+
+type dispatchRestrictionSender struct {
+	restrict func() error
+	calls    int
+}
+
+func (s *dispatchRestrictionSender) Send(_ context.Context, _, _, _ string) error {
+	if err := s.restrict(); err != nil {
+		return err
+	}
+	s.calls++
+	return nil
 }
 
 type restrictionAfterAdmissionSender struct {
