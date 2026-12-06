@@ -119,6 +119,9 @@ func (s *Service) PreviewManagementPreset(ctx context.Context, actor Principal, 
 	if controls.Grants != nil {
 		proposed = *controls.Grants
 	}
+	if controls.Connection == PresetSet && !proposed.Connections.Exercise {
+		return ManagementPresetPreview{}, ErrInvalidProfile
+	}
 	allowed, err := s.managementDelegation(ctx, tx, actor.WorkspaceID)
 	if err != nil {
 		return ManagementPresetPreview{}, err

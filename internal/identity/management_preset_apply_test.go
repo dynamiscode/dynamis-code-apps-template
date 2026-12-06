@@ -3,6 +3,7 @@ package identity
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"example.com/dynamis-code/apps-template/internal/platform/id"
@@ -114,6 +115,13 @@ func TestManagementPresetInvitationSnapshot(t *testing.T) {
 	var snapshots int
 	if err := db.QueryRow(`SELECT COUNT(*) FROM management_preset_invitation_offers WHERE invitation_id = ?`, invitation.ID).Scan(&snapshots); err != nil || snapshots != 0 {
 		t.Fatalf("retained offer credentials: %d %v", snapshots, err)
+	}
+	var auditMetadata string
+	if err := db.QueryRow(`SELECT metadata FROM audit_events WHERE event_type = 'management_preset.applied' AND target_key = ?`, target).Scan(&auditMetadata); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(auditMetadata, controls.PresetID) || !strings.Contains(auditMetadata, `"value":4`) {
+		t.Fatalf("missing preset provenance: %s", auditMetadata)
 	}
 }
 
