@@ -11,6 +11,14 @@ var (
 	ErrWorkspaceCreatorUnknown   = errors.New("workspace creator attribution is incomplete")
 )
 
+type WorkspaceCreatorAllowanceError struct {
+	Limit int64
+	Count int64
+}
+
+func (e *WorkspaceCreatorAllowanceError) Error() string { return ErrWorkspaceCreatorAllowance.Error() }
+func (e *WorkspaceCreatorAllowanceError) Unwrap() error { return ErrWorkspaceCreatorAllowance }
+
 func (s *Service) checkWorkspaceCreatorAllowance(ctx context.Context, tx *sql.Tx, userID UserID) error {
 	// Serialize admissions for the same creator, including concurrent creation in other hierarchies.
 	result, err := s.exec(ctx, tx, `UPDATE users SET email = email WHERE id = ?`, userID)
@@ -41,7 +49,7 @@ func (s *Service) checkWorkspaceCreatorAllowance(ctx context.Context, tx *sql.Tx
 		return err
 	}
 	if count >= limit {
-		return ErrWorkspaceCreatorAllowance
+		return &WorkspaceCreatorAllowanceError{Limit: limit, Count: count}
 	}
 	return nil
 }

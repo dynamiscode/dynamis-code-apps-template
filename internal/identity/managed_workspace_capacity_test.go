@@ -39,13 +39,13 @@ func TestManagedWorkspaceCreationRespectsAncestorCapacity(t *testing.T) {
 		_, err := service.AcceptManagedWorkspaceInvitation(ctx, session, handoff.Token, handoff.Binding, WorkspaceCreateInput{Name: "Grandchild"}, AuditContext{})
 		return err
 	}
-	if err := accept(); !errors.Is(err, ErrManagedWorkspaceCapacity) {
+	if err := accept(); !errors.Is(err, ErrManagedWorkspaceCountCapacity) || !errors.Is(err, ErrManagedWorkspaceCapacity) {
 		t.Fatalf("ancestor capacity: %v", err)
 	}
 	if _, err := db.Exec(`UPDATE managed_workspace_limits SET descendant_workspace_limit = 2, membership_limit = 2 WHERE workspace_id = ?`, owner.WorkspaceID); err != nil {
 		t.Fatal(err)
 	}
-	if err := accept(); !errors.Is(err, ErrManagedWorkspaceCapacity) {
+	if err := accept(); !errors.Is(err, ErrManagedMembershipCapacity) || !errors.Is(err, ErrManagedWorkspaceCapacity) {
 		t.Fatalf("ancestor membership capacity: %v", err)
 	}
 	if _, err := db.Exec(`UPDATE managed_workspace_limits SET membership_limit = 3 WHERE workspace_id = ?`, owner.WorkspaceID); err != nil {

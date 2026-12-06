@@ -144,9 +144,9 @@ templ managedWorkspaceRecipient(data viewmodel.PageData, offer identity.ManagedW
 
 templ managedWorkspaceRegister(data viewmodel.PageData, proof string) {
 	@authLayout(data, data.T("managed.register")) {
-		<h1>{ data.T("managed.register") }</h1>
+		<h1 tabindex="-1" if data.Error == "" { autofocus }>{ data.T("managed.register") }</h1>
 		if data.Error != "" {
-			@molecules.ErrorAlert(data.Error)
+			<div tabindex="-1" autofocus>@molecules.ErrorAlert(data.Error)</div>
 		}
 		<form method="post" action={ "/managed-invitations/verify/" + proof }>
 			<input type="hidden" name="csrf" value={ data.CSRF }/>
@@ -159,6 +159,6 @@ templ managedWorkspaceRegister(data viewmodel.PageData, proof string) {
 templ managedWorkspaceUnavailable(data viewmodel.PageData) {
 	@authLayout(data, data.T("managed.recipient_title")) {
 		<h1>{ data.T("managed.recipient_title") }</h1>
-		@molecules.ErrorAlert(data.Error)
+		<div tabindex="-1" autofocus>@molecules.ErrorAlert(data.Error)</div>
 	}
 }

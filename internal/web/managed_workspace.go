@@ -237,13 +237,18 @@ func (h *Handler) managedInvitationContinue(w http.ResponseWriter, r *http.Reque
 				}
 			}
 			errorKey := "managed.accept_failed"
+			var allowance *identity.WorkspaceCreatorAllowanceError
+			var values map[string]any
 			switch {
-			case errors.Is(actionErr, identity.ErrWorkspaceCreatorAllowance):
+			case errors.As(actionErr, &allowance):
 				errorKey = "managed.allowance_reached"
+				values = map[string]any{"count": allowance.Count, "limit": allowance.Limit}
 			case errors.Is(actionErr, identity.ErrWorkspaceCreatorUnknown):
 				errorKey = "managed.attribution_unknown"
-			case errors.Is(actionErr, identity.ErrManagedWorkspaceCapacity):
-				errorKey = "managed.capacity_reached"
+			case errors.Is(actionErr, identity.ErrManagedWorkspaceCountCapacity):
+				errorKey = "managed.workspace_capacity_reached"
+			case errors.Is(actionErr, identity.ErrManagedMembershipCapacity):
+				errorKey = "managed.membership_capacity_reached"
 			case errors.Is(actionErr, identity.ErrManagedWorkspaceCapacityUncertain):
 				errorKey = "managed.capacity_unknown"
 			case errors.Is(actionErr, identity.ErrForbidden):
@@ -251,7 +256,7 @@ func (h *Handler) managedInvitationContinue(w http.ResponseWriter, r *http.Reque
 			case errors.Is(actionErr, identity.ErrWorkspaceCreationDisabled):
 				errorKey = "managed.single_mode"
 			}
-			page.Error = h.catalog.Translate(h.pageLocale(w, page), errorKey, nil)
+			page.Error = h.catalog.Translate(h.pageLocale(w, page), errorKey, values)
 		default:
 			h.renderError(w, http.StatusBadRequest)
 			return

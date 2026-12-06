@@ -91,10 +91,15 @@ func TestManagedWorkspaceNewAccountBrowserJourney(t *testing.T) {
 		t.Fatal("verification email contained no link")
 	}
 	navigate(t, recipient, verification)
+	expectFocused(t, recipient, "h1")
 	fill(t, recipient, "#managed-password", "new-recipient-password")
 	click(t, recipient, `button[type="submit"]`)
 	waitVisible(t, recipient, "#managed-name")
 	fill(t, recipient, "#managed-name", "New account workspace")
 	click(t, recipient, `button[value="accept"]`)
 	eventually(t, recipient, `document.body.textContent.includes("New account workspace")`, "new recipient did not enter the workspace")
+	navigate(t, recipient, verification)
+	fill(t, recipient, "#managed-password", "new-recipient-password")
+	click(t, recipient, `button[type="submit"]`)
+	expectFocused(t, recipient, "div[autofocus]")
 }

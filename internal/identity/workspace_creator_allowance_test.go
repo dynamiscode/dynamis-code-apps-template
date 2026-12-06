@@ -3,6 +3,7 @@ package identity
 import (
 	"bytes"
 	"context"
+	"errors"
 	"log/slog"
 	"strings"
 	"testing"
@@ -21,8 +22,10 @@ func TestWorkspaceCreatorAllowanceCountsCreatedWorkspacesAndFailsClosed(t *testi
 	if _, err := service.CreateWorkspace(ctx, actor, WorkspaceCreateInput{Name: "Second"}, AuditContext{}); err != nil {
 		t.Fatalf("create within allowance: %v", err)
 	}
-	if _, err := service.CreateWorkspace(ctx, actor, WorkspaceCreateInput{Name: "Third"}, AuditContext{}); err == nil {
-		t.Fatal("creation above allowance succeeded")
+	_, err := service.CreateWorkspace(ctx, actor, WorkspaceCreateInput{Name: "Third"}, AuditContext{})
+	var allowance *WorkspaceCreatorAllowanceError
+	if !errors.Is(err, ErrWorkspaceCreatorAllowance) || !errors.As(err, &allowance) || allowance.Count != 2 || allowance.Limit != 2 {
+		t.Fatalf("creation allowance error = %#v: %v", allowance, err)
 	}
 	if _, err := db.Exec(`UPDATE workspace_creation_allowances SET workspace_limit = 10 WHERE user_id = ?`, owner.UserID); err != nil {
 		t.Fatal(err)

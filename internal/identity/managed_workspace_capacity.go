@@ -4,11 +4,14 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 )
 
 var (
 	ErrManagedWorkspaceCapacity          = errors.New("managed workspace capacity reached")
 	ErrManagedWorkspaceCapacityUncertain = errors.New("managed workspace capacity cannot be verified")
+	ErrManagedWorkspaceCountCapacity     = fmt.Errorf("%w: workspace", ErrManagedWorkspaceCapacity)
+	ErrManagedMembershipCapacity         = fmt.Errorf("%w: membership", ErrManagedWorkspaceCapacity)
 )
 
 func (s *Service) admitManagedWorkspaceGrowth(ctx context.Context, tx *sql.Tx, workspaceID WorkspaceID, workspaceDelta, membershipDelta int64) error {
@@ -40,8 +43,11 @@ func (s *Service) admitManagedWorkspaceGrowth(ctx context.Context, tx *sql.Tx, w
 		if err := rows.Scan(&workspaceLimit, &membershipLimit, &workspaces, &memberships); err != nil {
 			return err
 		}
-		if workspaceDelta > 0 && workspaceLimit.Valid && workspaces+workspaceDelta > workspaceLimit.Int64 || membershipDelta > 0 && membershipLimit.Valid && memberships+membershipDelta > membershipLimit.Int64 {
-			return ErrManagedWorkspaceCapacity
+		if workspaceDelta > 0 && workspaceLimit.Valid && workspaces+workspaceDelta > workspaceLimit.Int64 {
+			return ErrManagedWorkspaceCountCapacity
+		}
+		if membershipDelta > 0 && membershipLimit.Valid && memberships+membershipDelta > membershipLimit.Int64 {
+			return ErrManagedMembershipCapacity
 		}
 	}
 	return rows.Err()

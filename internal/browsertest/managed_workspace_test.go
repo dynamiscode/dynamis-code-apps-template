@@ -4,9 +4,11 @@ package browsertest
 
 import (
 	"database/sql"
+	"fmt"
 	"strings"
 	"testing"
 
+	"github.com/chromedp/cdproto/browser"
 	"github.com/chromedp/chromedp"
 	"github.com/chromedp/chromedp/kb"
 )
@@ -35,9 +37,17 @@ func TestManagedWorkspaceCreationJourney(t *testing.T) {
 	waitVisible(t, tab, `input[aria-label="Invitation link"]`)
 	expectFocused(t, tab, "div[autofocus]")
 	expectAxeClean(t, tab)
+	call(t, tab, browser.SetPermission, browser.SetPermissionParams{Permission: &browser.PermissionDescriptor{Name: "clipboard-read"}, Setting: browser.PermissionSettingGranted, Origin: baseURL})
 	click(t, tab, `button[data-copy-target="managed-invitation-link"]`)
-	eventually(t, tab, `document.querySelector("[data-copy-status]").textContent.trim() !== "" || document.querySelector("#managed-invitation-link").value.startsWith(location.origin)`, "copy did not provide a usable link")
+	eventually(t, tab, `document.querySelector("[data-copy-status]").textContent.trim() !== ""`, "copy did not report completion")
 	link := eval[string](t, tab, `document.querySelector('input[aria-label="Invitation link"]').value`)
+	absoluteLink := link
+	if strings.HasPrefix(absoluteLink, "/") {
+		absoluteLink = baseURL + absoluteLink
+	}
+	if clipboard := eval[string](t, tab, `navigator.clipboard.readText()`, awaitPromise); clipboard != absoluteLink {
+		t.Fatalf("clipboard did not contain the invitation link")
+	}
 	if !strings.Contains(link, "/managed-invitations/") {
 		t.Fatal("copyable invitation link missing")
 	}
@@ -108,11 +118,11 @@ func TestManagedWorkspaceCapacityErrorPreservesInput(t *testing.T) {
 	if err := db.QueryRow(`SELECT m.workspace_id FROM workspace_members m JOIN users u ON u.id = m.user_id WHERE u.email = ? AND m.role = 'owner'`, fixtureOwnerEmail).Scan(&workspaceID); err != nil {
 		t.Fatal(err)
 	}
-	var descendants int
-	if err := db.QueryRow(`WITH RECURSIVE tree(id) AS (SELECT ? UNION SELECT r.workspace_id FROM managed_workspace_relationships r JOIN tree t ON r.managing_workspace_id = t.id) SELECT COUNT(*) - 1 FROM tree`, workspaceID).Scan(&descendants); err != nil {
+	var descendants, memberships int
+	if err := db.QueryRow(`WITH RECURSIVE tree(id) AS (SELECT ? UNION SELECT r.workspace_id FROM managed_workspace_relationships r JOIN tree t ON r.managing_workspace_id = t.id) SELECT (SELECT COUNT(*) - 1 FROM tree), (SELECT COUNT(*) FROM workspace_members m JOIN tree t ON m.workspace_id = t.id)`, workspaceID).Scan(&descendants, &memberships); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(`INSERT INTO managed_workspace_limits (workspace_id, descendant_workspace_limit) VALUES (?, ?)`, workspaceID, descendants); err != nil {
+	if _, err := db.Exec(`INSERT INTO managed_workspace_limits (workspace_id, descendant_workspace_limit, membership_limit) VALUES (?, ?, ?)`, workspaceID, descendants, memberships); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
@@ -147,7 +157,7 @@ func TestManagedWorkspaceCapacityErrorPreservesInput(t *testing.T) {
 		t.Fatalf("keyboard did not select Spanish: %q", got)
 	}
 	click(t, tab, `button[value="accept"]`)
-	eventually(t, tab, `document.body.textContent.includes("capacity has been reached")`, "capacity error was not shown")
+	eventually(t, tab, `document.body.textContent.includes("Workspace capacity has been reached")`, "workspace capacity error was not shown")
 	expectFocused(t, tab, "div[autofocus]")
 	if got := eval[string](t, tab, `document.querySelector("#managed-name").value`); got != "Retry workspace" {
 		t.Fatalf("name was lost: %q", got)
@@ -159,7 +169,92 @@ func TestManagedWorkspaceCapacityErrorPreservesInput(t *testing.T) {
 		t.Fatal(err)
 	}
 	click(t, tab, `button[value="accept"]`)
+	eventually(t, tab, `document.body.textContent.includes("Membership capacity has been reached")`, "membership capacity error was not shown")
+	expectFocused(t, tab, "div[autofocus]")
+	if got := eval[string](t, tab, `document.querySelector("#managed-name").value`); got != "Retry workspace" {
+		t.Fatalf("name was lost after membership limit: %q", got)
+	}
+	if got := eval[string](t, tab, `document.querySelector("#managed-locale").value`); got != "es" {
+		t.Fatalf("language was lost after membership limit: %q", got)
+	}
+	if _, err := db.Exec(`UPDATE managed_workspace_limits SET membership_limit = membership_limit + 1 WHERE workspace_id = ?`, workspaceID); err != nil {
+		t.Fatal(err)
+	}
+	click(t, tab, `button[value="accept"]`)
 	eventually(t, tab, `document.body.textContent.includes("Retry workspace")`, "retry did not enter workspace")
+}
+
+func TestManagedWorkspaceCreatorAllowancePreservesInput(t *testing.T) {
+	db, err := sql.Open("sqlite", appDBFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var userID int64
+	if err := db.QueryRow(`SELECT id FROM users WHERE email = ?`, fixtureMemberEmail).Scan(&userID); err != nil {
+		t.Fatal(err)
+	}
+	var count int64
+	if err := db.QueryRow(`SELECT COUNT(*) FROM workspace_creator_attributions WHERE creator_user_id = ?`, userID).Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO workspace_creation_allowances (user_id, workspace_limit) VALUES (?, ?)`, userID, count); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		cleanup, err := sql.Open("sqlite", appDBFile)
+		if err == nil {
+			_, _ = cleanup.Exec(`DELETE FROM workspace_creation_allowances WHERE user_id = ?`, userID)
+			cleanup.Close()
+		}
+	})
+	tab := newTab(t, 320, 800, "")
+	signInAs(t, tab, fixtureOwnerEmail, fixturePassword)
+	workspacePath := openWorkspaceSettings(t, tab, "/settings/general")
+	navigate(t, tab, workspacePath+"/settings/managed-workspaces")
+	fill(t, tab, "#managed-email", fixtureMemberEmail)
+	click(t, tab, `button[value="review"]`)
+	click(t, tab, `button[value="send"]`)
+	waitVisible(t, tab, `input[aria-label="Invitation link"]`)
+	link := eval[string](t, tab, `document.querySelector('input[aria-label="Invitation link"]').value`)
+	if strings.HasPrefix(link, "/") {
+		link = baseURL + link
+	}
+	run(t, tab, chromedp.Navigate(link))
+	click(t, tab, `form[action="/logout"] button`)
+	waitVisible(t, tab, "#email")
+	fill(t, tab, "#email", fixtureMemberEmail)
+	fill(t, tab, "#password", fixtureMemberPass)
+	click(t, tab, `button[type="submit"]`)
+	waitVisible(t, tab, "#managed-name")
+	fill(t, tab, "#managed-name", "Allowance retry")
+	run(t, tab, chromedp.Click("#managed-locale"), chromedp.KeyEvent(kb.ArrowDown), chromedp.KeyEvent(kb.Enter))
+	click(t, tab, `button[value="accept"]`)
+	expected := fmt.Sprintf("You have created %d of %d allowed workspaces", count, count)
+	eventually(t, tab, `document.body.textContent.includes(`+jsString(expected)+`)`, "creator allowance and count were not shown")
+	expectFocused(t, tab, "div[autofocus]")
+	expectNoOverflow(t, tab, 320)
+	if got := eval[string](t, tab, `document.querySelector("#managed-name").value`); got != "Allowance retry" {
+		t.Fatalf("name was lost: %q", got)
+	}
+	if got := eval[string](t, tab, `document.querySelector("#managed-locale").value`); got != "es" {
+		t.Fatalf("language was lost: %q", got)
+	}
+	direct := newTab(t, 320, 800, "")
+	signInAs(t, direct, fixtureMemberEmail, fixtureMemberPass)
+	navigate(t, direct, "/")
+	click(t, direct, `details:has(form[action="/workspaces"]) summary`)
+	fill(t, direct, "#workspace-name", "Direct retry")
+	click(t, direct, `form[action="/workspaces"] button[type="submit"]`)
+	eventually(t, direct, `document.body.textContent.includes(`+jsString(expected)+`)`, "direct creation did not show the same allowance")
+	if got := eval[string](t, direct, `document.querySelector("#workspace-name").value`); got != "Direct retry" {
+		t.Fatalf("direct creation name was lost: %q", got)
+	}
+	if _, err := db.Exec(`UPDATE workspace_creation_allowances SET workspace_limit = ? WHERE user_id = ?`, count+1, userID); err != nil {
+		t.Fatal(err)
+	}
+	click(t, tab, `button[value="accept"]`)
+	eventually(t, tab, `document.body.textContent.includes("Allowance retry")`, "retry did not enter workspace")
 }
 
 func TestManagedWorkspaceExpiredLinkJourney(t *testing.T) {
@@ -186,6 +281,7 @@ func TestManagedWorkspaceExpiredLinkJourney(t *testing.T) {
 	}
 	run(t, recipient, chromedp.Navigate(link))
 	eventually(t, recipient, `document.body.textContent.includes("This invitation is unavailable")`, "expired link was not rejected")
+	expectFocused(t, recipient, "div[autofocus]")
 	if eval[bool](t, recipient, `document.body.textContent.includes("Invited by")`) {
 		t.Fatal("expired link disclosed an offer")
 	}

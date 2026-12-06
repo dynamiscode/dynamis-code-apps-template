@@ -48,8 +48,9 @@ func (h *Handler) createWorkspace(writer http.ResponseWriter, request *http.Requ
 			return
 		}
 		message := "Enter a workspace name between 1 and 120 characters."
-		if errors.Is(err, identity.ErrWorkspaceCreatorAllowance) {
-			message = h.catalog.Translate(h.pageLocale(writer, viewmodel.PageData{}), "managed.allowance_reached", nil)
+		var allowance *identity.WorkspaceCreatorAllowanceError
+		if errors.As(err, &allowance) {
+			message = h.catalog.Translate(h.pageLocale(writer, viewmodel.PageData{}), "managed.allowance_reached", map[string]any{"count": allowance.Count, "limit": allowance.Limit})
 		} else if errors.Is(err, identity.ErrWorkspaceCreatorUnknown) {
 			message = h.catalog.Translate(h.pageLocale(writer, viewmodel.PageData{}), "managed.attribution_unknown", nil)
 		}
