@@ -40,6 +40,7 @@ templ managedWorkspaceManagement(data managedWorkspaceViewData) {
 					<a class="btn btn-outline" href={ data.Link }>{ data.Page.T("managed.open_link") }</a>
 				</div>
 			}
+			<p><a class="link" href={ "/workspaces/" + data.Page.Workspace.ID.String() + "/settings/managed-workspaces/presets" }>{ data.Page.T("preset.title") }</a></p>
 			<section aria-labelledby="managed-workspaces-title">
 				<h2 id="managed-workspaces-title">{ data.Page.T("managed.workspaces") }</h2>
 				if len(data.Workspaces) == 0 {
@@ -133,6 +134,9 @@ templ managedWorkspaceRecipient(data viewmodel.PageData, offer identity.ManagedW
 			<p>{ data.T("managed.offered_by", map[string]any{"workspace": offer.ManagingWorkspaceName}) }</p>
 			<p>{ data.T("managed.offer_explanation") }</p>
 			@managedGrantsSummary(data, offer.Grants)
+			if offer.Controls != nil {
+				@managementPresetSummary(data, *offer.Controls)
+			}
 			if !modeEnabled {
 				<p>{ data.T("managed.single_mode") }</p>
 			}

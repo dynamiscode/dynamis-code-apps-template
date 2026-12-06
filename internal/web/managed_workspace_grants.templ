@@ -59,6 +59,9 @@ templ managedGrantPage(data managedGrantPageData) {
 				<section aria-labelledby="pending-grants">
 					<h2 id="pending-grants">{ data.Page.T("managed.grants_pending") }</h2>
 					@managedGrantsSummary(data.Page, data.View.Pending.Grants)
+					if data.View.Pending.Controls != nil {
+						@managementPresetSummary(data.Page, *data.View.Pending.Controls)
+					}
 					if data.View.Pending.Stale {
 						<p>{ data.Page.T("managed.grants_stale") }</p>
 					} else if data.Owner {

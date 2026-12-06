@@ -31,10 +31,11 @@ func (g *managementGrantsInput) grants() (identity.ManagementGrants, bool) {
 }
 
 type managedGrantProposalResponse struct {
-	ID        string                    `json:"id"`
-	Grants    identity.ManagementGrants `json:"grants"`
-	CreatedAt time.Time                 `json:"createdAt"`
-	Stale     bool                      `json:"stale"`
+	ID        string                             `json:"id"`
+	Grants    identity.ManagementGrants          `json:"grants"`
+	Controls  *identity.ManagementPresetControls `json:"controls,omitempty"`
+	CreatedAt time.Time                          `json:"createdAt"`
+	Stale     bool                               `json:"stale"`
 }
 type managedGrantSourceResponse struct {
 	WorkspaceID   string                    `json:"workspaceId"`
@@ -62,7 +63,7 @@ type managedGrantViewResponse struct {
 func managedGrantDTO(view identity.ManagedGrantView) managedGrantViewResponse {
 	out := managedGrantViewResponse{WorkspaceID: view.WorkspaceID.String(), ManagingWorkspaceID: view.ManagingWorkspaceID.String(), ManagingWorkspaceName: view.ManagingWorkspaceName, Revision: view.Revision, Direct: view.Direct, Effective: view.Effective, Sources: make([]managedGrantSourceResponse, 0, len(view.Sources)), Changes: make([]managedGrantChangeResponse, 0, len(view.Changes))}
 	if view.Pending != nil {
-		out.Pending = &managedGrantProposalResponse{ID: id.EncodeKey(id.TypeManagedGrantProposal, view.Pending.ID), Grants: view.Pending.Grants, CreatedAt: view.Pending.CreatedAt, Stale: view.Pending.Stale}
+		out.Pending = &managedGrantProposalResponse{ID: id.EncodeKey(id.TypeManagedGrantProposal, view.Pending.ID), Grants: view.Pending.Grants, Controls: view.Pending.Controls, CreatedAt: view.Pending.CreatedAt, Stale: view.Pending.Stale}
 	}
 	for _, source := range view.Sources {
 		out.Sources = append(out.Sources, managedGrantSourceResponse{WorkspaceID: source.WorkspaceID.String(), WorkspaceName: source.WorkspaceName, Grants: source.Grants})

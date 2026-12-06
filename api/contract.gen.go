@@ -9,7 +9,7 @@ type Operation struct {
 }
 
 const OpenAPIVersion = "3.1.0"
-const OpenAPISHA256 = "0822e5c846f52876808ecb4cd7b5ebeee465d070d731a499732f6458e4b09b5a"
+const OpenAPISHA256 = "bd700b4709c189116d2d36d5887c616bd4ae04a99d94308993dce26afa73c25a"
 
 var Operations = []Operation{
 	{Method: "GET", Path: "/api/openapi.json", ID: "getOpenAPI"},
@@ -92,9 +92,15 @@ var Operations = []Operation{
 	{Method: "PUT", Path: "/api/v1/workspaces/{workspaceId}/managed-workspaces/{targetId}/grants", ID: "updateManagedGrants"},
 	{Method: "GET", Path: "/api/v1/workspaces/{workspaceId}/managed-workspaces/{targetId}/limits", ID: "getManagedLimits"},
 	{Method: "PUT", Path: "/api/v1/workspaces/{workspaceId}/managed-workspaces/{targetId}/limits", ID: "updateManagedLimits"},
+	{Method: "POST", Path: "/api/v1/workspaces/{workspaceId}/managed-workspaces/{targetId}/preset/apply", ID: "applyManagementPreset"},
+	{Method: "POST", Path: "/api/v1/workspaces/{workspaceId}/managed-workspaces/{targetId}/preset/preview", ID: "previewManagementPreset"},
 	{Method: "GET", Path: "/api/v1/workspaces/{workspaceId}/management/grants", ID: "getOwnManagementGrants"},
 	{Method: "POST", Path: "/api/v1/workspaces/{workspaceId}/management/grants/{proposalId}", ID: "resolveManagedGrants"},
 	{Method: "GET", Path: "/api/v1/workspaces/{workspaceId}/management/limits", ID: "getOwnManagedLimits"},
+	{Method: "GET", Path: "/api/v1/workspaces/{workspaceId}/management/presets", ID: "listManagementPresets"},
+	{Method: "POST", Path: "/api/v1/workspaces/{workspaceId}/management/presets", ID: "createManagementPreset"},
+	{Method: "DELETE", Path: "/api/v1/workspaces/{workspaceId}/management/presets/{presetId}", ID: "deleteManagementPreset"},
+	{Method: "PUT", Path: "/api/v1/workspaces/{workspaceId}/management/presets/{presetId}", ID: "updateManagementPreset"},
 	{Method: "GET", Path: "/api/v1/workspaces/{workspaceId}/members", ID: "listMembers"},
 	{Method: "DELETE", Path: "/api/v1/workspaces/{workspaceId}/members/{memberId}", ID: "removeMember"},
 	{Method: "PATCH", Path: "/api/v1/workspaces/{workspaceId}/members/{memberId}", ID: "changeMemberRole"},

@@ -11,7 +11,7 @@ import (
 
 func runManagement(args []string, getenv func(string) string, stdout, stderr io.Writer) int {
 	command := args[1]
-	if command != "show" && command != "set" && command != "approve" && command != "reject" && command != "limits-show" && command != "limits-set" {
+	if command != "show" && command != "set" && command != "approve" && command != "reject" && command != "limits-show" && command != "limits-set" && command != "presets-list" && command != "presets-save" && command != "presets-delete" && command != "preset-preview" && command != "preset-apply" {
 		return usage(stderr, "unknown management command")
 	}
 	timeout := 30 * time.Second
@@ -34,6 +34,10 @@ func runManagement(args []string, getenv func(string) string, stdout, stderr io.
 	revision := flags.Int64("revision", -1, "current grant revision")
 	grants := flags.String("grants", "", "complete grant snapshot as JSON")
 	limits := flags.String("limits", "", "both limit values as JSON, with null for unlimited")
+	preset := flags.String("preset", "", "preset short ID")
+	snapshot := flags.String("snapshot", "", "preset name, description and controls as JSON")
+	controls := flags.String("controls", "", "customized preset controls as JSON")
+	reviewToken := flags.String("review-token", "", "token from preset preview")
 	confirm := flags.Bool("confirm", false, "confirm the change")
 	if err := flags.Parse(args[2:]); err != nil || len(flags.Args()) != 0 {
 		return usage(stderr, "flags are invalid")
@@ -50,6 +54,14 @@ func runManagement(args []string, getenv func(string) string, stdout, stderr io.
 		allowed["target"] = true
 	case "limits-set":
 		allowed["target"], allowed["limits"], allowed["confirm"] = true, true, true
+	case "presets-save":
+		allowed["preset"], allowed["snapshot"], allowed["confirm"] = true, true, true
+	case "presets-delete":
+		allowed["preset"], allowed["confirm"] = true, true
+	case "preset-preview":
+		allowed["target"], allowed["controls"] = true, true
+	case "preset-apply":
+		allowed["target"], allowed["controls"], allowed["review-token"], allowed["confirm"] = true, true, true, true
 	}
 	invalid := false
 	flags.Visit(func(f *flag.Flag) { invalid = invalid || !allowed[f.Name] })
@@ -100,6 +112,40 @@ func runManagement(args []string, getenv func(string) string, stdout, stderr io.
 		}
 		path += "/managed-workspaces/" + *target + "/limits"
 		method, body = http.MethodPut, json.RawMessage(*limits)
+	case "presets-list":
+		path += "/management/presets"
+	case "presets-save":
+		if !json.Valid([]byte(*snapshot)) || !*confirm || (*preset != "" && !validShortID(*preset)) {
+			return usage(stderr, "presets-save requires --snapshot JSON and --confirm; --preset selects an existing preset")
+		}
+		path += "/management/presets"
+		method, body = http.MethodPost, json.RawMessage(*snapshot)
+		if *preset != "" {
+			path += "/" + *preset
+			method = http.MethodPut
+		}
+	case "presets-delete":
+		if !validShortID(*preset) || !*confirm {
+			return usage(stderr, "presets-delete requires --preset and --confirm")
+		}
+		path += "/management/presets/" + *preset
+		method = http.MethodDelete
+	case "preset-preview", "preset-apply":
+		if !validShortID(*target) || !json.Valid([]byte(*controls)) {
+			return usage(stderr, "preset preview and apply require --target and --controls JSON")
+		}
+		path += "/managed-workspaces/" + *target + "/preset/"
+		method = http.MethodPost
+		if command == "preset-preview" {
+			path += "preview"
+			body = map[string]any{"controls": json.RawMessage(*controls)}
+		} else {
+			if *reviewToken == "" || !*confirm {
+				return usage(stderr, "preset-apply requires --review-token and --confirm")
+			}
+			path += "apply"
+			body = map[string]any{"controls": json.RawMessage(*controls), "reviewToken": *reviewToken}
+		}
 	}
 	return execute(common, base.ResolveReference(&url.URL{Path: path}), method, body, nil, stdout, stderr)
 }

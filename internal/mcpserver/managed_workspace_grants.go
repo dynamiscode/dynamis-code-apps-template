@@ -32,10 +32,11 @@ type managedGrantResolveInput struct {
 	Approve     bool             `json:"approve"`
 }
 type managedGrantProposalOutput struct {
-	ID        string                    `json:"id"`
-	Grants    identity.ManagementGrants `json:"grants"`
-	CreatedAt time.Time                 `json:"createdAt"`
-	Stale     bool                      `json:"stale"`
+	ID        string                             `json:"id"`
+	Grants    identity.ManagementGrants          `json:"grants"`
+	Controls  *identity.ManagementPresetControls `json:"controls,omitempty"`
+	CreatedAt time.Time                          `json:"createdAt"`
+	Stale     bool                               `json:"stale"`
 }
 type managedGrantSourceOutput struct {
 	WorkspaceID   string                    `json:"workspaceId"`
@@ -66,7 +67,7 @@ type managedGrantMutationOutput struct {
 func managementGrantOutput(view identity.ManagedGrantView) managedGrantOutput {
 	out := managedGrantOutput{WorkspaceID: view.WorkspaceID.String(), ManagingWorkspaceID: view.ManagingWorkspaceID.String(), ManagingWorkspaceName: view.ManagingWorkspaceName, Revision: view.Revision, Direct: view.Direct, Effective: view.Effective, Sources: make([]managedGrantSourceOutput, 0, len(view.Sources)), Changes: make([]managedGrantChangeOutput, 0, len(view.Changes))}
 	if view.Pending != nil {
-		out.Pending = &managedGrantProposalOutput{ID: id.EncodeKey(id.TypeManagedGrantProposal, view.Pending.ID), Grants: view.Pending.Grants, CreatedAt: view.Pending.CreatedAt, Stale: view.Pending.Stale}
+		out.Pending = &managedGrantProposalOutput{ID: id.EncodeKey(id.TypeManagedGrantProposal, view.Pending.ID), Grants: view.Pending.Grants, Controls: view.Pending.Controls, CreatedAt: view.Pending.CreatedAt, Stale: view.Pending.Stale}
 	}
 	for _, source := range view.Sources {
 		out.Sources = append(out.Sources, managedGrantSourceOutput{WorkspaceID: source.WorkspaceID.String(), WorkspaceName: source.WorkspaceName, Grants: source.Grants})
@@ -90,6 +91,7 @@ func WithManagement() Option {
 
 func registerManagementTools(h *handler, server *mcp.Server) {
 	registerManagedLimitTools(h, server)
+	registerManagementPresetTools(h, server)
 	read := &mcp.ToolAnnotations{ReadOnlyHint: true, DestructiveHint: &falseValue, IdempotentHint: true, OpenWorldHint: &falseValue}
 	write := &mcp.ToolAnnotations{ReadOnlyHint: false, DestructiveHint: &falseValue, IdempotentHint: false, OpenWorldHint: &falseValue}
 	addTool(server, h, &mcp.Tool{Name: "managed_grants_get_v1", Description: "Read management grants for an authorized managed workspace without accessing its data.", Annotations: read}, nil, func(ctx context.Context, req *mcp.CallToolRequest, input managedGrantInput) (managedGrantOutput, toolRun) {
@@ -203,6 +205,10 @@ func registerManagementTools(h *handler, server *mcp.Server) {
 		before, _ := json.Marshal(view.Direct)
 		after, _ := json.Marshal(view.Pending.Grants)
 		message := fmt.Sprintf("Manager %s requests these grants. Current: %s. Proposed: %s. Confirm your decision.", view.ManagingWorkspaceName, before, after)
+		if view.Pending.Controls != nil {
+			controls, _ := json.Marshal(view.Pending.Controls)
+			message = fmt.Sprintf("Manager %s requests an entire preset update. Current grants: %s. Proposed grants: %s. Other proposed controls: %s. Confirm your decision.", view.ManagingWorkspaceName, before, after, controls)
+		}
 		pending, err := approvalGate(req, "management_grants_resolve_v1", input, message)
 		if err != nil {
 			run.err = err

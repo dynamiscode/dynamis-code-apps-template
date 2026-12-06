@@ -1,0 +1,52 @@
+package web
+
+import "strconv"
+import "example.com/dynamis-code/apps-template/internal/identity"
+import "example.com/dynamis-code/apps-template/internal/web/viewmodel"
+
+templ presetLimitSummary(page viewmodel.PageData, label string, limit *identity.PresetLimit) {
+	<li>
+		{ label }:
+		if limit == nil {
+			{ page.T("preset.unchanged") }
+		} else if limit.Action == identity.PresetReset {
+			{ page.T("preset.reset") }
+		} else {
+			{ page.T("preset.set") } { strconv.FormatInt(limit.Value, 10) }
+		}
+	</li>
+}
+
+templ managementPresetSummary(page viewmodel.PageData, controls identity.ManagementPresetControls) {
+	<section aria-label={ page.T("preset.title") }>
+		<h3>{ page.T("preset.limits") }</h3>
+		<ul>
+			@presetLimitSummary(page, page.T("preset.descendants"), controls.Descendants)
+			@presetLimitSummary(page, page.T("preset.memberships"), controls.Memberships)
+			@presetLimitSummary(page, page.T("preset.clients"), controls.Clients)
+		</ul>
+		<h3>{ page.T("managed.features_title") }</h3>
+		<p>{ page.T("preset.other_unchanged") }</p>
+		<ul>
+			for feature, action := range controls.Features {
+				<li>
+					{ page.T("managed.feature_" + feature) }:
+					if action == identity.PresetSet {
+						{ page.T("managed.features_restrict") }
+					} else {
+						{ page.T("preset.reset") }
+					}
+				</li>
+			}
+		</ul>
+		<h3>{ page.T("managed.connection_title") }</h3>
+		if controls.Connection == identity.PresetSet {
+			<p>{ page.T("preset.set") }</p>
+		} else if controls.Connection == identity.PresetReset {
+			<p>{ page.T("preset.reset") }</p>
+		} else {
+			<p>{ page.T("preset.unchanged") }</p>
+		}
+		<p>{ page.T("preset.reset_help") }</p>
+	</section>
+}
