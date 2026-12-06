@@ -2,6 +2,7 @@ package mcpserver
 
 import (
 	"context"
+	"encoding/json"
 
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -16,7 +17,7 @@ type managedLimitsUpdateInput struct {
 	TargetID    workspaceShortID `json:"targetId"`
 	Descendants *int64           `json:"descendants"`
 	Memberships *int64           `json:"memberships"`
-	Clients     *int64           `json:"clients"`
+	Clients     *int64           `json:"clients,omitempty"`
 }
 type managedLimitsValues struct {
 	Descendants *int64 `json:"descendants"`
@@ -68,7 +69,7 @@ func registerManagedLimitTools(h *handler, server *mcp.Server) {
 		run.err = managementToolError(err)
 		return limitsToolOutput(view), run
 	})
-	addTool(server, h, &mcp.Tool{Name: "managed_limits_update_v1", Description: "Replace both direct ceilings; null means unlimited. Existing resources remain if a ceiling is below usage, but further growth is blocked.", Annotations: write}, nil, func(ctx context.Context, req *mcp.CallToolRequest, input managedLimitsUpdateInput) (managedGrantMutationOutput, toolRun) {
+	addTool(server, h, &mcp.Tool{Name: "managed_limits_update_v1", Description: "Replace direct workspace and membership ceilings. Omit clients to preserve its ceiling; null means unlimited. Existing resources remain if a ceiling is below usage, but further growth is blocked.", Annotations: write}, nil, func(ctx context.Context, req *mcp.CallToolRequest, input managedLimitsUpdateInput) (managedGrantMutationOutput, toolRun) {
 		actor := principal(req)
 		workspace := identity.ParseWorkspaceIDOrZero(string(input.WorkspaceID))
 		target := identity.ParseWorkspaceIDOrZero(string(input.TargetID))
@@ -77,6 +78,14 @@ func registerManagedLimitTools(h *handler, server *mcp.Server) {
 			run.err = invalidParameters()
 			return managedGrantMutationOutput{}, run
 		}
+		var raw struct {
+			Clients json.RawMessage `json:"clients"`
+		}
+		if err := json.Unmarshal(req.Params.Arguments, &raw); err != nil {
+			run.err = invalidParameters()
+			return managedGrantMutationOutput{}, run
+		}
+		clientsSpecified := len(raw.Clients) != 0
 		view, err := h.identity.ManagedLimits(ctx, actor, target)
 		if err != nil {
 			run.err = managementToolError(err)
@@ -86,7 +95,11 @@ func registerManagedLimitTools(h *handler, server *mcp.Server) {
 			run.err = publicError(identity.ErrForbidden)
 			return managedGrantMutationOutput{}, run
 		}
-		pending, err := approvalGate(req, "managed_limits_update_v1", input, "Save both limits? Existing resources remain if a limit is below current usage, but further growth is blocked.")
+		approval := struct {
+			Input            managedLimitsUpdateInput
+			ClientsSpecified bool
+		}{input, clientsSpecified}
+		pending, err := approvalGate(req, "managed_limits_update_v1", approval, "Save limits? Existing resources remain if a limit is below current usage, but further growth is blocked.")
 		if err != nil {
 			run.err = err
 			return managedGrantMutationOutput{}, run
@@ -95,7 +108,12 @@ func registerManagedLimitTools(h *handler, server *mcp.Server) {
 			run.pending = pending
 			return managedGrantMutationOutput{}, run
 		}
-		err = h.identity.SetManagedLimits(ctx, actor, target, identity.ManagedWorkspaceLimits{Descendants: input.Descendants, Memberships: input.Memberships, Clients: input.Clients}, auditContext(req))
+		limits := identity.ManagedWorkspaceLimits{Descendants: input.Descendants, Memberships: input.Memberships, Clients: input.Clients}
+		if clientsSpecified {
+			err = h.identity.SetManagedLimits(ctx, actor, target, limits, auditContext(req))
+		} else {
+			err = h.identity.SetManagedLimitsKeepingClients(ctx, actor, target, limits, auditContext(req))
+		}
 		run.err = managementToolError(err)
 		return managedGrantMutationOutput{Status: "updated"}, run
 	})

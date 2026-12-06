@@ -50,6 +50,20 @@ func TestPublicIntakeSubmission(t *testing.T) {
 	if blocked.Code != http.StatusServiceUnavailable || !strings.Contains(blocked.Body.String(), `"code":"intake-unavailable"`) {
 		t.Fatalf("quota rejection: %d %s", blocked.Code, blocked.Body.String())
 	}
+	if _, err := db.Exec(`DELETE FROM managed_workspace_capacity_revision WHERE id = 1`); err != nil {
+		t.Fatal(err)
+	}
+	uncertain := serve(mux, http.MethodPost, path, `{"name":"Visitor","email":"visitor@example.com","consent":true}`, "application/json")
+	var audits int
+	if uncertain.Code != http.StatusServiceUnavailable {
+		t.Fatalf("uncertain capacity: %d %s", uncertain.Code, uncertain.Body.String())
+	}
+	if err := db.QueryRow(`SELECT COUNT(*) FROM audit_events WHERE event_type = 'workspace.capacity.uncertain' AND workspace_id = ?`, workspace).Scan(&audits); err != nil || audits != 1 {
+		t.Fatalf("uncertainty audit: %d %v", audits, err)
+	}
+	if _, err := db.Exec(`INSERT INTO managed_workspace_capacity_revision (id, revision) VALUES (1, 0)`); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := db.Exec(`UPDATE managed_workspace_limits SET client_limit = NULL WHERE workspace_id = ?`, workspace); err != nil {
 		t.Fatal(err)
 	}
