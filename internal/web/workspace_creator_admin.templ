@@ -1,0 +1,53 @@
+package web
+
+import "example.com/dynamis-code/apps-template/internal/identity"
+import templates "example.com/dynamis-code/apps-template/internal/web/components/templates"
+import "example.com/dynamis-code/apps-template/internal/web/viewmodel"
+
+templ workspaceCreatorAdministrationView(page viewmodel.PageData, accounts []identity.WorkspaceCreatorAccount, message, workspaceID, creatorID, reference string) {
+	@templates.DashboardShell(page, templates.DashboardStandalone) {
+		<h1>{ page.T("creator_admin.title") }</h1>
+		<p>{ page.T("creator_admin.description") }</p>
+		if message != "" {
+			<p role="status">{ page.T(message) }</p>
+		}
+		for _, account := range accounts {
+			<section class="border-b border-base-300 py-4">
+				<h2>{ account.Email }</h2>
+				<p>{ page.T("creator_admin.count", map[string]any{"count": account.Count}) }</p>
+				if account.Limit != nil && account.Count > *account.Limit {
+					<p>{ page.T("creator_admin.over") }</p>
+				}
+				<form method="post" action="/instance/workspace-allowances">
+					<input type="hidden" name="csrf" value={ page.CSRF }/>
+					<input type="hidden" name="user_id" value={ account.UserID.String() }/>
+					<label for={ "limit-" + account.UserID.String() }>{ page.T("creator_admin.label", map[string]any{"email": account.Email}) }</label>
+					<input class="input" id={ "limit-" + account.UserID.String() } name="limit" type="number" min="0" step="1" value={ creatorAllowanceValue(account.Limit) }/>
+					<button class="btn" type="submit">{ page.T("creator_admin.save") }</button>
+				</form>
+			</section>
+		}
+		<section class="border-b border-base-300 py-4" aria-labelledby="creator-evidence-heading">
+			<h2 id="creator-evidence-heading">{ page.T("creator_admin.evidence_heading") }</h2>
+			<p>{ page.T("creator_admin.evidence_description") }</p>
+			<form method="post" action="/instance/workspace-allowances">
+				<input type="hidden" name="csrf" value={ page.CSRF }/>
+				<input type="hidden" name="action" value="attest"/>
+				<label for="evidence-workspace">{ page.T("creator_admin.evidence_workspace") }</label>
+				<input class="input" id="evidence-workspace" name="workspace_id" value={ workspaceID } required/>
+				<label for="evidence-creator">{ page.T("creator_admin.evidence_creator") }</label>
+				<select class="select" id="evidence-creator" name="user_id" required>
+					<option value="">{ page.T("creator_admin.evidence_choose") }</option>
+					for _, account := range accounts {
+						<option value={ account.UserID.String() } selected?={ creatorID == account.UserID.String() }>{ account.Email }</option>
+					}
+				</select>
+				<label for="evidence-reference">{ page.T("creator_admin.evidence_reference") }</label>
+				<input class="input" id="evidence-reference" name="reference" maxlength="500" value={ reference } required/>
+				<label><input class="checkbox" type="checkbox" name="attest" value="yes" required/> { page.T("creator_admin.evidence_attest") }</label>
+				<button class="btn" type="submit">{ page.T("creator_admin.evidence_save") }</button>
+			</form>
+		</section>
+		<a class="link" href="/">{ page.T("creator_admin.back") }</a>
+	}
+}
