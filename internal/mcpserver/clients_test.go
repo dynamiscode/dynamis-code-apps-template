@@ -27,31 +27,6 @@ var clientToolNames = []string{
 	"clients_values_list_v1",
 }
 
-// connectClient opens a session with a bearer token. confirm answers every
-// human-approval prompt, so destructive calls either run or are declined.
-func connectClient(t *testing.T, handler http.Handler, secret string, confirm bool) *mcp.ClientSession {
-	t.Helper()
-	server := httptest.NewServer(handler)
-	t.Cleanup(server.Close)
-	client := mcp.NewClient(&mcp.Implementation{Name: "clients-test", Version: "1.0.0"}, &mcp.ClientOptions{
-		ElicitationHandler: func(context.Context, *mcp.ElicitRequest) (*mcp.ElicitResult, error) {
-			if confirm {
-				return &mcp.ElicitResult{Action: "accept", Content: map[string]any{"confirm": true}}, nil
-			}
-			return &mcp.ElicitResult{Action: "decline"}, nil
-		},
-	})
-	session, err := client.Connect(context.Background(), &mcp.StreamableClientTransport{
-		Endpoint: server.URL, HTTPClient: &http.Client{Transport: &authTransport{token: secret}},
-		DisableStandaloneSSE: true, MaxRetries: -1,
-	}, nil)
-	if err != nil {
-		t.Fatalf("Connect() error = %v", err)
-	}
-	t.Cleanup(func() { session.Close() })
-	return session
-}
-
 // tokenWithScopes issues a token for a new user with role in the test workspace.
 // Scopes cannot exceed the role's permissions, so a viewer can only hold read.
 func tokenWithScopes(t *testing.T, state *testState, role identity.Role, scopes ...identity.Permission) string {

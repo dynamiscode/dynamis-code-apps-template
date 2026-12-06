@@ -163,10 +163,10 @@ func (s *Service) Create(
 		client, err := s.create(ctx, actor, workspaceID, input, audit)
 		var state interface{ SQLState() string }
 		if !errors.As(err, &state) || state.SQLState() != "40001" {
-			return client, err
+			return client, s.auth.ReportManagedCapacityUncertainty(ctx, actor, workspaceID, audit, err)
 		}
 		if attempt == 2 || ctx.Err() != nil {
-			return Client{}, identity.ErrManagedWorkspaceCapacityUncertain
+			return Client{}, s.auth.ReportManagedCapacityUncertainty(ctx, actor, workspaceID, audit, identity.ErrManagedWorkspaceCapacityUncertain)
 		}
 	}
 }

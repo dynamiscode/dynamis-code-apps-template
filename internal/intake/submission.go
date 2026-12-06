@@ -43,7 +43,7 @@ func (s *Service) PublicForm(ctx context.Context, token string) (string, error) 
 	return consent, nil
 }
 
-func (s *Service) Submit(ctx context.Context, token string, input Submission, audit identity.AuditContext) error {
+func (s *Service) Submit(ctx context.Context, token string, input Submission, audit identity.AuditContext) (result error) {
 	if !input.Consent || strings.TrimSpace(input.DisplayName) == "" || (strings.TrimSpace(input.Email) == "" && strings.TrimSpace(input.Phone) == "") || !utf8.ValidString(input.Notes) || utf8.RuneCountInString(input.Notes) > 2000 {
 		return ErrInvalidInput
 	}
@@ -54,8 +54,13 @@ func (s *Service) Submit(ctx context.Context, token string, input Submission, au
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
 	var workspace identity.WorkspaceID
+	defer func() {
+		if workspace != 0 && errors.Is(result, identity.ErrManagedWorkspaceCapacityUncertain) {
+			result = s.auth.ReportManagedCapacityUncertainty(ctx, identity.Principal{AuthMethod: "public_intake"}, workspace, audit, result)
+		}
+	}()
+	defer tx.Rollback()
 	err = tx.QueryRowContext(ctx, database.Rebind(s.driver, `SELECT workspace_id FROM public_intake_links WHERE token_hash = ?`), hashToken(token)).Scan(&workspace)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrNotFound

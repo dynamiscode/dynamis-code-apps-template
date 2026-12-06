@@ -88,6 +88,26 @@ func TestManagedGrantMCPConsent(t *testing.T) {
 	if result := callTool(t, manager, "managed_limits_update_v1", limits); result.IsError {
 		t.Fatalf("limit update: %s", contentText(result))
 	}
+	limits["clients"] = 3
+	if result := callTool(t, manager, "managed_limits_update_v1", limits); result.IsError {
+		t.Fatalf("set client ceiling: %s", contentText(result))
+	}
+	delete(limits, "clients")
+	if result := callTool(t, manager, "managed_limits_update_v1", limits); result.IsError {
+		t.Fatalf("legacy limit update: %s", contentText(result))
+	}
+	preserved := decodeOutput[managedLimitsOutput](t, callTool(t, manager, "managed_limits_get_v1", args))
+	if preserved.Direct.Clients == nil || *preserved.Direct.Clients != 3 {
+		t.Fatalf("omission changed client ceiling: %+v", preserved.Direct)
+	}
+	limits["clients"] = nil
+	if result := callTool(t, manager, "managed_limits_update_v1", limits); result.IsError {
+		t.Fatalf("clear client ceiling: %s", contentText(result))
+	}
+	cleared := decodeOutput[managedLimitsOutput](t, callTool(t, manager, "managed_limits_get_v1", args))
+	if cleared.Direct.Clients != nil {
+		t.Fatalf("explicit null failed to clear client ceiling: %+v", cleared.Direct)
+	}
 	limitsView := callTool(t, manager, "managed_limits_get_v1", args)
 	if limitsView.IsError {
 		t.Fatalf("limit view: %s", contentText(limitsView))

@@ -5,6 +5,12 @@ import (
 	"errors"
 )
 
+// ReportManagedCapacityUncertainty reports a failed admission after its transaction rolls back.
+func (s *Service) ReportManagedCapacityUncertainty(ctx context.Context, actor Principal, workspaceID WorkspaceID, audit AuditContext, cause error) error {
+	actor.WorkspaceID = workspaceID
+	return s.reportManagedCapacityUncertainty(ctx, actor, audit, cause)
+}
+
 func (s *Service) reportManagedCapacityUncertainty(ctx context.Context, actor Principal, audit AuditContext, cause error) error {
 	if !errors.Is(cause, ErrManagedWorkspaceCapacityUncertain) && !errors.Is(cause, ErrWorkspaceCreatorUnknown) {
 		return cause

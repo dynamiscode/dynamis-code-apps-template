@@ -495,6 +495,20 @@ func TestPostgresRestrictionDuringReminderDispatch(t *testing.T) {
 	if _, err := db.ExecContext(ctx, `UPDATE background_jobs SET status = 'running', lease_token = $1 WHERE id = $2`, job.LeaseToken, job.ID); err != nil {
 		t.Fatal(err)
 	}
+	leaseChange := &dispatchRestrictionSender{restrict: func() error {
+		_, err := db.ExecContext(ctx, `UPDATE background_jobs SET lease_token = 'replacement' WHERE id = $1`, job.ID)
+		return err
+	}}
+	if err := s.ReminderHandler(leaseChange)(ctx, job); err != nil || leaseChange.calls != 1 {
+		t.Fatalf("dispatch with replaced lease: calls=%d err=%v", leaseChange.calls, err)
+	}
+	var currentLease string
+	if err := db.QueryRowContext(ctx, `SELECT lease_token FROM background_jobs WHERE id = $1`, job.ID).Scan(&currentLease); err != nil || currentLease != "replacement" {
+		t.Fatalf("replacement lease was overwritten: %q %v", currentLease, err)
+	}
+	if _, err := db.ExecContext(ctx, `UPDATE background_jobs SET lease_token = $1 WHERE id = $2`, job.LeaseToken, job.ID); err != nil {
+		t.Fatal(err)
+	}
 	sender := &dispatchRestrictionSender{restrict: func() error {
 		return auth.SetManagedFeatureRestriction(ctx, manager, child, "catalog", true, identity.AuditContext{})
 	}}
