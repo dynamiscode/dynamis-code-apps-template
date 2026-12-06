@@ -21,6 +21,7 @@ type managementPresetApplyData struct {
 	Review           bool
 	RequiresApproval bool
 	Controls         identity.ManagementPresetControls
+	Connection       *identity.PresetConnectionSummary
 	ReviewToken      string
 	Link             string
 	Warning          string
@@ -115,6 +116,15 @@ func (h *Handler) managementPresetApplyPage(w http.ResponseWriter, r *http.Reque
 			data.Controls = controls
 			if r.FormValue("action") == "review" {
 				if data.Invitation {
+					preview, err := h.identity.PreviewManagementPresetInvitation(r.Context(), actor, r.FormValue("email"), controls)
+					if err != nil {
+						data.Editor.Error = true
+						if errors.Is(err, identity.ErrManagementPresetUnavailable) {
+							data.Unavailable = strings.TrimPrefix(err.Error(), identity.ErrManagementPresetUnavailable.Error()+": ")
+						}
+						break
+					}
+					data.Connection, data.ReviewToken = preview.Connection, preview.Token
 					data.Review = true
 					break
 				}
@@ -127,6 +137,7 @@ func (h *Handler) managementPresetApplyPage(w http.ResponseWriter, r *http.Reque
 					break
 				}
 				data.Controls, data.ReviewToken, data.RequiresApproval, data.Review = preview.Controls, preview.Token, preview.RequiresApproval, true
+				data.Connection = preview.Connection
 			} else if r.FormValue("action") == "apply" && !data.Invitation {
 				proposal, err := h.identity.ApplyManagementPreset(r.Context(), actor, data.Target, controls, r.FormValue("review_token"), auditContext(r))
 				if err != nil {
@@ -143,9 +154,10 @@ func (h *Handler) managementPresetApplyPage(w http.ResponseWriter, r *http.Reque
 				}
 				data.Editor.Values = make(url.Values)
 			} else if r.FormValue("action") == "send" && data.Invitation {
-				inv, err := h.identity.CreateManagedWorkspaceInvitationWithPreset(r.Context(), actor, r.FormValue("email"), controls, auditContext(r))
+				inv, err := h.identity.CreateManagedWorkspaceInvitationWithPreset(r.Context(), actor, r.FormValue("email"), controls, r.FormValue("review_token"), auditContext(r))
 				if err != nil {
 					data.Editor.Error = true
+					data.Stale = errors.Is(err, identity.ErrManagedGrantStale)
 					if errors.Is(err, identity.ErrManagementPresetUnavailable) {
 						data.Unavailable = strings.TrimPrefix(err.Error(), identity.ErrManagementPresetUnavailable.Error()+": ")
 					}

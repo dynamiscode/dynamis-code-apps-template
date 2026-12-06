@@ -13,7 +13,8 @@ import (
 )
 
 func TestManagementPresetInvitationJourney(t *testing.T) {
-	handler, auth, workspace, owner := testWeb(t, 10)
+	webHandler, auth, workspace, owner, db := testWebWithMFARawDB(t, 10, false)
+	handler := webHandler.Routes()
 	session, err := auth.CreateSession(context.Background(), owner.UserID, "local", "", time.Hour, identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
@@ -35,6 +36,25 @@ func TestManagementPresetInvitationJourney(t *testing.T) {
 	if reviewed.Code != http.StatusOK || !strings.Contains(reviewed.Body.String(), "Memberships") || !strings.Contains(reviewed.Body.String(), "Set 3") {
 		t.Fatalf("review = %d: %s", reviewed.Code, reviewed.Body.String())
 	}
+	invitationToken := regexp.MustCompile(`name="review_token" value="([^"]+)"`).FindStringSubmatch(reviewed.Body.String())
+	if len(invitationToken) != 2 {
+		t.Fatalf("invitation review token missing: %s", reviewed.Body.String())
+	}
+	values.Set("review_token", invitationToken[1])
+	values.Set("action", "send")
+	values.Set("memberships_value", "4")
+	refused := request(handler, http.MethodPost, path, values, cookies, nil)
+	if refused.Code != http.StatusOK || !strings.Contains(refused.Body.String(), "reviewed settings or your authority changed") || !strings.Contains(refused.Body.String(), `value="4"`) {
+		t.Fatalf("changed offer was not refused with edits preserved: %d %s", refused.Code, refused.Body.String())
+	}
+	values.Set("memberships_value", "3")
+	values.Set("action", "review")
+	reviewed = request(handler, http.MethodPost, path, values, cookies, nil)
+	invitationToken = regexp.MustCompile(`name="review_token" value="([^"]+)"`).FindStringSubmatch(reviewed.Body.String())
+	if len(invitationToken) != 2 {
+		t.Fatalf("new invitation review token missing: %s", reviewed.Body.String())
+	}
+	values.Set("review_token", invitationToken[1])
 	values.Set("action", "send")
 	sent := request(handler, http.MethodPost, path, values, cookies, nil)
 	link := regexp.MustCompile(`/managed-invitations/([A-Za-z0-9_-]+)`).FindStringSubmatch(sent.Body.String())
@@ -57,7 +77,7 @@ func TestManagementPresetInvitationJourney(t *testing.T) {
 	applyValues := url.Values{"csrf": {session.CSRFSecret}, "action": {"review"}, "preset_id": {match[1]}, "memberships_action": {"set"}, "memberships_value": {"4"}}
 	preview := request(handler, http.MethodPost, applyPath, applyValues, cookies, nil)
 	token := regexp.MustCompile(`name="review_token" value="([^"]+)"`).FindStringSubmatch(preview.Body.String())
-	if preview.Code != http.StatusOK || len(token) != 2 || !strings.Contains(preview.Body.String(), "Set 4") {
+	if preview.Code != http.StatusOK || len(token) != 2 || !strings.Contains(preview.Body.String(), "Set 4") || !strings.Contains(preview.Body.String(), "Target workspace: Child") {
 		t.Fatalf("preview = %d: %s", preview.Code, preview.Body.String())
 	}
 	applyValues.Set("action", "apply")
@@ -67,7 +87,7 @@ func TestManagementPresetInvitationJourney(t *testing.T) {
 		t.Fatalf("apply = %d: %s", applied.Code, applied.Body.String())
 	}
 	stale := request(handler, http.MethodPost, applyPath, applyValues, cookies, nil)
-	if stale.Code != http.StatusOK || !strings.Contains(stale.Body.String(), "request or your authority changed") || !strings.Contains(stale.Body.String(), `value="4"`) {
+	if stale.Code != http.StatusOK || !strings.Contains(stale.Body.String(), "reviewed settings or your authority changed") || !strings.Contains(stale.Body.String(), `value="4"`) {
 		t.Fatalf("stale review = %d: %s", stale.Code, stale.Body.String())
 	}
 	expansion := url.Values{"csrf": {session.CSRFSecret}, "action": {"review"}, "preset_id": {match[1]}, "grants_action": {"set"}, "limits_exercise": {"yes"}, "features_exercise": {"yes"}, "memberships_action": {"set"}, "memberships_value": {"1"}}
@@ -91,5 +111,24 @@ func TestManagementPresetInvitationJourney(t *testing.T) {
 	rejected := request(handler, http.MethodPost, ownerPath, url.Values{"csrf": {session.CSRFSecret}, "action": {"reject"}, "proposal": {proposal[1]}}, cookies, nil)
 	if rejected.Code != http.StatusOK || strings.Contains(rejected.Body.String(), "Set 1") {
 		t.Fatalf("rejection = %d: %s", rejected.Code, rejected.Body.String())
+	}
+	expansion.Set("action", "review")
+	preview = request(handler, http.MethodPost, applyPath, expansion, cookies, nil)
+	token = regexp.MustCompile(`name="review_token" value="([^"]+)"`).FindStringSubmatch(preview.Body.String())
+	if len(token) != 2 {
+		t.Fatalf("second review failed: %s", preview.Body.String())
+	}
+	expansion.Set("action", "apply")
+	expansion.Set("review_token", token[1])
+	pending = request(handler, http.MethodPost, applyPath, expansion, cookies, nil)
+	if !strings.Contains(pending.Body.String(), "sent for owner approval") {
+		t.Fatalf("second request failed: %s", pending.Body.String())
+	}
+	if _, err := db.Exec(`UPDATE management_preset_proposals SET expires_at = '2000-01-01T00:00:00Z'`); err != nil {
+		t.Fatal(err)
+	}
+	expired := request(handler, http.MethodGet, ownerPath, nil, cookies, nil)
+	if expired.Code != http.StatusOK || !strings.Contains(expired.Body.String(), "This request expired") || strings.Contains(expired.Body.String(), `value="approve"`) {
+		t.Fatalf("expired review = %d: %s", expired.Code, expired.Body.String())
 	}
 }

@@ -79,4 +79,35 @@ func TestManagementPresetRESTReview(t *testing.T) {
 		t.Fatalf("pending controls missing: %s", ownerView)
 	}
 	call(http.MethodPost, path+"apply", `{"controls":`+controls+`,"reviewToken":"`+review.Token+`"}`, managerToken, http.StatusConflict)
+	if _, err := db.Exec(`UPDATE management_preset_proposals SET expires_at = '2000-01-01T00:00:00Z'`); err != nil {
+		t.Fatal(err)
+	}
+	expired := call(http.MethodGet, "/api/v1/workspaces/"+child.String()+"/management/grants", "", ownerToken.Secret, http.StatusOK)
+	if !strings.Contains(string(expired), `"expired":true`) || !strings.Contains(string(expired), `"expiresAt":`) {
+		t.Fatalf("expiry missing: %s", expired)
+	}
+}
+
+func TestManagementPresetRESTUnavailableControl(t *testing.T) {
+	handler, db, root, managerToken := testHandler(t)
+	var rootID, child identity.WorkspaceID
+	if err := db.QueryRow(`SELECT workspace_id FROM workspace_members WHERE role = 'owner' LIMIT 1`).Scan(&rootID); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	if err := db.QueryRow(`INSERT INTO workspaces (name, created_at) VALUES (?, ?) RETURNING id`, "Child", now).Scan(&child); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO managed_workspace_relationships (workspace_id, managing_workspace_id, created_at) VALUES (?, ?, ?)`, child, rootID, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`DELETE FROM schema_migrations WHERE version = 40`); err != nil {
+		t.Fatal(err)
+	}
+	path := "/api/v1/workspaces/" + root + "/managed-workspaces/" + child.String() + "/preset/preview"
+	body := `{"controls":{"grants":{"limits":{"exercise":false,"delegate":false},"features":{"exercise":true,"delegate":false},"connections":{"exercise":false,"delegate":false}},"features":{"catalog":"set"}}}`
+	response := serveAuthorized(handler, http.MethodPost, path, body, managerToken, nil)
+	if response.Code != http.StatusUnprocessableEntity || !strings.Contains(response.Body.String(), "catalog") {
+		t.Fatalf("unavailable control = %d: %s", response.Code, response.Body.String())
+	}
 }

@@ -50,3 +50,13 @@ templ managementPresetSummary(page viewmodel.PageData, controls identity.Managem
 		<p>{ page.T("preset.reset_help") }</p>
 	</section>
 }
+
+templ presetConnectionSummary(page viewmodel.PageData, connection *identity.PresetConnectionSummary) {
+	if connection != nil {
+		<dl>
+			<dt>{ page.T("email.provider") }</dt><dd>{ connection.Provider }</dd>
+			<dt>{ page.T("email.sender_address") }</dt><dd>{ connection.SenderAddress }</dd>
+			<dt>{ page.T("email.sender_name") }</dt><dd>{ connection.SenderName }</dd>
+		</dl>
+	}
+}

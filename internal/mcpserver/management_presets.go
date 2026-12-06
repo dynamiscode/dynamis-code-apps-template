@@ -40,6 +40,7 @@ type managementPresetReviewOutput struct {
 	ReviewToken      string                            `json:"reviewToken"`
 	Revision         int64                             `json:"revision"`
 	Controls         identity.ManagementPresetControls `json:"controls"`
+	Connection       *identity.PresetConnectionSummary `json:"connection,omitempty"`
 	RequiresApproval bool                              `json:"requiresApproval"`
 }
 
@@ -140,7 +141,7 @@ func registerManagementPresetTools(h *handler, server *mcp.Server) {
 		}
 		preview, err := h.identity.PreviewManagementPreset(ctx, actor, target, input.Controls)
 		run.err = managementToolError(err)
-		return managementPresetReviewOutput{ReviewToken: preview.Token, Revision: preview.Revision, Controls: preview.Controls, RequiresApproval: preview.RequiresApproval}, run
+		return managementPresetReviewOutput{ReviewToken: preview.Token, Revision: preview.Revision, Controls: preview.Controls, Connection: preview.Connection, RequiresApproval: preview.RequiresApproval}, run
 	})
 	addTool(server, h, &mcp.Tool{Name: "management_preset_apply_v1", Description: "Apply the exact reviewed snapshot, or request owner approval for the entire update.", Annotations: write}, nil, func(ctx context.Context, req *mcp.CallToolRequest, input managementPresetApplyInput) (managedGrantMutationOutput, toolRun) {
 		actor := principal(req)

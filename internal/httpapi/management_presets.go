@@ -123,7 +123,7 @@ func (h *handler) previewManagementPreset(w http.ResponseWriter, r *http.Request
 		h.managedGrantProblem(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"reviewToken": preview.Token, "revision": preview.Revision, "controls": preview.Controls, "requiresApproval": preview.RequiresApproval})
+	writeJSON(w, http.StatusOK, map[string]any{"reviewToken": preview.Token, "revision": preview.Revision, "controls": preview.Controls, "requiresApproval": preview.RequiresApproval, "connection": preview.Connection})
 }
 
 func (h *handler) applyManagementPreset(w http.ResponseWriter, r *http.Request) {

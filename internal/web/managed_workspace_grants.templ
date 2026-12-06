@@ -61,8 +61,14 @@ templ managedGrantPage(data managedGrantPageData) {
 					@managedGrantsSummary(data.Page, data.View.Pending.Grants)
 					if data.View.Pending.Controls != nil {
 						@managementPresetSummary(data.Page, *data.View.Pending.Controls)
+						@presetConnectionSummary(data.Page, data.View.Pending.Connection)
 					}
-					if data.View.Pending.Stale {
+					if !data.View.Pending.ExpiresAt.IsZero() {
+						<p>{ data.Page.T("preset.expires", map[string]any{"date": data.Page.DateTime(data.View.Pending.ExpiresAt)}) }</p>
+					}
+					if data.View.Pending.Expired {
+						<p>{ data.Page.T("preset.expired") }</p>
+					} else if data.View.Pending.Stale {
 						<p>{ data.Page.T("managed.grants_stale") }</p>
 					} else if data.Owner {
 						<form method="post" action={ data.Path }>

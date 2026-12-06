@@ -17,7 +17,7 @@ templ managementPresetApplyPage(data managementPresetApplyData) {
 				if data.Unavailable != "" {
 					<div tabindex="-1" autofocus>@molecules.ErrorAlert(data.Editor.Page.T("preset.unavailable", map[string]any{"control": data.Unavailable}))</div>
 				} else if data.Stale {
-					<div tabindex="-1" autofocus>@molecules.ErrorAlert(data.Editor.Page.T("managed.grants_stale"))</div>
+					<div tabindex="-1" autofocus>@molecules.ErrorAlert(data.Editor.Page.T("preset.review_stale"))</div>
 				} else {
 					<div tabindex="-1" autofocus>@molecules.ErrorAlert(data.Editor.Page.T("preset.apply_failed"))</div>
 				}
@@ -37,7 +37,7 @@ templ managementPresetApplyPage(data managementPresetApplyData) {
 				<input class="input" id="preset-invitation-link" value={ data.Link } readonly/>
 			}
 			if data.Review {
-				<h2>{ data.Editor.Page.T("managed.review_button") }</h2>
+				<h2>{ data.Editor.Page.T("preset.review") }</h2>
 				if data.Invitation {
 					<p>{ data.Editor.Page.T("common.email") }: { data.Editor.Values.Get("email") }</p>
 					<p>{ data.Editor.Page.T("preset.invitation_capture") }</p>
@@ -46,10 +46,13 @@ templ managementPresetApplyPage(data managementPresetApplyData) {
 				}
 				if data.Controls.Grants != nil {
 					@managedGrantsSummary(data.Editor.Page, *data.Controls.Grants)
+				} else if data.Invitation {
+					<p>{ data.Editor.Page.T("managed.grants_none") }</p>
 				} else {
 					<p>{ data.Editor.Page.T("managed.grants") }: { data.Editor.Page.T("preset.unchanged") }</p>
 				}
 				@managementPresetSummary(data.Editor.Page, data.Controls)
+				@presetConnectionSummary(data.Editor.Page, data.Connection)
 				<form method="post" action={ data.Editor.Path } data-unsaved-warning data-dirty-on-load>
 					<input type="hidden" name="csrf" value={ data.Editor.Page.CSRF }/>
 					<input type="hidden" name="review_token" value={ data.ReviewToken }/>
@@ -60,7 +63,7 @@ templ managementPresetApplyPage(data managementPresetApplyData) {
 							}
 						}
 					}
-					<button class="btn btn-outline" type="submit" name="action" value="edit">{ data.Editor.Page.T("managed.edit") }</button>
+					<button class="btn btn-outline" type="submit" name="action" value="edit">{ data.Editor.Page.T("preset.edit") }</button>
 					if data.Invitation {
 						<button class="btn" type="submit" name="action" value="send" disabled?={ !data.ModeEnabled }>{ data.Editor.Page.T("managed.send") }</button>
 					} else {
@@ -85,7 +88,7 @@ templ managementPresetApplyPage(data managementPresetApplyData) {
 					<label><input class="checkbox" type="checkbox" name="confirm_replace" value="yes"/> { data.Editor.Page.T("preset.replace_confirm") }</label>
 					<button class="btn btn-outline" type="submit" name="action" value="load" formnovalidate>{ data.Editor.Page.T("preset.load") }</button>
 					@presetControlsEditor(data.Editor)
-					<button class="btn" type="submit" name="action" value="review" disabled?={ data.Invitation && !data.ModeEnabled }>{ data.Editor.Page.T("managed.review_button") }</button>
+					<button class="btn" type="submit" name="action" value="review" disabled?={ data.Invitation && !data.ModeEnabled }>{ data.Editor.Page.T("preset.review") }</button>
 				</form>
 			}
 		</div>

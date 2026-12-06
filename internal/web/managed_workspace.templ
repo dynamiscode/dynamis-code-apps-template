@@ -139,6 +139,7 @@ templ managedWorkspaceRecipient(data viewmodel.PageData, offer identity.ManagedW
 			@managedGrantsSummary(data, offer.Grants)
 			if offer.Controls != nil {
 				@managementPresetSummary(data, *offer.Controls)
+				@presetConnectionSummary(data, offer.Connection)
 			}
 			if !modeEnabled {
 				<p>{ data.T("managed.single_mode") }</p>
@@ -182,7 +183,7 @@ templ managedGrantCheckboxes(page viewmodel.PageData, name string, title string,
 }
 
 templ managedGrantsSummary(page viewmodel.PageData, grants identity.ManagementGrants) {
-	<section aria-label={ page.T("managed.grants") }>
+	<div>
 		<h2>{ page.T("managed.grants") }</h2>
 		if grants == (identity.ManagementGrants{}) {
 			<p>{ page.T("managed.grants_none") }</p>
@@ -193,7 +194,7 @@ templ managedGrantsSummary(page viewmodel.PageData, grants identity.ManagementGr
 				@managedGrantSummaryRow(page, page.T("managed.grants_connections"), grants.Connections)
 			</ul>
 		}
-	</section>
+	</div>
 }
 
 templ managedGrantSummaryRow(page viewmodel.PageData, title string, right identity.ManagementRight) {

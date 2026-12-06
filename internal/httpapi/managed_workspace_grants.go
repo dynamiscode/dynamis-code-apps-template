@@ -32,11 +32,14 @@ func (g *managementGrantsInput) grants() (identity.ManagementGrants, bool) {
 }
 
 type managedGrantProposalResponse struct {
-	ID        string                             `json:"id"`
-	Grants    identity.ManagementGrants          `json:"grants"`
-	Controls  *identity.ManagementPresetControls `json:"controls,omitempty"`
-	CreatedAt time.Time                          `json:"createdAt"`
-	Stale     bool                               `json:"stale"`
+	ID         string                             `json:"id"`
+	Grants     identity.ManagementGrants          `json:"grants"`
+	Controls   *identity.ManagementPresetControls `json:"controls,omitempty"`
+	Connection *identity.PresetConnectionSummary  `json:"connection,omitempty"`
+	CreatedAt  time.Time                          `json:"createdAt"`
+	ExpiresAt  *time.Time                         `json:"expiresAt,omitempty"`
+	Expired    bool                               `json:"expired,omitempty"`
+	Stale      bool                               `json:"stale"`
 }
 type managedGrantSourceResponse struct {
 	WorkspaceID   string                    `json:"workspaceId"`
@@ -64,7 +67,11 @@ type managedGrantViewResponse struct {
 func managedGrantDTO(view identity.ManagedGrantView) managedGrantViewResponse {
 	out := managedGrantViewResponse{WorkspaceID: view.WorkspaceID.String(), ManagingWorkspaceID: view.ManagingWorkspaceID.String(), ManagingWorkspaceName: view.ManagingWorkspaceName, Revision: view.Revision, Direct: view.Direct, Effective: view.Effective, Sources: make([]managedGrantSourceResponse, 0, len(view.Sources)), Changes: make([]managedGrantChangeResponse, 0, len(view.Changes))}
 	if view.Pending != nil {
-		out.Pending = &managedGrantProposalResponse{ID: id.EncodeKey(id.TypeManagedGrantProposal, view.Pending.ID), Grants: view.Pending.Grants, Controls: view.Pending.Controls, CreatedAt: view.Pending.CreatedAt, Stale: view.Pending.Stale}
+		out.Pending = &managedGrantProposalResponse{ID: id.EncodeKey(id.TypeManagedGrantProposal, view.Pending.ID), Grants: view.Pending.Grants, Controls: view.Pending.Controls, Connection: view.Pending.Connection, CreatedAt: view.Pending.CreatedAt, Stale: view.Pending.Stale}
+		out.Pending.Expired = view.Pending.Expired
+		if !view.Pending.ExpiresAt.IsZero() {
+			out.Pending.ExpiresAt = &view.Pending.ExpiresAt
+		}
 	}
 	for _, source := range view.Sources {
 		out.Sources = append(out.Sources, managedGrantSourceResponse{WorkspaceID: source.WorkspaceID.String(), WorkspaceName: source.WorkspaceName, Grants: source.Grants})
@@ -174,6 +181,10 @@ func (h *handler) resolveManagedGrants(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 func (h *handler) managedGrantProblem(w http.ResponseWriter, r *http.Request, err error) {
+	if errors.Is(err, identity.ErrManagedGrantExpired) {
+		writeProblem(w, r, http.StatusConflict, "management-grant-expired", "The management request expired. The manager must submit a new request.")
+		return
+	}
 	if errors.Is(err, identity.ErrManagedGrantStale) {
 		writeProblem(w, r, http.StatusConflict, "management-grant-stale", "The management request or authority changed. Review the current state.")
 		return
