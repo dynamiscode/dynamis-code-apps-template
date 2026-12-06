@@ -62,6 +62,9 @@ func (s *Service) createManagedWorkspaceInvitation(ctx context.Context, actor Pr
 	}
 	var connection []byte
 	if controls != nil {
+		if _, err := s.authorizePrincipal(ctx, tx, actor, actor.WorkspaceID, WorkspaceUpdate); err != nil {
+			return ManagedWorkspaceInvitation{}, err
+		}
 		if err := s.validatePresetProvenance(ctx, tx, actor.WorkspaceID, controls.PresetID); err != nil {
 			return ManagedWorkspaceInvitation{}, err
 		}

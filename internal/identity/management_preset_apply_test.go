@@ -52,6 +52,22 @@ func TestManagementPresetExpansionWaitsForApproval(t *testing.T) {
 	if err := db.QueryRow(`SELECT membership_limit FROM managed_workspace_limits WHERE workspace_id = ?`, target).Scan(&limit); err != nil || limit != 3 {
 		t.Fatalf("approved limit: %d %v", limit, err)
 	}
+	grants.Features.Exercise = true
+	controls.Memberships.Value = 2
+	preview, err = service.PreviewManagementPreset(ctx, actor, target, controls)
+	if err != nil {
+		t.Fatal(err)
+	}
+	proposal, err = service.ApplyManagementPreset(ctx, actor, target, controls, preview.Token, AuditContext{})
+	if err != nil || proposal == nil {
+		t.Fatalf("second request: %+v %v", proposal, err)
+	}
+	if err := service.ResolveManagedWorkspaceGrants(ctx, ownerActor, proposal.ID, false, AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.QueryRow(`SELECT membership_limit FROM managed_workspace_limits WHERE workspace_id = ?`, target).Scan(&limit); err != nil || limit != 3 {
+		t.Fatalf("rejection changed limit: %d %v", limit, err)
+	}
 }
 
 func TestManagementPresetInvitationSnapshot(t *testing.T) {
@@ -185,6 +201,11 @@ func TestManagementPresetLeavesAndResetsOnlySelectedLimits(t *testing.T) {
 	if err != nil || preview.RequiresApproval {
 		t.Fatalf("preview: %+v %v", preview, err)
 	}
+	controls.Clients.Value = 5
+	if _, err := service.ApplyManagementPreset(ctx, actor, target, controls, preview.Token, AuditContext{}); !errors.Is(err, ErrManagedGrantStale) {
+		t.Fatalf("changed proposal accepted: %v", err)
+	}
+	controls.Clients.Value = 4
 	proposal, err := service.ApplyManagementPreset(ctx, actor, target, controls, preview.Token, AuditContext{})
 	if err != nil || proposal != nil {
 		t.Fatalf("apply: %+v %v", proposal, err)
@@ -192,5 +213,16 @@ func TestManagementPresetLeavesAndResetsOnlySelectedLimits(t *testing.T) {
 	view, err := service.ManagedLimits(ctx, actor, target)
 	if err != nil || view.Direct.Descendants == nil || *view.Direct.Descendants != 8 || view.Direct.Memberships != nil || view.Direct.Clients == nil || *view.Direct.Clients != 4 {
 		t.Fatalf("unexpected limits: %+v %v", view.Direct, err)
+	}
+	if _, err := db.Exec(`DELETE FROM schema_migrations WHERE version = 40`); err != nil {
+		t.Fatal(err)
+	}
+	controls = ManagementPresetControls{Memberships: &PresetLimit{Action: PresetSet, Value: 1}, Features: map[string]PresetAction{"catalog": PresetSet}}
+	if _, err := service.PreviewManagementPreset(ctx, actor, target, controls); !errors.Is(err, ErrManagementPresetUnavailable) {
+		t.Fatalf("unavailable feature accepted: %v", err)
+	}
+	view, err = service.ManagedLimits(ctx, actor, target)
+	if err != nil || view.Direct.Memberships != nil {
+		t.Fatalf("unavailable control changed limits: %+v %v", view.Direct, err)
 	}
 }

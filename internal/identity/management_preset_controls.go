@@ -10,6 +10,9 @@ import (
 // applyPresetControlsInTx applies only explicitly included controls.
 // The caller must hold the management graph lock and commit the transaction.
 func (s *Service) applyPresetControlsInTx(ctx context.Context, tx *sql.Tx, actor Principal, target WorkspaceID, controls ManagementPresetControls, connection []byte, audit AuditContext) error {
+	if err := s.validatePresetAvailability(ctx, tx, controls); err != nil {
+		return err
+	}
 	if controls.Descendants != nil || controls.Memberships != nil || controls.Clients != nil {
 		var descendants, memberships, clients sql.NullInt64
 		err := s.queryRow(ctx, tx, `SELECT descendant_workspace_limit, membership_limit, client_limit FROM managed_workspace_limits WHERE workspace_id = ?`, target).Scan(&descendants, &memberships, &clients)
