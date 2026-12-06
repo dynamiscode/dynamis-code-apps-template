@@ -50,15 +50,29 @@ func TestManagedConnectionJourney(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var child identity.WorkspaceID
-	now := time.Now().UTC().Format(time.RFC3339Nano)
-	if err := db.QueryRow(`INSERT INTO workspaces (name, created_at) VALUES (?, ?) RETURNING id`, "Child", now).Scan(&child); err != nil {
+	const childEmail = "managed-owner@example.com"
+	invitation, err := auth.CreateManagedWorkspaceInvitation(ctx, manager, childEmail, identity.ManagementGrants{Connections: identity.ManagementRight{Exercise: true, Delegate: true}}, identity.AuditContext{})
+	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(`INSERT INTO workspace_members (workspace_id, user_id, role, created_at) VALUES (?, ?, ?, ?)`, child, owner.UserID, identity.Owner, now); err != nil {
+	handoff, err := auth.BeginManagedWorkspaceInvitationReturn(ctx, invitation.Secret)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(`INSERT INTO managed_workspace_relationships (workspace_id, managing_workspace_id, created_at, grants) VALUES (?, ?, ?, ?)`, child, owner.WorkspaceID, now, `{"connections":{"exercise":true,"delegate":true}}`); err != nil {
+	proof, err := auth.BeginManagedWorkspaceEmailVerification(ctx, handoff.Token, handoff.Binding)
+	if err != nil {
+		t.Fatal(err)
+	}
+	childUser, registered, err := auth.RegisterManagedWorkspaceInvitee(ctx, proof.Secret, fixturePassword)
+	if err != nil {
+		t.Fatal(err)
+	}
+	childSession, err := auth.CreateSession(ctx, childUser, "local", "", time.Hour, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	child, err := auth.AcceptManagedWorkspaceInvitation(ctx, childSession.Secret, registered.Token, registered.Binding, identity.WorkspaceCreateInput{Name: "Child"}, identity.AuditContext{})
+	if err != nil {
 		t.Fatal(err)
 	}
 	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -76,7 +90,7 @@ func TestManagedConnectionJourney(t *testing.T) {
 	if err := mailer.Save(ctx, manager, owner.WorkspaceID, input, identity.AuditContext{}); err != nil {
 		t.Fatal(err)
 	}
-	childActor, err := auth.Authorize(ctx, owner.UserID, child, identity.WorkspaceUpdate)
+	childActor, err := auth.Authorize(ctx, childUser, child, identity.WorkspaceUpdate)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,14 +153,19 @@ func TestManagedConnectionJourney(t *testing.T) {
 	waitVisible(t, tab, `button[value="apply"]`)
 	grantKeyboardActivate(t, tab, `button[value="apply"]`, kb.Enter)
 	waitVisible(t, tab, `button[value="review_remove"]`)
-	navigate(t, tab, "/workspaces/"+child.String()+"/settings/email")
-	if !eval[bool](t, tab, `document.body.textContent.includes("sender@example.com") && document.body.textContent.includes("Manager") && document.body.textContent.includes("Locked")`) {
+	if status := navigateStatus(t, tab, "/workspaces/"+child.String()+"/settings/email"); status != http.StatusForbidden && status != http.StatusNotFound {
+		t.Fatalf("manager obtained child email settings: HTTP %d", status)
+	}
+	childTab := newTab(t, 320, 800, "")
+	signInAs(t, childTab, childEmail, fixturePassword)
+	navigate(t, childTab, "/workspaces/"+child.String()+"/settings/email")
+	if !eval[bool](t, childTab, `document.body.textContent.includes("sender@example.com") && document.body.textContent.includes("Manager") && document.body.textContent.includes("Locked")`) {
 		t.Fatal("owner could not identify the effective managed connection")
 	}
-	if !eval[bool](t, tab, `document.documentElement.scrollWidth <= innerWidth`) {
+	if !eval[bool](t, childTab, `document.documentElement.scrollWidth <= innerWidth`) {
 		t.Fatal("owner connection view overflows on mobile")
 	}
-	expectNoCriticalOrSeriousAxe(t, tab)
+	expectNoCriticalOrSeriousAxe(t, childTab)
 	navigate(t, tab, path)
 	grantKeyboardActivate(t, tab, `button[value="review_remove"]`, kb.Enter)
 	waitVisible(t, tab, `button[value="remove"]`)
@@ -154,4 +173,27 @@ func TestManagedConnectionJourney(t *testing.T) {
 	grantKeyboardActivate(t, tab, `button[value="remove"]`, kb.Enter)
 	waitVisible(t, tab, `button[value="review_apply"]`)
 	eventually(t, tab, `document.body.textContent.includes("local@example.com")`, "local connection was not restored")
+	navigate(t, childTab, "/workspaces/"+child.String()+"/settings/email")
+	if !eval[bool](t, childTab, `document.body.textContent.includes("local@example.com") && !document.body.textContent.includes("Locked")`) {
+		t.Fatal("child owner did not see restored local settings")
+	}
+	grantKeyboardActivate(t, tab, `button[value="review_apply"]`, kb.Enter)
+	waitVisible(t, tab, `button[value="apply"]`)
+	grantKeyboardActivate(t, tab, `button[value="apply"]`, kb.Enter)
+	waitVisible(t, tab, `button[value="review_remove"]`)
+	grantPath := "/workspaces/" + owner.WorkspaceID.String() + "/settings/managed-workspaces/" + child.String() + "/grants"
+	navigate(t, tab, grantPath)
+	grantKeyboardActivate(t, tab, `input[name="connections_exercise"]`, " ")
+	grantKeyboardActivate(t, tab, `input[name="connections_delegate"]`, " ")
+	grantKeyboardActivate(t, tab, `button[value="preview"]`, kb.Enter)
+	waitVisible(t, tab, `button[value="apply"]`)
+	grantKeyboardActivate(t, tab, `button[value="apply"]`, kb.Enter)
+	eventually(t, tab, `document.body.textContent.includes("grants were updated")`, "connection authority was not revoked")
+	if status := navigateStatus(t, tab, path); status != http.StatusForbidden && status != http.StatusNotFound {
+		t.Fatalf("manager retained revoked connection access: HTTP %d", status)
+	}
+	navigate(t, childTab, "/workspaces/"+child.String()+"/settings/email")
+	if !eval[bool](t, childTab, `document.body.textContent.includes("local@example.com") && !document.body.textContent.includes("Locked")`) {
+		t.Fatal("child owner did not regain local settings after revocation")
+	}
 }
