@@ -43,3 +43,23 @@ func TestManagementPresetOwnershipAndCopies(t *testing.T) {
 		t.Fatalf("deleted preset still visible: %+v %v", listed, err)
 	}
 }
+
+func TestPresetInvitationRequiresCurrentTokenScope(t *testing.T) {
+	service, _ := newTestService(t)
+	ctx := context.Background()
+	root := bootstrapOwner(t, service)
+	actor := mustAuthorize(t, service, root.UserID, root.WorkspaceID, WorkspaceUpdate)
+	token, err := service.CreateAPIToken(ctx, actor, "invitation-only", []Permission{"invitations:create"}, nil, AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tokenActor, err := service.AuthenticateAPIToken(ctx, token.Secret, "invitations:create", AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	grants := ManagementGrants{Limits: ManagementRight{Exercise: true}}
+	controls := ManagementPresetControls{Grants: &grants, Memberships: &PresetLimit{Action: PresetSet, Value: 4}}
+	if _, err := service.CreateManagedWorkspaceInvitationWithPreset(ctx, tokenActor, "recipient@example.com", controls, AuditContext{}); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("token without workspace update created controlled invitation: %v", err)
+	}
+}
