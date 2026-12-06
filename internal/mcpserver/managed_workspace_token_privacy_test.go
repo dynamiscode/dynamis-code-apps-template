@@ -56,6 +56,10 @@ func TestManagedGrantMCPExistingTokenRevocationAndPrivacy(t *testing.T) {
 	if result := callTool(t, session, "managed_grants_get_v1", leafArgs); result.IsError {
 		t.Fatalf("initial descendant access: %s", contentText(result))
 	}
+	leafUpdate := map[string]any{"workspaceId": state.workspaceID, "targetId": leaf.String(), "revision": int64(0), "grants": identity.ManagementGrants{}}
+	if result := callTool(t, session, "managed_grants_update_v1", leafUpdate); !result.IsError {
+		t.Fatal("indirect grants were writable")
+	}
 	if result := callTool(t, session, "clients_list_v1", map[string]any{"workspaceId": leaf.String()}); !result.IsError {
 		t.Fatal("management exposed descendant client data")
 	}
@@ -76,6 +80,9 @@ func TestManagedGrantMCPExistingTokenRevocationAndPrivacy(t *testing.T) {
 	}
 	if result := callTool(t, session, "managed_grants_get_v1", leafArgs); !result.IsError {
 		t.Fatal("old token retained descendant access")
+	}
+	if result := callTool(t, session, "managed_grants_update_v1", leafUpdate); !result.IsError {
+		t.Fatal("revoked token changed descendant grants")
 	}
 	if result := callTool(t, session, "clients_list_v1", map[string]any{"workspaceId": leaf.String()}); !result.IsError {
 		t.Fatal("revoked manager accessed descendant clients")

@@ -59,12 +59,24 @@ func TestManagedGrantExistingTokenRevocationAndPrivacy(t *testing.T) {
 		t.Fatalf("CLI initial show: %d %s", code, errout.String())
 	}
 	narrow := `{"revision":0,"grants":{"limits":{"exercise":true,"delegate":false},"features":{"exercise":false,"delegate":false},"connections":{"exercise":false,"delegate":false}}}`
+	if response := serveAuthorized(handler, http.MethodPut, leafPath, narrow, token, nil); response.Code != http.StatusForbidden {
+		t.Fatalf("indirect grants were writable: %d %s", response.Code, response.Body.String())
+	}
+	setLeaf := []string{"management", "set", "--workspace", root, "--target", leaf.String(), "--revision", "0", "--grants", both, "--confirm"}
+	out.Reset()
+	errout.Reset()
+	if code := appctl.Run(setLeaf, env, &out, &errout); code == 0 {
+		t.Fatal("CLI changed an indirect relationship")
+	}
 	changed := serveAuthorized(handler, http.MethodPut, middlePath, narrow, token, nil)
 	if changed.Code != http.StatusOK || !strings.Contains(changed.Body.String(), `"updated"`) {
 		t.Fatalf("revoke: %d %s", changed.Code, changed.Body.String())
 	}
 	get(middlePath, http.StatusOK)
 	get(leafPath, http.StatusForbidden)
+	if response := serveAuthorized(handler, http.MethodPut, leafPath, narrow, token, nil); response.Code != http.StatusForbidden {
+		t.Fatalf("revoked token changed descendant grants: %d %s", response.Code, response.Body.String())
+	}
 	get("/api/v1/workspaces/"+leaf.String()+"/clients", http.StatusNotFound)
 	out.Reset()
 	errout.Reset()
