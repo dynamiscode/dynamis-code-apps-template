@@ -1,0 +1,81 @@
+package bootstrap
+
+import (
+	"context"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"example.com/dynamis-code/apps-template/internal/clients"
+	"example.com/dynamis-code/apps-template/internal/identity"
+	"example.com/dynamis-code/apps-template/internal/platform/config"
+)
+
+func TestManagedWorkspaceFeatureDataBoundaryAcrossSurfaces(t *testing.T) {
+	f := newClientAuthorizationFixture(t, identity.Owner, true)
+	ctx := context.Background()
+	var managerID identity.UserID
+	if err := f.app.DB.QueryRow(`SELECT id FROM users WHERE email = ?`, "b-admin@example.com").Scan(&managerID); err != nil {
+		t.Fatal(err)
+	}
+	manager, err := f.app.Identity.Authorize(ctx, managerID, f.b.id, identity.InvitationsManage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	invitation, err := f.app.Identity.CreateManagedWorkspaceInvitation(ctx, manager, "managed-owner@example.com", identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	handoff, err := f.app.Identity.BeginManagedWorkspaceInvitationReturn(ctx, invitation.Secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	proof, err := f.app.Identity.BeginManagedWorkspaceEmailVerification(ctx, handoff.Token, handoff.Binding)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ownerID, registered, err := f.app.Identity.RegisterManagedWorkspaceInvitee(ctx, proof.Secret, matrixPassword)
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := f.app.Identity.CreateSession(ctx, ownerID, "local", "", time.Hour, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	workspaceID, err := f.app.Identity.AcceptManagedWorkspaceInvitation(ctx, session.Secret, registered.Token, registered.Binding, identity.WorkspaceCreateInput{Name: "Managed target"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, err := f.app.Identity.Authorize(ctx, ownerID, workspaceID, "clients:create")
+	if err != nil {
+		t.Fatal(err)
+	}
+	clientService := clients.NewService(f.app.DB, config.SQLite, f.app.Identity, 64)
+	if _, err := clientService.Create(ctx, owner, workspaceID, clients.Input{DisplayName: "Private managed customer"}, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	ws := matrixWorkspace{id: workspaceID}
+	row := clientAuthorizationMatrix[0]
+	ownerActor := matrixSignIn(t, f.app.Identity, ownerID, workspaceID)
+	ownerResponse := serveMatrixREST(f.app.Handler, ownerActor, row.rest(ws))
+	if ownerResponse.Code != http.StatusOK || !strings.Contains(ownerResponse.Body.String(), "Private managed customer") {
+		t.Fatalf("managed owner REST = %d %s", ownerResponse.Code, ownerResponse.Body.String())
+	}
+	for name, response := range map[string]int{
+		"REST": serveMatrixREST(f.app.Handler, f.bAdmin, row.rest(ws)).Code,
+		"web":  serveMatrixWeb(f.app.Handler, f.bAdmin, row.web(ws)).Code,
+		"MCP":  serveMatrixMCP(f.app.Handler, f.bAdmin, row.mcp(ws), http.StatusOK).Code,
+	} {
+		if response != http.StatusForbidden && response != http.StatusNotFound {
+			t.Errorf("manager %s access = %d", name, response)
+		}
+	}
+	cli := serveMatrixAppctl(f.app.Handler, f.bAdmin, row.appctl(ws))
+	if cli.Code != 3 && cli.Code != 4 {
+		t.Fatalf("manager appctl access = %d: %s", cli.Code, cli.Body.String())
+	}
+	if strings.Contains(cli.Body.String(), "Private managed customer") {
+		t.Fatal("manager CLI received target feature data")
+	}
+}

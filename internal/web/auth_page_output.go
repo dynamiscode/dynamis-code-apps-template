@@ -145,6 +145,8 @@ func (h *Handler) serveAuthPage(view func(*http.Request) authPageOutput) http.Ha
 		case authPageVerification:
 			if result.data.Saved && h.invitationReturnActive(request) {
 				result.data.ReturnTo = invitationContinuePath
+			} else if result.data.Saved && h.managedInvitationActive(request) {
+				result.data.ReturnTo = managedInvitationContinuePath
 			}
 			h.render(writer, result.status, "verification.html", result.data)
 		case authPageOIDCBegin:
@@ -173,7 +175,11 @@ func (h *Handler) serveAuthPage(view func(*http.Request) authPageOutput) http.Ha
 				h.redirect(writer, request, "/login")
 			case authPageInvitationLogout:
 				setInvitationSecurityHeaders(writer)
-				http.Redirect(writer, request, invitationLoginLocation, http.StatusSeeOther)
+				target := result.target
+				if target == "" {
+					target = invitationLoginLocation
+				}
+				http.Redirect(writer, request, target, http.StatusSeeOther)
 			case authPageProviderLogout:
 				h.redirectURL(writer, request, result.target)
 			}

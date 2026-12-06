@@ -1,0 +1,48 @@
+package identity
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+)
+
+var (
+	ErrManagedWorkspaceCapacity          = errors.New("managed workspace capacity reached")
+	ErrManagedWorkspaceCapacityUncertain = errors.New("managed workspace capacity cannot be verified")
+)
+
+func (s *Service) admitManagedWorkspaceGrowth(ctx context.Context, tx *sql.Tx, workspaceID WorkspaceID, workspaceDelta, membershipDelta int64) error {
+	result, err := s.exec(ctx, tx, `UPDATE managed_workspace_capacity_revision SET revision = revision + 1 WHERE id = 1`)
+	if err != nil {
+		return err
+	}
+	if count, err := result.RowsAffected(); err != nil {
+		return err
+	} else if count != 1 {
+		return ErrManagedWorkspaceCapacityUncertain
+	}
+	rows, err := tx.QueryContext(ctx, s.bind(`WITH RECURSIVE ancestors(id) AS (
+		SELECT CAST(? AS BIGINT) UNION SELECT r.managing_workspace_id FROM managed_workspace_relationships r JOIN ancestors a ON r.workspace_id = a.id
+	), subtree(root, id) AS (
+		SELECT id, id FROM ancestors UNION SELECT t.root, r.workspace_id FROM subtree t JOIN managed_workspace_relationships r ON r.managing_workspace_id = t.id
+	)
+	SELECT l.descendant_workspace_limit, l.membership_limit,
+		(SELECT COUNT(*) - 1 FROM subtree t WHERE t.root = l.workspace_id),
+		(SELECT COUNT(*) FROM workspace_members m JOIN subtree t ON t.id = m.workspace_id WHERE t.root = l.workspace_id)
+	FROM managed_workspace_limits l JOIN ancestors a ON a.id = l.workspace_id`), workspaceID)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var workspaceLimit, membershipLimit sql.NullInt64
+		var workspaces, memberships int64
+		if err := rows.Scan(&workspaceLimit, &membershipLimit, &workspaces, &memberships); err != nil {
+			return err
+		}
+		if workspaceDelta > 0 && workspaceLimit.Valid && workspaces+workspaceDelta > workspaceLimit.Int64 || membershipDelta > 0 && membershipLimit.Valid && memberships+membershipDelta > membershipLimit.Int64 {
+			return ErrManagedWorkspaceCapacity
+		}
+	}
+	return rows.Err()
+}

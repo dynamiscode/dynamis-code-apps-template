@@ -92,6 +92,7 @@ templ WorkspaceNav(data viewmodel.PageData) {
 					@navTitle(data.T("navigation.settings_access"))
 				}
 				@sidebarNavLi(data, data.NavPaths["people"], "navigation.members", data.NavPage == "members" || data.NavPage == "invitations")
+				@sidebarNavLi(data, data.NavPaths["managed_workspaces"], "managed.title", data.NavPage == "managed-workspaces")
 				@sidebarNavLi(data, data.NavPaths["roles"], "roles.title", data.NavPage == "roles")
 				@sidebarNavLi(data, data.NavPaths["tokens"], "navigation.tokens", data.NavPage == "tokens")
 				@sidebarNavLi(data, data.NavPaths["member_tokens"], "navigation.member_tokens", data.NavPage == "member_tokens")

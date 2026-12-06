@@ -185,6 +185,7 @@ func (h *Handler) workspaceNavigationPaths(ctx context.Context, principal identi
 	add("intake", "/intake", h.clientsEnabled && has("public_intake:manage"))
 	add("members", "/settings/members", has(identity.MembersRead) || has(identity.MembersDelete))
 	add("invitations", "/settings/invitations", has("invitations:read") || has("invitations:create") || has("invitations:resend") || has("invitations:delete"))
+	add("managed_workspaces", "/settings/managed-workspaces", (principal.Role == identity.Owner || principal.Role == identity.Admin) && has("invitations:read"))
 	paths["people"] = paths["members"]
 	if paths["people"] == "" {
 		paths["people"] = paths["invitations"]

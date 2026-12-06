@@ -316,6 +316,10 @@ func (s *Service) PatchSCIMUser(ctx context.Context, actor Principal, resourceID
 	}
 	if active && !current.Active {
 		if err := s.reactivateSCIMUser(ctx, tx, currentActor, current.UserID, now); err != nil {
+			if errors.Is(err, ErrManagedWorkspaceCapacityUncertain) {
+				_ = tx.Rollback()
+				return SCIMUser{}, s.reportManagedCapacityUncertainty(ctx, actor, audit, err)
+			}
 			return SCIMUser{}, err
 		}
 		current.Role = Member

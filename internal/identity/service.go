@@ -10,6 +10,7 @@ import (
 	"net/mail"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"example.com/dynamis-code/apps-template/internal/platform/config"
@@ -30,14 +31,15 @@ var (
 )
 
 type Service struct {
-	db             *sql.DB
-	driver         config.DatabaseDriver
-	logger         *slog.Logger
-	now            func() time.Time
-	passwordParams passwordParams
-	dummyHash      string
-	mfa            MFAConfig
-	webauthn       *webauthnlib.WebAuthn
+	db              *sql.DB
+	driver          config.DatabaseDriver
+	logger          *slog.Logger
+	now             func() time.Time
+	passwordParams  passwordParams
+	dummyHash       string
+	mfa             MFAConfig
+	webauthn        *webauthnlib.WebAuthn
+	singleWorkspace atomic.Bool
 	// oauthClientLimit bounds MCP OAuth client registrations (see mcp_oauth.go).
 	oauthClientLimit int
 }
@@ -132,6 +134,9 @@ func (s *Service) BootstrapFirstOwner(
 	).Scan(&workspaceID); err != nil {
 		return BootstrapResult{}, fmt.Errorf("create first workspace: %w", err)
 	}
+	if err := s.recordWorkspaceCreator(ctx, tx, workspaceID, userID); err != nil {
+		return BootstrapResult{}, err
+	}
 	if _, err := s.exec(ctx, tx, `
 		INSERT INTO workspace_members (workspace_id, user_id, role, created_at)
 		VALUES (?, ?, ?, ?)
@@ -197,6 +202,9 @@ func (s *Service) CreateWorkspace(
 	if actor.UserID == 0 || actor.AuthMethod == "" {
 		return 0, ErrForbidden
 	}
+	if s.singleWorkspace.Load() {
+		return 0, ErrWorkspaceCreationDisabled
+	}
 	if actor.AuthLevel < AuthLevelMFA {
 		required, err := s.mfaRequiredForRole(ctx, actor.UserID, Owner)
 		if err != nil {
@@ -226,12 +234,22 @@ func (s *Service) CreateWorkspace(
 		return 0, err
 	}
 	defer tx.Rollback()
+	if err := s.checkWorkspaceCreatorAllowance(ctx, tx, actor.UserID); err != nil {
+		if errors.Is(err, ErrWorkspaceCreatorUnknown) {
+			_ = tx.Rollback()
+			return 0, s.reportManagedCapacityUncertainty(ctx, actor, audit, err)
+		}
+		return 0, err
+	}
 	var workspaceID WorkspaceID
 	if err := s.queryRow(ctx, tx,
 		"INSERT INTO workspaces (name, locale, created_at) VALUES (?, ?, ?) RETURNING id",
 		name, workspaceLocale, timestamp(now),
 	).Scan(&workspaceID); err != nil {
 		return 0, fmt.Errorf("create workspace: %w", err)
+	}
+	if err := s.recordWorkspaceCreator(ctx, tx, workspaceID, actor.UserID); err != nil {
+		return 0, err
 	}
 	if _, err := s.exec(ctx, tx, `
 		INSERT INTO workspace_members (workspace_id, user_id, role, created_at)
@@ -644,6 +662,13 @@ func (s *Service) AddMember(
 			return ErrNotFound
 		}
 		return errors.New("user is already a workspace member")
+	}
+	if err := s.admitManagedWorkspaceGrowth(ctx, tx, actor.WorkspaceID, 0, 1); err != nil {
+		if errors.Is(err, ErrManagedWorkspaceCapacityUncertain) {
+			_ = tx.Rollback()
+			return s.reportManagedCapacityUncertainty(ctx, actor, audit, err)
+		}
+		return err
 	}
 	var memberID MemberID
 	if err := s.queryRow(ctx, tx, `

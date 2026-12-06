@@ -47,10 +47,16 @@ func (h *Handler) createWorkspace(writer http.ResponseWriter, request *http.Requ
 			h.renderError(writer, http.StatusInternalServerError)
 			return
 		}
+		message := "Enter a workspace name between 1 and 120 characters."
+		if errors.Is(err, identity.ErrWorkspaceCreatorAllowance) {
+			message = h.catalog.Translate(h.pageLocale(writer, viewmodel.PageData{}), "managed.allowance_reached", nil)
+		} else if errors.Is(err, identity.ErrWorkspaceCreatorUnknown) {
+			message = h.catalog.Translate(h.pageLocale(writer, viewmodel.PageData{}), "managed.attribution_unknown", nil)
+		}
 		h.render(writer, http.StatusUnprocessableEntity, "home.html", viewmodel.PageData{
 			Title: "Workspaces", NavPage: "home", CSRF: csrf, Workspaces: workspaces,
 			CanCreateWorkspace: h.workspaceCreationEnabled(),
-			Error:              "Enter a workspace name between 1 and 120 characters.",
+			Error:              message, WorkspaceName: request.FormValue("name"), WorkspaceLocale: request.FormValue("locale"),
 		})
 		return
 	}

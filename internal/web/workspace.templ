@@ -57,12 +57,12 @@ templ workspaceSelection(data viewmodel.PageData) {
 				<div class="collapse-content">
 					<form data-webmcp-actions="workspace-create" action="/workspaces" method="post">
 						<input type="hidden" name="csrf" value={ data.CSRF }/>
-						@molecules.TextField("workspace-name", data.T("workspace.name"), templ.Attributes{"name": "name", "required": true, "maxlength": "120"})
+						@molecules.TextField("workspace-name", data.T("workspace.name"), templ.Attributes{"name": "name", "value": data.WorkspaceName, "required": true, "maxlength": "120"})
 						@atoms.Select(atoms.SelectProps{
 							ID: "workspace-locale", Name: "locale", Label: data.T("workspace.language_fallback"),
 							Options: []atoms.SelectOption{
-								{Label: data.T("common.english"), Value: "en", Selected: data.Locale == "en"},
-								{Label: data.T("common.spanish"), Value: "es", Selected: data.Locale == "es"},
+								{Label: data.T("common.english"), Value: "en", Selected: data.WorkspaceLocale == "en" || (data.WorkspaceLocale == "" && data.Locale == "en")},
+								{Label: data.T("common.spanish"), Value: "es", Selected: data.WorkspaceLocale == "es" || (data.WorkspaceLocale == "" && data.Locale == "es")},
 							},
 						})
 						@molecules.SubmitButton(data.T("workspace.create"), nil)

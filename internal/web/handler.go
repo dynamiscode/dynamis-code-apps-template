@@ -168,6 +168,7 @@ func firstWebhook(values []*webhooks.Service) webhookManager {
 // multi-workspace list, so handlers built without it are unchanged.
 func (h *Handler) SetWorkspaceMode(mode config.WorkspaceMode) {
 	h.workspaceMode = mode
+	h.identity.SetWorkspaceMode(mode)
 }
 
 func (h *Handler) Routes() http.Handler {
@@ -218,6 +219,8 @@ func (h *Handler) Routes() http.Handler {
 	if h.workspaceCreationEnabled() {
 		mux.HandleFunc("POST /workspaces", h.createWorkspace)
 	}
+	mux.HandleFunc("GET /workspaces/{workspaceId}/settings/managed-workspaces", h.managedWorkspacePage)
+	mux.HandleFunc("POST /workspaces/{workspaceId}/settings/managed-workspaces", h.managedWorkspacePage)
 	mux.HandleFunc("GET /workspaces/{workspaceId}", h.workspaceHome)
 	if h.transactions != nil {
 		mux.HandleFunc("GET /workspaces/{workspaceId}/settings/transactions", h.transactionsSettingsPage)
@@ -374,6 +377,11 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("POST /invitations/{secret}/sign-in", h.serveInvitation(h.invitationSignIn))
 	mux.HandleFunc("GET /invitations/continue", h.serveInvitation(h.invitationContinuePage))
 	mux.HandleFunc("POST /invitations/continue", h.serveInvitation(h.invitationContinuePost))
+	mux.HandleFunc("GET /managed-invitations/{secret}", h.managedInvitationStart)
+	mux.HandleFunc("GET /managed-invitations/continue", h.managedInvitationContinue)
+	mux.HandleFunc("POST /managed-invitations/continue", h.managedInvitationContinue)
+	mux.HandleFunc("GET /managed-invitations/verify/{secret}", h.managedInvitationVerification)
+	mux.HandleFunc("POST /managed-invitations/verify/{secret}", h.managedInvitationVerification)
 	return h.localeMiddleware(mux)
 }
 
@@ -506,6 +514,9 @@ func (h *Handler) logout(request *http.Request) authPageOutput {
 	}
 	if continueInvitation {
 		return authPageOutput{kind: authPageInvitationLogout}
+	}
+	if h.managedInvitationActive(request) {
+		return authPageOutput{kind: authPageInvitationLogout, target: "/login?return_to=%2Fmanaged-invitations%2Fcontinue"}
 	}
 	if h.oidc != nil {
 		if logoutURL, ok := h.oidc.LogoutURL(providerID); ok {

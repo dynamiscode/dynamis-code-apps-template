@@ -34,7 +34,10 @@ func (h *Handler) invitationLoginReturnTo(request *http.Request, candidate strin
 	if candidate == invitationContinuePath && h.invitationReturnActive(request) {
 		return invitationContinuePath
 	}
-	if strings.HasPrefix(candidate, "/invitations/") {
+	if candidate == managedInvitationContinuePath && h.managedInvitationActive(request) {
+		return managedInvitationContinuePath
+	}
+	if strings.HasPrefix(candidate, "/invitations/") || strings.HasPrefix(candidate, "/managed-invitations/") {
 		return "/"
 	}
 	return safeReturnTo(candidate)

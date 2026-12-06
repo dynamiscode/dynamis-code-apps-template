@@ -1,0 +1,164 @@
+package web
+
+import "example.com/dynamis-code/apps-template/internal/identity"
+import "example.com/dynamis-code/apps-template/internal/platform/id"
+import atoms "example.com/dynamis-code/apps-template/internal/web/components/atoms"
+import molecules "example.com/dynamis-code/apps-template/internal/web/components/molecules"
+import templates "example.com/dynamis-code/apps-template/internal/web/components/templates"
+import "example.com/dynamis-code/apps-template/internal/web/viewmodel"
+
+type managedWorkspaceViewData struct {
+	Page viewmodel.PageData
+	Workspaces []identity.WorkspaceSummary
+	Invitations []identity.ManagedWorkspaceInvitationSummary
+	Email string
+	Link string
+	Warning string
+	Step string
+	ModeEnabled bool
+}
+
+templ managedWorkspaceManagement(data managedWorkspaceViewData) {
+	@templates.DashboardShell(data.Page, templates.DashboardSettings) {
+		<div class="settings-page">
+			if data.Step == "review" {
+				<h1 tabindex="-1" if data.Warning == "" { autofocus }>{ data.Page.T("managed.review_button") }</h1>
+			} else {
+				<h1 tabindex="-1" if data.Warning == "" { autofocus }>{ data.Page.T("managed.title") }</h1>
+			}
+			if data.Warning != "" {
+				<div tabindex="-1" autofocus>@molecules.ErrorAlert(data.Warning)</div>
+			}
+			if data.Link != "" {
+				<p role="status">{ data.Page.T("managed.link_ready") }</p>
+				@atoms.PlainInput(atoms.InputProps{ID: "managed-invitation-link", Value: data.Link, Attrs: templ.Attributes{"readonly": true, "aria-label": data.Page.T("managed.copy_link")}})
+				<div>
+					<button type="button" class="btn btn-outline" data-copy-target="managed-invitation-link" data-copy-success={ data.Page.T("intake.copied") }>{ data.Page.T("intake.copy_button") }</button>
+					<span role="status" aria-live="polite" data-copy-status></span>
+					<a class="btn btn-outline" href={ data.Link }>{ data.Page.T("managed.open_link") }</a>
+				</div>
+			}
+			<section aria-labelledby="managed-workspaces-title">
+				<h2 id="managed-workspaces-title">{ data.Page.T("managed.workspaces") }</h2>
+				if len(data.Workspaces) == 0 {
+					<p>{ data.Page.T("managed.empty_workspaces") }</p>
+				}
+				<ul>
+					for _, workspace := range data.Workspaces {
+						<li>{ workspace.Name }</li>
+					}
+				</ul>
+			</section>
+			<section aria-labelledby="managed-invitations-title">
+				<h2 id="managed-invitations-title">{ data.Page.T("managed.invitations") }</h2>
+				if len(data.Invitations) == 0 {
+					<p>{ data.Page.T("managed.empty_invitations") }</p>
+				} else {
+				<div class="overflow-x-auto"><table class="table">
+					<thead><tr><th>{ data.Page.T("common.email") }</th><th>{ data.Page.T("invitations.status") }</th><th>{ data.Page.T("invitations.expires") }</th><th>{ data.Page.T("clients.actions") }</th></tr></thead>
+					<tbody>
+						for _, inv := range data.Invitations {
+							<tr>
+								<th scope="row">{ inv.Email }</th>
+								<td>
+									{ data.Page.T("managed.status_" + inv.Status) }
+									if inv.DeliveryFailed && inv.Status == "pending" {
+										<p>{ data.Page.T("managed.delivery_failed_status") }</p>
+									}
+								</td>
+								<td>{ data.Page.DateTime(inv.ExpiresAt) }</td>
+								<td>
+									if inv.Status == "pending" {
+										<form method="post" action={ "/workspaces/" + data.Page.Workspace.ID.String() + "/settings/managed-workspaces" }>
+											<input type="hidden" name="csrf" value={ data.Page.CSRF }/><input type="hidden" name="invitation_id" value={ id.EncodeKey(id.TypeManagedWorkspaceInvitation, inv.ID) }/>
+											<button class="btn btn-outline" type="submit" name="action" value="resend" disabled?={ !data.ModeEnabled }>{ data.Page.T("invitations.resend") }</button>
+											<label><input type="checkbox" name="confirm_revoke" value="yes"/> { data.Page.T("managed.revoke_confirm") }</label>
+											<button class="btn btn-outline" type="submit" name="action" value="revoke">{ data.Page.T("invitations.revoke") }</button>
+										</form>
+									}
+								</td>
+							</tr>
+						}
+					</tbody>
+				</table></div>
+				}
+			</section>
+			<section aria-labelledby="managed-create-title">
+				<h2 id="managed-create-title">{ data.Page.T("managed.create") }</h2>
+				if !data.ModeEnabled {
+					<p>{ data.Page.T("managed.single_mode") }</p>
+				}
+				<p>{ data.Page.T("managed.offer_explanation") }</p>
+				<form method="post" action={ "/workspaces/" + data.Page.Workspace.ID.String() + "/settings/managed-workspaces" } data-unsaved-warning if data.Step == "review" { data-dirty-on-load }>
+					<input type="hidden" name="csrf" value={ data.Page.CSRF }/>
+					if data.Step == "review" {
+						<p>{ data.Page.T("managed.review") }</p>
+						<p>{ data.Page.T("common.email") }: { data.Email }</p>
+						<input type="hidden" name="email" value={ data.Email }/>
+						<button class="btn btn-outline" name="action" value="edit" type="submit">{ data.Page.T("managed.edit") }</button>
+						<button class="btn" name="action" value="send" type="submit" disabled?={ !data.ModeEnabled }>{ data.Page.T("managed.send") }</button>
+					} else {
+						@atoms.PlainInput(atoms.InputProps{ID: "managed-email", Label: data.Page.T("common.email"), Name: "email", Type: "email", Value: data.Email, Required: true, MaxLength: "320"})
+						<button class="btn" name="action" value="review" type="submit" disabled?={ !data.ModeEnabled }>{ data.Page.T("managed.review_button") }</button>
+					}
+				</form>
+			</section>
+		</div>
+	}
+}
+
+templ managedWorkspaceRecipient(data viewmodel.PageData, offer identity.ManagedWorkspaceInvitation, available bool, modeEnabled bool, name string, selectedLocale string) {
+	@authLayout(data, data.T("managed.recipient_title")) {
+		<h1 tabindex="-1" if data.Error == "" { autofocus }>{ data.T("managed.recipient_title") }</h1>
+		if data.Error != "" {
+			<div tabindex="-1" autofocus>@molecules.ErrorAlert(data.Error)</div>
+		}
+		if data.Saved {
+			<p role="status">{ data.T("managed.verification_sent") }</p>
+		}
+		if available {
+			<p>{ data.T("managed.offered_by", map[string]any{"workspace": offer.ManagingWorkspaceName}) }</p>
+			<p>{ data.T("managed.offer_explanation") }</p>
+			if !modeEnabled {
+				<p>{ data.T("managed.single_mode") }</p>
+			}
+			<form action="/managed-invitations/continue" method="post">
+				<input type="hidden" name="csrf" value={ data.CSRF }/>
+				@atoms.PlainInput(atoms.InputProps{ID: "managed-name", Name: "name", Label: data.T("workspace.name"), Value: name, Required: true, MaxLength: "120"})
+				<label for="managed-locale">{ data.T("workspace.language_fallback") }</label>
+				<select class="select" id="managed-locale" name="locale"><option value="en" selected?={ selectedLocale == "en" }>{ data.T("common.english") }</option><option value="es" selected?={ selectedLocale == "es" || (selectedLocale == "" && data.Locale == "es") }>{ data.T("common.spanish") }</option></select>
+				<button class="btn" name="action" value="accept" type="submit" disabled?={ !modeEnabled }>{ data.T("workspace.create") }</button>
+				<button class="btn btn-outline" name="action" value="decline" type="submit" formnovalidate>{ data.T("managed.decline") }</button>
+			</form>
+		} else {
+			<p>{ data.T("managed.identity_required") }</p>
+			<a class="btn" href="/login?return_to=%2Fmanaged-invitations%2Fcontinue">{ data.T("account.sign_in") }</a>
+			<form method="post" action="/managed-invitations/continue"><input type="hidden" name="csrf" value={ data.CSRF }/><button class="btn btn-outline" type="submit" name="action" value="register">{ data.T("managed.register") }</button></form>
+			if data.InvitationAuthenticated {
+				<a class="btn btn-outline" href="/account">{ data.T("managed.verify_account") }</a>
+				<form method="post" action="/logout"><input type="hidden" name="csrf" value={ data.CSRF }/><button class="btn btn-outline" type="submit">{ data.T("navigation.sign_out") }</button></form>
+			}
+		}
+	}
+}
+
+templ managedWorkspaceRegister(data viewmodel.PageData, proof string) {
+	@authLayout(data, data.T("managed.register")) {
+		<h1>{ data.T("managed.register") }</h1>
+		if data.Error != "" {
+			@molecules.ErrorAlert(data.Error)
+		}
+		<form method="post" action={ "/managed-invitations/verify/" + proof }>
+			<input type="hidden" name="csrf" value={ data.CSRF }/>
+			@atoms.PlainInput(atoms.InputProps{ID: "managed-password", Name: "password", Type: "password", Label: data.T("common.password"), Required: true, Attrs: templ.Attributes{"minlength": "12", "maxlength": "1024", "autocomplete": "new-password"}})
+			<button class="btn" type="submit">{ data.T("managed.register") }</button>
+		</form>
+	}
+}
+
+templ managedWorkspaceUnavailable(data viewmodel.PageData) {
+	@authLayout(data, data.T("managed.recipient_title")) {
+		<h1>{ data.T("managed.recipient_title") }</h1>
+		@molecules.ErrorAlert(data.Error)
+	}
+}

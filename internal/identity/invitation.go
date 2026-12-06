@@ -192,6 +192,14 @@ func (s *Service) AcceptInvitationReturn(
 	}
 	invitation, err = s.acceptLoadedInvitation(ctx, tx, invitation, userID, audit, now)
 	if err != nil {
+		if errors.Is(err, ErrManagedWorkspaceCapacityUncertain) {
+			_ = tx.Rollback()
+			actor := Principal{UserID: userID, WorkspaceID: invitation.WorkspaceID, AuthMethod: "invitation"}
+			return 0, s.reportManagedCapacityUncertainty(ctx, actor, audit, err)
+		}
+		if errors.Is(err, ErrManagedWorkspaceCapacity) {
+			return 0, err
+		}
 		if errors.Is(err, errInvitationAuthority) {
 			_ = tx.Rollback()
 			if auditErr := s.auditRejectedInvitation(ctx, invitation, userID, audit); auditErr != nil {
@@ -752,6 +760,11 @@ func (s *Service) AcceptInvitation(
 	}
 	invitation, err := s.acceptInvitation(ctx, tx, secret, userID, userEmail, audit)
 	if err != nil {
+		if errors.Is(err, ErrManagedWorkspaceCapacityUncertain) {
+			_ = tx.Rollback()
+			actor := Principal{UserID: userID, WorkspaceID: invitation.WorkspaceID, AuthMethod: "invitation"}
+			return 0, s.reportManagedCapacityUncertainty(ctx, actor, audit, err)
+		}
 		if errors.Is(err, errInvitationExpired) {
 			if commitErr := tx.Commit(); commitErr != nil {
 				return 0, commitErr
@@ -821,6 +834,11 @@ func (s *Service) CreateInvitedLocalUser(
 		ctx, tx, invitation, userID, audit, now,
 	)
 	if err != nil {
+		if errors.Is(err, ErrManagedWorkspaceCapacityUncertain) {
+			_ = tx.Rollback()
+			actor := Principal{WorkspaceID: invitation.WorkspaceID, AuthMethod: "invitation"}
+			return 0, 0, s.reportManagedCapacityUncertainty(ctx, actor, audit, err)
+		}
 		if errors.Is(err, errInvitationAuthority) {
 			_ = tx.Rollback()
 			if auditErr := s.auditRejectedInvitation(ctx, invitation, 0, audit); auditErr != nil {
@@ -955,6 +973,15 @@ func (s *Service) acceptLoadedInvitation(
 	currentStatus := invitation.Status(now)
 	if err := ValidateInvitationTransition(currentStatus, InvitationAccepted); err != nil {
 		return Invitation{}, err
+	}
+	var existingMember int
+	if err := s.queryRow(ctx, tx, `SELECT COUNT(*) FROM workspace_members WHERE workspace_id = ? AND user_id = ?`, invitation.WorkspaceID, userID).Scan(&existingMember); err != nil {
+		return Invitation{}, err
+	}
+	if existingMember == 0 {
+		if err := s.admitManagedWorkspaceGrowth(ctx, tx, invitation.WorkspaceID, 0, 1); err != nil {
+			return invitation, err
+		}
 	}
 	memberResult, err := s.exec(ctx, tx, `
 		INSERT INTO workspace_members (workspace_id, user_id, role, created_at)

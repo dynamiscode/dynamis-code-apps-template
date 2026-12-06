@@ -37,15 +37,16 @@ import (
 )
 
 type App struct {
-	DB          *sql.DB
-	Identity    *identity.Service
-	OIDC        *identity.OIDCRegistry
-	Portability *portability.Service
-	Webhooks    *webhooks.Service
-	Files       *appfiles.Service
-	Jobs        *jobs.Queue
-	Handler     http.Handler
-	Telemetry   *telemetry.Provider
+	DB                           *sql.DB
+	Identity                     *identity.Service
+	OIDC                         *identity.OIDCRegistry
+	Portability                  *portability.Service
+	Webhooks                     *webhooks.Service
+	Files                        *appfiles.Service
+	Jobs                         *jobs.Queue
+	Handler                      http.Handler
+	Telemetry                    *telemetry.Provider
+	stopManagedInvitationCleanup func()
 }
 
 func New(ctx context.Context, cfg config.Config) (*App, error) {
@@ -227,12 +228,14 @@ func New(ctx context.Context, cfg config.Config) (*App, error) {
 		webHandler.EnableMCPOAuth(cfg.MCP.OAuthResourceURL)
 	}
 	mux.Handle("/", httpapi.Wrap(webHandler.Routes(), cfg.HTTP, slog.Default()))
+	stopCleanup := startManagedInvitationCleanup(ctx, identityService)
 
 	return &App{
 		DB: db, Identity: identityService, OIDC: oidcRegistry,
 		Portability: portabilityService, Webhooks: webhookService,
 		Files: fileService, Jobs: jobQueue,
-		Handler: telemetry.HTTPHandler(localHTTPOnly(httpapi.LimitPublicIntake(mux, cfg.HTTP.RequestsPerMinute), cfg.HTTP.Secure)), Telemetry: telemetryProvider,
+		stopManagedInvitationCleanup: stopCleanup,
+		Handler:                      telemetry.HTTPHandler(localHTTPOnly(httpapi.LimitPublicIntake(mux, cfg.HTTP.RequestsPerMinute), cfg.HTTP.Secure)), Telemetry: telemetryProvider,
 	}, nil
 }
 
@@ -295,6 +298,9 @@ func Run(ctx context.Context, cfg config.Config) error {
 func (a *App) Close() error {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
+	if a.stopManagedInvitationCleanup != nil {
+		a.stopManagedInvitationCleanup()
+	}
 	if a.Jobs != nil {
 		a.Jobs.Close()
 	}

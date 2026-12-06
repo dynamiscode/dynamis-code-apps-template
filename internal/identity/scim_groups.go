@@ -22,6 +22,9 @@ func (s *Service) reactivateSCIMUser(ctx context.Context, tx *sql.Tx, actor Prin
 		}
 		return err
 	}
+	if err := s.admitManagedWorkspaceGrowth(ctx, tx, actor.WorkspaceID, 0, 1); err != nil {
+		return err
+	}
 	var memberID MemberID
 	if err := s.queryRow(ctx, tx, `INSERT INTO workspace_members (workspace_id, user_id, role, created_at) VALUES (?, ?, ?, ?) RETURNING id`, actor.WorkspaceID, userID, Member, timestamp(now)).Scan(&memberID); err != nil {
 		return err
