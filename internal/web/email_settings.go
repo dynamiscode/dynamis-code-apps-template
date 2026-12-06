@@ -101,6 +101,8 @@ func (h *Handler) emailSettingsSave(writer http.ResponseWriter, request *http.Re
 		message = "Enter the Postmark account token on the first save. Nothing was saved."
 	case errors.Is(err, workspaceemail.ErrPasswordRequired):
 		message = "Enter the password or API key again when the provider, server, port, or username changes."
+	case errors.Is(err, workspaceemail.ErrSettingsStale):
+		message = "Email settings changed while you were saving. Review the current settings and try again."
 	case errors.Is(err, workspaceemail.ErrSecretKey):
 		message = "Secret encryption is not configured. Set ENCRYPTION_KEY and restart the server."
 	case errors.Is(err, workspaceemail.ErrInvalidInput):
@@ -132,6 +134,14 @@ func (h *Handler) renderEmailSettings(
 			}
 			return
 		}
+	}
+	if request.Method == http.MethodPost && status == http.StatusUnprocessableEntity {
+		settings.Provider = request.FormValue("provider")
+		settings.SenderName = request.FormValue("sender_name")
+		settings.SenderAddress = request.FormValue("sender_address")
+		settings.Host = request.FormValue("host")
+		settings.Port, _ = strconv.Atoi(strings.TrimSpace(request.FormValue("port")))
+		settings.Username = request.FormValue("username")
 	}
 	workspaces, err := h.identity.ListWorkspaces(request.Context(), session.UserID)
 	if err != nil {

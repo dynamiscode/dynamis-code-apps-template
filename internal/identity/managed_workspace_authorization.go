@@ -51,6 +51,16 @@ func (s *Service) AuthorizeManagedWorkspaceInTx(ctx context.Context, tx *sql.Tx,
 	return s.authorizeManagedWorkspace(ctx, tx, actor, target, category)
 }
 
+// LockManagedWorkspaceGraphInTx serializes control writes with management changes.
+func (s *Service) LockManagedWorkspaceGraphInTx(ctx context.Context, tx *sql.Tx) error {
+	return s.lockManagedGrantGraph(ctx, tx)
+}
+
+// CheckManagedWorkspaceInTx checks current authority in an existing transaction.
+func (s *Service) CheckManagedWorkspaceInTx(ctx context.Context, tx *sql.Tx, actor Principal, target WorkspaceID, category ManagementCategory) error {
+	return s.authorizeManagedWorkspace(ctx, tx, actor, target, category)
+}
+
 func (s *Service) authorizeManagedWorkspace(ctx context.Context, q rowQueryer, actor Principal, target WorkspaceID, category ManagementCategory) error {
 	if target == actor.WorkspaceID {
 		return ErrForbidden
@@ -59,7 +69,20 @@ func (s *Service) authorizeManagedWorkspace(ctx context.Context, q rowQueryer, a
 	if err != nil || (current.Role != Owner && current.Role != Admin) {
 		return ErrForbidden
 	}
-	allowed, err := s.managementDelegation(ctx, q, actor.WorkspaceID)
+	return s.managedWorkspaceAuthority(ctx, q, actor.WorkspaceID, target, category)
+}
+
+// ManagedWorkspaceAuthorityInTx checks workspace-to-workspace authority without granting membership.
+// Callers must serialize graph changes before relying on this result.
+func (s *Service) ManagedWorkspaceAuthorityInTx(ctx context.Context, tx *sql.Tx, manager, target WorkspaceID, category ManagementCategory) error {
+	return s.managedWorkspaceAuthority(ctx, tx, manager, target, category)
+}
+
+func (s *Service) managedWorkspaceAuthority(ctx context.Context, q rowQueryer, manager, target WorkspaceID, category ManagementCategory) error {
+	if manager == target {
+		return ErrForbidden
+	}
+	allowed, err := s.managementDelegation(ctx, q, manager)
 	if err != nil {
 		return err
 	}
@@ -70,7 +93,7 @@ func (s *Service) authorizeManagedWorkspace(ctx context.Context, q rowQueryer, a
 	seen := map[WorkspaceID]bool{}
 	workspace := target
 	first := true
-	for workspace != actor.WorkspaceID {
+	for workspace != manager {
 		if seen[workspace] {
 			return ErrForbidden
 		}

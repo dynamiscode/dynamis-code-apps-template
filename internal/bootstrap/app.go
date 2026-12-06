@@ -223,7 +223,7 @@ func New(ctx context.Context, cfg config.Config) (*App, error) {
 	mux := http.NewServeMux()
 	mux.Handle("/api/", handler)
 	mux.Handle("/health/", handler)
-	registerAgent(mux, identityService, clientService, transactionsService, cfg)
+	registerAgent(mux, identityService, clientService, transactionsService, mailer, cfg)
 	if cfg.MCP.OAuthBuiltIn {
 		webHandler.EnableMCPOAuth(cfg.MCP.OAuthResourceURL)
 	}

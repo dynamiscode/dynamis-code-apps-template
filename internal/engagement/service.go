@@ -59,6 +59,9 @@ func (s *Service) CreateStage(ctx context.Context, actor identity.Principal, wor
 		return Stage{}, err
 	}
 	defer tx.Rollback()
+	if err := s.admitMutation(ctx, tx, workspaceID); err != nil {
+		return Stage{}, err
+	}
 	if _, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "engagement_stages:create"); err != nil {
 		return Stage{}, err
 	}
@@ -133,6 +136,9 @@ func (s *Service) ArchiveStage(ctx context.Context, actor identity.Principal, wo
 		return err
 	}
 	defer tx.Rollback()
+	if err := s.admitMutation(ctx, tx, workspaceID); err != nil {
+		return err
+	}
 	if _, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "engagement_stages:archive"); err != nil {
 		return err
 	}

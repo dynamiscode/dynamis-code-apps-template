@@ -159,6 +159,25 @@ func (s *Service) Create(
 	input Input,
 	audit identity.AuditContext,
 ) (Client, error) {
+	for attempt := 0; ; attempt++ {
+		client, err := s.create(ctx, actor, workspaceID, input, audit)
+		var state interface{ SQLState() string }
+		if !errors.As(err, &state) || state.SQLState() != "40001" {
+			return client, err
+		}
+		if attempt == 2 || ctx.Err() != nil {
+			return Client{}, identity.ErrManagedWorkspaceCapacityUncertain
+		}
+	}
+}
+
+func (s *Service) create(
+	ctx context.Context,
+	actor identity.Principal,
+	workspaceID identity.WorkspaceID,
+	input Input,
+	audit identity.AuditContext,
+) (Client, error) {
 	normalized, err := normalizeInput(input)
 	if err != nil {
 		return Client{}, err
@@ -168,8 +187,14 @@ func (s *Service) Create(
 		return Client{}, err
 	}
 	defer tx.Rollback()
+	if err := s.admitMutation(ctx, tx, workspaceID); err != nil {
+		return Client{}, err
+	}
 	plan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, clientCreate)
-	if err != nil || !plan.Allows(identity.ResourceAttributes{CreatedBy: plan.UserID}) {
+	if err != nil {
+		return Client{}, err
+	}
+	if !plan.Allows(identity.ResourceAttributes{CreatedBy: plan.UserID}) {
 		return Client{}, identity.ErrForbidden
 	}
 	actor.UserID = plan.UserID
@@ -202,6 +227,9 @@ func (s *Service) CreateIntakeInTx(ctx context.Context, tx *sql.Tx, token string
 }
 
 func (s *Service) createInTx(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspaceID identity.WorkspaceID, normalized Input, audit identity.AuditContext, consent *time.Time) (Client, error) {
+	if err := s.auth.AdmitManagedClientGrowthInTx(ctx, tx, workspaceID); err != nil {
+		return Client{}, err
+	}
 	now := s.now().UTC()
 	client := Client{
 		WorkspaceID: workspaceID,
@@ -308,6 +336,9 @@ func (s *Service) Update(
 		return Client{}, err
 	}
 	defer tx.Rollback()
+	if err := s.admitMutation(ctx, tx, workspaceID); err != nil {
+		return Client{}, err
+	}
 	plan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, clientUpdate)
 	if err != nil {
 		return Client{}, identity.ErrForbidden

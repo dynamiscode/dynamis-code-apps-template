@@ -34,6 +34,11 @@ func (s *Service) SetReminderAuthority(ctx context.Context, actor identity.Princ
 		}
 		return tx.Commit()
 	}
+	for _, feature := range []string{"catalog", "clients"} {
+		if err := s.requireFeatureInTx(ctx, tx, workspace, feature); err != nil {
+			return err
+		}
+	}
 	if user != actor.UserID {
 		return identity.ErrForbidden
 	}
@@ -128,6 +133,20 @@ func (s *Service) ReconcileReminders(ctx context.Context) error {
 			if err != nil {
 				return err
 			}
+			for _, feature := range []string{"catalog", "clients"} {
+				err = s.requireFeatureInTx(ctx, tx, c.workspace, feature)
+				if err != nil {
+					break
+				}
+			}
+			if err != nil {
+				tx.Rollback()
+				if errors.Is(err, identity.ErrForbidden) {
+					after = c.id
+					continue
+				}
+				return err
+			}
 			result, err := tx.ExecContext(ctx, `UPDATE scheduling_bookings SET status = status WHERE workspace_id = $1 AND id = $2`, c.workspace, c.id)
 			if err != nil {
 				tx.Rollback()
@@ -171,6 +190,12 @@ func refreshReminder(ctx context.Context, tx *sql.Tx, workspace identity.Workspa
 
 // RefreshClientRemindersTx updates upcoming reminders with the client's email change.
 func (s *Service) RefreshClientRemindersTx(ctx context.Context, tx *sql.Tx, workspace identity.WorkspaceID, client clients.ClientID) error {
+	if err := s.requireFeatureInTx(ctx, tx, workspace, "catalog"); err != nil {
+		if errors.Is(err, identity.ErrForbidden) {
+			return nil
+		}
+		return err
+	}
 	rows, err := tx.QueryContext(ctx, `SELECT b.id FROM scheduling_bookings b JOIN engagements e ON e.id = b.engagement_id AND e.workspace_id = b.workspace_id WHERE b.workspace_id = $1 AND e.client_id = $2 AND b.status = 'booked' AND b.starts_at > $3 ORDER BY b.id`, workspace, client, time.Now().UTC().Format(bookingTimeLayout))
 	if err != nil {
 		return err
@@ -209,6 +234,23 @@ func (s *Service) ReminderHandler(sender mail.Sender) jobs.Handler {
 		if err := json.Unmarshal([]byte(job.Payload), &request); err != nil || request.BookingID <= 0 {
 			return jobs.Failure{Category: "invalid-reminder"}
 		}
+		admission, err := s.db.BeginTx(ctx, nil)
+		if err != nil {
+			return err
+		}
+		defer admission.Rollback()
+		for _, feature := range []string{"catalog", "clients"} {
+			if err := s.requireFeatureInTx(ctx, admission, job.WorkspaceID, feature); err != nil {
+				if errors.Is(err, identity.ErrForbidden) {
+					return s.denyReminder(ctx, admission, job.WorkspaceID)
+				}
+				return err
+			}
+		}
+		// Admission commits before dispatch; later restrictions apply to subsequent attempts.
+		if err := admission.Commit(); err != nil {
+			return err
+		}
 		delivery := sender
 		if resolver, ok := sender.(interface {
 			SenderFor(context.Context, string) (mail.Sender, error)
@@ -224,6 +266,14 @@ func (s *Service) ReminderHandler(sender mail.Sender) jobs.Handler {
 			return err
 		}
 		defer tx.Rollback()
+		for _, feature := range []string{"catalog", "clients"} {
+			if err := s.requireFeatureInTx(ctx, tx, job.WorkspaceID, feature); err != nil {
+				if errors.Is(err, identity.ErrForbidden) {
+					return s.denyReminder(ctx, tx, job.WorkspaceID)
+				}
+				return err
+			}
+		}
 		principal, err := s.reminderPrincipal(ctx, tx, job.WorkspaceID)
 		if errors.Is(err, sql.ErrNoRows) || errors.Is(err, identity.ErrForbidden) || errors.Is(err, identity.ErrInvalidToken) {
 			return s.denyReminder(ctx, tx, job.WorkspaceID)

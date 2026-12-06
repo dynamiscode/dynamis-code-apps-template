@@ -1,0 +1,84 @@
+package web
+
+import "example.com/dynamis-code/apps-template/internal/identity"
+import molecules "example.com/dynamis-code/apps-template/internal/web/components/molecules"
+import templates "example.com/dynamis-code/apps-template/internal/web/components/templates"
+import "example.com/dynamis-code/apps-template/internal/web/viewmodel"
+
+type managedFeaturePageData struct {
+	Page viewmodel.PageData
+	Path string
+	Manager bool
+	Owner bool
+	Error bool
+	Saved bool
+	Features []string
+	Restrictions []identity.FeatureRestriction
+}
+
+func directFeatureRestriction(data managedFeaturePageData, feature string) bool {
+	for _, restriction := range data.Restrictions {
+		if restriction.Feature == feature && restriction.Direct { return true }
+	}
+	return false
+}
+
+func featureRestricted(data managedFeaturePageData, feature string) bool {
+	for _, restriction := range data.Restrictions {
+		if restriction.Feature == feature { return true }
+	}
+	return false
+}
+
+templ managedFeaturePage(data managedFeaturePageData) {
+	@templates.DashboardShell(data.Page, templates.DashboardSettings) {
+		<div class="settings-page">
+			<h1 tabindex="-1" if !data.Error { autofocus }>{ data.Page.T("managed.features_title") }</h1>
+			if data.Error {
+				<div tabindex="-1" autofocus>@molecules.ErrorAlert(data.Page.T("managed.features_failed"))</div>
+			}
+			if data.Saved {
+				<p role="status">{ data.Page.T("managed.features_saved") }</p>
+			}
+			<p>{ data.Page.T("managed.features_explanation") }</p>
+			for _, feature := range data.Features {
+				<section>
+					<h2>{ data.Page.T("managed.feature_" + feature) }</h2>
+					if feature == "files" && data.Owner {
+						<p><a class="link" href={ data.Path + "/files" }>{ data.Page.T("managed.features_export_files") }</a></p>
+					}
+					if featureRestricted(data, feature) {
+						<p>{ data.Page.T("managed.features_blocked") }</p>
+						<ul>
+							for _, restriction := range data.Restrictions {
+								if restriction.Feature == feature {
+									<li>
+										{ data.Page.T("managed.features_source", map[string]any{"workspace": restriction.ManagingWorkspaceName}) }
+										if restriction.Direct {
+											({ data.Page.T("managed.features_direct") })
+										} else {
+											({ data.Page.T("managed.features_inherited") })
+										}
+									</li>
+								}
+							}
+						</ul>
+					} else {
+						<p>{ data.Page.T("managed.features_allowed") }</p>
+					}
+					if data.Manager {
+						<form method="post" action={ data.Path }>
+							<input type="hidden" name="csrf" value={ data.Page.CSRF }/>
+							<input type="hidden" name="feature" value={ feature }/>
+							if directFeatureRestriction(data, feature) {
+								<button class="btn btn-outline" name="action" value="allow">{ data.Page.T("managed.features_remove") } { data.Page.T("managed.feature_" + feature) }</button>
+							} else {
+								<button class="btn btn-outline" name="action" value="restrict">{ data.Page.T("managed.features_restrict") } { data.Page.T("managed.feature_" + feature) }</button>
+							}
+						</form>
+					}
+				</section>
+			}
+		</div>
+	}
+}

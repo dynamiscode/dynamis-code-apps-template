@@ -225,6 +225,9 @@ func scopeMiddleware(next http.Handler, challenge string) http.Handler {
 }
 
 var managementToolScopes = map[string]identity.Permission{
+	"managed_connection_review_v1": identity.WorkspaceUpdate,
+	"managed_connection_apply_v1":  identity.WorkspaceUpdate,
+	"managed_connection_remove_v1": identity.WorkspaceUpdate,
 	"managed_grants_get_v1":        "invitations:read",
 	"managed_grants_update_v1":     "invitations:create",
 	"management_grants_get_v1":     identity.WorkspaceRead,
@@ -334,7 +337,11 @@ func addToolWithTypes[In, Out any](
 		record.handled, record.toolName, record.annotations = true, tool.Name, tool.Annotations
 		if permission, ok := clientToolScopes[tool.Name]; ok {
 			actor := principal(request)
-			if _, err := h.identity.PlanResourceAccess(ctx, actor, actor.WorkspaceID, permission); err != nil {
+			_, err := h.identity.PlanResourceAccess(ctx, actor, actor.WorkspaceID, permission)
+			if err != nil && tool.Name == "clients_delete_v1" {
+				_, err = h.identity.PlanOwnerRecoveryAccess(ctx, actor, actor.WorkspaceID, permission)
+			}
+			if err != nil {
 				record.err = publicError(err)
 				var none Out
 				return nil, none, record.err

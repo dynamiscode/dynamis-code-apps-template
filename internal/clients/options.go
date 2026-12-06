@@ -55,6 +55,9 @@ func (s *Service) AddOption(
 		return Option{}, err
 	}
 	defer tx.Rollback()
+	if err := s.admitMutation(ctx, tx, workspaceID); err != nil {
+		return Option{}, err
+	}
 	if _, err := s.auth.AuthorizePrincipalInTx(
 		ctx, tx, actor, workspaceID, identity.Permission("client_fields:create"),
 	); err != nil {
@@ -118,6 +121,9 @@ func (s *Service) DeleteOption(
 		return err
 	}
 	defer tx.Rollback()
+	if err := s.admitMutation(ctx, tx, workspaceID); err != nil {
+		return err
+	}
 	if _, err := s.auth.AuthorizePrincipalInTx(
 		ctx, tx, actor, workspaceID, identity.Permission("client_fields:delete"),
 	); err != nil {

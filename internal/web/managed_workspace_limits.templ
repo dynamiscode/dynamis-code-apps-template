@@ -13,6 +13,8 @@ type managedLimitsPageData struct {
 	Memberships string
 	RetainedBytes string
 	FilesEnabled bool
+	Clients string
+	ClientsEnabled bool
 	Error string
 	Notice string
 	Review bool
@@ -50,6 +52,10 @@ templ managedLimitsPage(data managedLimitsPageData) {
 						<input class="input input-bordered" id="retainedBytes" name="retainedBytes" type="number" min="0" step="1" value={ data.RetainedBytes }/>
 						<p>{ data.Page.T("managed.limits_retained_help") }</p>
 					}
+				if data.ClientsEnabled {
+						<label for="clients">{ data.Page.T("managed.limits_clients") }</label>
+						<input class="input input-bordered" id="clients" name="clients" type="number" min="0" step="1" value={ data.Clients }/>
+					}
 					if data.Review {
 						<p role="alert">{ data.Page.T("managed.limits_warning") }</p>
 						<button class="btn" name="action" value="save">{ data.Page.T("managed.limits_save") }</button>
@@ -64,6 +70,9 @@ templ managedLimitsPage(data managedLimitsPageData) {
 					<p>{ data.Page.T("managed.limits_retained_bytes") }: @managedLimitValue(data.Page, data.View.Direct.RetainedBytes)</p>
 					<p>{ data.Page.T("managed.limits_retained_help") }</p>
 				}
+				if data.ClientsEnabled {
+					<p>{ data.Page.T("managed.limits_clients") }: @managedLimitValue(data.Page, data.View.Direct.Clients)</p>
+				}
 			}
 			<h2>{ data.Page.T("managed.limits_inherited") }</h2>
 			<p>{ data.Page.T("managed.limits_shared") }</p>
@@ -77,6 +86,9 @@ templ managedLimitsPage(data managedLimitsPageData) {
 					<p>{ data.Page.T("managed.limits_memberships") }: @managedLimitValue(data.Page, source.Limits.Memberships)</p>
 					if data.FilesEnabled {
 						<p>{ data.Page.T("managed.limits_retained_bytes") }: @managedLimitValue(data.Page, source.Limits.RetainedBytes)</p>
+					}
+					if data.ClientsEnabled {
+						<p>{ data.Page.T("managed.limits_clients") }: @managedLimitValue(data.Page, source.Limits.Clients)</p>
 					}
 				</section>
 			}

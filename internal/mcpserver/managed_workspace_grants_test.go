@@ -81,7 +81,7 @@ func TestManagedGrantMCPConsent(t *testing.T) {
 	if result, err := manager.CallTool(ctx, &mcp.CallToolParams{Name: "managed_limits_update_v1", Arguments: map[string]any{"workspaceId": state.workspaceID, "targetId": child.String(), "descendants": 0}}); err == nil && (result == nil || !result.IsError) {
 		t.Fatal("incomplete limit snapshot was accepted")
 	}
-	limits := map[string]any{"workspaceId": state.workspaceID, "targetId": child.String(), "descendants": 0, "memberships": nil, "retainedBytes": 10}
+	limits := map[string]any{"workspaceId": state.workspaceID, "targetId": child.String(), "descendants": 0, "memberships": nil, "clients": nil, "retainedBytes": 10}
 	if result := callTool(t, decliningManager, "managed_limits_update_v1", limits); !result.IsError {
 		t.Fatal("unconfirmed limit change was accepted")
 	}

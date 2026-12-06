@@ -358,6 +358,15 @@ func (s *Service) authorize(
 	if permission != "" && !permissions[permission] {
 		return Principal{}, ErrForbidden
 	}
+	if feature := featureForPermission(permission); feature != "" {
+		allowed, err := s.featureAvailable(ctx, queryer, workspaceID, feature)
+		if err != nil {
+			return Principal{}, err
+		}
+		if !allowed {
+			return Principal{}, ErrForbidden
+		}
+	}
 	return Principal{
 		UserID:      userID,
 		WorkspaceID: workspaceID,

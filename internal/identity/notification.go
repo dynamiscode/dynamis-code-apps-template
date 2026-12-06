@@ -69,7 +69,7 @@ func (s *Service) CreateNotificationInTx(ctx context.Context, tx *sql.Tx, actor 
 	} else if actor.AuthMethod != "system" && actor.UserID != input.RecipientUserID {
 		return Notification{}, ErrForbidden
 	}
-	if actor.AuthMethod != "system" || input.NotificationType != "public_intake" {
+	if actor.AuthMethod != "system" || (input.NotificationType != "public_intake" && input.NotificationType != "managed_email") {
 		enabled, err := s.notificationEnabled(ctx, tx, input.RecipientUserID, input.WorkspaceID, input.NotificationType)
 		if err != nil {
 			return Notification{}, err

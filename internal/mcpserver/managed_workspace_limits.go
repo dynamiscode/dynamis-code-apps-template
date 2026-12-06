@@ -16,11 +16,13 @@ type managedLimitsUpdateInput struct {
 	TargetID      workspaceShortID `json:"targetId"`
 	Descendants   *int64           `json:"descendants"`
 	Memberships   *int64           `json:"memberships"`
+	Clients       *int64           `json:"clients"`
 	RetainedBytes *int64           `json:"retainedBytes"`
 }
 type managedLimitsValues struct {
 	Descendants   *int64 `json:"descendants"`
 	Memberships   *int64 `json:"memberships"`
+	Clients       *int64 `json:"clients"`
 	RetainedBytes *int64 `json:"retainedBytes"`
 }
 type managedLimitsSource struct {
@@ -34,9 +36,9 @@ type managedLimitsOutput struct {
 }
 
 func limitsToolOutput(view identity.ManagedLimitView) managedLimitsOutput {
-	out := managedLimitsOutput{Direct: managedLimitsValues{view.Direct.Descendants, view.Direct.Memberships, view.Direct.RetainedBytes}, Inherited: make([]managedLimitsSource, 0, len(view.Inherited)), Editable: view.Editable}
+	out := managedLimitsOutput{Direct: managedLimitsValues{view.Direct.Descendants, view.Direct.Memberships, view.Direct.Clients, view.Direct.RetainedBytes}, Inherited: make([]managedLimitsSource, 0, len(view.Inherited)), Editable: view.Editable}
 	for _, source := range view.Inherited {
-		out.Inherited = append(out.Inherited, managedLimitsSource{source.WorkspaceName, managedLimitsValues{source.Limits.Descendants, source.Limits.Memberships, source.Limits.RetainedBytes}})
+		out.Inherited = append(out.Inherited, managedLimitsSource{source.WorkspaceName, managedLimitsValues{source.Limits.Descendants, source.Limits.Memberships, source.Limits.Clients, source.Limits.RetainedBytes}})
 	}
 	return out
 }
@@ -73,7 +75,7 @@ func registerManagedLimitTools(h *handler, server *mcp.Server) {
 		workspace := identity.ParseWorkspaceIDOrZero(string(input.WorkspaceID))
 		target := identity.ParseWorkspaceIDOrZero(string(input.TargetID))
 		run := toolRun{workspaceID: workspace}
-		if workspace == 0 || target == 0 || actor.WorkspaceID != workspace || input.Descendants != nil && *input.Descendants < 0 || input.Memberships != nil && *input.Memberships < 0 || input.RetainedBytes != nil && *input.RetainedBytes < 0 {
+		if workspace == 0 || target == 0 || actor.WorkspaceID != workspace || input.Descendants != nil && *input.Descendants < 0 || input.Memberships != nil && *input.Memberships < 0 || input.Clients != nil && *input.Clients < 0 || input.RetainedBytes != nil && *input.RetainedBytes < 0 {
 			run.err = invalidParameters()
 			return managedGrantMutationOutput{}, run
 		}
@@ -95,7 +97,7 @@ func registerManagedLimitTools(h *handler, server *mcp.Server) {
 			run.pending = pending
 			return managedGrantMutationOutput{}, run
 		}
-		err = h.identity.SetManagedLimits(ctx, actor, target, identity.ManagedWorkspaceLimits{Descendants: input.Descendants, Memberships: input.Memberships, RetainedBytes: input.RetainedBytes}, auditContext(req))
+		err = h.identity.SetManagedLimits(ctx, actor, target, identity.ManagedWorkspaceLimits{Descendants: input.Descendants, Memberships: input.Memberships, Clients: input.Clients, RetainedBytes: input.RetainedBytes}, auditContext(req))
 		run.err = managementToolError(err)
 		return managedGrantMutationOutput{Status: "updated"}, run
 	})

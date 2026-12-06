@@ -183,16 +183,25 @@ func (s *Service) upload(ctx context.Context, actor identity.Principal, workspac
 		s.markFailed(ctx, file.ID)
 		return File{}, err
 	}
+	s.finalizationMu.Lock()
+	defer s.finalizationMu.Unlock()
+	tx, err := s.contentTx(ctx, actor, file.WorkspaceID)
+	if err != nil {
+		return File{}, err
+	}
+	defer tx.Rollback()
 	if err := s.store.Put(ctx, s.storedObjectKey(file), stage, size, detected); err != nil {
+		tx.Rollback()
 		s.markFailed(ctx, file.ID)
 		return File{}, err
 	}
 	if err := closeStage(); err != nil {
+		tx.Rollback()
 		s.markFailed(ctx, file.ID)
 		return File{}, err
 	}
 	closeStage = func() error { return nil }
-	return s.complete(ctx, actor, file, size, detected, digest, audit)
+	return s.completeDB(ctx, tx, actor, file, size, detected, digest, audit)
 }
 
 func (s *Service) claimWriter(ctx context.Context, fileID FileID) error {
@@ -249,22 +258,32 @@ func (s *Service) PutContent(ctx context.Context, actor identity.Principal, work
 		s.markFailed(ctx, file.ID)
 		return File{}, ErrInvalidInput
 	}
+	tx, err := s.contentTx(ctx, actor, file.WorkspaceID)
+	if err != nil {
+		return File{}, err
+	}
+	defer tx.Rollback()
 	if _, err := stage.Seek(0, io.SeekStart); err != nil {
 		return File{}, err
 	}
 	if err := s.store.Put(ctx, s.storedObjectKey(file), stage, size, detected); err != nil {
+		tx.Rollback()
 		s.markFailed(ctx, file.ID)
 		return File{}, err
 	}
 	if err := closeStage(); err != nil {
+		tx.Rollback()
 		s.markFailed(ctx, file.ID)
 		return File{}, err
 	}
 	closeStage = func() error { return nil }
 	if s.store.RequiresCompletion() {
+		if err := tx.Commit(); err != nil {
+			return File{}, err
+		}
 		return file, nil
 	}
-	return s.completeDB(ctx, actor, file, size, detected, digest, audit)
+	return s.completeDB(ctx, tx, actor, file, size, detected, digest, audit)
 }
 
 func (s *Service) Complete(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, fileID FileID, audit identity.AuditContext) (File, error) {
@@ -312,7 +331,12 @@ func (s *Service) Complete(ctx context.Context, actor identity.Principal, worksp
 		s.markFailed(ctx, file.ID)
 		return File{}, ErrInvalidInput
 	}
-	return s.completeDB(ctx, actor, file, size, detected, digest, audit)
+	tx, err := s.contentTx(ctx, actor, file.WorkspaceID)
+	if err != nil {
+		return File{}, err
+	}
+	defer tx.Rollback()
+	return s.completeDB(ctx, tx, actor, file, size, detected, digest, audit)
 }
 
 func (s *Service) List(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, limit int) ([]File, error) {
@@ -367,6 +391,15 @@ type Page struct {
 
 // ListPage returns a workspace-authorized page of ready files, numbered from 1, in a stable order.
 func (s *Service) ListPage(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, input ListInput) (Page, error) {
+	return s.listPage(ctx, actor, workspaceID, input, false)
+}
+
+// ListOwnerExportPage lists files for an authorized owner's explicit export.
+func (s *Service) ListOwnerExportPage(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, input ListInput) (Page, error) {
+	return s.listPage(ctx, actor, workspaceID, input, true)
+}
+
+func (s *Service) listPage(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, input ListInput, ownerExport bool) (Page, error) {
 	if input.Limit < 1 || input.Limit > 100 || input.Match != "" && input.Match != "all" && input.Match != "any" || input.Sort != "original_name" && input.Sort != "size" && input.Sort != "created_at" || len(input.Search) > 200 || len(input.MIME) > 128 || input.Page < 0 || input.Page > 1000000 || input.MinSize != nil && *input.MinSize < 0 || input.MaxSize != nil && *input.MaxSize < 0 || input.MinSize != nil && input.MaxSize != nil && *input.MinSize > *input.MaxSize {
 		return Page{}, ErrInvalidInput
 	}
@@ -378,7 +411,11 @@ func (s *Service) ListPage(ctx context.Context, actor identity.Principal, worksp
 		return Page{}, err
 	}
 	defer tx.Rollback()
-	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, "files:read"); err != nil {
+	if ownerExport {
+		if err := s.authorizeOwnerExport(ctx, tx, actor, workspaceID); err != nil {
+			return Page{}, err
+		}
+	} else if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, "files:read"); err != nil {
 		return Page{}, identity.ErrForbidden
 	}
 	if input.Page == 0 {
@@ -452,7 +489,7 @@ func (s *Service) ListPage(ctx context.Context, actor identity.Principal, worksp
 }
 
 func (s *Service) Get(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, fileID FileID) (File, error) {
-	return s.get(ctx, actor, workspaceID, fileID, "files:read")
+	return s.get(ctx, actor, workspaceID, fileID, false)
 }
 
 // GetInTx retrieves a ready file within an already authorized transaction.
@@ -510,6 +547,30 @@ func (s *Service) Open(ctx context.Context, actor identity.Principal, workspaceI
 	return file, reader, nil
 }
 
+// OpenOwnerExport opens retained file content only for an authorized owner export.
+func (s *Service) OpenOwnerExport(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, fileID FileID) (File, io.ReadCloser, error) {
+	file, err := s.get(ctx, actor, workspaceID, fileID, true)
+	if err != nil {
+		return File{}, nil, err
+	}
+	reader, err := s.store.Get(ctx, s.storedObjectKey(file))
+	if errors.Is(err, ErrObjectNotFound) {
+		return File{}, nil, ErrNotFound
+	}
+	return file, reader, err
+}
+
+func (s *Service) authorizeOwnerExport(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspaceID identity.WorkspaceID) error {
+	export, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "exports:create")
+	if err != nil || !export.Allows(identity.ResourceAttributes{}) {
+		return identity.ErrForbidden
+	}
+	if _, err := s.auth.PlanOwnerRecoveryAccessInTx(ctx, tx, actor, workspaceID, "files:read"); err != nil {
+		return identity.ErrForbidden
+	}
+	return nil
+}
+
 func (s *Service) reserve(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, name string, size int64, audit identity.AuditContext) (File, error) {
 	objectToken, err := id.New()
 	if err != nil {
@@ -522,6 +583,13 @@ func (s *Service) reserve(ctx context.Context, actor identity.Principal, workspa
 	}
 	defer tx.Rollback()
 	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, "files:create"); err != nil {
+		return File{}, identity.ErrForbidden
+	}
+	available, err := s.auth.FeatureAvailableInTx(ctx, tx, workspaceID, "files")
+	if err != nil {
+		return File{}, err
+	}
+	if !available {
 		return File{}, identity.ErrForbidden
 	}
 	if err := s.checkGrowth(ctx, tx, workspaceID, size); err != nil {
@@ -624,21 +692,28 @@ func (s *Service) reserveChunk(ctx context.Context, file File, size int64) error
 	return tx.Commit()
 }
 
-func (s *Service) complete(ctx context.Context, actor identity.Principal, file File, size int64, detected string, digest [32]byte, audit identity.AuditContext) (File, error) {
-	s.finalizationMu.Lock()
-	defer s.finalizationMu.Unlock()
-	return s.completeDB(ctx, actor, file, size, detected, digest, audit)
-}
-
-func (s *Service) completeDB(ctx context.Context, actor identity.Principal, file File, size int64, detected string, digest [32]byte, audit identity.AuditContext) (File, error) {
+func (s *Service) contentTx(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID) (*sql.Tx, error) {
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {
-		return File{}, err
+		return nil, err
 	}
-	defer tx.Rollback()
-	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, file.WorkspaceID, "files:create"); err != nil {
-		return File{}, identity.ErrForbidden
+	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, "files:create"); err != nil {
+		tx.Rollback()
+		return nil, identity.ErrForbidden
 	}
+	available, err := s.auth.FeatureAvailableInTx(ctx, tx, workspaceID, "files")
+	if err != nil {
+		tx.Rollback()
+		return nil, err
+	}
+	if !available {
+		tx.Rollback()
+		return nil, identity.ErrForbidden
+	}
+	return tx, nil
+}
+
+func (s *Service) completeDB(ctx context.Context, tx *sql.Tx, actor identity.Principal, file File, size int64, detected string, digest [32]byte, audit identity.AuditContext) (File, error) {
 	now := s.now().UTC()
 	if err := s.transitionFile(ctx, tx, file.ID, Pending, Ready); err != nil {
 		if errors.Is(err, ErrInvalidTransition) {
@@ -676,7 +751,7 @@ func (s *Service) completeDB(ctx context.Context, actor identity.Principal, file
 	return file, nil
 }
 
-func (s *Service) get(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, fileID FileID, permission identity.Permission) (File, error) {
+func (s *Service) get(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, fileID FileID, ownerExport bool) (File, error) {
 	if workspaceID == 0 {
 		return File{}, ErrInvalidInput
 	}
@@ -688,7 +763,11 @@ func (s *Service) get(ctx context.Context, actor identity.Principal, workspaceID
 		return File{}, err
 	}
 	defer tx.Rollback()
-	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, permission); err != nil {
+	if ownerExport {
+		if err := s.authorizeOwnerExport(ctx, tx, actor, workspaceID); err != nil {
+			return File{}, err
+		}
+	} else if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, "files:read"); err != nil {
 		return File{}, identity.ErrForbidden
 	}
 	var file File
