@@ -1626,12 +1626,14 @@ import (
 	"example.com/dynamis-code/apps-template/internal/clients"
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
+	appmail "example.com/dynamis-code/apps-template/internal/platform/mail"
 )
 
 func registerAgent(
 	_ *http.ServeMux,
 	_ *identity.Service,
 	_ *clients.Service,
+	_ appmail.Sender,
 	_ config.Config,
 ) {}
 `

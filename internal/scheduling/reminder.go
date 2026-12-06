@@ -368,8 +368,23 @@ func (s *Service) ReminderHandler(sender mail.Sender) jobs.Handler {
 			}
 			body := "Your booking starts at " + when.In(location).Format(time.RFC3339) + " (" + zone + ")."
 			key := fmt.Sprintf("booking-reminder/%d/%x", job.ID, sha256.Sum256([]byte(job.Payload+"\x00"+email+"\x00"+body)))
+			if err := tx.Commit(); err != nil {
+				return err
+			}
 			if err := mail.SendIdempotentFor(ctx, delivery, job.WorkspaceID.String(), email, "Booking reminder", body, key); err != nil {
 				return jobs.Failure{Category: "email-delivery"}
+			}
+			tx, err = s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
+			if err != nil {
+				return err
+			}
+			defer tx.Rollback()
+			result, err := tx.ExecContext(ctx, `UPDATE background_jobs SET status = status WHERE id = $1 AND status = 'running' AND lease_token = $2`, job.ID, job.LeaseToken)
+			if err != nil {
+				return err
+			}
+			if n, err := result.RowsAffected(); err != nil || n == 0 {
+				return err
 			}
 			if err := s.auth.RecordAuditInTx(ctx, tx, identity.AuditEvent{
 				EventType: "booking.reminder_sent", ActorUserID: principal.UserID, AuthMethod: principal.AuthMethod,

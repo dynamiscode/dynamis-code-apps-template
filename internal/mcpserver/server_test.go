@@ -26,6 +26,31 @@ import (
 
 const testRequestID = "0123456789abcdef0123456789abcdef"
 
+// connectClient opens a session with a bearer token. confirm answers every
+// human-approval prompt, so destructive calls either run or are declined.
+func connectClient(t *testing.T, handler http.Handler, secret string, confirm bool) *mcp.ClientSession {
+	t.Helper()
+	server := httptest.NewServer(handler)
+	t.Cleanup(server.Close)
+	client := mcp.NewClient(&mcp.Implementation{Name: "mcp-test", Version: "1.0.0"}, &mcp.ClientOptions{
+		ElicitationHandler: func(context.Context, *mcp.ElicitRequest) (*mcp.ElicitResult, error) {
+			if confirm {
+				return &mcp.ElicitResult{Action: "accept", Content: map[string]any{"confirm": true}}, nil
+			}
+			return &mcp.ElicitResult{Action: "decline"}, nil
+		},
+	})
+	session, err := client.Connect(context.Background(), &mcp.StreamableClientTransport{
+		Endpoint: server.URL, HTTPClient: &http.Client{Transport: &authTransport{token: secret}},
+		DisableStandaloneSSE: true, MaxRetries: -1,
+	}, nil)
+	if err != nil {
+		t.Fatalf("Connect() error = %v", err)
+	}
+	t.Cleanup(func() { session.Close() })
+	return session
+}
+
 type testState struct {
 	db           *sql.DB
 	auth         *identity.Service
