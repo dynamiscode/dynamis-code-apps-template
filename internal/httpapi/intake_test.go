@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"net/http"
+	"strings"
 	"testing"
 
 	"example.com/dynamis-code/apps-template/internal/engagement"
@@ -41,6 +42,16 @@ func TestPublicIntakeSubmission(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /api/v1/intake/{token}", h.submitPublicIntake)
 	path := "/api/v1/intake/" + token
+	if _, err := db.Exec(`INSERT INTO managed_workspace_limits (workspace_id, client_limit) VALUES (?, 0)`, workspace); err != nil {
+		t.Fatal(err)
+	}
+	blocked := serve(mux, http.MethodPost, path, `{"name":"Visitor","email":"visitor@example.com","consent":true}`, "application/json")
+	if blocked.Code != http.StatusServiceUnavailable || !strings.Contains(blocked.Body.String(), `"code":"intake-unavailable"`) {
+		t.Fatalf("quota rejection: %d %s", blocked.Code, blocked.Body.String())
+	}
+	if _, err := db.Exec(`UPDATE managed_workspace_limits SET client_limit = NULL WHERE workspace_id = ?`, workspace); err != nil {
+		t.Fatal(err)
+	}
 	response := serve(mux, http.MethodPost, path, `{"name":"Visitor","email":"visitor@example.com","consent":true}`, "application/json")
 	if response.Code != http.StatusNoContent || response.Body.Len() != 0 {
 		t.Fatalf("submit: %d %s", response.Code, response.Body.String())
