@@ -49,6 +49,9 @@ func TestPostgresManagedMembershipConcurrentAdmissions(t *testing.T) {
 			successes++
 			continue
 		}
+		if !errors.Is(result, ErrManagedMembershipCapacity) && !errors.Is(result, ErrManagedWorkspaceAdmissionRetry) {
+			t.Fatalf("losing admission must report membership capacity or retry guidance: %v", result)
+		}
 		if retry := a.AddMember(ctx, actor, users[i], Admin, AuditContext{}); !errors.Is(retry, ErrManagedMembershipCapacity) {
 			t.Fatalf("loser retry = %v (initial %v)", retry, result)
 		}

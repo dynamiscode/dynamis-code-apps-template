@@ -12,6 +12,7 @@ var (
 	ErrManagedWorkspaceCapacityUncertain = errors.New("managed workspace capacity cannot be verified")
 	ErrManagedWorkspaceCountCapacity     = fmt.Errorf("%w: workspace", ErrManagedWorkspaceCapacity)
 	ErrManagedMembershipCapacity         = fmt.Errorf("%w: membership", ErrManagedWorkspaceCapacity)
+	ErrManagedWorkspaceAdmissionRetry    = errors.New("membership admission conflicted; retry")
 )
 
 func (s *Service) admitManagedWorkspaceGrowth(ctx context.Context, tx *sql.Tx, workspaceID WorkspaceID, workspaceDelta, membershipDelta int64) error {

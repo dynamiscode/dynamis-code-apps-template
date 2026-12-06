@@ -799,7 +799,7 @@ func (h *Handler) invitationPost(request *http.Request) invitationOutput {
 		return invitationOutput{kind: invitationNotice, target: h.invitationDestination(request.Context(), cookieValue(request, "session"), workspaceID)}
 	}
 	if err != nil {
-		return h.invitationPageResult(request, http.StatusUnprocessableEntity, "invitations.accept_failed")
+		return h.invitationPageResult(request, http.StatusUnprocessableEntity, invitationAdmissionErrorKey(err, "invitations.accept_failed"))
 	}
 	return invitationOutput{kind: invitationRedirect, target: h.invitationDestination(request.Context(), cookieValue(request, "session"), workspaceID)}
 }
