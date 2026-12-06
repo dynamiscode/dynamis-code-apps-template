@@ -233,6 +233,83 @@ func TestRetainedBytesEnforceAncestorAndPreserveReservation(t *testing.T) {
 	}
 }
 
+func TestCopyChargesEachLogicalFile(t *testing.T) {
+	ctx := context.Background()
+	db := openTestDB(t)
+	auth, err := identity.NewService(db, config.SQLite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, err := auth.BootstrapFirstOwner(ctx, identity.BootstrapInput{
+		Email: "copy@example.com", Password: "long-enough-password", WorkspaceName: "Copies",
+	}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := newLocalStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := NewService(db, config.SQLite, auth, store, 10, 10, 0, "")
+	actor, err := auth.Authorize(ctx, owner.UserID, owner.WorkspaceID, identity.ResourcesWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	source, err := service.Upload(ctx, actor, owner.WorkspaceID, "source.txt", strings.NewReader("hello"), identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	copied, err := service.Copy(ctx, actor, owner.WorkspaceID, source.ID, identity.AuditContext{})
+	if err != nil || copied.ID == source.ID || copied.Size != source.Size || copied.SHA256 == nil || *copied.SHA256 != *source.SHA256 {
+		t.Fatalf("copy = %+v, %v", copied, err)
+	}
+	if _, err := service.Copy(ctx, actor, owner.WorkspaceID, source.ID, identity.AuditContext{}); !errors.Is(err, ErrLimit) {
+		t.Fatalf("copy over quota = %v, want ErrLimit", err)
+	}
+	files, err := service.List(ctx, actor, owner.WorkspaceID, 10)
+	if err != nil || len(files) != 2 {
+		t.Fatalf("visible files = %+v, %v", files, err)
+	}
+}
+
+func TestCopyRejectsChangedSourceWithoutPublishing(t *testing.T) {
+	ctx := context.Background()
+	db := openTestDB(t)
+	auth, err := identity.NewService(db, config.SQLite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, err := auth.BootstrapFirstOwner(ctx, identity.BootstrapInput{
+		Email: "changed-copy@example.com", Password: "long-enough-password", WorkspaceName: "Changed source",
+	}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := newLocalStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := NewService(db, config.SQLite, auth, store, 20, 20, 0, "")
+	actor, err := auth.Authorize(ctx, owner.UserID, owner.WorkspaceID, identity.ResourcesWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	source, err := service.Upload(ctx, actor, owner.WorkspaceID, "source.txt", strings.NewReader("hello"), identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Put(ctx, source.storageKey, strings.NewReader("other"), 5, "text/plain"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.Copy(ctx, actor, owner.WorkspaceID, source.ID, identity.AuditContext{}); !errors.Is(err, ErrNotReady) {
+		t.Fatalf("copy of changed source = %v, want ErrNotReady", err)
+	}
+	files, err := service.List(ctx, actor, owner.WorkspaceID, 10)
+	if err != nil || len(files) != 1 {
+		t.Fatalf("visible files = %+v, %v", files, err)
+	}
+}
+
 type gatedFileReader struct {
 	started chan struct{}
 	release chan struct{}

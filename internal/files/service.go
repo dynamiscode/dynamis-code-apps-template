@@ -121,6 +121,23 @@ func (s *Service) Initiate(ctx context.Context, actor identity.Principal, worksp
 }
 
 func (s *Service) Upload(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, originalName string, source io.Reader, audit identity.AuditContext) (File, error) {
+	return s.upload(ctx, actor, workspaceID, originalName, source, nil, audit)
+}
+
+// Copy stores a separate logical file from one verified source version.
+func (s *Service) Copy(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, sourceID FileID, audit identity.AuditContext) (File, error) {
+	source, reader, err := s.Open(ctx, actor, workspaceID, sourceID)
+	if err != nil {
+		return File{}, err
+	}
+	defer reader.Close()
+	if source.SHA256 == nil {
+		return File{}, ErrNotReady
+	}
+	return s.upload(ctx, actor, workspaceID, source.OriginalName, reader, source.SHA256, audit)
+}
+
+func (s *Service) upload(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, originalName string, source io.Reader, expectedDigest *string, audit identity.AuditContext) (File, error) {
 	name, err := safeFilename(originalName)
 	if err != nil {
 		return File{}, ErrInvalidInput
@@ -157,6 +174,10 @@ func (s *Service) Upload(ctx context.Context, actor identity.Principal, workspac
 			return File{}, err
 		}
 		return File{}, ErrInvalidInput
+	}
+	if expectedDigest != nil && hex.EncodeToString(digest[:]) != *expectedDigest {
+		s.markFailed(ctx, file.ID)
+		return File{}, ErrNotReady
 	}
 	if _, err := stage.Seek(0, io.SeekStart); err != nil {
 		s.markFailed(ctx, file.ID)
