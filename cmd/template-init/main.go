@@ -513,8 +513,7 @@ func disableCurrencyOAuthSource(relative string, raw []byte) []byte {
 		if strings.Contains(value, `"client_fields:delete",`) {
 			value = strings.Replace(value, `"client_fields:delete",`, `"client_fields:delete":`, 1)
 		} else {
-			value = strings.Replace(value, "ResourcesRead, ResourcesWrite,", "ResourcesRead, ResourcesWrite:", 1)
-			value = strings.Replace(value, "identity.ResourcesRead, identity.ResourcesWrite,", "identity.ResourcesRead, identity.ResourcesWrite:", 1)
+			value = strings.Replace(value, `"invitations:create",`, `"invitations:create":`, 1)
 		}
 	case "internal/mcpserver/oauth.go":
 		value = removeLinesContaining(value, `"currencies:read",`)
@@ -661,7 +660,7 @@ func catalogPath(relative string) bool {
 		relative == "internal/platform/database/migrate_workspace_currencies_postgres_test.go" ||
 		relative == "internal/platform/database/migrate_catalog_currencies_test.go" ||
 		relative == "internal/web/catalog.templ" || relative == "internal/web/catalog_templ.go" ||
-		relative == "internal/scheduling/booking.go" || relative == "internal/scheduling/move.go" || relative == "internal/scheduling/hours_bounds_test.go" || relative == "internal/platform/database/migrations/000048_scheduling_bookings.sql" ||
+		relative == "internal/scheduling/booking.go" || relative == "internal/scheduling/move.go" || relative == "internal/scheduling/hours_bounds_test.go" || relative == "internal/scheduling/feature_admission_test.go" || relative == "internal/platform/database/migrations/000048_scheduling_bookings.sql" ||
 		relative == "internal/platform/database/migrations/000049_scheduling_engagement.sql" || relative == "internal/platform/database/migrations/000050_scheduling_booking_moves.sql" ||
 		relative == "internal/platform/database/migrations/000040_catalog.sql" ||
 		relative == "internal/platform/database/migrations/000041_catalog_prices.sql" ||
@@ -820,9 +819,11 @@ func filesPath(relative string) bool {
 	return relative == "internal/files" || strings.HasPrefix(relative, "internal/files/") ||
 		relative == "internal/httpapi/files.go" || relative == "internal/httpapi/files_test.go" || relative == "internal/web/files.go" || relative == "internal/web/files_test.go" ||
 		relative == "internal/web/files.templ" || relative == "internal/web/files_templ.go" ||
+		relative == "internal/web/files_export.go" || relative == "internal/web/files_export.templ" || relative == "internal/web/files_export_templ.go" ||
 		relative == "internal/web/files_stream_test.go" ||
 		relative == "internal/web/viewmodel/files.go" || relative == "internal/web/files_actions.go" || relative == "internal/web/files_order.go" || relative == "docs/files-417-evidence.md" ||
 		relative == "internal/web/files_no_javascript_test.go" || relative == "internal/browsertest/files_test.go" ||
+		relative == "internal/browsertest/managed_workspace_features_test.go" ||
 		relative == "internal/platform/database/migrations/000014_files.sql" ||
 		relative == "internal/platform/database/migrations/000020_file_short_ids.sql" ||
 		relative == "internal/engagement/agreement_test.go" || relative == "internal/web/agreement_files_test.go" ||
@@ -845,6 +846,13 @@ func clientsPath(relative string) bool {
 		relative == "internal/platform/database/migrations/000042_public_intake.sql" || relative == "internal/platform/database/migrations/000055_public_intake_encrypted_token.sql" ||
 		relative == "internal/webhooks/client_events_test.go" || relative == "internal/webhooks/service_ids_test.go" ||
 		relative == "internal/identity/engagement_membership_test.go" ||
+		relative == "internal/bootstrap/managed_workspace_surfaces_test.go" ||
+		relative == "internal/bootstrap/client_feature_restriction_test.go" ||
+		relative == "internal/httpapi/managed_workspace_grants_test.go" || relative == "internal/httpapi/managed_workspace_token_privacy_test.go" ||
+		relative == "internal/mcpserver/managed_workspace_token_privacy_test.go" ||
+		relative == "internal/identity/managed_workspace_features_test.go" || relative == "internal/identity/managed_feature_race_test.go" ||
+		relative == "internal/portability/managed_features_test.go" || relative == "internal/browsertest/managed_workspace_features_test.go" ||
+		relative == "internal/engagement/feature_restriction_test.go" ||
 		relative == "internal/identity/mcp_oauth_conditional_test.go" ||
 		relative == "internal/engagement/engagement.go" || relative == "internal/engagement/list.go" || relative == "internal/engagement/list_test.go" ||
 		relative == "internal/engagement/access.go" || relative == "internal/engagement/access_list_test.go" ||
@@ -926,6 +934,10 @@ func clientsPath(relative string) bool {
 // the rest of the file compiles unchanged.
 func disableClientsSource(relative string, raw []byte) []byte {
 	value := string(raw)
+	if strings.HasPrefix(relative, "internal/engagement/") {
+		value = strings.ReplaceAll(value, "\tif err := s.admitMutation(ctx, tx, workspaceID); err != nil {\n\t\treturn err\n\t}\n", "")
+		value = strings.ReplaceAll(value, "\tif err := s.admitMutation(ctx, tx, workspaceID); err != nil {\n\t\treturn Stage{}, err\n\t}\n", "")
+	}
 	switch relative {
 	case "internal/identity/workspace_roles.go":
 		for _, group := range []string{`{"clients",`, `{"client_fields",`, `{"engagements",`, `{"public_intake",`} {
@@ -1452,7 +1464,7 @@ func disableFilesSource(relative string, raw []byte) []byte {
 	case "internal/bootstrap/app.go":
 		value = removeImport(value, "appfiles")
 		value = removeLineStarting(value, "\twebHandler.EnableFilesPreferences(")
-		value = strings.Replace(value, "\tFiles       *appfiles.Service\n", "", 1)
+		value = removeLineStarting(value, "\tFiles ")
 		value = removeText(value, "\tstorageConfig := cfg.Storage", "\tif err := jobQueue.Register(webhooks.JobKind")
 		value = strings.ReplaceAll(value, "httpapi.NewHandlerWithWebhooksAndFiles", "httpapi.NewHandlerWithWebhooks")
 		value = strings.ReplaceAll(value, "web.NewHandlerWithServicesAndFilesAndSharing", "web.NewHandlerWithServices")
@@ -1601,7 +1613,9 @@ func agentPath(relative string) bool {
 	return relative == "cmd/appctl" || strings.HasPrefix(relative, "cmd/appctl/") ||
 		relative == "internal/appctl" || strings.HasPrefix(relative, "internal/appctl/") ||
 		relative == "internal/mcpserver" || strings.HasPrefix(relative, "internal/mcpserver/") ||
-		relative == "internal/bootstrap/agent_smoke_test.go"
+		relative == "internal/bootstrap/agent_smoke_test.go" ||
+		relative == "internal/httpapi/managed_workspace_grants_test.go" ||
+		relative == "internal/httpapi/managed_workspace_token_privacy_test.go"
 }
 
 const disabledAgent = `package bootstrap

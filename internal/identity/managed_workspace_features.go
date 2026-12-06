@@ -1,0 +1,201 @@
+package identity
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+)
+
+// FeatureRestriction identifies an ancestor's restriction without exposing workspace data.
+type FeatureRestriction struct {
+	Feature               string
+	ManagingWorkspaceID   WorkspaceID
+	ManagingWorkspaceName string
+	Direct                bool
+}
+
+// ManagedFeatureRestrictions returns restrictions visible to a manager or workspace member.
+func (s *Service) ManagedFeatureRestrictions(ctx context.Context, actor Principal, target WorkspaceID) ([]FeatureRestriction, error) {
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable, ReadOnly: true})
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	if actor.WorkspaceID == target {
+		if _, err := s.authorizePrincipal(ctx, tx, actor, target, WorkspaceRead); err != nil {
+			return nil, err
+		}
+	} else if err := s.authorizeManagedWorkspace(ctx, tx, actor, target, ManagementFeatures); err != nil {
+		return nil, err
+	}
+	var result []FeatureRestriction
+	seen := map[WorkspaceID]bool{}
+	for workspace := target; ; {
+		if seen[workspace] {
+			return nil, ErrForbidden
+		}
+		seen[workspace] = true
+		var parent WorkspaceID
+		var name string
+		err := s.queryRow(ctx, tx, `SELECT r.managing_workspace_id, w.name FROM managed_workspace_relationships r JOIN workspaces w ON w.id = r.managing_workspace_id WHERE r.workspace_id = ?`, workspace).Scan(&parent, &name)
+		if errors.Is(err, sql.ErrNoRows) {
+			break
+		}
+		if err != nil {
+			return nil, err
+		}
+		rows, err := tx.QueryContext(ctx, s.bind(`SELECT feature FROM managed_feature_restrictions WHERE workspace_id = ? ORDER BY feature`), workspace)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var feature string
+			if err := rows.Scan(&feature); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			result = append(result, FeatureRestriction{Feature: feature, ManagingWorkspaceID: parent, ManagingWorkspaceName: name, Direct: workspace == target})
+		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		if err := rows.Close(); err != nil {
+			return nil, err
+		}
+		workspace = parent
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return result, nil
+}
+
+// FeatureAvailable checks every ancestor's retained restriction.
+func (s *Service) FeatureAvailable(ctx context.Context, workspace WorkspaceID, feature string) (bool, error) {
+	return s.featureAvailable(ctx, s.db, workspace, feature)
+}
+
+// FeatureAvailableInTx serializes admission against changes to restrictions and grants.
+func (s *Service) FeatureAvailableInTx(ctx context.Context, tx *sql.Tx, workspace WorkspaceID, feature string) (bool, error) {
+	if err := s.lockManagedGrantGraph(ctx, tx); err != nil {
+		return false, err
+	}
+	return s.featureAvailable(ctx, tx, workspace, feature)
+}
+
+func (s *Service) featureAvailable(ctx context.Context, q rowQueryer, workspace WorkspaceID, feature string) (bool, error) {
+	seen := map[WorkspaceID]bool{}
+	for {
+		if seen[workspace] {
+			return false, ErrForbidden
+		}
+		seen[workspace] = true
+		var parent WorkspaceID
+		var restricted bool
+		err := s.queryRow(ctx, q, `SELECT r.managing_workspace_id, EXISTS (SELECT 1 FROM managed_feature_restrictions f WHERE f.workspace_id = r.workspace_id AND f.feature = ?) FROM managed_workspace_relationships r WHERE r.workspace_id = ?`, feature, workspace).Scan(&parent, &restricted)
+		if errors.Is(err, sql.ErrNoRows) {
+			return true, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		if restricted {
+			return false, nil
+		}
+		workspace = parent
+	}
+}
+
+// SetManagedFeatureRestriction changes only the direct manager's control.
+func (s *Service) SetManagedFeatureRestriction(ctx context.Context, actor Principal, target WorkspaceID, feature string, restricted bool, audit AuditContext) error {
+	var version int
+	switch feature {
+	case "clients":
+		version = 22
+	case "catalog":
+		version = 40
+	case "transactions":
+		version = 57
+	case "files":
+		version = 14
+	default:
+		return ErrForbidden
+	}
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := s.AuthorizeManagedWorkspaceInTx(ctx, tx, actor, target, ManagementFeatures); err != nil {
+		return err
+	}
+	var installed int
+	if err := s.queryRow(ctx, tx, `SELECT COUNT(*) FROM schema_migrations WHERE version = ?`, version).Scan(&installed); err != nil {
+		return err
+	}
+	if installed == 0 {
+		return ErrForbidden
+	}
+	var parent WorkspaceID
+	if err := s.queryRow(ctx, tx, `SELECT managing_workspace_id FROM managed_workspace_relationships WHERE workspace_id = ?`, target).Scan(&parent); err != nil {
+		return err
+	}
+	if parent != actor.WorkspaceID {
+		return ErrForbidden
+	}
+	if restricted {
+		_, err = s.exec(ctx, tx, `INSERT INTO managed_feature_restrictions (workspace_id, feature) VALUES (?, ?) ON CONFLICT (workspace_id, feature) DO NOTHING`, target, feature)
+	} else {
+		_, err = s.exec(ctx, tx, `DELETE FROM managed_feature_restrictions WHERE workspace_id = ? AND feature = ?`, target, feature)
+	}
+	if err != nil {
+		return err
+	}
+	if err := s.audit(ctx, tx, AuditEvent{EventType: "managed_workspace.feature_restriction", ActorUserID: actor.UserID, AuthMethod: actor.AuthMethod, WorkspaceID: actor.WorkspaceID, TargetType: "workspace", TargetKey: int64(target), Action: "managed_workspace.feature_restriction", Outcome: "success", RequestID: audit.RequestID, SourceAddress: audit.SourceAddress, Metadata: metadata(map[string]any{"feature": feature, "restricted": restricted}), CreatedAt: s.now().UTC()}); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func featureForPermission(permission Permission) string {
+	switch permission {
+	case "clients:read", "clients:create", "clients:update", "clients:archive", "clients:restore", "clients:delete",
+		"client_fields:read", "client_fields:create", "client_fields:archive", "client_fields:restore", "client_fields:delete",
+		"engagements:read", "engagements:create", "engagements:update", "engagements:delete",
+		"engagement_stages:read", "engagement_stages:create", "engagement_stages:update", "engagement_stages:archive",
+		"public_intake:manage":
+		return "clients"
+	case "scheduling_resources:read", "scheduling_resources:create", "scheduling_resources:update",
+		"working_hours:read", "working_hours:update", "bookings:read", "bookings:create", "bookings:update",
+		"catalog_entries:read", "catalog_entries:create", "catalog_entries:update", "catalog_entries:archive", "catalog_entries:restore", "catalog_entries:delete",
+		"prices:read", "prices:create", "prices:update", "prices:delete":
+		return "catalog"
+	case "transactions:read", "transactions:create", "transactions:update", "transactions:void", "transaction_totals:read",
+		"payment_methods:read", "payment_methods:create", "payment_methods:update",
+		"expense_categories:read", "expense_categories:create", "expense_categories:update", "expense_categories:archive":
+		return "transactions"
+	case "files:read", "files:create":
+		return "files"
+	default:
+		return ""
+	}
+}
+
+// InstalledManagedFeatures reports profiles whose migrations are present.
+func (s *Service) InstalledManagedFeatures(ctx context.Context) ([]string, error) {
+	var features []string
+	for _, profile := range []struct {
+		name    string
+		version int
+	}{{"clients", 22}, {"catalog", 40}, {"transactions", 57}, {"files", 14}} {
+		var count int
+		if err := s.queryRow(ctx, s.db, `SELECT COUNT(*) FROM schema_migrations WHERE version = ?`, profile.version).Scan(&count); err != nil {
+			return nil, err
+		}
+		if count != 0 {
+			features = append(features, profile.name)
+		}
+	}
+	return features, nil
+}

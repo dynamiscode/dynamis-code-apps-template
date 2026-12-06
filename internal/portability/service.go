@@ -168,7 +168,10 @@ func (s *Service) Export(
 		return nil, identity.ErrForbidden
 	}
 	access := func(permission identity.Permission) identity.ResourceAccessPlan {
-		plan, _ := s.identity.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, permission)
+		plan, err := s.identity.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, permission)
+		if err != nil {
+			plan, _ = s.identity.PlanOwnerRecoveryAccessInTx(ctx, tx, actor, workspaceID, permission)
+		}
 		return plan
 	}
 	membersRead := access("members:read").Allows(identity.ResourceAttributes{})

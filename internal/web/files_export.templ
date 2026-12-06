@@ -1,0 +1,29 @@
+package web
+
+import "fmt"
+import appfiles "example.com/dynamis-code/apps-template/internal/files"
+import templates "example.com/dynamis-code/apps-template/internal/web/components/templates"
+import "example.com/dynamis-code/apps-template/internal/web/viewmodel"
+
+templ fileExportPage(data viewmodel.PageData, page appfiles.Page) {
+	@templates.DashboardShell(data, templates.DashboardSettings) {
+		<div class="settings-page">
+			<h1 tabindex="-1" autofocus>{ data.T("managed.features_export_files") }</h1>
+			<p>{ data.T("managed.features_export_help") }</p>
+			if len(page.Files) == 0 {
+				<p>{ data.T("managed.features_export_empty") }</p>
+			}
+			<ul>
+				for _, file := range page.Files {
+					<li><a class="link" href={ "/workspaces/" + data.Workspace.ID.String() + "/files/" + file.ID.String() + "/content?export=1" }>{ file.OriginalName }</a></li>
+				}
+			</ul>
+			if page.Page > 1 {
+				<a class="btn btn-outline" href={ fmt.Sprintf("?page=%d", page.Page-1) }>{ data.T("managed.features_export_previous") }</a>
+			}
+			if page.Page*50 < page.Total {
+				<a class="btn btn-outline" href={ fmt.Sprintf("?page=%d", page.Page+1) }>{ data.T("managed.features_export_next") }</a>
+			}
+		</div>
+	}
+}

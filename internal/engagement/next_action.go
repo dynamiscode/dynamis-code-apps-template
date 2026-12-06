@@ -171,6 +171,9 @@ func (s *Service) setNextAction(ctx context.Context, actor identity.Principal, w
 		return err
 	}
 	defer tx.Rollback()
+	if err := s.admitMutation(ctx, tx, workspaceID); err != nil {
+		return err
+	}
 	if err := s.authorizeEngagementInTx(ctx, tx, actor, workspaceID, engagementID, "engagements:update"); err != nil {
 		return err
 	}
@@ -235,6 +238,9 @@ func (s *Service) CompleteNextAction(ctx context.Context, actor identity.Princip
 		return err
 	}
 	defer tx.Rollback()
+	if err := s.admitMutation(ctx, tx, workspaceID); err != nil {
+		return err
+	}
 	if err := s.authorizeEngagementInTx(ctx, tx, actor, workspaceID, engagementID, "engagements:update"); err != nil {
 		return err
 	}
@@ -281,6 +287,9 @@ func (s *Service) RescheduleNextAction(ctx context.Context, actor identity.Princ
 		return err
 	}
 	defer tx.Rollback()
+	if err := s.admitMutation(ctx, tx, workspaceID); err != nil {
+		return err
+	}
 	if err := s.authorizeEngagementInTx(ctx, tx, actor, workspaceID, engagementID, "engagements:update"); err != nil {
 		return err
 	}
@@ -311,6 +320,9 @@ func (s *Service) ReopenNextAction(ctx context.Context, actor identity.Principal
 		return err
 	}
 	defer tx.Rollback()
+	if err := s.admitMutation(ctx, tx, workspaceID); err != nil {
+		return err
+	}
 	if err := s.authorizeEngagementInTx(ctx, tx, actor, workspaceID, engagementID, "engagements:update"); err != nil {
 		return err
 	}

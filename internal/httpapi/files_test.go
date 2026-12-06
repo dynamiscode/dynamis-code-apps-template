@@ -342,3 +342,84 @@ func TestFileScopedUploadAndDownloadRevocation(t *testing.T) {
 		t.Fatalf("revoked download = %d", revoked.Code)
 	}
 }
+
+func TestRestrictedFileOwnerExport(t *testing.T) {
+	handler, db, workspace, token := testHandler(t)
+	base := "/api/v1/workspaces/" + workspace + "/files"
+	initiate := serveAuthorized(handler, http.MethodPost, base+"/uploads", `{"originalName":"notes.txt","size":5,"contentType":"text/plain"}`, token, map[string]string{"Content-Type": "application/json"})
+	if initiate.Code != http.StatusCreated {
+		t.Fatalf("initiate: %d %s", initiate.Code, initiate.Body.String())
+	}
+	var file fileResponse
+	if err := json.Unmarshal(initiate.Body.Bytes(), &file); err != nil {
+		t.Fatal(err)
+	}
+	if result := serveAuthorized(handler, http.MethodPut, file.UploadURL, "hello", token, map[string]string{"Content-Type": "application/octet-stream"}); result.Code != http.StatusOK {
+		t.Fatalf("upload: %d %s", result.Code, result.Body.String())
+	}
+	ctx := context.Background()
+	auth, err := identity.NewService(db, config.SQLite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	workspaceID := identity.ParseWorkspaceIDOrZero(workspace)
+	var owner identity.UserID
+	if err := db.QueryRow(`SELECT user_id FROM workspace_members WHERE workspace_id = ? AND role = 'owner'`, workspaceID).Scan(&owner); err != nil {
+		t.Fatal(err)
+	}
+	ownerPrincipal, err := auth.Authorize(ctx, owner, workspaceID, "files:read")
+	if err != nil {
+		t.Fatal(err)
+	}
+	limited, err := auth.CreateAPIToken(ctx, ownerPrincipal, "read only", []identity.Permission{"files:read"}, nil, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var admin identity.UserID
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	if err := db.QueryRow(`INSERT INTO users (email, created_at) VALUES (?, ?) RETURNING id`, "file-admin@example.com", now).Scan(&admin); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO workspace_members (workspace_id, user_id, role, created_at) VALUES (?, ?, 'admin', ?)`, workspaceID, admin, now); err != nil {
+		t.Fatal(err)
+	}
+	adminPrincipal, err := auth.Authorize(ctx, admin, workspaceID, "files:read")
+	if err != nil {
+		t.Fatal(err)
+	}
+	adminToken, err := auth.CreateAPIToken(ctx, adminPrincipal, "admin", []identity.Permission{"files:read", "exports:create"}, nil, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var manager identity.WorkspaceID
+	if err := db.QueryRow(`INSERT INTO workspaces (name, created_at) VALUES (?, ?) RETURNING id`, "Manager", now).Scan(&manager); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO managed_workspace_relationships (workspace_id, managing_workspace_id, created_at) VALUES (?, ?, ?)`, workspaceID, manager, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO managed_feature_restrictions (workspace_id, feature) VALUES (?, 'files')`, workspaceID); err != nil {
+		t.Fatal(err)
+	}
+	content := base + "/" + file.ID.String() + "/content"
+	if result := serveAuthorized(handler, http.MethodGet, content, "", token, nil); result.Code != http.StatusForbidden {
+		t.Fatalf("ordinary download: %d %s", result.Code, result.Body.String())
+	}
+	if result := serveAuthorized(handler, http.MethodGet, base+"?export=1&page=1", "", token, nil); result.Code != http.StatusOK || !strings.Contains(result.Body.String(), file.ID.String()) {
+		t.Fatalf("export listing: %d %s", result.Code, result.Body.String())
+	}
+	if result := serveAuthorized(handler, http.MethodGet, content+"?export=1", "", token, nil); result.Code != http.StatusOK || result.Body.String() != "hello" {
+		t.Fatalf("export download: %d %s", result.Code, result.Body.String())
+	}
+	for _, secret := range []string{limited.Secret, adminToken.Secret} {
+		if result := serveAuthorized(handler, http.MethodGet, content+"?export=1", "", secret, nil); result.Code != http.StatusForbidden {
+			t.Fatalf("unauthorized export: %d %s", result.Code, result.Body.String())
+		}
+	}
+	if _, err := db.Exec(`UPDATE workspace_members SET role = 'admin' WHERE workspace_id = ? AND user_id = ?`, workspaceID, owner); err != nil {
+		t.Fatal(err)
+	}
+	if result := serveAuthorized(handler, http.MethodGet, content+"?export=1", "", token, nil); result.Code != http.StatusForbidden {
+		t.Fatalf("former owner export: %d %s", result.Code, result.Body.String())
+	}
+}

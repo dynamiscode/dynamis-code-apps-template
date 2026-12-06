@@ -44,6 +44,13 @@ func (s *Service) update(ctx context.Context, actor identity.Principal, workspac
 	if err != nil {
 		return Entry{}, identity.ErrForbidden
 	}
+	available, err := s.auth.FeatureAvailableInTx(ctx, tx, workspace, "transactions")
+	if err != nil {
+		return Entry{}, err
+	}
+	if !available {
+		return Entry{}, identity.ErrForbidden
+	}
 	if entryID <= 0 || input.ExpectedRevision <= 0 || (input.Kind != "refund" && input.Kind != "non_refund") {
 		return Entry{}, ErrInvalidInput
 	}

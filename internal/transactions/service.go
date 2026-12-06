@@ -144,6 +144,13 @@ func (s *Service) create(ctx context.Context, actor identity.Principal, workspac
 	if err != nil || !createPlan.Allows(identity.ResourceAttributes{CreatedBy: actor.UserID}) {
 		return Entry{}, identity.ErrForbidden
 	}
+	available, err := s.auth.FeatureAvailableInTx(ctx, tx, workspace, "transactions")
+	if err != nil {
+		return Entry{}, err
+	}
+	if !available {
+		return Entry{}, identity.ErrForbidden
+	}
 	if input.RefundOfEntryID != 0 {
 		if err := s.requireAllRefundsReadable(ctx, tx, actor, workspace); err != nil {
 			return Entry{}, err
@@ -338,6 +345,13 @@ func (s *Service) Void(ctx context.Context, actor identity.Principal, workspace 
 	principal := actor
 	voidPlan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspace, "transactions:void")
 	if err != nil {
+		return Entry{}, identity.ErrForbidden
+	}
+	available, err := s.auth.FeatureAvailableInTx(ctx, tx, workspace, "transactions")
+	if err != nil {
+		return Entry{}, err
+	}
+	if !available {
 		return Entry{}, identity.ErrForbidden
 	}
 	if kind == "refund" {
