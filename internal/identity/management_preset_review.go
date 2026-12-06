@@ -13,6 +13,7 @@ type ManagementPresetPreview struct {
 	Token            string
 	Revision         int64
 	Controls         ManagementPresetControls
+	Connection       *PresetConnectionSummary
 	RequiresApproval bool
 }
 
@@ -24,7 +25,8 @@ func (s *Service) presetState(ctx context.Context, q rowQueryer, actor Principal
 	rows, err := q.QueryContext(ctx, s.bind(`WITH RECURSIVE ancestors(id, depth) AS (
 		SELECT CAST(? AS BIGINT), 0
 		UNION ALL SELECT r.managing_workspace_id, a.depth + 1 FROM managed_workspace_relationships r JOIN ancestors a ON r.workspace_id = a.id
-	) SELECT a.id, l.descendant_workspace_limit, l.membership_limit, l.client_limit, f.feature
+	) SELECT a.id, l.descendant_workspace_limit, l.membership_limit, l.client_limit, f.feature,
+		(SELECT MAX(e.id) FROM audit_events e WHERE e.target_type = 'workspace' AND e.target_key = a.id AND e.event_type IN ('managed_workspace.limits_updated', 'managed_workspace.feature_restriction', 'managed_email.applied', 'managed_email.removed'))
 	FROM ancestors a LEFT JOIN managed_workspace_limits l ON l.workspace_id = a.id
 	LEFT JOIN managed_feature_restrictions f ON f.workspace_id = a.id ORDER BY a.depth, f.feature`), target)
 	if err != nil {
@@ -34,11 +36,12 @@ func (s *Service) presetState(ctx context.Context, q rowQueryer, actor Principal
 		Workspace                         WorkspaceID
 		Descendants, Memberships, Clients sql.NullInt64
 		Feature                           sql.NullString
+		ControlRevision                   sql.NullInt64
 	}
 	var controls []controlState
 	for rows.Next() {
 		var item controlState
-		if err := rows.Scan(&item.Workspace, &item.Descendants, &item.Memberships, &item.Clients, &item.Feature); err != nil {
+		if err := rows.Scan(&item.Workspace, &item.Descendants, &item.Memberships, &item.Clients, &item.Feature, &item.ControlRevision); err != nil {
 			rows.Close()
 			return "", err
 		}
@@ -134,6 +137,7 @@ func (s *Service) PreviewManagementPreset(ctx context.Context, actor Principal, 
 		return ManagementPresetPreview{}, err
 	}
 	var connection []byte
+	var connectionSummary *PresetConnectionSummary
 	if controls.Connection == PresetSet {
 		if s.presetConnections == nil {
 			return ManagementPresetPreview{}, ErrInvalidProfile
@@ -142,6 +146,11 @@ func (s *Service) PreviewManagementPreset(ctx context.Context, actor Principal, 
 		if err != nil {
 			return ManagementPresetPreview{}, err
 		}
+		summary, err := s.presetConnections.DescribePresetConnection(connection)
+		if err != nil {
+			return ManagementPresetPreview{}, err
+		}
+		connectionSummary = &summary
 	}
 	if _, err := tx.ExecContext(ctx, `SAVEPOINT preset_validation`); err != nil {
 		return ManagementPresetPreview{}, err
@@ -181,5 +190,5 @@ func (s *Service) PreviewManagementPreset(ctx context.Context, actor Principal, 
 	if err := tx.Commit(); err != nil {
 		return ManagementPresetPreview{}, err
 	}
-	return ManagementPresetPreview{Token: secret, Revision: view.Revision, Controls: controls, RequiresApproval: proposed.Expands(view.Direct)}, nil
+	return ManagementPresetPreview{Token: secret, Revision: view.Revision, Controls: controls, Connection: connectionSummary, RequiresApproval: proposed.Expands(view.Direct)}, nil
 }

@@ -11,11 +11,12 @@ import (
 var ErrManagedGrantStale = errors.New("management grant request is no longer valid")
 
 type ManagedGrantProposal struct {
-	ID        int64
-	Grants    ManagementGrants
-	CreatedAt time.Time
-	Controls  *ManagementPresetControls
-	Stale     bool
+	ID         int64
+	Grants     ManagementGrants
+	CreatedAt  time.Time
+	Controls   *ManagementPresetControls
+	Connection *PresetConnectionSummary
+	Stale      bool
 }
 
 type ManagedGrantView struct {
@@ -95,14 +96,18 @@ func (s *Service) managedGrantView(ctx context.Context, q rowQueryer, workspace 
 		if err != nil {
 			return ManagedGrantView{}, err
 		}
-		var controls, presetSnapshot string
-		err = s.queryRow(ctx, q, `SELECT controls, state_snapshot FROM management_preset_proposals WHERE proposal_id = ?`, proposal.ID).Scan(&controls, &presetSnapshot)
+		var controls, presetSnapshot, connectionSnapshot string
+		err = s.queryRow(ctx, q, `SELECT controls, state_snapshot, connection_snapshot FROM management_preset_proposals WHERE proposal_id = ?`, proposal.ID).Scan(&controls, &presetSnapshot, &connectionSnapshot)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return ManagedGrantView{}, err
 		}
 		if err == nil {
 			proposal.Controls = &ManagementPresetControls{}
 			if err := json.Unmarshal([]byte(controls), proposal.Controls); err != nil {
+				return ManagedGrantView{}, err
+			}
+			proposal.Connection, err = s.describePresetConnection(proposal.Controls, connectionSnapshot)
+			if err != nil {
 				return ManagedGrantView{}, err
 			}
 		}

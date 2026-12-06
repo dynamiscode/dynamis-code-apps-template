@@ -17,6 +17,7 @@ type ManagedWorkspaceInvitation struct {
 	Email                 string
 	Grants                ManagementGrants
 	Controls              *ManagementPresetControls
+	Connection            *PresetConnectionSummary
 	CreatedAt             time.Time
 	ExpiresAt             time.Time
 	Secret                string
@@ -87,6 +88,13 @@ func (s *Service) createManagedWorkspaceInvitation(ctx context.Context, actor Pr
 			return ManagedWorkspaceInvitation{}, err
 		}
 		invitation.Controls = controls
+		if controls.Connection == PresetSet {
+			summary, err := s.presetConnections.DescribePresetConnection(connection)
+			if err != nil {
+				return ManagedWorkspaceInvitation{}, err
+			}
+			invitation.Connection = &summary
+		}
 	}
 	if err := s.auditManagedWorkspaceInvitation(ctx, tx, actor, invitation.ID, "created", audit, now); err != nil {
 		return ManagedWorkspaceInvitation{}, err
@@ -165,14 +173,18 @@ func (s *Service) managedWorkspaceInvitationOffer(ctx context.Context, queryer r
 	if inv.Grants, err = decodeManagementGrants(grants); err != nil {
 		return ManagedWorkspaceInvitation{}, err
 	}
-	var controls string
-	err = s.queryRow(ctx, queryer, `SELECT controls FROM management_preset_invitation_offers WHERE invitation_id = ?`, inv.ID).Scan(&controls)
+	var controls, connectionSnapshot string
+	err = s.queryRow(ctx, queryer, `SELECT controls, connection_snapshot FROM management_preset_invitation_offers WHERE invitation_id = ?`, inv.ID).Scan(&controls, &connectionSnapshot)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return ManagedWorkspaceInvitation{}, err
 	}
 	if err == nil {
 		inv.Controls = &ManagementPresetControls{}
 		if err := json.Unmarshal([]byte(controls), inv.Controls); err != nil {
+			return ManagedWorkspaceInvitation{}, err
+		}
+		inv.Connection, err = s.describePresetConnection(inv.Controls, connectionSnapshot)
+		if err != nil {
 			return ManagedWorkspaceInvitation{}, err
 		}
 	}

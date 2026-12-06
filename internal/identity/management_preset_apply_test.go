@@ -259,6 +259,9 @@ func TestManagementPresetReviewStalesWhenAncestorLimitChanges(t *testing.T) {
 	if err := service.SetManagedLimits(ctx, rootActor, middle, ManagedWorkspaceLimits{Memberships: &limit}, AuditContext{}); err != nil {
 		t.Fatal(err)
 	}
+	if err := service.SetManagedLimits(ctx, rootActor, middle, ManagedWorkspaceLimits{}, AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := service.ApplyManagementPreset(ctx, middleActor, target, controls, preview.Token, AuditContext{}); !errors.Is(err, ErrManagedGrantStale) {
 		t.Fatalf("accepted review after ancestor limit change: %v", err)
 	}
