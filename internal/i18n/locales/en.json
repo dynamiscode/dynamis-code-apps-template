@@ -1583,6 +1583,7 @@
   "managed.workspace_capacity_reached": "Workspace capacity has been reached. Ask the managing workspace to increase capacity, then retry.",
   "managed.membership_capacity_reached": "Membership capacity has been reached. Ask the managing workspace to increase capacity, then retry.",
   "managed.capacity_unknown": "Capacity cannot be verified. Ask an instance administrator to investigate, then retry.",
+  "managed.admission_retry": "Membership admission conflicted with another change. Try again.",
   "managed.open_link": "Open invitation link",
   "managed.public_url_required": "The email could not be delivered. Ask an instance administrator to configure APP_PUBLIC_URL, or copy the link.",
   "managed.verification_delivery_failed": "The verification email could not be delivered. Ask an instance administrator for help.",

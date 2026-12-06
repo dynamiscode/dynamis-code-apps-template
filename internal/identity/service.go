@@ -601,6 +601,33 @@ func (s *Service) AddMember(
 	role Role,
 	audit AuditContext,
 	roleIDs ...WorkspaceRoleID,
+) error {
+	var notificationErr error
+	_, err := retryWorkspaceAdmission(ctx, func() (WorkspaceID, error) {
+		err := s.addMember(ctx, actor, userID, role, audit, roleIDs...)
+		if errors.Is(err, ErrMembershipNotification) {
+			notificationErr = err
+			return 0, nil
+		}
+		return 0, err
+	})
+	var state interface{ SQLState() string }
+	if errors.As(err, &state) && state.SQLState() == "40001" {
+		return fmt.Errorf("%w: %v", ErrManagedWorkspaceAdmissionRetry, err)
+	}
+	if err != nil {
+		return err
+	}
+	return notificationErr
+}
+
+func (s *Service) addMember(
+	ctx context.Context,
+	actor Principal,
+	userID UserID,
+	role Role,
+	audit AuditContext,
+	roleIDs ...WorkspaceRoleID,
 ) (resultErr error) {
 	defer func() {
 		if errors.Is(resultErr, ErrForbidden) {
