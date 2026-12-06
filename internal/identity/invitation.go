@@ -149,6 +149,12 @@ func (s *Service) AcceptInvitationReturn(
 	userID UserID,
 	audit AuditContext,
 ) (WorkspaceID, error) {
+	return retryMembershipAdmission(ctx, func() (WorkspaceID, error) {
+		return s.acceptInvitationReturnOnce(ctx, token, binding, userID, audit)
+	})
+}
+
+func (s *Service) acceptInvitationReturnOnce(ctx context.Context, token, binding string, userID UserID, audit AuditContext) (WorkspaceID, error) {
 	if token == "" || binding == "" {
 		return 0, ErrInvalidInvitation
 	}
@@ -159,7 +165,7 @@ func (s *Service) AcceptInvitationReturn(
 	defer tx.Rollback()
 	var userEmail string
 	if err := s.queryRow(ctx, tx, "SELECT email FROM users WHERE id = ?", userID).Scan(&userEmail); err != nil {
-		return 0, ErrInvalidInvitation
+		return 0, invitationDatabaseError(err, ErrInvalidInvitation)
 	}
 	var invitationID InvitationID
 	var bindingHash, expiresAt string
@@ -169,7 +175,7 @@ func (s *Service) AcceptInvitationReturn(
 		SELECT invitation_id, binding_hash, expires_at, consumed_at
 		FROM invitation_return_handoffs WHERE token_hash = ?
 	`, tokenHash).Scan(&invitationID, &bindingHash, &expiresAt, &consumedAt); err != nil {
-		return 0, ErrInvalidInvitation
+		return 0, invitationDatabaseError(err, ErrInvalidInvitation)
 	}
 	now := s.now().UTC()
 	expires, err := parseTimestamp(expiresAt)
@@ -177,7 +183,10 @@ func (s *Service) AcceptInvitationReturn(
 		return 0, ErrInvalidInvitation
 	}
 	invitation, err := s.invitationByID(ctx, tx, invitationID)
-	if err != nil || invitation.Email != userEmail || invitation.Status(now) != InvitationPending {
+	if err != nil {
+		return 0, invitationDatabaseError(err, ErrInvalidInvitation)
+	}
+	if invitation.Email != userEmail || invitation.Status(now) != InvitationPending {
 		return 0, ErrInvalidInvitation
 	}
 	result, err := s.exec(ctx, tx, `
@@ -185,10 +194,10 @@ func (s *Service) AcceptInvitationReturn(
 		WHERE token_hash = ? AND binding_hash = ? AND consumed_at IS NULL AND expires_at > ?
 	`, timestamp(now), tokenHash, hashSecret(binding), timestamp(now))
 	if err != nil {
-		return 0, ErrInvalidInvitation
+		return 0, invitationDatabaseError(err, ErrInvalidInvitation)
 	}
 	if changed, err := result.RowsAffected(); err != nil || changed != 1 {
-		return 0, ErrInvalidInvitation
+		return 0, invitationDatabaseError(err, ErrInvalidInvitation)
 	}
 	invitation, err = s.acceptLoadedInvitation(ctx, tx, invitation, userID, audit, now)
 	if err != nil {
@@ -197,7 +206,7 @@ func (s *Service) AcceptInvitationReturn(
 			actor := Principal{UserID: userID, WorkspaceID: invitation.WorkspaceID, AuthMethod: "invitation"}
 			return 0, s.reportManagedCapacityUncertainty(ctx, actor, audit, err)
 		}
-		if errors.Is(err, ErrManagedWorkspaceCapacity) {
+		if errors.Is(err, ErrManagedWorkspaceCapacity) || isAdmissionSerializationFailure(err) {
 			return 0, err
 		}
 		if errors.Is(err, errInvitationAuthority) {
@@ -234,7 +243,7 @@ func (s *Service) invitationByID(ctx context.Context, queryer rowQueryer, invita
 		&acceptedAt, &expiredAt, &revokedAt, &roleJSON,
 	)
 	if err != nil {
-		return Invitation{}, ErrInvalidInvitation
+		return Invitation{}, invitationDatabaseError(err, ErrInvalidInvitation)
 	}
 	if json.Unmarshal([]byte(roleJSON), &invitation.RoleIDs) != nil {
 		return Invitation{}, ErrInvalidInvitation
@@ -747,6 +756,12 @@ func (s *Service) AcceptInvitation(
 	userID UserID,
 	audit AuditContext,
 ) (WorkspaceID, error) {
+	return retryMembershipAdmission(ctx, func() (WorkspaceID, error) {
+		return s.acceptInvitationOnce(ctx, secret, userID, audit)
+	})
+}
+
+func (s *Service) acceptInvitationOnce(ctx context.Context, secret string, userID UserID, audit AuditContext) (WorkspaceID, error) {
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {
 		return 0, err
@@ -756,7 +771,7 @@ func (s *Service) AcceptInvitation(
 	if err := s.queryRow(ctx, tx,
 		"SELECT email FROM users WHERE id = ?", userID,
 	).Scan(&userEmail); err != nil {
-		return 0, ErrInvalidInvitation
+		return 0, invitationDatabaseError(err, ErrInvalidInvitation)
 	}
 	invitation, err := s.acceptInvitation(ctx, tx, secret, userID, userEmail, audit)
 	if err != nil {
@@ -804,6 +819,17 @@ func (s *Service) CreateInvitedLocalUser(
 	if err != nil {
 		return 0, 0, ErrInvalidInvitation
 	}
+	var userID UserID
+	workspace, err := retryMembershipAdmission(ctx, func() (WorkspaceID, error) {
+		var workspace WorkspaceID
+		var err error
+		userID, workspace, err = s.createInvitedLocalUserOnce(ctx, proof, passwordHash, audit)
+		return workspace, err
+	})
+	return userID, workspace, err
+}
+
+func (s *Service) createInvitedLocalUserOnce(ctx context.Context, proof, passwordHash string, audit AuditContext) (UserID, WorkspaceID, error) {
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {
 		return 0, 0, err
@@ -811,7 +837,7 @@ func (s *Service) CreateInvitedLocalUser(
 	defer tx.Rollback()
 	invitation, err := s.invitationForEmailVerification(ctx, tx, proof)
 	if err != nil {
-		return 0, 0, ErrInvalidInvitation
+		return 0, 0, invitationDatabaseError(err, ErrInvalidInvitation)
 	}
 	var existing int
 	if err := s.queryRow(ctx, tx,
@@ -828,7 +854,7 @@ func (s *Service) CreateInvitedLocalUser(
 		VALUES (?, ?, ?, ?)
 		RETURNING id
 	`, invitation.Email, passwordHash, timestamp(now), timestamp(now)).Scan(&userID); err != nil {
-		return 0, 0, ErrInvalidInvitation
+		return 0, 0, invitationDatabaseError(err, ErrInvalidInvitation)
 	}
 	invitation, err = s.acceptLoadedInvitation(
 		ctx, tx, invitation, userID, audit, now,
@@ -850,7 +876,7 @@ func (s *Service) CreateInvitedLocalUser(
 	}
 	result, err := s.exec(ctx, tx, `UPDATE invitation_email_verifications SET consumed_at = ? WHERE token_hash = ? AND consumed_at IS NULL AND expires_at > ?`, timestamp(now), hashSecret(proof), timestamp(now))
 	if err != nil {
-		return 0, 0, ErrInvalidInvitation
+		return 0, 0, invitationDatabaseError(err, ErrInvalidInvitation)
 	}
 	if changed, err := result.RowsAffected(); err != nil || changed != 1 {
 		return 0, 0, ErrInvalidInvitation
@@ -877,7 +903,7 @@ func (s *Service) acceptInvitation(
 		if errors.Is(err, errInvitationExpired) {
 			return Invitation{}, errInvitationExpired
 		}
-		return Invitation{}, ErrInvalidInvitation
+		return Invitation{}, invitationDatabaseError(err, ErrInvalidInvitation)
 	}
 	return s.acceptLoadedInvitation(
 		ctx, tx, invitation, userID, audit, s.now().UTC(),
@@ -903,7 +929,7 @@ func (s *Service) findInvitation(
 		&acceptedAt, &expiredAt, &revokedAt, &roleJSON,
 	)
 	if err != nil {
-		return Invitation{}, ErrInvalidInvitation
+		return Invitation{}, invitationDatabaseError(err, ErrInvalidInvitation)
 	}
 	if json.Unmarshal([]byte(roleJSON), &invitation.RoleIDs) != nil {
 		return Invitation{}, ErrInvalidInvitation
@@ -953,22 +979,22 @@ func (s *Service) acceptLoadedInvitation(
 	if err := s.queryRow(ctx, tx, `
 		SELECT 1 FROM users WHERE id = ? AND email = ? AND email_verified_at IS NOT NULL
 	`, userID, invitation.Email).Scan(&verified); err != nil {
-		return invitation, errInvitationAuthority
+		return invitation, invitationDatabaseError(err, errInvitationAuthority)
 	}
 	if err := s.lockInvitationRoles(ctx, tx, invitation.WorkspaceID); err != nil {
 		return Invitation{}, err
 	}
 	roleIDs, offeredSnapshot, inviter, issuerPermission, err := s.invitationOffer(ctx, tx, invitation.ID)
 	if err != nil {
-		return invitation, errInvitationAuthority
+		return invitation, invitationDatabaseError(err, errInvitationAuthority)
 	}
 	current, err := s.authorize(ctx, tx, inviter, invitation.WorkspaceID, issuerPermission)
 	if err != nil {
-		return invitation, errInvitationAuthority
+		return invitation, invitationDatabaseError(err, errInvitationAuthority)
 	}
 	snapshot, err := s.invitationRoleAccess(ctx, tx, current, invitation.Role, roleIDs)
 	if err != nil || snapshot != offeredSnapshot {
-		return invitation, errInvitationAuthority
+		return invitation, invitationDatabaseError(err, errInvitationAuthority)
 	}
 	currentStatus := invitation.Status(now)
 	if err := ValidateInvitationTransition(currentStatus, InvitationAccepted); err != nil {
@@ -988,7 +1014,7 @@ func (s *Service) acceptLoadedInvitation(
 		VALUES (?, ?, ?, ?) ON CONFLICT (workspace_id, user_id) DO NOTHING
 	`, invitation.WorkspaceID, userID, invitation.Role, timestamp(now))
 	if err != nil {
-		return Invitation{}, ErrInvalidInvitation
+		return Invitation{}, invitationDatabaseError(err, ErrInvalidInvitation)
 	}
 	added, err := memberResult.RowsAffected()
 	if err != nil {
@@ -1006,7 +1032,7 @@ func (s *Service) acceptLoadedInvitation(
 			}
 		}
 		if err := s.ensureSCIMMembership(ctx, tx, invitation.WorkspaceID, userID, invitation.Role, true, timestamp(now)); err != nil {
-			return Invitation{}, ErrInvalidInvitation
+			return Invitation{}, invitationDatabaseError(err, ErrInvalidInvitation)
 		}
 	}
 	result, err := s.exec(ctx, tx, `
@@ -1015,7 +1041,7 @@ func (s *Service) acceptLoadedInvitation(
 		AND expired_at IS NULL AND revoked_at IS NULL AND expires_at > ?
 	`, timestamp(now), invitation.ID, timestamp(now))
 	if err != nil {
-		return Invitation{}, ErrInvalidInvitation
+		return Invitation{}, invitationDatabaseError(err, ErrInvalidInvitation)
 	}
 	if changed, _ := result.RowsAffected(); changed != 1 {
 		return Invitation{}, ErrInvalidInvitation

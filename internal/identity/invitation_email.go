@@ -45,7 +45,7 @@ func (s *Service) invitationForEmailVerification(ctx context.Context, tx *sql.Tx
 		FROM invitation_email_verifications v JOIN invitations i ON i.id = v.invitation_id
 		WHERE v.token_hash = ? AND v.invitation_secret_hash = i.secret_hash
 	`, hashSecret(proof)).Scan(&invitationID, &expiresAt, &consumedAt); err != nil {
-		return Invitation{}, ErrInvalidInvitation
+		return Invitation{}, invitationDatabaseError(err, ErrInvalidInvitation)
 	}
 	expires, err := parseTimestamp(expiresAt)
 	if err != nil || consumedAt.Valid || !s.now().UTC().Before(expires) {
