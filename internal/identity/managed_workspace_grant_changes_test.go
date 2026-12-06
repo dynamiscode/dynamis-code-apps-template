@@ -81,6 +81,22 @@ func TestManagedWorkspaceGrantApproval(t *testing.T) {
 	if err != nil || approved.Direct != requested || approved.Pending != nil {
 		t.Fatalf("approved view: %+v %v", approved, err)
 	}
+	mixed := ManagementGrants{Features: ManagementRight{Exercise: true}, Connections: ManagementRight{Exercise: true}}
+	proposal, err = service.UpdateManagedWorkspaceGrants(ctx, actor, target, approved.Revision, mixed, AuditContext{})
+	if err != nil || proposal == nil {
+		t.Fatalf("mixed request: %+v %v", proposal, err)
+	}
+	pending, err = service.ManagedWorkspaceGrants(ctx, ownerActor, target)
+	if err != nil || pending.Direct != requested || pending.Pending == nil || pending.Pending.Grants != mixed {
+		t.Fatalf("mixed request changed current grants before approval: %+v %v", pending, err)
+	}
+	if err := service.ResolveManagedWorkspaceGrants(ctx, ownerActor, proposal.ID, false, AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	approved, err = service.ManagedWorkspaceGrants(ctx, ownerActor, target)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err := service.UpdateManagedWorkspaceGrants(ctx, actor, target, approved.Revision, ManagementGrants{}, AuditContext{}); err != nil {
 		t.Fatal(err)
 	}

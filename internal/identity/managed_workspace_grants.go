@@ -25,6 +25,11 @@ func (g ManagementGrants) within(allowed ManagementGrants) bool {
 		(!g.Connections.Exercise || allowed.Connections.Exercise) && (!g.Connections.Delegate || allowed.Connections.Delegate)
 }
 
+// Expands reports whether any proposed right exceeds the current grant.
+func (g ManagementGrants) Expands(current ManagementGrants) bool {
+	return !g.within(current)
+}
+
 func (g ManagementGrants) intersect(other ManagementGrants) ManagementGrants {
 	return ManagementGrants{
 		Limits:      ManagementRight{g.Limits.Exercise && other.Limits.Exercise, g.Limits.Delegate && other.Limits.Delegate},

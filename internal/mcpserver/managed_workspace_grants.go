@@ -123,7 +123,11 @@ func registerManagementTools(h *handler, server *mcp.Server) {
 		}
 		before, _ := json.Marshal(view.Direct)
 		after, _ := json.Marshal(input.Grants)
-		message := fmt.Sprintf("Current grants: %s. Proposed grants: %s. Reductions immediately end authority, including downstream delegation; applied settings remain. Expansions require owner approval.", before, after)
+		consequence := "Changes take effect immediately. Reduced rights also end affected downstream authority; applied settings remain."
+		if input.Grants.Expands(view.Direct) {
+			consequence = "Nothing changes until the owner approves the entire request. If approved, reduced rights also end affected downstream authority; applied settings remain."
+		}
+		message := fmt.Sprintf("Current grants: %s. Proposed grants: %s. %s", before, after, consequence)
 		pending, err := approvalGate(req, "managed_grants_update_v1", input, message)
 		if err != nil {
 			run.err = err

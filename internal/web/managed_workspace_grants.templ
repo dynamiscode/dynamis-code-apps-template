@@ -79,7 +79,19 @@ templ managedGrantPage(data managedGrantPageData) {
 					if data.Review {
 						<h2>{ data.Page.T("managed.grants_review") }</h2>
 						@managedGrantsSummary(data.Page, data.Draft)
-						<p>{ data.Page.T("managed.grants_consequences") }</p>
+						if data.Draft != data.View.Direct {
+							<h3>{ data.Page.T("managed.grants_changed_rights") }</h3>
+							<ul>
+								@managedGrantDifference(data.Page, data.Page.T("managed.grants_limits"), data.View.Direct.Limits, data.Draft.Limits)
+								@managedGrantDifference(data.Page, data.Page.T("managed.grants_features"), data.View.Direct.Features, data.Draft.Features)
+								@managedGrantDifference(data.Page, data.Page.T("managed.grants_connections"), data.View.Direct.Connections, data.Draft.Connections)
+							</ul>
+						}
+						if data.Draft.Expands(data.View.Direct) {
+							<p>{ data.Page.T("managed.grants_pending_consequences") }</p>
+						} else {
+							<p>{ data.Page.T("managed.grants_immediate_consequences") }</p>
+						}
 						@managedGrantsHidden(data.Draft)
 						<button class="btn btn-outline" name="action" value="edit">{ data.Page.T("managed.edit") }</button>
 						<button class="btn" name="action" value="apply">{ data.Page.T("managed.grants_confirm") }</button>
@@ -90,5 +102,30 @@ templ managedGrantPage(data managedGrantPageData) {
 				</form>
 			}
 		</div>
+	}
+}
+
+templ managedGrantDifference(page viewmodel.PageData, title string, before identity.ManagementRight, after identity.ManagementRight) {
+	if before.Exercise != after.Exercise || before.Delegate != after.Delegate {
+		<li>
+			{ title }:
+			if before.Exercise != after.Exercise {
+				if before.Exercise {
+					{ page.T("managed.grants_exercise_yes") } → { page.T("managed.grants_exercise_no") }
+				} else {
+					{ page.T("managed.grants_exercise_no") } → { page.T("managed.grants_exercise_yes") }
+				}
+			}
+			if before.Delegate != after.Delegate {
+				if before.Exercise != after.Exercise {
+					;
+				}
+				if before.Delegate {
+					{ page.T("managed.grants_delegate_yes") } → { page.T("managed.grants_delegate_no") }
+				} else {
+					{ page.T("managed.grants_delegate_no") } → { page.T("managed.grants_delegate_yes") }
+				}
+			}
+		</li>
 	}
 }

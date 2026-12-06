@@ -4,6 +4,7 @@ package browsertest
 
 import (
 	"context"
+	"fmt"
 	"net/http/httptest"
 	"path/filepath"
 	"testing"
@@ -75,9 +76,27 @@ func TestManagedWorkspaceGrantJourney(t *testing.T) {
 	childPath := eval[string](t, tab, `location.pathname`)
 	navigate(t, tab, managerPath)
 	click(t, tab, `a[href$="/grants"]`)
+	grantKeyboardActivate(t, tab, `input[name="limits_delegate"]`, " ")
+	grantKeyboardActivate(t, tab, `input[name="features_exercise"]`, " ")
+	grantKeyboardActivate(t, tab, `button[value="preview"]`, kb.Enter)
+	eventually(t, tab, `document.body.textContent.includes("Nothing changes until the owner approves the entire request")`, "mixed request did not explain atomic approval")
+	if !eval[bool](t, tab, `[...document.querySelectorAll('li')].some(li => li.textContent.includes('Limits') && li.textContent.includes('delegation allowed') && li.textContent.includes('delegation not allowed')) && [...document.querySelectorAll('li')].some(li => li.textContent.includes('Features') && li.textContent.includes('management not allowed') && li.textContent.includes('management allowed'))`) {
+		t.Fatal("mixed review did not identify changed rights")
+	}
+	grantKeyboardActivate(t, tab, `button[value="apply"]`, kb.Enter)
+	eventually(t, tab, `document.body.textContent.includes("owner has been asked")`, "mixed request was not submitted")
+	navigate(t, tab, childPath+"/settings/management")
+	waitVisible(t, tab, `button[value="reject"]`)
+	if !eval[bool](t, tab, `[...document.querySelectorAll('h2')].find(h => h.textContent.trim() === 'Direct grants').nextElementSibling.textContent.includes('delegation allowed') && document.body.textContent.includes('Approval requested')`) {
+		t.Fatal("mixed request did not leave existing authority in place")
+	}
+	grantKeyboardActivate(t, tab, `button[value="reject"]`, kb.Enter)
+	eventually(t, tab, `document.body.textContent.includes("requested grants were rejected")`, "mixed request was not rejected")
+	navigate(t, tab, managerPath)
+	click(t, tab, `a[href$="/grants"]`)
 	click(t, tab, `input[name="features_exercise"]`)
 	click(t, tab, `button[value="preview"]`)
-	eventually(t, tab, `document.body.textContent.includes("Expansions take effect only after")`, "grant change was not reviewed")
+	eventually(t, tab, `document.body.textContent.includes("Nothing changes until the owner approves the entire request")`, "grant change was not reviewed")
 	click(t, tab, `button[value="apply"]`)
 	eventually(t, tab, `document.body.textContent.includes("owner has been asked")`, "approval request was not submitted")
 	navigate(t, tab, childPath+"/settings/management")
@@ -116,6 +135,10 @@ func TestManagedWorkspaceGrantJourney(t *testing.T) {
 	click(t, tab, `a[href$="/grants"]`)
 	click(t, tab, `input[name="limits_delegate"]`)
 	click(t, tab, `button[value="preview"]`)
+	eventually(t, tab, `document.body.textContent.includes("Changes take effect immediately") && document.body.textContent.includes("downstream authority")`, "narrowing review did not explain immediate effect")
+	if !eval[bool](t, tab, `[...document.querySelectorAll('li')].some(li => li.textContent.includes('Limits') && li.textContent.includes('delegation allowed') && li.textContent.includes('delegation not allowed'))`) {
+		t.Fatal("narrowing review did not identify removed delegation")
+	}
 	click(t, tab, `button[value="apply"]`)
 	eventually(t, tab, `document.body.textContent.includes("grants were updated")`, "delegation revocation failed")
 	if status := navigateStatus(t, tab, descendantPath); status != 403 {
@@ -159,6 +182,9 @@ func TestManagedWorkspaceGrantJourney(t *testing.T) {
 	}
 	adminTab := newTab(t, 320, 800, "")
 	signInAs(t, adminTab, "grant-admin@example.com", fixturePassword)
+	if status := navigateStatus(t, adminTab, childPath+"/clients"); status != 403 && status != 404 {
+		t.Fatalf("manager gained access to child client data: HTTP %d", status)
+	}
 	navigate(t, adminTab, managerPath)
 	click(t, adminTab, `a[href$="/grants"]`)
 	click(t, adminTab, `input[name="connections_exercise"]`)
@@ -181,4 +207,16 @@ func TestManagedWorkspaceGrantJourney(t *testing.T) {
 	}
 	click(t, ownerTab, `button[value="approve"]`)
 	eventually(t, ownerTab, `document.body.textContent.includes("request or your authority changed")`, "role loss did not invalidate the request")
+}
+
+func grantKeyboardActivate(t *testing.T, tab context.Context, selector, key string) {
+	t.Helper()
+	match := fmt.Sprintf(`document.activeElement.matches(%q)`, selector)
+	for i := 0; i < 150 && !eval[bool](t, tab, match); i++ {
+		run(t, tab, chromedp.KeyEvent(kb.Tab))
+	}
+	if !eval[bool](t, tab, match) {
+		t.Fatalf("keyboard could not reach %s", selector)
+	}
+	run(t, tab, chromedp.KeyEvent(key))
 }

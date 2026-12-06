@@ -213,7 +213,7 @@ func (s *Service) UpdateManagedWorkspaceGrants(ctx context.Context, actor Princi
 		return nil, err
 	}
 	var proposal *ManagedGrantProposal
-	if proposed.within(view.Direct) {
+	if !proposed.Expands(view.Direct) {
 		if _, err := s.exec(ctx, tx, `UPDATE managed_workspace_relationships SET grants = ?, grants_revision = grants_revision + 1 WHERE workspace_id = ?`, encodeManagementGrants(proposed), target); err != nil {
 			return nil, err
 		}
