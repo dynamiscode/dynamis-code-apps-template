@@ -82,7 +82,8 @@ func (s *Service) ApplyManagementPreset(ctx context.Context, actor Principal, ta
 		if err != nil {
 			return nil, err
 		}
-		if _, err := s.exec(ctx, tx, `INSERT INTO management_preset_proposals (proposal_id, controls, state_snapshot, connection_snapshot) VALUES (?, ?, ?, ?)`, proposal.ID, string(encoded), state, captured); err != nil {
+		proposal.ExpiresAt = proposal.CreatedAt.Add(defaultInvitationLifetime)
+		if _, err := s.exec(ctx, tx, `INSERT INTO management_preset_proposals (proposal_id, controls, state_snapshot, connection_snapshot, expires_at) VALUES (?, ?, ?, ?, ?)`, proposal.ID, string(encoded), state, captured, timestamp(proposal.ExpiresAt)); err != nil {
 			return nil, err
 		}
 	} else {

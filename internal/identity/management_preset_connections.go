@@ -7,9 +7,9 @@ import (
 )
 
 type PresetConnectionSummary struct {
-	Provider      string
-	SenderAddress string
-	SenderName    string
+	Provider      string `json:"provider"`
+	SenderAddress string `json:"senderAddress"`
+	SenderName    string `json:"senderName"`
 }
 
 // ManagedPresetConnections handles encrypted connection snapshots inside the caller's transaction.

@@ -41,6 +41,9 @@ func (s *Service) ResolveManagedWorkspaceGrants(ctx context.Context, actor Princ
 	if err != nil {
 		return err
 	}
+	if view.Pending != nil && view.Pending.Expired {
+		return ErrManagedGrantExpired
+	}
 	if view.ManagingWorkspaceID != manager || view.Revision != revision {
 		return ErrManagedGrantStale
 	}
