@@ -21,7 +21,7 @@ import (
 )
 
 func TestFileRESTLifecycle(t *testing.T) {
-	handler, _, workspaceID, token := testHandler(t)
+	handler, db, workspaceID, token := testHandler(t)
 	var body bytes.Buffer
 	form := multipart.NewWriter(&body)
 	part, err := form.CreateFormFile("file", "notes.txt")
@@ -50,6 +50,10 @@ func TestFileRESTLifecycle(t *testing.T) {
 	}
 	if uploaded.OriginalName != "notes.txt" || uploaded.Status != appfiles.Ready || uploaded.Size != int64(len("hello files")) {
 		t.Fatalf("uploaded = %+v", uploaded)
+	}
+	old := time.Now().UTC().Add(-25 * time.Hour).Format(time.RFC3339Nano)
+	if _, err := db.Exec(`UPDATE files SET created_at = ?, updated_at = ? WHERE id = ?`, old, old, uploaded.ID); err != nil {
+		t.Fatal(err)
 	}
 	retryRequest := httptest.NewRequest(http.MethodPost, "/api/v1/workspaces/"+workspaceID+"/files", bytes.NewReader(payload))
 	retryRequest.Header.Set("Authorization", "Bearer "+token)
@@ -149,6 +153,39 @@ func TestMultipartLimitRetryAndBodyConflict(t *testing.T) {
 	assertProblem(t, post("123456"), http.StatusConflict, "storage-limit")
 	assertProblem(t, post("123456"), http.StatusConflict, "storage-limit")
 	assertProblem(t, post("654321"), http.StatusConflict, "operation-conflict")
+}
+
+func TestMultipartRequiresOneValidIdentityBeforeWriting(t *testing.T) {
+	handler, db, workspaceID, token := testHandler(t)
+	var body bytes.Buffer
+	form := multipart.NewWriter(&body)
+	part, err := form.CreateFormFile("file", "required.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := part.Write([]byte("hello")); err != nil {
+		t.Fatal(err)
+	}
+	if err := form.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for _, keys := range [][]string{nil, {""}, {"   "}, {strings.Repeat("a", 129)}, {"first", "second"}} {
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/workspaces/"+workspaceID+"/files", bytes.NewReader(body.Bytes()))
+		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("Content-Type", form.FormDataContentType())
+		for _, key := range keys {
+			req.Header.Add("Idempotency-Key", key)
+		}
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, req)
+		if response.Code != http.StatusBadRequest {
+			t.Fatalf("keys %q: status = %d, body = %s", keys, response.Code, response.Body.String())
+		}
+	}
+	var files int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM files`).Scan(&files); err != nil || files != 0 {
+		t.Fatalf("invalid keys wrote %d files: %v", files, err)
+	}
 }
 
 func TestLocalInitiatedUploadOmitsCompletionURL(t *testing.T) {
