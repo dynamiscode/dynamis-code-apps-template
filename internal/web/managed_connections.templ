@@ -1,0 +1,90 @@
+package web
+
+import "example.com/dynamis-code/apps-template/internal/workspaceemail"
+import "example.com/dynamis-code/apps-template/internal/web/viewmodel"
+import molecules "example.com/dynamis-code/apps-template/internal/web/components/molecules"
+import templates "example.com/dynamis-code/apps-template/internal/web/components/templates"
+
+type managedConnectionsPageData struct {
+	Page viewmodel.PageData
+	View workspaceemail.ManagedView
+	Path string
+	Review string
+	Error string
+	Saved bool
+}
+
+templ connectionSummary(page viewmodel.PageData, summary workspaceemail.ConnectionSummary) {
+	if !summary.Configured {
+		<p>{ page.T("email.connection_unconfigured") }</p>
+	} else {
+		<dl>
+			<dt>{ page.T("email.provider") }</dt><dd>{ summary.Provider }</dd>
+			<dt>{ page.T("email.sender_name") }</dt><dd>{ summary.SenderName }</dd>
+			<dt>{ page.T("email.sender_address") }</dt><dd>{ summary.SenderAddress }</dd>
+		</dl>
+		if summary.InstanceDefault {
+			<p>{ page.T("email.connection_instance") }</p>
+		} else if summary.ManagerName != "" {
+			<p>{ page.T("email.connection_manager", map[string]any{"workspace": summary.ManagerName}) }</p>
+		} else {
+			<p>{ page.T("email.connection_local") }</p>
+		}
+		if summary.Locked {
+			<p>{ page.T("email.connection_locked") }</p>
+		}
+	}
+}
+
+templ managedConnectionsPage(data managedConnectionsPageData) {
+	@templates.DashboardShell(data.Page, templates.DashboardSettings) {
+		<div class="settings-page">
+			<h1 tabindex="-1" if data.Error == "" { autofocus }>{ data.Page.T("managed.connection_title") }</h1>
+			<p>{ data.Page.T("managed.connection_target", map[string]any{"workspace": data.View.TargetName}) }</p>
+			if data.Error != "" {
+				<div tabindex="-1" autofocus>@molecules.ErrorAlert(data.Page.T(data.Error))</div>
+			}
+			if data.Saved {
+				<p role="status">{ data.Page.T("managed.connection_saved") }</p>
+			}
+			<section><h2>{ data.Page.T("email.effective_title") }</h2>@connectionSummary(data.Page, data.View.Effective)</section>
+			<section><h2>{ data.Page.T("managed.connection_applied") }</h2>
+				if data.View.Applied != nil {
+					@connectionSummary(data.Page, *data.View.Applied)
+				} else {
+					<p>{ data.Page.T("email.connection_unconfigured") }</p>
+				}
+			</section>
+			if data.View.AppliedOutdated {
+				<p role="status">{ data.Page.T("managed.connection_outdated") }</p>
+			}
+			<section><h2>{ data.Page.T("managed.connection_source") }</h2>@connectionSummary(data.Page, data.View.Source)</section>
+			<p>{ data.Page.T("email.rotation_warning") }</p>
+			<form method="post" action={ data.Path } data-unsaved-warning if data.Review != "" { data-dirty-on-load }>
+				<input type="hidden" name="csrf" value={ data.Page.CSRF }/>
+				if data.Review == "review_apply" {
+					<h2>{ data.Page.T("managed.connection_review_apply") }</h2>
+					@connectionSummary(data.Page, data.View.AfterApply)
+					<input type="hidden" name="review_token" value={ data.View.ReviewToken }/>
+					<button class="btn btn-outline" name="action" value="edit">{ data.Page.T("managed.edit") }</button>
+					<button class="btn" name="action" value="apply">{ data.Page.T("managed.connection_apply") }</button>
+				} else if data.Review == "review_remove" {
+					<h2>{ data.Page.T("managed.connection_review_remove") }</h2>
+					<p>{ data.Page.T("managed.connection_fallback") }</p>
+					@connectionSummary(data.Page, data.View.AfterRemoval)
+					if !data.View.AfterRemoval.Configured {
+						<p role="alert">{ data.Page.T("managed.connection_unavailable") }</p>
+					}
+					<input type="hidden" name="review_token" value={ data.View.ReviewToken }/>
+					<button class="btn btn-outline" name="action" value="edit">{ data.Page.T("managed.edit") }</button>
+					<button class="btn" name="action" value="remove" disabled?={ !data.View.AfterRemoval.Configured }>{ data.Page.T("managed.connection_remove") }</button>
+				} else {
+					<button class="btn" name="action" value="review_apply" disabled?={ !data.View.Source.Configured }>{ data.Page.T("managed.connection_review_apply") }</button>
+					if data.View.Applied != nil {
+						<button class="btn btn-outline" name="action" value="review_remove">{ data.Page.T("managed.connection_review_remove") }</button>
+					}
+				}
+			</form>
+		</div>
+	}
+}

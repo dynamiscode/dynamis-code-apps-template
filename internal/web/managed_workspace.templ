@@ -47,14 +47,14 @@ templ managedWorkspaceManagement(data managedWorkspaceViewData) {
 				}
 				<ul>
 					for _, workspace := range data.Workspaces {
-						<li><a class="link" href={ "/workspaces/" + data.Page.Workspace.ID.String() + "/settings/managed-workspaces/" + workspace.ID.String() + "/grants" }>{ workspace.Name }</a></li>
+						<li><a class="link" href={ "/workspaces/" + data.Page.Workspace.ID.String() + "/settings/managed-workspaces/" + workspace.ID.String() + "/grants" }>{ workspace.Name }</a> · <a class="link" href={ "/workspaces/" + data.Page.Workspace.ID.String() + "/settings/managed-workspaces/" + workspace.ID.String() + "/connections" }>{ data.Page.T("managed.connection_title") }</a></li>
 					}
 				</ul>
 				if len(data.Descendants) > 0 {
 					<h3>{ data.Page.T("managed.descendants") }</h3>
 					<ul>
 						for _, workspace := range data.Descendants {
-							<li><a class="link" href={ "/workspaces/" + data.Page.Workspace.ID.String() + "/settings/managed-workspaces/" + workspace.ID.String() + "/grants" }>{ workspace.Name }</a></li>
+							<li><a class="link" href={ "/workspaces/" + data.Page.Workspace.ID.String() + "/settings/managed-workspaces/" + workspace.ID.String() + "/grants" }>{ workspace.Name }</a> · <a class="link" href={ "/workspaces/" + data.Page.Workspace.ID.String() + "/settings/managed-workspaces/" + workspace.ID.String() + "/connections" }>{ data.Page.T("managed.connection_title") }</a></li>
 						}
 					</ul>
 				}
