@@ -63,7 +63,7 @@ func (h *handler) managedConnection(w http.ResponseWriter, r *http.Request) {
 			value := connectionDTO(*view.Applied)
 			applied = &value
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"targetId": view.Target.String(), "targetName": view.TargetName, "reviewToken": view.ReviewToken, "source": connectionDTO(view.Source), "effective": connectionDTO(view.Effective), "local": connectionDTO(view.Local), "applied": applied, "afterApply": connectionDTO(view.AfterApply), "afterRemoval": connectionDTO(view.AfterRemoval), "appliedOutdated": view.AppliedOutdated})
+		writeJSON(w, http.StatusOK, map[string]any{"targetId": view.Target.String(), "targetName": view.TargetName, "reviewToken": view.ReviewToken, "source": connectionDTO(view.Source), "effective": connectionDTO(view.Effective), "local": connectionDTO(view.Local), "applied": applied, "afterApply": connectionDTO(view.AfterApply), "afterRemoval": connectionDTO(view.AfterRemoval), "appliedOutdated": view.AppliedOutdated, "deliveryFailed": view.DeliveryFailed})
 		return
 	}
 	var input struct {
