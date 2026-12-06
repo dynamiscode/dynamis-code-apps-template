@@ -24,7 +24,11 @@ func (s *Service) ExportClients(
 ) (portability.ClientExport, error) {
 	var result portability.ClientExport
 	var slotIDs map[string]string
-	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, clientFieldsRead); err == nil {
+	_, fieldsErr := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, clientFieldsRead)
+	if fieldsErr != nil {
+		_, fieldsErr = s.auth.PlanOwnerRecoveryAccessInTx(ctx, tx, actor, workspaceID, clientFieldsRead)
+	}
+	if fieldsErr == nil {
 		var err error
 		result.ClientFields, slotIDs, err = s.exportFields(ctx, tx, workspaceID, limit)
 		if err != nil {
@@ -37,6 +41,9 @@ func (s *Service) ExportClients(
 	}
 	plan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, clientRead)
 	if err != nil {
+		plan, err = s.auth.PlanOwnerRecoveryAccessInTx(ctx, tx, actor, workspaceID, clientRead)
+	}
+	if err != nil {
 		return result, nil
 	}
 	result.Clients, err = s.exportClientRecords(ctx, tx, workspaceID, slotIDs, limit, plan)
@@ -44,6 +51,12 @@ func (s *Service) ExportClients(
 		return portability.ClientExport{}, err
 	}
 	readMembers, readAll := s.clientOutputAccess(ctx, tx, actor, workspaceID)
+	for _, grant := range plan.Grants {
+		if len(grant) == 0 {
+			readAll = true
+			break
+		}
+	}
 	for i := range result.Clients {
 		if result.Clients[i].CreatedByUserID != nil && *result.Clients[i].CreatedByUserID != actor.UserID && !readMembers {
 			result.Clients[i].CreatedByUserID = nil

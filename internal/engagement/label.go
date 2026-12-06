@@ -42,6 +42,9 @@ func (s *Service) SetLabel(ctx context.Context, actor identity.Principal, worksp
 		return err
 	}
 	defer tx.Rollback()
+	if err := s.admitMutation(ctx, tx, workspaceID); err != nil {
+		return err
+	}
 	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, identity.WorkspaceUpdate); err != nil {
 		return identity.ErrForbidden
 	}

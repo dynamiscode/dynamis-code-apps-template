@@ -29,6 +29,9 @@ func (s *Service) DeleteField(
 		return err
 	}
 	defer tx.Rollback()
+	if err := s.admitMutation(ctx, tx, workspaceID); err != nil {
+		return err
+	}
 	if _, err := s.auth.AuthorizePrincipalInTx(
 		ctx, tx, actor, workspaceID, identity.Permission("client_fields:delete"),
 	); err != nil {

@@ -16,6 +16,9 @@ func (s *Service) SetAssignee(ctx context.Context, actor identity.Principal, wor
 		return err
 	}
 	defer tx.Rollback()
+	if err := s.admitMutation(ctx, tx, workspaceID); err != nil {
+		return err
+	}
 	if err := s.authorizeEngagementInTx(ctx, tx, actor, workspaceID, engagementID, "engagements:update"); err != nil {
 		return err
 	}
