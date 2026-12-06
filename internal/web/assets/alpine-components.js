@@ -743,6 +743,216 @@
 		}
 	}
 
+	class TrackedFileUploader extends FileUploader {
+		constructor(form) {
+			super(form);
+			this.base = form.dataset.operationBase;
+			this.key = `file-operation:${this.base}`;
+			this.checkButton = form.querySelector("[data-upload-check]");
+			this.cancelButton = form.querySelector("[data-upload-cancel]");
+			this.ackButton = form.querySelector("[data-upload-ack]");
+			this.operation = null;
+			try { this.operation = JSON.parse(sessionStorage.getItem(this.key) || "null"); } catch (_) {}
+		}
+
+		save() {
+			if (this.operation) sessionStorage.setItem(this.key, JSON.stringify(this.operation));
+			else sessionStorage.removeItem(this.key);
+		}
+
+		clear() {
+			const operation = this.operation;
+			this.operation = null;
+			try {
+				this.save();
+				return true;
+			} catch (_) {
+				this.operation = operation;
+				this.controls(true);
+				this.transition(FileUploader.PHASES.UNKNOWN, this.form.dataset.statusStorage);
+				return false;
+			}
+		}
+
+		controls(show) {
+			if (this.checkButton) this.checkButton.hidden = !show;
+			if (this.cancelButton) this.cancelButton.hidden = !show;
+		}
+
+		transition(phase, message) {
+			super.transition(phase, message);
+			if (this.checkButton) this.checkButton.disabled = phase === FileUploader.PHASES.UPLOADING;
+		}
+
+		async call(method, path, body, contentType) {
+			const response = await fetch(path, {
+				method, credentials: "same-origin", body,
+				headers: { "X-CSRF-Token": this.form.querySelector('input[name="csrf"]').value, ...(contentType ? { "Content-Type": contentType } : {}) }
+			});
+			if (!response.headers.get("Content-Type")?.includes("application/json")) throw { code: "unknown" };
+			const result = await response.json();
+			if (!response.ok) throw { code: result.error || "unknown" };
+			return result;
+		}
+
+		async initiate() {
+			const { operationId, originalName, size, contentType, versionOf } = this.operation;
+			const result = await this.call("POST", `${this.base}/operations`, JSON.stringify({ operationId, originalName, size, contentType, versionOf }), "application/json");
+			this.operation.id = result.id;
+			this.save();
+			return result;
+		}
+
+		async showOutcome(result) {
+			if (result.state === "completed" || result.state === "failed" || result.state === "canceled") {
+				this.controls(false);
+				this.ackButton.hidden = false;
+				const message = result.state === "completed" ? this.form.dataset.statusCompleteConfirm : (result.cleanupPending ? this.form.dataset.statusCleanup : this.form.dataset.statusStopped);
+				this.transition(result.state === "completed" ? FileUploader.PHASES.SUCCESS : FileUploader.PHASES.UNKNOWN, message);
+				return;
+			}
+			this.controls(true);
+			if (this.operation.recovered) {
+				this.transition(FileUploader.PHASES.UNKNOWN, this.form.dataset.statusRecovered);
+			} else {
+				this.transition(FileUploader.PHASES.ERROR, this.form.dataset.statusResume);
+			}
+		}
+
+		async recover() {
+			try {
+				const result = await this.call("GET", `${this.base}/operations`);
+				if (!result.id) {
+					this.controls(false);
+					this.transition(FileUploader.PHASES.IDLE);
+					return;
+				}
+				this.operation = { id: result.id, recovered: true };
+				this.save();
+				await this.showOutcome(result);
+			} catch (_) {
+				this.controls(true);
+				if (this.cancelButton) this.cancelButton.hidden = !this.operation;
+				this.transition(FileUploader.PHASES.UNKNOWN);
+			}
+		}
+
+		async acknowledge() {
+			if (!this.operation?.id) return;
+			try {
+				await this.call("POST", `${this.base}/${this.operation.id}/operation/ack`);
+				if (!this.clear()) return;
+				window.location.assign(this.form.dataset.returnPath || this.base);
+			} catch (_) {
+				this.controls(true);
+				this.transition(FileUploader.PHASES.UNKNOWN);
+			}
+		}
+
+		async check() {
+			if (!this.operation) return this.recover();
+			try {
+				const result = this.operation.id
+					? await this.call("GET", `${this.base}/${this.operation.id}/operation`)
+					: await this.initiate();
+				await this.showOutcome(result);
+			} catch (_) {
+				this.controls(true);
+				this.transition(FileUploader.PHASES.UNKNOWN);
+			}
+		}
+
+		async cancel() {
+			if (!this.operation) return;
+			if (this.request) this.request.abort();
+			try {
+				if (!this.operation.id) await this.initiate();
+				await this.showOutcome(await this.call("DELETE", `${this.base}/${this.operation.id}/operation`));
+			} catch (_) {
+				await this.check();
+			}
+		}
+
+		async handleSubmit(event) {
+			if (event) event.preventDefault();
+			if (this.isInFlight()) return;
+			const file = this.fileInput?.files?.[0];
+			if (!file) {
+				this.transition(FileUploader.PHASES.ERROR, this.form.dataset.statusChooseFile);
+				return;
+			}
+			const versionOf = this.form.dataset.versionOf || "";
+			const originalName = this.form.dataset.originalName || file.name;
+			if (this.operation && (this.operation.selectedName !== file.name || this.operation.size !== file.size || this.operation.modified !== file.lastModified || this.operation.versionOf !== versionOf)) {
+				this.transition(FileUploader.PHASES.ERROR, this.form.dataset.statusDifferent);
+				return;
+			}
+			const isNew = !this.operation;
+			try {
+				if (isNew) this.operation = { operationId: crypto.randomUUID(), originalName, selectedName: file.name, size: file.size, modified: file.lastModified, contentType: file.type || "", versionOf };
+				this.save();
+			} catch (_) {
+				if (isNew) this.operation = null;
+				this.transition(isNew ? FileUploader.PHASES.ERROR : FileUploader.PHASES.UNKNOWN, this.form.dataset.statusStorage);
+				return;
+			}
+			const operation = this.operation;
+			try {
+				this.transition(FileUploader.PHASES.UPLOADING);
+				this.controls(true);
+				const result = await this.initiate();
+				if (result.state !== "pending") {
+					await this.showOutcome(result);
+					return;
+				}
+				const outcome = await new Promise((resolve, reject) => {
+					const request = this.request = new XMLHttpRequest();
+					request.open("PUT", `${this.base}/${this.operation.id}/operation`);
+					request.setRequestHeader("X-CSRF-Token", this.form.querySelector('input[name="csrf"]').value);
+					request.upload.addEventListener("progress", (progress) => this.reportProgress(progress));
+					request.addEventListener("load", () => {
+						try {
+							const data = JSON.parse(request.responseText);
+							if (request.status >= 200 && request.status < 300) resolve(data);
+							else reject({ code: data.error || "unknown" });
+						} catch (_) { reject({ code: "unknown" }); }
+					});
+					request.addEventListener("error", () => reject({ code: "unknown" }));
+					request.addEventListener("abort", () => reject({ code: "unknown" }));
+					request.send(file);
+				});
+				this.request = null;
+				await this.showOutcome(outcome);
+			} catch (error) {
+				if (this.operation !== operation) return;
+				this.request = null;
+				if (error?.code === "limit" || (!operation.id && ["invalid", "oversize", "accounting"].includes(error?.code))) {
+					if (!this.clear()) return;
+					this.controls(false);
+					const messages = { limit: this.form.dataset.statusLimit, invalid: this.form.dataset.statusInvalid, oversize: this.form.dataset.statusOversize, accounting: this.form.dataset.statusAccounting };
+					this.transition(FileUploader.PHASES.ERROR, messages[error.code]);
+				} else {
+					this.controls(true);
+					this.transition(FileUploader.PHASES.UNKNOWN);
+				}
+			}
+		}
+
+		init() {
+			super.init();
+			this.checkButton?.addEventListener("click", () => this.check());
+			this.cancelButton?.addEventListener("click", () => this.cancel());
+			this.ackButton?.addEventListener("click", () => this.acknowledge());
+			if (this.operation) {
+				this.controls(true);
+				this.transition(FileUploader.PHASES.UNKNOWN);
+			} else {
+				this.transition(FileUploader.PHASES.UPLOADING, this.form.dataset.statusChecking);
+				this.recover();
+			}
+		}
+	}
+
 	FileUploader.Phases = FileUploader.PHASES;
 	FileUploader.PhaseMessages = FileUploader.PHASE_MESSAGES;
 
@@ -1452,7 +1662,7 @@
 		window.__uploaderWired = true;
 		const fileUploadForm = document.querySelector("form[data-file-upload]");
 		if (fileUploadForm) {
-			const uploader = new FileUploader(fileUploadForm);
+			const uploader = fileUploadForm.dataset.operationBase ? new TrackedFileUploader(fileUploadForm) : new FileUploader(fileUploadForm);
 			uploader.init();
 		}
 	};

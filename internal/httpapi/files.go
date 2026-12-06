@@ -249,6 +249,58 @@ func (h *handler) copyFile(writer http.ResponseWriter, request *http.Request) {
 	writeJSON(writer, status, h.fileUploadResponse(file))
 }
 
+func (h *handler) listFileVersions(writer http.ResponseWriter, request *http.Request) {
+	workspaceID := identity.ParseWorkspaceIDOrZero(request.PathValue("workspaceId"))
+	fileID := appfiles.ParseFileIDOrZero(request.PathValue("fileId"))
+	if h.files == nil || workspaceID == 0 || fileID == 0 || len(request.URL.Query()) != 0 {
+		h.invalidRequest(writer, request, "The file parameters are invalid.")
+		return
+	}
+	principal, ok := h.workspaceBearer(writer, request, workspaceID, "files:read")
+	if !ok {
+		return
+	}
+	versions, err := h.files.Versions(request.Context(), principal, workspaceID, fileID)
+	if err != nil {
+		h.fileProblem(writer, request, err)
+		return
+	}
+	writer.Header().Set("Cache-Control", "private, no-store")
+	writeJSON(writer, http.StatusOK, map[string]any{"versions": versions})
+}
+
+func (h *handler) initiateFileVersion(writer http.ResponseWriter, request *http.Request) {
+	workspaceID := identity.ParseWorkspaceIDOrZero(request.PathValue("workspaceId"))
+	fileID := appfiles.ParseFileIDOrZero(request.PathValue("fileId"))
+	if h.files == nil || workspaceID == 0 || fileID == 0 || len(request.URL.Query()) != 0 {
+		h.invalidRequest(writer, request, "The file parameters are invalid.")
+		return
+	}
+	principal, ok := h.workspaceBearer(writer, request, workspaceID, "files:create")
+	if !ok {
+		return
+	}
+	var input struct {
+		OriginalName string `json:"originalName"`
+		Size         int64  `json:"size"`
+		ContentType  string `json:"contentType"`
+		OperationID  string `json:"operationId"`
+	}
+	if err := decodeJSON(request, &input); err != nil {
+		h.badJSON(writer, request, err)
+		return
+	}
+	file, err := h.files.InitiateVersion(request.Context(), principal, workspaceID, fileID, appfiles.InitiateInput{
+		OriginalName: input.OriginalName, Size: input.Size, ContentType: input.ContentType, OperationID: input.OperationID,
+	}, h.auditContext(request))
+	if err != nil {
+		h.fileProblem(writer, request, err)
+		return
+	}
+	writer.Header().Set("Cache-Control", "private, no-store")
+	writeJSON(writer, http.StatusCreated, h.fileUploadResponse(file))
+}
+
 func (h *handler) completeFileUpload(writer http.ResponseWriter, request *http.Request) {
 	workspaceID, fileID := identity.ParseWorkspaceIDOrZero(request.PathValue("workspaceId")), appfiles.ParseFileIDOrZero(request.PathValue("fileId"))
 	if h.files == nil || len(request.URL.Query()) != 0 {

@@ -16,6 +16,7 @@ import (
 	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/emulation"
 	"github.com/chromedp/cdproto/fetch"
+	"github.com/chromedp/cdproto/network"
 	"github.com/chromedp/chromedp"
 	"github.com/chromedp/chromedp/kb"
 )
@@ -31,6 +32,7 @@ func openFiles(t *testing.T, tab context.Context) string {
 	workspacePath := regexp.MustCompile(`^(/workspaces/[^/]+)`).FindString(eval[string](t, tab, "location.pathname"))
 	navigate(t, tab, workspacePath+"/files")
 	waitVisible(t, tab, "#file-upload")
+	eventually(t, tab, `!document.getElementById("file-upload").disabled`, "upload recovery did not finish")
 	return workspacePath
 }
 
@@ -64,6 +66,8 @@ func TestFilesLayouts(t *testing.T) {
 			workspacePath := openFiles(t, tab)
 			run(t, tab, chromedp.SetUploadFiles("#file-upload", []string{tempFile(t, "layout.txt", []byte("layout fixture"))}))
 			click(t, tab, `.file-upload-form button[type="submit"]`)
+			waitVisible(t, tab, "[data-upload-ack]")
+			click(t, tab, "[data-upload-ack]")
 			eventually(t, tab, visibleDownloadExpr("layout.txt"), "uploaded layout fixture not listed")
 			restore := setAccountTheme(t, tab, c.theme)
 			t.Cleanup(restore)
@@ -139,9 +143,7 @@ func TestFilesPassAxe(t *testing.T) {
 	expectAxeClean(t, tab)
 }
 
-// TestFilesUploadProgressRecoversAndRetries ports the upload progress, failure and retry test.
-// The first POST is held and answered with a 422 through the Fetch domain; the page's
-// progress reports 512 of 1024 bytes, as the Playwright test injected.
+// TestFilesUploadProgressRecoversAndRetries verifies progress and safe retry after an unknown response.
 func TestFilesUploadProgressRecoversAndRetries(t *testing.T) {
 	tab := newTab(t, 1280, 900, "")
 	openFiles(t, tab)
@@ -167,7 +169,7 @@ func TestFilesUploadProgressRecoversAndRetries(t *testing.T) {
 				});
 			}
 		};
-		return form.action;
+		return location.origin + form.dataset.operationBase + "/*/operation";
 	})()`)
 
 	held := make(chan string, 1)
@@ -179,7 +181,7 @@ func TestFilesUploadProgressRecoversAndRetries(t *testing.T) {
 		if !ok {
 			return
 		}
-		if paused.Request.Method != "POST" {
+		if paused.Request.Method != "PUT" {
 			go func(requestID fetch.RequestID) {
 				_, _ = chromedp.Run[cdp.Empty](tab, func(ctx context.Context, target *chromedp.Target) (cdp.Empty, error) {
 					return cdp.Call(ctx, target, fetch.ContinueRequest, fetch.ContinueRequestParams{RequestID: requestID})
@@ -192,12 +194,12 @@ func TestFilesUploadProgressRecoversAndRetries(t *testing.T) {
 				failNext = false
 				held <- string(requestID)
 				<-release
-				body := `<div role="alert">The selected file is invalid.</div>`
+				body := `{"error":"unknown"}`
 				_, _ = chromedp.Run[cdp.Empty](tab, func(ctx context.Context, target *chromedp.Target) (cdp.Empty, error) {
 					return cdp.Call(ctx, target, fetch.FulfillRequest, fetch.FulfillRequestParams{
 						RequestID:       requestID,
-						ResponseCode:    422,
-						ResponseHeaders: []*fetch.HeaderEntry{{Name: "Content-Type", Value: "text/html"}},
+						ResponseCode:    503,
+						ResponseHeaders: []*fetch.HeaderEntry{{Name: "Content-Type", Value: "application/json"}},
 						Body:            []byte(body),
 					})
 				})
@@ -222,11 +224,14 @@ func TestFilesUploadProgressRecoversAndRetries(t *testing.T) {
 	eventually(t, tab, `document.querySelector("[data-upload-progress]").value === 50`, "progress did not reach 50")
 	eventually(t, tab, `document.querySelector("[data-upload-status]").textContent.includes("Uploading file… 50%")`, "status did not show 50%")
 	close(release)
-	eventually(t, tab, `document.querySelector("[data-upload-status]").textContent.includes("The selected file is invalid.")`, "failure message not shown")
-	eventually(t, tab, `!document.getElementById("file-upload").disabled && !document.querySelector('.file-upload-form button[type="submit"]').disabled`, "controls did not re-enable after failure")
+	eventually(t, tab, `document.querySelector("[data-upload-status]").textContent.includes("outcome unknown")`, "unknown outcome was not shown")
+	click(t, tab, "[data-upload-check]")
+	eventually(t, tab, `!document.getElementById("file-upload").disabled && !document.querySelector('.file-upload-form button[type="submit"]').disabled`, "controls did not re-enable after checking status")
 	eventually(t, tab, `document.querySelector("[data-upload-progress]").hidden`, "progress stayed visible after failure")
 
 	click(t, tab, `.file-upload-form button[type="submit"]`)
+	waitVisible(t, tab, "[data-upload-ack]")
+	click(t, tab, "[data-upload-ack]")
 	eventuallyWithin(t, tab, visibleDownloadExpr("retry-upload.txt"), "retried upload did not list the file", 15*time.Second)
 }
 
@@ -235,6 +240,8 @@ func TestFileCopyKeyboardJourney(t *testing.T) {
 	workspace := openFiles(t, tab)
 	run(t, tab, chromedp.SetUploadFiles("#file-upload", []string{tempFile(t, "copy-journey.txt", []byte("copy contents"))}))
 	click(t, tab, `.file-upload-form button[type="submit"]`)
+	waitVisible(t, tab, "[data-upload-ack]")
+	grantKeyboardActivate(t, tab, "[data-upload-ack]", kb.Enter)
 	eventuallyWithin(t, tab, visibleDownloadExpr("copy-journey.txt"), "uploaded source was not listed", 15*time.Second)
 	copyPath := eval[string](t, tab, `(() => { const row = [...document.querySelectorAll("tr")].find(x => x.textContent.includes("copy-journey.txt")); return row?.querySelector('a[href$="/copy"]')?.getAttribute("href") || ""; })()`)
 	if copyPath == "" {
@@ -250,12 +257,76 @@ func TestFileCopyKeyboardJourney(t *testing.T) {
 	eventually(t, tab, `[...document.querySelectorAll("li.list-row")].filter(x => x.textContent.includes("copy-journey.txt")).length === 2`, "copy was not listed separately")
 }
 
+func TestFileVersionsKeyboardJourney(t *testing.T) {
+	tab := newTab(t, 320, 800, "")
+	workspace := openFiles(t, tab)
+	run(t, tab, chromedp.SetUploadFiles("#file-upload", []string{tempFile(t, "version-journey.txt", []byte("first"))}))
+	click(t, tab, `.file-upload-form button[type="submit"]`)
+	waitVisible(t, tab, "[data-upload-ack]")
+	_ = eval[bool](t, tab, `(() => { sessionStorage.clear(); return true; })()`)
+	navigate(t, tab, workspace+"/files")
+	waitVisible(t, tab, "[data-upload-ack]")
+	eventually(t, tab, `document.querySelector("[data-upload-status]").textContent.includes("Upload complete")`, "completed upload was not recovered")
+	grantKeyboardActivate(t, tab, "[data-upload-ack]", kb.Enter)
+	eventuallyWithin(t, tab, visibleDownloadExpr("version-journey.txt"), "uploaded source was not listed", 15*time.Second)
+	versionPath := eval[string](t, tab, `(() => { const row = [...document.querySelectorAll("tr")].find(x => x.textContent.includes("version-journey.txt")); return row?.querySelector('a[href$="/versions"]')?.getAttribute("href") || ""; })()`)
+	if versionPath == "" {
+		t.Fatal("version history action was not available")
+	}
+	grantKeyboardActivate(t, tab, `li.list-row:has(a[href="`+versionPath+`"]) summary`, kb.Enter)
+	grantKeyboardActivate(t, tab, `li.list-row a[href="`+versionPath+`"]`, kb.Enter)
+	waitVisible(t, tab, "#file-upload")
+	expectNoOverflow(t, tab, 320)
+	expectNoCriticalOrSeriousAxe(t, tab)
+	run(t, tab, chromedp.SetUploadFiles("#file-upload", []string{tempFile(t, "replacement.txt", []byte("later"))}))
+	grantKeyboardActivate(t, tab, `.file-upload-form button[type="submit"]`, kb.Enter)
+	waitVisible(t, tab, "[data-upload-ack]")
+	grantKeyboardActivate(t, tab, "[data-upload-ack]", kb.Enter)
+	eventuallyWithin(t, tab, `document.body.textContent.includes("Version 2")`, "new retained version was not listed", 15*time.Second)
+	eventually(t, tab, `document.body.textContent.includes("Version 1")`, "original version was not retained")
+}
+
+func TestFileUploadUnknownOutcomeCanCheckAndCancel(t *testing.T) {
+	tab := newTab(t, 320, 800, "")
+	workspace := openFiles(t, tab)
+	call(t, tab, fetch.Enable, fetch.EnableParams{Patterns: []*fetch.RequestPattern{{URLPattern: "*/files/*/operation", RequestStage: fetch.RequestStageRequest}}})
+	_ = chromedp.Listen(tab, func(ev any) {
+		paused, ok := ev.(*fetch.EventRequestPaused)
+		if !ok {
+			return
+		}
+		go func() {
+			_, _ = chromedp.Run[cdp.Empty](tab, func(ctx context.Context, target *chromedp.Target) (cdp.Empty, error) {
+				if paused.Request.Method == "PUT" {
+					return cdp.Call(ctx, target, fetch.FailRequest, fetch.FailRequestParams{RequestID: paused.RequestID, ErrorReason: network.ErrorReasonFailed})
+				}
+				return cdp.Call(ctx, target, fetch.ContinueRequest, fetch.ContinueRequestParams{RequestID: paused.RequestID})
+			})
+		}()
+	})
+	run(t, tab, chromedp.SetUploadFiles("#file-upload", []string{tempFile(t, "unknown-upload.txt", []byte("hello"))}))
+	click(t, tab, `.file-upload-form button[type="submit"]`)
+	eventually(t, tab, `document.querySelector("[data-upload-status]").textContent.includes("outcome unknown")`, "unknown upload outcome was not shown")
+	call(t, tab, fetch.Disable, cdp.Empty{})
+	_ = eval[bool](t, tab, `(() => { sessionStorage.clear(); return true; })()`)
+	navigate(t, tab, workspace+"/files")
+	waitVisible(t, tab, "[data-upload-check]")
+	grantKeyboardActivate(t, tab, "[data-upload-check]", kb.Enter)
+	eventually(t, tab, `document.querySelector("[data-upload-status]").textContent.includes("pending")`, "pending upload was not recovered")
+	grantKeyboardActivate(t, tab, "[data-upload-cancel]", kb.Enter)
+	eventually(t, tab, `document.querySelector("[data-upload-status]").textContent.includes("cleanup")`, "cancellation did not report retained cleanup")
+	waitVisible(t, tab, "[data-upload-ack]")
+	grantKeyboardActivate(t, tab, "[data-upload-ack]", kb.Enter)
+}
+
 // TestFilesViewerListsAndDownloadsWithoutUploadControls ports the read-only viewer test.
 func TestFilesViewerListsAndDownloadsWithoutUploadControls(t *testing.T) {
 	owner := newTab(t, 1280, 900, "")
 	workspacePath := openFiles(t, owner)
 	run(t, owner, chromedp.SetUploadFiles("#file-upload", []string{tempFile(t, "viewer-readable.txt", []byte("private file"))}))
 	click(t, owner, `.file-upload-form button[type="submit"]`)
+	waitVisible(t, owner, "[data-upload-ack]")
+	click(t, owner, "[data-upload-ack]")
 	eventually(t, owner, visibleDownloadExpr("viewer-readable.txt"), "owner upload not listed")
 
 	viewer := inviteMember(t, owner, workspacePath, "viewer-417@example.com", "viewer")

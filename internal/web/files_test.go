@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	appfiles "example.com/dynamis-code/apps-template/internal/files"
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/listprefs"
@@ -270,6 +271,66 @@ func TestFilesMultipartUploadStoresFileAndRedirects(t *testing.T) {
 	}
 }
 
+func TestBrowserFileOperationRetryAndCancel(t *testing.T) {
+	env := newFilesTestEnv(t, 10, 10)
+	call := func(method, path, body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		req.Header.Set("X-CSRF-Token", env.csrf)
+		for _, cookie := range env.cookies {
+			req.AddCookie(cookie)
+		}
+		recorder := httptest.NewRecorder()
+		env.routes.ServeHTTP(recorder, req)
+		return recorder
+	}
+	body := `{"originalName":"notes.txt","size":5,"contentType":"text/plain","operationId":"browser-operation"}`
+	var first struct {
+		ID    string `json:"id"`
+		State string `json:"state"`
+	}
+	for range 2 {
+		response := call(http.MethodPost, env.filesPath()+"/operations", body)
+		var got struct {
+			ID    string `json:"id"`
+			State string `json:"state"`
+		}
+		if err := json.Unmarshal(response.Body.Bytes(), &got); err != nil || response.Code != http.StatusOK || got.State != "pending" || first.ID != "" && first.ID != got.ID {
+			t.Fatalf("initiate retry = %d %s, %v", response.Code, response.Body.String(), err)
+		}
+		first = got
+	}
+	path := env.filesPath() + "/" + first.ID + "/operation"
+	recovered := call(http.MethodGet, env.filesPath()+"/operations", "")
+	if recovered.Code != http.StatusOK || !strings.Contains(recovered.Body.String(), first.ID) {
+		t.Fatalf("recover operation = %d %s", recovered.Code, recovered.Body.String())
+	}
+	if early := call(http.MethodPost, path+"/ack", ""); early.Code != http.StatusConflict {
+		t.Fatalf("acknowledged pending operation = %d", early.Code)
+	}
+	viewer := request(env.routes, http.MethodGet, path, nil, env.viewerCookies, nil)
+	if viewer.Code != http.StatusForbidden {
+		t.Fatalf("viewer operation status = %d", viewer.Code)
+	}
+	missingCSRF := request(env.routes, http.MethodDelete, path, nil, env.cookies, nil)
+	if missingCSRF.Code != http.StatusForbidden {
+		t.Fatalf("cancel without CSRF = %d", missingCSRF.Code)
+	}
+	canceled := call(http.MethodDelete, path, "")
+	if canceled.Code != http.StatusOK || !strings.Contains(canceled.Body.String(), `"state":"canceled"`) {
+		t.Fatalf("cancel = %d %s", canceled.Code, canceled.Body.String())
+	}
+	status := call(http.MethodGet, path, "")
+	if status.Code != http.StatusOK || !strings.Contains(status.Body.String(), `"cleanupPending":true`) {
+		t.Fatalf("cancel status = %d %s", status.Code, status.Body.String())
+	}
+	if ack := call(http.MethodPost, path+"/ack", ""); ack.Code != http.StatusOK {
+		t.Fatalf("acknowledge canceled operation = %d %s", ack.Code, ack.Body.String())
+	}
+	if recovered := call(http.MethodGet, env.filesPath()+"/operations", ""); recovered.Code != http.StatusOK || !strings.Contains(recovered.Body.String(), `"id":null`) {
+		t.Fatalf("acknowledged operation remained recoverable = %d %s", recovered.Code, recovered.Body.String())
+	}
+}
+
 func TestFileCopyReviewAndRetry(t *testing.T) {
 	env := newFilesTestEnv(t, 16, 10)
 	if response := multipartRequest(t, env.routes, env.filesPath(), url.Values{"csrf": {env.csrf}}, "notes.txt", "hello", env.cookies, nil); response.Code != http.StatusSeeOther {
@@ -302,6 +363,13 @@ func TestFileCopyReviewAndRetry(t *testing.T) {
 	overLimit := request(env.routes, http.MethodPost, path, url.Values{"csrf": {env.csrf}, "operationId": {"new-copy-operation"}}, env.cookies, nil)
 	if overLimit.Code != http.StatusOK || !strings.Contains(overLimit.Body.String(), "file storage limit") {
 		t.Fatalf("copy limit = %d: %s", overLimit.Code, overLimit.Body.String())
+	}
+	if _, err := env.db.Exec(`UPDATE files SET status = 'failed' WHERE id = ?`, source); err != nil {
+		t.Fatal(err)
+	}
+	replayed := request(env.routes, http.MethodPost, path, values, env.cookies, nil)
+	if replayed.Code != http.StatusSeeOther {
+		t.Fatalf("copy replay after source unavailable = %d: %s", replayed.Code, replayed.Body.String())
 	}
 }
 

@@ -227,6 +227,19 @@
         "responses": {"201": {"description": "Copy completed", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/FileResponse"}}}}, "202": {"description": "Copy is still in progress", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/FileResponse"}}}}, "200": {"description": "Prior terminal outcome", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/FileResponse"}}}}, "400": {"$ref": "#/components/responses/Problem"}, "401": {"$ref": "#/components/responses/Problem"}, "403": {"$ref": "#/components/responses/Problem"}, "404": {"$ref": "#/components/responses/Problem"}, "409": {"$ref": "#/components/responses/Problem"}}
       }
     },
+    "/api/v1/workspaces/{workspaceId}/files/{fileId}/versions": {
+      "get": {
+        "operationId": "listFileVersions", "security": [{"bearerAuth": []}],
+        "parameters": [{"$ref": "#/components/parameters/WorkspaceId"}, {"$ref": "#/components/parameters/FileId"}],
+        "responses": {"200": {"description": "Retained completed versions, newest first", "content": {"application/json": {"schema": {"type": "object", "required": ["versions"], "properties": {"versions": {"type": "array", "items": {"type": "object", "required": ["id", "versionNumber", "originalName", "size"], "properties": {"id": {"type": "string"}, "versionNumber": {"type": "integer"}, "originalName": {"type": "string"}, "size": {"type": "integer"}}}}}}}}}, "401": {"$ref": "#/components/responses/Problem"}, "403": {"$ref": "#/components/responses/Problem"}, "404": {"$ref": "#/components/responses/Problem"}}
+      },
+      "post": {
+        "operationId": "initiateFileVersion", "security": [{"bearerAuth": []}],
+        "parameters": [{"$ref": "#/components/parameters/WorkspaceId"}, {"$ref": "#/components/parameters/FileId"}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "additionalProperties": false, "required": ["originalName", "size", "operationId"], "properties": {"originalName": {"type": "string", "maxLength": 255}, "size": {"type": "integer", "minimum": 1}, "contentType": {"type": "string", "maxLength": 255}, "operationId": {"type": "string", "minLength": 1, "maxLength": 128}}}}}},
+        "responses": {"201": {"description": "Version upload initiated", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/FileResponse"}}}}, "400": {"$ref": "#/components/responses/Problem"}, "401": {"$ref": "#/components/responses/Problem"}, "403": {"$ref": "#/components/responses/Problem"}, "404": {"$ref": "#/components/responses/Problem"}, "409": {"$ref": "#/components/responses/Problem"}, "413": {"$ref": "#/components/responses/Problem"}}
+      }
+    },
     "/api/v1/workspaces/{workspaceId}/webhooks": {
       "get": {
         "operationId": "listWebhooks", "security": [{"bearerAuth": []}],

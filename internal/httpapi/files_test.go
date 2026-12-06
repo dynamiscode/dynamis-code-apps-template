@@ -74,11 +74,25 @@ func TestFileRESTLifecycle(t *testing.T) {
 	if copiedContent.Code != http.StatusOK || copiedContent.Body.String() != "hello files" {
 		t.Fatalf("copy content = %d, %q", copiedContent.Code, copiedContent.Body.String())
 	}
+	versionPath := "/api/v1/workspaces/" + workspaceID + "/files/" + uploaded.ID.String() + "/versions"
+	initiated := serveAuthorized(handler, http.MethodPost, versionPath, `{"originalName":"notes.txt","size":11,"contentType":"text/plain","operationId":"version-one"}`, token, map[string]string{"Content-Type": "application/json"})
+	var version fileResponse
+	if err := json.Unmarshal(initiated.Body.Bytes(), &version); err != nil || initiated.Code != http.StatusCreated || version.UploadURL == "" {
+		t.Fatalf("initiate version = %d, %s, %v", initiated.Code, initiated.Body.String(), err)
+	}
+	versionUpload := serveAuthorized(handler, http.MethodPut, version.UploadURL, "later files", token, map[string]string{"Content-Type": "application/octet-stream"})
+	if versionUpload.Code != http.StatusOK {
+		t.Fatalf("upload version = %d, %s", versionUpload.Code, versionUpload.Body.String())
+	}
+	history := serveAuthorized(handler, http.MethodGet, versionPath, "", token, nil)
+	if history.Code != http.StatusOK || !bytes.Contains(history.Body.Bytes(), []byte(version.ID.String())) || !bytes.Contains(history.Body.Bytes(), []byte(uploaded.ID.String())) {
+		t.Fatalf("version history = %d, %s", history.Code, history.Body.String())
+	}
 	wrongWorkspace := serveAuthorized(handler, http.MethodGet,
 		"/api/v1/workspaces/00000000000000000000000000000000/files/"+uploaded.ID.String(), "", token, nil)
 	assertProblem(t, wrongWorkspace, http.StatusNotFound, "not-found")
 	list := serveAuthorized(handler, http.MethodGet, "/api/v1/workspaces/"+workspaceID+"/files", "", token, nil)
-	if list.Code != http.StatusOK || !bytes.Contains(list.Body.Bytes(), []byte(uploaded.ID.String())) {
+	if list.Code != http.StatusOK || !bytes.Contains(list.Body.Bytes(), []byte(version.ID.String())) || bytes.Contains(list.Body.Bytes(), []byte(uploaded.ID.String())) {
 		t.Fatalf("list = %d, %s", list.Code, list.Body.String())
 	}
 }

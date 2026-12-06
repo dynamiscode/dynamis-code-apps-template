@@ -18,16 +18,8 @@ func (h *Handler) fileCopy(writer http.ResponseWriter, request *http.Request) {
 	if !ok {
 		return
 	}
-	source, err := h.files.Get(request.Context(), principal, workspaceID, fileID)
-	if err != nil {
-		if errors.Is(err, appfiles.ErrNotFound) || errors.Is(err, identity.ErrForbidden) {
-			h.renderError(writer, http.StatusNotFound)
-		} else {
-			h.renderError(writer, http.StatusServiceUnavailable)
-		}
-		return
-	}
-	data := fileCopyPageData{Name: source.OriginalName, Path: request.URL.Path}
+	data := fileCopyPageData{Path: request.URL.Path}
+	var err error
 	status := http.StatusOK
 	if request.Method == http.MethodPost {
 		if request.ParseForm() != nil || !h.identity.VerifyCSRF(request.Context(), session.ID, request.FormValue("csrf")) {
@@ -36,6 +28,7 @@ func (h *Handler) fileCopy(writer http.ResponseWriter, request *http.Request) {
 		}
 		data.OperationID = request.FormValue("operationId")
 		copied, copyErr := h.files.Copy(request.Context(), principal, workspaceID, fileID, data.OperationID, auditContext(request))
+		data.Name = copied.OriginalName
 		switch {
 		case errors.Is(copyErr, appfiles.ErrLimit):
 			data.Error = "files.error_workspace_limit"
@@ -54,6 +47,16 @@ func (h *Handler) fileCopy(writer http.ResponseWriter, request *http.Request) {
 			data.Pending = true
 		}
 	} else {
+		source, sourceErr := h.files.Get(request.Context(), principal, workspaceID, fileID)
+		if sourceErr != nil {
+			if errors.Is(sourceErr, appfiles.ErrNotFound) || errors.Is(sourceErr, identity.ErrForbidden) {
+				h.renderError(writer, http.StatusNotFound)
+			} else {
+				h.renderError(writer, http.StatusServiceUnavailable)
+			}
+			return
+		}
+		data.Name = source.OriginalName
 		data.OperationID, err = id.New()
 		if err != nil {
 			h.renderError(writer, http.StatusInternalServerError)

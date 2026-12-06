@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -176,5 +177,159 @@ func TestPostgresFileStateTransitions(t *testing.T) {
 	retry, err := service.Copy(ctx, actor, owner.WorkspaceID, uploaded.ID, "postgres-copy", identity.AuditContext{})
 	if err != nil || retry.ID != copyFile.ID {
 		t.Fatalf("Postgres copy retry = %+v, %v", retry, err)
+	}
+	type versionAttempt struct {
+		operation string
+		file      File
+		err       error
+	}
+	versionResults := make(chan versionAttempt, 2)
+	startVersions := make(chan struct{})
+	for _, operation := range []string{"postgres-version-a", "postgres-version-b"} {
+		go func(operation string) {
+			<-startVersions
+			file, err := service.InitiateVersion(ctx, actor, owner.WorkspaceID, uploaded.ID, InitiateInput{OriginalName: uploaded.OriginalName, Size: 5, OperationID: operation}, identity.AuditContext{})
+			versionResults <- versionAttempt{operation, file, err}
+		}(operation)
+	}
+	close(startVersions)
+	for range 2 {
+		result := <-versionResults
+		if result.err != nil {
+			result.file, result.err = service.InitiateVersion(ctx, actor, owner.WorkspaceID, uploaded.ID, InitiateInput{OriginalName: uploaded.OriginalName, Size: 5, OperationID: result.operation}, identity.AuditContext{})
+		}
+		if result.err != nil {
+			t.Fatalf("Postgres version %s: %v", result.operation, result.err)
+		}
+		if _, err := service.PutContent(ctx, actor, owner.WorkspaceID, result.file.ID, strings.NewReader("later"), identity.AuditContext{}); err != nil {
+			t.Fatalf("Postgres version content: %v", err)
+		}
+	}
+	versions, err := service.Versions(ctx, actor, owner.WorkspaceID, uploaded.ID)
+	if err != nil || len(versions) != 3 || versions[0].VersionNumber != 3 || versions[1].VersionNumber != 2 || versions[2].VersionNumber != 1 {
+		t.Fatalf("Postgres version history = %+v, %v", versions, err)
+	}
+	var child identity.WorkspaceID
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	if err := db.QueryRowContext(ctx, `INSERT INTO workspaces (name, created_at) VALUES ($1, $2) RETURNING id`, "File child", now).Scan(&child); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO workspace_members (workspace_id, user_id, role, created_at) VALUES ($1, $2, $3, $4)`, child, owner.UserID, identity.Owner, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO managed_workspace_relationships (workspace_id, managing_workspace_id, grants, created_at) VALUES ($1, $2, $3, $4)`, child, owner.WorkspaceID, `{"limits":{"exercise":true,"delegate":true}}`, now); err != nil {
+		t.Fatal(err)
+	}
+	manager, err := auth.Authorize(ctx, owner.UserID, owner.WorkspaceID, identity.WorkspaceUpdate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	childActor, err := auth.Authorize(ctx, owner.UserID, child, identity.ResourcesWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ceiling := int64(10)
+	if err := auth.SetManagedLimits(ctx, manager, child, identity.ManagedWorkspaceLimits{RetainedBytes: &ceiling}, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	childAttempts := make(chan error, 2)
+	startChildren := make(chan struct{})
+	for _, operation := range []string{"child-a", "child-b"} {
+		go func(operation string) {
+			<-startChildren
+			_, err := service.Initiate(ctx, childActor, child, InitiateInput{OriginalName: "child.txt", Size: 6, OperationID: operation}, identity.AuditContext{})
+			if err != nil && !errors.Is(err, ErrLimit) {
+				_, err = service.Initiate(ctx, childActor, child, InitiateInput{OriginalName: "child.txt", Size: 6, OperationID: operation}, identity.AuditContext{})
+			}
+			childAttempts <- err
+		}(operation)
+	}
+	close(startChildren)
+	admitted := 0
+	for range 2 {
+		err := <-childAttempts
+		if err == nil {
+			admitted++
+		} else if !errors.Is(err, ErrLimit) {
+			t.Fatalf("Postgres child admission = %v", err)
+		}
+	}
+	if admitted != 1 {
+		t.Fatalf("Postgres concurrent admissions = %d, want 1", admitted)
+	}
+	zero := int64(0)
+	raceStart := make(chan struct{})
+	limitResult, uploadResult := make(chan error, 1), make(chan error, 1)
+	go func() {
+		<-raceStart
+		limitResult <- auth.SetManagedLimits(ctx, manager, child, identity.ManagedWorkspaceLimits{RetainedBytes: &zero}, identity.AuditContext{})
+	}()
+	go func() {
+		<-raceStart
+		_, err := service.Initiate(ctx, childActor, child, InitiateInput{OriginalName: "race.txt", Size: 1, OperationID: "child-race"}, identity.AuditContext{})
+		uploadResult <- err
+	}()
+	close(raceStart)
+	if err := <-limitResult; err != nil {
+		if err := auth.SetManagedLimits(ctx, manager, child, identity.ManagedWorkspaceLimits{RetainedBytes: &zero}, identity.AuditContext{}); err != nil {
+			t.Fatalf("retry lower limit: %v", err)
+		}
+	}
+	_ = <-uploadResult
+	if _, err := service.Initiate(ctx, childActor, child, InitiateInput{OriginalName: "blocked.txt", Size: 1, OperationID: "child-blocked"}, identity.AuditContext{}); !errors.Is(err, ErrLimit) {
+		t.Fatalf("growth after concurrent limit reduction = %v", err)
+	}
+	invitation, err := auth.CreateManagedWorkspaceInvitation(ctx, manager, "new-child@example.com", identity.ManagementGrants{}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var recipient identity.UserID
+	if err := db.QueryRowContext(ctx, `INSERT INTO users (email, created_at, email_verified_at) VALUES ($1, $2, $2) RETURNING id`, "new-child@example.com", now).Scan(&recipient); err != nil {
+		t.Fatal(err)
+	}
+	session, err := auth.CreateSession(ctx, recipient, "local", "", time.Hour, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	handoff, err := auth.BeginManagedWorkspaceInvitationReturn(ctx, invitation.Secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var used int64
+	if err := db.QueryRowContext(ctx, `SELECT COALESCE(SUM(size), 0) FROM files WHERE workspace_id IN ($1, $2)`, owner.WorkspaceID, child).Scan(&used); err != nil {
+		t.Fatal(err)
+	}
+	rootLimit := used + 5
+	if _, err := db.ExecContext(ctx, `INSERT INTO managed_workspace_limits (workspace_id, retained_file_bytes_limit) VALUES ($1, $2) ON CONFLICT (workspace_id) DO UPDATE SET retained_file_bytes_limit = EXCLUDED.retained_file_bytes_limit`, owner.WorkspaceID, rootLimit); err != nil {
+		t.Fatal(err)
+	}
+	hierarchyStart := make(chan struct{})
+	hierarchyResult, fileResult := make(chan error, 1), make(chan error, 1)
+	go func() {
+		<-hierarchyStart
+		_, err := auth.AcceptManagedWorkspaceInvitation(ctx, session.Secret, handoff.Token, handoff.Binding, identity.WorkspaceCreateInput{Name: "Concurrent child"}, identity.AuditContext{})
+		hierarchyResult <- err
+	}()
+	go func() {
+		<-hierarchyStart
+		_, err := service.Initiate(ctx, actor, owner.WorkspaceID, InitiateInput{OriginalName: "hierarchy.txt", Size: 5, OperationID: "hierarchy-race"}, identity.AuditContext{})
+		fileResult <- err
+	}()
+	close(hierarchyStart)
+	if err := <-hierarchyResult; err != nil {
+		if _, err := auth.AcceptManagedWorkspaceInvitation(ctx, session.Secret, handoff.Token, handoff.Binding, identity.WorkspaceCreateInput{Name: "Concurrent child"}, identity.AuditContext{}); err != nil {
+			t.Fatalf("retry hierarchy creation: %v", err)
+		}
+	}
+	if err := <-fileResult; err != nil {
+		if _, err := service.Initiate(ctx, actor, owner.WorkspaceID, InitiateInput{OriginalName: "hierarchy.txt", Size: 5, OperationID: "hierarchy-race"}, identity.AuditContext{}); err != nil {
+			t.Fatalf("retry hierarchy reservation: %v", err)
+		}
+	}
+	if err := db.QueryRowContext(ctx, `SELECT COALESCE(SUM(size), 0) FROM files WHERE workspace_id IN ($1, $2)`, owner.WorkspaceID, child).Scan(&used); err != nil || used != rootLimit {
+		t.Fatalf("hierarchy retained usage = %d, %v", used, err)
+	}
+	if _, err := db.ExecContext(ctx, `DELETE FROM workspaces WHERE id = $1`, owner.WorkspaceID); err == nil {
+		t.Fatal("Postgres workspace deletion discarded retained file records")
 	}
 }

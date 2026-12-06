@@ -242,6 +242,72 @@ func TestRetainedBytesEnforceAncestorAndPreserveReservation(t *testing.T) {
 	}
 }
 
+func TestRetainedVersionsChargeAndStayReadable(t *testing.T) {
+	ctx := context.Background()
+	db := openTestDB(t)
+	auth, err := identity.NewService(db, config.SQLite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, err := auth.BootstrapFirstOwner(ctx, identity.BootstrapInput{Email: "versions@example.com", Password: "long-enough-password", WorkspaceName: "Versions"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := newLocalStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := NewService(db, config.SQLite, auth, store, 5, 10, 0, "")
+	actor, err := auth.Authorize(ctx, owner.UserID, owner.WorkspaceID, identity.ResourcesWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := service.Upload(ctx, actor, owner.WorkspaceID, "notes.txt", strings.NewReader("first"), identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, `DELETE FROM file_version_lineage WHERE file_id = ?`, first.ID); err != nil {
+		t.Fatal(err)
+	}
+	legacy, err := service.Versions(ctx, actor, owner.WorkspaceID, first.ID)
+	if err != nil || len(legacy) != 1 || legacy[0].ID != first.ID {
+		t.Fatalf("legacy writer version = %+v, %v", legacy, err)
+	}
+	input := InitiateInput{OriginalName: "notes.txt", Size: 5, OperationID: "version-two"}
+	second, err := service.InitiateVersion(ctx, actor, owner.WorkspaceID, first.ID, input, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, err := service.Versions(ctx, actor, owner.WorkspaceID, first.ID)
+	if err != nil || len(before) != 1 {
+		t.Fatalf("visible versions before completion = %+v, %v", before, err)
+	}
+	if _, err := service.PutContent(ctx, actor, owner.WorkspaceID, second.ID, strings.NewReader("later"), identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	versions, err := service.Versions(ctx, actor, owner.WorkspaceID, second.ID)
+	if err != nil || len(versions) != 2 || versions[0].ID != second.ID || versions[0].VersionNumber != 2 || versions[1].ID != first.ID {
+		t.Fatalf("versions = %+v, %v", versions, err)
+	}
+	current, err := service.List(ctx, actor, owner.WorkspaceID, 10)
+	if err != nil || len(current) != 1 || current[0].ID != second.ID {
+		t.Fatalf("current file list = %+v, %v", current, err)
+	}
+	_, reader, err := service.Open(ctx, actor, owner.WorkspaceID, first.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	content, err := io.ReadAll(reader)
+	reader.Close()
+	if err != nil || string(content) != "first" {
+		t.Fatalf("retained version content = %q, %v", content, err)
+	}
+	input.OperationID = "version-three"
+	if _, err := service.InitiateVersion(ctx, actor, owner.WorkspaceID, second.ID, input, identity.AuditContext{}); !errors.Is(err, ErrLimit) {
+		t.Fatalf("retained version quota = %v", err)
+	}
+}
+
 func TestCopyChargesEachLogicalFile(t *testing.T) {
 	ctx := context.Background()
 	db := openTestDB(t)
@@ -282,6 +348,17 @@ func TestCopyChargesEachLogicalFile(t *testing.T) {
 	files, err := service.List(ctx, actor, owner.WorkspaceID, 10)
 	if err != nil || len(files) != 2 {
 		t.Fatalf("visible files = %+v, %v", files, err)
+	}
+	if _, err := db.ExecContext(ctx, `DELETE FROM workspaces WHERE id = ?`, owner.WorkspaceID); err == nil {
+		t.Fatal("workspace deletion discarded retained files")
+	}
+	if err := store.FenceAndDelete(ctx, service.storedObjectKey(source)); err != nil {
+		t.Fatal(err)
+	}
+	service.now = func() time.Time { return time.Now().Add(25 * time.Hour) }
+	retry, err = service.Copy(ctx, actor, owner.WorkspaceID, source.ID, "copy-one", identity.AuditContext{})
+	if err != nil || retry.ID != copied.ID || retry.Status != Ready {
+		t.Fatalf("copy retry after source unavailable = %+v, %v", retry, err)
 	}
 }
 
