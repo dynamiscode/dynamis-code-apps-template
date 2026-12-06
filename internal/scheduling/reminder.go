@@ -128,6 +128,16 @@ func (s *Service) ReconcileReminders(ctx context.Context) error {
 			if err != nil {
 				return err
 			}
+			available, err := s.auth.FeatureAvailableInTx(ctx, tx, c.workspace, "clients")
+			if err != nil {
+				tx.Rollback()
+				return err
+			}
+			if !available {
+				tx.Rollback()
+				after = c.id
+				continue
+			}
 			result, err := tx.ExecContext(ctx, `UPDATE scheduling_bookings SET status = status WHERE workspace_id = $1 AND id = $2`, c.workspace, c.id)
 			if err != nil {
 				tx.Rollback()
@@ -208,6 +218,22 @@ func (s *Service) ReminderHandler(sender mail.Sender) jobs.Handler {
 		var request notifications.BookingReminder
 		if err := json.Unmarshal([]byte(job.Payload), &request); err != nil || request.BookingID <= 0 {
 			return jobs.Failure{Category: "invalid-reminder"}
+		}
+		admission, err := s.db.BeginTx(ctx, nil)
+		if err != nil {
+			return err
+		}
+		defer admission.Rollback()
+		available, err := s.auth.FeatureAvailableInTx(ctx, admission, job.WorkspaceID, "clients")
+		if err != nil {
+			return err
+		}
+		if !available {
+			return s.denyReminder(ctx, admission, job.WorkspaceID)
+		}
+		// Admission commits before dispatch; later restrictions apply to subsequent attempts.
+		if err := admission.Commit(); err != nil {
+			return err
 		}
 		delivery := sender
 		if resolver, ok := sender.(interface {

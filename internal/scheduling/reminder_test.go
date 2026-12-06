@@ -15,6 +15,7 @@ import (
 	"example.com/dynamis-code/apps-template/internal/notifications"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 	"example.com/dynamis-code/apps-template/internal/platform/database"
+	"example.com/dynamis-code/apps-template/internal/platform/mail"
 )
 
 func TestBookingRequestsReminderAndReplacesOrCancelsIt(t *testing.T) {
@@ -90,6 +91,31 @@ func TestBookingRequestsReminderAndReplacesOrCancelsIt(t *testing.T) {
 	assertReminderRequest(t, db, b.ID, start.Add(-24*time.Hour))
 	// Simulate a booking created before reminder jobs were introduced.
 	if _, err := db.Exec(`DELETE FROM background_jobs WHERE kind = $1 AND deduplication_key = $2`, notifications.BookingReminderKind, b.ID); err != nil {
+		t.Fatal(err)
+	}
+	var manager identity.WorkspaceID
+	if err := db.QueryRow(`INSERT INTO workspaces (name, created_at) VALUES ('Manager', '2026-01-01T00:00:00Z') RETURNING id`).Scan(&manager); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO managed_workspace_relationships (workspace_id, managing_workspace_id, created_at) VALUES (?, ?, '2026-01-01T00:00:00Z')`, owner.WorkspaceID, manager); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO managed_feature_restrictions (workspace_id, feature) VALUES (?, 'clients')`, owner.WorkspaceID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ReconcileReminders(ctx); err != nil {
+		t.Fatal(err)
+	}
+	assertNoReminderRequest(t, db, b.ID)
+	restrictedPayload, err := json.Marshal(notifications.BookingReminder{BookingID: int64(b.ID), EngagementID: int64(e.ID), Start: start})
+	if err != nil {
+		t.Fatal(err)
+	}
+	restrictedSender := &recordingReminderSender{}
+	if err := s.ReminderHandler(restrictedSender)(ctx, jobs.Job{WorkspaceID: owner.WorkspaceID, Payload: string(restrictedPayload)}); err == nil || restrictedSender.calls != 0 {
+		t.Fatalf("restricted reminder: calls=%d err=%v", restrictedSender.calls, err)
+	}
+	if _, err := db.Exec(`DELETE FROM managed_feature_restrictions WHERE workspace_id = ? AND feature = 'clients'`, owner.WorkspaceID); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.ReconcileReminders(ctx); err != nil {
@@ -196,6 +222,25 @@ func TestBookingRequestsReminderAndReplacesOrCancelsIt(t *testing.T) {
 
 	deliver, err := s.BookWithEngagement(ctx, actor, owner.WorkspaceID, r.ID, entry.ID, start.Add(6*time.Hour), &e.ID)
 	if err != nil {
+		t.Fatal(err)
+	}
+	var admittedJob jobs.Job
+	if err := db.QueryRow(`SELECT id, payload FROM background_jobs WHERE kind = $1 AND deduplication_key = $2`, notifications.BookingReminderKind, deliver.ID).Scan(&admittedJob.ID, &admittedJob.Payload); err != nil {
+		t.Fatal(err)
+	}
+	admittedJob.WorkspaceID = owner.WorkspaceID
+	admittedJob.LeaseToken = "admitted"
+	if _, err := db.Exec(`UPDATE background_jobs SET status = 'running', lease_token = 'admitted' WHERE id = $1`, admittedJob.ID); err != nil {
+		t.Fatal(err)
+	}
+	admittedSender := &restrictionAfterAdmissionSender{db: db, workspace: owner.WorkspaceID}
+	if err := s.ReminderHandler(admittedSender)(ctx, admittedJob); err != nil || admittedSender.calls != 1 {
+		t.Fatalf("admitted reminder: calls=%d err=%v", admittedSender.calls, err)
+	}
+	if _, err := db.Exec(`DELETE FROM managed_feature_restrictions WHERE workspace_id = ? AND feature = 'clients'`, owner.WorkspaceID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`UPDATE background_jobs SET status = 'pending' WHERE id = $1`, admittedJob.ID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.Exec(`UPDATE background_jobs SET available_at = $1 WHERE kind = $2 AND deduplication_key = $3`, time.Now().Add(-time.Minute).UTC().Format(time.RFC3339Nano), notifications.BookingReminderKind, deliver.ID); err != nil {
@@ -362,6 +407,26 @@ func TestBookingRequestsReminderAndReplacesOrCancelsIt(t *testing.T) {
 	if n, err := queue.Process(ctx, 1); err != nil || n != 1 || sender.calls != before {
 		t.Fatalf("removed member delivery = %d, %v, calls %d", n, err, sender.calls)
 	}
+	if _, err := db.Exec(`DROP TABLE managed_feature_restrictions`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ReconcileReminders(ctx); err == nil {
+		t.Fatal("reconciliation allowed when availability lookup failed")
+	}
+	if err := s.ReminderHandler(restrictedSender)(ctx, jobs.Job{WorkspaceID: owner.WorkspaceID, Payload: string(restrictedPayload)}); err == nil || restrictedSender.calls != 0 {
+		t.Fatalf("reminder with failed availability lookup: calls=%d err=%v", restrictedSender.calls, err)
+	}
+}
+
+type restrictionAfterAdmissionSender struct {
+	recordingReminderSender
+	db        *sql.DB
+	workspace identity.WorkspaceID
+}
+
+func (s *restrictionAfterAdmissionSender) SenderFor(ctx context.Context, _ string) (mail.Sender, error) {
+	_, err := s.db.ExecContext(ctx, `INSERT INTO managed_feature_restrictions (workspace_id, feature) VALUES (?, 'clients')`, s.workspace)
+	return &s.recordingReminderSender, err
 }
 
 type recordingReminderSender struct {
