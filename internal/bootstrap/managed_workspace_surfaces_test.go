@@ -90,6 +90,15 @@ func TestManagedConnectionMCPBootstrap(t *testing.T) {
 	if _, err := f.app.DB.Exec(`INSERT INTO managed_workspace_relationships (workspace_id, managing_workspace_id, created_at, grants) VALUES (?, ?, ?, ?)`, target, f.b.id, now, `{"connections":{"exercise":true,"delegate":true}}`); err != nil {
 		t.Fatal(err)
 	}
+	path := "/api/v1/workspaces/" + f.b.id.String() + "/managed-workspaces/" + target.String() + "/connection"
+	rest := serveMatrixREST(f.app.Handler, f.bAdmin, matrixRequest{method: http.MethodGet, path: path})
+	if rest.Code != http.StatusOK || !strings.Contains(rest.Body.String(), "Managed connection target") {
+		t.Fatalf("REST managed connection review = %d %s", rest.Code, rest.Body.String())
+	}
+	cli := serveMatrixAppctl(f.app.Handler, f.bAdmin, []string{"connections", "review", "--workspace", f.b.id.String(), "--target", target.String()})
+	if cli.Code != 0 || !strings.Contains(cli.Body.String(), "Managed connection target") {
+		t.Fatalf("CLI managed connection review = %d %s", cli.Code, cli.Body.String())
+	}
 	request := mcpCall("managed_connection_review_v1", map[string]any{"workspaceId": f.b.id.String(), "targetId": target.String()})
 	response := serveMatrixMCP(f.app.Handler, f.bAdmin, request, http.StatusOK)
 	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), "Managed connection target") {
