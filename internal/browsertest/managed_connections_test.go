@@ -62,7 +62,7 @@ func TestManagedConnectionJourney(t *testing.T) {
 		t.Fatal(err)
 	}
 	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/domains" && r.Header.Get("Authorization") == "Bearer test-key" {
+		if r.URL.Path == "/domains" && (r.Header.Get("Authorization") == "Bearer test-key" || r.Header.Get("Authorization") == "Bearer rotated-key") {
 			_, _ = io.WriteString(w, `{"object":"list","data":[{"name":"example.com","status":"verified"}]}`)
 			return
 		}
@@ -104,6 +104,31 @@ func TestManagedConnectionJourney(t *testing.T) {
 		t.Fatal("connection review overflows on mobile")
 	}
 	expectNoCriticalOrSeriousAxe(t, tab)
+	other := newTab(t, 1024, 800, "")
+	signInAs(t, other, fixtureOwnerEmail, fixturePassword)
+	navigate(t, other, "/workspaces/"+owner.WorkspaceID.String()+"/settings/email")
+	fill(t, other, "#email-api-key", "rotated-key")
+	click(t, other, `form[action$="/settings/email"] button[type="submit"]`)
+	eventually(t, other, `document.body.textContent.includes("Email settings saved.")`, "credential rotation was not saved")
+	grantKeyboardActivate(t, tab, `button[value="apply"]`, kb.Enter)
+	eventually(t, tab, `document.body.textContent.includes("The connection or authority changed")`, "stale review was not rejected")
+	grantKeyboardActivate(t, tab, `button[value="review_apply"]`, kb.Enter)
+	waitVisible(t, tab, `button[value="apply"]`)
+	grantKeyboardActivate(t, tab, `button[value="apply"]`, kb.Enter)
+	waitVisible(t, tab, `button[value="review_remove"]`)
+	navigate(t, other, "/workspaces/"+owner.WorkspaceID.String()+"/settings/email")
+	if !eval[bool](t, other, `document.body.textContent.includes("does not update managed snapshots")`) {
+		t.Fatal("rotation warning was not shown")
+	}
+	fill(t, other, "#email-api-key", "test-key")
+	click(t, other, `form[action$="/settings/email"] button[type="submit"]`)
+	eventually(t, other, `document.body.textContent.includes("Email settings saved.")`, "second rotation was not saved")
+	navigate(t, tab, path)
+	if !eval[bool](t, tab, `document.body.textContent.includes("source connection has changed")`) {
+		t.Fatal("target did not show the reapplication warning")
+	}
+	grantKeyboardActivate(t, tab, `button[value="review_apply"]`, kb.Enter)
+	waitVisible(t, tab, `button[value="apply"]`)
 	grantKeyboardActivate(t, tab, `button[value="apply"]`, kb.Enter)
 	waitVisible(t, tab, `button[value="review_remove"]`)
 	navigate(t, tab, "/workspaces/"+child.String()+"/settings/email")
