@@ -96,6 +96,15 @@ func TestManagedGrantMCPConsent(t *testing.T) {
 	if limitsResult.Direct.Descendants == nil || *limitsResult.Direct.Descendants != 0 || limitsResult.Direct.Memberships != nil {
 		t.Fatalf("unexpected limits: %+v", limitsResult)
 	}
+	if _, err := state.db.Exec(`UPDATE managed_workspace_relationships SET grants = '{}' WHERE workspace_id = ?`, child); err != nil {
+		t.Fatal(err)
+	}
+	if result := callTool(t, manager, "managed_limits_get_v1", args); !result.IsError {
+		t.Fatal("revoked manager read limits")
+	}
+	if result := callTool(t, manager, "managed_limits_update_v1", limits); !result.IsError {
+		t.Fatal("revoked manager updated limits")
+	}
 	if result := callTool(t, managedOwner, "management_grants_resolve_v1", resolve); !result.IsError {
 		t.Fatal("stale request accepted")
 	}

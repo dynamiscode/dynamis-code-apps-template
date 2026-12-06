@@ -76,6 +76,11 @@ func TestManagedWorkspaceLimitsJourney(t *testing.T) {
 	if !eval[bool](t, tab, `document.body.textContent.includes('Manager') && document.body.textContent.includes('Inherited limits and sources') && document.body.textContent.includes('3')`) {
 		t.Fatal("inherited source and limit were not shown")
 	}
+	fill(t, tab, "#memberships", "-1")
+	if eval[bool](t, tab, `document.querySelector('#memberships').checkValidity()`) {
+		t.Fatal("negative membership limit was accepted")
+	}
+	fill(t, tab, "#memberships", "")
 	fill(t, tab, "#descendants", "0")
 	if !eval[bool](t, tab, `(() => { const e = new Event("beforeunload", {cancelable: true}); window.dispatchEvent(e); return e.defaultPrevented })()`) {
 		t.Fatal("unsaved limits did not warn")
@@ -89,5 +94,14 @@ func TestManagedWorkspaceLimitsJourney(t *testing.T) {
 	eventually(t, tab, `document.body.textContent.includes('Limits saved.')`, "limits were not saved")
 	if !eval[bool](t, tab, `document.querySelector('#descendants').value === '0' && document.querySelector('#memberships').value === ''`) {
 		t.Fatal("zero and unlimited values were not preserved")
+	}
+	fill(t, tab, "#memberships", "2")
+	if _, err := db.Exec(`UPDATE managed_workspace_relationships SET grants = '{}' WHERE managing_workspace_id = ?`, owner.WorkspaceID); err != nil {
+		t.Fatal(err)
+	}
+	grantKeyboardActivate(t, tab, `button[value="review"]`, kb.Enter)
+	eventually(t, tab, `document.body.textContent.includes('management authority may have changed')`, "authority change was not explained")
+	if !eval[bool](t, tab, `document.querySelector('#memberships').value === '2'`) {
+		t.Fatal("authority change discarded entered limit")
 	}
 }

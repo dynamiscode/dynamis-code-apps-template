@@ -135,4 +135,6 @@ func TestManagedGrantRESTConsent(t *testing.T) {
 	if err := json.Unmarshal(call(http.MethodGet, ownerPath, "", ownerToken.Secret, http.StatusOK), &view); err != nil || view.Direct.Limits.Exercise {
 		t.Fatalf("CLI revocation did not apply: %+v %v", view, err)
 	}
+	call(http.MethodGet, limitsPath, "", managerToken, http.StatusForbidden)
+	call(http.MethodPut, limitsPath, `{"descendants":null,"memberships":null}`, managerToken, http.StatusForbidden)
 }
