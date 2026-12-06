@@ -129,7 +129,7 @@ type Service struct {
 
 // NewService takes the instance sender (env config) as the fallback and for account email.
 func NewService(db *sql.DB, driver config.DatabaseDriver, auth *identity.Service, secrets secretbox.Keyring, fallback appmail.Sender) *Service {
-	return &Service{
+	service := &Service{
 		db: db, driver: driver, auth: auth, secrets: secrets, fallback: fallback,
 		resendBase:   appmail.ResendBaseURL,
 		postmarkBase: appmail.PostmarkBaseURL,
@@ -141,6 +141,8 @@ func NewService(db *sql.DB, driver config.DatabaseDriver, auth *identity.Service
 			return sender.TestLogin(ctx)
 		},
 	}
+	auth.SetManagedPresetConnections(service)
+	return service
 }
 
 // Send delivers account email through the instance sender only.
