@@ -1589,5 +1589,18 @@
   "creator_admin.invalid_name": "Enter a workspace name between 1 and 120 characters.",
   "creator_admin.invalid_locale": "Choose a supported workspace language.",
   "creator_admin.creation_disabled": "Workspace creation is unavailable in single-workspace mode.",
-  "creator_admin.creation_failed": "The workspace could not be created. Try again or contact an instance administrator."
+  "creator_admin.creation_failed": "The workspace could not be created. Try again or contact an instance administrator.",
+  "managed.features_title": "Feature restrictions",
+  "managed.features_explanation": "Restrictions preserve feature data. An inherited restriction remains effective until its manager removes it.",
+  "managed.features_failed": "The restriction could not be changed. Check your current management rights and try again.",
+  "managed.features_saved": "Feature restriction updated.",
+  "managed.features_blocked": "Restricted",
+  "managed.features_allowed": "Available",
+  "managed.features_source": "Restricted by {{.workspace}}",
+  "managed.features_remove": "Remove restriction on",
+  "managed.features_restrict": "Restrict",
+  "managed.feature_clients": "Clients",
+  "managed.feature_catalog": "Catalog",
+  "managed.feature_transactions": "Transactions",
+  "managed.feature_files": "Files"
 }

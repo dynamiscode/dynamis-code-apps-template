@@ -12,9 +12,15 @@ import (
 
 func (h *Handler) renderClientDeleteConfirmation(writer http.ResponseWriter, request *http.Request, ids []clients.ClientID, back string, bulk bool) {
 	workspaceID := identity.ParseWorkspaceIDOrZero(request.PathValue("workspaceId"))
-	principal, session, csrf, ok := h.workspaceSession(writer, request, workspaceID, "clients:delete")
+	principal, session, csrf, ok := h.workspaceSession(writer, request, workspaceID, "")
 	if !ok {
 		return
+	}
+	if _, err := h.identity.PlanResourceAccess(request.Context(), principal, workspaceID, "clients:delete"); err != nil {
+		if _, err := h.identity.PlanOwnerRecoveryAccess(request.Context(), principal, workspaceID, "clients:delete"); err != nil {
+			h.renderError(writer, http.StatusForbidden)
+			return
+		}
 	}
 	if len(ids) == 0 {
 		h.renderError(writer, http.StatusBadRequest)

@@ -1589,5 +1589,18 @@
   "creator_admin.invalid_name": "Introduce un nombre de espacio de entre 1 y 120 caracteres.",
   "creator_admin.invalid_locale": "Elige un idioma de espacio compatible.",
   "creator_admin.creation_disabled": "La creación de espacios no está disponible en el modo de espacio único.",
-  "creator_admin.creation_failed": "No se pudo crear el espacio. Vuelve a intentarlo o consulta a un administrador de la instancia."
+  "creator_admin.creation_failed": "No se pudo crear el espacio. Vuelve a intentarlo o consulta a un administrador de la instancia.",
+  "managed.features_title": "Restricciones de funciones",
+  "managed.features_explanation": "Las restricciones conservan los datos. Una restricción heredada sigue vigente hasta que la elimine su gestor.",
+  "managed.features_failed": "No se pudo cambiar la restricción. Comprueba tus permisos de gestión y vuelve a intentarlo.",
+  "managed.features_saved": "Restricción actualizada.",
+  "managed.features_blocked": "Restringida",
+  "managed.features_allowed": "Disponible",
+  "managed.features_source": "Restringida por {{.workspace}}",
+  "managed.features_remove": "Eliminar restricción de",
+  "managed.features_restrict": "Restringir",
+  "managed.feature_clients": "Clientes",
+  "managed.feature_catalog": "Catálogo",
+  "managed.feature_transactions": "Transacciones",
+  "managed.feature_files": "Archivos"
 }
