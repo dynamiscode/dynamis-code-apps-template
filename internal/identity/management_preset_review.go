@@ -21,23 +21,28 @@ func (s *Service) presetState(ctx context.Context, q rowQueryer, actor Principal
 	if err != nil {
 		return "", err
 	}
-	var descendants, memberships, clients sql.NullInt64
-	err = s.queryRow(ctx, q, `SELECT descendant_workspace_limit, membership_limit, client_limit FROM managed_workspace_limits WHERE workspace_id = ?`, target).Scan(&descendants, &memberships, &clients)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return "", err
-	}
-	rows, err := q.QueryContext(ctx, s.bind(`SELECT feature FROM managed_feature_restrictions WHERE workspace_id = ? ORDER BY feature`), target)
+	rows, err := q.QueryContext(ctx, s.bind(`WITH RECURSIVE ancestors(id, depth) AS (
+		SELECT CAST(? AS BIGINT), 0
+		UNION ALL SELECT r.managing_workspace_id, a.depth + 1 FROM managed_workspace_relationships r JOIN ancestors a ON r.workspace_id = a.id
+	) SELECT a.id, l.descendant_workspace_limit, l.membership_limit, l.client_limit, f.feature
+	FROM ancestors a LEFT JOIN managed_workspace_limits l ON l.workspace_id = a.id
+	LEFT JOIN managed_feature_restrictions f ON f.workspace_id = a.id ORDER BY a.depth, f.feature`), target)
 	if err != nil {
 		return "", err
 	}
-	var features []string
+	type controlState struct {
+		Workspace                         WorkspaceID
+		Descendants, Memberships, Clients sql.NullInt64
+		Feature                           sql.NullString
+	}
+	var controls []controlState
 	for rows.Next() {
-		var feature string
-		if err := rows.Scan(&feature); err != nil {
+		var item controlState
+		if err := rows.Scan(&item.Workspace, &item.Descendants, &item.Memberships, &item.Clients, &item.Feature); err != nil {
 			rows.Close()
 			return "", err
 		}
-		features = append(features, feature)
+		controls = append(controls, item)
 	}
 	if err := rows.Err(); err != nil {
 		rows.Close()
@@ -81,7 +86,7 @@ func (s *Service) presetState(ctx context.Context, q rowQueryer, actor Principal
 	if err := rows.Close(); err != nil {
 		return "", err
 	}
-	value, err := json.Marshal([]any{view.Revision, view.Direct, authority, descendants, memberships, clients, features, source, local, connections})
+	value, err := json.Marshal([]any{view.Revision, view.Direct, authority, controls, source, local, connections})
 	return string(value), err
 }
 

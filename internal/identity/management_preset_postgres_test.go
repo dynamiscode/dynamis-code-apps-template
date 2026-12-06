@@ -2,6 +2,7 @@ package identity
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -55,5 +56,30 @@ func TestPostgresManagementPresetApproval(t *testing.T) {
 	view, err := service.ManagedLimits(ctx, manager, target)
 	if err != nil || view.Direct.Memberships == nil || *view.Direct.Memberships != 4 {
 		t.Fatalf("approved limit: %+v %v", view.Direct, err)
+	}
+	other, err := NewService(db, config.Postgres)
+	if err != nil {
+		t.Fatal(err)
+	}
+	grants.Features.Exercise = true
+	controls.Memberships.Value = 2
+	preview, err = service.PreviewManagementPreset(ctx, manager, target, controls)
+	if err != nil {
+		t.Fatal(err)
+	}
+	proposal, err = service.ApplyManagementPreset(ctx, manager, target, controls, preview.Token, AuditContext{})
+	if err != nil || proposal == nil {
+		t.Fatalf("second proposal: %+v %v", proposal, err)
+	}
+	changed := int64(7)
+	if err := other.SetManagedLimits(ctx, manager, target, ManagedWorkspaceLimits{Memberships: &changed}, AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.ResolveManagedWorkspaceGrants(ctx, owner, proposal.ID, true, AuditContext{}); !errors.Is(err, ErrManagedGrantStale) {
+		t.Fatalf("approved stale proposal: %v", err)
+	}
+	view, err = service.ManagedLimits(ctx, manager, target)
+	if err != nil || view.Direct.Memberships == nil || *view.Direct.Memberships != 7 {
+		t.Fatalf("stale proposal changed limit: %+v %v", view.Direct, err)
 	}
 }

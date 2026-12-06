@@ -333,7 +333,7 @@ func (s *Service) updateManagedWorkspaceGrantsInTx(ctx context.Context, tx *sql.
 			return nil, err
 		}
 		for _, owner := range owners {
-			_, err := s.CreateNotificationInTx(ctx, tx, Principal{AuthMethod: "system"}, NotificationInput{RecipientUserID: owner, WorkspaceID: target, NotificationType: "management_grants", Title: "Management grant approval requested", Body: "Review the requested management grants in workspace settings."}, audit)
+			_, err := s.CreateNotificationInTx(ctx, tx, Principal{AuthMethod: "system"}, NotificationInput{RecipientUserID: owner, WorkspaceID: target, NotificationType: "management_grants", Title: "Management approval requested", Body: "Review the requested management changes in workspace settings."}, audit)
 			if err != nil {
 				return nil, err
 			}
