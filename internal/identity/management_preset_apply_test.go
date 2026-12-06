@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"testing"
+
+	"example.com/dynamis-code/apps-template/internal/platform/id"
 )
 
 func TestManagementPresetExpansionWaitsForApproval(t *testing.T) {
@@ -59,8 +61,16 @@ func TestManagementPresetInvitationSnapshot(t *testing.T) {
 	actor := mustAuthorize(t, service, manager.UserID, manager.WorkspaceID, InvitationsManage)
 	grants := ManagementGrants{Limits: ManagementRight{Exercise: true}}
 	controls := ManagementPresetControls{Grants: &grants, Memberships: &PresetLimit{Action: PresetSet, Value: 4}}
+	preset, err := service.SaveManagementPreset(ctx, actor, ManagementPreset{Name: "Initial", Controls: controls}, AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	controls.PresetID = id.EncodeKey(id.TypeManagementPreset, preset.ID)
 	invitation, err := service.CreateManagedWorkspaceInvitationWithPreset(ctx, actor, "snapshot-owner@example.com", controls, AuditContext{})
 	if err != nil {
+		t.Fatal(err)
+	}
+	if err := service.DeleteManagementPreset(ctx, actor, preset.ID, AuditContext{}); err != nil {
 		t.Fatal(err)
 	}
 	controls.Memberships.Value = 99

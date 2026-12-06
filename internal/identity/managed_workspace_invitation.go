@@ -62,6 +62,9 @@ func (s *Service) createManagedWorkspaceInvitation(ctx context.Context, actor Pr
 	}
 	var connection []byte
 	if controls != nil {
+		if err := s.validatePresetProvenance(ctx, tx, actor.WorkspaceID, controls.PresetID); err != nil {
+			return ManagedWorkspaceInvitation{}, err
+		}
 		connection, err = s.validatePresetInvitationInTx(ctx, tx, actor, grants, *controls)
 		if err != nil {
 			return ManagedWorkspaceInvitation{}, err
@@ -301,6 +304,9 @@ func (s *Service) acceptManagedWorkspaceInvitation(ctx context.Context, sessionS
 		}
 		manager := Principal{UserID: inv.InvitedBy, WorkspaceID: inv.ManagingWorkspaceID}
 		if err := s.applyPresetControlsInTx(ctx, tx, manager, workspaceID, controls, connection, audit); err != nil {
+			return 0, err
+		}
+		if err := s.auditPresetApplication(ctx, tx, actor, inv.ManagingWorkspaceID, workspaceID, *inv.Controls, "applied", audit); err != nil {
 			return 0, err
 		}
 		if _, err := s.exec(ctx, tx, `DELETE FROM management_preset_invitation_offers WHERE invitation_id = ?`, inv.ID); err != nil {
