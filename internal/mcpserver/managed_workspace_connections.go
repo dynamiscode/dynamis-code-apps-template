@@ -42,6 +42,7 @@ type managedConnectionOutput struct {
 	AfterApply      connectionOutput  `json:"afterApply"`
 	AfterRemoval    connectionOutput  `json:"afterRemoval"`
 	AppliedOutdated bool              `json:"appliedOutdated"`
+	DeliveryFailed  bool              `json:"deliveryFailed"`
 }
 
 func connectionOutputFor(s workspaceemail.ConnectionSummary) connectionOutput {
@@ -57,7 +58,7 @@ func managedConnectionOutputFor(v workspaceemail.ManagedView) managedConnectionO
 		value := connectionOutputFor(*v.Applied)
 		applied = &value
 	}
-	return managedConnectionOutput{v.Target.String(), v.TargetName, v.ReviewToken, connectionOutputFor(v.Source), connectionOutputFor(v.Effective), connectionOutputFor(v.Local), applied, connectionOutputFor(v.AfterApply), connectionOutputFor(v.AfterRemoval), v.AppliedOutdated}
+	return managedConnectionOutput{v.Target.String(), v.TargetName, v.ReviewToken, connectionOutputFor(v.Source), connectionOutputFor(v.Effective), connectionOutputFor(v.Local), applied, connectionOutputFor(v.AfterApply), connectionOutputFor(v.AfterRemoval), v.AppliedOutdated, v.DeliveryFailed}
 }
 func managedConnectionError(err error) error {
 	var login *workspaceemail.LoginError
