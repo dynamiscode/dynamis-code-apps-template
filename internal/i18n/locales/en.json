@@ -1137,7 +1137,7 @@
   "files.error_oversize": "The file exceeds the per-file size limit.",
   "files.error_workspace_limit": "The file storage limit was reached. Contact the workspace owner or manager. Cleanup may delay releasing space.",
   "files.error_invalid": "The selected file is invalid.",
-  "files.error_upload": "The file could not be uploaded.",
+  "files.error_upload": "The upload outcome is unknown. Check your files before retrying; temporary data may remain charged.",
   "files.error_accounting": "Storage accounting is temporarily unavailable. Try again later; cleanup may delay releasing space.",
   "oauth.consent_title": "Authorize MCP client",
   "oauth.consent_intro": "An MCP client asks for access to one of your workspaces.",

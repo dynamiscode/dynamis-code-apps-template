@@ -91,9 +91,9 @@ func TestManagedGrantRESTConsent(t *testing.T) {
 	limitsPath := "/api/v1/workspaces/" + root + "/managed-workspaces/" + child.String() + "/limits"
 	call(http.MethodPut, limitsPath, `{"descendants":0}`, managerToken, http.StatusBadRequest)
 	call(http.MethodPut, limitsPath, `{"descendants":0,"memberships":null,"clients":3,"retainedBytes":10}`, managerToken, http.StatusNoContent)
-	call(http.MethodPut, limitsPath, `{"descendants":1,"memberships":2,"retainedBytes":10}`, managerToken, http.StatusNoContent)
-	if result := string(call(http.MethodGet, limitsPath, "", managerToken, http.StatusOK)); !strings.Contains(result, `"clients":3`) || !strings.Contains(result, `"memberships":2`) {
-		t.Fatalf("legacy limit update did not preserve client ceiling: %s", result)
+	call(http.MethodPut, limitsPath, `{"descendants":1,"memberships":2}`, managerToken, http.StatusNoContent)
+	if result := string(call(http.MethodGet, limitsPath, "", managerToken, http.StatusOK)); !strings.Contains(result, `"clients":3`) || !strings.Contains(result, `"memberships":2`) || !strings.Contains(result, `"retainedBytes":10`) {
+		t.Fatalf("legacy limit update did not preserve ceilings: %s", result)
 	}
 	call(http.MethodPut, limitsPath, `{"descendants":0,"memberships":null,"clients":null,"retainedBytes":10}`, managerToken, http.StatusNoContent)
 	if result := string(call(http.MethodGet, limitsPath, "", managerToken, http.StatusOK)); !strings.Contains(result, `"descendants":0`) || !strings.Contains(result, `"memberships":null`) || !strings.Contains(result, `"retainedBytes":10`) {

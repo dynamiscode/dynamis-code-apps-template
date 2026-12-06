@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	appfiles "example.com/dynamis-code/apps-template/internal/files"
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 	"example.com/dynamis-code/apps-template/internal/platform/database"
@@ -41,10 +42,16 @@ func TestManagedWorkspaceLimitsJourney(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(`INSERT INTO managed_workspace_limits (workspace_id, descendant_workspace_limit, membership_limit) VALUES (?, 3, 5)`, owner.WorkspaceID); err != nil {
+	if _, err := db.Exec(`INSERT INTO managed_workspace_limits (workspace_id, descendant_workspace_limit, membership_limit, retained_file_bytes_limit) VALUES (?, 3, 5, 1024)`, owner.WorkspaceID); err != nil {
 		t.Fatal(err)
 	}
-	handler, err := web.NewHandler(auth, cfg.HTTP, "")
+	cfg.Storage.LocalPath = t.TempDir()
+	store, err := appfiles.NewStore(ctx, cfg.Storage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := appfiles.NewService(db, cfg.Database.Driver, auth, store, cfg.Storage.MaxObjectBytes, cfg.Storage.MaxWorkspaceBytes, cfg.Storage.SignedURLTTL, "")
+	handler, err := web.NewHandlerWithServicesAndFiles(auth, nil, nil, cfg.HTTP, files, "", "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,6 +78,7 @@ func TestManagedWorkspaceLimitsJourney(t *testing.T) {
 	click(t, tab, `a[href$="/grants"]`)
 	click(t, tab, `a[href$="/limits"]`)
 	waitVisible(t, tab, "#descendants")
+	waitVisible(t, tab, "#retainedBytes")
 	expectNoOverflow(t, tab, 320)
 	expectNoCriticalOrSeriousAxe(t, tab)
 	if !eval[bool](t, tab, `document.body.textContent.includes('Manager') && document.body.textContent.includes('Inherited limits and sources') && document.body.textContent.includes('3')`) {
@@ -82,6 +90,7 @@ func TestManagedWorkspaceLimitsJourney(t *testing.T) {
 	}
 	fill(t, tab, "#memberships", "")
 	fill(t, tab, "#descendants", "0")
+	fill(t, tab, "#retainedBytes", "512")
 	if !eval[bool](t, tab, `(() => { const e = new Event("beforeunload", {cancelable: true}); window.dispatchEvent(e); return e.defaultPrevented })()`) {
 		t.Fatal("unsaved limits did not warn")
 	}
@@ -92,8 +101,8 @@ func TestManagedWorkspaceLimitsJourney(t *testing.T) {
 	}
 	grantKeyboardActivate(t, tab, `button[value="save"]`, kb.Enter)
 	eventually(t, tab, `document.body.textContent.includes('Limits saved.')`, "limits were not saved")
-	if !eval[bool](t, tab, `document.querySelector('#descendants').value === '0' && document.querySelector('#memberships').value === ''`) {
-		t.Fatal("zero and unlimited values were not preserved")
+	if !eval[bool](t, tab, `document.querySelector('#descendants').value === '0' && document.querySelector('#memberships').value === '' && document.querySelector('#retainedBytes').value === '512'`) {
+		t.Fatal("zero, unlimited, and retained-byte values were not preserved")
 	}
 	fill(t, tab, "#memberships", "2")
 	if _, err := db.Exec(`UPDATE managed_workspace_relationships SET grants = '{}' WHERE managing_workspace_id = ?`, owner.WorkspaceID); err != nil {

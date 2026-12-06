@@ -44,14 +44,14 @@ func (h *Handler) managedLimitsPage(w http.ResponseWriter, r *http.Request) {
 		h.renderError(w, http.StatusForbidden)
 		return
 	}
-	data := managedLimitsPageData{View: view, Path: r.URL.Path, Descendants: limitText(view.Direct.Descendants), Memberships: limitText(view.Direct.Memberships), Clients: limitText(view.Direct.Clients), ClientsEnabled: h.clientsEnabled, RetainedBytes: limitText(view.Direct.RetainedBytes), FilesEnabled: h.filesEnabled}
+	data := managedLimitsPageData{View: view, Path: r.URL.Path, Descendants: limitText(view.Direct.Descendants), Memberships: limitText(view.Direct.Memberships), Clients: limitText(view.Direct.Clients), ClientsEnabled: h.clientsEnabled, RetainedBytes: limitText(view.Direct.RetainedBytes), FilesEnabled: h.files != nil}
 	if r.Method == http.MethodPost {
 		if r.ParseForm() != nil || !h.identity.VerifyCSRF(r.Context(), session.ID, r.FormValue("csrf")) {
 			h.renderError(w, http.StatusForbidden)
 			return
 		}
 		data.Descendants, data.Memberships = r.FormValue("descendants"), r.FormValue("memberships")
-		if h.filesEnabled {
+		if h.files != nil {
 			data.RetainedBytes = r.FormValue("retainedBytes")
 		}
 		if h.clientsEnabled {
@@ -66,7 +66,7 @@ func (h *Handler) managedLimitsPage(w http.ResponseWriter, r *http.Request) {
 			clients, e3 := parseManagedLimit(data.Clients)
 			retainedBytes := view.Direct.RetainedBytes
 			var e4 error
-			if h.filesEnabled {
+			if h.files != nil {
 				retainedBytes, e4 = parseManagedLimit(data.RetainedBytes)
 			}
 			if e1 != nil || e2 != nil || e3 != nil || e4 != nil {

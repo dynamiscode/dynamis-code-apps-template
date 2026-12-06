@@ -293,7 +293,11 @@ func (h *Handler) filesUpload(writer http.ResponseWriter, request *http.Request)
 		case errors.Is(err, appfiles.ErrInvalidInput):
 			errorKey = "files.error_invalid"
 		}
-		h.renderFilesError(writer, request, errorKey)
+		if errorKey == "files.error_upload" {
+			h.renderFilesPage(writer, request, http.StatusServiceUnavailable, errorKey)
+		} else {
+			h.renderFilesError(writer, request, errorKey)
+		}
 		return
 	}
 	if _, err := h.identity.AuthorizePrincipal(request.Context(), principal, workspaceID, "files:read"); err != nil {

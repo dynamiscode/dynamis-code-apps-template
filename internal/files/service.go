@@ -161,7 +161,7 @@ func (s *Service) upload(ctx context.Context, actor identity.Principal, workspac
 		if n > s.maxObjectBytes-reserved {
 			return ErrObjectLimit
 		}
-		if err := s.reserveChunk(ctx, file, n); err != nil {
+		if err := s.reserveChunk(ctx, actor, file, n); err != nil {
 			return err
 		}
 		reserved += n
@@ -669,12 +669,22 @@ func (w *reservationWriter) Write(p []byte) (int, error) {
 	return w.Writer.Write(p)
 }
 
-func (s *Service) reserveChunk(ctx context.Context, file File, size int64) error {
+func (s *Service) reserveChunk(ctx context.Context, actor identity.Principal, file File, size int64) error {
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
+	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, file.WorkspaceID, "files:create"); err != nil {
+		return identity.ErrForbidden
+	}
+	available, err := s.auth.FeatureAvailableInTx(ctx, tx, file.WorkspaceID, "files")
+	if err != nil {
+		return err
+	}
+	if !available {
+		return identity.ErrForbidden
+	}
 	if err := s.checkGrowth(ctx, tx, file.WorkspaceID, size); err != nil {
 		return err
 	}
