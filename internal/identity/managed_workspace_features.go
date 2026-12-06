@@ -164,10 +164,11 @@ func featureForPermission(permission Permission) string {
 		"client_fields:read", "client_fields:create", "client_fields:archive", "client_fields:restore", "client_fields:delete",
 		"engagements:read", "engagements:create", "engagements:update", "engagements:delete",
 		"engagement_stages:read", "engagement_stages:create", "engagement_stages:update", "engagement_stages:archive",
-		"public_intake:manage", "scheduling_resources:read", "scheduling_resources:create", "scheduling_resources:update",
-		"working_hours:read", "working_hours:update", "bookings:read", "bookings:create", "bookings:update":
+		"public_intake:manage":
 		return "clients"
-	case "catalog_entries:read", "catalog_entries:create", "catalog_entries:update", "catalog_entries:archive", "catalog_entries:restore", "catalog_entries:delete",
+	case "scheduling_resources:read", "scheduling_resources:create", "scheduling_resources:update",
+		"working_hours:read", "working_hours:update", "bookings:read", "bookings:create", "bookings:update",
+		"catalog_entries:read", "catalog_entries:create", "catalog_entries:update", "catalog_entries:archive", "catalog_entries:restore", "catalog_entries:delete",
 		"prices:read", "prices:create", "prices:update", "prices:delete":
 		return "catalog"
 	case "transactions:read", "transactions:create", "transactions:update", "transactions:void", "transaction_totals:read",
