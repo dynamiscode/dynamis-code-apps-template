@@ -92,6 +92,31 @@ func TestBookingRequestsReminderAndReplacesOrCancelsIt(t *testing.T) {
 	if _, err := db.Exec(`DELETE FROM background_jobs WHERE kind = $1 AND deduplication_key = $2`, notifications.BookingReminderKind, b.ID); err != nil {
 		t.Fatal(err)
 	}
+	var manager identity.WorkspaceID
+	if err := db.QueryRow(`INSERT INTO workspaces (name, created_at) VALUES ('Manager', '2026-01-01T00:00:00Z') RETURNING id`).Scan(&manager); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO managed_workspace_relationships (workspace_id, managing_workspace_id, created_at) VALUES (?, ?, '2026-01-01T00:00:00Z')`, owner.WorkspaceID, manager); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO managed_feature_restrictions (workspace_id, feature) VALUES (?, 'clients')`, owner.WorkspaceID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ReconcileReminders(ctx); err != nil {
+		t.Fatal(err)
+	}
+	assertNoReminderRequest(t, db, b.ID)
+	restrictedPayload, err := json.Marshal(notifications.BookingReminder{BookingID: int64(b.ID), EngagementID: int64(e.ID), Start: start})
+	if err != nil {
+		t.Fatal(err)
+	}
+	restrictedSender := &recordingReminderSender{}
+	if err := s.ReminderHandler(restrictedSender)(ctx, jobs.Job{WorkspaceID: owner.WorkspaceID, Payload: string(restrictedPayload)}); err == nil || restrictedSender.calls != 0 {
+		t.Fatalf("restricted reminder: calls=%d err=%v", restrictedSender.calls, err)
+	}
+	if _, err := db.Exec(`DELETE FROM managed_feature_restrictions WHERE workspace_id = ? AND feature = 'clients'`, owner.WorkspaceID); err != nil {
+		t.Fatal(err)
+	}
 	if err := s.ReconcileReminders(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -361,6 +386,15 @@ func TestBookingRequestsReminderAndReplacesOrCancelsIt(t *testing.T) {
 	before = sender.calls
 	if n, err := queue.Process(ctx, 1); err != nil || n != 1 || sender.calls != before {
 		t.Fatalf("removed member delivery = %d, %v, calls %d", n, err, sender.calls)
+	}
+	if _, err := db.Exec(`DROP TABLE managed_feature_restrictions`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ReconcileReminders(ctx); err == nil {
+		t.Fatal("reconciliation allowed when availability lookup failed")
+	}
+	if err := s.ReminderHandler(restrictedSender)(ctx, jobs.Job{WorkspaceID: owner.WorkspaceID, Payload: string(restrictedPayload)}); err == nil || restrictedSender.calls != 0 {
+		t.Fatalf("reminder with failed availability lookup: calls=%d err=%v", restrictedSender.calls, err)
 	}
 }
 

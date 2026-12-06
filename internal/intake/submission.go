@@ -24,33 +24,48 @@ func (s *Service) PublicForm(ctx context.Context, token string) (string, error) 
 	if token == "" {
 		return "", ErrNotFound
 	}
+	var workspace identity.WorkspaceID
 	var consent string
-	err := s.db.QueryRowContext(ctx, database.Rebind(s.driver, `SELECT consent_text FROM public_intake_links l WHERE l.token_hash = ? AND EXISTS (SELECT 1 FROM engagement_stages s WHERE s.workspace_id = l.workspace_id AND s.kind = 'open' AND s.archived_at IS NULL)`), hashToken(token)).Scan(&consent)
+	err := s.db.QueryRowContext(ctx, database.Rebind(s.driver, `SELECT workspace_id, consent_text FROM public_intake_links l WHERE l.token_hash = ? AND EXISTS (SELECT 1 FROM engagement_stages s WHERE s.workspace_id = l.workspace_id AND s.kind = 'open' AND s.archived_at IS NULL)`), hashToken(token)).Scan(&workspace, &consent)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", ErrNotFound
 	}
-	return consent, err
+	if err != nil {
+		return "", err
+	}
+	available, err := s.auth.FeatureAvailable(ctx, workspace, "clients")
+	if err != nil {
+		return "", err
+	}
+	if !available {
+		return "", ErrNotFound
+	}
+	return consent, nil
 }
 
 func (s *Service) Submit(ctx context.Context, token string, input Submission, audit identity.AuditContext) error {
 	if !input.Consent || strings.TrimSpace(input.DisplayName) == "" || (strings.TrimSpace(input.Email) == "" && strings.TrimSpace(input.Phone) == "") || !utf8.ValidString(input.Notes) || utf8.RuneCountInString(input.Notes) > 2000 {
 		return ErrInvalidInput
 	}
-	if token == "" {
-		return ErrNotFound
+	workspace, _, err := s.Resolve(ctx, token)
+	if err != nil {
+		return err
 	}
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	var workspace identity.WorkspaceID
-	err = tx.QueryRowContext(ctx, database.Rebind(s.driver, `SELECT workspace_id FROM public_intake_links WHERE token_hash = ?`), hashToken(token)).Scan(&workspace)
+	var currentWorkspace identity.WorkspaceID
+	err = tx.QueryRowContext(ctx, database.Rebind(s.driver, `SELECT workspace_id FROM public_intake_links WHERE token_hash = ?`), hashToken(token)).Scan(&currentWorkspace)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrNotFound
 	}
 	if err != nil {
 		return err
+	}
+	if currentWorkspace != workspace {
+		return ErrNotFound
 	}
 	client, err := s.clients.CreateIntakeInTx(ctx, tx, token, workspace, clients.Input{DisplayName: input.DisplayName, Email: input.Email, Phone: input.Phone, Notes: input.Notes}, audit)
 	if errors.Is(err, clients.ErrInvalidInput) {

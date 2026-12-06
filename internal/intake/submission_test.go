@@ -73,6 +73,31 @@ func TestSubmissionCreatesClientAndEngagementTogether(t *testing.T) {
 	if consent, err := svc.PublicForm(ctx, token); err != nil || consent != "Consent" {
 		t.Fatalf("form: %q %v", consent, err)
 	}
+	var manager identity.WorkspaceID
+	if err := db.QueryRow(`INSERT INTO workspaces (name, created_at) VALUES ('Manager', '2026-01-01T00:00:00Z') RETURNING id`).Scan(&manager); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO managed_workspace_relationships (workspace_id, managing_workspace_id, created_at) VALUES (?, ?, '2026-01-01T00:00:00Z')`, boot.WorkspaceID, manager); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO managed_feature_restrictions (workspace_id, feature) VALUES (?, 'clients')`, boot.WorkspaceID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.PublicForm(ctx, token); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("restricted form: %v", err)
+	}
+	if _, _, err := svc.Resolve(ctx, token); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("restricted token: %v", err)
+	}
+	if err := svc.Submit(ctx, token, input, identity.AuditContext{}); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("restricted submission: %v", err)
+	}
+	if err := db.QueryRow(`SELECT count(*) FROM clients`).Scan(&count); err != nil || count != 0 {
+		t.Fatalf("clients after restriction: %d, %v", count, err)
+	}
+	if _, err := db.Exec(`DELETE FROM managed_feature_restrictions WHERE workspace_id = ? AND feature = 'clients'`, boot.WorkspaceID); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := db.Exec(`CREATE TRIGGER fail_engagement BEFORE INSERT ON engagements BEGIN SELECT RAISE(FAIL, 'forced failure'); END`); err != nil {
 		t.Fatal(err)
 	}
@@ -135,5 +160,14 @@ func TestSubmissionCreatesClientAndEngagementTogether(t *testing.T) {
 	}
 	if err := db.QueryRow(`SELECT possible_duplicate FROM clients WHERE display_name = 'Phone match'`).Scan(&duplicate); err != nil || !duplicate {
 		t.Fatalf("phone duplicate flag: %v, %v", duplicate, err)
+	}
+	if _, err := db.Exec(`DROP TABLE managed_feature_restrictions`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.PublicForm(ctx, token); err == nil {
+		t.Fatal("form allowed when availability lookup failed")
+	}
+	if err := svc.Submit(ctx, token, input, identity.AuditContext{}); err == nil {
+		t.Fatal("submission allowed when availability lookup failed")
 	}
 }

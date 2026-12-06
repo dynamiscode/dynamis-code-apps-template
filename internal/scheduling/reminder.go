@@ -124,6 +124,14 @@ func (s *Service) ReconcileReminders(ctx context.Context) error {
 			return nil
 		}
 		for _, c := range batch {
+			available, err := s.auth.FeatureAvailable(ctx, c.workspace, "clients")
+			if err != nil {
+				return err
+			}
+			if !available {
+				after = c.id
+				continue
+			}
 			tx, err := s.db.BeginTx(ctx, nil)
 			if err != nil {
 				return err
@@ -208,6 +216,13 @@ func (s *Service) ReminderHandler(sender mail.Sender) jobs.Handler {
 		var request notifications.BookingReminder
 		if err := json.Unmarshal([]byte(job.Payload), &request); err != nil || request.BookingID <= 0 {
 			return jobs.Failure{Category: "invalid-reminder"}
+		}
+		available, err := s.auth.FeatureAvailable(ctx, job.WorkspaceID, "clients")
+		if err != nil {
+			return err
+		}
+		if !available {
+			return jobs.Failure{Category: "reminder-authorization"}
 		}
 		delivery := sender
 		if resolver, ok := sender.(interface {
