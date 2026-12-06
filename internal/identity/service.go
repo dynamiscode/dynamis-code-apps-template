@@ -41,7 +41,8 @@ type Service struct {
 	webauthn        *webauthnlib.WebAuthn
 	singleWorkspace atomic.Bool
 	// oauthClientLimit bounds MCP OAuth client registrations (see mcp_oauth.go).
-	oauthClientLimit int
+	oauthClientLimit  int
+	presetConnections ManagedPresetConnections
 }
 
 func NewService(db *sql.DB, driver config.DatabaseDriver) (*Service, error) {

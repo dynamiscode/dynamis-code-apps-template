@@ -1,0 +1,186 @@
+package identity
+
+import (
+	"context"
+	"errors"
+	"testing"
+)
+
+func TestManagementPresetExpansionWaitsForApproval(t *testing.T) {
+	service, db := newTestService(t)
+	ctx := context.Background()
+	manager := bootstrapOwner(t, service)
+	actor := mustAuthorize(t, service, manager.UserID, manager.WorkspaceID, InvitationsManage)
+	invitation, err := service.CreateManagedWorkspaceInvitation(ctx, actor, "preset-owner@example.com", ManagementGrants{}, AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner := insertUser(t, service, db, "preset-owner@example.com")
+	if _, err := db.Exec(`UPDATE users SET email_verified_at = ? WHERE id = ?`, timestamp(service.now()), owner); err != nil {
+		t.Fatal(err)
+	}
+	session := ownershipTestSession(t, service, owner)
+	handoff, err := service.BeginManagedWorkspaceInvitationReturn(ctx, invitation.Secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	target, err := service.AcceptManagedWorkspaceInvitation(ctx, session, handoff.Token, handoff.Binding, WorkspaceCreateInput{Name: "Managed"}, AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	grants := ManagementGrants{Limits: ManagementRight{Exercise: true}}
+	controls := ManagementPresetControls{Grants: &grants, Memberships: &PresetLimit{Action: PresetSet, Value: 3}}
+	preview, err := service.PreviewManagementPreset(ctx, actor, target, controls)
+	if err != nil || !preview.RequiresApproval {
+		t.Fatalf("preview: %+v %v", preview, err)
+	}
+	proposal, err := service.ApplyManagementPreset(ctx, actor, target, controls, preview.Token, AuditContext{})
+	if err != nil || proposal == nil {
+		t.Fatalf("request: %+v %v", proposal, err)
+	}
+	var count int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM managed_workspace_limits WHERE workspace_id = ?`, target).Scan(&count); err != nil || count != 0 {
+		t.Fatalf("limits applied before approval: %d %v", count, err)
+	}
+	ownerActor := mustAuthorize(t, service, owner, target, WorkspaceRead)
+	if err := service.ResolveManagedWorkspaceGrants(ctx, ownerActor, proposal.ID, true, AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	var limit int64
+	if err := db.QueryRow(`SELECT membership_limit FROM managed_workspace_limits WHERE workspace_id = ?`, target).Scan(&limit); err != nil || limit != 3 {
+		t.Fatalf("approved limit: %d %v", limit, err)
+	}
+}
+
+func TestManagementPresetInvitationSnapshot(t *testing.T) {
+	service, db := newTestService(t)
+	ctx := context.Background()
+	manager := bootstrapOwner(t, service)
+	actor := mustAuthorize(t, service, manager.UserID, manager.WorkspaceID, InvitationsManage)
+	grants := ManagementGrants{Limits: ManagementRight{Exercise: true}}
+	controls := ManagementPresetControls{Grants: &grants, Memberships: &PresetLimit{Action: PresetSet, Value: 4}}
+	invitation, err := service.CreateManagedWorkspaceInvitationWithPreset(ctx, actor, "snapshot-owner@example.com", controls, AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	controls.Memberships.Value = 99
+	owner := insertUser(t, service, db, "snapshot-owner@example.com")
+	if _, err := db.Exec(`UPDATE users SET email_verified_at = ? WHERE id = ?`, timestamp(service.now()), owner); err != nil {
+		t.Fatal(err)
+	}
+	session := ownershipTestSession(t, service, owner)
+	handoff, err := service.BeginManagedWorkspaceInvitationReturn(ctx, invitation.Secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	offer, err := service.ManagedWorkspaceInvitationOffer(ctx, session, handoff.Token, handoff.Binding)
+	if err != nil || offer.Controls == nil || offer.Controls.Memberships.Value != 4 {
+		t.Fatalf("offer changed: %+v %v", offer.Controls, err)
+	}
+	target, err := service.AcceptManagedWorkspaceInvitation(ctx, session, handoff.Token, handoff.Binding, WorkspaceCreateInput{Name: "Snapshot"}, AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var limit int64
+	if err := db.QueryRow(`SELECT membership_limit FROM managed_workspace_limits WHERE workspace_id = ?`, target).Scan(&limit); err != nil || limit != 4 {
+		t.Fatalf("accepted limit: %d %v", limit, err)
+	}
+	var snapshots int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM management_preset_invitation_offers WHERE invitation_id = ?`, invitation.ID).Scan(&snapshots); err != nil || snapshots != 0 {
+		t.Fatalf("retained offer credentials: %d %v", snapshots, err)
+	}
+}
+
+func TestManagementPresetApprovalRejectsChangedControls(t *testing.T) {
+	service, db := newTestService(t)
+	ctx := context.Background()
+	manager := bootstrapOwner(t, service)
+	actor := mustAuthorize(t, service, manager.UserID, manager.WorkspaceID, InvitationsManage)
+	initial := ManagementGrants{Limits: ManagementRight{Exercise: true}}
+	invitation, err := service.CreateManagedWorkspaceInvitation(ctx, actor, "stale-owner@example.com", initial, AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner := insertUser(t, service, db, "stale-owner@example.com")
+	if _, err := db.Exec(`UPDATE users SET email_verified_at = ? WHERE id = ?`, timestamp(service.now()), owner); err != nil {
+		t.Fatal(err)
+	}
+	session := ownershipTestSession(t, service, owner)
+	handoff, err := service.BeginManagedWorkspaceInvitationReturn(ctx, invitation.Secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	target, err := service.AcceptManagedWorkspaceInvitation(ctx, session, handoff.Token, handoff.Binding, WorkspaceCreateInput{Name: "Managed"}, AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	grants := initial
+	grants.Features.Exercise = true
+	controls := ManagementPresetControls{Grants: &grants, Memberships: &PresetLimit{Action: PresetSet, Value: 3}}
+	preview, err := service.PreviewManagementPreset(ctx, actor, target, controls)
+	if err != nil {
+		t.Fatal(err)
+	}
+	proposal, err := service.ApplyManagementPreset(ctx, actor, target, controls, preview.Token, AuditContext{})
+	if err != nil || proposal == nil {
+		t.Fatalf("request: %+v %v", proposal, err)
+	}
+	value := int64(7)
+	if err := service.SetManagedLimits(ctx, actor, target, ManagedWorkspaceLimits{Memberships: &value}, AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	ownerActor := mustAuthorize(t, service, owner, target, WorkspaceRead)
+	view, err := service.ManagedWorkspaceGrants(ctx, ownerActor, target)
+	if err != nil || view.Pending == nil || !view.Pending.Stale {
+		t.Fatalf("stale proposal: %+v %v", view.Pending, err)
+	}
+	if err := service.ResolveManagedWorkspaceGrants(ctx, ownerActor, proposal.ID, true, AuditContext{}); !errors.Is(err, ErrManagedGrantStale) {
+		t.Fatalf("approved stale proposal: %v", err)
+	}
+	var limit int64
+	if err := db.QueryRow(`SELECT membership_limit FROM managed_workspace_limits WHERE workspace_id = ?`, target).Scan(&limit); err != nil || limit != 7 {
+		t.Fatalf("changed limit: %d %v", limit, err)
+	}
+}
+
+func TestManagementPresetLeavesAndResetsOnlySelectedLimits(t *testing.T) {
+	service, db := newTestService(t)
+	ctx := context.Background()
+	manager := bootstrapOwner(t, service)
+	actor := mustAuthorize(t, service, manager.UserID, manager.WorkspaceID, InvitationsManage)
+	grants := ManagementGrants{Limits: ManagementRight{Exercise: true}}
+	invitation, err := service.CreateManagedWorkspaceInvitation(ctx, actor, "reset-owner@example.com", grants, AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner := insertUser(t, service, db, "reset-owner@example.com")
+	if _, err := db.Exec(`UPDATE users SET email_verified_at = ? WHERE id = ?`, timestamp(service.now()), owner); err != nil {
+		t.Fatal(err)
+	}
+	session := ownershipTestSession(t, service, owner)
+	handoff, err := service.BeginManagedWorkspaceInvitationReturn(ctx, invitation.Secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	target, err := service.AcceptManagedWorkspaceInvitation(ctx, session, handoff.Token, handoff.Binding, WorkspaceCreateInput{Name: "Managed"}, AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, b, c := int64(8), int64(7), int64(9)
+	if err := service.SetManagedLimits(ctx, actor, target, ManagedWorkspaceLimits{Descendants: &a, Memberships: &b, Clients: &c}, AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	controls := ManagementPresetControls{Memberships: &PresetLimit{Action: PresetReset}, Clients: &PresetLimit{Action: PresetSet, Value: 4}}
+	preview, err := service.PreviewManagementPreset(ctx, actor, target, controls)
+	if err != nil || preview.RequiresApproval {
+		t.Fatalf("preview: %+v %v", preview, err)
+	}
+	proposal, err := service.ApplyManagementPreset(ctx, actor, target, controls, preview.Token, AuditContext{})
+	if err != nil || proposal != nil {
+		t.Fatalf("apply: %+v %v", proposal, err)
+	}
+	view, err := service.ManagedLimits(ctx, actor, target)
+	if err != nil || view.Direct.Descendants == nil || *view.Direct.Descendants != 8 || view.Direct.Memberships != nil || view.Direct.Clients == nil || *view.Direct.Clients != 4 {
+		t.Fatalf("unexpected limits: %+v %v", view.Direct, err)
+	}
+}

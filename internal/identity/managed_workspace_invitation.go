@@ -3,6 +3,8 @@ package identity
 import (
 	"context"
 	"database/sql"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"time"
 )
@@ -14,12 +16,17 @@ type ManagedWorkspaceInvitation struct {
 	InvitedBy             UserID
 	Email                 string
 	Grants                ManagementGrants
+	Controls              *ManagementPresetControls
 	CreatedAt             time.Time
 	ExpiresAt             time.Time
 	Secret                string
 }
 
 func (s *Service) CreateManagedWorkspaceInvitation(ctx context.Context, actor Principal, email string, grants ManagementGrants, audit AuditContext) (ManagedWorkspaceInvitation, error) {
+	return s.createManagedWorkspaceInvitation(ctx, actor, email, grants, nil, audit)
+}
+
+func (s *Service) createManagedWorkspaceInvitation(ctx context.Context, actor Principal, email string, grants ManagementGrants, controls *ManagementPresetControls, audit AuditContext) (ManagedWorkspaceInvitation, error) {
 	email, err := normalizeEmail(email)
 	if err != nil {
 		return ManagedWorkspaceInvitation{}, err
@@ -43,6 +50,9 @@ func (s *Service) CreateManagedWorkspaceInvitation(ctx context.Context, actor Pr
 	if s.singleWorkspace.Load() {
 		return ManagedWorkspaceInvitation{}, ErrWorkspaceCreationDisabled
 	}
+	if err := s.lockManagedGrantGraph(ctx, tx); err != nil {
+		return ManagedWorkspaceInvitation{}, err
+	}
 	allowed, err := s.managementDelegation(ctx, tx, actor.WorkspaceID)
 	if err != nil {
 		return ManagedWorkspaceInvitation{}, err
@@ -50,10 +60,27 @@ func (s *Service) CreateManagedWorkspaceInvitation(ctx context.Context, actor Pr
 	if !grants.within(allowed) {
 		return ManagedWorkspaceInvitation{}, ErrForbidden
 	}
+	var connection []byte
+	if controls != nil {
+		connection, err = s.validatePresetInvitationInTx(ctx, tx, actor, grants, *controls)
+		if err != nil {
+			return ManagedWorkspaceInvitation{}, err
+		}
+	}
 	now := s.now().UTC()
 	invitation := ManagedWorkspaceInvitation{ManagingWorkspaceID: actor.WorkspaceID, InvitedBy: actor.UserID, Email: email, Grants: grants, CreatedAt: now, ExpiresAt: now.Add(defaultInvitationLifetime), Secret: secret}
 	if err := s.queryRow(ctx, tx, `INSERT INTO managed_workspace_invitations (managing_workspace_id, invited_by_user_id, email, secret_hash, created_at, expires_at, grants) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id`, actor.WorkspaceID, actor.UserID, email, hashSecret(secret), timestamp(now), timestamp(invitation.ExpiresAt), encodeManagementGrants(grants)).Scan(&invitation.ID); err != nil {
 		return ManagedWorkspaceInvitation{}, err
+	}
+	if controls != nil {
+		encoded, err := json.Marshal(controls)
+		if err != nil {
+			return ManagedWorkspaceInvitation{}, err
+		}
+		if _, err := s.exec(ctx, tx, `INSERT INTO management_preset_invitation_offers (invitation_id, controls, connection_snapshot) VALUES (?, ?, ?)`, invitation.ID, string(encoded), base64.StdEncoding.EncodeToString(connection)); err != nil {
+			return ManagedWorkspaceInvitation{}, err
+		}
+		invitation.Controls = controls
 	}
 	if err := s.auditManagedWorkspaceInvitation(ctx, tx, actor, invitation.ID, "created", audit, now); err != nil {
 		return ManagedWorkspaceInvitation{}, err
@@ -131,6 +158,17 @@ func (s *Service) managedWorkspaceInvitationOffer(ctx context.Context, queryer r
 	}
 	if inv.Grants, err = decodeManagementGrants(grants); err != nil {
 		return ManagedWorkspaceInvitation{}, err
+	}
+	var controls string
+	err = s.queryRow(ctx, queryer, `SELECT controls FROM management_preset_invitation_offers WHERE invitation_id = ?`, inv.ID).Scan(&controls)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return ManagedWorkspaceInvitation{}, err
+	}
+	if err == nil {
+		inv.Controls = &ManagementPresetControls{}
+		if err := json.Unmarshal([]byte(controls), inv.Controls); err != nil {
+			return ManagedWorkspaceInvitation{}, err
+		}
 	}
 	if inv.CreatedAt, err = parseTimestamp(createdAt); err != nil {
 		return ManagedWorkspaceInvitation{}, err
@@ -247,6 +285,27 @@ func (s *Service) acceptManagedWorkspaceInvitation(ctx context.Context, sessionS
 	}
 	if _, err := s.exec(ctx, tx, `INSERT INTO managed_workspace_relationships (workspace_id, managing_workspace_id, created_at, grants) VALUES (?, ?, ?, ?)`, workspaceID, inv.ManagingWorkspaceID, timestamp(now), encodeManagementGrants(inv.Grants)); err != nil {
 		return 0, err
+	}
+	if inv.Controls != nil {
+		var captured string
+		if err := s.queryRow(ctx, tx, `SELECT connection_snapshot FROM management_preset_invitation_offers WHERE invitation_id = ?`, inv.ID).Scan(&captured); err != nil {
+			return 0, err
+		}
+		connection, err := base64.StdEncoding.DecodeString(captured)
+		if err != nil {
+			return 0, err
+		}
+		controls := *inv.Controls
+		if controls.Connection == PresetReset {
+			controls.Connection = ""
+		}
+		manager := Principal{UserID: inv.InvitedBy, WorkspaceID: inv.ManagingWorkspaceID}
+		if err := s.applyPresetControlsInTx(ctx, tx, manager, workspaceID, controls, connection, audit); err != nil {
+			return 0, err
+		}
+		if _, err := s.exec(ctx, tx, `DELETE FROM management_preset_invitation_offers WHERE invitation_id = ?`, inv.ID); err != nil {
+			return 0, err
+		}
 	}
 	if _, err := s.exec(ctx, tx, `UPDATE managed_workspace_invitations SET accepted_workspace_id = ? WHERE id = ?`, workspaceID, inv.ID); err != nil {
 		return 0, err

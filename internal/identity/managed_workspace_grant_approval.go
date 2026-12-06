@@ -3,6 +3,8 @@ package identity
 import (
 	"context"
 	"database/sql"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
 )
 
@@ -64,6 +66,35 @@ func (s *Service) ResolveManagedWorkspaceGrants(ctx context.Context, actor Princ
 	if !grants.within(view.Direct.union(allowed)) {
 		return ErrManagedGrantStale
 	}
+	var presetControls, presetState, presetConnection string
+	presetErr := s.queryRow(ctx, tx, `SELECT controls, state_snapshot, connection_snapshot FROM management_preset_proposals WHERE proposal_id = ?`, proposalID).Scan(&presetControls, &presetState, &presetConnection)
+	if presetErr != nil && !errors.Is(presetErr, sql.ErrNoRows) {
+		return presetErr
+	}
+	if approve && presetErr == nil {
+		managerActor := Principal{UserID: proposer, WorkspaceID: manager}
+		state, err := s.presetState(ctx, tx, managerActor, actor.WorkspaceID, view, grants, false)
+		if err != nil {
+			return err
+		}
+		if state != presetState {
+			return ErrManagedGrantStale
+		}
+		var controls ManagementPresetControls
+		if err := json.Unmarshal([]byte(presetControls), &controls); err != nil {
+			return err
+		}
+		connection, err := base64.StdEncoding.DecodeString(presetConnection)
+		if err != nil {
+			return err
+		}
+		if _, err := s.exec(ctx, tx, `UPDATE managed_workspace_relationships SET grants = ? WHERE workspace_id = ?`, encodeManagementGrants(view.Direct.union(grants)), actor.WorkspaceID); err != nil {
+			return err
+		}
+		if err := s.applyPresetControlsInTx(ctx, tx, managerActor, actor.WorkspaceID, controls, connection, audit); err != nil {
+			return err
+		}
+	}
 	now := s.now().UTC()
 	outcome := "rejected"
 	if approve {
@@ -80,6 +111,11 @@ func (s *Service) ResolveManagedWorkspaceGrants(ctx context.Context, actor Princ
 		}
 	} else {
 		if _, err := s.exec(ctx, tx, `UPDATE managed_workspace_relationships SET grants_revision = grants_revision + 1 WHERE workspace_id = ?`, actor.WorkspaceID); err != nil {
+			return err
+		}
+	}
+	if presetErr == nil {
+		if _, err := s.exec(ctx, tx, `DELETE FROM management_preset_proposals WHERE proposal_id = ?`, proposalID); err != nil {
 			return err
 		}
 	}

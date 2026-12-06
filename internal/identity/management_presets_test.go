@@ -1,0 +1,45 @@
+package identity
+
+import (
+	"context"
+	"errors"
+	"testing"
+)
+
+func TestManagementPresetOwnershipAndCopies(t *testing.T) {
+	service, db := newTestService(t)
+	ctx := context.Background()
+	manager := bootstrapOwner(t, service)
+	actor := mustAuthorize(t, service, manager.UserID, manager.WorkspaceID, InvitationsManage)
+	original := ManagementPreset{Name: "Standard", Controls: ManagementPresetControls{Clients: &PresetLimit{Action: PresetSet, Value: 10}, Features: map[string]PresetAction{"clients": PresetReset}}}
+	preset, err := service.SaveManagementPreset(ctx, actor, original, AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	listed, err := service.ListManagementPresets(ctx, actor)
+	if err != nil || len(listed) != 1 || listed[0].Controls.Clients.Value != 10 {
+		t.Fatalf("list: %+v %v", listed, err)
+	}
+	listed[0].Controls.Clients.Value = 1
+	listed[0].Controls.Features["clients"] = PresetSet
+	listed, err = service.ListManagementPresets(ctx, actor)
+	if err != nil || listed[0].Controls.Clients.Value != 10 || listed[0].Controls.Features["clients"] != PresetReset {
+		t.Fatalf("saved preset changed: %+v %v", listed, err)
+	}
+	member := insertUser(t, service, db, "preset-member@example.com")
+	insertMembership(t, service, db, actor.WorkspaceID, member, Member)
+	memberActor := Principal{UserID: member, WorkspaceID: actor.WorkspaceID}
+	if _, err := service.ListManagementPresets(ctx, memberActor); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("member listed presets: %v", err)
+	}
+	if err := service.DeleteManagementPreset(ctx, memberActor, preset.ID, AuditContext{}); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("member deleted preset: %v", err)
+	}
+	if err := service.DeleteManagementPreset(ctx, actor, preset.ID, AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	listed, err = service.ListManagementPresets(ctx, actor)
+	if err != nil || len(listed) != 0 {
+		t.Fatalf("deleted preset still visible: %+v %v", listed, err)
+	}
+}
