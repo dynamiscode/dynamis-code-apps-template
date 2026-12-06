@@ -2,6 +2,7 @@ package scheduling
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"testing"
 	"time"
@@ -10,6 +11,7 @@ import (
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 	"example.com/dynamis-code/apps-template/internal/platform/database"
+	"example.com/dynamis-code/apps-template/internal/platform/testdb"
 )
 
 func TestSchedulingFollowsCatalogRestriction(t *testing.T) {
@@ -22,7 +24,17 @@ func TestSchedulingFollowsCatalogRestriction(t *testing.T) {
 	if err := database.Migrate(ctx, db, config.SQLite); err != nil {
 		t.Fatal(err)
 	}
-	auth, err := identity.NewService(db, config.SQLite)
+	testSchedulingFollowsCatalogRestriction(t, db, config.SQLite)
+}
+
+func TestPostgresSchedulingFollowsCatalogRestriction(t *testing.T) {
+	testSchedulingFollowsCatalogRestriction(t, testdb.Postgres(t), config.Postgres)
+}
+
+func testSchedulingFollowsCatalogRestriction(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
+	t.Helper()
+	ctx := context.Background()
+	auth, err := identity.NewService(db, driver)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,10 +50,10 @@ func TestSchedulingFollowsCatalogRestriction(t *testing.T) {
 	if err := db.QueryRow(`INSERT INTO workspaces (name, created_at) VALUES ('Manager', '2026-01-01T00:00:00Z') RETURNING id`).Scan(&manager); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(`INSERT INTO managed_workspace_relationships (workspace_id, managing_workspace_id, created_at) VALUES (?, ?, '2026-01-01T00:00:00Z')`, owner.WorkspaceID, manager); err != nil {
+	if _, err := db.Exec(database.Rebind(driver, `INSERT INTO managed_workspace_relationships (workspace_id, managing_workspace_id, created_at) VALUES (?, ?, '2026-01-01T00:00:00Z')`), owner.WorkspaceID, manager); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(`INSERT INTO managed_feature_restrictions (workspace_id, feature) VALUES (?, 'clients')`, owner.WorkspaceID); err != nil {
+	if _, err := db.Exec(database.Rebind(driver, `INSERT INTO managed_feature_restrictions (workspace_id, feature) VALUES (?, 'clients')`), owner.WorkspaceID); err != nil {
 		t.Fatal(err)
 	}
 	s := NewService(db, auth)
@@ -74,18 +86,32 @@ func TestSchedulingFollowsCatalogRestriction(t *testing.T) {
 		t.Fatal(err)
 	}
 	result := make(chan error, 1)
+	started := make(chan struct{})
 	go func() {
+		close(started)
 		_, err := s.Create(ctx, actor, owner.WorkspaceID, "Racing room", nil)
 		result <- err
 	}()
-	if _, err := tx.ExecContext(ctx, `INSERT INTO managed_feature_restrictions (workspace_id, feature) VALUES (?, 'catalog')`, owner.WorkspaceID); err != nil {
+	<-started
+	select {
+	case err := <-result:
+		t.Fatalf("scheduling mutation passed an active restriction admission: %v", err)
+	case <-time.After(100 * time.Millisecond):
+	}
+	if _, err := tx.ExecContext(ctx, database.Rebind(driver, `INSERT INTO managed_feature_restrictions (workspace_id, feature) VALUES (?, 'catalog')`), owner.WorkspaceID); err != nil {
 		t.Fatal(err)
 	}
 	if err := tx.Commit(); err != nil {
 		t.Fatal(err)
 	}
 	if err := <-result; !errors.Is(err, identity.ErrForbidden) {
-		t.Fatalf("create racing catalog restriction: %v", err)
+		var state interface{ SQLState() string }
+		if !errors.As(err, &state) || state.SQLState() != "40001" {
+			t.Fatalf("create racing catalog restriction: %v", err)
+		}
+		if _, err := s.Create(ctx, actor, owner.WorkspaceID, "Retry room", nil); !errors.Is(err, identity.ErrForbidden) {
+			t.Fatalf("retry after restriction: %v", err)
+		}
 	}
 	if _, _, err := s.List(ctx, actor, owner.WorkspaceID); !errors.Is(err, identity.ErrForbidden) {
 		t.Fatalf("restricted list: %v", err)
@@ -103,7 +129,7 @@ func TestSchedulingFollowsCatalogRestriction(t *testing.T) {
 		t.Fatalf("restricted status: %v", err)
 	}
 	var count int
-	if err := db.QueryRow(`SELECT COUNT(*) FROM scheduling_resources WHERE workspace_id = ?`, owner.WorkspaceID).Scan(&count); err != nil || count != 1 {
+	if err := db.QueryRow(database.Rebind(driver, `SELECT COUNT(*) FROM scheduling_resources WHERE workspace_id = ?`), owner.WorkspaceID).Scan(&count); err != nil || count != 1 {
 		t.Fatalf("resources after restriction: %d, %v", count, err)
 	}
 }

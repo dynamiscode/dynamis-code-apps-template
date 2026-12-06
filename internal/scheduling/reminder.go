@@ -266,6 +266,14 @@ func (s *Service) ReminderHandler(sender mail.Sender) jobs.Handler {
 			return err
 		}
 		defer tx.Rollback()
+		for _, feature := range []string{"catalog", "clients"} {
+			if err := s.requireFeatureInTx(ctx, tx, job.WorkspaceID, feature); err != nil {
+				if errors.Is(err, identity.ErrForbidden) {
+					return s.denyReminder(ctx, tx, job.WorkspaceID)
+				}
+				return err
+			}
+		}
 		principal, err := s.reminderPrincipal(ctx, tx, job.WorkspaceID)
 		if errors.Is(err, sql.ErrNoRows) || errors.Is(err, identity.ErrForbidden) || errors.Is(err, identity.ErrInvalidToken) {
 			return s.denyReminder(ctx, tx, job.WorkspaceID)
