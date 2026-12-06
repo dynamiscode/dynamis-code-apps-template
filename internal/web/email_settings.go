@@ -133,6 +133,14 @@ func (h *Handler) renderEmailSettings(
 			return
 		}
 	}
+	if request.Method == http.MethodPost && status == http.StatusUnprocessableEntity {
+		settings.Provider = request.FormValue("provider")
+		settings.SenderName = request.FormValue("sender_name")
+		settings.SenderAddress = request.FormValue("sender_address")
+		settings.Host = request.FormValue("host")
+		settings.Port, _ = strconv.Atoi(strings.TrimSpace(request.FormValue("port")))
+		settings.Username = request.FormValue("username")
+	}
 	workspaces, err := h.identity.ListWorkspaces(request.Context(), session.UserID)
 	if err != nil {
 		h.renderError(writer, http.StatusInternalServerError)
