@@ -82,4 +82,15 @@ func TestPostgresManagementPresetApproval(t *testing.T) {
 	if err != nil || view.Direct.Memberships == nil || *view.Direct.Memberships != 7 {
 		t.Fatalf("stale proposal changed limit: %+v %v", view.Direct, err)
 	}
+	service.now = func() time.Time { return proposal.ExpiresAt }
+	if err := service.ResolveManagedWorkspaceGrants(ctx, owner, proposal.ID, true, AuditContext{}); !errors.Is(err, ErrManagedGrantExpired) {
+		t.Fatalf("approved expired proposal: %v", err)
+	}
+	if err := service.CleanupExpiredManagedWorkspaceInvitations(ctx); err != nil {
+		t.Fatal(err)
+	}
+	grantView, err := service.ManagedWorkspaceGrants(ctx, owner, target)
+	if err != nil || grantView.Pending != nil || len(grantView.Changes) == 0 || grantView.Changes[0].Action != "managed_workspace.grants_expired" {
+		t.Fatalf("expiry history: %+v %v", grantView, err)
+	}
 }

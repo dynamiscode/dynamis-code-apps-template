@@ -103,6 +103,11 @@ func migrateFS(
 				return fmt.Errorf("backfill workspace currencies: %w", err)
 			}
 		}
+		if migration.version == 92 {
+			if err := backfillPresetProposalExpiry(ctx, tx, driver); err != nil {
+				return fmt.Errorf("backfill preset proposal expiry: %w", err)
+			}
+		}
 		if err := recordMigration(ctx, tx, driver, migration.version); err != nil {
 			return fmt.Errorf("record migration %s: %w", migration.name, err)
 		}

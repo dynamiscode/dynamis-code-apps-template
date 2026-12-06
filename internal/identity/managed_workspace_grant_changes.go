@@ -9,14 +9,17 @@ import (
 )
 
 var ErrManagedGrantStale = errors.New("management grant request is no longer valid")
+var ErrManagedGrantExpired = errors.New("management grant request expired")
 
 type ManagedGrantProposal struct {
 	ID         int64
 	Grants     ManagementGrants
 	CreatedAt  time.Time
+	ExpiresAt  time.Time
 	Controls   *ManagementPresetControls
 	Connection *PresetConnectionSummary
 	Stale      bool
+	Expired    bool
 }
 
 type ManagedGrantView struct {
@@ -96,12 +99,17 @@ func (s *Service) managedGrantView(ctx context.Context, q rowQueryer, workspace 
 		if err != nil {
 			return ManagedGrantView{}, err
 		}
-		var controls, presetSnapshot, connectionSnapshot string
-		err = s.queryRow(ctx, q, `SELECT controls, state_snapshot, connection_snapshot FROM management_preset_proposals WHERE proposal_id = ?`, proposal.ID).Scan(&controls, &presetSnapshot, &connectionSnapshot)
+		var controls, presetSnapshot, connectionSnapshot, expires string
+		err = s.queryRow(ctx, q, `SELECT controls, state_snapshot, connection_snapshot, expires_at FROM management_preset_proposals WHERE proposal_id = ?`, proposal.ID).Scan(&controls, &presetSnapshot, &connectionSnapshot, &expires)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return ManagedGrantView{}, err
 		}
 		if err == nil {
+			proposal.ExpiresAt, err = parseTimestamp(expires)
+			if err != nil {
+				return ManagedGrantView{}, err
+			}
+			proposal.Expired = !s.now().UTC().Before(proposal.ExpiresAt)
 			proposal.Controls = &ManagementPresetControls{}
 			if err := json.Unmarshal([]byte(controls), proposal.Controls); err != nil {
 				return ManagedGrantView{}, err
@@ -134,7 +142,7 @@ func (s *Service) managedGrantView(ctx context.Context, q rowQueryer, workspace 
 		}
 		view.Pending = &proposal
 	}
-	rows, err := q.QueryContext(ctx, s.bind(`SELECT a.event_type, a.actor_user_id, w.name, a.created_at FROM audit_events a JOIN workspaces w ON w.id = a.workspace_id WHERE a.target_type = 'workspace' AND a.target_key = ? AND a.event_type IN ('managed_workspace.grants_requested', 'managed_workspace.grants_updated', 'managed_workspace.grants_approved', 'managed_workspace.grants_rejected') ORDER BY a.created_at DESC, a.id DESC LIMIT 50`), workspace)
+	rows, err := q.QueryContext(ctx, s.bind(`SELECT a.event_type, COALESCE(a.actor_user_id, 0), w.name, a.created_at FROM audit_events a JOIN workspaces w ON w.id = a.workspace_id WHERE a.target_type = 'workspace' AND a.target_key = ? AND a.event_type IN ('managed_workspace.grants_requested', 'managed_workspace.grants_updated', 'managed_workspace.grants_approved', 'managed_workspace.grants_rejected', 'managed_workspace.grants_expired') ORDER BY a.created_at DESC, a.id DESC LIMIT 50`), workspace)
 	if err != nil {
 		return ManagedGrantView{}, err
 	}

@@ -19,6 +19,18 @@ func TestPresetInvitationCapturesCredentialsAndRollsBackFailure(t *testing.T) {
 	}
 	grants := identity.ManagementGrants{Limits: identity.ManagementRight{Exercise: true}, Connections: identity.ManagementRight{Exercise: true}}
 	controls := identity.ManagementPresetControls{Grants: &grants, Memberships: &identity.PresetLimit{Action: identity.PresetSet, Value: 5}, Connection: identity.PresetSet}
+	token, err := service.auth.CreateAPIToken(ctx, manager, "preset invitation", []identity.Permission{"invitations:create", identity.WorkspaceUpdate}, nil, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tokenActor, err := service.auth.AuthenticateAPIToken(ctx, token.Secret, "invitations:create", identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	summary, err := service.auth.PreviewManagementPresetInvitation(ctx, tokenActor, controls)
+	if err != nil || summary == nil || summary.SenderAddress != "mailer@example.com" {
+		t.Fatalf("invitation preview: %+v %v", summary, err)
+	}
 	invitation, err := service.auth.CreateManagedWorkspaceInvitationWithPreset(ctx, manager, "owner@example.com", controls, identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
@@ -127,6 +139,25 @@ func TestPresetApprovalUsesCapturedConnectionAfterRotation(t *testing.T) {
 	controls.Grants = &revoke
 	if _, err := service.auth.PreviewManagementPreset(ctx, manager, target, controls); !errors.Is(err, identity.ErrInvalidProfile) {
 		t.Fatalf("accepted connection while revoking its authority: %v", err)
+	}
+	grants.Limits.Exercise = true
+	controls.Grants = &grants
+	preview, err = service.auth.PreviewManagementPreset(ctx, manager, target, controls)
+	if err != nil {
+		t.Fatal(err)
+	}
+	proposal, err = service.auth.ApplyManagementPreset(ctx, manager, target, controls, preview.Token, identity.AuditContext{})
+	if err != nil || proposal == nil {
+		t.Fatalf("second request: %+v %v", proposal, err)
+	}
+	if _, err := db.Exec(`UPDATE management_preset_proposals SET expires_at = '2000-01-01T00:00:00Z' WHERE proposal_id = ?`, proposal.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.auth.CleanupExpiredManagedWorkspaceInvitations(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.QueryRow(`SELECT COUNT(*) FROM management_preset_proposals WHERE proposal_id = ?`, proposal.ID).Scan(&count); err != nil || count != 0 {
+		t.Fatalf("expired proposal retained credentials: %d %v", count, err)
 	}
 }
 
