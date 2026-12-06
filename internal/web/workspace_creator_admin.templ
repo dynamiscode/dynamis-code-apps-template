@@ -1,33 +1,32 @@
 package web
 
-import "strconv"
 import "example.com/dynamis-code/apps-template/internal/identity"
 import templates "example.com/dynamis-code/apps-template/internal/web/components/templates"
 import "example.com/dynamis-code/apps-template/internal/web/viewmodel"
 
 templ workspaceCreatorAdministrationView(page viewmodel.PageData, accounts []identity.WorkspaceCreatorAccount, message string) {
 	@templates.DashboardShell(page, templates.DashboardStandalone) {
-		<h1>Workspace creation allowances</h1>
-		<p>Set an allowance for each user. Leave it blank for unlimited. Existing workspaces remain unchanged when a limit is lowered.</p>
+		<h1>{ page.T("creator_admin.title") }</h1>
+		<p>{ page.T("creator_admin.description") }</p>
 		if message != "" {
-			<p role="status">{ message }</p>
+			<p role="status">{ page.T(message) }</p>
 		}
 		for _, account := range accounts {
 			<section class="border-b border-base-300 py-4">
 				<h2>{ account.Email }</h2>
-				<p>Counted workspaces: { strconv.FormatInt(account.Count, 10) }</p>
+				<p>{ page.T("creator_admin.count", map[string]any{"count": account.Count}) }</p>
 				if account.Limit != nil && account.Count > *account.Limit {
-					<p>Over allowance. Further creation is blocked until capacity is available.</p>
+					<p>{ page.T("creator_admin.over") }</p>
 				}
 				<form method="post" action="/instance/workspace-allowances">
 					<input type="hidden" name="csrf" value={ page.CSRF }/>
 					<input type="hidden" name="user_id" value={ account.UserID.String() }/>
-					<label for={ "limit-" + account.UserID.String() }>Allowance for { account.Email } (blank means unlimited)</label>
+					<label for={ "limit-" + account.UserID.String() }>{ page.T("creator_admin.label", map[string]any{"email": account.Email}) }</label>
 					<input class="input" id={ "limit-" + account.UserID.String() } name="limit" type="number" min="0" step="1" value={ creatorAllowanceValue(account.Limit) }/>
-					<button class="btn" type="submit">Save allowance</button>
+					<button class="btn" type="submit">{ page.T("creator_admin.save") }</button>
 				</form>
 			</section>
 		}
-		<a class="link" href="/">Back to workspaces</a>
+		<a class="link" href="/">{ page.T("creator_admin.back") }</a>
 	}
 }

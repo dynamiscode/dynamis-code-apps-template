@@ -52,9 +52,9 @@ func (h *Handler) workspaceCreatorAdministration(w http.ResponseWriter, r *http.
 			err = h.identity.SetWorkspaceCreatorAllowance(r.Context(), identity.Principal{UserID: session.UserID, AuthMethod: session.AuthMethod, AuthLevel: session.AuthLevel}, userID, limit, auditContext(r))
 		}
 		if err != nil {
-			message = "Enter a non-negative whole number or leave the allowance blank for unlimited. Changes were not saved."
+			message = "creator_admin.invalid"
 		} else {
-			message = "Allowance saved. Existing workspaces remain unchanged."
+			message = "creator_admin.saved"
 		}
 	}
 	accounts, err := h.identity.ListWorkspaceCreatorAccounts(r.Context(), session.UserID)
@@ -62,7 +62,7 @@ func (h *Handler) workspaceCreatorAdministration(w http.ResponseWriter, r *http.
 		h.renderError(w, http.StatusInternalServerError)
 		return
 	}
-	page := viewmodel.PageData{Title: "Workspace creation allowances", CSRF: csrf}
+	page := viewmodel.PageData{Title: h.catalog.Translate(h.pageLocale(w, viewmodel.PageData{}), "creator_admin.title", nil), CSRF: csrf}
 	h.renderInvitationComponent(w, r, http.StatusOK, page, func(page viewmodel.PageData) templ.Component {
 		return workspaceCreatorAdministrationView(page, accounts, message)
 	})

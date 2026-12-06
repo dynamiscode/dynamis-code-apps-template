@@ -1514,5 +1514,14 @@
   "managed.capacity_unknown": "No se puede verificar la capacidad. Pide a un administrador de la instancia que investigue y vuelve a intentarlo.",
   "managed.open_link": "Abrir enlace de invitación",
   "managed.public_url_required": "No se pudo entregar el correo. Pide a un administrador de la instancia que configure APP_PUBLIC_URL o copia el enlace.",
-  "managed.verification_delivery_failed": "No se pudo entregar el correo de verificación. Pide ayuda a un administrador de la instancia."
+  "managed.verification_delivery_failed": "No se pudo entregar el correo de verificación. Pide ayuda a un administrador de la instancia.",
+  "creator_admin.title": "Límites de creación de espacios de trabajo",
+  "creator_admin.description": "Define un límite para cada usuario. Déjalo vacío para permitir una cantidad ilimitada. Reducir el límite no cambia los espacios existentes.",
+  "creator_admin.count": "Espacios contabilizados: {{.count}}",
+  "creator_admin.over": "Supera el límite. No se pueden crear más espacios hasta que haya capacidad disponible.",
+  "creator_admin.label": "Límite de {{.email}} (vacío significa ilimitado)",
+  "creator_admin.save": "Guardar límite",
+  "creator_admin.back": "Volver a los espacios de trabajo",
+  "creator_admin.invalid": "Introduce un número entero no negativo o deja el límite vacío para permitir una cantidad ilimitada. No se guardaron los cambios.",
+  "creator_admin.saved": "Límite guardado. Los espacios existentes no cambiaron."
 }
