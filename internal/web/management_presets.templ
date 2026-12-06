@@ -38,7 +38,7 @@ templ managementPresetsPage(data managementPresetsPageData) {
 				</ul>
 				<a class="link" href={ data.Path }>{ data.Page.T("preset.new") }</a>
 			</section>
-			<form method="post" action={ data.Path } data-unsaved-warning>
+			<form method="post" action={ data.Path } data-unsaved-warning data-dirty-on-load?={ data.Error }>
 				<input type="hidden" name="csrf" value={ data.Page.CSRF }/>
 				<input type="hidden" name="preset_id" value={ data.Values.Get("preset_id") }/>
 				<label for="preset-name">{ data.Page.T("preset.name") }</label>

@@ -82,6 +82,10 @@ func (h *Handler) managementPresetApplyPage(w http.ResponseWriter, r *http.Reque
 		data.Editor.Features = presetFeatureNames(data.Editor.Features, data.Editor.Values)
 		switch r.FormValue("action") {
 		case "load":
+			if r.FormValue("confirm_replace") != "yes" {
+				data.Editor.Error = true
+				break
+			}
 			key, err := id.DecodeKey(id.TypeManagementPreset, r.FormValue("selected_preset"))
 			if err != nil {
 				data.Editor.Error = true

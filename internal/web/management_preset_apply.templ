@@ -68,7 +68,7 @@ templ managementPresetApplyPage(data managementPresetApplyData) {
 					}
 				</form>
 			} else {
-				<form method="post" action={ data.Editor.Path } data-unsaved-warning>
+				<form method="post" action={ data.Editor.Path } data-unsaved-warning data-dirty-on-load?={ data.Editor.Error || data.Editor.Values.Get("preset_id") != "" }>
 					<input type="hidden" name="csrf" value={ data.Editor.Page.CSRF }/>
 					<input type="hidden" name="preset_id" value={ data.Editor.Values.Get("preset_id") }/>
 					if data.Invitation {
@@ -82,6 +82,7 @@ templ managementPresetApplyPage(data managementPresetApplyData) {
 							<option value={ id.EncodeKey(id.TypeManagementPreset, preset.ID) } selected?={ data.Editor.Values.Get("preset_id") == id.EncodeKey(id.TypeManagementPreset, preset.ID) }>{ preset.Name }</option>
 						}
 					</select>
+					<label><input class="checkbox" type="checkbox" name="confirm_replace" value="yes"/> { data.Editor.Page.T("preset.replace_confirm") }</label>
 					<button class="btn btn-outline" type="submit" name="action" value="load" formnovalidate>{ data.Editor.Page.T("preset.load") }</button>
 					@presetControlsEditor(data.Editor)
 					<button class="btn" type="submit" name="action" value="review" disabled?={ data.Invitation && !data.ModeEnabled }>{ data.Editor.Page.T("managed.review_button") }</button>

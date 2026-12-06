@@ -26,7 +26,7 @@ func TestManagementPresetInvitationJourney(t *testing.T) {
 		t.Fatalf("save = %d: %s", saved.Code, saved.Body.String())
 	}
 	path := base + "/invite"
-	loaded := request(handler, http.MethodPost, path, url.Values{"csrf": {session.CSRFSecret}, "action": {"load"}, "selected_preset": {match[1]}, "email": {"owner@example.com"}}, cookies, nil)
+	loaded := request(handler, http.MethodPost, path, url.Values{"csrf": {session.CSRFSecret}, "action": {"load"}, "selected_preset": {match[1]}, "confirm_replace": {"yes"}, "email": {"owner@example.com"}}, cookies, nil)
 	if loaded.Code != http.StatusOK || !strings.Contains(loaded.Body.String(), `value="3"`) {
 		t.Fatalf("load = %d: %s", loaded.Code, loaded.Body.String())
 	}
