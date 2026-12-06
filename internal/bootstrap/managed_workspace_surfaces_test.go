@@ -23,7 +23,7 @@ func TestManagedWorkspaceFeatureDataBoundaryAcrossSurfaces(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	invitation, err := f.app.Identity.CreateManagedWorkspaceInvitation(ctx, manager, "managed-owner@example.com", identity.AuditContext{})
+	invitation, err := f.app.Identity.CreateManagedWorkspaceInvitation(ctx, manager, "managed-owner@example.com", identity.ManagementGrants{}, identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
 	}

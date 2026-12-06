@@ -214,6 +214,8 @@ func newHandlerWithIntake(
 		"mfaPasskeyRemove": h.mfaPasskeyRemove, "mfaTotpRemove": h.mfaTotpRemove,
 		"exportWorkspace": h.exportWorkspace,
 		"listMembers":     h.listMembers, "changeMemberRole": h.changeMemberRole,
+		"getManagedGrants": h.getManagedGrants, "updateManagedGrants": h.updateManagedGrants,
+		"getOwnManagementGrants": h.getOwnManagementGrants, "resolveManagedGrants": h.resolveManagedGrants,
 		"listWorkspaceRoles": h.listWorkspaceRoles, "listWorkspaceRoleCatalog": h.listWorkspaceRoleCatalog,
 		"getWorkspaceRole": h.getWorkspaceRole, "previewWorkspaceRoleChange": h.previewWorkspaceRoleChange,
 		"applyWorkspaceRoleChange": h.applyWorkspaceRoleChange, "listMemberWorkspaceRoles": h.listMemberWorkspaceRoles,

@@ -186,6 +186,11 @@ func (h *Handler) workspaceNavigationPaths(ctx context.Context, principal identi
 	add("members", "/settings/members", has(identity.MembersRead) || has(identity.MembersDelete))
 	add("invitations", "/settings/invitations", has("invitations:read") || has("invitations:create") || has("invitations:resend") || has("invitations:delete"))
 	add("managed_workspaces", "/settings/managed-workspaces", (principal.Role == identity.Owner || principal.Role == identity.Admin) && has("invitations:read"))
+	if has(identity.WorkspaceRead) {
+		if _, err := h.identity.ManagedWorkspaceGrants(ctx, principal, workspaceID); err == nil {
+			add("management", "/settings/management", true)
+		}
+	}
 	paths["people"] = paths["members"]
 	if paths["people"] == "" {
 		paths["people"] = paths["invitations"]

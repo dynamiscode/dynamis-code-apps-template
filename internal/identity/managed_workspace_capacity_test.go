@@ -22,7 +22,7 @@ func TestManagedWorkspaceCreationRespectsAncestorCapacity(t *testing.T) {
 		t.Fatal(err)
 	}
 	actor := mustAuthorize(t, service, owner.UserID, child, InvitationsManage)
-	invitation, err := service.CreateManagedWorkspaceInvitation(ctx, actor, "recipient@example.com", AuditContext{})
+	invitation, err := service.CreateManagedWorkspaceInvitation(ctx, actor, "recipient@example.com", ManagementGrants{}, AuditContext{})
 	if err != nil {
 		t.Fatal(err)
 	}

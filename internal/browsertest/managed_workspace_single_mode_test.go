@@ -45,7 +45,7 @@ func TestManagedWorkspaceSingleModeJourney(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	invitation, err := auth.CreateManagedWorkspaceInvitation(ctx, actor, fixtureOwnerEmail, identity.AuditContext{})
+	invitation, err := auth.CreateManagedWorkspaceInvitation(ctx, actor, fixtureOwnerEmail, identity.ManagementGrants{}, identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
 	}

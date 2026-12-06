@@ -9,7 +9,7 @@ type Operation struct {
 }
 
 const OpenAPIVersion = "3.1.0"
-const OpenAPISHA256 = "b76c128caf9fbab98036c1205352a708c84e6b01745d3408c340c9bafaa0e224"
+const OpenAPISHA256 = "caffe5836cb5ea192d18cf81eb855d0d7f123458d9efba84a8d8a5dfb3bb4aab"
 
 var Operations = []Operation{
 	{Method: "GET", Path: "/api/openapi.json", ID: "getOpenAPI"},
@@ -85,6 +85,10 @@ var Operations = []Operation{
 	{Method: "POST", Path: "/api/v1/workspaces/{workspaceId}/invitations", ID: "createInvitation"},
 	{Method: "DELETE", Path: "/api/v1/workspaces/{workspaceId}/invitations/{invitationId}", ID: "revokeInvitation"},
 	{Method: "POST", Path: "/api/v1/workspaces/{workspaceId}/invitations/{invitationId}/resend", ID: "resendInvitation"},
+	{Method: "GET", Path: "/api/v1/workspaces/{workspaceId}/managed-workspaces/{targetId}/grants", ID: "getManagedGrants"},
+	{Method: "PUT", Path: "/api/v1/workspaces/{workspaceId}/managed-workspaces/{targetId}/grants", ID: "updateManagedGrants"},
+	{Method: "GET", Path: "/api/v1/workspaces/{workspaceId}/management/grants", ID: "getOwnManagementGrants"},
+	{Method: "POST", Path: "/api/v1/workspaces/{workspaceId}/management/grants/{proposalId}", ID: "resolveManagedGrants"},
 	{Method: "GET", Path: "/api/v1/workspaces/{workspaceId}/members", ID: "listMembers"},
 	{Method: "DELETE", Path: "/api/v1/workspaces/{workspaceId}/members/{memberId}", ID: "removeMember"},
 	{Method: "PATCH", Path: "/api/v1/workspaces/{workspaceId}/members/{memberId}", ID: "changeMemberRole"},

@@ -13,7 +13,7 @@ func TestManagedWorkspaceInvitationsRespectSingleMode(t *testing.T) {
 	ctx := context.Background()
 	owner := bootstrapOwner(t, service)
 	actor := mustAuthorize(t, service, owner.UserID, owner.WorkspaceID, InvitationsManage)
-	inv, err := service.CreateManagedWorkspaceInvitation(ctx, actor, "recipient@example.com", AuditContext{})
+	inv, err := service.CreateManagedWorkspaceInvitation(ctx, actor, "recipient@example.com", ManagementGrants{}, AuditContext{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -27,7 +27,7 @@ func TestManagedWorkspaceInvitationsRespectSingleMode(t *testing.T) {
 		t.Fatal(err)
 	}
 	service.SetWorkspaceMode(config.WorkspaceModeSingle)
-	if _, err := service.CreateManagedWorkspaceInvitation(ctx, actor, "other@example.com", AuditContext{}); !errors.Is(err, ErrWorkspaceCreationDisabled) {
+	if _, err := service.CreateManagedWorkspaceInvitation(ctx, actor, "other@example.com", ManagementGrants{}, AuditContext{}); !errors.Is(err, ErrWorkspaceCreationDisabled) {
 		t.Fatalf("single-mode invitation create: %v", err)
 	}
 	if _, err := service.ResendManagedWorkspaceInvitation(ctx, actor, inv.ID, AuditContext{}); !errors.Is(err, ErrWorkspaceCreationDisabled) {

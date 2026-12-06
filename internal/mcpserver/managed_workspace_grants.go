@@ -1,0 +1,150 @@
+package mcpserver
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"example.com/dynamis-code/apps-template/internal/identity"
+	"example.com/dynamis-code/apps-template/internal/platform/id"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+)
+
+type managedGrantInput struct {
+	WorkspaceID workspaceShortID `json:"workspaceId"`
+	TargetID    workspaceShortID `json:"targetId"`
+}
+type managedGrantUpdateInput struct {
+	WorkspaceID workspaceShortID          `json:"workspaceId"`
+	TargetID    workspaceShortID          `json:"targetId"`
+	Revision    int64                     `json:"revision"`
+	Grants      identity.ManagementGrants `json:"grants"`
+}
+type managedGrantOwnerInput struct {
+	WorkspaceID workspaceShortID `json:"workspaceId"`
+}
+type managedGrantResolveInput struct {
+	WorkspaceID workspaceShortID `json:"workspaceId"`
+	ProposalID  string           `json:"proposalId"`
+	Approve     bool             `json:"approve"`
+}
+type managedGrantProposalOutput struct {
+	ID        string                    `json:"id"`
+	Grants    identity.ManagementGrants `json:"grants"`
+	CreatedAt time.Time                 `json:"createdAt"`
+	Stale     bool                      `json:"stale"`
+}
+type managedGrantSourceOutput struct {
+	WorkspaceID   string                    `json:"workspaceId"`
+	WorkspaceName string                    `json:"workspaceName"`
+	Grants        identity.ManagementGrants `json:"grants"`
+}
+type managedGrantChangeOutput struct {
+	Action            string    `json:"action"`
+	ActorID           string    `json:"actorId"`
+	ManagingWorkspace string    `json:"managingWorkspace"`
+	CreatedAt         time.Time `json:"createdAt"`
+}
+type managedGrantOutput struct {
+	WorkspaceID           string                      `json:"workspaceId"`
+	ManagingWorkspaceID   string                      `json:"managingWorkspaceId"`
+	ManagingWorkspaceName string                      `json:"managingWorkspaceName"`
+	Revision              int64                       `json:"revision"`
+	Direct                identity.ManagementGrants   `json:"direct"`
+	Effective             identity.ManagementGrants   `json:"effective"`
+	Pending               *managedGrantProposalOutput `json:"pending,omitempty"`
+	Sources               []managedGrantSourceOutput  `json:"sources"`
+	Changes               []managedGrantChangeOutput  `json:"changes"`
+}
+type managedGrantMutationOutput struct {
+	Status string `json:"status"`
+}
+
+func managementGrantOutput(view identity.ManagedGrantView) managedGrantOutput {
+	out := managedGrantOutput{WorkspaceID: view.WorkspaceID.String(), ManagingWorkspaceID: view.ManagingWorkspaceID.String(), ManagingWorkspaceName: view.ManagingWorkspaceName, Revision: view.Revision, Direct: view.Direct, Effective: view.Effective, Sources: make([]managedGrantSourceOutput, 0, len(view.Sources)), Changes: make([]managedGrantChangeOutput, 0, len(view.Changes))}
+	if view.Pending != nil {
+		out.Pending = &managedGrantProposalOutput{ID: id.EncodeKey(id.TypeManagedGrantProposal, view.Pending.ID), Grants: view.Pending.Grants, CreatedAt: view.Pending.CreatedAt, Stale: view.Pending.Stale}
+	}
+	for _, source := range view.Sources {
+		out.Sources = append(out.Sources, managedGrantSourceOutput{WorkspaceID: source.WorkspaceID.String(), WorkspaceName: source.WorkspaceName, Grants: source.Grants})
+	}
+	for _, change := range view.Changes {
+		out.Changes = append(out.Changes, managedGrantChangeOutput{Action: change.Action, ActorID: change.Actor.String(), ManagingWorkspace: change.ManagingWorkspace, CreatedAt: change.CreatedAt})
+	}
+	return out
+}
+func managementToolError(err error) error {
+	if errors.Is(err, identity.ErrManagedGrantStale) {
+		return &toolError{category: "conflict", message: "the request or authority changed; review current grants"}
+	}
+	return publicError(err)
+}
+
+// WithManagement exposes grant management without granting workspace membership.
+func WithManagement() Option {
+	return registerManagementTools
+}
+
+func registerManagementTools(h *handler, server *mcp.Server) {
+	read := &mcp.ToolAnnotations{ReadOnlyHint: true, DestructiveHint: &falseValue, IdempotentHint: true, OpenWorldHint: &falseValue}
+	write := &mcp.ToolAnnotations{ReadOnlyHint: false, DestructiveHint: &falseValue, IdempotentHint: false, OpenWorldHint: &falseValue}
+	addTool(server, h, &mcp.Tool{Name: "managed_grants_get_v1", Description: "Read management grants for an authorized managed workspace without accessing its data.", Annotations: read}, nil, func(ctx context.Context, req *mcp.CallToolRequest, input managedGrantInput) (managedGrantOutput, toolRun) {
+		actor := principal(req)
+		workspace := identity.ParseWorkspaceIDOrZero(string(input.WorkspaceID))
+		target := identity.ParseWorkspaceIDOrZero(string(input.TargetID))
+		run := toolRun{workspaceID: workspace}
+		if workspace == 0 || target == 0 || actor.WorkspaceID != workspace {
+			run.err = publicError(identity.ErrForbidden)
+			return managedGrantOutput{}, run
+		}
+		view, err := h.identity.ManagedWorkspaceGrants(ctx, actor, target)
+		run.err = managementToolError(err)
+		return managementGrantOutput(view), run
+	})
+	addTool(server, h, &mcp.Tool{Name: "managed_grants_update_v1", Description: "Narrow direct grants immediately, or request owner approval of the complete expansion.", Annotations: write}, nil, func(ctx context.Context, req *mcp.CallToolRequest, input managedGrantUpdateInput) (managedGrantMutationOutput, toolRun) {
+		actor := principal(req)
+		workspace := identity.ParseWorkspaceIDOrZero(string(input.WorkspaceID))
+		target := identity.ParseWorkspaceIDOrZero(string(input.TargetID))
+		run := toolRun{workspaceID: workspace}
+		if workspace == 0 || target == 0 || actor.WorkspaceID != workspace || input.Revision < 0 {
+			run.err = invalidParameters()
+			return managedGrantMutationOutput{}, run
+		}
+		proposal, err := h.identity.UpdateManagedWorkspaceGrants(ctx, actor, target, input.Revision, input.Grants, auditContext(req))
+		run.err = managementToolError(err)
+		status := "updated"
+		if proposal != nil {
+			status = "approval_requested"
+		}
+		return managedGrantMutationOutput{Status: status}, run
+	})
+	addTool(server, h, &mcp.Tool{Name: "management_grants_get_v1", Description: "Read the current workspace's management relationship and pending request.", Annotations: read}, nil, func(ctx context.Context, req *mcp.CallToolRequest, input managedGrantOwnerInput) (managedGrantOutput, toolRun) {
+		actor := principal(req)
+		workspace := identity.ParseWorkspaceIDOrZero(string(input.WorkspaceID))
+		run := toolRun{workspaceID: workspace}
+		if workspace == 0 || actor.WorkspaceID != workspace {
+			run.err = publicError(identity.ErrForbidden)
+			return managedGrantOutput{}, run
+		}
+		view, err := h.identity.ManagedWorkspaceGrants(ctx, actor, workspace)
+		run.err = managementToolError(err)
+		return managementGrantOutput(view), run
+	})
+	addTool(server, h, &mcp.Tool{Name: "management_grants_resolve_v1", Description: "As a current owner, approve or reject one exact pending management grant request.", Annotations: write}, nil, func(ctx context.Context, req *mcp.CallToolRequest, input managedGrantResolveInput) (managedGrantMutationOutput, toolRun) {
+		actor := principal(req)
+		workspace := identity.ParseWorkspaceIDOrZero(string(input.WorkspaceID))
+		run := toolRun{workspaceID: workspace}
+		proposal, err := id.DecodeKey(id.TypeManagedGrantProposal, input.ProposalID)
+		if workspace == 0 || actor.WorkspaceID != workspace || err != nil {
+			run.err = invalidParameters()
+			return managedGrantMutationOutput{}, run
+		}
+		err = h.identity.ResolveManagedWorkspaceGrants(ctx, actor, proposal, input.Approve, auditContext(req))
+		run.err = managementToolError(err)
+		status := "rejected"
+		if input.Approve {
+			status = "approved"
+		}
+		return managedGrantMutationOutput{Status: status}, run
+	})
+}

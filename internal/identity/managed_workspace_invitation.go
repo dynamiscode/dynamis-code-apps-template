@@ -13,12 +13,13 @@ type ManagedWorkspaceInvitation struct {
 	ManagingWorkspaceName string
 	InvitedBy             UserID
 	Email                 string
+	Grants                ManagementGrants
 	CreatedAt             time.Time
 	ExpiresAt             time.Time
 	Secret                string
 }
 
-func (s *Service) CreateManagedWorkspaceInvitation(ctx context.Context, actor Principal, email string, audit AuditContext) (ManagedWorkspaceInvitation, error) {
+func (s *Service) CreateManagedWorkspaceInvitation(ctx context.Context, actor Principal, email string, grants ManagementGrants, audit AuditContext) (ManagedWorkspaceInvitation, error) {
 	email, err := normalizeEmail(email)
 	if err != nil {
 		return ManagedWorkspaceInvitation{}, err
@@ -42,9 +43,16 @@ func (s *Service) CreateManagedWorkspaceInvitation(ctx context.Context, actor Pr
 	if s.singleWorkspace.Load() {
 		return ManagedWorkspaceInvitation{}, ErrWorkspaceCreationDisabled
 	}
+	allowed, err := s.managementDelegation(ctx, tx, actor.WorkspaceID)
+	if err != nil {
+		return ManagedWorkspaceInvitation{}, err
+	}
+	if !grants.within(allowed) {
+		return ManagedWorkspaceInvitation{}, ErrForbidden
+	}
 	now := s.now().UTC()
-	invitation := ManagedWorkspaceInvitation{ManagingWorkspaceID: actor.WorkspaceID, InvitedBy: actor.UserID, Email: email, CreatedAt: now, ExpiresAt: now.Add(defaultInvitationLifetime), Secret: secret}
-	if err := s.queryRow(ctx, tx, `INSERT INTO managed_workspace_invitations (managing_workspace_id, invited_by_user_id, email, secret_hash, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?) RETURNING id`, actor.WorkspaceID, actor.UserID, email, hashSecret(secret), timestamp(now), timestamp(invitation.ExpiresAt)).Scan(&invitation.ID); err != nil {
+	invitation := ManagedWorkspaceInvitation{ManagingWorkspaceID: actor.WorkspaceID, InvitedBy: actor.UserID, Email: email, Grants: grants, CreatedAt: now, ExpiresAt: now.Add(defaultInvitationLifetime), Secret: secret}
+	if err := s.queryRow(ctx, tx, `INSERT INTO managed_workspace_invitations (managing_workspace_id, invited_by_user_id, email, secret_hash, created_at, expires_at, grants) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id`, actor.WorkspaceID, actor.UserID, email, hashSecret(secret), timestamp(now), timestamp(invitation.ExpiresAt), encodeManagementGrants(grants)).Scan(&invitation.ID); err != nil {
 		return ManagedWorkspaceInvitation{}, err
 	}
 	if err := s.auditManagedWorkspaceInvitation(ctx, tx, actor, invitation.ID, "created", audit, now); err != nil {
@@ -103,15 +111,15 @@ func (s *Service) managedWorkspaceInvitationOffer(ctx context.Context, queryer r
 		return ManagedWorkspaceInvitation{}, ErrInvalidInvitation
 	}
 	var inv ManagedWorkspaceInvitation
-	var createdAt, expiresAt, bindingHash string
-	err := s.queryRow(ctx, queryer, `SELECT i.id, i.managing_workspace_id, w.name, i.invited_by_user_id, i.email, i.created_at, i.expires_at, h.binding_hash
+	var createdAt, expiresAt, bindingHash, grants string
+	err := s.queryRow(ctx, queryer, `SELECT i.id, i.managing_workspace_id, w.name, i.invited_by_user_id, i.email, i.created_at, i.expires_at, h.binding_hash, i.grants
 		FROM managed_workspace_invitation_handoffs h
 		JOIN managed_workspace_invitations i ON i.id = h.invitation_id
 		JOIN workspaces w ON w.id = i.managing_workspace_id
 		JOIN users u ON u.id = ? AND u.email = i.email AND u.email_verified_at IS NOT NULL
 		JOIN sessions s ON s.id = ? AND s.user_id = u.id AND s.revoked_at IS NULL AND s.expires_at > ?
 		WHERE h.token_hash = ? AND h.consumed_at IS NULL AND h.expires_at > ? AND i.expires_at > ?
-		AND i.secret_hash IS NOT NULL AND i.accepted_at IS NULL AND i.declined_at IS NULL AND i.revoked_at IS NULL`, session.UserID, session.ID, timestamp(s.now().UTC()), hashSecret(token), timestamp(s.now().UTC()), timestamp(s.now().UTC())).Scan(&inv.ID, &inv.ManagingWorkspaceID, &inv.ManagingWorkspaceName, &inv.InvitedBy, &inv.Email, &createdAt, &expiresAt, &bindingHash)
+		AND i.secret_hash IS NOT NULL AND i.accepted_at IS NULL AND i.declined_at IS NULL AND i.revoked_at IS NULL`, session.UserID, session.ID, timestamp(s.now().UTC()), hashSecret(token), timestamp(s.now().UTC()), timestamp(s.now().UTC())).Scan(&inv.ID, &inv.ManagingWorkspaceID, &inv.ManagingWorkspaceName, &inv.InvitedBy, &inv.Email, &createdAt, &expiresAt, &bindingHash, &grants)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ManagedWorkspaceInvitation{}, ErrInvalidInvitation
 	}
@@ -120,6 +128,9 @@ func (s *Service) managedWorkspaceInvitationOffer(ctx context.Context, queryer r
 	}
 	if !equalSecretHash(binding, bindingHash) {
 		return ManagedWorkspaceInvitation{}, ErrInvalidInvitation
+	}
+	if inv.Grants, err = decodeManagementGrants(grants); err != nil {
+		return ManagedWorkspaceInvitation{}, err
 	}
 	if inv.CreatedAt, err = parseTimestamp(createdAt); err != nil {
 		return ManagedWorkspaceInvitation{}, err
@@ -178,6 +189,13 @@ func (s *Service) AcceptManagedWorkspaceInvitation(ctx context.Context, sessionS
 		}
 		return 0, err
 	}
+	allowed, err := s.managementDelegation(ctx, tx, inv.ManagingWorkspaceID)
+	if err != nil {
+		return 0, err
+	}
+	if !inv.Grants.within(allowed) {
+		return 0, ErrForbidden
+	}
 	if err := s.checkWorkspaceCreatorAllowance(ctx, tx, session.UserID); err != nil {
 		if errors.Is(err, ErrWorkspaceCreatorUnknown) {
 			_ = tx.Rollback()
@@ -221,7 +239,7 @@ func (s *Service) AcceptManagedWorkspaceInvitation(ctx context.Context, sessionS
 	}); err != nil {
 		return 0, err
 	}
-	if _, err := s.exec(ctx, tx, `INSERT INTO managed_workspace_relationships (workspace_id, managing_workspace_id, created_at) VALUES (?, ?, ?)`, workspaceID, inv.ManagingWorkspaceID, timestamp(now)); err != nil {
+	if _, err := s.exec(ctx, tx, `INSERT INTO managed_workspace_relationships (workspace_id, managing_workspace_id, created_at, grants) VALUES (?, ?, ?, ?)`, workspaceID, inv.ManagingWorkspaceID, timestamp(now), encodeManagementGrants(inv.Grants)); err != nil {
 		return 0, err
 	}
 	if _, err := s.exec(ctx, tx, `UPDATE managed_workspace_invitations SET accepted_workspace_id = ? WHERE id = ?`, workspaceID, inv.ID); err != nil {

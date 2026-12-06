@@ -20,7 +20,7 @@ func TestManagedWorkspaceNewRecipientRegistrationJourney(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	invitation, err := auth.CreateManagedWorkspaceInvitation(context.Background(), actor, "new-recipient@example.com", identity.AuditContext{})
+	invitation, err := auth.CreateManagedWorkspaceInvitation(context.Background(), actor, "new-recipient@example.com", identity.ManagementGrants{}, identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
 	}

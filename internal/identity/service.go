@@ -749,9 +749,9 @@ func (s *Service) ChangeMemberRole(
 		return ErrForbidden
 	}
 	if _, err := s.exec(ctx, tx, `
-		UPDATE workspace_members SET role = ?
+		UPDATE workspace_members SET role = ?, management_role_revision = management_role_revision + CASE WHEN role <> ? THEN 1 ELSE 0 END
 		WHERE workspace_id = ? AND user_id = ?
-	`, role, actor.WorkspaceID, userID); err != nil {
+	`, role, role, actor.WorkspaceID, userID); err != nil {
 		return err
 	}
 	if err := s.ensureSCIMMembership(ctx, tx, actor.WorkspaceID, userID, role, true, timestamp(now)); err != nil {

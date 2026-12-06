@@ -186,7 +186,7 @@ func (s *Service) patchSCIMRoleGroup(ctx context.Context, actor Principal, group
 				if (op == "add" && targetRole == Admin) || (op == "remove" && targetRole != Admin) {
 					continue
 				}
-				result, err = s.exec(ctx, tx, `UPDATE workspace_members SET role = ? WHERE workspace_id = ? AND id = ?`, newRole, actor.WorkspaceID, memberID)
+				result, err = s.exec(ctx, tx, `UPDATE workspace_members SET role = ?, management_role_revision = management_role_revision + 1 WHERE workspace_id = ? AND id = ?`, newRole, actor.WorkspaceID, memberID)
 				if err == nil {
 					_, err = s.exec(ctx, tx, `UPDATE scim_users SET role = ? WHERE workspace_id = ? AND user_id = ?`, newRole, actor.WorkspaceID, userID)
 				}

@@ -34,7 +34,7 @@ func TestManagedInvitationCleanupRunsAtExpiry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	invitation, err := service.CreateManagedWorkspaceInvitation(ctx, actor, "recipient@example.com", identity.AuditContext{})
+	invitation, err := service.CreateManagedWorkspaceInvitation(ctx, actor, "recipient@example.com", identity.ManagementGrants{}, identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
 	}

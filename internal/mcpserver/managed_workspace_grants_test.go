@@ -1,0 +1,71 @@
+package mcpserver
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"example.com/dynamis-code/apps-template/internal/identity"
+	"example.com/dynamis-code/apps-template/internal/platform/config"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+)
+
+func TestManagedGrantMCPConsent(t *testing.T) {
+	state := newTestStateWith(t, config.MCP{}, true)
+	state.handler = NewHandler(state.auth, config.MCP{}, nil, WithManagement())
+	ctx := context.Background()
+	var child identity.WorkspaceID
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	if err := state.db.QueryRow(`INSERT INTO workspaces (name, created_at) VALUES (?, ?) RETURNING id`, "Child", now).Scan(&child); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := state.db.Exec(`INSERT INTO workspace_members (workspace_id, user_id, role, created_at) VALUES (?, ?, 'owner', ?)`, child, state.actor.UserID, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := state.db.Exec(`INSERT INTO managed_workspace_relationships (workspace_id, managing_workspace_id, created_at) VALUES (?, ?, ?)`, child, state.workspaceKey, now); err != nil {
+		t.Fatal(err)
+	}
+	owner, err := state.auth.Authorize(ctx, state.actor.UserID, child, identity.WorkspaceRead)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ownerToken, err := state.auth.CreateAPIToken(ctx, owner, "child", []identity.Permission{identity.WorkspaceRead}, nil, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	manager := connectClient(t, state.handler, state.token.Secret, true)
+	managedOwner := connectClient(t, state.handler, ownerToken.Secret, true)
+	args := map[string]any{"workspaceId": state.workspaceID, "targetId": child.String()}
+	result := callTool(t, manager, "managed_grants_get_v1", args)
+	if result.IsError {
+		t.Fatalf("manager view: %s", contentText(result))
+	}
+	view := decodeOutput[managedGrantOutput](t, result)
+	incomplete, callErr := manager.CallTool(ctx, &mcp.CallToolParams{Name: "managed_grants_update_v1", Arguments: map[string]any{"workspaceId": state.workspaceID, "targetId": child.String(), "revision": view.Revision, "grants": map[string]any{"limits": map[string]any{"exercise": true}}}})
+	if callErr == nil && (incomplete == nil || !incomplete.IsError) {
+		t.Fatal("incomplete grant snapshot was accepted")
+	}
+	grants := identity.ManagementGrants{Limits: identity.ManagementRight{Exercise: true}}
+	result = callTool(t, manager, "managed_grants_update_v1", map[string]any{"workspaceId": state.workspaceID, "targetId": child.String(), "revision": view.Revision, "grants": grants})
+	if result.IsError || decodeOutput[managedGrantMutationOutput](t, result).Status != "approval_requested" {
+		t.Fatalf("request: %+v", result)
+	}
+	result = callTool(t, managedOwner, "management_grants_get_v1", map[string]any{"workspaceId": child.String()})
+	if result.IsError {
+		t.Fatalf("owner view: %s", contentText(result))
+	}
+	pending := decodeOutput[managedGrantOutput](t, result)
+	if pending.Pending == nil || pending.Direct.Limits.Exercise || !pending.Pending.Grants.Limits.Exercise {
+		t.Fatalf("pending: %+v", pending)
+	}
+	resolve := map[string]any{"workspaceId": child.String(), "proposalId": pending.Pending.ID, "approve": true}
+	if result := callTool(t, manager, "management_grants_resolve_v1", resolve); !result.IsError {
+		t.Fatal("manager token approved target request")
+	}
+	if result := callTool(t, managedOwner, "management_grants_resolve_v1", resolve); result.IsError {
+		t.Fatalf("approval: %s", contentText(result))
+	}
+	if result := callTool(t, managedOwner, "management_grants_resolve_v1", resolve); !result.IsError {
+		t.Fatal("stale request accepted")
+	}
+}

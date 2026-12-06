@@ -11,7 +11,7 @@ func TestManagedWorkspaceRegistrationRequiresFreshEmailProof(t *testing.T) {
 	ctx := context.Background()
 	owner := bootstrapOwner(t, service)
 	actor := mustAuthorize(t, service, owner.UserID, owner.WorkspaceID, InvitationsManage)
-	invite, err := service.CreateManagedWorkspaceInvitation(ctx, actor, "new@example.com", AuditContext{})
+	invite, err := service.CreateManagedWorkspaceInvitation(ctx, actor, "new@example.com", ManagementGrants{}, AuditContext{})
 	if err != nil {
 		t.Fatal(err)
 	}

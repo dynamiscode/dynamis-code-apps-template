@@ -20,7 +20,7 @@ func registerAgent(
 	cfg config.Config,
 ) {
 	mux.Handle("/mcp", httpapi.Wrap(
-		mcpserver.NewHandler(identityService, cfg.MCP, slog.Default(), mcpserver.WithClients(clientService), mcpserver.WithTransactions(transactionsService)),
+		mcpserver.NewHandler(identityService, cfg.MCP, slog.Default(), mcpserver.WithManagement(), mcpserver.WithClients(clientService), mcpserver.WithTransactions(transactionsService)),
 		cfg.HTTP, slog.Default(),
 	))
 	if metadata := mcpserver.NewProtectedResourceMetadataHandler(cfg.MCP); metadata != nil {

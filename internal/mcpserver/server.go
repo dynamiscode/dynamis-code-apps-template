@@ -201,8 +201,11 @@ func scopeMiddleware(next http.Handler, challenge string) http.Handler {
 	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		token := auth.TokenInfoFromContext(request.Context())
 		name := request.Header.Get("Mcp-Name")
-		needed, clientTool := clientToolScopes[name]
-		if !clientTool && name != "" {
+		needed, known := clientToolScopes[name]
+		if scope, ok := managementToolScopes[name]; ok {
+			needed, known = scope, true
+		}
+		if !known && name != "" {
 			needed = identity.ResourcesRead
 			if writeTools[name] {
 				needed = identity.ResourcesWrite
@@ -219,6 +222,13 @@ func scopeMiddleware(next http.Handler, challenge string) http.Handler {
 		}
 		http.Error(writer, "insufficient scope", http.StatusForbidden)
 	})
+}
+
+var managementToolScopes = map[string]identity.Permission{
+	"managed_grants_get_v1":        "invitations:read",
+	"managed_grants_update_v1":     "invitations:create",
+	"management_grants_get_v1":     identity.WorkspaceRead,
+	"management_grants_resolve_v1": identity.WorkspaceRead,
 }
 
 var clientToolScopes = map[string]identity.Permission{

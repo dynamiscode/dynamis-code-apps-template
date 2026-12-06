@@ -11,7 +11,7 @@ func TestManagedInvitationExpiryRemovesCredentials(t *testing.T) {
 	ctx := context.Background()
 	owner := bootstrapOwner(t, service)
 	actor := mustAuthorize(t, service, owner.UserID, owner.WorkspaceID, InvitationsManage)
-	invitation, err := service.CreateManagedWorkspaceInvitation(ctx, actor, "recipient@example.com", AuditContext{})
+	invitation, err := service.CreateManagedWorkspaceInvitation(ctx, actor, "recipient@example.com", ManagementGrants{}, AuditContext{})
 	if err != nil {
 		t.Fatal(err)
 	}

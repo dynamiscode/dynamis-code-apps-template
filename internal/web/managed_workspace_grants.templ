@@ -1,0 +1,94 @@
+package web
+
+import "fmt"
+import "example.com/dynamis-code/apps-template/internal/identity"
+import "example.com/dynamis-code/apps-template/internal/platform/id"
+import molecules "example.com/dynamis-code/apps-template/internal/web/components/molecules"
+import templates "example.com/dynamis-code/apps-template/internal/web/components/templates"
+import "example.com/dynamis-code/apps-template/internal/web/viewmodel"
+
+type managedGrantPageData struct {
+	Page viewmodel.PageData
+	View identity.ManagedGrantView
+	Draft identity.ManagementGrants
+	Path string
+	Error string
+	Notice string
+	Manager bool
+	Owner bool
+	Review bool
+}
+
+templ managedGrantPage(data managedGrantPageData) {
+	@templates.DashboardShell(data.Page, templates.DashboardSettings) {
+		<div class="settings-page">
+			<h1 tabindex="-1" if data.Error == "" { autofocus }>{ data.Page.T("managed.grants") }</h1>
+			if data.Error != "" {
+				<div tabindex="-1" autofocus>@molecules.ErrorAlert(data.Page.T(data.Error))</div>
+			}
+			if data.Notice != "" {
+				<p role="status">{ data.Page.T(data.Notice) }</p>
+			}
+			<p>{ data.Page.T("managed.grants_manager", map[string]any{"workspace": data.View.ManagingWorkspaceName}) }</p>
+			<h2>{ data.Page.T("managed.grants_direct") }</h2>
+			@managedGrantsSummary(data.Page, data.View.Direct)
+			<h2>{ data.Page.T("managed.grants_effective") }</h2>
+			@managedGrantsSummary(data.Page, data.View.Effective)
+			if data.View.Direct != data.View.Effective {
+				<p>{ data.Page.T("managed.grants_restricted") }</p>
+			}
+			if len(data.View.Sources) > 0 {
+				<section>
+					<h2>{ data.Page.T("managed.grants_sources") }</h2>
+					for _, source := range data.View.Sources {
+						<h3>{ source.WorkspaceName }</h3>
+						@managedGrantsSummary(data.Page, source.Grants)
+					}
+				</section>
+			}
+			if data.View.Pending != nil {
+				<section aria-labelledby="pending-grants">
+					<h2 id="pending-grants">{ data.Page.T("managed.grants_pending") }</h2>
+					@managedGrantsSummary(data.Page, data.View.Pending.Grants)
+					if data.View.Pending.Stale {
+						<p>{ data.Page.T("managed.grants_stale") }</p>
+					} else if data.Owner {
+						<form method="post" action={ data.Path }>
+							<input type="hidden" name="csrf" value={ data.Page.CSRF }/>
+							<input type="hidden" name="proposal" value={ id.EncodeKey(id.TypeManagedGrantProposal, data.View.Pending.ID) }/>
+							<button class="btn" name="action" value="approve">{ data.Page.T("managed.grants_approve") }</button>
+							<button class="btn btn-outline" name="action" value="reject">{ data.Page.T("managed.grants_reject") }</button>
+						</form>
+					}
+				</section>
+			}
+			if len(data.View.Changes) > 0 {
+				<section>
+					<h2>{ data.Page.T("managed.grants_changes") }</h2>
+					<ul>
+						for _, change := range data.View.Changes {
+							<li>{ data.Page.T(change.Action) } — { change.ManagingWorkspace } — { change.Actor.String() } — { data.Page.DateTime(change.CreatedAt) }</li>
+						}
+					</ul>
+				</section>
+			}
+			if data.Manager {
+				<form method="post" action={ data.Path } data-unsaved-warning>
+					<input type="hidden" name="csrf" value={ data.Page.CSRF }/>
+					<input type="hidden" name="revision" value={ fmt.Sprint(data.View.Revision) }/>
+					if data.Review {
+						<h2>{ data.Page.T("managed.grants_review") }</h2>
+						@managedGrantsSummary(data.Page, data.Draft)
+						<p>{ data.Page.T("managed.grants_consequences") }</p>
+						@managedGrantsHidden(data.Draft)
+						<button class="btn btn-outline" name="action" value="edit">{ data.Page.T("managed.edit") }</button>
+						<button class="btn" name="action" value="apply">{ data.Page.T("managed.grants_confirm") }</button>
+					} else {
+						@managedGrantsEditor(data.Page, data.Draft)
+						<button class="btn" name="action" value="preview">{ data.Page.T("managed.grants_review") }</button>
+					}
+				</form>
+			}
+		</div>
+	}
+}

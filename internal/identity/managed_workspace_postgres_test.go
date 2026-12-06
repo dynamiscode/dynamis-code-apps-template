@@ -36,7 +36,7 @@ func TestPostgresManagedWorkspaceConcurrentAdmissions(t *testing.T) {
 	}
 	attempts := make([]attempt, 2)
 	for i, email := range []string{"first@example.com", "second@example.com"} {
-		invitation, err := a.CreateManagedWorkspaceInvitation(ctx, actor, email, AuditContext{})
+		invitation, err := a.CreateManagedWorkspaceInvitation(ctx, actor, email, ManagementGrants{}, AuditContext{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -99,7 +99,7 @@ func TestPostgresManagedWorkspaceInvitationSingleUseRace(t *testing.T) {
 		t.Fatal(err)
 	}
 	actor := mustAuthorize(t, a, owner.UserID, owner.WorkspaceID, InvitationsManage)
-	invitation, err := a.CreateManagedWorkspaceInvitation(ctx, actor, "recipient@example.com", AuditContext{})
+	invitation, err := a.CreateManagedWorkspaceInvitation(ctx, actor, "recipient@example.com", ManagementGrants{}, AuditContext{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,7 +155,7 @@ func TestPostgresManagedInvitationExpiryCleanup(t *testing.T) {
 		t.Fatal(err)
 	}
 	actor := mustAuthorize(t, service, owner.UserID, owner.WorkspaceID, InvitationsManage)
-	invitation, err := service.CreateManagedWorkspaceInvitation(ctx, actor, "recipient@example.com", AuditContext{})
+	invitation, err := service.CreateManagedWorkspaceInvitation(ctx, actor, "recipient@example.com", ManagementGrants{}, AuditContext{})
 	if err != nil {
 		t.Fatal(err)
 	}

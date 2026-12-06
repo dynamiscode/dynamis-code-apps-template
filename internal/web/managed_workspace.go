@@ -34,13 +34,14 @@ func (h *Handler) managedWorkspacePage(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		data.Email = r.FormValue("email")
+		data.Grants = managedGrantsFromForm(r)
 		switch r.FormValue("action") {
 		case "review":
 			data.Step = "review"
 		case "edit":
 			data.Step = ""
 		case "send":
-			inv, err := h.identity.CreateManagedWorkspaceInvitation(r.Context(), principal, data.Email, auditContext(r))
+			inv, err := h.identity.CreateManagedWorkspaceInvitation(r.Context(), principal, data.Email, data.Grants, auditContext(r))
 			if err != nil {
 				data.Warning = h.catalog.Translate(h.pageLocale(w, viewmodel.PageData{}), "managed.send_failed", nil)
 				data.Step = "review"
@@ -51,6 +52,7 @@ func (h *Handler) managedWorkspacePage(w http.ResponseWriter, r *http.Request) {
 					h.logger.ErrorContext(r.Context(), "record managed invitation delivery", "error", err)
 				}
 				data.Email = ""
+				data.Grants = identity.ManagementGrants{}
 			}
 		case "resend", "revoke":
 			invitationID, err := id.DecodeKey(id.TypeManagedWorkspaceInvitation, r.FormValue("invitation_id"))
@@ -104,6 +106,11 @@ func (h *Handler) managedWorkspacePage(w http.ResponseWriter, r *http.Request) {
 		h.renderError(w, http.StatusInternalServerError)
 		return
 	}
+	data.Descendants, err = h.identity.ListManagedWorkspaceDescendants(r.Context(), principal)
+	if err != nil {
+		h.renderError(w, http.StatusInternalServerError)
+		return
+	}
 	workspaces, err := h.identity.ListWorkspaces(r.Context(), session.UserID)
 	if err != nil {
 		h.renderError(w, http.StatusInternalServerError)
@@ -114,6 +121,14 @@ func (h *Handler) managedWorkspacePage(w http.ResponseWriter, r *http.Request) {
 		data.Page = page
 		return managedWorkspaceManagement(data)
 	})
+}
+
+func managedGrantsFromForm(r *http.Request) identity.ManagementGrants {
+	return identity.ManagementGrants{
+		Limits:      identity.ManagementRight{Exercise: r.FormValue("limits_exercise") == "yes", Delegate: r.FormValue("limits_delegate") == "yes"},
+		Features:    identity.ManagementRight{Exercise: r.FormValue("features_exercise") == "yes", Delegate: r.FormValue("features_delegate") == "yes"},
+		Connections: identity.ManagementRight{Exercise: r.FormValue("connections_exercise") == "yes", Delegate: r.FormValue("connections_delegate") == "yes"},
+	}
 }
 
 func (h *Handler) deliverManagedWorkspaceInvitation(r *http.Request, workspaceID identity.WorkspaceID, recipient, link string) string {

@@ -52,12 +52,13 @@ const (
 )
 
 const TypeManagedWorkspaceInvitation TypeCode = "managed_workspace_invitation"
+const TypeManagedGrantProposal TypeCode = "managed_grant_proposal"
 
 // TypeCodes returns every registered type code.
 func TypeCodes() []TypeCode {
 	return []TypeCode{
 		TypeCatalogEntry, TypeCatalogPrice, TypeTransactionsEntry, TypeTransactionsCategory, TypeSchedulingResource, TypeSchedulingBooking, TypeItem, TypeWorkspace, TypeFile, TypeWebhook, TypeWebhookDelivery,
-		TypeWebhookEvent, TypeJob, TypeInvitation, TypeManagedWorkspaceInvitation, TypeMember, TypeToken,
+		TypeWebhookEvent, TypeJob, TypeInvitation, TypeManagedWorkspaceInvitation, TypeManagedGrantProposal, TypeMember, TypeToken,
 		TypePublicLink, TypeSCIMToken, TypeOAuthClient, TypeOAuthGrant, TypeItemEvent,
 		TypeNotification, TypeMFAPasskey, TypeAuditEvent, TypeUser,
 		TypeClient, TypeClientField, TypeClientFieldOption, TypeClientEvent, TypeClientTimelineEntry, TypeEngagementStage, TypeEngagement,
