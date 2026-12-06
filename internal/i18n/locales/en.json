@@ -1533,5 +1533,16 @@
   "creator_admin.evidence_attest": "I verified this evidence and confirm the original creator.",
   "creator_admin.evidence_save": "Record creator",
   "creator_admin.evidence_saved": "Creator evidence recorded. Finite allowances can be checked when all unknown creators are resolved.",
-  "creator_admin.evidence_invalid": "Creator evidence was not recorded. Check the workspace ID, user, reference and attestation; the workspace must have an unknown creator."
+  "creator_admin.evidence_invalid": "Creator evidence was not recorded. Check the workspace ID, user, reference and attestation; the workspace must have an unknown creator.",
+  "creator_admin.incomplete": "Some workspace creators are unknown. Counts may be incomplete, and finite allowances block creation until the records are resolved.",
+  "creator_admin.known_count": "Known created workspaces: {{.count}} (count may be incomplete)",
+  "creator_admin.review_title": "Review this allowance",
+  "creator_admin.review_warning": "{{.email}} has at least {{.count}} counted workspaces, more than the proposed allowance of {{.limit}}. Existing workspaces remain unchanged; further creation is blocked until capacity is available.",
+  "creator_admin.review_incomplete": "{{.email}} has {{.count}} known created workspaces; the total may be higher. The proposed allowance is {{.limit}}. Existing workspaces remain unchanged; finite allowances block creation until creator records are resolved.",
+  "creator_admin.review_confirm": "Save allowance",
+  "creator_admin.review_cancel": "Cancel",
+  "creator_admin.invalid_name": "Enter a workspace name between 1 and 120 characters.",
+  "creator_admin.invalid_locale": "Choose a supported workspace language.",
+  "creator_admin.creation_disabled": "Workspace creation is unavailable in single-workspace mode.",
+  "creator_admin.creation_failed": "The workspace could not be created. Try again or contact an instance administrator."
 }

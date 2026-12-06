@@ -1533,5 +1533,16 @@
   "creator_admin.evidence_attest": "He verificado esta evidencia y confirmo el creador original.",
   "creator_admin.evidence_save": "Registrar creador",
   "creator_admin.evidence_saved": "Evidencia del creador registrada. Los límites finitos se pueden verificar cuando se resuelvan todos los creadores desconocidos.",
-  "creator_admin.evidence_invalid": "No se registró la evidencia. Revisa el ID del espacio, usuario, referencia y confirmación; el creador del espacio debe ser desconocido."
+  "creator_admin.evidence_invalid": "No se registró la evidencia. Revisa el ID del espacio, usuario, referencia y confirmación; el creador del espacio debe ser desconocido.",
+  "creator_admin.incomplete": "Se desconoce el creador de algunos espacios. Los recuentos pueden estar incompletos y los límites finitos bloquean la creación hasta resolver los registros.",
+  "creator_admin.known_count": "Espacios creados conocidos: {{.count}} (el recuento puede estar incompleto)",
+  "creator_admin.review_title": "Revisar este límite",
+  "creator_admin.review_warning": "{{.email}} tiene al menos {{.count}} espacios contabilizados, más que el límite propuesto de {{.limit}}. Los espacios existentes no cambian; no se pueden crear más hasta que haya capacidad disponible.",
+  "creator_admin.review_incomplete": "{{.email}} tiene {{.count}} espacios creados conocidos; el total puede ser mayor. El límite propuesto es {{.limit}}. Los espacios existentes no cambian; los límites finitos bloquean la creación hasta resolver los registros.",
+  "creator_admin.review_confirm": "Guardar límite",
+  "creator_admin.review_cancel": "Cancelar",
+  "creator_admin.invalid_name": "Introduce un nombre de espacio de entre 1 y 120 caracteres.",
+  "creator_admin.invalid_locale": "Elige un idioma de espacio compatible.",
+  "creator_admin.creation_disabled": "La creación de espacios no está disponible en el modo de espacio único.",
+  "creator_admin.creation_failed": "No se pudo crear el espacio. Vuelve a intentarlo o consulta a un administrador de la instancia."
 }

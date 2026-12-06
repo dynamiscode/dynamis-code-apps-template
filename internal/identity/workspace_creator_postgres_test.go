@@ -63,6 +63,14 @@ func TestPostgresCreatorAllowanceCompetingDirectAndInvited(t *testing.T) {
 	if (direct == nil) == (invited == nil) {
 		t.Fatalf("expected exactly one admission: direct=%v invited=%v", direct, invited)
 	}
+	loser := direct
+	if loser == nil {
+		loser = invited
+	}
+	var allowance *WorkspaceCreatorAllowanceError
+	if !errors.As(loser, &allowance) || allowance.Count != 1 || allowance.Limit != 1 {
+		t.Fatalf("losing admission must report actionable allowance: %v", loser)
+	}
 	var count int
 	if err := a.queryRow(ctx, db, `SELECT COUNT(*) FROM workspace_creator_attributions WHERE creator_user_id = ?`, user).Scan(&count); err != nil || count != 1 {
 		t.Fatalf("creator count=%d: %v", count, err)

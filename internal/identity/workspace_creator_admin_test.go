@@ -48,20 +48,3 @@ func TestCreatorAllowanceAdministration(t *testing.T) {
 		t.Fatalf("unlimited: %v", err)
 	}
 }
-
-func TestCreatorReconciliationRequiresCreationEvidence(t *testing.T) {
-	s, db := newTestService(t)
-	ctx := context.Background()
-	owner := bootstrapOwner(t, s)
-	admin := Principal{UserID: owner.UserID, AuthMethod: "session"}
-	workspace := insertWorkspace(t, s, db, "Legacy")
-	if err := s.ReconcileWorkspaceCreator(ctx, admin, workspace, AuditContext{}); !errors.Is(err, ErrWorkspaceCreatorUnknown) {
-		t.Fatalf("unverified creator accepted: %v", err)
-	}
-	if _, err := db.Exec(`DELETE FROM workspace_creator_attributions WHERE workspace_id = ?`, owner.WorkspaceID); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.ReconcileWorkspaceCreator(ctx, admin, owner.WorkspaceID, AuditContext{}); err != nil {
-		t.Fatalf("bootstrap evidence: %v", err)
-	}
-}

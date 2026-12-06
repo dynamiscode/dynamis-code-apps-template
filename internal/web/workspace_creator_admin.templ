@@ -1,20 +1,47 @@
 package web
 
+import "strconv"
 import "example.com/dynamis-code/apps-template/internal/identity"
 import templates "example.com/dynamis-code/apps-template/internal/web/components/templates"
 import "example.com/dynamis-code/apps-template/internal/web/viewmodel"
 
-templ workspaceCreatorAdministrationView(page viewmodel.PageData, accounts []identity.WorkspaceCreatorAccount, message, workspaceID, creatorID, reference string) {
+templ workspaceCreatorAdministrationView(page viewmodel.PageData, accounts []identity.WorkspaceCreatorAccount, message, workspaceID, creatorID, reference string, incomplete bool, review *creatorAllowanceReview) {
 	@templates.DashboardShell(page, templates.DashboardStandalone) {
 		<h1>{ page.T("creator_admin.title") }</h1>
 		<p>{ page.T("creator_admin.description") }</p>
 		if message != "" {
 			<p role="status">{ page.T(message) }</p>
 		}
+		if incomplete {
+			<p role="status">{ page.T("creator_admin.incomplete") }</p>
+		}
+		if review != nil {
+			<section aria-labelledby="allowance-review">
+				<h2 id="allowance-review" tabindex="-1" autofocus>{ page.T("creator_admin.review_title") }</h2>
+				if incomplete {
+					<p>{ page.T("creator_admin.review_incomplete", map[string]any{"email": review.Account.Email, "count": review.Account.Count, "limit": review.Limit}) }</p>
+				} else {
+					<p>{ page.T("creator_admin.review_warning", map[string]any{"email": review.Account.Email, "count": review.Account.Count, "limit": review.Limit}) }</p>
+				}
+				<form method="post" action="/instance/workspace-allowances">
+					<input type="hidden" name="csrf" value={ page.CSRF }/>
+					<input type="hidden" name="user_id" value={ review.Account.UserID.String() }/>
+					<input type="hidden" name="limit" value={ strconv.FormatInt(review.Limit, 10) }/>
+					<input type="hidden" name="review_count" value={ strconv.FormatInt(review.Account.Count, 10) }/>
+					<input type="hidden" name="review_incomplete" value={ strconv.FormatBool(incomplete) }/>
+					<button class="btn" type="submit" name="action" value="confirm_allowance">{ page.T("creator_admin.review_confirm") }</button>
+					<a class="btn btn-outline" href="/instance/workspace-allowances">{ page.T("creator_admin.review_cancel") }</a>
+				</form>
+			</section>
+		} else {
 		for _, account := range accounts {
 			<section class="border-b border-base-300 py-4">
 				<h2>{ account.Email }</h2>
-				<p>{ page.T("creator_admin.count", map[string]any{"count": account.Count}) }</p>
+				if incomplete {
+					<p>{ page.T("creator_admin.known_count", map[string]any{"count": account.Count}) }</p>
+				} else {
+					<p>{ page.T("creator_admin.count", map[string]any{"count": account.Count}) }</p>
+				}
 				if account.Limit != nil && account.Count > *account.Limit {
 					<p>{ page.T("creator_admin.over") }</p>
 				}
@@ -26,6 +53,7 @@ templ workspaceCreatorAdministrationView(page viewmodel.PageData, accounts []ide
 					<button class="btn" type="submit">{ page.T("creator_admin.save") }</button>
 				</form>
 			</section>
+		}
 		}
 		<section class="border-b border-base-300 py-4" aria-labelledby="creator-evidence-heading">
 			<h2 id="creator-evidence-heading">{ page.T("creator_admin.evidence_heading") }</h2>

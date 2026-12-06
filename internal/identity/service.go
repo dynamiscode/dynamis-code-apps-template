@@ -199,6 +199,12 @@ func (s *Service) CreateWorkspace(
 	input WorkspaceCreateInput,
 	audit AuditContext,
 ) (WorkspaceID, error) {
+	return retryWorkspaceAdmission(ctx, func() (WorkspaceID, error) {
+		return s.createWorkspace(ctx, actor, input, audit)
+	})
+}
+
+func (s *Service) createWorkspace(ctx context.Context, actor Principal, input WorkspaceCreateInput, audit AuditContext) (WorkspaceID, error) {
 	if actor.UserID == 0 || actor.AuthMethod == "" {
 		return 0, ErrForbidden
 	}
@@ -937,10 +943,12 @@ func normalizeEmail(raw string) (string, error) {
 	return value, nil
 }
 
+var ErrInvalidWorkspaceName = errors.New("workspace name must be 1 to 120 characters")
+
 func validateWorkspaceName(raw string) (string, error) {
 	name := strings.TrimSpace(raw)
 	if name == "" || len(name) > 120 {
-		return "", errors.New("workspace name must be 1 to 120 characters")
+		return "", ErrInvalidWorkspaceName
 	}
 	return name, nil
 }
