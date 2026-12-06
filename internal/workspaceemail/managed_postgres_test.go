@@ -36,12 +36,36 @@ func TestPostgresManagedConnectionLifecycle(t *testing.T) {
 	if err := service.Save(ctx, actor, owner.WorkspaceID, input, identity.AuditContext{}); err != nil {
 		t.Fatal(err)
 	}
-	var target identity.WorkspaceID
+	var middle, target identity.WorkspaceID
 	now := time.Now().UTC().Format(time.RFC3339Nano)
+	if err := db.QueryRow(`INSERT INTO workspaces (name, created_at) VALUES ($1, $2) RETURNING id`, "Middle", now).Scan(&middle); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO workspace_members (workspace_id, user_id, role, created_at) VALUES ($1, $2, $3, $4)`, middle, owner.UserID, identity.Owner, now); err != nil {
+		t.Fatal(err)
+	}
+	middleActor, err := auth.Authorize(ctx, owner.UserID, middle, identity.WorkspaceUpdate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lower := input
+	lower.SenderAddress = "lower@example.com"
+	if err := service.Save(ctx, middleActor, middle, lower, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
 	if err := db.QueryRow(`INSERT INTO workspaces (name, created_at) VALUES ($1, $2) RETURNING id`, "Child", now).Scan(&target); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(`INSERT INTO managed_workspace_relationships (workspace_id, managing_workspace_id, created_at, grants) VALUES ($1, $2, $3, $4)`, target, owner.WorkspaceID, now, `{"connections":{"exercise":true,"delegate":true}}`); err != nil {
+	for _, edge := range []struct{ child, parent identity.WorkspaceID }{{middle, owner.WorkspaceID}, {target, middle}} {
+		if _, err := db.Exec(`INSERT INTO managed_workspace_relationships (workspace_id, managing_workspace_id, created_at, grants) VALUES ($1, $2, $3, $4)`, edge.child, edge.parent, now, `{"connections":{"exercise":true,"delegate":true}}`); err != nil {
+			t.Fatal(err)
+		}
+	}
+	lowerView, err := service.Managed(ctx, middleActor, target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := service.ApplyManaged(ctx, middleActor, target, lowerView.ReviewToken, identity.AuditContext{}); err != nil {
 		t.Fatal(err)
 	}
 	view, err := service.Managed(ctx, actor, target)
@@ -61,10 +85,23 @@ func TestPostgresManagedConnectionLifecycle(t *testing.T) {
 	if !view.Effective.Locked || view.Effective.SenderAddress != input.SenderAddress {
 		t.Fatalf("wrong effective connection: %+v", view.Effective)
 	}
-	if err := service.RemoveManaged(ctx, actor, target, view.ReviewToken, identity.AuditContext{}); !errors.Is(err, appmail.ErrNotConfigured) {
+	if view.AfterRemoval.SenderAddress != lower.SenderAddress {
+		t.Fatalf("wrong inherited fallback: %+v", view.AfterRemoval)
+	}
+	if err := service.RemoveManaged(ctx, actor, target, view.ReviewToken, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	lowerView, err = service.Managed(ctx, middleActor, target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if lowerView.Effective.SenderAddress != lower.SenderAddress {
+		t.Fatalf("lower connection not restored: %+v", lowerView.Effective)
+	}
+	if err := service.RemoveManaged(ctx, middleActor, target, lowerView.ReviewToken, identity.AuditContext{}); !errors.Is(err, appmail.ErrNotConfigured) {
 		t.Fatalf("missing fallback: %v", err)
 	}
-	if _, err := auth.UpdateManagedWorkspaceGrants(ctx, actor, target, 0, identity.ManagementGrants{}, identity.AuditContext{}); err != nil {
+	if _, err := auth.UpdateManagedWorkspaceGrants(ctx, actor, middle, 0, identity.ManagementGrants{}, identity.AuditContext{}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := service.Managed(ctx, actor, target); !errors.Is(err, identity.ErrForbidden) {
