@@ -1557,6 +1557,7 @@
   "managed.workspace_capacity_reached": "Se alcanzó el límite de espacios. Pide al espacio gestor que aumente la capacidad y vuelve a intentarlo.",
   "managed.membership_capacity_reached": "Se alcanzó el límite de membresías. Pide al espacio gestor que aumente la capacidad y vuelve a intentarlo.",
   "managed.capacity_unknown": "No se puede verificar la capacidad. Pide a un administrador de la instancia que investigue y vuelve a intentarlo.",
+  "managed.admission_retry": "La incorporación coincidió con otro cambio. Vuelve a intentarlo.",
   "managed.open_link": "Abrir enlace de invitación",
   "managed.public_url_required": "No se pudo entregar el correo. Pide a un administrador de la instancia que configure APP_PUBLIC_URL o copia el enlace.",
   "managed.verification_delivery_failed": "No se pudo entregar el correo de verificación. Pide ayuda a un administrador de la instancia.",
