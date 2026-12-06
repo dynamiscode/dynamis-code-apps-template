@@ -2,7 +2,9 @@ package workspaceemail
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
+	"strings"
 	"testing"
 
 	"example.com/dynamis-code/apps-template/internal/identity"
@@ -105,5 +107,36 @@ func TestPresetApprovalUsesCapturedConnectionAfterRotation(t *testing.T) {
 	var count int
 	if err := db.QueryRow(`SELECT COUNT(*) FROM management_preset_proposals WHERE proposal_id = ?`, proposal.ID).Scan(&count); err != nil || count != 0 {
 		t.Fatalf("retained proposal credentials: %d %v", count, err)
+	}
+}
+
+func TestPresetInvitationExpiryClearsCapturedCredentials(t *testing.T) {
+	ctx := context.Background()
+	service, db, manager, _ := testService(t, &recordingSender{})
+	if err := service.Save(ctx, manager, manager.WorkspaceID, validInput("private-secret"), identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	grants := identity.ManagementGrants{Connections: identity.ManagementRight{Exercise: true}}
+	invitation, err := service.auth.CreateManagedWorkspaceInvitationWithPreset(ctx, manager, "owner@example.com", identity.ManagementPresetControls{Grants: &grants, Connection: identity.PresetSet}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var snapshot string
+	if err := db.QueryRow(`SELECT connection_snapshot FROM management_preset_invitation_offers WHERE invitation_id = ?`, invitation.ID).Scan(&snapshot); err != nil {
+		t.Fatal(err)
+	}
+	decoded, err := base64.StdEncoding.DecodeString(snapshot)
+	if err != nil || strings.Contains(string(decoded), "private-secret") {
+		t.Fatalf("captured credential was not sealed: %v", err)
+	}
+	if _, err := db.Exec(`UPDATE managed_workspace_invitations SET expires_at = '2000-01-01T00:00:00Z' WHERE id = ?`, invitation.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.auth.CleanupExpiredManagedWorkspaceInvitations(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var count int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM management_preset_invitation_offers WHERE invitation_id = ?`, invitation.ID).Scan(&count); err != nil || count != 0 {
+		t.Fatalf("expired credentials retained: %d %v", count, err)
 	}
 }

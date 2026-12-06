@@ -201,6 +201,11 @@ func TestManagementPresetLeavesAndResetsOnlySelectedLimits(t *testing.T) {
 	if err != nil || preview.RequiresApproval {
 		t.Fatalf("preview: %+v %v", preview, err)
 	}
+	controls.Clients.Value = 5
+	if _, err := service.ApplyManagementPreset(ctx, actor, target, controls, preview.Token, AuditContext{}); !errors.Is(err, ErrManagedGrantStale) {
+		t.Fatalf("changed proposal accepted: %v", err)
+	}
+	controls.Clients.Value = 4
 	proposal, err := service.ApplyManagementPreset(ctx, actor, target, controls, preview.Token, AuditContext{})
 	if err != nil || proposal != nil {
 		t.Fatalf("apply: %+v %v", proposal, err)
