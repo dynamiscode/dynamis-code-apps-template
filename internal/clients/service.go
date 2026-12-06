@@ -168,6 +168,9 @@ func (s *Service) Create(
 		return Client{}, err
 	}
 	defer tx.Rollback()
+	if err := s.admitMutation(ctx, tx, workspaceID); err != nil {
+		return Client{}, err
+	}
 	plan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, clientCreate)
 	if err != nil || !plan.Allows(identity.ResourceAttributes{CreatedBy: plan.UserID}) {
 		return Client{}, identity.ErrForbidden
@@ -308,6 +311,9 @@ func (s *Service) Update(
 		return Client{}, err
 	}
 	defer tx.Rollback()
+	if err := s.admitMutation(ctx, tx, workspaceID); err != nil {
+		return Client{}, err
+	}
 	plan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, clientUpdate)
 	if err != nil {
 		return Client{}, identity.ErrForbidden
