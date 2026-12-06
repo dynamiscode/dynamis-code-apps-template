@@ -54,6 +54,13 @@ func TestManagedFeatureJourney(t *testing.T) {
 	if _, err := db.Exec(`INSERT INTO managed_workspace_relationships (workspace_id, managing_workspace_id, created_at, grants) VALUES (?, ?, ?, ?)`, child, owner.WorkspaceID, now, `{"features":{"exercise":true,"delegate":true}}`); err != nil {
 		t.Fatal(err)
 	}
+	var grandchild identity.WorkspaceID
+	if err := db.QueryRow(`INSERT INTO workspaces (name, created_at) VALUES (?, ?) RETURNING id`, "Grandchild", now).Scan(&grandchild); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO managed_workspace_relationships (workspace_id, managing_workspace_id, created_at, grants) VALUES (?, ?, ?, ?)`, grandchild, child, now, `{"features":{"exercise":true,"delegate":true}}`); err != nil {
+		t.Fatal(err)
+	}
 	handler, err := web.NewHandler(auth, cfg.HTTP, "")
 	if err != nil {
 		t.Fatal(err)
@@ -77,6 +84,12 @@ func TestManagedFeatureJourney(t *testing.T) {
 	if eval[string](t, tab, `document.activeElement.tagName`) == "BODY" {
 		t.Fatal("keyboard focus did not reach a control")
 	}
+	navigate(t, tab, "/workspaces/"+child.String()+"/settings/managed-workspaces/"+grandchild.String()+"/features")
+	eventually(t, tab, `document.body.textContent.includes("inherited, read-only")`, "inherited source not labeled read-only")
+	grantKeyboardActivate(t, tab, `button[value="restrict"]`, kb.Enter)
+	eventually(t, tab, `document.body.textContent.includes("Restricted by Child")`, "direct restriction source missing")
+	grantKeyboardActivate(t, tab, `button[value="allow"]`, kb.Enter)
+	eventually(t, tab, `document.body.textContent.includes("inherited, read-only") && !document.body.textContent.includes("Restricted by Child")`, "removing direct restriction removed inherited restriction")
 	navigate(t, tab, "/workspaces/"+child.String()+"/settings/management/features")
 	eventually(t, tab, `document.body.textContent.includes("Restricted by Manager")`, "owner did not see restriction source")
 	if eval[bool](t, tab, `!!document.querySelector('button[value="allow"],button[value="restrict"]')`) {

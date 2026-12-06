@@ -513,8 +513,7 @@ func disableCurrencyOAuthSource(relative string, raw []byte) []byte {
 		if strings.Contains(value, `"client_fields:delete",`) {
 			value = strings.Replace(value, `"client_fields:delete",`, `"client_fields:delete":`, 1)
 		} else {
-			value = strings.Replace(value, "ResourcesRead, ResourcesWrite,", "ResourcesRead, ResourcesWrite:", 1)
-			value = strings.Replace(value, "identity.ResourcesRead, identity.ResourcesWrite,", "identity.ResourcesRead, identity.ResourcesWrite:", 1)
+			value = strings.Replace(value, `"invitations:create",`, `"invitations:create":`, 1)
 		}
 	case "internal/mcpserver/oauth.go":
 		value = removeLinesContaining(value, `"currencies:read",`)
@@ -845,6 +844,12 @@ func clientsPath(relative string) bool {
 		relative == "internal/platform/database/migrations/000042_public_intake.sql" || relative == "internal/platform/database/migrations/000055_public_intake_encrypted_token.sql" ||
 		relative == "internal/webhooks/client_events_test.go" || relative == "internal/webhooks/service_ids_test.go" ||
 		relative == "internal/identity/engagement_membership_test.go" ||
+		relative == "internal/bootstrap/managed_workspace_surfaces_test.go" ||
+		relative == "internal/httpapi/managed_workspace_grants_test.go" || relative == "internal/httpapi/managed_workspace_token_privacy_test.go" ||
+		relative == "internal/mcpserver/managed_workspace_token_privacy_test.go" ||
+		relative == "internal/identity/managed_workspace_features_test.go" || relative == "internal/identity/managed_feature_race_test.go" ||
+		relative == "internal/portability/managed_features_test.go" || relative == "internal/browsertest/managed_workspace_features_test.go" ||
+		relative == "internal/engagement/feature_restriction_test.go" ||
 		relative == "internal/identity/mcp_oauth_conditional_test.go" ||
 		relative == "internal/engagement/engagement.go" || relative == "internal/engagement/list.go" || relative == "internal/engagement/list_test.go" ||
 		relative == "internal/engagement/access.go" || relative == "internal/engagement/access_list_test.go" ||
@@ -926,6 +931,10 @@ func clientsPath(relative string) bool {
 // the rest of the file compiles unchanged.
 func disableClientsSource(relative string, raw []byte) []byte {
 	value := string(raw)
+	if strings.HasPrefix(relative, "internal/engagement/") {
+		value = strings.ReplaceAll(value, "\tif err := s.admitMutation(ctx, tx, workspaceID); err != nil {\n\t\treturn err\n\t}\n", "")
+		value = strings.ReplaceAll(value, "\tif err := s.admitMutation(ctx, tx, workspaceID); err != nil {\n\t\treturn Stage{}, err\n\t}\n", "")
+	}
 	switch relative {
 	case "internal/identity/workspace_roles.go":
 		for _, group := range []string{`{"clients",`, `{"client_fields",`, `{"engagements",`, `{"public_intake",`} {
@@ -1601,7 +1610,9 @@ func agentPath(relative string) bool {
 	return relative == "cmd/appctl" || strings.HasPrefix(relative, "cmd/appctl/") ||
 		relative == "internal/appctl" || strings.HasPrefix(relative, "internal/appctl/") ||
 		relative == "internal/mcpserver" || strings.HasPrefix(relative, "internal/mcpserver/") ||
-		relative == "internal/bootstrap/agent_smoke_test.go"
+		relative == "internal/bootstrap/agent_smoke_test.go" ||
+		relative == "internal/httpapi/managed_workspace_grants_test.go" ||
+		relative == "internal/httpapi/managed_workspace_token_privacy_test.go"
 }
 
 const disabledAgent = `package bootstrap

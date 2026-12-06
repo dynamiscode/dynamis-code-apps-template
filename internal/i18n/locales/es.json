@@ -1597,6 +1597,8 @@
   "managed.features_blocked": "Restringida",
   "managed.features_allowed": "Disponible",
   "managed.features_source": "Restringida por {{.workspace}}",
+  "managed.features_direct": "directa",
+  "managed.features_inherited": "heredada, de solo lectura",
   "managed.features_remove": "Eliminar restricción de",
   "managed.features_restrict": "Restringir",
   "managed.feature_clients": "Clientes",

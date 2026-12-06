@@ -15,6 +15,9 @@ func TestManagedFeatureRestrictions(t *testing.T) {
 	leaf := insertWorkspace(t, s, db, "Leaf")
 	insertMembership(t, s, db, middle, root.UserID, Owner)
 	insertMembership(t, s, db, leaf, root.UserID, Owner)
+	adminUser := insertUser(t, s, db, "feature-admin@example.com")
+	insertMembership(t, s, db, leaf, adminUser, Admin)
+	admin := mustAuthorize(t, s, adminUser, leaf, WorkspaceRead)
 	leafOwner := mustAuthorize(t, s, root.UserID, leaf, "clients:read")
 	token, err := s.CreateAPIToken(ctx, leafOwner, "client reader", []Permission{"clients:read"}, nil, AuditContext{})
 	if err != nil {
@@ -35,6 +38,10 @@ func TestManagedFeatureRestrictions(t *testing.T) {
 	if _, err := s.AuthenticateAPIToken(ctx, token.Secret, "clients:read", AuditContext{}); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("existing token retained restricted read: %v", err)
 	}
+	tokenPrincipal, err := s.AuthenticateAPIToken(ctx, token.Secret, "", AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -44,6 +51,12 @@ func TestManagedFeatureRestrictions(t *testing.T) {
 	}
 	if _, err := s.PlanOwnerRecoveryAccessInTx(ctx, tx, leafOwner, leaf, "clients:create"); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("recovery allowed create: %v", err)
+	}
+	if _, err := s.PlanOwnerRecoveryAccessInTx(ctx, tx, tokenPrincipal, leaf, "clients:delete"); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("recovery ignored token scope: %v", err)
+	}
+	if _, err := s.PlanOwnerRecoveryAccessInTx(ctx, tx, admin, leaf, "clients:read"); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("admin obtained owner recovery: %v", err)
 	}
 	if err := tx.Rollback(); err != nil {
 		t.Fatal(err)
@@ -66,5 +79,14 @@ func TestManagedFeatureRestrictions(t *testing.T) {
 	}
 	if allowed, err := s.FeatureAvailable(ctx, leaf, "clients"); err != nil || !allowed {
 		t.Fatalf("reset feature: allowed=%v error=%v", allowed, err)
+	}
+	if err := s.SetManagedFeatureRestriction(ctx, manager, middle, "clients", true, AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.UpdateManagedWorkspaceGrants(ctx, manager, middle, 0, ManagementGrants{}, AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	if allowed, err := s.FeatureAvailable(ctx, leaf, "clients"); err != nil || allowed {
+		t.Fatalf("revoked grant removed applied restriction: allowed=%v error=%v", allowed, err)
 	}
 }

@@ -48,7 +48,14 @@ templ managedFeaturePage(data managedFeaturePageData) {
 						<ul>
 							for _, restriction := range data.Restrictions {
 								if restriction.Feature == feature {
-									<li>{ data.Page.T("managed.features_source", map[string]any{"workspace": restriction.ManagingWorkspaceName}) }</li>
+									<li>
+										{ data.Page.T("managed.features_source", map[string]any{"workspace": restriction.ManagingWorkspaceName}) }
+										if restriction.Direct {
+											({ data.Page.T("managed.features_direct") })
+										} else {
+											({ data.Page.T("managed.features_inherited") })
+										}
+									</li>
 								}
 							}
 						</ul>
