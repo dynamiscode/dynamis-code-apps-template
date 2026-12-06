@@ -75,8 +75,7 @@ func TestStreamedS3UploadStaysPendingUntilComplete(t *testing.T) {
 	}
 }
 
-// A streamed write that fails at the object store releases its reservation so
-// the workspace quota is available again.
+// Failed writes retain their reservation until storage fencing and cleanup succeed.
 func TestStreamedS3WriteFailureReleasesQuota(t *testing.T) {
 	ctx := context.Background()
 	db := openTestDB(t)
@@ -110,15 +109,18 @@ func TestStreamedS3WriteFailureReleasesQuota(t *testing.T) {
 	}
 	if _, err := service.Initiate(ctx, actor, owner.WorkspaceID, InitiateInput{
 		OriginalName: "two.txt", Size: 5, ContentType: "text/plain",
-	}, identity.AuditContext{}); err != nil {
-		t.Fatalf("quota after failed write = %v, want available", err)
+	}, identity.AuditContext{}); !errors.Is(err, ErrLimit) {
+		t.Fatalf("quota after failed write = %v, want ErrLimit", err)
 	}
 	var count int
 	if err := db.QueryRow("SELECT COUNT(*) FROM files WHERE id = ?", file.ID).Scan(&count); err != nil {
 		t.Fatal(err)
 	}
-	if count != 0 {
-		t.Fatalf("released file count = %d, want 0", count)
+	if count != 1 {
+		t.Fatalf("reserved file count = %d, want 1", count)
+	}
+	if cleaned, err := service.CleanupStaleFiles(ctx, time.Now().Add(time.Minute)); cleaned != 0 || !errors.Is(err, ErrNotSupported) {
+		t.Fatalf("unfenced S3 cleanup = %d, %v", cleaned, err)
 	}
 }
 

@@ -11,6 +11,8 @@ type managedLimitsPageData struct {
 	Path string
 	Descendants string
 	Memberships string
+	RetainedBytes string
+	FilesEnabled bool
 	Error string
 	Notice string
 	Review bool
@@ -43,6 +45,11 @@ templ managedLimitsPage(data managedLimitsPageData) {
 					<input class="input input-bordered" id="descendants" name="descendants" type="number" min="0" step="1" value={ data.Descendants }/>
 					<label for="memberships">{ data.Page.T("managed.limits_memberships") }</label>
 					<input class="input input-bordered" id="memberships" name="memberships" type="number" min="0" step="1" value={ data.Memberships }/>
+					if data.FilesEnabled {
+						<label for="retainedBytes">{ data.Page.T("managed.limits_retained_bytes") }</label>
+						<input class="input input-bordered" id="retainedBytes" name="retainedBytes" type="number" min="0" step="1" value={ data.RetainedBytes }/>
+						<p>{ data.Page.T("managed.limits_retained_help") }</p>
+					}
 					if data.Review {
 						<p role="alert">{ data.Page.T("managed.limits_warning") }</p>
 						<button class="btn" name="action" value="save">{ data.Page.T("managed.limits_save") }</button>
@@ -53,6 +60,10 @@ templ managedLimitsPage(data managedLimitsPageData) {
 			} else {
 				<p>{ data.Page.T("managed.limits_descendants") }: @managedLimitValue(data.Page, data.View.Direct.Descendants)</p>
 				<p>{ data.Page.T("managed.limits_memberships") }: @managedLimitValue(data.Page, data.View.Direct.Memberships)</p>
+				if data.FilesEnabled {
+					<p>{ data.Page.T("managed.limits_retained_bytes") }: @managedLimitValue(data.Page, data.View.Direct.RetainedBytes)</p>
+					<p>{ data.Page.T("managed.limits_retained_help") }</p>
+				}
 			}
 			<h2>{ data.Page.T("managed.limits_inherited") }</h2>
 			<p>{ data.Page.T("managed.limits_shared") }</p>
@@ -64,6 +75,9 @@ templ managedLimitsPage(data managedLimitsPageData) {
 					<h3>{ source.WorkspaceName }</h3>
 					<p>{ data.Page.T("managed.limits_descendants") }: @managedLimitValue(data.Page, source.Limits.Descendants)</p>
 					<p>{ data.Page.T("managed.limits_memberships") }: @managedLimitValue(data.Page, source.Limits.Memberships)</p>
+					if data.FilesEnabled {
+						<p>{ data.Page.T("managed.limits_retained_bytes") }: @managedLimitValue(data.Page, source.Limits.RetainedBytes)</p>
+					}
 				</section>
 			}
 		</div>

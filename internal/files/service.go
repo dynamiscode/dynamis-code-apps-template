@@ -25,7 +25,6 @@ import (
 	"log/slog"
 	"mime"
 	"net/http"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -126,32 +125,68 @@ func (s *Service) Upload(ctx context.Context, actor identity.Principal, workspac
 	if err != nil {
 		return File{}, ErrInvalidInput
 	}
-	temporary, size, detected, digest, err := inspect(source, s.maxObjectBytes)
+	file, err := s.reserve(ctx, actor, workspaceID, name, 0, audit)
 	if err != nil {
 		return File{}, err
 	}
-	defer os.Remove(temporary)
-	if !validContent(name, detected) {
+	if err := s.claimWriter(ctx, file.ID); err != nil {
+		s.markFailed(ctx, file.ID)
+		return File{}, err
+	}
+	stage, closeStage, err := s.store.Stage(ctx, s.storedObjectKey(file))
+	if err != nil {
+		s.markFailed(ctx, file.ID)
+		return File{}, err
+	}
+	defer func() { _ = closeStage() }()
+	var reserved int64
+	target := reservationWriter{Writer: stage, reserve: func(n int64) error {
+		if n > s.maxObjectBytes-reserved {
+			return ErrObjectLimit
+		}
+		if err := s.reserveChunk(ctx, file, n); err != nil {
+			return err
+		}
+		reserved += n
+		return nil
+	}}
+	size, detected, digest, err := inspect(source, &target, s.maxObjectBytes)
+	if err != nil || !validContent(name, detected) {
+		s.markFailed(ctx, file.ID)
+		if err != nil {
+			return File{}, err
+		}
 		return File{}, ErrInvalidInput
 	}
-	file, err := s.reserve(ctx, actor, workspaceID, name, size, audit)
-	if err != nil {
-		return File{}, err
-	}
-	input, err := os.Open(temporary)
-	if err != nil {
-		return File{}, err
-	}
-	putErr := s.store.Put(ctx, s.storedObjectKey(file), input, size, detected)
-	closeErr := input.Close()
-	if putErr != nil {
+	if _, err := stage.Seek(0, io.SeekStart); err != nil {
 		s.markFailed(ctx, file.ID)
-		return File{}, putErr
+		return File{}, err
 	}
-	if closeErr != nil {
-		return File{}, closeErr
+	if err := s.store.Put(ctx, s.storedObjectKey(file), stage, size, detected); err != nil {
+		s.markFailed(ctx, file.ID)
+		return File{}, err
 	}
+	if err := closeStage(); err != nil {
+		s.markFailed(ctx, file.ID)
+		return File{}, err
+	}
+	closeStage = func() error { return nil }
 	return s.complete(ctx, actor, file, size, detected, digest, audit)
+}
+
+func (s *Service) claimWriter(ctx context.Context, fileID FileID) error {
+	result, err := s.db.ExecContext(ctx, database.Rebind(s.driver, `UPDATE files SET writer_started = 1 WHERE id = ? AND status = ? AND writer_started = 0`), fileID, Pending)
+	if err != nil {
+		return err
+	}
+	count, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if count != 1 {
+		return ErrNotReady
+	}
+	return nil
 }
 
 func (s *Service) PutContent(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, fileID FileID, source io.Reader, audit identity.AuditContext) (File, error) {
@@ -159,16 +194,30 @@ func (s *Service) PutContent(ctx context.Context, actor identity.Principal, work
 	if err != nil {
 		return File{}, err
 	}
-	temporary, size, detected, digest, err := inspect(source, s.maxObjectBytes)
+	if err := s.claimWriter(ctx, file.ID); err != nil {
+		return File{}, err
+	}
+	stage, closeStage, err := s.store.Stage(ctx, s.storedObjectKey(file))
+	if err != nil {
+		return File{}, err
+	}
+	defer func() { _ = closeStage() }()
+	remaining := file.Size
+	target := reservationWriter{Writer: stage, reserve: func(n int64) error {
+		if n > remaining {
+			return ErrInvalidInput
+		}
+		remaining -= n
+		return nil
+	}}
+	size, detected, digest, err := inspect(source, &target, s.maxObjectBytes)
 	if err != nil || size != file.Size || !validContent(file.OriginalName, detected) {
-		defer os.Remove(temporary)
 		s.markFailed(ctx, file.ID)
 		if err != nil {
 			return File{}, err
 		}
 		return File{}, ErrInvalidInput
 	}
-	defer os.Remove(temporary)
 	s.finalizationMu.Lock()
 	defer s.finalizationMu.Unlock()
 	file, err = s.pending(ctx, actor, file.WorkspaceID, file.ID)
@@ -179,19 +228,18 @@ func (s *Service) PutContent(ctx context.Context, actor identity.Principal, work
 		s.markFailed(ctx, file.ID)
 		return File{}, ErrInvalidInput
 	}
-	input, err := os.Open(temporary)
-	if err != nil {
+	if _, err := stage.Seek(0, io.SeekStart); err != nil {
 		return File{}, err
 	}
-	putErr := s.store.Put(ctx, s.storedObjectKey(file), input, size, detected)
-	closeErr := input.Close()
-	if putErr != nil {
-		s.releasePending(ctx, file)
-		return File{}, putErr
+	if err := s.store.Put(ctx, s.storedObjectKey(file), stage, size, detected); err != nil {
+		s.markFailed(ctx, file.ID)
+		return File{}, err
 	}
-	if closeErr != nil {
-		return File{}, closeErr
+	if err := closeStage(); err != nil {
+		s.markFailed(ctx, file.ID)
+		return File{}, err
 	}
+	closeStage = func() error { return nil }
 	if s.store.RequiresCompletion() {
 		return file, nil
 	}
@@ -233,9 +281,8 @@ func (s *Service) Complete(ctx context.Context, actor identity.Principal, worksp
 		}
 		return File{}, err
 	}
-	temporary, size, detected, digest, inspectErr := inspect(reader, s.maxObjectBytes)
+	size, detected, digest, inspectErr := inspect(reader, io.Discard, s.maxObjectBytes)
 	reader.Close()
-	defer os.Remove(temporary)
 	if inspectErr != nil || size != object.Size || !validContent(file.OriginalName, detected) {
 		if errors.Is(inspectErr, ErrObjectLimit) {
 			s.markFailed(ctx, file.ID)
@@ -422,9 +469,7 @@ func (s *Service) pending(ctx context.Context, actor identity.Principal, workspa
 		return File{}, ErrNotFound
 	}
 	if err == nil && (file.OwnerUserID == nil || *file.OwnerUserID != actor.UserID) {
-		if _, readErr := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, "files:read"); readErr != nil {
-			return File{}, ErrNotFound
-		}
+		return File{}, ErrNotFound
 	}
 	return file, err
 }
@@ -458,20 +503,14 @@ func (s *Service) reserve(ctx context.Context, actor identity.Principal, workspa
 	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, "files:create"); err != nil {
 		return File{}, identity.ErrForbidden
 	}
-	var used int64
-	if err := tx.QueryRowContext(ctx, database.Rebind(s.driver,
-		"SELECT COALESCE(SUM(size), 0) FROM files WHERE workspace_id = ? AND status IN (?, ?, ?)",
-	), workspaceID, Pending, Ready, Failed).Scan(&used); err != nil {
+	if err := s.checkGrowth(ctx, tx, workspaceID, size); err != nil {
 		return File{}, err
-	}
-	if used > s.maxWorkspaceBytes-size {
-		return File{}, ErrLimit
 	}
 	file := File{WorkspaceID: workspaceID, OwnerUserID: &actor.UserID, OriginalName: name, Size: size, Status: Pending, CreatedAt: now, UpdatedAt: now}
 	file.storageKey = s.objectKey(workspaceID, objectToken)
 	if err := tx.QueryRowContext(ctx, database.Rebind(s.driver, `
-		INSERT INTO files (workspace_id, owner_user_id, object_key, original_name, size, status, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+		INSERT INTO files (workspace_id, owner_user_id, object_key, original_name, size, status, created_at, updated_at, tracked_staging)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)
 		RETURNING id
 	`), workspaceID, actor.UserID, file.storageKey, name, size, Pending, stamp(now), stamp(now)).Scan(&file.ID); err != nil {
 		return File{}, err
@@ -480,6 +519,88 @@ func (s *Service) reserve(ctx context.Context, actor identity.Principal, workspa
 		return File{}, err
 	}
 	return file, nil
+}
+
+func (s *Service) checkGrowth(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID, size int64) error {
+	result, err := tx.ExecContext(ctx, `UPDATE managed_workspace_capacity_revision SET revision = revision + 1 WHERE id = 1`)
+	if err != nil {
+		return err
+	}
+	if count, err := result.RowsAffected(); err != nil {
+		return err
+	} else if count != 1 {
+		return identity.ErrManagedWorkspaceCapacityUncertain
+	}
+	var used int64
+	if err := tx.QueryRowContext(ctx, database.Rebind(s.driver, `SELECT COALESCE(SUM(size), 0) FROM files WHERE workspace_id = ?`), workspaceID).Scan(&used); err != nil {
+		return err
+	}
+	if used < 0 {
+		return identity.ErrManagedWorkspaceCapacityUncertain
+	}
+	if size > 0 && used > s.maxWorkspaceBytes-size {
+		return ErrLimit
+	}
+	rows, err := tx.QueryContext(ctx, database.Rebind(s.driver, `WITH RECURSIVE ancestors(id) AS (
+		SELECT CAST(? AS BIGINT) UNION SELECT r.managing_workspace_id FROM managed_workspace_relationships r JOIN ancestors a ON r.workspace_id = a.id
+	), subtree(root, id) AS (
+		SELECT id, id FROM ancestors UNION SELECT t.root, r.workspace_id FROM subtree t JOIN managed_workspace_relationships r ON r.managing_workspace_id = t.id
+	)
+	SELECT l.retained_file_bytes_limit, COALESCE((SELECT SUM(f.size) FROM files f JOIN subtree t ON t.id = f.workspace_id WHERE t.root = l.workspace_id), 0)
+	FROM managed_workspace_limits l JOIN ancestors a ON a.id = l.workspace_id`), workspaceID)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var limit sql.NullInt64
+		var count int64
+		if err := rows.Scan(&limit, &count); err != nil {
+			return err
+		}
+		if count < 0 {
+			return identity.ErrManagedWorkspaceCapacityUncertain
+		}
+		if size > 0 && limit.Valid && count > limit.Int64-size {
+			return ErrLimit
+		}
+	}
+	return rows.Err()
+}
+
+type reservationWriter struct {
+	io.Writer
+	reserve func(int64) error
+}
+
+func (w *reservationWriter) Write(p []byte) (int, error) {
+	if err := w.reserve(int64(len(p))); err != nil {
+		return 0, err
+	}
+	return w.Writer.Write(p)
+}
+
+func (s *Service) reserveChunk(ctx context.Context, file File, size int64) error {
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := s.checkGrowth(ctx, tx, file.WorkspaceID, size); err != nil {
+		return err
+	}
+	result, err := tx.ExecContext(ctx, database.Rebind(s.driver, `UPDATE files SET size = size + ?, updated_at = ? WHERE id = ? AND status = ?`), size, stamp(s.now()), file.ID, Pending)
+	if err != nil {
+		return err
+	}
+	count, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if count != 1 {
+		return ErrNotReady
+	}
+	return tx.Commit()
 }
 
 func (s *Service) complete(ctx context.Context, actor identity.Principal, file File, size int64, detected string, digest [32]byte, audit identity.AuditContext) (File, error) {
@@ -498,15 +619,6 @@ func (s *Service) completeDB(ctx context.Context, actor identity.Principal, file
 		return File{}, identity.ErrForbidden
 	}
 	now := s.now().UTC()
-	var used int64
-	if err := tx.QueryRowContext(ctx, database.Rebind(s.driver,
-		"SELECT COALESCE(SUM(size), 0) FROM files WHERE workspace_id = ? AND id <> ? AND status IN (?, ?, ?)",
-	), file.WorkspaceID, file.ID, Pending, Ready, Failed).Scan(&used); err != nil {
-		return File{}, err
-	}
-	if used > s.maxWorkspaceBytes-size {
-		return File{}, ErrLimit
-	}
 	if err := s.transitionFile(ctx, tx, file.ID, Pending, Ready); err != nil {
 		if errors.Is(err, ErrInvalidTransition) {
 			return File{}, ErrNotReady
@@ -621,22 +733,67 @@ func (s *Service) markFailed(ctx context.Context, fileID FileID) {
 	}
 }
 
-func (s *Service) releasePending(ctx context.Context, file File) {
-	_, _ = s.db.ExecContext(ctx, database.Rebind(s.driver,
-		"DELETE FROM files WHERE id = ? AND workspace_id = ? AND status = ?",
-	), file.ID, file.WorkspaceID, Pending)
-}
-
-// CleanupStaleFiles permanently deletes pending and failed files updated before or at cutoff,
-// releasing their quota reservation for future file allocations.
+// CleanupStaleFiles fences tracked staging and objects before releasing reservations.
 func (s *Service) CleanupStaleFiles(ctx context.Context, cutoff time.Time) (int64, error) {
-	result, err := s.db.ExecContext(ctx, database.Rebind(s.driver, `
-		DELETE FROM files WHERE status IN (?, ?) AND updated_at <= ?
+	rows, err := s.db.QueryContext(ctx, database.Rebind(s.driver, `
+		SELECT id, object_key, tracked_staging FROM files WHERE status IN (?, ?) AND updated_at <= ?
 	`), Pending, Failed, stamp(cutoff))
 	if err != nil {
 		return 0, err
 	}
-	return result.RowsAffected()
+	type staleFile struct {
+		id      FileID
+		key     string
+		tracked bool
+	}
+	var stale []staleFile
+	for rows.Next() {
+		var file staleFile
+		if err := rows.Scan(&file.id, &file.key, &file.tracked); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		stale = append(stale, file)
+	}
+	err = rows.Err()
+	rows.Close()
+	if err != nil {
+		return 0, err
+	}
+	var cleaned int64
+	var cleanupErr error
+	for _, file := range stale {
+		_, err := s.db.ExecContext(ctx, database.Rebind(s.driver, `
+			UPDATE files SET status = ? WHERE id = ? AND status = ? AND updated_at <= ?
+		`), Failed, file.id, Pending, stamp(cutoff))
+		if err == nil {
+			var status FileStatus
+			err = s.db.QueryRowContext(ctx, database.Rebind(s.driver, `SELECT status FROM files WHERE id = ?`), file.id).Scan(&status)
+			if errors.Is(err, sql.ErrNoRows) || err == nil && status != Failed {
+				continue
+			}
+		}
+		if err == nil && !file.tracked {
+			err = ErrNotSupported
+		}
+		if err == nil {
+			err = s.store.FenceAndDelete(ctx, file.key)
+		}
+		if err == nil {
+			var result sql.Result
+			result, err = s.db.ExecContext(ctx, database.Rebind(s.driver, `DELETE FROM files WHERE id = ? AND status = ?`), file.id, Failed)
+			if err == nil {
+				var count int64
+				count, err = result.RowsAffected()
+				cleaned += count
+			}
+		}
+		if err != nil {
+			s.logger.ErrorContext(ctx, "file cleanup failed; reservation retained", "file_id", file.id.String(), "error", err)
+			cleanupErr = errors.Join(cleanupErr, err)
+		}
+	}
+	return cleaned, cleanupErr
 }
 
 // CleanupStale is an alias for CleanupStaleFiles.
@@ -683,40 +840,26 @@ func scanRow(row scanner, file *File) error {
 	return nil
 }
 
-func inspect(source io.Reader, maximum int64) (string, int64, string, [32]byte, error) {
-	temporary, err := os.CreateTemp("", "dynamis-file-*")
-	if err != nil {
-		return "", 0, "", [32]byte{}, err
-	}
-	name := temporary.Name()
-	defer func() { temporary.Close() }()
+func inspect(source io.Reader, target io.Writer, maximum int64) (int64, string, [32]byte, error) {
 	hash := sha256.New()
 	prefix := &prefixWriter{}
-	count, err := io.Copy(temporary, io.LimitReader(io.TeeReader(io.TeeReader(source, hash), prefix), maximum+1))
+	count, err := io.Copy(target, io.LimitReader(io.TeeReader(io.TeeReader(source, hash), prefix), maximum+1))
 	if err != nil {
-		os.Remove(name)
-		return "", 0, "", [32]byte{}, err
+		return 0, "", [32]byte{}, err
 	}
 	if count < 1 {
-		os.Remove(name)
-		return "", 0, "", [32]byte{}, ErrInvalidInput
+		return 0, "", [32]byte{}, ErrInvalidInput
 	}
 	if count > maximum {
-		os.Remove(name)
-		return "", 0, "", [32]byte{}, ErrObjectLimit
-	}
-	if err := temporary.Close(); err != nil {
-		os.Remove(name)
-		return "", 0, "", [32]byte{}, err
+		return 0, "", [32]byte{}, ErrObjectLimit
 	}
 	detected, _, err := mime.ParseMediaType(http.DetectContentType(prefix.bytes))
 	if err != nil {
-		os.Remove(name)
-		return "", 0, "", [32]byte{}, ErrInvalidInput
+		return 0, "", [32]byte{}, ErrInvalidInput
 	}
 	var digest [32]byte
 	copy(digest[:], hash.Sum(nil))
-	return name, count, detected, digest, nil
+	return count, detected, digest, nil
 }
 
 type prefixWriter struct{ bytes []byte }

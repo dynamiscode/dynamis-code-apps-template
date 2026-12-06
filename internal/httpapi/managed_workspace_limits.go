@@ -9,8 +9,9 @@ import (
 )
 
 type managedLimitsResponse struct {
-	Descendants *int64 `json:"descendants"`
-	Memberships *int64 `json:"memberships"`
+	Descendants   *int64 `json:"descendants"`
+	Memberships   *int64 `json:"memberships"`
+	RetainedBytes *int64 `json:"retainedBytes"`
 }
 type managedLimitSourceResponse struct {
 	WorkspaceName string                `json:"workspaceName"`
@@ -23,7 +24,7 @@ type managedLimitViewResponse struct {
 }
 
 func limitsDTO(l identity.ManagedWorkspaceLimits) managedLimitsResponse {
-	return managedLimitsResponse{l.Descendants, l.Memberships}
+	return managedLimitsResponse{l.Descendants, l.Memberships, l.RetainedBytes}
 }
 func (h *handler) getManagedLimits(w http.ResponseWriter, r *http.Request) {
 	workspace := identity.ParseWorkspaceIDOrZero(r.PathValue("workspaceId"))
@@ -64,16 +65,17 @@ func (h *handler) updateManagedLimits(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var input struct {
-		Descendants json.RawMessage `json:"descendants"`
-		Memberships json.RawMessage `json:"memberships"`
+		Descendants   json.RawMessage `json:"descendants"`
+		Memberships   json.RawMessage `json:"memberships"`
+		RetainedBytes json.RawMessage `json:"retainedBytes"`
 	}
 	if err := decodeJSON(r, &input); err != nil {
 		h.badJSON(w, r, err)
 		return
 	}
 	var limits identity.ManagedWorkspaceLimits
-	if len(input.Descendants) == 0 || len(input.Memberships) == 0 || json.Unmarshal(input.Descendants, &limits.Descendants) != nil || json.Unmarshal(input.Memberships, &limits.Memberships) != nil || limits.Descendants != nil && *limits.Descendants < 0 || limits.Memberships != nil && *limits.Memberships < 0 {
-		h.badJSON(w, r, errors.New("both limits must be non-negative integers or null"))
+	if len(input.Descendants) == 0 || len(input.Memberships) == 0 || len(input.RetainedBytes) == 0 || json.Unmarshal(input.Descendants, &limits.Descendants) != nil || json.Unmarshal(input.Memberships, &limits.Memberships) != nil || json.Unmarshal(input.RetainedBytes, &limits.RetainedBytes) != nil || limits.Descendants != nil && *limits.Descendants < 0 || limits.Memberships != nil && *limits.Memberships < 0 || limits.RetainedBytes != nil && *limits.RetainedBytes < 0 {
+		h.badJSON(w, r, errors.New("limits must be non-negative integers or null"))
 		return
 	}
 	if err := h.identity.SetManagedLimits(r.Context(), actor, target, limits, h.auditContext(r)); err != nil {

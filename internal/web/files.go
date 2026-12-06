@@ -18,9 +18,6 @@ import (
 )
 
 const (
-	// uploadMultipartMemory is how much of a multipart upload stays in memory
-	// before it spills to a temporary file.
-	uploadMultipartMemory = 1 << 20
 	// uploadFramingBytes allows for multipart boundaries and the CSRF field
 	// around a file at the per-object limit. The service enforces the exact
 	// object limit; this only bounds how much request body is buffered.
@@ -256,33 +253,39 @@ func (h *Handler) filesUpload(writer http.ResponseWriter, request *http.Request)
 	if h.cfg.FileMaxBodyBytes > 0 {
 		request.Body = http.MaxBytesReader(writer, request.Body, h.cfg.FileMaxBodyBytes+uploadFramingBytes)
 	}
-	if err := request.ParseMultipartForm(uploadMultipartMemory); err != nil {
-		var maxBytesErr *http.MaxBytesError
-		if errors.As(err, &maxBytesErr) {
-			h.renderFilesError(writer, request, "files.error_oversize")
-			return
-		}
-		h.renderFilesError(writer, request, "files.error_choose")
-		return
-	}
-	// ParseMultipartForm fills the form values; ParseForm would not read the CSRF field here.
-	if !h.identity.VerifyCSRF(request.Context(), session.ID, request.FormValue("csrf")) {
-		h.renderError(writer, http.StatusForbidden)
-		return
-	}
-	upload, header, err := request.FormFile("file")
+	reader, err := request.MultipartReader()
 	if err != nil {
 		h.renderFilesError(writer, request, "files.error_choose")
 		return
 	}
+	csrfPart, err := reader.NextPart()
+	if err != nil || csrfPart.FormName() != "csrf" {
+		h.renderError(writer, http.StatusForbidden)
+		return
+	}
+	token, err := io.ReadAll(io.LimitReader(csrfPart, 4097))
+	if err != nil || len(token) > 4096 || !h.identity.VerifyCSRF(request.Context(), session.ID, string(token)) {
+		h.renderError(writer, http.StatusForbidden)
+		return
+	}
+	upload, err := reader.NextPart()
+	if err != nil || upload.FormName() != "file" || upload.FileName() == "" {
+		h.renderFilesError(writer, request, "files.error_choose")
+		return
+	}
 	defer upload.Close()
-	if _, err := h.files.Upload(request.Context(), principal, workspaceID, header.Filename, upload, auditContext(request)); err != nil {
+	if _, err := h.files.Upload(request.Context(), principal, workspaceID, upload.FileName(), upload, auditContext(request)); err != nil {
 		errorKey := "files.error_upload"
+		var maxBytesErr *http.MaxBytesError
 		switch {
+		case errors.As(err, &maxBytesErr):
+			errorKey = "files.error_oversize"
 		case errors.Is(err, appfiles.ErrObjectLimit):
 			errorKey = "files.error_oversize"
 		case errors.Is(err, appfiles.ErrLimit):
 			errorKey = "files.error_workspace_limit"
+		case errors.Is(err, identity.ErrManagedWorkspaceCapacityUncertain):
+			errorKey = "files.error_accounting"
 		case errors.Is(err, appfiles.ErrInvalidInput):
 			errorKey = "files.error_invalid"
 		}

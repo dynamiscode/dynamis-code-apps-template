@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"example.com/dynamis-code/apps-template/internal/identity"
@@ -122,5 +123,9 @@ func TestPostgresFileStateTransitions(t *testing.T) {
 	}
 	if got := statusOf(inTx.ID); got != Ready {
 		t.Fatalf("transaction status = %q, want %q", got, Ready)
+	}
+	uploaded, err := service.Upload(ctx, actor, owner.WorkspaceID, "postgres_upload.txt", strings.NewReader("hello"), identity.AuditContext{})
+	if err != nil || uploaded.Size != 5 || uploaded.Status != Ready {
+		t.Fatalf("Postgres staged upload = %+v, %v", uploaded, err)
 	}
 }

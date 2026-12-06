@@ -31,6 +31,7 @@ templ filesPage(data viewmodel.PageData, canUpload, uploaded bool) {
 						data-status-uploading={ data.T("files.status_uploading") }
 						data-status-success={ data.T("files.status_success") }
 						data-status-error={ data.T("files.status_error") }
+						data-status-unknown={ data.T("files.status_unknown") }
 						data-status-choose-file={ data.T("files.status_choose_file") }
 						action={ data.CurrentPath } method="post" enctype="multipart/form-data">
 						<input type="hidden" name="csrf" value={ data.CSRF }/>

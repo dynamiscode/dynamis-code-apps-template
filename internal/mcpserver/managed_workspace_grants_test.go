@@ -81,7 +81,7 @@ func TestManagedGrantMCPConsent(t *testing.T) {
 	if result, err := manager.CallTool(ctx, &mcp.CallToolParams{Name: "managed_limits_update_v1", Arguments: map[string]any{"workspaceId": state.workspaceID, "targetId": child.String(), "descendants": 0}}); err == nil && (result == nil || !result.IsError) {
 		t.Fatal("incomplete limit snapshot was accepted")
 	}
-	limits := map[string]any{"workspaceId": state.workspaceID, "targetId": child.String(), "descendants": 0, "memberships": nil}
+	limits := map[string]any{"workspaceId": state.workspaceID, "targetId": child.String(), "descendants": 0, "memberships": nil, "retainedBytes": 10}
 	if result := callTool(t, decliningManager, "managed_limits_update_v1", limits); !result.IsError {
 		t.Fatal("unconfirmed limit change was accepted")
 	}
@@ -93,7 +93,7 @@ func TestManagedGrantMCPConsent(t *testing.T) {
 		t.Fatalf("limit view: %s", contentText(limitsView))
 	}
 	limitsResult := decodeOutput[managedLimitsOutput](t, limitsView)
-	if limitsResult.Direct.Descendants == nil || *limitsResult.Direct.Descendants != 0 || limitsResult.Direct.Memberships != nil {
+	if limitsResult.Direct.Descendants == nil || *limitsResult.Direct.Descendants != 0 || limitsResult.Direct.Memberships != nil || limitsResult.Direct.RetainedBytes == nil || *limitsResult.Direct.RetainedBytes != 10 {
 		t.Fatalf("unexpected limits: %+v", limitsResult)
 	}
 	if _, err := state.db.Exec(`UPDATE managed_workspace_relationships SET grants = '{}' WHERE workspace_id = ?`, child); err != nil {

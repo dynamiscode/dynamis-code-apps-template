@@ -90,8 +90,8 @@ func TestManagedGrantRESTConsent(t *testing.T) {
 	}
 	limitsPath := "/api/v1/workspaces/" + root + "/managed-workspaces/" + child.String() + "/limits"
 	call(http.MethodPut, limitsPath, `{"descendants":0}`, managerToken, http.StatusBadRequest)
-	call(http.MethodPut, limitsPath, `{"descendants":0,"memberships":null}`, managerToken, http.StatusNoContent)
-	if result := string(call(http.MethodGet, limitsPath, "", managerToken, http.StatusOK)); !strings.Contains(result, `"descendants":0`) || !strings.Contains(result, `"memberships":null`) {
+	call(http.MethodPut, limitsPath, `{"descendants":0,"memberships":null,"retainedBytes":10}`, managerToken, http.StatusNoContent)
+	if result := string(call(http.MethodGet, limitsPath, "", managerToken, http.StatusOK)); !strings.Contains(result, `"descendants":0`) || !strings.Contains(result, `"memberships":null`) || !strings.Contains(result, `"retainedBytes":10`) {
 		t.Fatalf("limits view: %s", result)
 	}
 	call(http.MethodGet, "/api/v1/workspaces/"+child.String()+"/management/limits", "", ownerToken.Secret, http.StatusOK)
@@ -108,7 +108,7 @@ func TestManagedGrantRESTConsent(t *testing.T) {
 		return ""
 	}
 	var stdout, stderr bytes.Buffer
-	if code := appctl.Run([]string{"management", "limits-set", "--workspace", root, "--target", child.String(), "--limits", `{"descendants":null,"memberships":2}`, "--confirm"}, env, &stdout, &stderr); code != 0 {
+	if code := appctl.Run([]string{"management", "limits-set", "--workspace", root, "--target", child.String(), "--limits", `{"descendants":null,"memberships":2,"retainedBytes":10}`, "--confirm"}, env, &stdout, &stderr); code != 0 {
 		t.Fatalf("CLI limits update: %d %s", code, stderr.String())
 	}
 	if result := string(call(http.MethodGet, limitsPath, "", managerToken, http.StatusOK)); !strings.Contains(result, `"memberships":2`) {
@@ -136,5 +136,5 @@ func TestManagedGrantRESTConsent(t *testing.T) {
 		t.Fatalf("CLI revocation did not apply: %+v %v", view, err)
 	}
 	call(http.MethodGet, limitsPath, "", managerToken, http.StatusForbidden)
-	call(http.MethodPut, limitsPath, `{"descendants":null,"memberships":null}`, managerToken, http.StatusForbidden)
+	call(http.MethodPut, limitsPath, `{"descendants":null,"memberships":null,"retainedBytes":null}`, managerToken, http.StatusForbidden)
 }

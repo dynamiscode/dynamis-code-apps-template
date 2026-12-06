@@ -2,12 +2,16 @@ package files
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
+
+	"golang.org/x/sys/unix"
 
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 )
@@ -21,6 +25,8 @@ var (
 type ObjectStore interface {
 	Put(context.Context, string, io.Reader, int64, string) error
 	Get(context.Context, string) (io.ReadCloser, error)
+	Stage(context.Context, string) (*os.File, func() error, error)
+	FenceAndDelete(context.Context, string) error
 	Head(context.Context, string) (ObjectInfo, error)
 	// RequiresCompletion reports whether a content write leaves the file pending
 	// until Complete verifies the stored object.
@@ -57,7 +63,19 @@ func (s *localStore) Put(_ context.Context, key string, source io.Reader, size i
 	if err := os.MkdirAll(filepath.Dir(target), 0o750); err != nil {
 		return err
 	}
-	temporary, err := os.CreateTemp(filepath.Dir(target), ".upload-*")
+	lock, err := lockLocalObject(target)
+	if err != nil {
+		return err
+	}
+	defer unlockLocalObject(lock)
+	info, err := lock.Stat()
+	if err != nil {
+		return err
+	}
+	if info.Size() != 0 {
+		return ErrNotReady
+	}
+	temporary, err := os.OpenFile(target+".upload", os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
 	}
@@ -80,6 +98,116 @@ func (s *localStore) Put(_ context.Context, key string, source io.Reader, size i
 		return err
 	}
 	return os.Rename(temporaryName, target)
+}
+
+func stageAt(target string) (*os.File, func() error, error) {
+	if err := os.MkdirAll(filepath.Dir(target), 0o750); err != nil {
+		return nil, nil, err
+	}
+	lock, err := lockLocalObject(target + ".stage")
+	if err != nil {
+		return nil, nil, err
+	}
+	info, err := lock.Stat()
+	if err != nil || info.Size() != 0 {
+		unlockLocalObject(lock)
+		if err != nil {
+			return nil, nil, err
+		}
+		return nil, nil, ErrNotReady
+	}
+	file, err := os.OpenFile(target+".stage", os.O_CREATE|os.O_TRUNC|os.O_RDWR, 0o600)
+	if err != nil {
+		unlockLocalObject(lock)
+		return nil, nil, err
+	}
+	return file, func() error {
+		closeErr := file.Close()
+		removeErr := os.Remove(target + ".stage")
+		var syncErr error
+		if removeErr == nil {
+			var dir *os.File
+			dir, syncErr = os.Open(filepath.Dir(target))
+			if syncErr == nil {
+				syncErr = errors.Join(dir.Sync(), dir.Close())
+			}
+		}
+		unlockLocalObject(lock)
+		return errors.Join(closeErr, removeErr, syncErr)
+	}, nil
+}
+
+func (s *localStore) Stage(_ context.Context, key string) (*os.File, func() error, error) {
+	target, err := s.path(key)
+	if err != nil {
+		return nil, nil, err
+	}
+	return stageAt(target)
+}
+
+func s3Stage(key string) (*os.File, func() error, error) {
+	sum := sha256.Sum256([]byte(key))
+	return stageAt(filepath.Join(os.TempDir(), "dynamis-file-staging", hex.EncodeToString(sum[:])))
+}
+
+func lockLocalObject(target string) (*os.File, error) {
+	lock, err := os.OpenFile(target+".lock", os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	if err := unix.Flock(int(lock.Fd()), unix.LOCK_EX); err != nil {
+		lock.Close()
+		return nil, err
+	}
+	return lock, nil
+}
+
+func unlockLocalObject(lock *os.File) {
+	_ = unix.Flock(int(lock.Fd()), unix.LOCK_UN)
+	_ = lock.Close()
+}
+
+func (s *localStore) FenceAndDelete(_ context.Context, key string) error {
+	target, err := s.path(key)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(target), 0o750); err != nil {
+		return err
+	}
+	stageLock, err := lockLocalObject(target + ".stage")
+	if err != nil {
+		return err
+	}
+	defer unlockLocalObject(stageLock)
+	if _, err := stageLock.WriteAt([]byte{1}, 0); err != nil {
+		return err
+	}
+	if err := stageLock.Sync(); err != nil {
+		return err
+	}
+	lock, err := lockLocalObject(target)
+	if err != nil {
+		return err
+	}
+	defer unlockLocalObject(lock)
+	if _, err := lock.WriteAt([]byte{1}, 0); err != nil {
+		return err
+	}
+	if err := lock.Sync(); err != nil {
+		return err
+	}
+	for _, name := range []string{target, target + ".upload", target + ".stage"} {
+		if err := os.Remove(name); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	dir, err := os.Open(filepath.Dir(target))
+	if err != nil {
+		return err
+	}
+	defer dir.Close()
+	return dir.Sync()
 }
 
 func (s *localStore) Get(_ context.Context, key string) (io.ReadCloser, error) {

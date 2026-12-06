@@ -64,17 +64,18 @@ func (h *handler) createFile(writer http.ResponseWriter, request *http.Request) 
 	var file appfiles.File
 	switch mediaType {
 	case "multipart/form-data":
-		if err := request.ParseMultipartForm(1024 * 1024); err != nil {
-			h.fileProblem(writer, request, err)
-			return
-		}
-		upload, header, err := request.FormFile("file")
-		if err != nil {
+		reader, parseErr := request.MultipartReader()
+		if parseErr != nil {
 			h.fileProblem(writer, request, appfiles.ErrInvalidInput)
 			return
 		}
-		defer upload.Close()
-		file, err = h.files.Upload(request.Context(), principal, workspaceID, header.Filename, upload, h.auditContext(request))
+		part, parseErr := reader.NextPart()
+		if parseErr != nil || part.FormName() != "file" || part.FileName() == "" {
+			h.fileProblem(writer, request, appfiles.ErrInvalidInput)
+			return
+		}
+		defer part.Close()
+		file, err = h.files.Upload(request.Context(), principal, workspaceID, part.FileName(), part, h.auditContext(request))
 	case "application/json":
 		var input struct {
 			OriginalName string `json:"originalName"`
@@ -255,6 +256,8 @@ func (h *handler) fileProblem(writer http.ResponseWriter, request *http.Request,
 		writeProblem(writer, request, http.StatusRequestEntityTooLarge, "file-too-large", "The file exceeds the configured per-file limit.")
 	case errors.Is(err, appfiles.ErrLimit):
 		writeProblem(writer, request, http.StatusConflict, "storage-limit", "The workspace file storage limit was reached.")
+	case errors.Is(err, identity.ErrManagedWorkspaceCapacityUncertain):
+		writeProblem(writer, request, http.StatusServiceUnavailable, "storage-accounting-unavailable", "Storage accounting is temporarily unavailable. Try again later.")
 	case errors.Is(err, appfiles.ErrNotReady):
 		writeProblem(writer, request, http.StatusConflict, "file-not-ready", "The file upload is not ready.")
 	default:

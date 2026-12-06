@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"example.com/dynamis-code/apps-template/internal/identity"
@@ -92,6 +93,9 @@ func TestLocalFileLifecycleAndValidation(t *testing.T) {
 	if _, err := service.Upload(context.Background(), actor, owner.WorkspaceID, "bad.html", strings.NewReader("<html>"), identity.AuditContext{}); err != ErrInvalidInput {
 		t.Fatalf("HTML upload error = %v, want ErrInvalidInput", err)
 	}
+	if _, err := service.CleanupStaleFiles(context.Background(), time.Now().Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := service.Upload(context.Background(), actor, owner.WorkspaceID, "too.txt", strings.NewReader("012345678901234567"), identity.AuditContext{}); err != ErrObjectLimit {
 		t.Fatalf("oversized upload error = %v, want ErrObjectLimit", err)
 	}
@@ -129,6 +133,160 @@ func TestWorkspaceQuotaAndIsolation(t *testing.T) {
 	}
 }
 
+func TestUploadReservesEachChunkBeforeStaging(t *testing.T) {
+	ctx := context.Background()
+	db := openTestDB(t)
+	auth, err := identity.NewService(db, config.SQLite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, err := auth.BootstrapFirstOwner(ctx, identity.BootstrapInput{
+		Email: "chunks@example.com", Password: "long-enough-password", WorkspaceName: "Chunks",
+	}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := newLocalStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := NewService(db, config.SQLite, auth, store, 20, 4, 0, "")
+	actor, err := auth.Authorize(ctx, owner.UserID, owner.WorkspaceID, identity.ResourcesWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = service.Upload(ctx, actor, owner.WorkspaceID, "large.txt", iotest.OneByteReader(strings.NewReader("hello")), identity.AuditContext{})
+	if !errors.Is(err, ErrLimit) {
+		t.Fatalf("upload beyond quota = %v, want ErrLimit", err)
+	}
+	var size int64
+	var status FileStatus
+	if err := db.QueryRow(`SELECT size, status FROM files WHERE workspace_id = ?`, owner.WorkspaceID).Scan(&size, &status); err != nil {
+		t.Fatal(err)
+	}
+	if size != 4 || status != Failed {
+		t.Fatalf("failed reservation = %d, %s; want 4, failed", size, status)
+	}
+	if cleaned, err := service.CleanupStaleFiles(ctx, time.Now().Add(time.Minute)); err != nil || cleaned != 1 {
+		t.Fatalf("cleanup = %d, %v", cleaned, err)
+	}
+	if _, err := service.Upload(ctx, actor, owner.WorkspaceID, "small.txt", strings.NewReader("okay"), identity.AuditContext{}); err != nil {
+		t.Fatalf("upload after cleanup = %v", err)
+	}
+}
+
+func TestRetainedBytesEnforceAncestorAndPreserveReservation(t *testing.T) {
+	ctx := context.Background()
+	db := openTestDB(t)
+	auth, err := identity.NewService(db, config.SQLite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, err := auth.BootstrapFirstOwner(ctx, identity.BootstrapInput{
+		Email: "ancestor-files@example.com", Password: "long-enough-password", WorkspaceName: "Ancestor",
+	}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	var child identity.WorkspaceID
+	if err := db.QueryRow(`INSERT INTO workspaces (name, created_at) VALUES (?, ?) RETURNING id`, "Child", now).Scan(&child); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO workspace_members (workspace_id, user_id, role, created_at) VALUES (?, ?, ?, ?)`, child, owner.UserID, identity.Owner, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO managed_workspace_relationships (workspace_id, managing_workspace_id, created_at) VALUES (?, ?, ?)`, child, owner.WorkspaceID, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO managed_workspace_limits (workspace_id, retained_file_bytes_limit) VALUES (?, 4)`, owner.WorkspaceID); err != nil {
+		t.Fatal(err)
+	}
+	store, err := newLocalStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := NewService(db, config.SQLite, auth, store, 20, 20, 0, "")
+	parent, err := auth.Authorize(ctx, owner.UserID, owner.WorkspaceID, identity.ResourcesWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	descendant, err := auth.Authorize(ctx, owner.UserID, child, identity.ResourcesWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.Upload(ctx, parent, owner.WorkspaceID, "parent.txt", strings.NewReader("hi"), identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	pending, err := service.Initiate(ctx, descendant, child, InitiateInput{OriginalName: "child.txt", Size: 2, ContentType: "text/plain"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`UPDATE managed_workspace_limits SET retained_file_bytes_limit = 1 WHERE workspace_id = ?`, owner.WorkspaceID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.PutContent(ctx, descendant, child, pending.ID, strings.NewReader("ok"), identity.AuditContext{}); err != nil {
+		t.Fatalf("reserved upload after reduction = %v", err)
+	}
+	if _, err := service.Upload(ctx, descendant, child, "blocked.txt", strings.NewReader("x"), identity.AuditContext{}); !errors.Is(err, ErrLimit) {
+		t.Fatalf("growth above ancestor limit = %v, want ErrLimit", err)
+	}
+}
+
+type gatedFileReader struct {
+	started chan struct{}
+	release chan struct{}
+}
+
+func (r *gatedFileReader) Read(p []byte) (int, error) {
+	close(r.started)
+	<-r.release
+	return copy(p, "hello"), io.EOF
+}
+
+func TestConcurrentWritersCannotShareReservation(t *testing.T) {
+	ctx := context.Background()
+	db := openTestDB(t)
+	auth, err := identity.NewService(db, config.SQLite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, err := auth.BootstrapFirstOwner(ctx, identity.BootstrapInput{
+		Email: "writers@example.com", Password: "long-enough-password", WorkspaceName: "Writers",
+	}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := newLocalStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := NewService(db, config.SQLite, auth, store, 10, 10, 0, "")
+	actor, err := auth.Authorize(ctx, owner.UserID, owner.WorkspaceID, identity.ResourcesWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, err := service.Initiate(ctx, actor, owner.WorkspaceID, InitiateInput{OriginalName: "one.txt", Size: 5, ContentType: "text/plain"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	reader := &gatedFileReader{started: make(chan struct{}), release: make(chan struct{})}
+	result := make(chan error, 1)
+	go func() {
+		_, err := service.PutContent(ctx, actor, owner.WorkspaceID, file.ID, reader, identity.AuditContext{})
+		result <- err
+	}()
+	<-reader.started
+	_, secondErr := service.PutContent(ctx, actor, owner.WorkspaceID, file.ID, strings.NewReader("other"), identity.AuditContext{})
+	close(reader.release)
+	if err := <-result; err != nil {
+		t.Fatalf("first writer = %v", err)
+	}
+	if !errors.Is(secondErr, ErrNotReady) {
+		t.Fatalf("second writer = %v, want ErrNotReady", secondErr)
+	}
+}
+
 func TestStreamedWriteFailureReleasesPendingQuota(t *testing.T) {
 	db := openTestDB(t)
 	auth, err := identity.NewService(db, config.SQLite)
@@ -161,15 +319,15 @@ func TestStreamedWriteFailureReleasesPendingQuota(t *testing.T) {
 	}
 	if _, err := service.Initiate(context.Background(), actor, owner.WorkspaceID, InitiateInput{
 		OriginalName: "two.txt", Size: 5, ContentType: "text/plain",
-	}, identity.AuditContext{}); err != nil {
-		t.Fatalf("quota after content write failure = %v, want available", err)
+	}, identity.AuditContext{}); !errors.Is(err, ErrLimit) {
+		t.Fatalf("quota after content write failure = %v, want ErrLimit", err)
 	}
 	var count int
 	if err := db.QueryRow("SELECT COUNT(*) FROM files WHERE id = ?", file.ID).Scan(&count); err != nil {
 		t.Fatal(err)
 	}
-	if count != 0 {
-		t.Fatalf("released file count = %d, want 0", count)
+	if count != 1 {
+		t.Fatalf("reserved file count = %d, want 1", count)
 	}
 }
 
@@ -374,24 +532,14 @@ func TestQuotaCalculationCleanupStaleAndFailedFiles(t *testing.T) {
 		t.Fatalf("expected ErrLimit for failed file still reserving quota, got %v", err)
 	}
 
-	// Clean up stale/failed files.
 	cleaned, err := service.CleanupStaleFiles(ctx, time.Now().Add(time.Minute))
-	if err != nil {
-		t.Fatalf("CleanupStaleFiles failed: %v", err)
+	if cleaned != 1 || err != nil {
+		t.Fatalf("tracked cleanup = %d, %v", cleaned, err)
 	}
-	if cleaned != 1 {
-		t.Fatalf("expected 1 cleaned file, got %d", cleaned)
-	}
-
-	// Now file 3 should succeed because quota was released!
-	file3, err := service.Initiate(ctx, actor, owner.WorkspaceID, InitiateInput{
+	if _, err := service.Initiate(ctx, actor, owner.WorkspaceID, InitiateInput{
 		OriginalName: "file3.txt", Size: 5, ContentType: "text/plain",
-	}, identity.AuditContext{})
-	if err != nil {
-		t.Fatalf("expected initiate to succeed after cleanup, got: %v", err)
-	}
-	if file3.ID == 0 {
-		t.Fatal("expected valid file ID")
+	}, identity.AuditContext{}); err != nil {
+		t.Fatalf("quota after tracked cleanup = %v", err)
 	}
 }
 
@@ -404,5 +552,25 @@ func TestMarkFailedLogsTransitionError(t *testing.T) {
 
 	if !strings.Contains(logs.String(), "file_id="+missingID.String()) || !strings.Contains(logs.String(), ErrNotFound.Error()) {
 		t.Fatalf("markFailed did not log its transition error; logs = %q", logs.String())
+	}
+}
+
+func TestLocalCleanupFencesLaterWrites(t *testing.T) {
+	store, err := newLocalStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	if err := store.Put(ctx, "object", strings.NewReader("hello"), 5, "text/plain"); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.FenceAndDelete(ctx, "object"); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Put(ctx, "object", strings.NewReader("hello"), 5, "text/plain"); !errors.Is(err, ErrNotReady) {
+		t.Fatalf("write after cleanup = %v, want ErrNotReady", err)
+	}
+	if _, err := store.Head(ctx, "object"); !errors.Is(err, ErrObjectNotFound) {
+		t.Fatalf("object after cleanup = %v, want ErrObjectNotFound", err)
 	}
 }

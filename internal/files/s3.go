@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"os"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -44,6 +45,14 @@ func (s *s3Store) Put(ctx context.Context, key string, source io.Reader, size in
 		ContentLength: aws.Int64(size), ContentType: aws.String(contentType), IfNoneMatch: aws.String("*"),
 	})
 	return err
+}
+
+func (*s3Store) FenceAndDelete(context.Context, string) error {
+	return ErrNotSupported
+}
+
+func (*s3Store) Stage(_ context.Context, key string) (*os.File, func() error, error) {
+	return s3Stage(key)
 }
 
 func (s *s3Store) Get(ctx context.Context, key string) (io.ReadCloser, error) {

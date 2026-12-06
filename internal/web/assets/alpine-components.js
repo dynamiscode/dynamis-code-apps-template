@@ -560,14 +560,16 @@
 			IDLE: "IDLE",
 			UPLOADING: "UPLOADING",
 			SUCCESS: "SUCCESS",
-			ERROR: "ERROR"
+			ERROR: "ERROR",
+			UNKNOWN: "UNKNOWN"
 		});
 
 		static PHASE_MESSAGES = Object.freeze({
 			IDLE: "",
 			UPLOADING: "Uploading file...",
 			SUCCESS: "Upload complete.",
-			ERROR: "Upload failed. Please try again."
+			ERROR: "Upload failed. Please try again.",
+			UNKNOWN: "Upload outcome unknown. Check your files before retrying."
 		});
 
 		constructor(form) {
@@ -605,13 +607,14 @@
 
 		isInFlight() {
 			return this.phase === FileUploader.PHASES.UPLOADING ||
-				this.phase === FileUploader.PHASES.SUCCESS;
+				this.phase === FileUploader.PHASES.SUCCESS ||
+				this.phase === FileUploader.PHASES.UNKNOWN;
 		}
 
 		transition(phase, message) {
 			const previousPhase = this.phase;
 			this.phase = phase;
-			const isError = phase === FileUploader.PHASES.ERROR;
+			const isError = phase === FileUploader.PHASES.ERROR || phase === FileUploader.PHASES.UNKNOWN;
 			const inFlight = this.isInFlight();
 
 			if (this.progressElement) {
@@ -688,11 +691,15 @@
 							resolve();
 							return;
 						}
+						if (request.status >= 500) {
+							reject({ unknown: true });
+							return;
+						}
 						const message = await FileUploader.extractErrorMessage(request.responseText, this.getPhaseMessage(FileUploader.PHASES.ERROR));
 						reject(message);
 					});
-					request.addEventListener("error", () => reject(this.getPhaseMessage(FileUploader.PHASES.ERROR)));
-					request.addEventListener("abort", () => reject(this.getPhaseMessage(FileUploader.PHASES.ERROR)));
+					request.addEventListener("error", () => reject({ unknown: true }));
+					request.addEventListener("abort", () => reject({ unknown: true }));
 					request.send(body);
 				});
 
@@ -701,7 +708,11 @@
 					window.location.assign(this.form.action);
 				}
 			} catch (message) {
-				this.transition(FileUploader.PHASES.ERROR, typeof message === "string" ? message : this.getPhaseMessage(FileUploader.PHASES.ERROR));
+				if (message?.unknown) {
+					this.transition(FileUploader.PHASES.UNKNOWN);
+				} else {
+					this.transition(FileUploader.PHASES.ERROR, typeof message === "string" ? message : this.getPhaseMessage(FileUploader.PHASES.ERROR));
+				}
 			}
 		}
 
