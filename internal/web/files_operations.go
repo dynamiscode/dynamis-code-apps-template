@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -8,8 +9,52 @@ import (
 
 	appfiles "example.com/dynamis-code/apps-template/internal/files"
 	"example.com/dynamis-code/apps-template/internal/identity"
+	"example.com/dynamis-code/apps-template/internal/platform/id"
 )
 
+type browserUploadView struct {
+	OperationID string
+	FileID      appfiles.FileID
+	Status      appfiles.UploadStatus
+}
+
+func (h *Handler) prepareBrowserUpload(ctx context.Context, principal identity.Principal, workspaceID identity.WorkspaceID) (browserUploadView, error) {
+	var view browserUploadView
+	var err error
+	view.FileID, view.Status, err = h.files.BrowserUnacknowledged(ctx, principal, workspaceID)
+	if err != nil {
+		return view, err
+	}
+	view.OperationID, err = id.New()
+	return view, err
+}
+
+func (h *Handler) browserFileFormAction(writer http.ResponseWriter, request *http.Request) {
+	workspaceID := identity.ParseWorkspaceIDOrZero(request.PathValue("workspaceId"))
+	fileID := appfiles.ParseFileIDOrZero(request.PathValue("fileId"))
+	principal, session, _, ok := h.workspaceSession(writer, request, workspaceID, "files:create")
+	if !ok {
+		return
+	}
+	if request.ParseForm() != nil || !h.identity.VerifyCSRF(request.Context(), session.ID, request.FormValue("csrf")) {
+		h.renderError(writer, http.StatusForbidden)
+		return
+	}
+	var err error
+	if request.PathValue("action") == "cancel" {
+		err = h.files.CancelUpload(request.Context(), principal, workspaceID, fileID)
+	} else if request.PathValue("action") == "acknowledge" {
+		err = h.files.AcknowledgeBrowserOperation(request.Context(), principal, workspaceID, fileID)
+	} else {
+		h.renderError(writer, http.StatusNotFound)
+		return
+	}
+	if err != nil && !errors.Is(err, appfiles.ErrNotReady) && !errors.Is(err, appfiles.ErrInvalidTransition) {
+		h.renderError(writer, http.StatusServiceUnavailable)
+		return
+	}
+	h.redirect(writer, request, h.filesPath(workspaceID))
+}
 func (h *Handler) browserFileOperation(writer http.ResponseWriter, request *http.Request) {
 	workspaceID := identity.ParseWorkspaceIDOrZero(request.PathValue("workspaceId"))
 	principal, session, _, ok := h.workspaceSession(writer, request, workspaceID, "files:create")

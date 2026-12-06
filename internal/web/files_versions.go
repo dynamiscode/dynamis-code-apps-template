@@ -36,8 +36,16 @@ func (h *Handler) fileVersions(writer http.ResponseWriter, request *http.Request
 		h.renderError(writer, http.StatusServiceUnavailable)
 		return
 	}
+	var upload browserUploadView
+	if principal.Permissions["files:create"] {
+		upload, err = h.prepareBrowserUpload(request.Context(), principal, workspaceID)
+		if err != nil {
+			h.renderError(writer, http.StatusServiceUnavailable)
+			return
+		}
+	}
 	page := viewmodel.PageData{Title: "File versions", NavPage: "files", NavSection: "workspace", CSRF: csrf, CurrentPath: h.filesPath(workspaceID), Workspace: workspaceByID(workspaces, workspaceID), Workspaces: workspaces}
 	h.renderInvitationComponent(writer, request, http.StatusOK, page, func(page viewmodel.PageData) templ.Component {
-		return fileVersionsPage(page, file, versions, principal.Permissions["files:create"])
+		return fileVersionsPage(page, file, versions, principal.Permissions["files:create"], upload)
 	})
 }

@@ -7,7 +7,7 @@ import templates "example.com/dynamis-code/apps-template/internal/web/components
 import atoms "example.com/dynamis-code/apps-template/internal/web/components/atoms"
 import "example.com/dynamis-code/apps-template/internal/web/viewmodel"
 
-templ filesPage(data viewmodel.PageData, canUpload, uploaded bool) {
+templ filesPage(data viewmodel.PageData, canUpload, uploaded bool, upload browserUploadView) {
 	@templates.DashboardShell(data, templates.DashboardHome) {
 		<div class="feature-list-heading">
 			@molecules.PageHeading(data.T("files.files"), "")
@@ -25,9 +25,10 @@ templ filesPage(data viewmodel.PageData, canUpload, uploaded bool) {
 				@molecules.StatusLine(data.T("files.status_success"), nil)
 			}
 			if canUpload {
-				<section class="file-upload-panel card my-4 mb-8 gap-2 p-4" aria-labelledby="file-upload-heading">
+				<section class={ "file-upload-panel card my-4 mb-8 gap-2 p-4", templ.KV("file-recovery-active", upload.FileID != 0) } aria-labelledby="file-upload-heading">
 					<h2 id="file-upload-heading">{ data.T("files.upload") }</h2>
-					@fileUploadForm(data, data.CurrentPath, "", "", data.CurrentPath)
+					@browserUploadRecovery(data, data.CurrentPath, upload)
+					@fileUploadForm(data, data.CurrentPath, "", "", data.CurrentPath, upload.OperationID)
 				</section>
 			}
 			if data.IsFilesList {
@@ -122,7 +123,7 @@ templ filesEmptyCTA(data viewmodel.PageData) {
 	<a class="btn btn-primary btn-sm" href="#file-upload-heading">{ data.T("files.upload") }</a>
 }
 
-templ fileUploadForm(data viewmodel.PageData, base, versionOf, name, returnPath string) {
+templ fileUploadForm(data viewmodel.PageData, base, versionOf, name, returnPath, operationID string) {
 	<form class="file-upload-form" data-file-upload
 		data-operation-base={ base } data-version-of={ versionOf } data-original-name={ name } data-return-path={ returnPath }
 		data-status-resume={ data.T("files.status_resume") }
@@ -144,6 +145,7 @@ templ fileUploadForm(data viewmodel.PageData, base, versionOf, name, returnPath 
 		data-status-choose-file={ data.T("files.status_choose_file") }
 		action={ returnPath } method="post" enctype="multipart/form-data">
 		<input type="hidden" name="csrf" value={ data.CSRF }/>
+		<input type="hidden" name="operationId" value={ operationID }/>
 		<div class="file-upload-controls">
 			@atoms.FileInput(atoms.FileInputProps{ID: "file-upload", Name: "file", Label: data.T("files.choose"), Required: true})
 			@molecules.SubmitButton(data.T("files.upload"), nil)
@@ -154,4 +156,34 @@ templ fileUploadForm(data viewmodel.PageData, base, versionOf, name, returnPath 
 		<button class="btn btn-sm" type="button" data-upload-cancel hidden>{ data.T("files.cancel_upload") }</button>
 		<button class="btn btn-sm" type="button" data-upload-ack hidden>{ data.T("files.upload_done") }</button>
 	</form>
+}
+
+templ browserUploadRecovery(data viewmodel.PageData, base string, upload browserUploadView) {
+	if upload.FileID != 0 {
+		<noscript>
+			<section aria-labelledby="file-recovery-heading">
+				<h2 id="file-recovery-heading">{ data.T("files.recovery_heading") }</h2>
+				if upload.Status.State == "pending" {
+					<p>{ data.T("files.status_recovered") }</p>
+					<a class="btn" href={ base }>{ data.T("files.check_upload") }</a>
+					<form method="post" action={ base + "/" + upload.FileID.String() + "/operation/form/cancel" }>
+						<input type="hidden" name="csrf" value={ data.CSRF }/>
+						<button class="btn" type="submit">{ data.T("files.cancel_upload") }</button>
+					</form>
+				} else {
+					if upload.Status.State == "completed" {
+						<p>{ data.T("files.status_complete_confirm") }</p>
+					} else if upload.Status.CleanupPending {
+						<p>{ data.T("files.status_cleanup") }</p>
+					} else {
+						<p>{ data.T("files.status_stopped") }</p>
+					}
+					<form method="post" action={ base + "/" + upload.FileID.String() + "/operation/form/acknowledge" }>
+						<input type="hidden" name="csrf" value={ data.CSRF }/>
+						<button class="btn" type="submit">{ data.T("files.upload_done") }</button>
+					</form>
+				}
+			</section>
+		</noscript>
+	}
 }

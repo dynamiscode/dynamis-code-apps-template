@@ -8,6 +8,7 @@ import (
 	"example.com/dynamis-code/apps-template/internal/listprefs"
 	"example.com/dynamis-code/apps-template/internal/listviews"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
+	"example.com/dynamis-code/apps-template/internal/platform/id"
 	"example.com/dynamis-code/apps-template/internal/web/viewmodel"
 	"io"
 	"mime"
@@ -141,7 +142,7 @@ func (h *Handler) renderFilesPage(writer http.ResponseWriter, request *http.Requ
 			CSRF: csrf, ErrorKey: errorKey, Workspace: workspaceByID(workspaces, workspaceID),
 			Workspaces: workspaces, CurrentPath: h.filesPath(workspaceID),
 		}
-		h.renderFilesTempl(writer, request, status, data, true)
+		h.renderFilesTempl(writer, request, status, data, principal, true)
 		return
 	}
 	query, valid := parseFileListQuery(request.URL.Query(), h.cfg.DefaultPageSize)
@@ -215,15 +216,24 @@ func (h *Handler) renderFilesPage(writer http.ResponseWriter, request *http.Requ
 		HasVisibleClientColumns: hasVisibleClientColumns(visible), HasClientFilters: query.Search != "" || query.MIME != "" || query.HasMinSize || query.HasMaxSize,
 		ClearClientFiltersPath: fileClearFiltersPath(request.URL.Path, request.URL.Query()),
 	}
-	h.renderFilesTempl(writer, request, status, data, principal.Permissions["files:create"])
+	h.renderFilesTempl(writer, request, status, data, principal, principal.Permissions["files:create"])
 }
 
-func (h *Handler) renderFilesTempl(writer http.ResponseWriter, request *http.Request, status int, data viewmodel.PageData, canUpload bool) {
+func (h *Handler) renderFilesTempl(writer http.ResponseWriter, request *http.Request, status int, data viewmodel.PageData, principal identity.Principal, canUpload bool) {
 	data.FilesEnabled = h.filesEnabled
 	data.ClientsEnabled = h.clientsEnabled
 	data.SingleWorkspace = h.workspaceMode == config.WorkspaceModeSingle
 	h.localizePage(writer, &data)
 	data.Title = data.T("files.files")
+	var upload browserUploadView
+	if canUpload && !(data.IsFilesList && listResultsFragment(request)) {
+		var err error
+		upload, err = h.prepareBrowserUpload(request.Context(), principal, principal.WorkspaceID)
+		if err != nil {
+			h.renderError(writer, http.StatusServiceUnavailable)
+			return
+		}
+	}
 	writer.Header().Set("Content-Type", "text/html; charset=utf-8")
 	writer.Header().Set("Cache-Control", "no-store")
 	writer.WriteHeader(status)
@@ -231,7 +241,7 @@ func (h *Handler) renderFilesTempl(writer http.ResponseWriter, request *http.Req
 		_ = fileResults(data, canUpload).Render(request.Context(), writer)
 		return
 	}
-	_ = filesPage(data, canUpload, !data.IsFilesList && request.URL.Query().Get("uploaded") == "1").Render(request.Context(), writer)
+	_ = filesPage(data, canUpload, !data.IsFilesList && request.URL.Query().Get("uploaded") == "1", upload).Render(request.Context(), writer)
 }
 
 func fileClearFiltersPath(path string, query url.Values) string {
@@ -245,9 +255,7 @@ func fileClearFiltersPath(path string, query url.Values) string {
 	return path
 }
 
-// filesUpload accepts the one browser upload request: an ordinary multipart
-// form with the CSRF token and the file. The browser uploader and the plain
-// form both post here.
+// filesUpload accepts a streamed multipart form with a durable operation identity.
 func (h *Handler) filesUpload(writer http.ResponseWriter, request *http.Request) {
 	workspaceID := identity.ParseWorkspaceIDOrZero(request.PathValue("workspaceId"))
 	principal, session, _, ok := h.workspaceSession(writer, request, workspaceID, "files:create")
@@ -273,12 +281,37 @@ func (h *Handler) filesUpload(writer http.ResponseWriter, request *http.Request)
 		return
 	}
 	upload, err := reader.NextPart()
+	if err != nil {
+		h.renderFilesError(writer, request, "files.error_choose")
+		return
+	}
+	var operationID string
+	if upload.FormName() == "operationId" {
+		token, readErr := io.ReadAll(io.LimitReader(upload, 129))
+		if readErr != nil || len(token) < 1 || len(token) > 128 {
+			h.renderFilesError(writer, request, "files.error_invalid")
+			return
+		}
+		operationID = string(token)
+		upload, err = reader.NextPart()
+	} else {
+		operationID, err = id.New()
+		if err != nil {
+			h.renderError(writer, http.StatusServiceUnavailable)
+			return
+		}
+	}
 	if err != nil || upload.FormName() != "file" || upload.FileName() == "" {
 		h.renderFilesError(writer, request, "files.error_choose")
 		return
 	}
 	defer upload.Close()
-	if _, err := h.files.Upload(request.Context(), principal, workspaceID, upload.FileName(), upload, auditContext(request)); err != nil {
+	versionOf := appfiles.ParseFileIDOrZero(request.PathValue("fileId"))
+	file, err := h.files.UploadBrowser(request.Context(), principal, workspaceID, upload.FileName(), upload, operationID, versionOf, auditContext(request))
+	if err == nil && file.Status != appfiles.Ready {
+		err = appfiles.ErrNotReady
+	}
+	if err != nil {
 		errorKey := "files.error_upload"
 		var maxBytesErr *http.MaxBytesError
 		switch {
@@ -292,6 +325,8 @@ func (h *Handler) filesUpload(writer http.ResponseWriter, request *http.Request)
 			errorKey = "files.error_accounting"
 		case errors.Is(err, appfiles.ErrInvalidInput):
 			errorKey = "files.error_invalid"
+		case errors.Is(err, appfiles.ErrNotReady), errors.Is(err, appfiles.ErrOperationConflict):
+			errorKey = "files.error_pending"
 		}
 		if errorKey == "files.error_upload" {
 			h.renderFilesPage(writer, request, http.StatusServiceUnavailable, errorKey)

@@ -5,7 +5,7 @@ import appfiles "example.com/dynamis-code/apps-template/internal/files"
 import templates "example.com/dynamis-code/apps-template/internal/web/components/templates"
 import "example.com/dynamis-code/apps-template/internal/web/viewmodel"
 
-templ fileVersionsPage(data viewmodel.PageData, file appfiles.File, versions []appfiles.FileVersion, canUpload bool) {
+templ fileVersionsPage(data viewmodel.PageData, file appfiles.File, versions []appfiles.FileVersion, canUpload bool, upload browserUploadView) {
 	@templates.DashboardShell(data, templates.DashboardHome) {
 		<div class="settings-page">
 			<h1 tabindex="-1" autofocus>{ data.T("files.versions") }</h1>
@@ -20,9 +20,10 @@ templ fileVersionsPage(data viewmodel.PageData, file appfiles.File, versions []a
 				}
 			</ul>
 			if canUpload {
-				<section aria-labelledby="file-upload-heading">
+				<section class={ templ.KV("file-recovery-active", upload.FileID != 0) } aria-labelledby="file-upload-heading">
 					<h2 id="file-upload-heading">{ data.T("files.add_version") }</h2>
-					@fileUploadForm(data, data.CurrentPath, file.ID.String(), file.OriginalName, data.CurrentPath + "/" + file.ID.String() + "/versions")
+					@browserUploadRecovery(data, data.CurrentPath, upload)
+					@fileUploadForm(data, data.CurrentPath, file.ID.String(), file.OriginalName, data.CurrentPath + "/" + file.ID.String() + "/versions", upload.OperationID)
 				</section>
 			}
 		</div>

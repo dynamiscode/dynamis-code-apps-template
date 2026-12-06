@@ -124,6 +124,44 @@ func TestStreamedS3WriteFailureRetainsQuota(t *testing.T) {
 	}
 }
 
+func TestBrowserS3FailureNeverReleasesUnfencedCapacity(t *testing.T) {
+	ctx := context.Background()
+	db := openTestDB(t)
+	auth, err := identity.NewService(db, config.SQLite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, err := auth.BootstrapFirstOwner(ctx, identity.BootstrapInput{Email: "native-s3@example.com", Password: "long-enough-password", WorkspaceName: "Native S3"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := newS3Store(ctx, s3TestStorage(filestest.S3Endpoint(t)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := NewService(db, config.SQLite, auth, &failingPutStore{ObjectStore: store}, 5, 5, 0, "")
+	actor, err := auth.Authorize(ctx, owner.UserID, owner.WorkspaceID, identity.ResourcesWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.UploadBrowser(ctx, actor, owner.WorkspaceID, "one.txt", strings.NewReader("hello"), "native-s3", 0, identity.AuditContext{}); err == nil {
+		t.Fatal("S3 write failure was ignored")
+	}
+	fileID, status, err := service.BrowserUnacknowledged(ctx, actor, owner.WorkspaceID)
+	if err != nil || status.State != "failed" || !status.CleanupPending {
+		t.Fatalf("native S3 outcome = %s %+v %v", fileID, status, err)
+	}
+	if err := service.AcknowledgeBrowserOperation(ctx, actor, owner.WorkspaceID, fileID); err != nil {
+		t.Fatal(err)
+	}
+	if cleaned, err := service.CleanupStaleFiles(ctx, time.Now().Add(time.Minute)); cleaned != 0 || !errors.Is(err, ErrNotSupported) {
+		t.Fatalf("unfenced native S3 cleanup = %d, %v", cleaned, err)
+	}
+	if _, err := service.Initiate(ctx, actor, owner.WorkspaceID, InitiateInput{OriginalName: "two.txt", Size: 5}, identity.AuditContext{}); !errors.Is(err, ErrLimit) {
+		t.Fatalf("unfenced native S3 reservation was released: %v", err)
+	}
+}
+
 // A viewer can read the workspace but cannot stream content into it.
 func TestStreamedS3ContentWriteDeniesViewer(t *testing.T) {
 	ctx := context.Background()

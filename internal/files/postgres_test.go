@@ -329,6 +329,58 @@ func TestPostgresFileStateTransitions(t *testing.T) {
 	if err := db.QueryRowContext(ctx, `SELECT COALESCE(SUM(size), 0) FROM files WHERE workspace_id IN ($1, $2)`, owner.WorkspaceID, child).Scan(&used); err != nil || used != rootLimit {
 		t.Fatalf("hierarchy retained usage = %d, %v", used, err)
 	}
+	if _, err := db.ExecContext(ctx, `UPDATE managed_workspace_limits SET retained_file_bytes_limit = NULL WHERE workspace_id = $1`, owner.WorkspaceID); err != nil {
+		t.Fatal(err)
+	}
+	native, err := service.UploadBrowser(ctx, actor, owner.WorkspaceID, "native.txt", strings.NewReader("first"), "postgres-native", 0, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	replayed, err := service2.UploadBrowser(ctx, actor, owner.WorkspaceID, "native.txt", strings.NewReader("first"), "postgres-native", 0, identity.AuditContext{})
+	if err != nil || replayed.ID != native.ID {
+		t.Fatalf("Postgres native replay = %+v, %v", replayed, err)
+	}
+	if _, err := service.UploadBrowser(ctx, actor, owner.WorkspaceID, "native.txt", strings.NewReader("other"), "postgres-native", 0, identity.AuditContext{}); !errors.Is(err, ErrOperationConflict) {
+		t.Fatalf("Postgres mismatched native retry = %v", err)
+	}
+	if _, err := service.UploadBrowser(ctx, actor, owner.WorkspaceID, "new.txt", strings.NewReader("later"), "postgres-native-new", 0, identity.AuditContext{}); !errors.Is(err, ErrNotReady) {
+		t.Fatalf("Postgres unresolved native operation = %v", err)
+	}
+	if err := service.AcknowledgeBrowserOperation(ctx, actor, owner.WorkspaceID, native.ID); err != nil {
+		t.Fatal(err)
+	}
+	nativeVersion, err := service.UploadBrowser(ctx, actor, owner.WorkspaceID, "replacement.txt", strings.NewReader("later"), "postgres-native-version", native.ID, identity.AuditContext{})
+	if err != nil || nativeVersion.ID == native.ID {
+		t.Fatalf("Postgres native version = %+v, %v", nativeVersion, err)
+	}
+	if err := service.AcknowledgeBrowserOperation(ctx, actor, owner.WorkspaceID, nativeVersion.ID); err != nil {
+		t.Fatal(err)
+	}
+	concurrentStart := make(chan struct{})
+	concurrentResults := make(chan error, 2)
+	for _, operation := range []string{"postgres-native-race-a", "postgres-native-race-b"} {
+		go func(operation string) {
+			<-concurrentStart
+			_, err := service.UploadBrowser(ctx, actor, owner.WorkspaceID, "race.txt", strings.NewReader("hello"), operation, 0, identity.AuditContext{})
+			concurrentResults <- err
+		}(operation)
+	}
+	close(concurrentStart)
+	nativeSuccesses := 0
+	for range 2 {
+		err := <-concurrentResults
+		if err == nil {
+			nativeSuccesses++
+			continue
+		}
+		var state interface{ SQLState() string }
+		if !errors.Is(err, ErrNotReady) && !(errors.As(err, &state) && state.SQLState() == "40001") {
+			t.Fatalf("Postgres concurrent native upload = %v", err)
+		}
+	}
+	if nativeSuccesses != 1 {
+		t.Fatalf("Postgres concurrent native successes = %d, want 1", nativeSuccesses)
+	}
 	if _, err := db.ExecContext(ctx, `DELETE FROM workspaces WHERE id = $1`, owner.WorkspaceID); err == nil {
 		t.Fatal("Postgres workspace deletion discarded retained file records")
 	}

@@ -278,16 +278,47 @@ func (s *Service) priorOperation(ctx context.Context, actor identity.Principal, 
 }
 
 func (s *Service) Upload(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, originalName string, source io.Reader, audit identity.AuditContext) (File, error) {
+	return s.uploadStream(ctx, actor, workspaceID, originalName, source, "", 0, false, audit)
+}
+
+// UploadBrowser streams a form upload under a durable, recoverable operation identity.
+func (s *Service) UploadBrowser(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, originalName string, source io.Reader, operationID string, versionOf FileID, audit identity.AuditContext) (File, error) {
+	if operationID == "" || len(operationID) > 128 || strings.TrimSpace(operationID) == "" {
+		return File{}, ErrInvalidInput
+	}
+	return s.uploadStream(ctx, actor, workspaceID, originalName, source, operationID, versionOf, true, audit)
+}
+
+func (s *Service) uploadStream(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, originalName string, source io.Reader, operationID string, versionOf FileID, browser bool, audit identity.AuditContext) (File, error) {
 	name, err := safeFilename(originalName)
 	if err != nil {
 		return File{}, ErrInvalidInput
 	}
-	file, err := s.reserve(ctx, actor, workspaceID, name, 0, "", "", nil, 0, false, audit)
+	keyHash, requestHash := "", ""
+	if browser {
+		key := sha256.Sum256([]byte(operationID))
+		request := sha256.Sum256([]byte(fmt.Sprintf("multipart:%d:%q", versionOf, originalName)))
+		keyHash, requestHash = hex.EncodeToString(key[:]), hex.EncodeToString(request[:])
+		if versionOf != 0 {
+			prior, found, err := s.priorOperation(ctx, actor, workspaceID, keyHash, requestHash)
+			if found || err != nil {
+				return s.replayStream(prior, source, err)
+			}
+			existing, err := s.Get(ctx, actor, workspaceID, versionOf)
+			if err != nil {
+				return File{}, err
+			}
+			name = existing.OriginalName
+		}
+	}
+	file, err := s.reserve(ctx, actor, workspaceID, name, 0, keyHash, requestHash, nil, versionOf, browser, audit)
 	if err != nil {
 		return File{}, err
 	}
+	if file.Status != Pending {
+		return s.replayStream(file, source, nil)
+	}
 	if err := s.claimWriter(ctx, file.ID); err != nil {
-		s.markFailed(ctx, file.ID)
 		return File{}, err
 	}
 	stage, closeStage, err := s.store.Stage(ctx, s.storedObjectKey(file))
@@ -338,6 +369,20 @@ func (s *Service) Upload(ctx context.Context, actor identity.Principal, workspac
 	}
 	closeStage = func() error { return nil }
 	return s.completeDB(ctx, tx, actor, file, size, detected, digest, audit)
+}
+
+func (s *Service) replayStream(file File, source io.Reader, err error) (File, error) {
+	if err != nil || file.Status != Ready {
+		return file, err
+	}
+	size, _, digest, err := inspect(source, io.Discard, s.maxObjectBytes)
+	if err != nil {
+		return File{}, err
+	}
+	if size != file.Size || file.SHA256 == nil || hex.EncodeToString(digest[:]) != *file.SHA256 {
+		return File{}, ErrOperationConflict
+	}
+	return file, nil
 }
 
 func (s *Service) claimWriter(ctx context.Context, fileID FileID) error {
@@ -897,10 +942,21 @@ func (s *Service) reserve(ctx context.Context, actor identity.Principal, workspa
 			return previous, nil
 		}
 	}
-	var rejected bool
-	if err := s.checkGrowth(ctx, tx, workspaceID, size); err != nil {
-		if keyHash == "" || !errors.Is(err, ErrLimit) {
+	growthErr := s.checkGrowth(ctx, tx, workspaceID, size)
+	// A streamed form without a declared size must resolve earlier browser outcomes first.
+	if browser && size == 0 {
+		var previous int
+		if err := tx.QueryRowContext(ctx, database.Rebind(s.driver, `SELECT COUNT(*) FROM browser_file_operations b JOIN files f ON f.id = b.file_id WHERE f.workspace_id = ? AND f.owner_user_id = ? AND b.acknowledged = 0`), workspaceID, actor.UserID).Scan(&previous); err != nil {
 			return File{}, err
+		}
+		if previous != 0 {
+			return File{}, ErrNotReady
+		}
+	}
+	var rejected bool
+	if growthErr != nil {
+		if keyHash == "" || !errors.Is(growthErr, ErrLimit) {
+			return File{}, growthErr
 		}
 		rejected = true
 		size = 0

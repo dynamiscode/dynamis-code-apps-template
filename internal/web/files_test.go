@@ -108,6 +108,18 @@ func (env filesTestEnv) filesPath() string {
 	return "/workspaces/" + env.workspaceID.String() + "/files"
 }
 
+func (env filesTestEnv) acknowledgeFileUpload(t *testing.T) {
+	t.Helper()
+	var fileID appfiles.FileID
+	if err := env.db.QueryRow(`SELECT file_id FROM browser_file_operations WHERE acknowledged = 0 ORDER BY file_id LIMIT 1`).Scan(&fileID); err != nil {
+		t.Fatal(err)
+	}
+	response := request(env.routes, http.MethodPost, env.filesPath()+"/"+fileID.String()+"/operation/form/acknowledge", url.Values{"csrf": {env.csrf}}, env.cookies, nil)
+	if response.Code != http.StatusSeeOther {
+		t.Fatalf("acknowledge upload = %d: %s", response.Code, response.Body.String())
+	}
+}
+
 func TestFileDownloadMissingReturnsNotFound(t *testing.T) {
 	env := newFilesTestEnv(t, 16<<20, 1<<30)
 	response := request(env.routes, http.MethodGet, env.filesPath()+"/"+strings.Repeat("0", 32)+"/content", nil, env.cookies, nil)
@@ -220,6 +232,7 @@ func TestFilesListUsesSharedPresentationAndSavedColumns(t *testing.T) {
 		if response := multipartRequest(t, env.routes, path, url.Values{"csrf": {env.csrf}}, name, "hello", env.cookies, nil); response.Code != http.StatusSeeOther {
 			t.Fatalf("upload %s = %d: %s", name, response.Code, response.Body.String())
 		}
+		env.acknowledgeFileUpload(t)
 	}
 	body := request(env.routes, http.MethodGet, path+"?all=1&limit=1", nil, env.cookies, nil).Body.String()
 	for _, required := range []string{`class="list-view-table"`, `class="list-view-cards"`, `data-column="original_name"`, `preferences/columns/size`, `class="client-field-choices"`, `page=2`, `/content`} {
@@ -306,6 +319,15 @@ func TestBrowserFileOperationRetryAndCancel(t *testing.T) {
 	}
 	if early := call(http.MethodPost, path+"/ack", ""); early.Code != http.StatusConflict {
 		t.Fatalf("acknowledged pending operation = %d", early.Code)
+	}
+	missingFormCSRF := request(env.routes, http.MethodPost, path+"/form/cancel", nil, env.cookies, nil)
+	if missingFormCSRF.Code != http.StatusForbidden {
+		t.Fatalf("native cancellation without CSRF = %d", missingFormCSRF.Code)
+	}
+	earlyForm := request(env.routes, http.MethodPost, path+"/form/acknowledge", url.Values{"csrf": {env.csrf}}, env.cookies, nil)
+	stillPending := call(http.MethodGet, env.filesPath()+"/operations", "")
+	if earlyForm.Code != http.StatusSeeOther || !strings.Contains(stillPending.Body.String(), first.ID) {
+		t.Fatalf("native pending acknowledgement changed recovery: %d, %s", earlyForm.Code, stillPending.Body.String())
 	}
 	viewer := request(env.routes, http.MethodGet, path, nil, env.viewerCookies, nil)
 	if viewer.Code != http.StatusForbidden {
@@ -446,7 +468,7 @@ func TestFilesUploadStatusMessages(t *testing.T) {
 		{
 			name: "storage limit", maxObject: 1 << 20, maxWorkspace: 10,
 			uploads: []struct{ filename, content string }{{"a.txt", "12345678"}, {"b.txt", "12345678"}},
-			want:    "The workspace file storage limit was reached.",
+			want:    "The file storage limit was reached.",
 		},
 		{
 			name: "invalid file", maxObject: 1 << 20, maxWorkspace: 1 << 30,
@@ -460,6 +482,9 @@ func TestFilesUploadStatusMessages(t *testing.T) {
 			var last *httptest.ResponseRecorder
 			for _, upload := range tc.uploads {
 				last = multipartRequest(t, env.routes, env.filesPath(), url.Values{"csrf": {env.csrf}}, upload.filename, upload.content, env.cookies, nil)
+				if last.Code == http.StatusSeeOther {
+					env.acknowledgeFileUpload(t)
+				}
 			}
 			if last.Code != http.StatusUnprocessableEntity || !strings.Contains(last.Body.String(), `role="alert"`) || !strings.Contains(last.Body.String(), tc.want) {
 				t.Fatalf("upload status = %d, want %d with %q: %s", last.Code, http.StatusUnprocessableEntity, tc.want, last.Body.String())

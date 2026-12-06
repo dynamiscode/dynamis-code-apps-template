@@ -332,6 +332,7 @@ func (h *Handler) Routes() http.Handler {
 		mux.HandleFunc("GET /workspaces/{workspaceId}/files/{fileId}/operation", h.browserFileOperation)
 		mux.HandleFunc("PUT /workspaces/{workspaceId}/files/{fileId}/operation", h.browserFileOperation)
 		mux.HandleFunc("DELETE /workspaces/{workspaceId}/files/{fileId}/operation", h.browserFileOperation)
+		mux.HandleFunc("POST /workspaces/{workspaceId}/files/{fileId}/operation/form/{action}", h.browserFileFormAction)
 		mux.HandleFunc("POST /workspaces/{workspaceId}/files/preferences/columns/{column}", h.setFileColumn)
 		mux.HandleFunc("POST /workspaces/{workspaceId}/files/preferences/columns/reset", h.resetFileColumns)
 		mux.HandleFunc("POST /workspaces/{workspaceId}/files/preferences/columns/order", h.setFileColumnOrder)
@@ -339,6 +340,7 @@ func (h *Handler) Routes() http.Handler {
 		mux.HandleFunc("GET /workspaces/{workspaceId}/files/{fileId}/copy", h.fileCopy)
 		mux.HandleFunc("POST /workspaces/{workspaceId}/files/{fileId}/copy", h.fileCopy)
 		mux.HandleFunc("GET /workspaces/{workspaceId}/files/{fileId}/versions", h.fileVersions)
+		mux.HandleFunc("POST /workspaces/{workspaceId}/files/{fileId}/versions", h.filesUpload)
 		mux.HandleFunc("GET /workspaces/{workspaceId}/settings/management/features/files", h.fileExportPage)
 	}
 	mux.HandleFunc("GET /workspaces/{workspaceId}/settings", h.settingsPage)

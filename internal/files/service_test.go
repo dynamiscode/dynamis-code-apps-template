@@ -454,6 +454,43 @@ func TestConcurrentWritersCannotShareReservation(t *testing.T) {
 	}
 }
 
+func TestConcurrentNativeRetryCannotCancelActiveWriter(t *testing.T) {
+	ctx := context.Background()
+	db := openTestDB(t)
+	auth, err := identity.NewService(db, config.SQLite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, err := auth.BootstrapFirstOwner(ctx, identity.BootstrapInput{Email: "native-writers@example.com", Password: "long-enough-password", WorkspaceName: "Native writers"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := newLocalStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := NewService(db, config.SQLite, auth, store, 5, 5, 0, "")
+	actor, err := auth.Authorize(ctx, owner.UserID, owner.WorkspaceID, identity.ResourcesWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reader := &gatedFileReader{started: make(chan struct{}), release: make(chan struct{})}
+	result := make(chan error, 1)
+	go func() {
+		_, err := service.UploadBrowser(ctx, actor, owner.WorkspaceID, "one.txt", reader, "same-native", 0, identity.AuditContext{})
+		result <- err
+	}()
+	<-reader.started
+	_, retryErr := service.UploadBrowser(ctx, actor, owner.WorkspaceID, "one.txt", strings.NewReader("hello"), "same-native", 0, identity.AuditContext{})
+	close(reader.release)
+	if err := <-result; err != nil {
+		t.Fatalf("original native writer = %v", err)
+	}
+	if !errors.Is(retryErr, ErrNotReady) {
+		t.Fatalf("concurrent native retry = %v", retryErr)
+	}
+}
+
 func TestExpiredWriterCannotRestartBeforeCleanup(t *testing.T) {
 	ctx := context.Background()
 	db := openTestDB(t)
@@ -673,6 +710,82 @@ func TestCleanupOutageRetainsCapacityUntilRetry(t *testing.T) {
 	}
 	if _, err := service.Initiate(ctx, actor, owner.WorkspaceID, input, identity.AuditContext{}); err != nil {
 		t.Fatalf("admission after cleanup = %v", err)
+	}
+}
+
+func TestBrowserStreamFailureRetainsIdentityAndCapacity(t *testing.T) {
+	ctx := context.Background()
+	db := openTestDB(t)
+	auth, err := identity.NewService(db, config.SQLite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, err := auth.BootstrapFirstOwner(ctx, identity.BootstrapInput{Email: "native-failure@example.com", Password: "long-enough-password", WorkspaceName: "Native"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := newLocalStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := NewService(db, config.SQLite, auth, &putFailureStore{ObjectStore: store}, 5, 5, 0, "")
+	actor, err := auth.Authorize(ctx, owner.UserID, owner.WorkspaceID, identity.ResourcesWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.UploadBrowser(ctx, actor, owner.WorkspaceID, "native.txt", strings.NewReader("hello"), "native-failure", 0, identity.AuditContext{}); err == nil {
+		t.Fatal("storage failure was ignored")
+	}
+	fileID, status, err := service.BrowserUnacknowledged(ctx, actor, owner.WorkspaceID)
+	if err != nil || fileID == 0 || status.State != "failed" || !status.CleanupPending {
+		t.Fatalf("failed operation = %s %+v %v", fileID, status, err)
+	}
+	retry, err := service.UploadBrowser(ctx, actor, owner.WorkspaceID, "native.txt", strings.NewReader("hello"), "native-failure", 0, identity.AuditContext{})
+	if err != nil || retry.ID != fileID || retry.Status != Failed {
+		t.Fatalf("failed operation retry = %+v, %v", retry, err)
+	}
+	if _, err := service.UploadBrowser(ctx, actor, owner.WorkspaceID, "other.txt", strings.NewReader("hello"), "native-other", 0, identity.AuditContext{}); !errors.Is(err, ErrNotReady) {
+		t.Fatalf("new operation before acknowledgement = %v", err)
+	}
+	if err := service.AcknowledgeBrowserOperation(ctx, actor, owner.WorkspaceID, fileID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.Initiate(ctx, actor, owner.WorkspaceID, InitiateInput{OriginalName: "other.txt", Size: 5}, identity.AuditContext{}); !errors.Is(err, ErrLimit) {
+		t.Fatalf("reservation released before cleanup = %v", err)
+	}
+	if cleaned, err := service.CleanupStaleFiles(ctx, time.Now()); cleaned != 1 || err != nil {
+		t.Fatalf("verified cleanup = %d, %v", cleaned, err)
+	}
+	if _, err := service.Initiate(ctx, actor, owner.WorkspaceID, InitiateInput{OriginalName: "other.txt", Size: 5}, identity.AuditContext{}); err != nil {
+		t.Fatalf("capacity after verified cleanup = %v", err)
+	}
+}
+
+func TestKnownSizeBrowserUploadsCanOverlap(t *testing.T) {
+	ctx := context.Background()
+	db := openTestDB(t)
+	auth, err := identity.NewService(db, config.SQLite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, err := auth.BootstrapFirstOwner(ctx, identity.BootstrapInput{Email: "parallel-browser@example.com", Password: "long-enough-password", WorkspaceName: "Parallel"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := newLocalStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := NewService(db, config.SQLite, auth, store, 5, 10, 0, "")
+	actor, err := auth.Authorize(ctx, owner.UserID, owner.WorkspaceID, identity.ResourcesWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, operation := range []string{"known-a", "known-b"} {
+		_, err := service.Initiate(ctx, actor, owner.WorkspaceID, InitiateInput{OriginalName: "file.txt", Size: 5, OperationID: operation, RecoverInBrowser: true}, identity.AuditContext{})
+		if err != nil {
+			t.Fatalf("known-size operation %s = %v", operation, err)
+		}
 	}
 }
 

@@ -926,7 +926,10 @@
 			} catch (error) {
 				if (this.operation !== operation) return;
 				this.request = null;
-				if (error?.code === "limit" || (!operation.id && ["invalid", "oversize", "accounting"].includes(error?.code))) {
+				if (!operation.id && error?.code === "pending") {
+					if (!this.clear()) return;
+					await this.recover();
+				} else if (error?.code === "limit" || (!operation.id && ["invalid", "oversize", "accounting"].includes(error?.code))) {
 					if (!this.clear()) return;
 					this.controls(false);
 					const messages = { limit: this.form.dataset.statusLimit, invalid: this.form.dataset.statusInvalid, oversize: this.form.dataset.statusOversize, accounting: this.form.dataset.statusAccounting };
