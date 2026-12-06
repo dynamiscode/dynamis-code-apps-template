@@ -91,7 +91,7 @@ func (s *Service) managedEmailFallbackNoticeInTx(ctx context.Context, tx *sql.Tx
 	_, err := s.CreateNotificationInTx(ctx, tx, Principal{AuthMethod: "system"}, NotificationInput{
 		RecipientUserID: recipient, WorkspaceID: workspace, NotificationType: "managed_email",
 		Title: "Check workspace email",
-		Body: body,
+		Body:  body,
 	}, AuditContext{})
 	if err != nil {
 		_, _ = tx.ExecContext(ctx, `ROLLBACK TO SAVEPOINT managed_email_notice`)
