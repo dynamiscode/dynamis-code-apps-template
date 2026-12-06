@@ -15,6 +15,7 @@ type ManagedWorkspaceInvitationSummary struct {
 	DeliveryFailed bool
 }
 
+// Management writes lock the manager workspace before the target and graph.
 func (s *Service) managedWorkspaceInvitationManager(ctx context.Context, tx *sql.Tx, actor Principal, permission Permission) error {
 	if err := s.lockOwnershipWorkspace(ctx, tx, actor.WorkspaceID); err != nil {
 		return err

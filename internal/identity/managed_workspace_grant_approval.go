@@ -15,10 +15,26 @@ func (s *Service) ResolveManagedWorkspaceGrants(ctx context.Context, actor Princ
 		return err
 	}
 	defer tx.Rollback()
+	current, err := s.authorizePrincipal(ctx, tx, actor, actor.WorkspaceID, WorkspaceUpdate)
+	if err != nil || current.Role != Owner {
+		return ErrForbidden
+	}
+	var lockedManager WorkspaceID
+	err = s.queryRow(ctx, tx, `SELECT managing_workspace_id FROM managed_workspace_relationships WHERE workspace_id = ?`, actor.WorkspaceID).Scan(&lockedManager)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrManagedGrantStale
+	}
+	if err != nil {
+		return err
+	}
+	// Lock the manager before the target and graph, matching manager operations.
+	if err := s.lockOwnershipWorkspace(ctx, tx, lockedManager); err != nil {
+		return err
+	}
 	if err := s.lockOwnershipWorkspace(ctx, tx, actor.WorkspaceID); err != nil {
 		return err
 	}
-	current, err := s.authorizePrincipal(ctx, tx, actor, actor.WorkspaceID, WorkspaceUpdate)
+	current, err = s.authorizePrincipal(ctx, tx, actor, actor.WorkspaceID, WorkspaceUpdate)
 	if err != nil || current.Role != Owner {
 		return ErrForbidden
 	}
@@ -44,7 +60,7 @@ func (s *Service) ResolveManagedWorkspaceGrants(ctx context.Context, actor Princ
 	if view.Pending != nil && view.Pending.Expired {
 		return ErrManagedGrantExpired
 	}
-	if view.ManagingWorkspaceID != manager || view.Revision != revision {
+	if manager != lockedManager || view.ManagingWorkspaceID != manager || view.Revision != revision {
 		return ErrManagedGrantStale
 	}
 	grants, err := decodeManagementGrants(encoded)
