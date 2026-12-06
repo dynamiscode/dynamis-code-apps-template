@@ -76,7 +76,7 @@ func TestStreamedS3UploadStaysPendingUntilComplete(t *testing.T) {
 }
 
 // Failed writes retain their reservation until storage fencing and cleanup succeed.
-func TestStreamedS3WriteFailureReleasesQuota(t *testing.T) {
+func TestStreamedS3WriteFailureRetainsQuota(t *testing.T) {
 	ctx := context.Background()
 	db := openTestDB(t)
 	auth, err := identity.NewService(db, config.SQLite)
