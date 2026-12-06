@@ -234,8 +234,8 @@ func TestBookingRequestsReminderAndReplacesOrCancelsIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	admittedSender := &restrictionAfterAdmissionSender{db: db, workspace: owner.WorkspaceID}
-	if err := s.ReminderHandler(admittedSender)(ctx, admittedJob); err != nil || admittedSender.calls != 1 {
-		t.Fatalf("admitted reminder: calls=%d err=%v", admittedSender.calls, err)
+	if err := s.ReminderHandler(admittedSender)(ctx, admittedJob); err != (jobs.Failure{Category: "reminder-authorization"}) || admittedSender.calls != 0 {
+		t.Fatalf("restricted reminder: calls=%d err=%v", admittedSender.calls, err)
 	}
 	if _, err := db.Exec(`DELETE FROM managed_feature_restrictions WHERE workspace_id = ? AND feature = 'clients'`, owner.WorkspaceID); err != nil {
 		t.Fatal(err)

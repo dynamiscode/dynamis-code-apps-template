@@ -250,6 +250,13 @@ func (s *Service) ReminderHandler(sender mail.Sender) jobs.Handler {
 			return err
 		}
 		defer tx.Rollback()
+		available, err = s.auth.FeatureAvailableInTx(ctx, tx, job.WorkspaceID, "clients")
+		if err != nil {
+			return err
+		}
+		if !available {
+			return s.denyReminder(ctx, tx, job.WorkspaceID)
+		}
 		principal, err := s.reminderPrincipal(ctx, tx, job.WorkspaceID)
 		if errors.Is(err, sql.ErrNoRows) || errors.Is(err, identity.ErrForbidden) || errors.Is(err, identity.ErrInvalidToken) {
 			return s.denyReminder(ctx, tx, job.WorkspaceID)

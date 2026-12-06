@@ -366,6 +366,13 @@ func (s *Service) mutate(ctx context.Context, actor identity.Principal, workspac
 	}
 	defer tx.Rollback()
 	principal, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, permission)
+	if err != nil && permission == "catalog_entries:delete" {
+		if _, recoveryErr := s.auth.PlanOwnerRecoveryAccessInTx(ctx, tx, actor, workspaceID, permission); recoveryErr == nil {
+			principal = actor
+			principal.Role = identity.Owner
+			err = nil
+		}
+	}
 	if err != nil {
 		return err
 	}

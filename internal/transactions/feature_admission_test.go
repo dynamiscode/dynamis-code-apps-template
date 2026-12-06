@@ -10,7 +10,7 @@ import (
 	"example.com/dynamis-code/apps-template/internal/platform/database"
 )
 
-func TestRestrictedTransactionsDenyWritesButPreserveReads(t *testing.T) {
+func TestRestrictedTransactionsDenyAccessAndRetainData(t *testing.T) {
 	ctx := context.Background()
 	db, err := database.Open(ctx, config.Database{Driver: config.SQLite, SQLitePath: ":memory:", MaxOpenConns: 1, MaxIdleConns: 1})
 	if err != nil {
@@ -66,6 +66,12 @@ func TestRestrictedTransactionsDenyWritesButPreserveReads(t *testing.T) {
 	}
 	if _, err := s.ChangeCategory(ctx, actor, child, 0, "Denied", false); !errors.Is(err, identity.ErrForbidden) {
 		t.Fatalf("category: %v", err)
+	}
+	if _, err := s.List(ctx, actor, child, ListFilter{Page: 1}); !errors.Is(err, identity.ErrForbidden) {
+		t.Fatalf("restricted read: %v", err)
+	}
+	if err := auth.SetManagedFeatureRestriction(ctx, parent, child, "transactions", false, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
 	}
 	entries, err := s.List(ctx, actor, child, ListFilter{Page: 1})
 	if err != nil || len(entries) != 1 || entries[0].ID != entry.ID {
