@@ -225,6 +225,8 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("POST /workspaces/{workspaceId}/settings/managed-workspaces", h.managedWorkspacePage)
 	mux.HandleFunc("GET /workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/grants", h.managedGrantPage)
 	mux.HandleFunc("POST /workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/grants", h.managedGrantPage)
+	mux.HandleFunc("GET /workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/connections", h.managedConnectionsPage)
+	mux.HandleFunc("POST /workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/connections", h.managedConnectionsPage)
 	mux.HandleFunc("GET /workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/limits", h.managedLimitsPage)
 	mux.HandleFunc("POST /workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/limits", h.managedLimitsPage)
 	mux.HandleFunc("GET /workspaces/{workspaceId}/settings/management/limits", h.managedLimitsPage)

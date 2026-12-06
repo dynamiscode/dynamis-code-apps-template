@@ -109,6 +109,11 @@ func TestWorkspaceEmailSettingsAreAdminOnlyAndLoginTested(t *testing.T) {
 		!strings.Contains(failed.Body.String(), `role="alert"`) || !strings.Contains(failed.Body.String(), `tabindex="-1"`) {
 		t.Fatalf("failed login save = %d, body=%s", failed.Code, failed.Body.String())
 	}
+	if !strings.Contains(failed.Body.String(), `value="127.0.0.1"`) ||
+		!strings.Contains(failed.Body.String(), `value="mailer@example.com"`) ||
+		strings.Contains(failed.Body.String(), "wrong-pass") {
+		t.Fatalf("failed save did not preserve non-secret input safely: %s", failed.Body.String())
+	}
 	if count := countWorkspaceEmail(t, db); count != 0 {
 		t.Fatalf("failed login stored %d settings rows", count)
 	}

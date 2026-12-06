@@ -10,6 +10,7 @@ import (
 	"example.com/dynamis-code/apps-template/internal/mcpserver"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 	"example.com/dynamis-code/apps-template/internal/transactions"
+	"example.com/dynamis-code/apps-template/internal/workspaceemail"
 )
 
 func registerAgent(
@@ -17,10 +18,11 @@ func registerAgent(
 	identityService *identity.Service,
 	clientService *clients.Service,
 	transactionsService *transactions.Service,
+	mailer *workspaceemail.Service,
 	cfg config.Config,
 ) {
 	mux.Handle("/mcp", httpapi.Wrap(
-		mcpserver.NewHandler(identityService, cfg.MCP, slog.Default(), mcpserver.WithManagement(), mcpserver.WithClients(clientService), mcpserver.WithTransactions(transactionsService)),
+		mcpserver.NewHandler(identityService, cfg.MCP, slog.Default(), mcpserver.WithManagement(), mcpserver.WithManagedConnections(mailer), mcpserver.WithClients(clientService), mcpserver.WithTransactions(transactionsService)),
 		cfg.HTTP, slog.Default(),
 	))
 	if metadata := mcpserver.NewProtectedResourceMetadataHandler(cfg.MCP); metadata != nil {
