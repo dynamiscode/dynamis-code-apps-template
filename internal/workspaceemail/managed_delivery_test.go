@@ -74,6 +74,13 @@ func TestManagedConnectionDeliveryKeepsSnapshotUntilReapplied(t *testing.T) {
 	if err := service.ApplyManaged(ctx, manager, target, preview.ReviewToken, identity.AuditContext{}); err != nil {
 		t.Fatal(err)
 	}
+	preview, err = service.Managed(ctx, manager, target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if preview.DeliveryFailed {
+		t.Fatal("replacement snapshot inherited the old delivery failure")
+	}
 	if err := service.SendFor(ctx, target.String(), "recipient@example.com", "subject", "body"); err != nil {
 		t.Fatal(err)
 	}

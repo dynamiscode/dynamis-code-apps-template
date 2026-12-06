@@ -35,9 +35,10 @@ const (
 )
 
 var (
-	ErrInvalidInput = errors.New("workspace email settings are invalid")
-	ErrSecretKey    = errors.New("workspace email encryption key is unavailable")
-	ErrUnreadable   = errors.New("workspace email password cannot be opened")
+	ErrInvalidInput  = errors.New("workspace email settings are invalid")
+	ErrSettingsStale = errors.New("workspace email settings changed; review and save again")
+	ErrSecretKey     = errors.New("workspace email encryption key is unavailable")
+	ErrUnreadable    = errors.New("workspace email password cannot be opened")
 	// ErrPasswordRequired means the server or login changed, so the password must be re-entered.
 	ErrPasswordRequired = errors.New("workspace email password must be entered when the server changes")
 	// ErrAccountTokenRequired means a Postmark save has no stored Account API token to reuse.
@@ -328,7 +329,7 @@ func (s *Service) Save(ctx context.Context, actor identity.Principal, workspaceI
 		}
 	}
 	passwordChanged := input.Password != "" || (found && existing.ciphertext != "" && sealed.ciphertext == "")
-	return s.store(ctx, actor, workspaceID, input, sealed, domainStatus, found, passwordChanged, audit)
+	return s.store(ctx, actor, workspaceID, input, sealed, domainStatus, existing, found, passwordChanged, audit)
 }
 
 // resolvedSecret is the Postmark account token for a save: the sealed value to store,
@@ -424,6 +425,7 @@ func (s *Service) store(
 	input SaveInput,
 	sealed sealedSecrets,
 	domainStatus string,
+	existing stored,
 	existed, passwordChanged bool,
 	audit identity.AuditContext,
 ) error {
@@ -447,6 +449,13 @@ func (s *Service) store(
 		return err
 	} else if locked {
 		return identity.ErrForbidden
+	}
+	current, found, err := s.loadFrom(ctx, tx, workspaceID)
+	if err != nil {
+		return err
+	}
+	if found != existed || (found && current != existing) {
+		return ErrSettingsStale
 	}
 	if _, err := s.exec(ctx, tx, `
 		INSERT INTO workspace_email_settings (

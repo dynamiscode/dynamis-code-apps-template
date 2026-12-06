@@ -2,6 +2,7 @@ package bootstrap
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
@@ -95,6 +96,12 @@ func TestManagedConnectionMCPBootstrap(t *testing.T) {
 	if rest.Code != http.StatusOK || !strings.Contains(rest.Body.String(), "Managed connection target") {
 		t.Fatalf("REST managed connection review = %d %s", rest.Code, rest.Body.String())
 	}
+	var review struct {
+		ReviewToken string `json:"reviewToken"`
+	}
+	if err := json.Unmarshal(rest.Body.Bytes(), &review); err != nil || review.ReviewToken == "" {
+		t.Fatalf("REST review token missing: %v", err)
+	}
 	cli := serveMatrixAppctl(f.app.Handler, f.bAdmin, []string{"connections", "review", "--workspace", f.b.id.String(), "--target", target.String()})
 	if cli.Code != 0 || !strings.Contains(cli.Body.String(), "Managed connection target") {
 		t.Fatalf("CLI managed connection review = %d %s", cli.Code, cli.Body.String())
@@ -103,5 +110,33 @@ func TestManagedConnectionMCPBootstrap(t *testing.T) {
 	response := serveMatrixMCP(f.app.Handler, f.bAdmin, request, http.StatusOK)
 	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), "Managed connection target") {
 		t.Fatalf("MCP managed connection review = %d %s", response.Code, response.Body.String())
+	}
+	var managerID identity.UserID
+	if err := f.app.DB.QueryRow(`SELECT id FROM users WHERE email = ?`, "b-admin@example.com").Scan(&managerID); err != nil {
+		t.Fatal(err)
+	}
+	manager, err := f.app.Identity.Authorize(context.Background(), managerID, f.b.id, identity.WorkspaceUpdate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.app.Identity.UpdateManagedWorkspaceGrants(context.Background(), manager, target, 0, identity.ManagementGrants{}, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	rest = serveMatrixREST(f.app.Handler, f.bAdmin, matrixRequest{method: http.MethodGet, path: path})
+	if rest.Code != http.StatusForbidden || strings.Contains(rest.Body.String(), "Managed connection target") {
+		t.Fatalf("REST retained revoked authority: %d %s", rest.Code, rest.Body.String())
+	}
+	response = serveMatrixMCP(f.app.Handler, f.bAdmin, request, http.StatusOK)
+	if response.Code != http.StatusForbidden || strings.Contains(response.Body.String(), "Managed connection target") {
+		t.Fatalf("MCP retained revoked authority: %d %s", response.Code, response.Body.String())
+	}
+	rest = serveMatrixREST(f.app.Handler, f.bAdmin, matrixRequest{method: http.MethodPut, path: path, body: `{"reviewToken":"` + review.ReviewToken + `"}`})
+	if rest.Code != http.StatusForbidden {
+		t.Fatalf("REST accepted revoked review: %d %s", rest.Code, rest.Body.String())
+	}
+	mutation := mcpCall("managed_connection_apply_v1", map[string]any{"workspaceId": f.b.id.String(), "targetId": target.String(), "reviewToken": review.ReviewToken})
+	response = serveMatrixMCP(f.app.Handler, f.bAdmin, mutation, http.StatusOK)
+	if response.Code != http.StatusForbidden {
+		t.Fatalf("MCP accepted revoked review: %d %s", response.Code, response.Body.String())
 	}
 }
