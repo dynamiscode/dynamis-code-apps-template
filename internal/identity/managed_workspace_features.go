@@ -109,6 +109,18 @@ func (s *Service) featureAvailable(ctx context.Context, q rowQueryer, workspace 
 
 // SetManagedFeatureRestriction changes only the direct manager's control.
 func (s *Service) SetManagedFeatureRestriction(ctx context.Context, actor Principal, target WorkspaceID, feature string, restricted bool, audit AuditContext) error {
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := s.setManagedFeatureRestrictionInTx(ctx, tx, actor, target, feature, restricted, audit); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (s *Service) setManagedFeatureRestrictionInTx(ctx context.Context, tx *sql.Tx, actor Principal, target WorkspaceID, feature string, restricted bool, audit AuditContext) error {
 	var version int
 	switch feature {
 	case "clients":
@@ -122,11 +134,6 @@ func (s *Service) SetManagedFeatureRestriction(ctx context.Context, actor Princi
 	default:
 		return ErrForbidden
 	}
-	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
 	if err := s.AuthorizeManagedWorkspaceInTx(ctx, tx, actor, target, ManagementFeatures); err != nil {
 		return err
 	}
@@ -144,6 +151,7 @@ func (s *Service) SetManagedFeatureRestriction(ctx context.Context, actor Princi
 	if parent != actor.WorkspaceID {
 		return ErrForbidden
 	}
+	var err error
 	if restricted {
 		_, err = s.exec(ctx, tx, `INSERT INTO managed_feature_restrictions (workspace_id, feature) VALUES (?, ?) ON CONFLICT (workspace_id, feature) DO NOTHING`, target, feature)
 	} else {
@@ -155,7 +163,7 @@ func (s *Service) SetManagedFeatureRestriction(ctx context.Context, actor Princi
 	if err := s.audit(ctx, tx, AuditEvent{EventType: "managed_workspace.feature_restriction", ActorUserID: actor.UserID, AuthMethod: actor.AuthMethod, WorkspaceID: actor.WorkspaceID, TargetType: "workspace", TargetKey: int64(target), Action: "managed_workspace.feature_restriction", Outcome: "success", RequestID: audit.RequestID, SourceAddress: audit.SourceAddress, Metadata: metadata(map[string]any{"feature": feature, "restricted": restricted}), CreatedAt: s.now().UTC()}); err != nil {
 		return err
 	}
-	return tx.Commit()
+	return nil
 }
 
 func featureForPermission(permission Permission) string {
