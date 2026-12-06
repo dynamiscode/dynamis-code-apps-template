@@ -19,7 +19,7 @@ import (
 
 const maxResponseBytes = 1 << 20
 
-const usageLine = "usage: appctl <clients|fields|transactions|management> <command> [flags]"
+const usageLine = "usage: appctl <clients|fields|transactions|management|connections> <command> [flags]"
 
 // collections maps each resource to its collection path under a workspace.
 var collections = map[string]string{
@@ -75,6 +75,9 @@ func Run(args []string, getenv func(string) string, stdout, stderr io.Writer) in
 	}
 	if args[0] == "management" {
 		return runManagement(args, getenv, stdout, stderr)
+	}
+	if args[0] == "connections" {
+		return runConnections(args, getenv, stdout, stderr)
 	}
 	resource, command := args[0], args[1]
 	if _, ok := collections[resource]; !ok {
