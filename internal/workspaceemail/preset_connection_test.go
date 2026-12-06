@@ -50,6 +50,13 @@ func TestPresetConnectionSnapshotAndAuthority(t *testing.T) {
 	if strings.Contains(string(snapshot), "original-secret") {
 		t.Fatal("snapshot exposed plaintext credential")
 	}
+	summary, err := service.DescribePresetConnection(snapshot)
+	if err != nil || summary != (identity.PresetConnectionSummary{Provider: ProviderSMTP, SenderAddress: "mailer@example.com", SenderName: "Dynamis"}) {
+		t.Fatalf("captured connection summary = %+v, %v", summary, err)
+	}
+	if _, err := service.DescribePresetConnection([]byte(`{}`)); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("invalid snapshot summary: %v", err)
+	}
 	if err := service.Save(ctx, actor, actor.WorkspaceID, validInput("rotated-secret"), identity.AuditContext{}); err != nil {
 		t.Fatal(err)
 	}
