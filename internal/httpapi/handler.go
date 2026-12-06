@@ -217,6 +217,7 @@ func newHandlerWithIntake(
 		"getManagedGrants": h.getManagedGrants, "updateManagedGrants": h.updateManagedGrants,
 		"reviewManagedConnection": h.managedConnection, "applyManagedConnection": h.managedConnection, "removeManagedConnection": h.managedConnection,
 		"getOwnManagementGrants": h.getOwnManagementGrants, "resolveManagedGrants": h.resolveManagedGrants,
+		"getManagedLimits": h.getManagedLimits, "getOwnManagedLimits": h.getManagedLimits, "updateManagedLimits": h.updateManagedLimits,
 		"listWorkspaceRoles": h.listWorkspaceRoles, "listWorkspaceRoleCatalog": h.listWorkspaceRoleCatalog,
 		"getWorkspaceRole": h.getWorkspaceRole, "previewWorkspaceRoleChange": h.previewWorkspaceRoleChange,
 		"applyWorkspaceRoleChange": h.applyWorkspaceRoleChange, "listMemberWorkspaceRoles": h.listMemberWorkspaceRoles,

@@ -89,6 +89,7 @@ func WithManagement() Option {
 }
 
 func registerManagementTools(h *handler, server *mcp.Server) {
+	registerManagedLimitTools(h, server)
 	read := &mcp.ToolAnnotations{ReadOnlyHint: true, DestructiveHint: &falseValue, IdempotentHint: true, OpenWorldHint: &falseValue}
 	write := &mcp.ToolAnnotations{ReadOnlyHint: false, DestructiveHint: &falseValue, IdempotentHint: false, OpenWorldHint: &falseValue}
 	addTool(server, h, &mcp.Tool{Name: "managed_grants_get_v1", Description: "Read management grants for an authorized managed workspace without accessing its data.", Annotations: read}, nil, func(ctx context.Context, req *mcp.CallToolRequest, input managedGrantInput) (managedGrantOutput, toolRun) {
