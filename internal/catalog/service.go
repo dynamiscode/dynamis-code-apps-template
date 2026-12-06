@@ -119,6 +119,13 @@ func (s *Service) Create(ctx context.Context, actor identity.Principal, workspac
 	if !principal.Permissions["prices:create"] || !principal.Permissions["currencies:read"] {
 		return Entry{}, identity.ErrForbidden
 	}
+	available, err := s.auth.FeatureAvailableInTx(ctx, tx, workspaceID, "catalog")
+	if err != nil {
+		return Entry{}, err
+	}
+	if !available {
+		return Entry{}, identity.ErrForbidden
+	}
 	name = strings.TrimSpace(name)
 	if name == "" || (duration != nil && *duration <= 0) || len(prices) == 0 {
 		return Entry{}, ErrInvalidInput
@@ -226,6 +233,13 @@ func (s *Service) updateRevisionOnce(ctx context.Context, actor identity.Princip
 	principal, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, "catalog_entries:update")
 	if err != nil {
 		return err
+	}
+	available, err := s.auth.FeatureAvailableInTx(ctx, tx, workspaceID, "catalog")
+	if err != nil {
+		return err
+	}
+	if !available {
+		return identity.ErrForbidden
 	}
 	result, err := operation(tx)
 	if err != nil {
@@ -358,6 +372,15 @@ func (s *Service) mutate(ctx context.Context, actor identity.Principal, workspac
 	if (permission == "prices:update" || permission == "prices:delete") && (!principal.Permissions["catalog_entries:read"] || !principal.Permissions["currencies:read"]) {
 		return identity.ErrForbidden
 	}
+	if permission != "catalog_entries:delete" || principal.Role != identity.Owner {
+		available, err := s.auth.FeatureAvailableInTx(ctx, tx, workspaceID, "catalog")
+		if err != nil {
+			return err
+		}
+		if !available {
+			return identity.ErrForbidden
+		}
+	}
 	result, err := operation(tx)
 	if err != nil {
 		if !principal.Permissions["catalog_entries:read"] && (errors.Is(err, ErrInUse) || errors.Is(err, ErrNotFound)) {
@@ -392,6 +415,13 @@ func (s *Service) AddPrice(ctx context.Context, actor identity.Principal, worksp
 		return PriceOption{}, err
 	}
 	if !principal.Permissions["catalog_entries:read"] || !principal.Permissions["currencies:read"] {
+		return PriceOption{}, identity.ErrForbidden
+	}
+	available, err := s.auth.FeatureAvailableInTx(ctx, tx, workspaceID, "catalog")
+	if err != nil {
+		return PriceOption{}, err
+	}
+	if !available {
 		return PriceOption{}, identity.ErrForbidden
 	}
 	if err := validatePrice(&option); err != nil {

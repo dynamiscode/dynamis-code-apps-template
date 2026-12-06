@@ -138,6 +138,13 @@ func (s *Service) Upload(ctx context.Context, actor identity.Principal, workspac
 	if err != nil {
 		return File{}, err
 	}
+	s.finalizationMu.Lock()
+	defer s.finalizationMu.Unlock()
+	tx, err := s.contentTx(ctx, actor, file.WorkspaceID)
+	if err != nil {
+		return File{}, err
+	}
+	defer tx.Rollback()
 	input, err := os.Open(temporary)
 	if err != nil {
 		return File{}, err
@@ -145,13 +152,14 @@ func (s *Service) Upload(ctx context.Context, actor identity.Principal, workspac
 	putErr := s.store.Put(ctx, s.storedObjectKey(file), input, size, detected)
 	closeErr := input.Close()
 	if putErr != nil {
+		tx.Rollback()
 		s.markFailed(ctx, file.ID)
 		return File{}, putErr
 	}
 	if closeErr != nil {
 		return File{}, closeErr
 	}
-	return s.complete(ctx, actor, file, size, detected, digest, audit)
+	return s.completeDB(ctx, tx, actor, file, size, detected, digest, audit)
 }
 
 func (s *Service) PutContent(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, fileID FileID, source io.Reader, audit identity.AuditContext) (File, error) {
@@ -179,6 +187,11 @@ func (s *Service) PutContent(ctx context.Context, actor identity.Principal, work
 		s.markFailed(ctx, file.ID)
 		return File{}, ErrInvalidInput
 	}
+	tx, err := s.contentTx(ctx, actor, file.WorkspaceID)
+	if err != nil {
+		return File{}, err
+	}
+	defer tx.Rollback()
 	input, err := os.Open(temporary)
 	if err != nil {
 		return File{}, err
@@ -186,6 +199,7 @@ func (s *Service) PutContent(ctx context.Context, actor identity.Principal, work
 	putErr := s.store.Put(ctx, s.storedObjectKey(file), input, size, detected)
 	closeErr := input.Close()
 	if putErr != nil {
+		tx.Rollback()
 		s.releasePending(ctx, file)
 		return File{}, putErr
 	}
@@ -193,9 +207,12 @@ func (s *Service) PutContent(ctx context.Context, actor identity.Principal, work
 		return File{}, closeErr
 	}
 	if s.store.RequiresCompletion() {
+		if err := tx.Commit(); err != nil {
+			return File{}, err
+		}
 		return file, nil
 	}
-	return s.completeDB(ctx, actor, file, size, detected, digest, audit)
+	return s.completeDB(ctx, tx, actor, file, size, detected, digest, audit)
 }
 
 func (s *Service) Complete(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, fileID FileID, audit identity.AuditContext) (File, error) {
@@ -244,7 +261,12 @@ func (s *Service) Complete(ctx context.Context, actor identity.Principal, worksp
 		s.markFailed(ctx, file.ID)
 		return File{}, ErrInvalidInput
 	}
-	return s.completeDB(ctx, actor, file, size, detected, digest, audit)
+	tx, err := s.contentTx(ctx, actor, file.WorkspaceID)
+	if err != nil {
+		return File{}, err
+	}
+	defer tx.Rollback()
+	return s.completeDB(ctx, tx, actor, file, size, detected, digest, audit)
 }
 
 func (s *Service) List(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, limit int) ([]File, error) {
@@ -458,6 +480,13 @@ func (s *Service) reserve(ctx context.Context, actor identity.Principal, workspa
 	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, "files:create"); err != nil {
 		return File{}, identity.ErrForbidden
 	}
+	available, err := s.auth.FeatureAvailableInTx(ctx, tx, workspaceID, "files")
+	if err != nil {
+		return File{}, err
+	}
+	if !available {
+		return File{}, identity.ErrForbidden
+	}
 	var used int64
 	if err := tx.QueryRowContext(ctx, database.Rebind(s.driver,
 		"SELECT COALESCE(SUM(size), 0) FROM files WHERE workspace_id = ? AND status IN (?, ?, ?)",
@@ -482,21 +511,28 @@ func (s *Service) reserve(ctx context.Context, actor identity.Principal, workspa
 	return file, nil
 }
 
-func (s *Service) complete(ctx context.Context, actor identity.Principal, file File, size int64, detected string, digest [32]byte, audit identity.AuditContext) (File, error) {
-	s.finalizationMu.Lock()
-	defer s.finalizationMu.Unlock()
-	return s.completeDB(ctx, actor, file, size, detected, digest, audit)
-}
-
-func (s *Service) completeDB(ctx context.Context, actor identity.Principal, file File, size int64, detected string, digest [32]byte, audit identity.AuditContext) (File, error) {
+func (s *Service) contentTx(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID) (*sql.Tx, error) {
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {
-		return File{}, err
+		return nil, err
 	}
-	defer tx.Rollback()
-	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, file.WorkspaceID, "files:create"); err != nil {
-		return File{}, identity.ErrForbidden
+	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, "files:create"); err != nil {
+		tx.Rollback()
+		return nil, identity.ErrForbidden
 	}
+	available, err := s.auth.FeatureAvailableInTx(ctx, tx, workspaceID, "files")
+	if err != nil {
+		tx.Rollback()
+		return nil, err
+	}
+	if !available {
+		tx.Rollback()
+		return nil, identity.ErrForbidden
+	}
+	return tx, nil
+}
+
+func (s *Service) completeDB(ctx context.Context, tx *sql.Tx, actor identity.Principal, file File, size int64, detected string, digest [32]byte, audit identity.AuditContext) (File, error) {
 	now := s.now().UTC()
 	var used int64
 	if err := tx.QueryRowContext(ctx, database.Rebind(s.driver,
