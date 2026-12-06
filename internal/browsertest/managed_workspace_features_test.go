@@ -5,14 +5,18 @@ package browsertest
 import (
 	"context"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
+	appfiles "example.com/dynamis-code/apps-template/internal/files"
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 	"example.com/dynamis-code/apps-template/internal/platform/database"
 	"example.com/dynamis-code/apps-template/internal/web"
+	"github.com/chromedp/cdproto/browser"
 	"github.com/chromedp/chromedp"
 	"github.com/chromedp/chromedp/kb"
 )
@@ -61,7 +65,20 @@ func TestManagedFeatureJourney(t *testing.T) {
 	if _, err := db.Exec(`INSERT INTO managed_workspace_relationships (workspace_id, managing_workspace_id, created_at, grants) VALUES (?, ?, ?, ?)`, grandchild, child, now, `{"features":{"exercise":true,"delegate":true}}`); err != nil {
 		t.Fatal(err)
 	}
-	handler, err := web.NewHandler(auth, cfg.HTTP, "")
+	cfg.Storage.LocalPath = t.TempDir()
+	store, err := appfiles.NewStore(ctx, cfg.Storage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fileService := appfiles.NewService(db, cfg.Database.Driver, auth, store, cfg.Storage.MaxObjectBytes, cfg.Storage.MaxWorkspaceBytes, cfg.Storage.SignedURLTTL, "")
+	childOwner, err := auth.Authorize(ctx, owner.UserID, child, "files:create")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fileService.Upload(ctx, childOwner, child, "retained.txt", strings.NewReader("retained content"), identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	handler, err := web.NewHandlerWithServicesAndFiles(auth, nil, nil, cfg.HTTP, fileService, "", "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,6 +93,8 @@ func TestManagedFeatureJourney(t *testing.T) {
 	grantKeyboardActivate(t, tab, `a[href$="/features"]`, kb.Enter)
 	grantKeyboardActivate(t, tab, `button[value="restrict"]`, kb.Enter)
 	eventually(t, tab, `document.body.textContent.includes("Restricted by Manager")`, "restriction source missing")
+	grantKeyboardActivate(t, tab, `form:has(input[value="files"]) button[value="restrict"]`, kb.Enter)
+	eventually(t, tab, `document.querySelector('form:has(input[value="files"]) button[value="allow"]') !== null`, "file restriction not saved")
 	if eval[bool](t, tab, `document.documentElement.scrollWidth > innerWidth`) {
 		t.Fatal("features overflow on mobile")
 	}
@@ -94,5 +113,21 @@ func TestManagedFeatureJourney(t *testing.T) {
 	eventually(t, tab, `document.body.textContent.includes("Restricted by Manager")`, "owner did not see restriction source")
 	if eval[bool](t, tab, `!!document.querySelector('button[value="allow"],button[value="restrict"]')`) {
 		t.Fatal("owner can edit manager restriction")
+	}
+	grantKeyboardActivate(t, tab, `a[href$="/features/files"]`, kb.Enter)
+	eventually(t, tab, `document.body.textContent.includes("retained.txt")`, "retained file not listed")
+	expectNoCriticalOrSeriousAxe(t, tab)
+	downloads := t.TempDir()
+	call(t, tab, browser.SetDownloadBehavior, browser.SetDownloadBehaviorParams{Behavior: browser.SetDownloadBehaviorBehaviorAllow, DownloadPath: downloads})
+	grantKeyboardActivate(t, tab, `a[href*="export=1"]`, kb.Enter)
+	deadline := time.Now().Add(actionWait)
+	for {
+		if content, err := os.ReadFile(filepath.Join(downloads, "retained.txt")); err == nil && string(content) == "retained content" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("owner export download did not arrive")
+		}
+		time.Sleep(100 * time.Millisecond)
 	}
 }

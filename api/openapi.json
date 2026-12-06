@@ -162,7 +162,7 @@
     "/api/v1/workspaces/{workspaceId}/files": {
       "get": {
         "operationId": "listFiles", "security": [{"bearerAuth": []}],
-        "parameters": [{"$ref": "#/components/parameters/WorkspaceId"}, {"$ref": "#/components/parameters/PageLimit"}],
+        "parameters": [{"$ref": "#/components/parameters/WorkspaceId"}, {"$ref": "#/components/parameters/PageLimit"}, {"name": "export", "in": "query", "description": "Set to 1 for an authorized owner export, including restricted files.", "schema": {"type": "string", "enum": ["1"]}}, {"name": "page", "in": "query", "description": "One-based export page; only valid with export=1.", "schema": {"type": "integer", "minimum": 1}}],
         "responses": {"200": {"description": "Ready workspace files", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/FilePage"}}}}, "401": {"$ref": "#/components/responses/Problem"}, "403": {"$ref": "#/components/responses/Problem"}}
       },
       "post": {
@@ -196,7 +196,7 @@
       },
       "get": {
         "operationId": "getFileContent", "security": [{"bearerAuth": []}],
-        "parameters": [{"$ref": "#/components/parameters/WorkspaceId"}, {"$ref": "#/components/parameters/FileId"}],
+        "parameters": [{"$ref": "#/components/parameters/WorkspaceId"}, {"$ref": "#/components/parameters/FileId"}, {"name": "export", "in": "query", "description": "Set to 1 for an authorized owner export of restricted content.", "schema": {"type": "string", "enum": ["1"]}}],
         "responses": {"200": {"description": "Private file content or redirect to a short-lived object URL", "headers": {"Content-Disposition": {"schema": {"type": "string"}}}, "content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}}}, "302": {"description": "Redirect to a short-lived private object URL"}, "401": {"$ref": "#/components/responses/Problem"}, "403": {"$ref": "#/components/responses/Problem"}, "404": {"$ref": "#/components/responses/Problem"}}
       }
     },
@@ -1327,7 +1327,7 @@
       "InitiateFileRequest": {"type": "object", "additionalProperties": false, "required": ["originalName", "size"], "properties": {"originalName": {"type": "string", "maxLength": 255}, "size": {"type": "integer", "minimum": 1}, "contentType": {"type": "string", "maxLength": 255}}},
       "File": {"type": "object", "required": ["id", "workspaceId", "ownerUserId", "originalName", "size", "status", "createdAt", "updatedAt"], "properties": {"id": {"type": "string"}, "workspaceId": {"type": "string"}, "ownerUserId": {"type": ["string", "null"]}, "originalName": {"type": "string"}, "detectedMime": {"type": "string"}, "size": {"type": "integer", "minimum": 1}, "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}, "status": {"type": "string", "enum": ["pending", "ready", "failed"]}, "createdAt": {"type": "string", "format": "date-time"}, "updatedAt": {"type": "string", "format": "date-time"}}},
       "FileResponse": {"allOf": [{"$ref": "#/components/schemas/File"}, {"type": "object", "properties": {"uploadUrl": {"type": "string", "format": "uri-reference"}, "uploadHeaders": {"type": "object", "additionalProperties": {"type": "string"}}, "completeUrl": {"type": "string", "format": "uri-reference"}, "downloadUrl": {"type": "string", "format": "uri-reference"}}}]},
-      "FilePage": {"type": "object", "required": ["files"], "properties": {"files": {"type": "array", "items": {"$ref": "#/components/schemas/File"}}}},
+      "FilePage": {"type": "object", "required": ["files"], "properties": {"files": {"type": "array", "items": {"$ref": "#/components/schemas/File"}}, "total": {"type": "integer"}, "page": {"type": "integer"}}},
       "ExportWorkspace": {"type": "object", "required": ["id", "name", "createdAt"], "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "locale": {"type": "string", "enum": ["en", "es"]}, "createdAt": {"type": "string", "format": "date-time"}}},
       "ExportMember": {"type": "object", "required": ["userId", "email", "role", "createdAt"], "properties": {"userId": {"type": "string"}, "email": {"type": "string", "format": "email"}, "role": {"type": "string", "enum": ["owner", "admin", "member", "viewer"]}, "createdAt": {"type": "string", "format": "date-time"}}},
       "ExportAuditEvent": {"type": "object", "required": ["id", "eventType", "authMethod", "targetType", "action", "outcome", "metadata", "createdAt"], "properties": {"id": {"type": "string"}, "eventType": {"type": "string"}, "actorUserId": {"type": "string"}, "authMethod": {"type": "string"}, "workspaceId": {"type": "string"}, "targetType": {"type": "string"}, "targetId": {"type": "string"}, "action": {"type": "string"}, "outcome": {"type": "string"}, "requestId": {"type": "string"}, "sourceAddress": {"type": "string"}, "metadata": {}, "createdAt": {"type": "string", "format": "date-time"}}},

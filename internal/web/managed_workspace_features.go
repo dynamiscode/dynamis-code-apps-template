@@ -24,7 +24,7 @@ func (h *Handler) managedFeaturePage(w http.ResponseWriter, r *http.Request) {
 		h.renderError(w, http.StatusForbidden)
 		return
 	}
-	data := managedFeaturePageData{Path: r.URL.Path, Manager: manager && view.ManagingWorkspaceID == workspace}
+	data := managedFeaturePageData{Path: r.URL.Path, Manager: manager && view.ManagingWorkspaceID == workspace, Owner: !manager && principal.Role == identity.Owner}
 	if r.Method == http.MethodPost {
 		if !data.Manager || r.ParseForm() != nil || !h.identity.VerifyCSRF(r.Context(), session.ID, r.FormValue("csrf")) {
 			h.renderError(w, http.StatusForbidden)

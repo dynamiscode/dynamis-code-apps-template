@@ -819,9 +819,11 @@ func filesPath(relative string) bool {
 	return relative == "internal/files" || strings.HasPrefix(relative, "internal/files/") ||
 		relative == "internal/httpapi/files.go" || relative == "internal/httpapi/files_test.go" || relative == "internal/web/files.go" || relative == "internal/web/files_test.go" ||
 		relative == "internal/web/files.templ" || relative == "internal/web/files_templ.go" ||
+		relative == "internal/web/files_export.go" || relative == "internal/web/files_export.templ" || relative == "internal/web/files_export_templ.go" ||
 		relative == "internal/web/files_stream_test.go" ||
 		relative == "internal/web/viewmodel/files.go" || relative == "internal/web/files_actions.go" || relative == "internal/web/files_order.go" || relative == "docs/files-417-evidence.md" ||
 		relative == "internal/web/files_no_javascript_test.go" || relative == "internal/browsertest/files_test.go" ||
+		relative == "internal/browsertest/managed_workspace_features_test.go" ||
 		relative == "internal/platform/database/migrations/000014_files.sql" ||
 		relative == "internal/platform/database/migrations/000020_file_short_ids.sql" ||
 		relative == "internal/engagement/agreement_test.go" || relative == "internal/web/agreement_files_test.go" ||

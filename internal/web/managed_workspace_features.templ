@@ -9,6 +9,7 @@ type managedFeaturePageData struct {
 	Page viewmodel.PageData
 	Path string
 	Manager bool
+	Owner bool
 	Error bool
 	Saved bool
 	Features []string
@@ -43,6 +44,9 @@ templ managedFeaturePage(data managedFeaturePageData) {
 			for _, feature := range data.Features {
 				<section>
 					<h2>{ data.Page.T("managed.feature_" + feature) }</h2>
+					if feature == "files" && data.Owner {
+						<p><a class="link" href={ data.Path + "/files" }>{ data.Page.T("managed.features_export_files") }</a></p>
+					}
 					if featureRestricted(data, feature) {
 						<p>{ data.Page.T("managed.features_blocked") }</p>
 						<ul>

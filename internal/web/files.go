@@ -158,6 +158,10 @@ func (h *Handler) renderFilesPage(writer http.ResponseWriter, request *http.Requ
 			h.renderError(writer, http.StatusBadRequest)
 			return
 		}
+		if errors.Is(err, identity.ErrForbidden) {
+			h.renderError(writer, http.StatusForbidden)
+			return
+		}
 		h.renderError(writer, http.StatusInternalServerError)
 		return
 	}
@@ -302,11 +306,27 @@ func (h *Handler) renderFilesError(writer http.ResponseWriter, request *http.Req
 
 func (h *Handler) fileDownload(writer http.ResponseWriter, request *http.Request) {
 	workspaceID, fileID := identity.ParseWorkspaceIDOrZero(request.PathValue("workspaceId")), appfiles.ParseFileIDOrZero(request.PathValue("fileId"))
-	principal, _, _, ok := h.workspaceSession(writer, request, workspaceID, "files:read")
+	export := request.URL.Query().Get("export") == "1"
+	if len(request.URL.Query()) != 0 && (!export || len(request.URL.Query()) != 1) {
+		h.renderError(writer, http.StatusBadRequest)
+		return
+	}
+	permission := identity.Permission("files:read")
+	if export {
+		permission = ""
+	}
+	principal, _, _, ok := h.workspaceSession(writer, request, workspaceID, permission)
 	if !ok {
 		return
 	}
-	file, reader, err := h.files.Open(request.Context(), principal, workspaceID, fileID)
+	var file appfiles.File
+	var reader io.ReadCloser
+	var err error
+	if export {
+		file, reader, err = h.files.OpenOwnerExport(request.Context(), principal, workspaceID, fileID)
+	} else {
+		file, reader, err = h.files.Open(request.Context(), principal, workspaceID, fileID)
+	}
 	if err != nil {
 		h.renderError(writer, http.StatusNotFound)
 		return
