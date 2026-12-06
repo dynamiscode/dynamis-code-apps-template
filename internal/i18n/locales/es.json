@@ -1604,8 +1604,7 @@
   "managed.feature_clients": "Clientes",
   "managed.feature_catalog": "Catálogo",
   "managed.feature_transactions": "Transacciones",
-  "managed.feature_files": "Archivos"
-,
+  "managed.feature_files": "Archivos",
   "managed.limits_title": "Límites",
   "managed.limits_direct": "Límites directos",
   "managed.limits_descendants": "Espacios descendientes",
