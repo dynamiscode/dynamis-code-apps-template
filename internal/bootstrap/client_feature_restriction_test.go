@@ -37,6 +37,10 @@ func TestClientRestrictionOldTokensAcrossSurfaces(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	noDelete, err := f.app.Identity.CreateAPIToken(ctx, owner, "no delete scope", []identity.Permission{identity.ResourcesWrite}, nil, audit)
+	if err != nil {
+		t.Fatal(err)
+	}
 	export, err := f.app.Identity.CreateAPIToken(ctx, owner, "recovery export", []identity.Permission{"exports:create", "clients:read", "client_fields:read"}, nil, audit)
 	if err != nil {
 		t.Fatal(err)
@@ -69,6 +73,11 @@ func TestClientRestrictionOldTokensAcrossSurfaces(t *testing.T) {
 		})
 	}
 	path := restBase(f.a) + "/clients/" + f.a.client.String()
+	for _, target := range []string{path, restBase(f.a) + "/clients/1"} {
+		if response := serveMatrixREST(f.app.Handler, matrixActor{token: noDelete.Secret}, matrixRequest{method: http.MethodDelete, path: target}); response.Code != http.StatusForbidden {
+			t.Fatalf("delete without client scope = %d %s", response.Code, response.Body.String())
+		}
+	}
 	serveMatrixREST(f.app.Handler, matrixActor{token: limited.Secret}, matrixRequest{method: http.MethodDelete, path: path})
 	var count int
 	if err := f.app.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM clients WHERE workspace_id = ? AND id = ?`, f.a.id, f.a.client).Scan(&count); err != nil || count != 1 {
