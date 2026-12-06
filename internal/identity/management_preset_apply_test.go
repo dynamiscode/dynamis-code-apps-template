@@ -214,4 +214,15 @@ func TestManagementPresetLeavesAndResetsOnlySelectedLimits(t *testing.T) {
 	if err != nil || view.Direct.Descendants == nil || *view.Direct.Descendants != 8 || view.Direct.Memberships != nil || view.Direct.Clients == nil || *view.Direct.Clients != 4 {
 		t.Fatalf("unexpected limits: %+v %v", view.Direct, err)
 	}
+	if _, err := db.Exec(`DELETE FROM schema_migrations WHERE version = 40`); err != nil {
+		t.Fatal(err)
+	}
+	controls = ManagementPresetControls{Memberships: &PresetLimit{Action: PresetSet, Value: 1}, Features: map[string]PresetAction{"catalog": PresetSet}}
+	if _, err := service.PreviewManagementPreset(ctx, actor, target, controls); !errors.Is(err, ErrManagementPresetUnavailable) {
+		t.Fatalf("unavailable feature accepted: %v", err)
+	}
+	view, err = service.ManagedLimits(ctx, actor, target)
+	if err != nil || view.Direct.Memberships != nil {
+		t.Fatalf("unavailable control changed limits: %+v %v", view.Direct, err)
+	}
 }

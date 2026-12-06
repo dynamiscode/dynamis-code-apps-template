@@ -27,15 +27,8 @@ func (s *Service) validatePresetInvitationInTx(ctx context.Context, tx *sql.Tx, 
 	if controls.Connection != "" && !grants.Connections.Exercise {
 		return nil, ErrForbidden
 	}
-	for feature := range controls.Features {
-		version := map[string]int{"clients": 22, "catalog": 40, "transactions": 57, "files": 14}[feature]
-		var installed int
-		if err := s.queryRow(ctx, tx, `SELECT COUNT(*) FROM schema_migrations WHERE version = ?`, version).Scan(&installed); err != nil {
-			return nil, err
-		}
-		if installed == 0 {
-			return nil, ErrForbidden
-		}
+	if err := s.validatePresetAvailability(ctx, tx, controls); err != nil {
+		return nil, err
 	}
 	if controls.Connection == PresetSet {
 		if s.presetConnections == nil {
