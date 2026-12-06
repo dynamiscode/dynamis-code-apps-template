@@ -10,9 +10,8 @@
 // are rejected with ErrInvalidTransition.
 //
 // Quota Accounting:
-// Both Pending and Failed files reserve workspace storage quota until completed or
-// cleaned up. Stale pending uploads and failed records can be pruned via CleanupStaleFiles,
-// which releases their quota reservation for future file reservations.
+// Pending and failed files reserve workspace storage until cleanup confirms removal.
+// CleanupStaleFiles retains terminal operation records after releasing their reservations.
 package files
 
 import (
@@ -21,6 +20,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"mime"
@@ -45,12 +45,16 @@ const (
 	Failed  FileStatus = "failed"
 )
 
+// UploadLeaseDuration bounds an idle writer's authority to continue.
+const UploadLeaseDuration = 30 * time.Minute
+
 var (
 	ErrInvalidInput      = errors.New("file input is invalid")
 	ErrNotFound          = errors.New("file not found")
 	ErrLimit             = errors.New("file storage limit reached")
 	ErrObjectLimit       = errors.New("file object limit reached")
 	ErrNotReady          = errors.New("file is not ready")
+	ErrOperationConflict = errors.New("file operation identity conflicts with an earlier request")
 	ErrInvalidTransition = errors.New("invalid file state transition")
 )
 
@@ -98,6 +102,7 @@ type InitiateInput struct {
 	OriginalName string
 	Size         int64
 	ContentType  string
+	OperationID  string
 }
 
 func NewService(db *sql.DB, driver config.DatabaseDriver, auth *identity.Service, store ObjectStore, maxObjectBytes, maxWorkspaceBytes int64, signedURLTTL time.Duration, prefix string) *Service {
@@ -110,22 +115,27 @@ func (s *Service) RequiresCompletion() bool { return s.store.RequiresCompletion(
 
 func (s *Service) Initiate(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, input InitiateInput, audit identity.AuditContext) (File, error) {
 	name, err := safeFilename(input.OriginalName)
-	if err != nil || input.Size < 1 || input.Size > s.maxObjectBytes || !allowedDeclaredType(input.ContentType, name) {
+	if err != nil || input.Size < 1 || input.Size > s.maxObjectBytes || !allowedDeclaredType(input.ContentType, name) || len(input.OperationID) > 128 || input.OperationID != "" && strings.TrimSpace(input.OperationID) == "" {
 		return File{}, ErrInvalidInput
 	}
-	file, err := s.reserve(ctx, actor, workspaceID, name, input.Size, audit)
+	keyHash, requestHash := "", ""
+	if input.OperationID != "" {
+		key := sha256.Sum256([]byte(input.OperationID))
+		request := sha256.Sum256([]byte(fmt.Sprintf("initiate:%q:%d:%q", input.OriginalName, input.Size, input.ContentType)))
+		keyHash, requestHash = hex.EncodeToString(key[:]), hex.EncodeToString(request[:])
+	}
+	file, err := s.reserve(ctx, actor, workspaceID, name, input.Size, keyHash, requestHash, nil, audit)
 	if err != nil {
 		return File{}, err
 	}
 	return file, nil
 }
 
-func (s *Service) Upload(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, originalName string, source io.Reader, audit identity.AuditContext) (File, error) {
-	return s.upload(ctx, actor, workspaceID, originalName, source, nil, audit)
-}
-
 // Copy stores a separate logical file from one verified source version.
-func (s *Service) Copy(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, sourceID FileID, audit identity.AuditContext) (File, error) {
+func (s *Service) Copy(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, sourceID FileID, operationID string, audit identity.AuditContext) (File, error) {
+	if operationID == "" || len(operationID) > 128 || strings.TrimSpace(operationID) == "" {
+		return File{}, ErrInvalidInput
+	}
 	source, reader, err := s.Open(ctx, actor, workspaceID, sourceID)
 	if err != nil {
 		return File{}, err
@@ -134,15 +144,37 @@ func (s *Service) Copy(ctx context.Context, actor identity.Principal, workspaceI
 	if source.SHA256 == nil {
 		return File{}, ErrNotReady
 	}
-	return s.upload(ctx, actor, workspaceID, source.OriginalName, reader, source.SHA256, audit)
+	key := sha256.Sum256([]byte(operationID))
+	request := sha256.Sum256([]byte(fmt.Sprintf("copy:%d", sourceID)))
+	file, err := s.reserve(ctx, actor, workspaceID, source.OriginalName, source.Size, hex.EncodeToString(key[:]), hex.EncodeToString(request[:]), source.SHA256, audit)
+	if err != nil {
+		return File{}, err
+	}
+	if file.Status != Pending {
+		return file, nil
+	}
+	copied, err := s.putContent(ctx, actor, workspaceID, file.ID, reader, source.SHA256, audit)
+	if errors.Is(err, ErrNotReady) {
+		status, statusErr := s.UploadStatus(ctx, actor, workspaceID, file.ID)
+		if statusErr == nil && status.State == "pending" {
+			return file, nil
+		}
+	}
+	if err != nil {
+		return File{}, err
+	}
+	if copied.Status == Pending {
+		return s.Complete(ctx, actor, workspaceID, copied.ID, audit)
+	}
+	return copied, nil
 }
 
-func (s *Service) upload(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, originalName string, source io.Reader, expectedDigest *string, audit identity.AuditContext) (File, error) {
+func (s *Service) Upload(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, originalName string, source io.Reader, audit identity.AuditContext) (File, error) {
 	name, err := safeFilename(originalName)
 	if err != nil {
 		return File{}, ErrInvalidInput
 	}
-	file, err := s.reserve(ctx, actor, workspaceID, name, 0, audit)
+	file, err := s.reserve(ctx, actor, workspaceID, name, 0, "", "", nil, audit)
 	if err != nil {
 		return File{}, err
 	}
@@ -175,10 +207,6 @@ func (s *Service) upload(ctx context.Context, actor identity.Principal, workspac
 		}
 		return File{}, ErrInvalidInput
 	}
-	if expectedDigest != nil && hex.EncodeToString(digest[:]) != *expectedDigest {
-		s.markFailed(ctx, file.ID)
-		return File{}, ErrNotReady
-	}
 	if _, err := stage.Seek(0, io.SeekStart); err != nil {
 		s.markFailed(ctx, file.ID)
 		return File{}, err
@@ -205,7 +233,8 @@ func (s *Service) upload(ctx context.Context, actor identity.Principal, workspac
 }
 
 func (s *Service) claimWriter(ctx context.Context, fileID FileID) error {
-	result, err := s.db.ExecContext(ctx, database.Rebind(s.driver, `UPDATE files SET writer_started = 1 WHERE id = ? AND status = ? AND writer_started = 0`), fileID, Pending)
+	now := s.now()
+	result, err := s.db.ExecContext(ctx, database.Rebind(s.driver, `UPDATE files SET writer_started = 1, updated_at = ? WHERE id = ? AND status = ? AND writer_started = 0 AND updated_at > ?`), stamp(now), fileID, Pending, stamp(now.Add(-UploadLeaseDuration)))
 	if err != nil {
 		return err
 	}
@@ -220,6 +249,10 @@ func (s *Service) claimWriter(ctx context.Context, fileID FileID) error {
 }
 
 func (s *Service) PutContent(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, fileID FileID, source io.Reader, audit identity.AuditContext) (File, error) {
+	return s.putContent(ctx, actor, workspaceID, fileID, source, nil, audit)
+}
+
+func (s *Service) putContent(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, fileID FileID, source io.Reader, expectedDigest *string, audit identity.AuditContext) (File, error) {
 	file, err := s.pending(ctx, actor, workspaceID, fileID)
 	if err != nil {
 		return File{}, err
@@ -237,6 +270,9 @@ func (s *Service) PutContent(ctx context.Context, actor identity.Principal, work
 		if n > remaining {
 			return ErrInvalidInput
 		}
+		if err := s.renewWriter(ctx, actor, file); err != nil {
+			return err
+		}
 		remaining -= n
 		return nil
 	}}
@@ -247,6 +283,10 @@ func (s *Service) PutContent(ctx context.Context, actor identity.Principal, work
 			return File{}, err
 		}
 		return File{}, ErrInvalidInput
+	}
+	if expectedDigest != nil && hex.EncodeToString(digest[:]) != *expectedDigest {
+		s.markFailed(ctx, file.ID)
+		return File{}, ErrNotReady
 	}
 	s.finalizationMu.Lock()
 	defer s.finalizationMu.Unlock()
@@ -532,6 +572,78 @@ func (s *Service) pending(ctx context.Context, actor identity.Principal, workspa
 	return file, err
 }
 
+type UploadStatus struct {
+	State          string `json:"state"`
+	CleanupPending bool   `json:"cleanupPending"`
+}
+
+// UploadStatus returns an operation outcome only to its authorized creator.
+func (s *Service) UploadStatus(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, fileID FileID) (UploadStatus, error) {
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return UploadStatus{}, err
+	}
+	defer tx.Rollback()
+	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, "files:create"); err != nil {
+		return UploadStatus{}, identity.ErrForbidden
+	}
+	var status FileStatus
+	var outcome, cleaned sql.NullString
+	err = tx.QueryRowContext(ctx, database.Rebind(s.driver, `SELECT status, outcome, cleaned_at FROM files WHERE id = ? AND workspace_id = ? AND owner_user_id = ?`), fileID, workspaceID, actor.UserID).Scan(&status, &outcome, &cleaned)
+	if errors.Is(err, sql.ErrNoRows) {
+		return UploadStatus{}, ErrNotFound
+	}
+	if err != nil {
+		return UploadStatus{}, err
+	}
+	result := UploadStatus{State: string(status)}
+	switch status {
+	case Ready:
+		result.State = "completed"
+	case Failed:
+		result.State = "failed"
+		if outcome.Valid && outcome.String == "canceled" {
+			result.State = "canceled"
+		}
+		result.CleanupPending = !cleaned.Valid
+	}
+	return result, nil
+}
+
+// CancelUpload cancels an unfinished operation; cleanup may continue afterward.
+func (s *Service) CancelUpload(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, fileID FileID) error {
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, "files:create"); err != nil {
+		return identity.ErrForbidden
+	}
+	result, err := tx.ExecContext(ctx, database.Rebind(s.driver, `UPDATE files SET status = ?, outcome = 'canceled', updated_at = ? WHERE id = ? AND workspace_id = ? AND owner_user_id = ? AND status = ?`), Failed, stamp(s.now()), fileID, workspaceID, actor.UserID, Pending)
+	if err != nil {
+		return err
+	}
+	count, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if count == 0 {
+		var outcome sql.NullString
+		err := tx.QueryRowContext(ctx, database.Rebind(s.driver, `SELECT outcome FROM files WHERE id = ? AND workspace_id = ? AND owner_user_id = ?`), fileID, workspaceID, actor.UserID).Scan(&outcome)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if !outcome.Valid || outcome.String != "canceled" {
+			return ErrNotReady
+		}
+	}
+	return tx.Commit()
+}
+
 func (s *Service) Open(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, fileID FileID) (File, io.ReadCloser, error) {
 	file, err := s.Get(ctx, actor, workspaceID, fileID)
 	if err != nil {
@@ -571,7 +683,7 @@ func (s *Service) authorizeOwnerExport(ctx context.Context, tx *sql.Tx, actor id
 	return nil
 }
 
-func (s *Service) reserve(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, name string, size int64, audit identity.AuditContext) (File, error) {
+func (s *Service) reserve(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, name string, size int64, keyHash, requestHash string, expectedDigest *string, audit identity.AuditContext) (File, error) {
 	objectToken, err := id.New()
 	if err != nil {
 		return File{}, err
@@ -592,20 +704,63 @@ func (s *Service) reserve(ctx context.Context, actor identity.Principal, workspa
 	if !available {
 		return File{}, identity.ErrForbidden
 	}
+	if keyHash != "" {
+		var previousWorkspace identity.WorkspaceID
+		var previousOwner sql.NullInt64
+		var previousRequest string
+		var previousOutcome sql.NullString
+		var previousID FileID
+		err := tx.QueryRowContext(ctx, database.Rebind(s.driver, `SELECT workspace_id, owner_user_id, operation_request_hash, outcome, id FROM files WHERE operation_key_hash = ?`), keyHash).Scan(&previousWorkspace, &previousOwner, &previousRequest, &previousOutcome, &previousID)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return File{}, err
+		}
+		if err == nil {
+			if previousWorkspace != workspaceID || !previousOwner.Valid || previousOwner.Int64 != int64(actor.UserID) || previousRequest != requestHash {
+				return File{}, ErrOperationConflict
+			}
+			if previousOutcome.Valid && previousOutcome.String == "limit" {
+				return File{}, ErrLimit
+			}
+			var previous File
+			err = scanRow(tx.QueryRowContext(ctx, database.Rebind(s.driver, `SELECT id, workspace_id, owner_user_id, object_key, original_name, detected_mime, size, sha256, status, created_at, updated_at FROM files WHERE id = ?`), previousID), &previous)
+			if err != nil {
+				return File{}, err
+			}
+			if err := tx.Commit(); err != nil {
+				return File{}, err
+			}
+			return previous, nil
+		}
+	}
+	var rejected bool
 	if err := s.checkGrowth(ctx, tx, workspaceID, size); err != nil {
-		return File{}, err
+		if keyHash == "" || !errors.Is(err, ErrLimit) {
+			return File{}, err
+		}
+		rejected = true
+		size = 0
 	}
 	file := File{WorkspaceID: workspaceID, OwnerUserID: &actor.UserID, OriginalName: name, Size: size, Status: Pending, CreatedAt: now, UpdatedAt: now}
 	file.storageKey = s.objectKey(workspaceID, objectToken)
+	var keyValue, requestValue, outcome, cleaned any
+	if keyHash != "" {
+		keyValue, requestValue = keyHash, requestHash
+	}
+	if rejected {
+		file.Status, outcome, cleaned = Failed, "limit", stamp(now)
+	}
 	if err := tx.QueryRowContext(ctx, database.Rebind(s.driver, `
-		INSERT INTO files (workspace_id, owner_user_id, object_key, original_name, size, status, created_at, updated_at, tracked_staging)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)
+		INSERT INTO files (workspace_id, owner_user_id, object_key, original_name, size, status, created_at, updated_at, tracked_staging, operation_key_hash, operation_request_hash, outcome, cleaned_at, expected_sha256)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?)
 		RETURNING id
-	`), workspaceID, actor.UserID, file.storageKey, name, size, Pending, stamp(now), stamp(now)).Scan(&file.ID); err != nil {
+	`), workspaceID, actor.UserID, file.storageKey, name, size, file.Status, stamp(now), stamp(now), keyValue, requestValue, outcome, cleaned, expectedDigest).Scan(&file.ID); err != nil {
 		return File{}, err
 	}
 	if err := tx.Commit(); err != nil {
 		return File{}, err
+	}
+	if rejected {
+		return File{}, ErrLimit
 	}
 	return file, nil
 }
@@ -693,7 +848,29 @@ func (s *Service) reserveChunk(ctx context.Context, actor identity.Principal, fi
 	if err := s.checkGrowth(ctx, tx, file.WorkspaceID, size); err != nil {
 		return err
 	}
-	result, err := tx.ExecContext(ctx, database.Rebind(s.driver, `UPDATE files SET size = size + ?, updated_at = ? WHERE id = ? AND status = ?`), size, stamp(s.now()), file.ID, Pending)
+	now := s.now()
+	result, err := tx.ExecContext(ctx, database.Rebind(s.driver, `UPDATE files SET size = size + ?, updated_at = ? WHERE id = ? AND status = ? AND writer_started = 1 AND updated_at > ?`), size, stamp(now), file.ID, Pending, stamp(now.Add(-UploadLeaseDuration)))
+	if err != nil {
+		return err
+	}
+	count, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if count != 1 {
+		return ErrNotReady
+	}
+	return tx.Commit()
+}
+
+func (s *Service) renewWriter(ctx context.Context, actor identity.Principal, file File) error {
+	tx, err := s.contentTx(ctx, actor, file.WorkspaceID)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	now := s.now()
+	result, err := tx.ExecContext(ctx, database.Rebind(s.driver, `UPDATE files SET updated_at = ? WHERE id = ? AND status = ? AND writer_started = 1 AND updated_at > ?`), stamp(now), file.ID, Pending, stamp(now.Add(-UploadLeaseDuration)))
 	if err != nil {
 		return err
 	}
@@ -730,6 +907,18 @@ func (s *Service) contentTx(ctx context.Context, actor identity.Principal, works
 
 func (s *Service) completeDB(ctx context.Context, tx *sql.Tx, actor identity.Principal, file File, size int64, detected string, digest [32]byte, audit identity.AuditContext) (File, error) {
 	now := s.now().UTC()
+	var expected sql.NullString
+	var reserved int64
+	err := tx.QueryRowContext(ctx, database.Rebind(s.driver, `SELECT expected_sha256, size FROM files WHERE id = ? AND workspace_id = ? AND status = ? AND updated_at > ?`), file.ID, file.WorkspaceID, Pending, stamp(now.Add(-UploadLeaseDuration))).Scan(&expected, &reserved)
+	if errors.Is(err, sql.ErrNoRows) {
+		return File{}, ErrNotReady
+	}
+	if err != nil {
+		return File{}, err
+	}
+	if reserved != size || expected.Valid && expected.String != hex.EncodeToString(digest[:]) {
+		return File{}, ErrNotReady
+	}
 	if err := s.transitionFile(ctx, tx, file.ID, Pending, Ready); err != nil {
 		if errors.Is(err, ErrInvalidTransition) {
 			return File{}, ErrNotReady
@@ -816,8 +1005,8 @@ func (s *Service) transitionFile(ctx context.Context, db dbExecutor, fileID File
 		db = s.db
 	}
 	result, err := db.ExecContext(ctx, database.Rebind(s.driver, `
-		UPDATE files SET status = ?, updated_at = ? WHERE id = ? AND status = ?
-	`), toStatus, stamp(s.now().UTC()), fileID, fromStatus)
+		UPDATE files SET status = ?, updated_at = ?, outcome = CASE WHEN ? = 'failed' THEN COALESCE(outcome, 'failed') ELSE outcome END WHERE id = ? AND status = ?
+	`), toStatus, stamp(s.now().UTC()), toStatus, fileID, fromStatus)
 	if err != nil {
 		return err
 	}
@@ -851,8 +1040,8 @@ func (s *Service) markFailed(ctx context.Context, fileID FileID) {
 // CleanupStaleFiles fences tracked staging and objects before releasing reservations.
 func (s *Service) CleanupStaleFiles(ctx context.Context, cutoff time.Time) (int64, error) {
 	rows, err := s.db.QueryContext(ctx, database.Rebind(s.driver, `
-		SELECT id, object_key, tracked_staging FROM files WHERE status IN (?, ?) AND updated_at <= ?
-	`), Pending, Failed, stamp(cutoff))
+		SELECT id, object_key, tracked_staging FROM files WHERE cleaned_at IS NULL AND ((status = ? AND updated_at <= ?) OR status = ?)
+	`), Pending, stamp(cutoff), Failed)
 	if err != nil {
 		return 0, err
 	}
@@ -879,7 +1068,7 @@ func (s *Service) CleanupStaleFiles(ctx context.Context, cutoff time.Time) (int6
 	var cleanupErr error
 	for _, file := range stale {
 		_, err := s.db.ExecContext(ctx, database.Rebind(s.driver, `
-			UPDATE files SET status = ? WHERE id = ? AND status = ? AND updated_at <= ?
+			UPDATE files SET status = ?, outcome = COALESCE(outcome, 'failed') WHERE id = ? AND status = ? AND updated_at <= ?
 		`), Failed, file.id, Pending, stamp(cutoff))
 		if err == nil {
 			var status FileStatus
@@ -896,7 +1085,7 @@ func (s *Service) CleanupStaleFiles(ctx context.Context, cutoff time.Time) (int6
 		}
 		if err == nil {
 			var result sql.Result
-			result, err = s.db.ExecContext(ctx, database.Rebind(s.driver, `DELETE FROM files WHERE id = ? AND status = ?`), file.id, Failed)
+			result, err = s.db.ExecContext(ctx, database.Rebind(s.driver, `UPDATE files SET size = 0, cleaned_at = ? WHERE id = ? AND status = ? AND cleaned_at IS NULL`), stamp(s.now()), file.id, Failed)
 			if err == nil {
 				var count int64
 				count, err = result.RowsAffected()

@@ -270,6 +270,41 @@ func TestFilesMultipartUploadStoresFileAndRedirects(t *testing.T) {
 	}
 }
 
+func TestFileCopyReviewAndRetry(t *testing.T) {
+	env := newFilesTestEnv(t, 16, 10)
+	if response := multipartRequest(t, env.routes, env.filesPath(), url.Values{"csrf": {env.csrf}}, "notes.txt", "hello", env.cookies, nil); response.Code != http.StatusSeeOther {
+		t.Fatalf("upload = %d: %s", response.Code, response.Body.String())
+	}
+	var source appfiles.FileID
+	if err := env.db.QueryRow(`SELECT id FROM files WHERE status = 'ready'`).Scan(&source); err != nil {
+		t.Fatal(err)
+	}
+	path := env.filesPath() + "/" + source.String() + "/copy"
+	page := request(env.routes, http.MethodGet, path, nil, env.cookies, nil)
+	if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), "notes.txt") || !strings.Contains(page.Body.String(), `name="operationId"`) {
+		t.Fatalf("copy review = %d: %s", page.Code, page.Body.String())
+	}
+	viewer := request(env.routes, http.MethodGet, path, nil, env.viewerCookies, nil)
+	if viewer.Code != http.StatusForbidden {
+		t.Fatalf("viewer copy review = %d", viewer.Code)
+	}
+	values := url.Values{"csrf": {env.csrf}, "operationId": {"same-copy-operation"}}
+	for range 2 {
+		response := request(env.routes, http.MethodPost, path, values, env.cookies, nil)
+		if response.Code != http.StatusSeeOther {
+			t.Fatalf("copy = %d: %s", response.Code, response.Body.String())
+		}
+	}
+	var count int
+	if err := env.db.QueryRow(`SELECT COUNT(*) FROM files WHERE status = 'ready'`).Scan(&count); err != nil || count != 2 {
+		t.Fatalf("visible files after retry = %d, %v", count, err)
+	}
+	overLimit := request(env.routes, http.MethodPost, path, url.Values{"csrf": {env.csrf}, "operationId": {"new-copy-operation"}}, env.cookies, nil)
+	if overLimit.Code != http.StatusOK || !strings.Contains(overLimit.Body.String(), "file storage limit") {
+		t.Fatalf("copy limit = %d: %s", overLimit.Code, overLimit.Body.String())
+	}
+}
+
 func TestFilesDownloadRequiresWorkspaceSessionAndServesMemberFile(t *testing.T) {
 	env := newFilesTestEnv(t, 16<<20, 1<<30)
 	if response := multipartRequest(t, env.routes, env.filesPath(), url.Values{"csrf": {env.csrf}}, "notes.txt", "private contents", env.cookies, nil); response.Code != http.StatusSeeOther {

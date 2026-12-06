@@ -207,6 +207,26 @@
         "responses": {"200": {"description": "External upload verified", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/FileResponse"}}}}, "400": {"$ref": "#/components/responses/Problem"}, "401": {"$ref": "#/components/responses/Problem"}, "403": {"$ref": "#/components/responses/Problem"}, "404": {"$ref": "#/components/responses/Problem"}, "409": {"$ref": "#/components/responses/Problem"}, "413": {"$ref": "#/components/responses/Problem"}}
       }
     },
+    "/api/v1/workspaces/{workspaceId}/files/{fileId}/upload": {
+      "get": {
+        "operationId": "getFileUploadStatus", "security": [{"bearerAuth": []}],
+        "parameters": [{"$ref": "#/components/parameters/WorkspaceId"}, {"$ref": "#/components/parameters/FileId"}],
+        "responses": {"200": {"description": "Upload outcome and whether cleanup is pending", "content": {"application/json": {"schema": {"type": "object", "required": ["state", "cleanupPending"], "properties": {"state": {"type": "string", "enum": ["pending", "completed", "failed", "canceled"]}, "cleanupPending": {"type": "boolean"}}}}}}, "401": {"$ref": "#/components/responses/Problem"}, "403": {"$ref": "#/components/responses/Problem"}, "404": {"$ref": "#/components/responses/Problem"}}
+      },
+      "delete": {
+        "operationId": "cancelFileUpload", "security": [{"bearerAuth": []}],
+        "parameters": [{"$ref": "#/components/parameters/WorkspaceId"}, {"$ref": "#/components/parameters/FileId"}],
+        "responses": {"202": {"description": "Canceled; temporary data may still be awaiting cleanup"}, "401": {"$ref": "#/components/responses/Problem"}, "403": {"$ref": "#/components/responses/Problem"}, "404": {"$ref": "#/components/responses/Problem"}, "409": {"$ref": "#/components/responses/Problem"}}
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/files/{fileId}/copy": {
+      "post": {
+        "operationId": "copyFile", "security": [{"bearerAuth": []}],
+        "parameters": [{"$ref": "#/components/parameters/WorkspaceId"}, {"$ref": "#/components/parameters/FileId"}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "additionalProperties": false, "required": ["operationId"], "properties": {"operationId": {"type": "string", "minLength": 1, "maxLength": 128, "description": "Caller-generated retry identity, retained for at least 24 hours."}}}}}},
+        "responses": {"201": {"description": "Copy completed", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/FileResponse"}}}}, "202": {"description": "Copy is still in progress", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/FileResponse"}}}}, "200": {"description": "Prior terminal outcome", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/FileResponse"}}}}, "400": {"$ref": "#/components/responses/Problem"}, "401": {"$ref": "#/components/responses/Problem"}, "403": {"$ref": "#/components/responses/Problem"}, "404": {"$ref": "#/components/responses/Problem"}, "409": {"$ref": "#/components/responses/Problem"}}
+      }
+    },
     "/api/v1/workspaces/{workspaceId}/webhooks": {
       "get": {
         "operationId": "listWebhooks", "security": [{"bearerAuth": []}],
@@ -1329,9 +1349,9 @@
       "ClientValueList": {"type": "object", "required": ["values"], "properties": {"values": {"type": "array", "items": {"$ref": "#/components/schemas/ClientValue"}}}},
       "SetClientValueRequest": {"type": "object", "additionalProperties": false, "required": ["value"], "properties": {"value": {"type": "string", "minLength": 1, "maxLength": 500, "description": "Text value, or the short ID of a choice option of a single-choice field. Blank values are refused; use DELETE to clear."}}},
       "UploadFileRequest": {"type": "object", "required": ["file"], "properties": {"file": {"type": "string", "format": "binary"}}},
-      "InitiateFileRequest": {"type": "object", "additionalProperties": false, "required": ["originalName", "size"], "properties": {"originalName": {"type": "string", "maxLength": 255}, "size": {"type": "integer", "minimum": 1}, "contentType": {"type": "string", "maxLength": 255}}},
-      "File": {"type": "object", "required": ["id", "workspaceId", "ownerUserId", "originalName", "size", "status", "createdAt", "updatedAt"], "properties": {"id": {"type": "string"}, "workspaceId": {"type": "string"}, "ownerUserId": {"type": ["string", "null"]}, "originalName": {"type": "string"}, "detectedMime": {"type": "string"}, "size": {"type": "integer", "minimum": 1}, "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}, "status": {"type": "string", "enum": ["pending", "ready", "failed"]}, "createdAt": {"type": "string", "format": "date-time"}, "updatedAt": {"type": "string", "format": "date-time"}}},
-      "FileResponse": {"allOf": [{"$ref": "#/components/schemas/File"}, {"type": "object", "properties": {"uploadUrl": {"type": "string", "format": "uri-reference"}, "uploadHeaders": {"type": "object", "additionalProperties": {"type": "string"}}, "completeUrl": {"type": "string", "format": "uri-reference"}, "downloadUrl": {"type": "string", "format": "uri-reference"}}}]},
+      "InitiateFileRequest": {"type": "object", "additionalProperties": false, "required": ["originalName", "size"], "properties": {"originalName": {"type": "string", "maxLength": 255}, "size": {"type": "integer", "minimum": 1}, "contentType": {"type": "string", "maxLength": 255}, "operationId": {"type": "string", "minLength": 1, "maxLength": 128, "description": "Caller-generated retry identity. Identical retries retain their result for at least 24 hours; reuse with a different actor, workspace or request is rejected."}}},
+      "File": {"type": "object", "required": ["id", "workspaceId", "ownerUserId", "originalName", "size", "status", "createdAt", "updatedAt"], "properties": {"id": {"type": "string"}, "workspaceId": {"type": "string"}, "ownerUserId": {"type": ["string", "null"]}, "originalName": {"type": "string"}, "detectedMime": {"type": "string"}, "size": {"type": "integer", "minimum": 0}, "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}, "status": {"type": "string", "enum": ["pending", "ready", "failed"]}, "createdAt": {"type": "string", "format": "date-time"}, "updatedAt": {"type": "string", "format": "date-time"}}},
+      "FileResponse": {"allOf": [{"$ref": "#/components/schemas/File"}, {"type": "object", "properties": {"uploadUrl": {"type": "string", "format": "uri-reference"}, "uploadHeaders": {"type": "object", "additionalProperties": {"type": "string"}}, "completeUrl": {"type": "string", "format": "uri-reference"}, "statusUrl": {"type": "string", "format": "uri-reference"}, "downloadUrl": {"type": "string", "format": "uri-reference"}}}]},
       "FilePage": {"type": "object", "required": ["files"], "properties": {"files": {"type": "array", "items": {"$ref": "#/components/schemas/File"}}, "total": {"type": "integer"}, "page": {"type": "integer"}}},
       "ExportWorkspace": {"type": "object", "required": ["id", "name", "createdAt"], "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "locale": {"type": "string", "enum": ["en", "es"]}, "createdAt": {"type": "string", "format": "date-time"}}},
       "ExportMember": {"type": "object", "required": ["userId", "email", "role", "createdAt"], "properties": {"userId": {"type": "string"}, "email": {"type": "string", "format": "email"}, "role": {"type": "string", "enum": ["owner", "admin", "member", "viewer"]}, "createdAt": {"type": "string", "format": "date-time"}}},

@@ -237,6 +237,8 @@ func newHandlerWithIntake(
 		"getFile": h.getFile, "getFileContent": h.getFileContent,
 		"initiateFileUpload": h.initiateFileUpload,
 		"completeFileUpload": h.completeFileUpload, "uploadFileContent": h.uploadFileContent,
+		"getFileUploadStatus": h.getFileUploadStatus, "cancelFileUpload": h.cancelFileUpload,
+		"copyFile":    h.copyFile,
 		"listCatalog": h.listCatalog, "createCatalog": h.createCatalog, "createCatalogPrice": h.createCatalogPrice,
 		"listTransactionsEntries": h.listTransactionsEntries, "createTransactionsEntry": h.createTransactionsEntry, "voidTransactionsEntry": h.voidTransactionsEntry, "listTransactionsMethods": h.listTransactionsMethods,
 		"transactionsTotals":         h.transactionsTotals,

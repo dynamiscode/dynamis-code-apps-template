@@ -268,11 +268,15 @@ func TestCopyChargesEachLogicalFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	copied, err := service.Copy(ctx, actor, owner.WorkspaceID, source.ID, identity.AuditContext{})
+	copied, err := service.Copy(ctx, actor, owner.WorkspaceID, source.ID, "copy-one", identity.AuditContext{})
 	if err != nil || copied.ID == source.ID || copied.Size != source.Size || copied.SHA256 == nil || *copied.SHA256 != *source.SHA256 {
 		t.Fatalf("copy = %+v, %v", copied, err)
 	}
-	if _, err := service.Copy(ctx, actor, owner.WorkspaceID, source.ID, identity.AuditContext{}); !errors.Is(err, ErrLimit) {
+	retry, err := service.Copy(ctx, actor, owner.WorkspaceID, source.ID, "copy-one", identity.AuditContext{})
+	if err != nil || retry.ID != copied.ID {
+		t.Fatalf("copy retry = %+v, %v", retry, err)
+	}
+	if _, err := service.Copy(ctx, actor, owner.WorkspaceID, source.ID, "copy-two", identity.AuditContext{}); !errors.Is(err, ErrLimit) {
 		t.Fatalf("copy over quota = %v, want ErrLimit", err)
 	}
 	files, err := service.List(ctx, actor, owner.WorkspaceID, 10)
@@ -310,7 +314,7 @@ func TestCopyRejectsChangedSourceWithoutPublishing(t *testing.T) {
 	if err := store.Put(ctx, source.storageKey, strings.NewReader("other"), 5, "text/plain"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := service.Copy(ctx, actor, owner.WorkspaceID, source.ID, identity.AuditContext{}); !errors.Is(err, ErrNotReady) {
+	if _, err := service.Copy(ctx, actor, owner.WorkspaceID, source.ID, "changed-copy", identity.AuditContext{}); !errors.Is(err, ErrNotReady) {
 		t.Fatalf("copy of changed source = %v, want ErrNotReady", err)
 	}
 	files, err := service.List(ctx, actor, owner.WorkspaceID, 10)
@@ -370,6 +374,228 @@ func TestConcurrentWritersCannotShareReservation(t *testing.T) {
 	}
 	if !errors.Is(secondErr, ErrNotReady) {
 		t.Fatalf("second writer = %v, want ErrNotReady", secondErr)
+	}
+}
+
+func TestExpiredWriterCannotRestartBeforeCleanup(t *testing.T) {
+	ctx := context.Background()
+	db := openTestDB(t)
+	auth, err := identity.NewService(db, config.SQLite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, err := auth.BootstrapFirstOwner(ctx, identity.BootstrapInput{
+		Email: "expired@example.com", Password: "long-enough-password", WorkspaceName: "Expired",
+	}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := newLocalStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := NewService(db, config.SQLite, auth, store, 5, 5, 0, "")
+	actor, err := auth.Authorize(ctx, owner.UserID, owner.WorkspaceID, identity.ResourcesWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	service.now = func() time.Time { return now }
+	pending, err := service.Initiate(ctx, actor, owner.WorkspaceID, InitiateInput{OriginalName: "old.txt", Size: 5}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(UploadLeaseDuration + time.Second)
+	if _, err := service.PutContent(ctx, actor, owner.WorkspaceID, pending.ID, strings.NewReader("hello"), identity.AuditContext{}); !errors.Is(err, ErrNotReady) {
+		t.Fatalf("expired writer = %v", err)
+	}
+	if _, err := service.Initiate(ctx, actor, owner.WorkspaceID, InitiateInput{OriginalName: "new.txt", Size: 5}, identity.AuditContext{}); !errors.Is(err, ErrLimit) {
+		t.Fatalf("expired reservation released before cleanup: %v", err)
+	}
+	if _, err := service.CleanupStaleFiles(ctx, now.Add(-UploadLeaseDuration)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.Initiate(ctx, actor, owner.WorkspaceID, InitiateInput{OriginalName: "new.txt", Size: 5}, identity.AuditContext{}); err != nil {
+		t.Fatalf("verified cleanup did not release reservation: %v", err)
+	}
+}
+
+func TestCancelRetainsReservationUntilWriterIsFenced(t *testing.T) {
+	ctx := context.Background()
+	db := openTestDB(t)
+	auth, err := identity.NewService(db, config.SQLite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, err := auth.BootstrapFirstOwner(ctx, identity.BootstrapInput{
+		Email: "cancel@example.com", Password: "long-enough-password", WorkspaceName: "Cancel",
+	}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := newLocalStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := NewService(db, config.SQLite, auth, store, 5, 5, 0, "")
+	actor, err := auth.Authorize(ctx, owner.UserID, owner.WorkspaceID, identity.ResourcesWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, err := service.Initiate(ctx, actor, owner.WorkspaceID, InitiateInput{OriginalName: "one.txt", Size: 5, ContentType: "text/plain"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	reader := &gatedFileReader{started: make(chan struct{}), release: make(chan struct{})}
+	result := make(chan error, 1)
+	go func() {
+		_, err := service.PutContent(ctx, actor, owner.WorkspaceID, file.ID, reader, identity.AuditContext{})
+		result <- err
+	}()
+	<-reader.started
+	if err := service.CancelUpload(ctx, actor, owner.WorkspaceID, file.ID); err != nil {
+		t.Fatal(err)
+	}
+	status, err := service.UploadStatus(ctx, actor, owner.WorkspaceID, file.ID)
+	if err != nil || status.State != "canceled" || !status.CleanupPending {
+		t.Fatalf("canceled status = %+v, %v", status, err)
+	}
+	if cleaned, err := service.CleanupStaleFiles(ctx, time.Now()); cleaned != 0 || err == nil {
+		t.Fatalf("cleanup while writer active = %d, %v", cleaned, err)
+	}
+	if _, err := service.Initiate(ctx, actor, owner.WorkspaceID, InitiateInput{OriginalName: "two.txt", Size: 5, ContentType: "text/plain"}, identity.AuditContext{}); !errors.Is(err, ErrLimit) {
+		t.Fatalf("reservation while writer active = %v", err)
+	}
+	close(reader.release)
+	if err := <-result; !errors.Is(err, ErrNotReady) {
+		t.Fatalf("canceled writer = %v", err)
+	}
+	if cleaned, err := service.CleanupStaleFiles(ctx, time.Now()); cleaned != 1 || err != nil {
+		t.Fatalf("cleanup after writer stopped = %d, %v", cleaned, err)
+	}
+	status, err = service.UploadStatus(ctx, actor, owner.WorkspaceID, file.ID)
+	if err != nil || status.State != "canceled" || status.CleanupPending {
+		t.Fatalf("cleaned status = %+v, %v", status, err)
+	}
+	if err := service.CancelUpload(ctx, actor, owner.WorkspaceID, file.ID); err != nil {
+		t.Fatalf("cancel retry = %v", err)
+	}
+}
+
+func TestInitiationRetryIdentitySurvivesCleanupAndRejection(t *testing.T) {
+	ctx := context.Background()
+	db := openTestDB(t)
+	auth, err := identity.NewService(db, config.SQLite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, err := auth.BootstrapFirstOwner(ctx, identity.BootstrapInput{
+		Email: "retry@example.com", Password: "long-enough-password", WorkspaceName: "Retry",
+	}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := newLocalStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := NewService(db, config.SQLite, auth, store, 5, 5, 0, "")
+	actor, err := auth.Authorize(ctx, owner.UserID, owner.WorkspaceID, identity.ResourcesWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := InitiateInput{OriginalName: "one.txt", Size: 5, ContentType: "text/plain", OperationID: "stable-operation"}
+	first, err := service.Initiate(ctx, actor, owner.WorkspaceID, input, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	retry, err := service.Initiate(ctx, actor, owner.WorkspaceID, input, identity.AuditContext{})
+	if err != nil || retry.ID != first.ID {
+		t.Fatalf("identical retry = %+v, %v", retry, err)
+	}
+	different := input
+	different.OriginalName = "different.txt"
+	if _, err := service.Initiate(ctx, actor, owner.WorkspaceID, different, identity.AuditContext{}); !errors.Is(err, ErrOperationConflict) {
+		t.Fatalf("mismatched retry = %v", err)
+	}
+	rejected := InitiateInput{OriginalName: "small.txt", Size: 1, ContentType: "text/plain", OperationID: "rejected-operation"}
+	if _, err := service.Initiate(ctx, actor, owner.WorkspaceID, rejected, identity.AuditContext{}); !errors.Is(err, ErrLimit) {
+		t.Fatalf("quota rejection = %v", err)
+	}
+	if err := service.CancelUpload(ctx, actor, owner.WorkspaceID, first.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.CleanupStaleFiles(ctx, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	retry, err = service.Initiate(ctx, actor, owner.WorkspaceID, input, identity.AuditContext{})
+	if err != nil || retry.ID != first.ID || retry.Status != Failed {
+		t.Fatalf("retry after cleanup = %+v, %v", retry, err)
+	}
+	if _, err := service.Initiate(ctx, actor, owner.WorkspaceID, rejected, identity.AuditContext{}); !errors.Is(err, ErrLimit) {
+		t.Fatalf("rejected retry after release = %v", err)
+	}
+	rejected.OperationID = "new-operation"
+	if _, err := service.Initiate(ctx, actor, owner.WorkspaceID, rejected, identity.AuditContext{}); err != nil {
+		t.Fatalf("new operation after release = %v", err)
+	}
+}
+
+type cleanupOutageStore struct {
+	ObjectStore
+	unavailable bool
+}
+
+func (s *cleanupOutageStore) FenceAndDelete(ctx context.Context, key string) error {
+	if s.unavailable {
+		return errors.New("storage unavailable")
+	}
+	return s.ObjectStore.FenceAndDelete(ctx, key)
+}
+
+func TestCleanupOutageRetainsCapacityUntilRetry(t *testing.T) {
+	ctx := context.Background()
+	db := openTestDB(t)
+	auth, err := identity.NewService(db, config.SQLite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, err := auth.BootstrapFirstOwner(ctx, identity.BootstrapInput{
+		Email: "cleanup-outage@example.com", Password: "long-enough-password", WorkspaceName: "Cleanup outage",
+	}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	local, err := newLocalStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := &cleanupOutageStore{ObjectStore: local, unavailable: true}
+	service := NewService(db, config.SQLite, auth, store, 5, 5, 0, "")
+	actor, err := auth.Authorize(ctx, owner.UserID, owner.WorkspaceID, identity.ResourcesWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := InitiateInput{OriginalName: "one.txt", Size: 5, ContentType: "text/plain"}
+	file, err := service.Initiate(ctx, actor, owner.WorkspaceID, input, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := service.CancelUpload(ctx, actor, owner.WorkspaceID, file.ID); err != nil {
+		t.Fatal(err)
+	}
+	if cleaned, err := service.CleanupStaleFiles(ctx, time.Now()); cleaned != 0 || err == nil {
+		t.Fatalf("cleanup during outage = %d, %v", cleaned, err)
+	}
+	if _, err := service.Initiate(ctx, actor, owner.WorkspaceID, input, identity.AuditContext{}); !errors.Is(err, ErrLimit) {
+		t.Fatalf("admission during outage = %v", err)
+	}
+	store.unavailable = false
+	if cleaned, err := service.CleanupStaleFiles(ctx, time.Now()); cleaned != 1 || err != nil {
+		t.Fatalf("cleanup after recovery = %d, %v", cleaned, err)
+	}
+	if _, err := service.Initiate(ctx, actor, owner.WorkspaceID, input, identity.AuditContext{}); err != nil {
+		t.Fatalf("admission after cleanup = %v", err)
 	}
 }
 

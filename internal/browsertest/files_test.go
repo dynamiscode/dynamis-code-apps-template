@@ -17,6 +17,7 @@ import (
 	"github.com/chromedp/cdproto/emulation"
 	"github.com/chromedp/cdproto/fetch"
 	"github.com/chromedp/chromedp"
+	"github.com/chromedp/chromedp/kb"
 )
 
 // openFiles signs in, opens the first workspace and its Files page. It returns the workspace path.
@@ -227,6 +228,26 @@ func TestFilesUploadProgressRecoversAndRetries(t *testing.T) {
 
 	click(t, tab, `.file-upload-form button[type="submit"]`)
 	eventuallyWithin(t, tab, visibleDownloadExpr("retry-upload.txt"), "retried upload did not list the file", 15*time.Second)
+}
+
+func TestFileCopyKeyboardJourney(t *testing.T) {
+	tab := newTab(t, 320, 800, "")
+	workspace := openFiles(t, tab)
+	run(t, tab, chromedp.SetUploadFiles("#file-upload", []string{tempFile(t, "copy-journey.txt", []byte("copy contents"))}))
+	click(t, tab, `.file-upload-form button[type="submit"]`)
+	eventuallyWithin(t, tab, visibleDownloadExpr("copy-journey.txt"), "uploaded source was not listed", 15*time.Second)
+	copyPath := eval[string](t, tab, `(() => { const row = [...document.querySelectorAll("tr")].find(x => x.textContent.includes("copy-journey.txt")); return row?.querySelector('a[href$="/copy"]')?.getAttribute("href") || ""; })()`)
+	if copyPath == "" {
+		t.Fatal("copy action was not available")
+	}
+	grantKeyboardActivate(t, tab, `li.list-row:has(a[href="`+copyPath+`"]) summary`, kb.Enter)
+	grantKeyboardActivate(t, tab, `li.list-row a[href="`+copyPath+`"]`, kb.Enter)
+	eventually(t, tab, `document.querySelector('input[name="operationId"]') !== null`, "copy review did not open")
+	expectNoOverflow(t, tab, 320)
+	expectNoCriticalOrSeriousAxe(t, tab)
+	grantKeyboardActivate(t, tab, `button[type="submit"]`, kb.Enter)
+	eventually(t, tab, `location.pathname === `+jsString(workspace+`/files`), "copy did not return to the file list")
+	eventually(t, tab, `[...document.querySelectorAll("li.list-row")].filter(x => x.textContent.includes("copy-journey.txt")).length === 2`, "copy was not listed separately")
 }
 
 // TestFilesViewerListsAndDownloadsWithoutUploadControls ports the read-only viewer test.

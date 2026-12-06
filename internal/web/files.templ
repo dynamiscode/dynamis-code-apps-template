@@ -105,7 +105,7 @@ templ fileList(data viewmodel.PageData, canUpload bool) {
 				for _, row := range data.ListRows {
 					@organisms.ListRow(data.CurrentPath + "/" + row.ID + "/content") {
 						@organisms.ListCells(data, row, data.CurrentPath + "/" + row.ID + "/content")
-						@organisms.ListActionsCell(data, fileRowActions(data, row))
+						@organisms.ListActionsCell(data, fileRowActions(data, row, canUpload))
 					}
 				}
 			</tbody>
@@ -113,7 +113,7 @@ templ fileList(data viewmodel.PageData, canUpload bool) {
 		@molecules.ListCards() {
 			for _, row := range data.ListRows {
 				@organisms.ListCardItem(data, row, data.CurrentPath + "/" + row.ID + "/content") {
-					@organisms.ListActionsMenu(data, fileRowActions(data, row), true)
+					@organisms.ListActionsMenu(data, fileRowActions(data, row, canUpload), true)
 				}
 			}
 		}

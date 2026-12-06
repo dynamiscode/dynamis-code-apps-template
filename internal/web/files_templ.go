@@ -469,7 +469,7 @@ func fileList(data viewmodel.PageData, canUpload bool) templ.Component {
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}
-						templ_7745c5c3_Err = organisms.ListActionsCell(data, fileRowActions(data, row)).Render(ctx, templ_7745c5c3_Buffer)
+						templ_7745c5c3_Err = organisms.ListActionsCell(data, fileRowActions(data, row, canUpload)).Render(ctx, templ_7745c5c3_Buffer)
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}
@@ -515,7 +515,7 @@ func fileList(data viewmodel.PageData, canUpload bool) templ.Component {
 							}()
 						}
 						ctx = templ.InitializeContext(ctx)
-						templ_7745c5c3_Err = organisms.ListActionsMenu(data, fileRowActions(data, row), true).Render(ctx, templ_7745c5c3_Buffer)
+						templ_7745c5c3_Err = organisms.ListActionsMenu(data, fileRowActions(data, row, canUpload), true).Render(ctx, templ_7745c5c3_Buffer)
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}

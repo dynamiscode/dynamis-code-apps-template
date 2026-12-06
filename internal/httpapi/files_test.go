@@ -56,6 +56,24 @@ func TestFileRESTLifecycle(t *testing.T) {
 	if content.Header().Get("Content-Disposition") == "" {
 		t.Fatal("download filename missing")
 	}
+	copyPath := "/api/v1/workspaces/" + workspaceID + "/files/" + uploaded.ID.String() + "/copy"
+	copyRequest := `{"operationId":"copy-retry-identity"}`
+	var copied fileResponse
+	for range 2 {
+		copyResponse := serveAuthorized(handler, http.MethodPost, copyPath, copyRequest, token, map[string]string{"Content-Type": "application/json"})
+		var result fileResponse
+		if err := json.Unmarshal(copyResponse.Body.Bytes(), &result); err != nil || copyResponse.Code != http.StatusCreated {
+			t.Fatalf("copy = %d, %s, %v", copyResponse.Code, copyResponse.Body.String(), err)
+		}
+		if copied.ID != 0 && copied.ID != result.ID {
+			t.Fatalf("copy retry created another file: %v and %v", copied.ID, result.ID)
+		}
+		copied = result
+	}
+	copiedContent := serveAuthorized(handler, http.MethodGet, copied.DownloadURL, "", token, nil)
+	if copiedContent.Code != http.StatusOK || copiedContent.Body.String() != "hello files" {
+		t.Fatalf("copy content = %d, %q", copiedContent.Code, copiedContent.Body.String())
+	}
 	wrongWorkspace := serveAuthorized(handler, http.MethodGet,
 		"/api/v1/workspaces/00000000000000000000000000000000/files/"+uploaded.ID.String(), "", token, nil)
 	assertProblem(t, wrongWorkspace, http.StatusNotFound, "not-found")
@@ -86,6 +104,48 @@ func TestLocalInitiatedUploadOmitsCompletionURL(t *testing.T) {
 	if uploaded.Code != http.StatusOK {
 		t.Fatalf("local upload = %d, %s", uploaded.Code, uploaded.Body.String())
 	}
+}
+
+func TestUploadStatusAndCancellation(t *testing.T) {
+	handler, _, workspaceID, token := testHandler(t)
+	initiatePath := "/api/v1/workspaces/" + workspaceID + "/files/uploads"
+	input := `{"originalName":"notes.txt","size":5,"contentType":"text/plain","operationId":"operation-123"}`
+	response := serveAuthorized(handler, http.MethodPost, initiatePath, input, token, map[string]string{"Content-Type": "application/json"})
+	if response.Code != http.StatusCreated {
+		t.Fatalf("initiate = %d, %s", response.Code, response.Body.String())
+	}
+	var initiated fileResponse
+	if err := json.Unmarshal(response.Body.Bytes(), &initiated); err != nil {
+		t.Fatal(err)
+	}
+	path := "/api/v1/workspaces/" + workspaceID + "/files/" + initiated.ID.String() + "/upload"
+	status := serveAuthorized(handler, http.MethodGet, path, "", token, nil)
+	if status.Code != http.StatusOK || !strings.Contains(status.Body.String(), `"state":"pending"`) {
+		t.Fatalf("initial status = %d, %s", status.Code, status.Body.String())
+	}
+	for range 2 {
+		canceled := serveAuthorized(handler, http.MethodDelete, path, "", token, nil)
+		if canceled.Code != http.StatusAccepted {
+			t.Fatalf("cancel = %d, %s", canceled.Code, canceled.Body.String())
+		}
+	}
+	status = serveAuthorized(handler, http.MethodGet, path, "", token, nil)
+	if status.Code != http.StatusOK || !strings.Contains(status.Body.String(), `"state":"canceled"`) || !strings.Contains(status.Body.String(), `"cleanupPending":true`) {
+		t.Fatalf("canceled status = %d, %s", status.Code, status.Body.String())
+	}
+	upload := serveAuthorized(handler, http.MethodPut, initiated.UploadURL, "hello", token, map[string]string{"Content-Type": "application/octet-stream"})
+	if upload.Code != http.StatusNotFound {
+		t.Fatalf("canceled write = %d, %s", upload.Code, upload.Body.String())
+	}
+	retry := serveAuthorized(handler, http.MethodPost, initiatePath, input, token, map[string]string{"Content-Type": "application/json"})
+	var repeated fileResponse
+	if err := json.Unmarshal(retry.Body.Bytes(), &repeated); err != nil || retry.Code != http.StatusCreated || repeated.ID != initiated.ID || repeated.UploadURL != "" || repeated.StatusURL != path {
+		t.Fatalf("retry after cancel = %d, %s, %v", retry.Code, retry.Body.String(), err)
+	}
+	conflict := serveAuthorized(handler, http.MethodPost, initiatePath,
+		`{"originalName":"other.txt","size":5,"contentType":"text/plain","operationId":"operation-123"}`,
+		token, map[string]string{"Content-Type": "application/json"})
+	assertProblem(t, conflict, http.StatusConflict, "operation-conflict")
 }
 
 // On S3 storage the initiate response points at the application's content

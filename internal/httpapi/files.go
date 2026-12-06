@@ -16,6 +16,7 @@ type fileResponse struct {
 	UploadURL     string            `json:"uploadUrl,omitempty"`
 	UploadHeaders map[string]string `json:"uploadHeaders,omitempty"`
 	CompleteURL   string            `json:"completeUrl,omitempty"`
+	StatusURL     string            `json:"statusUrl,omitempty"`
 	DownloadURL   string            `json:"downloadUrl,omitempty"`
 }
 
@@ -106,20 +107,24 @@ func (h *handler) createFile(writer http.ResponseWriter, request *http.Request) 
 			OriginalName string `json:"originalName"`
 			Size         int64  `json:"size"`
 			ContentType  string `json:"contentType"`
+			OperationID  string `json:"operationId"`
 		}
 		if err := decodeJSON(request, &input); err != nil {
 			h.badJSON(writer, request, err)
 			return
 		}
 		file, err = h.files.Initiate(request.Context(), principal, workspaceID, appfiles.InitiateInput{
-			OriginalName: input.OriginalName, Size: input.Size, ContentType: input.ContentType,
+			OriginalName: input.OriginalName, Size: input.Size, ContentType: input.ContentType, OperationID: input.OperationID,
 		}, h.auditContext(request))
 		if err == nil {
 			writer.Header().Set("Location", "/api/v1/workspaces/"+workspaceID.String()+"/files/"+file.ID.String())
 			writer.Header().Set("Cache-Control", "private, no-store")
 			response := h.fileUploadResponse(file)
 			if _, readErr := h.identity.AuthorizePrincipal(request.Context(), principal, workspaceID, "files:read"); readErr != nil {
-				body := map[string]any{"id": file.ID, "uploadUrl": response.UploadURL}
+				body := map[string]any{"id": file.ID, "statusUrl": response.StatusURL}
+				if response.UploadURL != "" {
+					body["uploadUrl"] = response.UploadURL
+				}
 				if response.CompleteURL != "" {
 					body["completeUrl"] = response.CompleteURL
 				}
@@ -171,6 +176,77 @@ func (h *handler) uploadFileContent(writer http.ResponseWriter, request *http.Re
 		return
 	}
 	writeJSON(writer, http.StatusOK, fileResponse{File: file})
+}
+
+func (h *handler) getFileUploadStatus(writer http.ResponseWriter, request *http.Request) {
+	workspaceID := identity.ParseWorkspaceIDOrZero(request.PathValue("workspaceId"))
+	fileID := appfiles.ParseFileIDOrZero(request.PathValue("fileId"))
+	if h.files == nil || workspaceID == 0 || fileID == 0 || len(request.URL.Query()) != 0 {
+		h.invalidRequest(writer, request, "The file parameters are invalid.")
+		return
+	}
+	principal, ok := h.workspaceBearer(writer, request, workspaceID, "files:create")
+	if !ok {
+		return
+	}
+	status, err := h.files.UploadStatus(request.Context(), principal, workspaceID, fileID)
+	if err != nil {
+		h.fileProblem(writer, request, err)
+		return
+	}
+	writer.Header().Set("Cache-Control", "private, no-store")
+	writeJSON(writer, http.StatusOK, status)
+}
+
+func (h *handler) cancelFileUpload(writer http.ResponseWriter, request *http.Request) {
+	workspaceID := identity.ParseWorkspaceIDOrZero(request.PathValue("workspaceId"))
+	fileID := appfiles.ParseFileIDOrZero(request.PathValue("fileId"))
+	if h.files == nil || workspaceID == 0 || fileID == 0 || len(request.URL.Query()) != 0 {
+		h.invalidRequest(writer, request, "The file parameters are invalid.")
+		return
+	}
+	principal, ok := h.workspaceBearer(writer, request, workspaceID, "files:create")
+	if !ok {
+		return
+	}
+	if err := h.files.CancelUpload(request.Context(), principal, workspaceID, fileID); err != nil {
+		h.fileProblem(writer, request, err)
+		return
+	}
+	writer.WriteHeader(http.StatusAccepted)
+}
+
+func (h *handler) copyFile(writer http.ResponseWriter, request *http.Request) {
+	workspaceID := identity.ParseWorkspaceIDOrZero(request.PathValue("workspaceId"))
+	fileID := appfiles.ParseFileIDOrZero(request.PathValue("fileId"))
+	if h.files == nil || workspaceID == 0 || fileID == 0 || len(request.URL.Query()) != 0 {
+		h.invalidRequest(writer, request, "The file parameters are invalid.")
+		return
+	}
+	principal, ok := h.workspaceBearer(writer, request, workspaceID, "files:create")
+	if !ok {
+		return
+	}
+	var input struct {
+		OperationID string `json:"operationId"`
+	}
+	if err := decodeJSON(request, &input); err != nil {
+		h.badJSON(writer, request, err)
+		return
+	}
+	file, err := h.files.Copy(request.Context(), principal, workspaceID, fileID, input.OperationID, h.auditContext(request))
+	if err != nil {
+		h.fileProblem(writer, request, err)
+		return
+	}
+	writer.Header().Set("Cache-Control", "private, no-store")
+	status := http.StatusCreated
+	if file.Status == appfiles.Pending {
+		status = http.StatusAccepted
+	} else if file.Status == appfiles.Failed {
+		status = http.StatusOK
+	}
+	writeJSON(writer, status, h.fileUploadResponse(file))
 }
 
 func (h *handler) completeFileUpload(writer http.ResponseWriter, request *http.Request) {
@@ -258,8 +334,14 @@ func (h *handler) fileContent(writer http.ResponseWriter, request *http.Request)
 // route. Stores that require completion also get the complete route.
 func (h *handler) fileUploadResponse(file appfiles.File) fileResponse {
 	base := "/api/v1/workspaces/" + file.WorkspaceID.String() + "/files/" + file.ID.String()
-	response := fileResponse{File: file, UploadURL: base + "/content"}
-	if h.files.RequiresCompletion() {
+	response := fileResponse{File: file, StatusURL: base + "/upload"}
+	if file.Status == appfiles.Ready {
+		response.DownloadURL = base + "/content"
+	}
+	if file.Status == appfiles.Pending {
+		response.UploadURL = base + "/content"
+	}
+	if file.Status == appfiles.Pending && h.files.RequiresCompletion() {
 		response.CompleteURL = base + "/complete"
 	}
 	return response
@@ -292,6 +374,8 @@ func (h *handler) fileProblem(writer http.ResponseWriter, request *http.Request,
 		writeProblem(writer, request, http.StatusRequestEntityTooLarge, "file-too-large", "The file exceeds the configured per-file limit.")
 	case errors.Is(err, appfiles.ErrLimit):
 		writeProblem(writer, request, http.StatusConflict, "storage-limit", "The workspace file storage limit was reached.")
+	case errors.Is(err, appfiles.ErrOperationConflict):
+		writeProblem(writer, request, http.StatusConflict, "operation-conflict", "The operation identity does not match this request.")
 	case errors.Is(err, identity.ErrManagedWorkspaceCapacityUncertain):
 		writeProblem(writer, request, http.StatusServiceUnavailable, "storage-accounting-unavailable", "Storage accounting is temporarily unavailable. Try again later.")
 	case errors.Is(err, appfiles.ErrNotReady):

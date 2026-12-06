@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
@@ -127,5 +128,53 @@ func TestPostgresFileStateTransitions(t *testing.T) {
 	uploaded, err := service.Upload(ctx, actor, owner.WorkspaceID, "postgres_upload.txt", strings.NewReader("hello"), identity.AuditContext{})
 	if err != nil || uploaded.Size != 5 || uploaded.Status != Ready {
 		t.Fatalf("Postgres staged upload = %+v, %v", uploaded, err)
+	}
+	service2 := NewService(db, config.Postgres, auth, store, 100, 100, 0, "")
+	input := InitiateInput{OriginalName: "retry.txt", Size: 5, ContentType: "text/plain", OperationID: "postgres-concurrent-retry"}
+	type attempt struct {
+		file File
+		err  error
+	}
+	start := make(chan struct{})
+	results := make(chan attempt, 2)
+	for _, instance := range []*Service{service, service2} {
+		go func(instance *Service) {
+			<-start
+			file, err := instance.Initiate(ctx, actor, owner.WorkspaceID, input, identity.AuditContext{})
+			results <- attempt{file, err}
+		}(instance)
+	}
+	close(start)
+	var operationID FileID
+	for range 2 {
+		result := <-results
+		if result.err != nil {
+			result.file, result.err = service.Initiate(ctx, actor, owner.WorkspaceID, input, identity.AuditContext{})
+		}
+		if result.err != nil {
+			t.Fatalf("concurrent initiation = %v", result.err)
+		}
+		if operationID != 0 && result.file.ID != operationID {
+			t.Fatalf("concurrent retry created different operations: %v and %v", operationID, result.file.ID)
+		}
+		operationID = result.file.ID
+	}
+	if err := service2.CancelUpload(ctx, actor, owner.WorkspaceID, operationID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.CleanupStaleFiles(ctx, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	status, err := service2.UploadStatus(ctx, actor, owner.WorkspaceID, operationID)
+	if err != nil || status.State != "canceled" || status.CleanupPending {
+		t.Fatalf("Postgres canceled status = %+v, %v", status, err)
+	}
+	copyFile, err := service2.Copy(ctx, actor, owner.WorkspaceID, uploaded.ID, "postgres-copy", identity.AuditContext{})
+	if err != nil || copyFile.Status != Ready || copyFile.ID == uploaded.ID {
+		t.Fatalf("Postgres copy = %+v, %v", copyFile, err)
+	}
+	retry, err := service.Copy(ctx, actor, owner.WorkspaceID, uploaded.ID, "postgres-copy", identity.AuditContext{})
+	if err != nil || retry.ID != copyFile.ID {
+		t.Fatalf("Postgres copy retry = %+v, %v", retry, err)
 	}
 }

@@ -9,7 +9,7 @@ type Operation struct {
 }
 
 const OpenAPIVersion = "3.1.0"
-const OpenAPISHA256 = "c5ed1dc4d0e57a0596cd98f22beb83c80d8fc3bc70ad41f723de026ac3ec06d3"
+const OpenAPISHA256 = "14a4094de7bc4820b7503a33985807f1deaa14fdd8481b9fd2452fa4eeb1b430"
 
 var Operations = []Operation{
 	{Method: "GET", Path: "/api/openapi.json", ID: "getOpenAPI"},
@@ -81,6 +81,9 @@ var Operations = []Operation{
 	{Method: "POST", Path: "/api/v1/workspaces/{workspaceId}/files/{fileId}/complete", ID: "completeFileUpload"},
 	{Method: "GET", Path: "/api/v1/workspaces/{workspaceId}/files/{fileId}/content", ID: "getFileContent"},
 	{Method: "PUT", Path: "/api/v1/workspaces/{workspaceId}/files/{fileId}/content", ID: "uploadFileContent"},
+	{Method: "POST", Path: "/api/v1/workspaces/{workspaceId}/files/{fileId}/copy", ID: "copyFile"},
+	{Method: "DELETE", Path: "/api/v1/workspaces/{workspaceId}/files/{fileId}/upload", ID: "cancelFileUpload"},
+	{Method: "GET", Path: "/api/v1/workspaces/{workspaceId}/files/{fileId}/upload", ID: "getFileUploadStatus"},
 	{Method: "GET", Path: "/api/v1/workspaces/{workspaceId}/invitations", ID: "listInvitations"},
 	{Method: "POST", Path: "/api/v1/workspaces/{workspaceId}/invitations", ID: "createInvitation"},
 	{Method: "DELETE", Path: "/api/v1/workspaces/{workspaceId}/invitations/{invitationId}", ID: "revokeInvitation"},
