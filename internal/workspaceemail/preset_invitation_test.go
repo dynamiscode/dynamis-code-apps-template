@@ -27,11 +27,39 @@ func TestPresetInvitationCapturesCredentialsAndRollsBackFailure(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	summary, err := service.auth.PreviewManagementPresetInvitation(ctx, tokenActor, controls)
-	if err != nil || summary == nil || summary.SenderAddress != "mailer@example.com" {
-		t.Fatalf("invitation preview: %+v %v", summary, err)
+	preview, err := service.auth.PreviewManagementPresetInvitation(ctx, tokenActor, "owner@example.com", controls)
+	if err != nil || preview.Connection == nil || preview.Connection.SenderAddress != "mailer@example.com" {
+		t.Fatalf("invitation preview: %+v %v", preview, err)
 	}
-	invitation, err := service.auth.CreateManagedWorkspaceInvitationWithPreset(ctx, manager, "owner@example.com", controls, identity.AuditContext{})
+	var storedHash, captured string
+	if err := db.QueryRow(`SELECT secret_hash, connection_snapshot FROM management_preset_invitation_reviews`).Scan(&storedHash, &captured); err != nil {
+		t.Fatal(err)
+	}
+	decodedReview, err := base64.StdEncoding.DecodeString(captured)
+	if err != nil || storedHash == preview.Token || strings.Contains(string(decodedReview), "original-secret") {
+		t.Fatal("review stored a plaintext token or credential")
+	}
+	if err := service.Save(ctx, manager, manager.WorkspaceID, validInput("rotated-secret"), identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.auth.CreateManagedWorkspaceInvitationWithPreset(ctx, manager, "owner@example.com", controls, preview.Token, identity.AuditContext{}); !errors.Is(err, identity.ErrManagedGrantStale) {
+		t.Fatalf("changed source accepted after review: %v", err)
+	}
+	if err := service.auth.CleanupExpiredManagedWorkspaceInvitations(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var staleReviews int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM management_preset_invitation_reviews`).Scan(&staleReviews); err != nil || staleReviews != 0 {
+		t.Fatalf("revoked review retained credentials: %d %v", staleReviews, err)
+	}
+	if err := service.Save(ctx, manager, manager.WorkspaceID, validInput("original-secret"), identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	preview, err = service.auth.PreviewManagementPresetInvitation(ctx, tokenActor, "owner@example.com", controls)
+	if err != nil {
+		t.Fatal(err)
+	}
+	invitation, err := service.auth.CreateManagedWorkspaceInvitationWithPreset(ctx, manager, "owner@example.com", controls, preview.Token, identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -168,7 +196,12 @@ func TestPresetInvitationExpiryClearsCapturedCredentials(t *testing.T) {
 		t.Fatal(err)
 	}
 	grants := identity.ManagementGrants{Connections: identity.ManagementRight{Exercise: true}}
-	invitation, err := service.auth.CreateManagedWorkspaceInvitationWithPreset(ctx, manager, "owner@example.com", identity.ManagementPresetControls{Grants: &grants, Connection: identity.PresetSet}, identity.AuditContext{})
+	controls := identity.ManagementPresetControls{Grants: &grants, Connection: identity.PresetSet}
+	preview, err := service.auth.PreviewManagementPresetInvitation(ctx, manager, "owner@example.com", controls)
+	if err != nil {
+		t.Fatal(err)
+	}
+	invitation, err := service.auth.CreateManagedWorkspaceInvitationWithPreset(ctx, manager, "owner@example.com", controls, preview.Token, identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -83,7 +83,11 @@ func TestManagementPresetInvitationSnapshot(t *testing.T) {
 		t.Fatal(err)
 	}
 	controls.PresetID = id.EncodeKey(id.TypeManagementPreset, preset.ID)
-	invitation, err := service.CreateManagedWorkspaceInvitationWithPreset(ctx, actor, "snapshot-owner@example.com", controls, AuditContext{})
+	preview, err := service.PreviewManagementPresetInvitation(ctx, actor, "snapshot-owner@example.com", controls)
+	if err != nil {
+		t.Fatal(err)
+	}
+	invitation, err := service.CreateManagedWorkspaceInvitationWithPreset(ctx, actor, "snapshot-owner@example.com", controls, preview.Token, AuditContext{})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -59,7 +59,7 @@ func TestPresetInvitationRequiresCurrentTokenScope(t *testing.T) {
 	}
 	grants := ManagementGrants{Limits: ManagementRight{Exercise: true}}
 	controls := ManagementPresetControls{Grants: &grants, Memberships: &PresetLimit{Action: PresetSet, Value: 4}}
-	if _, err := service.CreateManagedWorkspaceInvitationWithPreset(ctx, tokenActor, "recipient@example.com", controls, AuditContext{}); !errors.Is(err, ErrForbidden) {
+	if _, err := service.CreateManagedWorkspaceInvitationWithPreset(ctx, tokenActor, "recipient@example.com", controls, "", AuditContext{}); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("token without workspace update created controlled invitation: %v", err)
 	}
 }
@@ -74,7 +74,7 @@ func TestPresetInvitationRejectsUnavailableMetric(t *testing.T) {
 	}
 	grants := ManagementGrants{Limits: ManagementRight{Exercise: true}}
 	controls := ManagementPresetControls{Grants: &grants, Clients: &PresetLimit{Action: PresetSet, Value: 4}}
-	if _, err := service.CreateManagedWorkspaceInvitationWithPreset(ctx, actor, "recipient@example.com", controls, AuditContext{}); !errors.Is(err, ErrManagementPresetUnavailable) {
+	if _, err := service.PreviewManagementPresetInvitation(ctx, actor, "recipient@example.com", controls); !errors.Is(err, ErrManagementPresetUnavailable) {
 		t.Fatalf("unavailable metric accepted: %v", err)
 	}
 	var count int
