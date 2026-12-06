@@ -29,6 +29,7 @@ type ManagedView struct {
 	Effective, Local, Source, AfterApply, AfterRemoval ConnectionSummary
 	Applied                                            *ConnectionSummary
 	AppliedOutdated                                    bool
+	DeliveryFailed                                     bool
 }
 
 func (s *Service) summary(row stored, found bool) ConnectionSummary {
@@ -152,10 +153,12 @@ func (s *Service) managedPreview(ctx context.Context, tx *sql.Tx, actor identity
 	}
 	var applied ConnectionSummary
 	var sourceUpdated string
-	err = s.queryRow(ctx, tx, `SELECT provider, sender_address, sender_name, source_updated_at FROM managed_email_connections WHERE workspace_id = ? AND managing_workspace_id = ?`, target, actor.WorkspaceID).Scan(&applied.Provider, &applied.SenderAddress, &applied.SenderName, &sourceUpdated)
+	var deliveryFailed int
+	err = s.queryRow(ctx, tx, `SELECT provider, sender_address, sender_name, source_updated_at, delivery_failed FROM managed_email_connections WHERE workspace_id = ? AND managing_workspace_id = ?`, target, actor.WorkspaceID).Scan(&applied.Provider, &applied.SenderAddress, &applied.SenderName, &sourceUpdated, &deliveryFailed)
 	if err == nil {
 		applied.Configured, applied.ManagerID, applied.Locked = true, actor.WorkspaceID, true
 		view.Applied, view.AppliedOutdated = &applied, !sourceFound || sourceUpdated != stamp(source.updatedAt)
+		view.DeliveryFailed = deliveryFailed != 0
 	} else if !errors.Is(err, sql.ErrNoRows) {
 		return ManagedView{}, err
 	}

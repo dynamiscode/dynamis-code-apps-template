@@ -175,7 +175,7 @@ func (s *Service) SenderFor(ctx context.Context, shortID string) (appmail.Sender
 		return nil, err
 	}
 	defer tx.Rollback()
-	row, _, found, err := s.managedRows(ctx, tx, workspaceID, 0)
+	row, control, found, err := s.managedRows(ctx, tx, workspaceID, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -206,20 +206,20 @@ func (s *Service) SenderFor(ctx context.Context, shortID string) (appmail.Sender
 		if err != nil {
 			return nil, ErrInvalidInput
 		}
-		return sender, nil
+		return s.wrapManagedSender(sender, workspaceID, control.ManagerID, row.updatedAt), nil
 	}
 	if row.Provider == ProviderPostmark {
 		sender, err := appmail.NewPostmark(s.postmarkBase, secret, row.SenderAddress, row.SenderName)
 		if err != nil {
 			return nil, ErrInvalidInput
 		}
-		return sender, nil
+		return s.wrapManagedSender(sender, workspaceID, control.ManagerID, row.updatedAt), nil
 	}
 	sender, err := appmail.NewWorkspaceSMTP(smtpConfig(row.SaveInput, secret), row.SenderName)
 	if err != nil {
 		return nil, ErrInvalidInput
 	}
-	return sender, nil
+	return s.wrapManagedSender(sender, workspaceID, control.ManagerID, row.updatedAt), nil
 }
 
 // Get returns the masked settings to a principal who can read workspace email.

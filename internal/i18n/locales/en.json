@@ -1207,6 +1207,7 @@
   "managed.connection_unavailable": "No valid source or fallback connection is available. Configure one and try again.",
   "managed.connection_failed": "The connection could not be updated. Check the source configuration and try again. Nothing was changed.",
   "managed.connection_outdated": "The source connection has changed. Review and reapply it to update this snapshot.",
+  "managed.connection_delivery_failed": "The last delivery using this connection failed. Check the provider settings and credentials, then reapply the connection and retry. No fallback was used.",
   "email.local_not_configured": "No workspace email provider is set. Invitations use the instance email settings, if configured and no managed connection applies.",
   "email.sender_name": "Sender name",
   "email.sender_address": "Sender address",

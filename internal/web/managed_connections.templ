@@ -55,6 +55,9 @@ templ managedConnectionsPage(data managedConnectionsPageData) {
 					<p>{ data.Page.T("email.connection_unconfigured") }</p>
 				}
 			</section>
+			if data.View.DeliveryFailed {
+				<p role="alert">{ data.Page.T("managed.connection_delivery_failed") }</p>
+			}
 			if data.View.AppliedOutdated {
 				<p role="status">{ data.Page.T("managed.connection_outdated") }</p>
 			}

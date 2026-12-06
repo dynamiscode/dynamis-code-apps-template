@@ -100,6 +100,7 @@ func TestManagedConnectionJourney(t *testing.T) {
 	grantKeyboardActivate(t, tab, `button[value="review_apply"]`, kb.Enter)
 	waitVisible(t, tab, `button[value="apply"]`)
 	eventually(t, tab, `document.body.textContent.includes("sender@example.com") && document.body.textContent.includes("Child")`, "apply preview omitted target or sender")
+	eventually(t, tab, `document.querySelector('form[data-unsaved-warning]')?.dataset.dirty === 'true'`, "review did not enable the unsaved navigation warning")
 	if !eval[bool](t, tab, `document.documentElement.scrollWidth <= innerWidth`) {
 		t.Fatal("connection review overflows on mobile")
 	}
@@ -116,6 +117,13 @@ func TestManagedConnectionJourney(t *testing.T) {
 	waitVisible(t, tab, `button[value="apply"]`)
 	grantKeyboardActivate(t, tab, `button[value="apply"]`, kb.Enter)
 	waitVisible(t, tab, `button[value="review_remove"]`)
+	if err := mailer.SendFor(ctx, child.String(), "private-recipient@example.com", "private subject", "private body"); err == nil {
+		t.Fatal("fake provider unexpectedly accepted delivery")
+	}
+	navigate(t, tab, path)
+	if !eval[bool](t, tab, `document.body.textContent.includes("The last delivery using this connection failed") && !document.body.textContent.includes("private-recipient@example.com") && !document.body.textContent.includes("private body") && !document.body.textContent.includes("rotated-key")`) {
+		t.Fatal("manager did not receive a sanitized delivery failure")
+	}
 	navigate(t, other, "/workspaces/"+owner.WorkspaceID.String()+"/settings/email")
 	if !eval[bool](t, other, `document.body.textContent.includes("does not update managed snapshots")`) {
 		t.Fatal("rotation warning was not shown")
@@ -135,6 +143,10 @@ func TestManagedConnectionJourney(t *testing.T) {
 	if !eval[bool](t, tab, `document.body.textContent.includes("sender@example.com") && document.body.textContent.includes("Manager") && document.body.textContent.includes("Locked")`) {
 		t.Fatal("owner could not identify the effective managed connection")
 	}
+	if !eval[bool](t, tab, `document.documentElement.scrollWidth <= innerWidth`) {
+		t.Fatal("owner connection view overflows on mobile")
+	}
+	expectNoCriticalOrSeriousAxe(t, tab)
 	navigate(t, tab, path)
 	grantKeyboardActivate(t, tab, `button[value="review_remove"]`, kb.Enter)
 	waitVisible(t, tab, `button[value="remove"]`)

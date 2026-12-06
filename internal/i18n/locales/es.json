@@ -1207,6 +1207,7 @@
   "managed.connection_unavailable": "No hay una conexión de origen o alternativa válida. Configura una y vuelve a intentarlo.",
   "managed.connection_failed": "No se pudo actualizar la conexión. Comprueba la configuración de origen y vuelve a intentarlo. No se cambió nada.",
   "managed.connection_outdated": "La conexión de origen cambió. Revísala y vuelve a aplicarla para actualizar esta copia.",
+  "managed.connection_delivery_failed": "Falló el último envío con esta conexión. Comprueba la configuración y las credenciales del proveedor, vuelve a aplicar la conexión e inténtalo de nuevo. No se usó una conexión alternativa.",
   "email.local_not_configured": "No hay un proveedor de correo para este espacio. Se usa la configuración de la instancia si existe y no hay una conexión gestionada.",
   "email.sender_name": "Nombre del remitente",
   "email.sender_address": "Dirección del remitente",

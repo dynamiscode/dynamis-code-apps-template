@@ -13,6 +13,7 @@ CREATE TABLE managed_email_connections (
     account_secret_key_version INTEGER NOT NULL,
     sender_domain_status TEXT NOT NULL,
     source_updated_at TEXT NOT NULL,
+    delivery_failed INTEGER NOT NULL DEFAULT 0,
     updated_at TEXT NOT NULL,
     PRIMARY KEY (workspace_id, managing_workspace_id)
 );

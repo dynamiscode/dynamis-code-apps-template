@@ -51,6 +51,10 @@ func TestManagedConnectionDeliveryKeepsSnapshotUntilReapplied(t *testing.T) {
 	if err := service.ApplyManaged(ctx, manager, target, preview.ReviewToken, identity.AuditContext{}); err != nil {
 		t.Fatal(err)
 	}
+	oldSender, err := service.SenderFor(ctx, target.String())
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := service.Save(ctx, manager, manager.WorkspaceID, resendInput("new-key"), identity.AuditContext{}); err != nil {
 		t.Fatal(err)
 	}
@@ -64,6 +68,9 @@ func TestManagedConnectionDeliveryKeepsSnapshotUntilReapplied(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if !preview.DeliveryFailed {
+		t.Fatal("manager did not see the sanitized delivery failure")
+	}
 	if err := service.ApplyManaged(ctx, manager, target, preview.ReviewToken, identity.AuditContext{}); err != nil {
 		t.Fatal(err)
 	}
@@ -72,5 +79,22 @@ func TestManagedConnectionDeliveryKeepsSnapshotUntilReapplied(t *testing.T) {
 	}
 	if len(delivered) != 2 || delivered[1] != "Bearer new-key" || len(fallback.sent) != 0 {
 		t.Fatal("reapplication did not update the active snapshot")
+	}
+	preview, err = service.Managed(ctx, manager, target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if preview.DeliveryFailed {
+		t.Fatal("successful delivery did not clear the failure")
+	}
+	if err := oldSender.Send(ctx, "recipient@example.com", "subject", "body"); err == nil {
+		t.Fatal("old sender unexpectedly succeeded")
+	}
+	preview, err = service.Managed(ctx, manager, target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if preview.DeliveryFailed {
+		t.Fatal("old snapshot changed the new snapshot's delivery status")
 	}
 }
