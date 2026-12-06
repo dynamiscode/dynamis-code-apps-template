@@ -44,6 +44,19 @@ func (s *Service) CapturePresetConnection(ctx context.Context, tx *sql.Tx, actor
 	})
 }
 
+func (s *Service) DescribePresetConnection(snapshot []byte) (identity.PresetConnectionSummary, error) {
+	var captured presetConnection
+	if err := json.Unmarshal(snapshot, &captured); err != nil || captured.WorkspaceID == 0 || captured.UpdatedAt.IsZero() {
+		return identity.PresetConnectionSummary{}, ErrInvalidInput
+	}
+	input := SaveInput{Provider: captured.Provider, SenderAddress: captured.SenderAddress, SenderName: captured.SenderName, Host: captured.Host, Port: captured.Port, Username: captured.Username}
+	normalized, err := normalize(input)
+	if err != nil || normalized != input || captured.Provider == "" {
+		return identity.PresetConnectionSummary{}, ErrInvalidInput
+	}
+	return identity.PresetConnectionSummary{Provider: captured.Provider, SenderAddress: captured.SenderAddress, SenderName: captured.SenderName}, nil
+}
+
 func (s *Service) validatePresetConnection(ctx context.Context, row stored) (string, error) {
 	input, err := normalize(row.SaveInput)
 	if err != nil || input != row.SaveInput || row.Provider == "" ||
