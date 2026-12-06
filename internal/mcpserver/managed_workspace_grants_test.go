@@ -100,6 +100,23 @@ func TestManagedGrantMCPConsent(t *testing.T) {
 	if preserved.Direct.Clients == nil || *preserved.Direct.Clients != 3 {
 		t.Fatalf("omission changed client ceiling: %+v", preserved.Direct)
 	}
+	delete(limits, "retainedBytes")
+	if result := callTool(t, manager, "managed_limits_update_v1", limits); result.IsError {
+		t.Fatalf("legacy retained limit update: %s", contentText(result))
+	}
+	preserved = decodeOutput[managedLimitsOutput](t, callTool(t, manager, "managed_limits_get_v1", args))
+	if preserved.Direct.RetainedBytes == nil || *preserved.Direct.RetainedBytes != 10 {
+		t.Fatalf("omission changed retained ceiling: %+v", preserved.Direct)
+	}
+	limits["retainedBytes"] = nil
+	if result := callTool(t, manager, "managed_limits_update_v1", limits); result.IsError {
+		t.Fatalf("clear retained ceiling: %s", contentText(result))
+	}
+	clearedRetained := decodeOutput[managedLimitsOutput](t, callTool(t, manager, "managed_limits_get_v1", args))
+	if clearedRetained.Direct.RetainedBytes != nil {
+		t.Fatalf("explicit null failed to clear retained ceiling: %+v", clearedRetained.Direct)
+	}
+	limits["retainedBytes"] = 10
 	limits["clients"] = nil
 	if result := callTool(t, manager, "managed_limits_update_v1", limits); result.IsError {
 		t.Fatalf("clear client ceiling: %s", contentText(result))
