@@ -69,8 +69,10 @@ type Settings struct {
 	// AccountTokenSet reports whether a Postmark account token is stored. The token is never returned.
 	AccountTokenSet bool `json:"accountTokenSet"`
 	// DomainStatus is the sender domain's status as of the last save (Resend or Postmark).
-	DomainStatus string    `json:"senderDomainStatus"`
-	UpdatedAt    time.Time `json:"updatedAt,omitzero"`
+	DomainStatus  string            `json:"senderDomainStatus"`
+	UpdatedAt     time.Time         `json:"updatedAt,omitzero"`
+	Effective     ConnectionSummary `json:"effective"`
+	SnapshotCount int               `json:"snapshotCount"`
 }
 
 // UsesSMTP reports whether the SMTP fields apply. An unconfigured form defaults to SMTP.
@@ -168,8 +170,22 @@ func (s *Service) SenderFor(ctx context.Context, shortID string) (appmail.Sender
 	if err != nil {
 		return nil, err
 	}
-	row, found, err := s.load(ctx, workspaceID)
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable, ReadOnly: true})
 	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	row, _, found, err := s.managedRows(ctx, tx, workspaceID, 0)
+	if err != nil {
+		return nil, err
+	}
+	if !found {
+		row, found, err = s.loadFrom(ctx, tx, workspaceID)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
 	if !found {
@@ -178,9 +194,12 @@ func (s *Service) SenderFor(ctx context.Context, shortID string) (appmail.Sender
 		}
 		return s.fallback, nil
 	}
-	secret, err := s.secrets.Open(row.keyVersion, row.ciphertext)
-	if err != nil {
-		return nil, ErrUnreadable
+	secret := ""
+	if row.ciphertext != "" {
+		secret, err = s.secrets.Open(row.keyVersion, row.ciphertext)
+		if err != nil {
+			return nil, ErrUnreadable
+		}
 	}
 	if row.Provider == ProviderResend {
 		sender, err := appmail.NewResend(s.resendBase, secret, row.SenderAddress, row.SenderName)
@@ -208,19 +227,37 @@ func (s *Service) Get(ctx context.Context, actor identity.Principal, workspaceID
 	if _, err := s.auth.AuthorizePrincipal(ctx, actor, workspaceID, "workspace_email:read"); err != nil {
 		return Settings{}, identity.ErrForbidden
 	}
-	row, found, err := s.load(ctx, workspaceID)
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable, ReadOnly: true})
 	if err != nil {
 		return Settings{}, err
 	}
-	if !found {
-		return Settings{}, nil
+	defer tx.Rollback()
+	row, found, err := s.loadFrom(ctx, tx, workspaceID)
+	if err != nil {
+		return Settings{}, err
 	}
-	return Settings{
-		Configured: true, Provider: row.Provider, SenderAddress: row.SenderAddress, SenderName: row.SenderName,
-		Host: row.Host, Port: row.Port, Username: row.Username, PasswordSet: true,
-		AccountTokenSet: row.accountCiphertext != "",
-		DomainStatus:    row.domainStatus, UpdatedAt: row.updatedAt,
-	}, nil
+	effective := s.summary(row, found)
+	_, managed, locked, err := s.managedRows(ctx, tx, workspaceID, 0)
+	if err != nil {
+		return Settings{}, err
+	}
+	if locked {
+		effective = managed
+	}
+	var snapshotCount int
+	if err := s.queryRow(ctx, tx, `SELECT COUNT(*) FROM managed_email_connections WHERE managing_workspace_id = ?`, workspaceID).Scan(&snapshotCount); err != nil {
+		return Settings{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return Settings{}, err
+	}
+	settings := Settings{Effective: effective, SnapshotCount: snapshotCount}
+	if found {
+		settings.Configured, settings.Provider, settings.SenderAddress, settings.SenderName = true, row.Provider, row.SenderAddress, row.SenderName
+		settings.Host, settings.Port, settings.Username, settings.PasswordSet = row.Host, row.Port, row.Username, row.ciphertext != ""
+		settings.AccountTokenSet, settings.DomainStatus, settings.UpdatedAt = row.accountCiphertext != "", row.domainStatus, row.updatedAt
+	}
+	return settings, nil
 }
 
 // Save runs the provider check with the submitted settings and stores them only if it passes.
@@ -235,7 +272,7 @@ func (s *Service) Save(ctx context.Context, actor identity.Principal, workspaceI
 		return identity.ErrForbidden
 	}
 	if _, err := s.auth.AuthorizePrincipal(ctx, actor, workspaceID, "workspace_email:read"); err != nil &&
-		(input.Password == "" || (input.Provider == ProviderPostmark && input.AccountToken == "")) {
+		((input.Password == "" && !(input.Provider == ProviderSMTP && input.Username == "")) || (input.Provider == ProviderPostmark && input.AccountToken == "")) {
 		return ErrInvalidInput
 	}
 	existing, found, err := s.load(ctx, workspaceID)
@@ -290,7 +327,8 @@ func (s *Service) Save(ctx context.Context, actor identity.Principal, workspaceI
 			return ErrSecretKey
 		}
 	}
-	return s.store(ctx, actor, workspaceID, input, sealed, domainStatus, found, input.Password != "", audit)
+	passwordChanged := input.Password != "" || (found && existing.ciphertext != "" && sealed.ciphertext == "")
+	return s.store(ctx, actor, workspaceID, input, sealed, domainStatus, found, passwordChanged, audit)
 }
 
 // resolvedSecret is the Postmark account token for a save: the sealed value to store,
@@ -339,6 +377,12 @@ func postmarkDomainStatus(domains []appmail.PostmarkDomain, address string) stri
 // resolveSecret returns the secret to check with. A blank password reuses the stored
 // secret only for the same provider and, for SMTP, the same server and login.
 func (s *Service) resolveSecret(input SaveInput, existing stored, found bool) (string, int, string, error) {
+	if input.Provider == ProviderSMTP && input.Username == "" {
+		if input.Password != "" {
+			return "", 0, "", ErrInvalidInput
+		}
+		return "", 0, "", nil
+	}
 	if input.Password != "" {
 		if !s.secrets.Configured() {
 			return "", 0, "", ErrSecretKey
@@ -393,8 +437,16 @@ func (s *Service) store(
 		return identity.ErrForbidden
 	}
 	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, "workspace_email:read"); err != nil &&
-		(input.Password == "" || (input.Provider == ProviderPostmark && input.AccountToken == "")) {
+		((input.Password == "" && !(input.Provider == ProviderSMTP && input.Username == "")) || (input.Provider == ProviderPostmark && input.AccountToken == "")) {
 		return ErrInvalidInput
+	}
+	if err := s.auth.LockManagedWorkspaceGraphInTx(ctx, tx); err != nil {
+		return err
+	}
+	if _, _, locked, err := s.managedRows(ctx, tx, workspaceID, 0); err != nil {
+		return err
+	} else if locked {
+		return identity.ErrForbidden
 	}
 	if _, err := s.exec(ctx, tx, `
 		INSERT INTO workspace_email_settings (
@@ -436,9 +488,15 @@ func (s *Service) store(
 }
 
 func (s *Service) load(ctx context.Context, workspaceID identity.WorkspaceID) (stored, bool, error) {
+	return s.loadFrom(ctx, s.db, workspaceID)
+}
+
+func (s *Service) loadFrom(ctx context.Context, queryer interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}, workspaceID identity.WorkspaceID) (stored, bool, error) {
 	var row stored
 	var updated string
-	err := s.queryRow(ctx, s.db, `
+	err := s.queryRow(ctx, queryer, `
 		SELECT provider, sender_address, sender_name, host, port, username,
 			encrypted_password, secret_key_version, encrypted_account_token, account_secret_key_version,
 			sender_domain_status, updated_at
@@ -490,7 +548,7 @@ func normalize(input SaveInput) (SaveInput, error) {
 		if input.Port < 1 || input.Port > 65535 {
 			return SaveInput{}, ErrInvalidInput
 		}
-		if input.Username == "" || len(input.Username) > maxUsernameLength || strings.ContainsAny(input.Username, "\r\n") {
+		if len(input.Username) > maxUsernameLength || strings.ContainsAny(input.Username, "\r\n") {
 			return SaveInput{}, ErrInvalidInput
 		}
 	}

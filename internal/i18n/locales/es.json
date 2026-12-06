@@ -1189,7 +1189,7 @@
   "email.port": "Puerto",
   "email.username": "Usuario",
   "email.password": "Contraseña",
-  "email.password_help": "Se guarda cifrada y no se vuelve a mostrar. Déjala en blanco para conservar la contraseña guardada.",
+  "email.password_help": "Se guarda cifrada y no se vuelve a mostrar. Déjala en blanco para conservar la contraseña del mismo servidor SMTP y usuario. Para usar SMTP sin autenticación, borra el usuario y la contraseña.",
   "email.save": "Comprobar y guardar",
   "email.provider": "Proveedor",
   "email.provider_smtp": "SMTP",

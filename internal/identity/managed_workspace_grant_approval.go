@@ -71,6 +71,9 @@ func (s *Service) ResolveManagedWorkspaceGrants(ctx context.Context, actor Princ
 		if _, err := s.exec(ctx, tx, `UPDATE managed_workspace_relationships SET grants = ?, grants_revision = grants_revision + 1 WHERE workspace_id = ?`, encoded, actor.WorkspaceID); err != nil {
 			return err
 		}
+		if err := s.RemoveUnauthorizedManagedEmailInTx(ctx, tx); err != nil {
+			return err
+		}
 	} else {
 		if _, err := s.exec(ctx, tx, `UPDATE managed_workspace_relationships SET grants_revision = grants_revision + 1 WHERE workspace_id = ?`, actor.WorkspaceID); err != nil {
 			return err

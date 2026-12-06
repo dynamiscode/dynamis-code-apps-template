@@ -1189,7 +1189,7 @@
   "email.port": "Port",
   "email.username": "Username",
   "email.password": "Password",
-  "email.password_help": "Stored encrypted and never shown again. Leave blank to keep the stored password.",
+  "email.password_help": "Stored encrypted and never shown again. Leave blank to keep the stored password for the same SMTP server and username. To use SMTP without authentication, clear both the username and password.",
   "email.save": "Check and save",
   "email.provider": "Provider",
   "email.provider_smtp": "SMTP",
