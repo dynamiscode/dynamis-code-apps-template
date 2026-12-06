@@ -76,6 +76,9 @@ func (s *Service) MoveMany(ctx context.Context, actor identity.Principal, worksp
 		return err
 	}
 	defer tx.Rollback()
+	if err := s.admitMutation(ctx, tx, workspaceID); err != nil {
+		return err
+	}
 	if _, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "engagement_stages:read"); err != nil {
 		return identity.ErrForbidden
 	}
@@ -174,6 +177,9 @@ func (s *Service) Create(ctx context.Context, actor identity.Principal, workspac
 		return Engagement{}, err
 	}
 	defer tx.Rollback()
+	if err := s.admitMutation(ctx, tx, workspaceID); err != nil {
+		return Engagement{}, err
+	}
 	plan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "engagements:create")
 	if err != nil || !plan.Allows(identity.ResourceAttributes{}) {
 		return Engagement{}, identity.ErrForbidden
@@ -264,6 +270,9 @@ func (s *Service) SetName(ctx context.Context, actor identity.Principal, workspa
 		return err
 	}
 	defer tx.Rollback()
+	if err := s.admitMutation(ctx, tx, workspaceID); err != nil {
+		return err
+	}
 	if err := s.authorizeEngagementInTx(ctx, tx, actor, workspaceID, engagementID, "engagements:update"); err != nil {
 		return err
 	}
@@ -300,6 +309,9 @@ func (s *Service) SetNotes(ctx context.Context, actor identity.Principal, worksp
 		return err
 	}
 	defer tx.Rollback()
+	if err := s.admitMutation(ctx, tx, workspaceID); err != nil {
+		return err
+	}
 	if err := s.authorizeEngagementInTx(ctx, tx, actor, workspaceID, engagementID, "engagements:update"); err != nil {
 		return err
 	}

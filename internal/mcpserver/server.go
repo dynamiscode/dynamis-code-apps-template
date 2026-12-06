@@ -337,7 +337,11 @@ func addToolWithTypes[In, Out any](
 		record.handled, record.toolName, record.annotations = true, tool.Name, tool.Annotations
 		if permission, ok := clientToolScopes[tool.Name]; ok {
 			actor := principal(request)
-			if _, err := h.identity.PlanResourceAccess(ctx, actor, actor.WorkspaceID, permission); err != nil {
+			_, err := h.identity.PlanResourceAccess(ctx, actor, actor.WorkspaceID, permission)
+			if err != nil && tool.Name == "clients_delete_v1" {
+				_, err = h.identity.PlanOwnerRecoveryAccess(ctx, actor, actor.WorkspaceID, permission)
+			}
+			if err != nil {
 				record.err = publicError(err)
 				var none Out
 				return nil, none, record.err

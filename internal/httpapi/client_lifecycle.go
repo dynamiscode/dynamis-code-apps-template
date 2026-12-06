@@ -68,7 +68,7 @@ func (h *handler) deleteClient(writer http.ResponseWriter, request *http.Request
 		h.invalidRequest(writer, request, "The request parameters are invalid.")
 		return
 	}
-	principal, ok := h.workspaceBearer(writer, request, workspaceID, "clients:delete")
+	principal, ok := h.workspaceBearer(writer, request, workspaceID, "")
 	if !ok {
 		return
 	}

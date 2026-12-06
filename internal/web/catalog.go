@@ -124,7 +124,7 @@ func (h *Handler) catalogMutate(writer http.ResponseWriter, request *http.Reques
 	if action == "archive" {
 		permission = "catalog_entries:archive"
 	} else if action == "delete" {
-		permission = "catalog_entries:delete"
+		permission = ""
 	}
 	principal, ok := h.catalogMutationPrincipal(writer, request, permission)
 	if !ok {

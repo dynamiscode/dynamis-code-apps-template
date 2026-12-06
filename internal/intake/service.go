@@ -303,7 +303,17 @@ func (s *Service) Resolve(ctx context.Context, token string) (identity.Workspace
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, "", ErrNotFound
 	}
-	return workspace, consent, err
+	if err != nil {
+		return 0, "", err
+	}
+	available, err := s.auth.FeatureAvailable(ctx, workspace, "clients")
+	if err != nil {
+		return 0, "", err
+	}
+	if !available {
+		return 0, "", ErrNotFound
+	}
+	return workspace, consent, nil
 }
 
 func (s *Service) audit(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspace identity.WorkspaceID, audit identity.AuditContext, action string) error {

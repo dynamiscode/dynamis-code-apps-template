@@ -187,6 +187,9 @@ func (s *Service) create(
 		return Client{}, err
 	}
 	defer tx.Rollback()
+	if err := s.admitMutation(ctx, tx, workspaceID); err != nil {
+		return Client{}, err
+	}
 	plan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, clientCreate)
 	if err != nil {
 		return Client{}, err
@@ -333,6 +336,9 @@ func (s *Service) Update(
 		return Client{}, err
 	}
 	defer tx.Rollback()
+	if err := s.admitMutation(ctx, tx, workspaceID); err != nil {
+		return Client{}, err
+	}
 	plan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, clientUpdate)
 	if err != nil {
 		return Client{}, identity.ErrForbidden

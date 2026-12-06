@@ -238,6 +238,9 @@ func (s *Service) setFieldType(
 		return err
 	}
 	defer tx.Rollback()
+	if err := s.admitMutation(ctx, tx, workspaceID); err != nil {
+		return err
+	}
 	if _, err := s.auth.AuthorizePrincipalInTx(
 		ctx, tx, actor, workspaceID, identity.WorkspaceUpdate,
 	); err != nil {
@@ -293,6 +296,9 @@ func (s *Service) writeValue(
 		return Client{}, err
 	}
 	defer tx.Rollback()
+	if err := s.admitMutation(ctx, tx, workspaceID); err != nil {
+		return Client{}, err
+	}
 	client, err := s.authorizedClient(ctx, tx, actor, workspaceID, clientID, clientUpdate)
 	if err != nil {
 		return Client{}, err

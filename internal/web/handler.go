@@ -232,6 +232,9 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("GET /workspaces/{workspaceId}/settings/management/limits", h.managedLimitsPage)
 	mux.HandleFunc("GET /workspaces/{workspaceId}/settings/management", h.managedGrantPage)
 	mux.HandleFunc("POST /workspaces/{workspaceId}/settings/management", h.managedGrantPage)
+	mux.HandleFunc("GET /workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/features", h.managedFeaturePage)
+	mux.HandleFunc("POST /workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/features", h.managedFeaturePage)
+	mux.HandleFunc("GET /workspaces/{workspaceId}/settings/management/features", h.managedFeaturePage)
 	mux.HandleFunc("GET /workspaces/{workspaceId}", h.workspaceHome)
 	if h.transactions != nil {
 		mux.HandleFunc("GET /workspaces/{workspaceId}/settings/transactions", h.transactionsSettingsPage)
@@ -327,6 +330,7 @@ func (h *Handler) Routes() http.Handler {
 		mux.HandleFunc("POST /workspaces/{workspaceId}/files/preferences/columns/reset", h.resetFileColumns)
 		mux.HandleFunc("POST /workspaces/{workspaceId}/files/preferences/columns/order", h.setFileColumnOrder)
 		mux.HandleFunc("GET /workspaces/{workspaceId}/files/{fileId}/content", h.fileDownload)
+		mux.HandleFunc("GET /workspaces/{workspaceId}/settings/management/features/files", h.fileExportPage)
 	}
 	mux.HandleFunc("GET /workspaces/{workspaceId}/settings", h.settingsPage)
 	mux.HandleFunc("GET /workspaces/{workspaceId}/settings/currencies", h.currencySettingsPage)

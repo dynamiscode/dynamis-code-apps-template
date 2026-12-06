@@ -102,6 +102,9 @@ func (s *Service) SetBookingStatus(ctx context.Context, actor identity.Principal
 		return err
 	}
 	defer tx.Rollback()
+	if err := s.requireFeatureInTx(ctx, tx, workspace, "catalog"); err != nil {
+		return err
+	}
 	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspace, "bookings:update"); err != nil {
 		return err
 	}
@@ -253,6 +256,9 @@ func (s *Service) book(ctx context.Context, actor identity.Principal, workspace 
 		return Booking{}, err
 	}
 	defer tx.Rollback()
+	if err := s.requireFeatureInTx(ctx, tx, workspace, "catalog"); err != nil {
+		return Booking{}, err
+	}
 	for _, permission := range []identity.Permission{"bookings:create", "bookings:read", "working_hours:read", "scheduling_resources:read", "catalog_entries:read"} {
 		if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspace, permission); err != nil {
 			return Booking{}, err
@@ -355,6 +361,9 @@ func (s *Service) SetEngagement(ctx context.Context, actor identity.Principal, w
 		return err
 	}
 	defer tx.Rollback()
+	if err := s.requireFeatureInTx(ctx, tx, workspace, "catalog"); err != nil {
+		return err
+	}
 	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspace, "bookings:update"); err != nil {
 		return err
 	}

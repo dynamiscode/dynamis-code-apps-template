@@ -21,11 +21,18 @@ type fileResponse struct {
 
 func (h *handler) listFiles(writer http.ResponseWriter, request *http.Request) {
 	workspaceID := identity.ParseWorkspaceIDOrZero(request.PathValue("workspaceId"))
-	if h.files == nil || !onlyQuery(request, "limit") {
+	if h.files == nil || !onlyQuery(request, "limit", "export", "page") || (request.URL.Query().Has("export") && request.URL.Query().Get("export") != "1") {
 		h.invalidRequest(writer, request, "The file parameters are invalid.")
 		return
 	}
-	principal, ok := h.workspaceBearer(writer, request, workspaceID, "files:read")
+	permission := identity.Permission("files:read")
+	if request.URL.Query().Get("export") == "1" {
+		permission = ""
+	} else if request.URL.Query().Has("page") {
+		h.invalidRequest(writer, request, "The file parameters are invalid.")
+		return
+	}
+	principal, ok := h.workspaceBearer(writer, request, workspaceID, permission)
 	if !ok {
 		return
 	}
@@ -37,6 +44,24 @@ func (h *handler) listFiles(writer http.ResponseWriter, request *http.Request) {
 			return
 		}
 		limit = value
+	}
+	if request.URL.Query().Get("export") == "1" {
+		page := 1
+		if raw := request.URL.Query().Get("page"); raw != "" {
+			var err error
+			page, err = strconv.Atoi(raw)
+			if err != nil || page < 1 {
+				h.invalidRequest(writer, request, "The file page is invalid.")
+				return
+			}
+		}
+		result, err := h.files.ListOwnerExportPage(request.Context(), principal, workspaceID, appfiles.ListInput{Limit: limit, Page: page, Sort: "created_at"})
+		if err != nil {
+			h.fileProblem(writer, request, err)
+			return
+		}
+		writeJSON(writer, http.StatusOK, map[string]any{"files": result.Files, "total": result.Total, "page": result.Page})
+		return
 	}
 	result, err := h.files.List(request.Context(), principal, workspaceID, limit)
 	if err != nil {
@@ -195,15 +220,26 @@ func (h *handler) getFileContent(writer http.ResponseWriter, request *http.Reque
 
 func (h *handler) fileContent(writer http.ResponseWriter, request *http.Request) {
 	workspaceID, fileID := identity.ParseWorkspaceIDOrZero(request.PathValue("workspaceId")), appfiles.ParseFileIDOrZero(request.PathValue("fileId"))
-	if h.files == nil || len(request.URL.Query()) != 0 {
+	if h.files == nil || !onlyQuery(request, "export") || (request.URL.Query().Has("export") && request.URL.Query().Get("export") != "1") {
 		h.invalidRequest(writer, request, "The file parameters are invalid.")
 		return
 	}
-	principal, ok := h.workspaceBearer(writer, request, workspaceID, "files:read")
+	permission := identity.Permission("files:read")
+	if request.URL.Query().Get("export") == "1" {
+		permission = ""
+	}
+	principal, ok := h.workspaceBearer(writer, request, workspaceID, permission)
 	if !ok {
 		return
 	}
-	file, reader, err := h.files.Open(request.Context(), principal, workspaceID, fileID)
+	var file appfiles.File
+	var reader io.ReadCloser
+	var err error
+	if request.URL.Query().Get("export") == "1" {
+		file, reader, err = h.files.OpenOwnerExport(request.Context(), principal, workspaceID, fileID)
+	} else {
+		file, reader, err = h.files.Open(request.Context(), principal, workspaceID, fileID)
+	}
 	if err != nil {
 		h.fileProblem(writer, request, err)
 		return

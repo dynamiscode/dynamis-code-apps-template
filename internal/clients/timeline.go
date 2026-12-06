@@ -76,6 +76,9 @@ func (s *Service) AddTimelineEntry(ctx context.Context, actor identity.Principal
 		return TimelineEntry{}, err
 	}
 	defer tx.Rollback()
+	if err := s.admitMutation(ctx, tx, workspaceID); err != nil {
+		return TimelineEntry{}, err
+	}
 	client, err := s.authorizedClient(ctx, tx, actor, workspaceID, clientID, clientUpdate)
 	if err != nil {
 		return TimelineEntry{}, err
