@@ -4,6 +4,9 @@ package browsertest
 
 import (
 	"context"
+	"example.com/dynamis-code/apps-template/internal/identity"
+	"example.com/dynamis-code/apps-template/internal/platform/config"
+	"example.com/dynamis-code/apps-template/internal/platform/database"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -34,6 +37,67 @@ func openFiles(t *testing.T, tab context.Context) string {
 	waitVisible(t, tab, "#file-upload")
 	eventually(t, tab, `!document.getElementById("file-upload").disabled`, "upload recovery did not finish")
 	return workspacePath
+}
+func openIsolatedFiles(t *testing.T, tab context.Context) string {
+	t.Helper()
+	db, err := database.Open(context.Background(), config.Database{Driver: config.SQLite, SQLitePath: appDBFile, MaxOpenConns: 1, MaxIdleConns: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	tx, err := db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	var workspace identity.WorkspaceID
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	if err := tx.QueryRow(`INSERT INTO workspaces (name, created_at) VALUES (?, ?) RETURNING id`, t.Name(), now).Scan(&workspace); err != nil {
+		t.Fatal(err)
+	}
+	email := "native-" + workspace.String() + "@example.com"
+	var user identity.UserID
+	if err := tx.QueryRow(`INSERT INTO users (email, password_hash, email_verified_at, created_at) SELECT ?, password_hash, email_verified_at, ? FROM users WHERE email = ? RETURNING id`, email, now, fixtureOwnerEmail).Scan(&user); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(`INSERT INTO workspace_members (workspace_id, user_id, role, created_at) VALUES (?, ?, 'owner', ?)`, workspace, user, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(`INSERT INTO workspace_creator_attributions (workspace_id, creator_user_id) VALUES (?, ?)`, workspace, user); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		cleanup, err := database.Open(context.Background(), config.Database{Driver: config.SQLite, SQLitePath: appDBFile, MaxOpenConns: 1, MaxIdleConns: 1})
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		defer cleanup.Close()
+		for _, query := range []string{
+			`DELETE FROM browser_file_operations WHERE file_id IN (SELECT id FROM files WHERE workspace_id = ?)`,
+			`DELETE FROM file_version_lineage WHERE file_id IN (SELECT id FROM files WHERE workspace_id = ?)`,
+			`DELETE FROM files WHERE workspace_id = ?`,
+			`DELETE FROM audit_events WHERE workspace_id = ?`,
+			`DELETE FROM workspaces WHERE id = ?`,
+		} {
+			if _, err := cleanup.Exec(query, workspace); err != nil {
+				t.Errorf("clean isolated workspace: %v", err)
+				return
+			}
+		}
+		if _, err := cleanup.Exec(`DELETE FROM users WHERE id = ?`, user); err != nil {
+			t.Errorf("clean isolated user: %v", err)
+		}
+	})
+	signInAs(t, tab, email, fixturePassword)
+	path := "/workspaces/" + workspace.String()
+	navigate(t, tab, path+"/files")
+	waitVisible(t, tab, "#file-upload")
+	eventually(t, tab, `!document.getElementById("file-upload").disabled`, "isolated upload recovery did not finish")
+	return path
 }
 
 // visibleDownloadSelector finds a visible download link for a file name.
@@ -322,7 +386,7 @@ func TestFileUploadUnknownOutcomeCanCheckAndCancel(t *testing.T) {
 
 func TestNoScriptFileVersionJourney(t *testing.T) {
 	tab := newTab(t, 320, 800, "")
-	workspace := openFiles(t, tab)
+	workspace := openIsolatedFiles(t, tab)
 	call(t, tab, emulation.SetScriptExecutionDisabled, emulation.SetScriptExecutionDisabledParams{Value: true})
 	navigate(t, tab, workspace+"/files")
 	run(t, tab, chromedp.SetUploadFiles("#file-upload", []string{tempFile(t, "native-version.txt", []byte("first"))}))
@@ -330,6 +394,7 @@ func TestNoScriptFileVersionJourney(t *testing.T) {
 	waitVisible(t, tab, "#file-recovery-heading")
 	expectNoOverflow(t, tab, 320)
 	grantKeyboardActivate(t, tab, `form[action$="/operation/form/acknowledge"] button`, kb.Enter)
+	eventually(t, tab, `document.querySelector("#file-recovery-heading") === null`, "native upload acknowledgement did not finish")
 	eventually(t, tab, visibleDownloadExpr("native-version.txt"), "native upload was not listed")
 	versionPath := eval[string](t, tab, `(() => { const row = [...document.querySelectorAll("tr")].find(x => x.textContent.includes("native-version.txt")); return row?.querySelector('a[href$="/versions"]')?.getAttribute("href") || ""; })()`)
 	if versionPath == "" {
@@ -349,7 +414,7 @@ func TestNoScriptFileVersionJourney(t *testing.T) {
 
 func TestNoScriptLostUploadResponseIsRecoverable(t *testing.T) {
 	tab := newTab(t, 320, 800, "")
-	workspace := openFiles(t, tab)
+	workspace := openIsolatedFiles(t, tab)
 	call(t, tab, emulation.SetScriptExecutionDisabled, emulation.SetScriptExecutionDisabledParams{Value: true})
 	navigate(t, tab, workspace+"/files")
 	lost := make(chan struct{}, 1)
@@ -387,7 +452,7 @@ func TestNoScriptLostUploadResponseIsRecoverable(t *testing.T) {
 
 func TestNoScriptCancelInterruptedUpload(t *testing.T) {
 	tab := newTab(t, 320, 800, "")
-	workspace := openFiles(t, tab)
+	workspace := openIsolatedFiles(t, tab)
 	call(t, tab, fetch.Enable, fetch.EnableParams{Patterns: []*fetch.RequestPattern{{URLPattern: "*/files/*/operation", RequestStage: fetch.RequestStageRequest}}})
 	_ = chromedp.Listen(tab, func(ev any) {
 		paused, ok := ev.(*fetch.EventRequestPaused)

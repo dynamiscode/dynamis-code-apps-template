@@ -2,9 +2,12 @@ package mcpserver
 
 import (
 	"context"
+	"errors"
+	"strings"
 	"testing"
 	"time"
 
+	appfiles "example.com/dynamis-code/apps-template/internal/files"
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -87,6 +90,21 @@ func TestManagedGrantMCPConsent(t *testing.T) {
 	}
 	if result := callTool(t, manager, "managed_limits_update_v1", limits); result.IsError {
 		t.Fatalf("limit update: %s", contentText(result))
+	}
+	store, err := appfiles.NewStore(ctx, config.Storage{Driver: config.StorageLocal, LocalPath: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := appfiles.NewService(state.db, config.SQLite, state.auth, store, 20, 20, 0, "")
+	fileActor, err := state.auth.Authorize(ctx, state.actor.UserID, child, "files:create")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := files.Upload(ctx, fileActor, child, "over.txt", strings.NewReader("12345678901"), identity.AuditContext{}); !errors.Is(err, appfiles.ErrLimit) {
+		t.Fatalf("MCP-set retained limit did not block upload: %v", err)
+	}
+	if _, err := files.Upload(ctx, fileActor, child, "within.txt", strings.NewReader("1234567890"), identity.AuditContext{}); err != nil {
+		t.Fatalf("MCP-set retained limit blocked valid upload: %v", err)
 	}
 	limits["clients"] = 3
 	if result := callTool(t, manager, "managed_limits_update_v1", limits); result.IsError {

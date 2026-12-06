@@ -101,7 +101,18 @@ func (h *handler) createFile(writer http.ResponseWriter, request *http.Request) 
 			return
 		}
 		defer part.Close()
-		file, err = h.files.Upload(request.Context(), principal, workspaceID, part.FileName(), part, h.auditContext(request))
+		if keys := request.Header.Values("Idempotency-Key"); len(keys) != 0 {
+			if len(keys) != 1 {
+				h.fileProblem(writer, request, appfiles.ErrInvalidInput)
+				return
+			}
+			file, err = h.files.UploadIdentified(request.Context(), principal, workspaceID, part.FileName(), part, keys[0], h.auditContext(request))
+		} else {
+			file, err = h.files.Upload(request.Context(), principal, workspaceID, part.FileName(), part, h.auditContext(request))
+		}
+		if err == nil && file.Status != appfiles.Ready {
+			err = appfiles.ErrNotReady
+		}
 	case "application/json":
 		var input struct {
 			OriginalName string `json:"originalName"`

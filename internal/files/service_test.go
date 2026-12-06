@@ -240,6 +240,76 @@ func TestRetainedBytesEnforceAncestorAndPreserveReservation(t *testing.T) {
 	if _, err := service.Upload(ctx, parent, owner.WorkspaceID, "uncertain.txt", strings.NewReader("x"), identity.AuditContext{}); !errors.Is(err, identity.ErrManagedWorkspaceCapacityUncertain) {
 		t.Fatalf("growth with invalid retained accounting = %v, want accounting uncertainty", err)
 	}
+	var alerts int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM audit_events WHERE event_type = 'workspace.capacity.uncertain' AND workspace_id = ?`, owner.WorkspaceID).Scan(&alerts); err != nil || alerts != 1 {
+		t.Fatalf("uncertain accounting audit = %d, %v", alerts, err)
+	}
+	if _, err := service.CleanupStaleFiles(ctx, time.Now()); err != nil {
+		t.Fatalf("authoritative reconciliation: %v", err)
+	}
+	var size int64
+	if err := db.QueryRow(`SELECT size FROM files WHERE id = ?`, pending.ID).Scan(&size); err != nil || size != 2 {
+		t.Fatalf("reconciled stored bytes = %d, %v", size, err)
+	}
+	var repairs int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM audit_events WHERE event_type = 'workspace.capacity.reconciled' AND target_key = ?`, pending.ID).Scan(&repairs); err != nil || repairs != 1 {
+		t.Fatalf("reconciliation audit = %d, %v", repairs, err)
+	}
+	if _, err := service.Upload(ctx, parent, owner.WorkspaceID, "verified.txt", strings.NewReader("x"), identity.AuditContext{}); err != nil {
+		t.Fatalf("growth after verified reconciliation = %v", err)
+	}
+}
+
+func TestReconciliationDoesNotGuessOnMismatchOrOutage(t *testing.T) {
+	ctx := context.Background()
+	db := openTestDB(t)
+	auth, err := identity.NewService(db, config.SQLite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, err := auth.BootstrapFirstOwner(ctx, identity.BootstrapInput{Email: "reconcile@example.com", Password: "long-enough-password", WorkspaceName: "Reconcile"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := newLocalStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := NewService(db, config.SQLite, auth, store, 20, 20, 0, "")
+	actor, err := auth.Authorize(ctx, owner.UserID, owner.WorkspaceID, identity.ResourcesWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, err := service.Upload(ctx, actor, owner.WorkspaceID, "one.txt", strings.NewReader("hello"), identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`UPDATE files SET size = -1 WHERE id = ?`, file.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Put(ctx, service.storedObjectKey(file), strings.NewReader("wrong"), 5, "text/plain"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.CleanupStaleFiles(ctx, time.Now()); !errors.Is(err, identity.ErrManagedWorkspaceCapacityUncertain) {
+		t.Fatalf("digest mismatch reconciliation = %v", err)
+	}
+	service.store = &getFailureStore{ObjectStore: store}
+	if _, err := service.CleanupStaleFiles(ctx, time.Now()); err == nil {
+		t.Fatal("storage outage reconciled unknown bytes")
+	}
+	var size int64
+	if err := db.QueryRow(`SELECT size FROM files WHERE id = ?`, file.ID).Scan(&size); err != nil || size != -1 {
+		t.Fatalf("unverified size was changed = %d, %v", size, err)
+	}
+	if _, err := service.Upload(ctx, actor, owner.WorkspaceID, "two.txt", strings.NewReader("x"), identity.AuditContext{}); !errors.Is(err, identity.ErrManagedWorkspaceCapacityUncertain) {
+		t.Fatalf("growth while unresolved = %v", err)
+	}
+}
+
+type getFailureStore struct{ ObjectStore }
+
+func (*getFailureStore) Get(context.Context, string) (io.ReadCloser, error) {
+	return nil, errors.New("storage unavailable")
 }
 
 func TestRetainedVersionsChargeAndStayReadable(t *testing.T) {
@@ -305,6 +375,14 @@ func TestRetainedVersionsChargeAndStayReadable(t *testing.T) {
 	input.OperationID = "version-three"
 	if _, err := service.InitiateVersion(ctx, actor, owner.WorkspaceID, second.ID, input, identity.AuditContext{}); !errors.Is(err, ErrLimit) {
 		t.Fatalf("retained version quota = %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `UPDATE files SET status = 'failed' WHERE id = ?`, first.ID); err != nil {
+		t.Fatal(err)
+	}
+	input.OperationID = "version-two"
+	replayed, err := service.InitiateVersion(ctx, actor, owner.WorkspaceID, first.ID, input, identity.AuditContext{})
+	if err != nil || replayed.ID != second.ID || replayed.Status != Ready {
+		t.Fatalf("version replay after source loss = %+v, %v", replayed, err)
 	}
 }
 
@@ -744,6 +822,9 @@ func TestBrowserStreamFailureRetainsIdentityAndCapacity(t *testing.T) {
 	if err != nil || retry.ID != fileID || retry.Status != Failed {
 		t.Fatalf("failed operation retry = %+v, %v", retry, err)
 	}
+	if _, err := service.UploadBrowser(ctx, actor, owner.WorkspaceID, "native.txt", strings.NewReader("other"), "native-failure", 0, identity.AuditContext{}); !errors.Is(err, ErrOperationConflict) {
+		t.Fatalf("changed failed operation = %v", err)
+	}
 	if _, err := service.UploadBrowser(ctx, actor, owner.WorkspaceID, "other.txt", strings.NewReader("hello"), "native-other", 0, identity.AuditContext{}); !errors.Is(err, ErrNotReady) {
 		t.Fatalf("new operation before acknowledgement = %v", err)
 	}
@@ -758,6 +839,36 @@ func TestBrowserStreamFailureRetainsIdentityAndCapacity(t *testing.T) {
 	}
 	if _, err := service.Initiate(ctx, actor, owner.WorkspaceID, InitiateInput{OriginalName: "other.txt", Size: 5}, identity.AuditContext{}); err != nil {
 		t.Fatalf("capacity after verified cleanup = %v", err)
+	}
+}
+
+func TestStreamQuotaRejectionReplaysLimit(t *testing.T) {
+	ctx := context.Background()
+	db := openTestDB(t)
+	auth, err := identity.NewService(db, config.SQLite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, err := auth.BootstrapFirstOwner(ctx, identity.BootstrapInput{Email: "stream-quota@example.com", Password: "long-enough-password", WorkspaceName: "Quota"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := newLocalStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := NewService(db, config.SQLite, auth, store, 20, 5, 0, "")
+	actor, err := auth.Authorize(ctx, owner.UserID, owner.WorkspaceID, identity.ResourcesWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if _, err := service.UploadBrowser(ctx, actor, owner.WorkspaceID, "one.txt", strings.NewReader("123456"), "stream-limit", 0, identity.AuditContext{}); !errors.Is(err, ErrLimit) {
+			t.Fatalf("stream quota outcome = %v, want ErrLimit", err)
+		}
+	}
+	if _, err := service.UploadBrowser(ctx, actor, owner.WorkspaceID, "one.txt", strings.NewReader("654321"), "stream-limit", 0, identity.AuditContext{}); !errors.Is(err, ErrOperationConflict) {
+		t.Fatalf("changed rejected request = %v, want identity conflict", err)
 	}
 }
 

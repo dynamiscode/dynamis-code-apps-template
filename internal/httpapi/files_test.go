@@ -34,9 +34,11 @@ func TestFileRESTLifecycle(t *testing.T) {
 	if err := form.Close(); err != nil {
 		t.Fatal(err)
 	}
+	payload := append([]byte(nil), body.Bytes()...)
 	request := httptest.NewRequest(http.MethodPost, "/api/v1/workspaces/"+workspaceID+"/files", &body)
 	request.Header.Set("Authorization", "Bearer "+token)
 	request.Header.Set("Content-Type", form.FormDataContentType())
+	request.Header.Set("Idempotency-Key", "multipart-retry")
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, request)
 	if response.Code != http.StatusCreated {
@@ -49,6 +51,26 @@ func TestFileRESTLifecycle(t *testing.T) {
 	if uploaded.OriginalName != "notes.txt" || uploaded.Status != appfiles.Ready || uploaded.Size != int64(len("hello files")) {
 		t.Fatalf("uploaded = %+v", uploaded)
 	}
+	retryRequest := httptest.NewRequest(http.MethodPost, "/api/v1/workspaces/"+workspaceID+"/files", bytes.NewReader(payload))
+	retryRequest.Header.Set("Authorization", "Bearer "+token)
+	retryRequest.Header.Set("Content-Type", form.FormDataContentType())
+	retryRequest.Header.Set("Idempotency-Key", "multipart-retry")
+	retryResponse := httptest.NewRecorder()
+	handler.ServeHTTP(retryResponse, retryRequest)
+	var replayed fileResponse
+	if err := json.Unmarshal(retryResponse.Body.Bytes(), &replayed); err != nil || retryResponse.Code != http.StatusCreated || replayed.ID != uploaded.ID {
+		t.Fatalf("multipart retry = %d, %s, %v", retryResponse.Code, retryResponse.Body.String(), err)
+	}
+	changed := httptest.NewRequest(http.MethodPost, "/api/v1/workspaces/"+workspaceID+"/files", bytes.NewReader(bytes.Replace(payload, []byte("hello files"), []byte("hello other"), 1)))
+	changed.Header = retryRequest.Header.Clone()
+	conflict := httptest.NewRecorder()
+	handler.ServeHTTP(conflict, changed)
+	assertProblem(t, conflict, http.StatusConflict, "operation-conflict")
+	renamed := httptest.NewRequest(http.MethodPost, "/api/v1/workspaces/"+workspaceID+"/files", bytes.NewReader(bytes.Replace(payload, []byte("notes.txt"), []byte("other.txt"), 1)))
+	renamed.Header = retryRequest.Header.Clone()
+	conflict = httptest.NewRecorder()
+	handler.ServeHTTP(conflict, renamed)
+	assertProblem(t, conflict, http.StatusConflict, "operation-conflict")
 	content := serveAuthorized(handler, http.MethodGet, uploaded.DownloadURL, "", token, nil)
 	if content.Code != http.StatusOK || content.Body.String() != "hello files" {
 		t.Fatalf("download = %d, %q", content.Code, content.Body.String())
@@ -95,6 +117,38 @@ func TestFileRESTLifecycle(t *testing.T) {
 	if list.Code != http.StatusOK || !bytes.Contains(list.Body.Bytes(), []byte(version.ID.String())) || bytes.Contains(list.Body.Bytes(), []byte(uploaded.ID.String())) {
 		t.Fatalf("list = %d, %s", list.Code, list.Body.String())
 	}
+}
+
+func TestMultipartLimitRetryAndBodyConflict(t *testing.T) {
+	handler, _, workspaceID, token := testHandlerWithStorage(t, func(storage *config.Storage) {
+		storage.MaxObjectBytes = 20
+		storage.MaxWorkspaceBytes = 5
+	})
+	post := func(contents string) *httptest.ResponseRecorder {
+		t.Helper()
+		var body bytes.Buffer
+		form := multipart.NewWriter(&body)
+		part, err := form.CreateFormFile("file", "quota.txt")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := part.Write([]byte(contents)); err != nil {
+			t.Fatal(err)
+		}
+		if err := form.Close(); err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/workspaces/"+workspaceID+"/files", &body)
+		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("Content-Type", form.FormDataContentType())
+		req.Header.Set("Idempotency-Key", "quota-retry")
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, req)
+		return response
+	}
+	assertProblem(t, post("123456"), http.StatusConflict, "storage-limit")
+	assertProblem(t, post("123456"), http.StatusConflict, "storage-limit")
+	assertProblem(t, post("654321"), http.StatusConflict, "operation-conflict")
 }
 
 func TestLocalInitiatedUploadOmitsCompletionURL(t *testing.T) {
@@ -393,8 +447,16 @@ func TestFileScopedUploadAndDownloadRevocation(t *testing.T) {
 		t.Fatal(err)
 	}
 	uploadURL, ok := response["uploadUrl"].(string)
-	if !ok || len(response) != 2 || response["id"] == nil {
+	if !ok || len(response) != 3 || response["id"] == nil || response["statusUrl"] == nil {
 		t.Fatalf("write-only initiate response = %v", response)
+	}
+	statusURL, ok := response["statusUrl"].(string)
+	if !ok {
+		t.Fatalf("write-only status URL = %v", response["statusUrl"])
+	}
+	status := serveAuthorized(handler, http.MethodGet, statusURL, "", writer, nil)
+	if status.Code != http.StatusOK || strings.Contains(status.Body.String(), "private.txt") || strings.Contains(status.Body.String(), "sha256") {
+		t.Fatalf("write-only status leaked file data: %d, %s", status.Code, status.Body.String())
 	}
 	written := serveAuthorized(handler, http.MethodPut, uploadURL, "hello", writer, nil)
 	if written.Code != http.StatusNoContent || written.Body.Len() != 0 {

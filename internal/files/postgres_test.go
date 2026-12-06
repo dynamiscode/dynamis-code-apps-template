@@ -356,6 +356,23 @@ func TestPostgresFileStateTransitions(t *testing.T) {
 	if err := service.AcknowledgeBrowserOperation(ctx, actor, owner.WorkspaceID, nativeVersion.ID); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := db.ExecContext(ctx, `UPDATE files SET size = -1 WHERE id = $1`, native.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.Initiate(ctx, actor, owner.WorkspaceID, InitiateInput{OriginalName: "uncertain.txt", Size: 1}, identity.AuditContext{}); !errors.Is(err, identity.ErrManagedWorkspaceCapacityUncertain) {
+		t.Fatalf("Postgres uncertain admission = %v", err)
+	}
+	var alerts int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM audit_events WHERE event_type = 'workspace.capacity.uncertain' AND workspace_id = $1`, owner.WorkspaceID).Scan(&alerts); err != nil || alerts == 0 {
+		t.Fatalf("Postgres uncertainty audit = %d, %v", alerts, err)
+	}
+	if _, err := service.CleanupStaleFiles(ctx, time.Time{}); err != nil {
+		t.Fatalf("Postgres reconciliation = %v", err)
+	}
+	var reconciled int64
+	if err := db.QueryRowContext(ctx, `SELECT size FROM files WHERE id = $1`, native.ID).Scan(&reconciled); err != nil || reconciled != 5 {
+		t.Fatalf("Postgres reconciled size = %d, %v", reconciled, err)
+	}
 	concurrentStart := make(chan struct{})
 	concurrentResults := make(chan error, 2)
 	for _, operation := range []string{"postgres-native-race-a", "postgres-native-race-b"} {
@@ -380,6 +397,15 @@ func TestPostgresFileStateTransitions(t *testing.T) {
 	}
 	if nativeSuccesses != 1 {
 		t.Fatalf("Postgres concurrent native successes = %d, want 1", nativeSuccesses)
+	}
+	limited := NewService(db, config.Postgres, auth, store, 20, 1, 0, "")
+	for range 2 {
+		if _, err := limited.UploadIdentified(ctx, actor, owner.WorkspaceID, "quota.txt", strings.NewReader("hello"), "postgres-stream-limit", identity.AuditContext{}); !errors.Is(err, ErrLimit) {
+			t.Fatalf("Postgres streamed quota retry = %v", err)
+		}
+	}
+	if _, err := limited.UploadIdentified(ctx, actor, owner.WorkspaceID, "quota.txt", strings.NewReader("other"), "postgres-stream-limit", identity.AuditContext{}); !errors.Is(err, ErrOperationConflict) {
+		t.Fatalf("Postgres streamed quota mismatch = %v", err)
 	}
 	if _, err := db.ExecContext(ctx, `DELETE FROM workspaces WHERE id = $1`, owner.WorkspaceID); err == nil {
 		t.Fatal("Postgres workspace deletion discarded retained file records")
