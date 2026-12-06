@@ -4,6 +4,7 @@ package browsertest
 
 import (
 	"context"
+	"database/sql"
 	"net/http/httptest"
 	"path/filepath"
 	"testing"
@@ -12,29 +13,44 @@ import (
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 	"example.com/dynamis-code/apps-template/internal/platform/database"
+	"example.com/dynamis-code/apps-template/internal/platform/testdb"
 	"example.com/dynamis-code/apps-template/internal/web"
 	"github.com/chromedp/chromedp/kb"
 )
 
 func TestClientCapacityRecoveryJourney(t *testing.T) {
+	testClientCapacityRecoveryJourney(t, config.SQLite)
+}
+
+func TestClientCapacityPostgresRecoveryJourney(t *testing.T) {
+	testClientCapacityRecoveryJourney(t, config.Postgres)
+}
+
+func testClientCapacityRecoveryJourney(t *testing.T, driver config.DatabaseDriver) {
+	t.Helper()
 	ctx := context.Background()
 	cfg, err := config.LoadFrom(func(string) (string, bool) { return "", false })
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg.Database.Driver = config.SQLite
-	cfg.Database.SQLitePath = filepath.Join(t.TempDir(), "clients.db")
-	cfg.Database.MaxOpenConns, cfg.Database.MaxIdleConns = 1, 1
+	cfg.Database.Driver = driver
 	cfg.HTTP.Secure = false
-	db, err := database.Open(ctx, cfg.Database)
-	if err != nil {
-		t.Fatal(err)
+	var db *sql.DB
+	if driver == config.Postgres {
+		db = testdb.Postgres(t)
+	} else {
+		cfg.Database.SQLitePath = filepath.Join(t.TempDir(), "clients.db")
+		cfg.Database.MaxOpenConns, cfg.Database.MaxIdleConns = 1, 1
+		db, err = database.Open(ctx, cfg.Database)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer db.Close()
+		if err := database.Migrate(ctx, db, driver); err != nil {
+			t.Fatal(err)
+		}
 	}
-	defer db.Close()
-	if err := database.Migrate(ctx, db, config.SQLite); err != nil {
-		t.Fatal(err)
-	}
-	auth, err := identity.NewService(db, config.SQLite)
+	auth, err := identity.NewService(db, driver)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,14 +58,14 @@ func TestClientCapacityRecoveryJourney(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(`INSERT INTO managed_workspace_limits (workspace_id, client_limit) VALUES (?, 0)`, owner.WorkspaceID); err != nil {
+	if _, err := db.Exec(`INSERT INTO managed_workspace_limits (workspace_id, client_limit) VALUES ($1, 0)`, owner.WorkspaceID); err != nil {
 		t.Fatal(err)
 	}
 	handler, err := web.NewHandler(auth, cfg.HTTP, "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	handler.EnableClients(clients.NewService(db, config.SQLite, auth, 50), nil)
+	handler.EnableClients(clients.NewService(db, driver, auth, 50), nil)
 	server := httptest.NewServer(handler.Routes())
 	defer server.Close()
 	previousURL := baseURL
@@ -66,7 +82,7 @@ func TestClientCapacityRecoveryJourney(t *testing.T) {
 	}
 	expectNoOverflow(t, tab, 320)
 	expectNoCriticalOrSeriousAxe(t, tab)
-	if _, err := db.Exec(`UPDATE managed_workspace_limits SET client_limit = 1 WHERE workspace_id = ?`, owner.WorkspaceID); err != nil {
+	if _, err := db.Exec(`UPDATE managed_workspace_limits SET client_limit = 1 WHERE workspace_id = $1`, owner.WorkspaceID); err != nil {
 		t.Fatal(err)
 	}
 	grantKeyboardActivate(t, tab, `form.create button[type="submit"]`, kb.Enter)

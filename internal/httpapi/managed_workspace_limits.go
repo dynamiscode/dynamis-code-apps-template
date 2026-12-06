@@ -74,11 +74,17 @@ func (h *handler) updateManagedLimits(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var limits identity.ManagedWorkspaceLimits
-	if len(input.Descendants) == 0 || len(input.Memberships) == 0 || len(input.Clients) == 0 || json.Unmarshal(input.Descendants, &limits.Descendants) != nil || json.Unmarshal(input.Memberships, &limits.Memberships) != nil || json.Unmarshal(input.Clients, &limits.Clients) != nil || limits.Descendants != nil && *limits.Descendants < 0 || limits.Memberships != nil && *limits.Memberships < 0 || limits.Clients != nil && *limits.Clients < 0 {
+	if len(input.Descendants) == 0 || len(input.Memberships) == 0 || json.Unmarshal(input.Descendants, &limits.Descendants) != nil || json.Unmarshal(input.Memberships, &limits.Memberships) != nil || len(input.Clients) != 0 && json.Unmarshal(input.Clients, &limits.Clients) != nil || limits.Descendants != nil && *limits.Descendants < 0 || limits.Memberships != nil && *limits.Memberships < 0 || limits.Clients != nil && *limits.Clients < 0 {
 		h.badJSON(w, r, errors.New("all limits must be non-negative integers or null"))
 		return
 	}
-	if err := h.identity.SetManagedLimits(r.Context(), actor, target, limits, h.auditContext(r)); err != nil {
+	var err error
+	if len(input.Clients) == 0 {
+		err = h.identity.SetManagedLimitsKeepingClients(r.Context(), actor, target, limits, h.auditContext(r))
+	} else {
+		err = h.identity.SetManagedLimits(r.Context(), actor, target, limits, h.auditContext(r))
+	}
+	if err != nil {
 		h.identityProblem(w, r, err)
 		return
 	}

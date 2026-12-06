@@ -92,6 +92,15 @@ func (s *Service) ManagedLimits(ctx context.Context, actor Principal, target Wor
 
 // SetManagedLimits replaces direct ceilings under current management authority.
 func (s *Service) SetManagedLimits(ctx context.Context, actor Principal, target WorkspaceID, limits ManagedWorkspaceLimits, audit AuditContext) error {
+	return s.setManagedLimits(ctx, actor, target, limits, audit, false)
+}
+
+// SetManagedLimitsKeepingClients preserves the client ceiling for legacy updates.
+func (s *Service) SetManagedLimitsKeepingClients(ctx context.Context, actor Principal, target WorkspaceID, limits ManagedWorkspaceLimits, audit AuditContext) error {
+	return s.setManagedLimits(ctx, actor, target, limits, audit, true)
+}
+
+func (s *Service) setManagedLimits(ctx context.Context, actor Principal, target WorkspaceID, limits ManagedWorkspaceLimits, audit AuditContext, keepClients bool) error {
 	if limits.Descendants != nil && *limits.Descendants < 0 || limits.Memberships != nil && *limits.Memberships < 0 || limits.Clients != nil && *limits.Clients < 0 {
 		return ErrInvalidProfile
 	}
@@ -109,6 +118,16 @@ func (s *Service) SetManagedLimits(ctx context.Context, actor Principal, target 
 	}
 	if parent != actor.WorkspaceID {
 		return ErrForbidden
+	}
+	if keepClients {
+		var current sql.NullInt64
+		err := s.queryRow(ctx, tx, `SELECT client_limit FROM managed_workspace_limits WHERE workspace_id = ?`, target).Scan(&current)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		if current.Valid {
+			limits.Clients = &current.Int64
+		}
 	}
 	_, err = s.exec(ctx, tx, `INSERT INTO managed_workspace_limits (workspace_id, descendant_workspace_limit, membership_limit, client_limit) VALUES (?, ?, ?, ?) ON CONFLICT (workspace_id) DO UPDATE SET descendant_workspace_limit = excluded.descendant_workspace_limit, membership_limit = excluded.membership_limit, client_limit = excluded.client_limit`, target, limits.Descendants, limits.Memberships, limits.Clients)
 	if err != nil {

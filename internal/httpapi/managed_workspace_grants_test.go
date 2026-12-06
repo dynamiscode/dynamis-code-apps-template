@@ -90,6 +90,11 @@ func TestManagedGrantRESTConsent(t *testing.T) {
 	}
 	limitsPath := "/api/v1/workspaces/" + root + "/managed-workspaces/" + child.String() + "/limits"
 	call(http.MethodPut, limitsPath, `{"descendants":0}`, managerToken, http.StatusBadRequest)
+	call(http.MethodPut, limitsPath, `{"descendants":0,"memberships":null,"clients":3}`, managerToken, http.StatusNoContent)
+	call(http.MethodPut, limitsPath, `{"descendants":1,"memberships":2}`, managerToken, http.StatusNoContent)
+	if result := string(call(http.MethodGet, limitsPath, "", managerToken, http.StatusOK)); !strings.Contains(result, `"clients":3`) || !strings.Contains(result, `"memberships":2`) {
+		t.Fatalf("legacy limit update did not preserve client ceiling: %s", result)
+	}
 	call(http.MethodPut, limitsPath, `{"descendants":0,"memberships":null,"clients":null}`, managerToken, http.StatusNoContent)
 	if result := string(call(http.MethodGet, limitsPath, "", managerToken, http.StatusOK)); !strings.Contains(result, `"descendants":0`) || !strings.Contains(result, `"memberships":null`) {
 		t.Fatalf("limits view: %s", result)
