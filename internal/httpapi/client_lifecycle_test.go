@@ -94,6 +94,7 @@ func TestClientArchiveUnarchiveAndDeleteOverREST(t *testing.T) {
 	if response := serveAuthorized(handler, http.MethodDelete, clientPath, "", writeOnly.Secret, nil); response.Code != http.StatusForbidden {
 		t.Fatalf("write-only token delete = %d %s; want 403", response.Code, response.Body.String())
 	}
+	assertProblem(t, serveAuthorized(handler, http.MethodDelete, base+"/1", "", writeOnly.Secret, nil), http.StatusForbidden, "insufficient-scope")
 	afterDenied := serveAuthorized(handler, http.MethodGet, clientPath, "", token, nil)
 	var unchanged struct {
 		ArchivedAt *string `json:"archivedAt"`
