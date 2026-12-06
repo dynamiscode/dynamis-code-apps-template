@@ -247,7 +247,7 @@ func (s *Service) ReminderHandler(sender mail.Sender) jobs.Handler {
 				return err
 			}
 		}
-		// Admission commits before dispatch; later restrictions apply to subsequent attempts.
+		// Reject restricted work before resolving delivery; admission is checked again below.
 		if err := admission.Commit(); err != nil {
 			return err
 		}
@@ -291,7 +291,7 @@ func (s *Service) ReminderHandler(sender mail.Sender) jobs.Handler {
 		if !bookingAccess.Allows(identity.ResourceAttributes{}) {
 			return s.denyReminder(ctx, tx, job.WorkspaceID)
 		}
-		// Serialize booking changes against delivery, including on SQLite.
+		// Serialize booking changes against admission, including on SQLite.
 		result, err := tx.ExecContext(ctx, `UPDATE scheduling_bookings SET status = status WHERE workspace_id = $1 AND id = $2`, job.WorkspaceID, request.BookingID)
 		if err != nil {
 			return err
@@ -368,6 +368,7 @@ func (s *Service) ReminderHandler(sender mail.Sender) jobs.Handler {
 			}
 			body := "Your booking starts at " + when.In(location).Format(time.RFC3339) + " (" + zone + ")."
 			key := fmt.Sprintf("booking-reminder/%d/%x", job.ID, sha256.Sum256([]byte(job.Payload+"\x00"+email+"\x00"+body)))
+			// Commit irreversible delivery admission before network I/O.
 			if err := tx.Commit(); err != nil {
 				return err
 			}
