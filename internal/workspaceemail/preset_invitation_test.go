@@ -34,6 +34,10 @@ func TestPresetInvitationCapturesCredentialsAndRollsBackFailure(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	offer, err := service.auth.ManagedWorkspaceInvitationOffer(ctx, session.Secret, handoff.Token, handoff.Binding)
+	if err != nil || offer.Connection == nil || offer.Connection.Provider != ProviderSMTP || offer.Connection.SenderAddress != "mailer@example.com" {
+		t.Fatalf("captured connection summary: %+v %v", offer.Connection, err)
+	}
 	service.login = func(context.Context, config.Mail, string) error { return errors.New("unavailable") }
 	if _, err := service.auth.AcceptManagedWorkspaceInvitation(ctx, session.Secret, handoff.Token, handoff.Binding, identity.WorkspaceCreateInput{Name: "Child"}, identity.AuditContext{}); err == nil {
 		t.Fatal("invalid captured connection accepted")
@@ -98,15 +102,31 @@ func TestPresetApprovalUsesCapturedConnectionAfterRotation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	view, err := service.auth.ManagedWorkspaceGrants(ctx, owner, target)
+	if err != nil || view.Pending == nil || view.Pending.Connection == nil || view.Pending.Connection.SenderAddress != "mailer@example.com" {
+		t.Fatalf("pending connection summary: %+v %v", view.Pending, err)
+	}
 	if err := service.auth.ResolveManagedWorkspaceGrants(ctx, owner, proposal.ID, true, identity.AuditContext{}); err != nil {
 		t.Fatal(err)
 	}
 	if *seen != "original-secret" {
 		t.Fatal("approval did not use captured credential")
 	}
+	var auditMetadata string
+	if err := db.QueryRow(`SELECT metadata FROM audit_events WHERE event_type = 'management_preset.applied' AND target_key = ?`, target).Scan(&auditMetadata); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(auditMetadata, "original-secret") || strings.Contains(auditMetadata, "rotated-secret") {
+		t.Fatal("audit exposed connection credentials")
+	}
 	var count int
 	if err := db.QueryRow(`SELECT COUNT(*) FROM management_preset_proposals WHERE proposal_id = ?`, proposal.ID).Scan(&count); err != nil || count != 0 {
 		t.Fatalf("retained proposal credentials: %d %v", count, err)
+	}
+	revoke := identity.ManagementGrants{}
+	controls.Grants = &revoke
+	if _, err := service.auth.PreviewManagementPreset(ctx, manager, target, controls); !errors.Is(err, identity.ErrInvalidProfile) {
+		t.Fatalf("accepted connection while revoking its authority: %v", err)
 	}
 }
 

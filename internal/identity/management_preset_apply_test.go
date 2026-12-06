@@ -3,6 +3,7 @@ package identity
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"example.com/dynamis-code/apps-template/internal/platform/id"
@@ -115,6 +116,13 @@ func TestManagementPresetInvitationSnapshot(t *testing.T) {
 	if err := db.QueryRow(`SELECT COUNT(*) FROM management_preset_invitation_offers WHERE invitation_id = ?`, invitation.ID).Scan(&snapshots); err != nil || snapshots != 0 {
 		t.Fatalf("retained offer credentials: %d %v", snapshots, err)
 	}
+	var auditMetadata string
+	if err := db.QueryRow(`SELECT metadata FROM audit_events WHERE event_type = 'management_preset.applied' AND target_key = ?`, target).Scan(&auditMetadata); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(auditMetadata, controls.PresetID) || !strings.Contains(auditMetadata, `"value":4`) {
+		t.Fatalf("missing preset provenance: %s", auditMetadata)
+	}
 }
 
 func TestManagementPresetApprovalRejectsChangedControls(t *testing.T) {
@@ -224,5 +232,37 @@ func TestManagementPresetLeavesAndResetsOnlySelectedLimits(t *testing.T) {
 	view, err = service.ManagedLimits(ctx, actor, target)
 	if err != nil || view.Direct.Memberships != nil {
 		t.Fatalf("unavailable control changed limits: %+v %v", view.Direct, err)
+	}
+}
+
+func TestManagementPresetReviewStalesWhenAncestorLimitChanges(t *testing.T) {
+	service, db := newTestService(t)
+	ctx := context.Background()
+	root := bootstrapOwner(t, service)
+	rootActor := mustAuthorize(t, service, root.UserID, root.WorkspaceID, WorkspaceUpdate)
+	middle := insertWorkspace(t, service, db, "Middle")
+	target := insertWorkspace(t, service, db, "Target")
+	insertMembership(t, service, db, middle, root.UserID, Owner)
+	grants := ManagementGrants{Limits: ManagementRight{Exercise: true, Delegate: true}}
+	for _, edge := range []struct{ child, parent WorkspaceID }{{middle, root.WorkspaceID}, {target, middle}} {
+		if _, err := db.Exec(`INSERT INTO managed_workspace_relationships (workspace_id, managing_workspace_id, created_at, grants) VALUES (?, ?, ?, ?)`, edge.child, edge.parent, timestamp(service.now()), encodeManagementGrants(grants)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	middleActor := mustAuthorize(t, service, root.UserID, middle, WorkspaceUpdate)
+	controls := ManagementPresetControls{Memberships: &PresetLimit{Action: PresetSet, Value: 3}}
+	preview, err := service.PreviewManagementPreset(ctx, middleActor, target, controls)
+	if err != nil {
+		t.Fatal(err)
+	}
+	limit := int64(8)
+	if err := service.SetManagedLimits(ctx, rootActor, middle, ManagedWorkspaceLimits{Memberships: &limit}, AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.SetManagedLimits(ctx, rootActor, middle, ManagedWorkspaceLimits{}, AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.ApplyManagementPreset(ctx, middleActor, target, controls, preview.Token, AuditContext{}); !errors.Is(err, ErrManagedGrantStale) {
+		t.Fatalf("accepted review after ancestor limit change: %v", err)
 	}
 }
