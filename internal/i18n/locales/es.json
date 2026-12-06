@@ -1605,4 +1605,20 @@
   "managed.feature_catalog": "Catálogo",
   "managed.feature_transactions": "Transacciones",
   "managed.feature_files": "Archivos"
+,
+  "managed.limits_title": "Límites",
+  "managed.limits_direct": "Límites directos",
+  "managed.limits_descendants": "Espacios descendientes",
+  "managed.limits_memberships": "Membresías activas",
+  "managed.limits_unlimited": "Sin límite",
+  "managed.limits_help": "Introduce un número entero no negativo o deja el campo vacío para indicar que no hay límite. Los límites superiores siguen vigentes.",
+  "managed.limits_inherited": "Límites heredados y sus fuentes",
+  "managed.limits_shared": "Cada límite se aplica a su propio espacio y sus descendientes. La capacidad es compartida, no reservada.",
+  "managed.limits_none": "No hay límites heredados.",
+  "managed.limits_review": "Revisar límites",
+  "managed.limits_save": "Guardar límites",
+  "managed.limits_warning": "Si un límite es inferior al uso actual, se conservan los recursos existentes. No se permiten aumentos hasta que haya capacidad.",
+  "managed.limits_invalid": "Introduce un número entero no negativo o deja el campo vacío.",
+  "managed.limits_authority": "No se pudieron guardar los límites. Es posible que tu autoridad haya cambiado; consulta al gestor y vuelve a intentarlo.",
+  "managed.limits_saved": "Límites guardados."
 }

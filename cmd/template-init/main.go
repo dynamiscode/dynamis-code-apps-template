@@ -1462,7 +1462,7 @@ func disableFilesSource(relative string, raw []byte) []byte {
 	case "internal/bootstrap/app.go":
 		value = removeImport(value, "appfiles")
 		value = removeLineStarting(value, "\twebHandler.EnableFilesPreferences(")
-		value = strings.Replace(value, "\tFiles       *appfiles.Service\n", "", 1)
+		value = removeLineStarting(value, "\tFiles ")
 		value = removeText(value, "\tstorageConfig := cfg.Storage", "\tif err := jobQueue.Register(webhooks.JobKind")
 		value = strings.ReplaceAll(value, "httpapi.NewHandlerWithWebhooksAndFiles", "httpapi.NewHandlerWithWebhooks")
 		value = strings.ReplaceAll(value, "web.NewHandlerWithServicesAndFilesAndSharing", "web.NewHandlerWithServices")

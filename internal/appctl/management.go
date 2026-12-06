@@ -11,7 +11,7 @@ import (
 
 func runManagement(args []string, getenv func(string) string, stdout, stderr io.Writer) int {
 	command := args[1]
-	if command != "show" && command != "set" && command != "approve" && command != "reject" {
+	if command != "show" && command != "set" && command != "approve" && command != "reject" && command != "limits-show" && command != "limits-set" {
 		return usage(stderr, "unknown management command")
 	}
 	timeout := 30 * time.Second
@@ -33,6 +33,7 @@ func runManagement(args []string, getenv func(string) string, stdout, stderr io.
 	proposal := flags.String("proposal", "", "proposal short ID")
 	revision := flags.Int64("revision", -1, "current grant revision")
 	grants := flags.String("grants", "", "complete grant snapshot as JSON")
+	limits := flags.String("limits", "", "both limit values as JSON, with null for unlimited")
 	confirm := flags.Bool("confirm", false, "confirm the change")
 	if err := flags.Parse(args[2:]); err != nil || len(flags.Args()) != 0 {
 		return usage(stderr, "flags are invalid")
@@ -45,6 +46,10 @@ func runManagement(args []string, getenv func(string) string, stdout, stderr io.
 		allowed["target"], allowed["revision"], allowed["grants"], allowed["confirm"] = true, true, true, true
 	case "approve", "reject":
 		allowed["proposal"], allowed["confirm"] = true, true
+	case "limits-show":
+		allowed["target"] = true
+	case "limits-set":
+		allowed["target"], allowed["limits"], allowed["confirm"] = true, true, true
 	}
 	invalid := false
 	flags.Visit(func(f *flag.Flag) { invalid = invalid || !allowed[f.Name] })
@@ -81,6 +86,20 @@ func runManagement(args []string, getenv func(string) string, stdout, stderr io.
 		}
 		path += "/management/grants/" + *proposal
 		method, body = http.MethodPost, map[string]bool{"approve": command == "approve"}
+	case "limits-show":
+		if *target == "" {
+			path += "/management/limits"
+		} else if validShortID(*target) {
+			path += "/managed-workspaces/" + *target + "/limits"
+		} else {
+			return usage(stderr, "--target must be a workspace short ID")
+		}
+	case "limits-set":
+		if !validShortID(*target) || !json.Valid([]byte(*limits)) || !*confirm {
+			return usage(stderr, "limits-set requires --target, complete --limits JSON, and --confirm")
+		}
+		path += "/managed-workspaces/" + *target + "/limits"
+		method, body = http.MethodPut, json.RawMessage(*limits)
 	}
 	return execute(common, base.ResolveReference(&url.URL{Path: path}), method, body, nil, stdout, stderr)
 }

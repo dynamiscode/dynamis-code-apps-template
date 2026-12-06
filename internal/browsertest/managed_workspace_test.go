@@ -128,6 +128,7 @@ func TestManagedWorkspaceCapacityErrorPreservesInput(t *testing.T) {
 	t.Cleanup(func() {
 		cleanup, err := sql.Open("sqlite", appDBFile)
 		if err == nil {
+			_, _ = cleanup.Exec(`INSERT INTO managed_workspace_capacity_revision (id, revision) VALUES (1, 0) ON CONFLICT (id) DO NOTHING`)
 			_, _ = cleanup.Exec(`DELETE FROM managed_workspace_limits WHERE workspace_id = ?`, workspaceID)
 			cleanup.Close()
 		}
@@ -178,6 +179,17 @@ func TestManagedWorkspaceCapacityErrorPreservesInput(t *testing.T) {
 		t.Fatalf("language was lost after membership limit: %q", got)
 	}
 	if _, err := db.Exec(`UPDATE managed_workspace_limits SET membership_limit = membership_limit + 1 WHERE workspace_id = ?`, workspaceID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`DELETE FROM managed_workspace_capacity_revision WHERE id = 1`); err != nil {
+		t.Fatal(err)
+	}
+	click(t, tab, `button[value="accept"]`)
+	eventually(t, tab, `document.body.textContent.includes("Capacity cannot be verified")`, "uncertain capacity was not distinguished")
+	if got := eval[string](t, tab, `document.querySelector("#managed-name").value`); got != "Retry workspace" {
+		t.Fatalf("name was lost after accounting uncertainty: %q", got)
+	}
+	if _, err := db.Exec(`INSERT INTO managed_workspace_capacity_revision (id, revision) VALUES (1, 0)`); err != nil {
 		t.Fatal(err)
 	}
 	click(t, tab, `button[value="accept"]`)
