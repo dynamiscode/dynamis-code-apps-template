@@ -710,6 +710,10 @@ func publicClientError(err error) error {
 	switch {
 	case err == nil:
 		return nil
+	case errors.Is(err, identity.ErrManagedClientCapacity):
+		return &toolError{category: "resource_limit", message: "The shared client limit was reached. Permanently delete an unneeded client or contact your workspace manager."}
+	case errors.Is(err, identity.ErrManagedWorkspaceCapacityUncertain):
+		return &toolError{category: "temporarily_unavailable", message: "Client capacity could not be checked. Try again or contact your workspace manager."}
 	case errors.Is(err, errWorkspaceNotFound):
 		return &toolError{category: "not_found", message: "workspace not found"}
 	case errors.Is(err, clients.ErrNotFound):

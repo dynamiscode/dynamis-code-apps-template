@@ -11,6 +11,8 @@ type managedLimitsPageData struct {
 	Path string
 	Descendants string
 	Memberships string
+	Clients string
+	ClientsEnabled bool
 	Error string
 	Notice string
 	Review bool
@@ -43,6 +45,10 @@ templ managedLimitsPage(data managedLimitsPageData) {
 					<input class="input input-bordered" id="descendants" name="descendants" type="number" min="0" step="1" value={ data.Descendants }/>
 					<label for="memberships">{ data.Page.T("managed.limits_memberships") }</label>
 					<input class="input input-bordered" id="memberships" name="memberships" type="number" min="0" step="1" value={ data.Memberships }/>
+					if data.ClientsEnabled {
+						<label for="clients">{ data.Page.T("managed.limits_clients") }</label>
+						<input class="input input-bordered" id="clients" name="clients" type="number" min="0" step="1" value={ data.Clients }/>
+					}
 					if data.Review {
 						<p role="alert">{ data.Page.T("managed.limits_warning") }</p>
 						<button class="btn" name="action" value="save">{ data.Page.T("managed.limits_save") }</button>
@@ -53,6 +59,9 @@ templ managedLimitsPage(data managedLimitsPageData) {
 			} else {
 				<p>{ data.Page.T("managed.limits_descendants") }: @managedLimitValue(data.Page, data.View.Direct.Descendants)</p>
 				<p>{ data.Page.T("managed.limits_memberships") }: @managedLimitValue(data.Page, data.View.Direct.Memberships)</p>
+				if data.ClientsEnabled {
+					<p>{ data.Page.T("managed.limits_clients") }: @managedLimitValue(data.Page, data.View.Direct.Clients)</p>
+				}
 			}
 			<h2>{ data.Page.T("managed.limits_inherited") }</h2>
 			<p>{ data.Page.T("managed.limits_shared") }</p>
@@ -64,6 +73,9 @@ templ managedLimitsPage(data managedLimitsPageData) {
 					<h3>{ source.WorkspaceName }</h3>
 					<p>{ data.Page.T("managed.limits_descendants") }: @managedLimitValue(data.Page, source.Limits.Descendants)</p>
 					<p>{ data.Page.T("managed.limits_memberships") }: @managedLimitValue(data.Page, source.Limits.Memberships)</p>
+					if data.ClientsEnabled {
+						<p>{ data.Page.T("managed.limits_clients") }: @managedLimitValue(data.Page, source.Limits.Clients)</p>
+					}
 				</section>
 			}
 		</div>

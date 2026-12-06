@@ -368,7 +368,7 @@ func (h *Handler) createClient(writer http.ResponseWriter, request *http.Request
 	}
 	client, err := h.clients.Create(request.Context(), principal, workspaceID, draft, auditContext(request))
 	if err != nil {
-		if errors.Is(err, clients.ErrInvalidInput) {
+		if errors.Is(err, clients.ErrInvalidInput) || errors.Is(err, identity.ErrManagedClientCapacity) || errors.Is(err, identity.ErrManagedWorkspaceCapacityUncertain) {
 			// Modal submissions receive the same form and draft without replacing the page.
 			h.renderClientNew(writer, request, http.StatusUnprocessableEntity, clientErrorKey(err), &draft)
 			return
@@ -926,6 +926,10 @@ func (h *Handler) changeClient(writer http.ResponseWriter, request *http.Request
 // clientErrorKey names the catalog message for a rejected client value.
 func clientErrorKey(err error) string {
 	switch {
+	case errors.Is(err, identity.ErrManagedClientCapacity):
+		return "clients.error_capacity"
+	case errors.Is(err, identity.ErrManagedWorkspaceCapacityUncertain):
+		return "clients.error_capacity_uncertain"
 	case errors.Is(err, clients.ErrDisplayNameRequired):
 		return "clients.error_name_required"
 	case errors.Is(err, clients.ErrInvalidEmail):
