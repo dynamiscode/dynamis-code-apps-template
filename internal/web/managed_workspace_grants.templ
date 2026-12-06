@@ -32,6 +32,11 @@ templ managedGrantPage(data managedGrantPageData) {
 				<p role="status">{ data.Page.T(data.Notice) }</p>
 			}
 			<p>{ data.Page.T("managed.grants_manager", map[string]any{"workspace": data.View.ManagingWorkspaceName}) }</p>
+			if data.View.WorkspaceID == data.Page.Workspace.ID {
+				<a class="link" href={ data.Path + "/limits" }>{ data.Page.T("managed.limits_title") }</a>
+			} else {
+				<a class="link" href={ data.Path + "/../limits" }>{ data.Page.T("managed.limits_title") }</a>
+			}
 			<h2>{ data.Page.T("managed.grants_direct") }</h2>
 			@managedGrantsSummary(data.Page, data.View.Direct)
 			<h2>{ data.Page.T("managed.grants_effective") }</h2>

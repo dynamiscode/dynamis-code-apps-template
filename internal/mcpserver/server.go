@@ -229,6 +229,9 @@ var managementToolScopes = map[string]identity.Permission{
 	"managed_grants_update_v1":     "invitations:create",
 	"management_grants_get_v1":     identity.WorkspaceRead,
 	"management_grants_resolve_v1": identity.WorkspaceUpdate,
+	"managed_limits_get_v1":        "invitations:read",
+	"managed_limits_update_v1":     "invitations:create",
+	"management_limits_get_v1":     identity.WorkspaceRead,
 }
 
 var clientToolScopes = map[string]identity.Permission{

@@ -1589,5 +1589,20 @@
   "creator_admin.invalid_name": "Enter a workspace name between 1 and 120 characters.",
   "creator_admin.invalid_locale": "Choose a supported workspace language.",
   "creator_admin.creation_disabled": "Workspace creation is unavailable in single-workspace mode.",
-  "creator_admin.creation_failed": "The workspace could not be created. Try again or contact an instance administrator."
+  "creator_admin.creation_failed": "The workspace could not be created. Try again or contact an instance administrator.",
+  "managed.limits_title": "Limits",
+  "managed.limits_direct": "Direct limits",
+  "managed.limits_descendants": "Descendant workspaces",
+  "managed.limits_memberships": "Active memberships",
+  "managed.limits_unlimited": "Unlimited",
+  "managed.limits_help": "Enter a non-negative whole number, or leave blank for Unlimited. Ancestor limits still apply.",
+  "managed.limits_inherited": "Inherited limits and sources",
+  "managed.limits_shared": "Every listed limit applies to its own workspace and descendants. Capacity is shared, not reserved.",
+  "managed.limits_none": "No inherited limits.",
+  "managed.limits_review": "Review limits",
+  "managed.limits_save": "Save limits",
+  "managed.limits_warning": "If a limit is below current usage, existing resources remain. Further growth is blocked until capacity is available.",
+  "managed.limits_invalid": "Enter a non-negative whole number or leave the field blank.",
+  "managed.limits_authority": "Limits could not be saved. Your management authority may have changed; contact the manager and try again.",
+  "managed.limits_saved": "Limits saved."
 }

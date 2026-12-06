@@ -1589,5 +1589,20 @@
   "creator_admin.invalid_name": "Introduce un nombre de espacio de entre 1 y 120 caracteres.",
   "creator_admin.invalid_locale": "Elige un idioma de espacio compatible.",
   "creator_admin.creation_disabled": "La creación de espacios no está disponible en el modo de espacio único.",
-  "creator_admin.creation_failed": "No se pudo crear el espacio. Vuelve a intentarlo o consulta a un administrador de la instancia."
+  "creator_admin.creation_failed": "No se pudo crear el espacio. Vuelve a intentarlo o consulta a un administrador de la instancia.",
+  "managed.limits_title": "Límites",
+  "managed.limits_direct": "Límites directos",
+  "managed.limits_descendants": "Espacios descendientes",
+  "managed.limits_memberships": "Membresías activas",
+  "managed.limits_unlimited": "Sin límite",
+  "managed.limits_help": "Introduce un número entero no negativo o deja el campo vacío para indicar que no hay límite. Los límites superiores siguen vigentes.",
+  "managed.limits_inherited": "Límites heredados y sus fuentes",
+  "managed.limits_shared": "Cada límite se aplica a su propio espacio y sus descendientes. La capacidad es compartida, no reservada.",
+  "managed.limits_none": "No hay límites heredados.",
+  "managed.limits_review": "Revisar límites",
+  "managed.limits_save": "Guardar límites",
+  "managed.limits_warning": "Si un límite es inferior al uso actual, se conservan los recursos existentes. No se permiten aumentos hasta que haya capacidad.",
+  "managed.limits_invalid": "Introduce un número entero no negativo o deja el campo vacío.",
+  "managed.limits_authority": "No se pudieron guardar los límites. Es posible que tu autoridad haya cambiado; consulta al gestor y vuelve a intentarlo.",
+  "managed.limits_saved": "Límites guardados."
 }
