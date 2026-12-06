@@ -46,9 +46,29 @@ func (h *Handler) managedGrantPage(w http.ResponseWriter, r *http.Request) {
 			} else if r.FormValue("action") == "edit" {
 				data.Review = false
 			} else if r.FormValue("action") == "preview" {
-				data.Review = true
+				preview, err := h.identity.PreviewManagedWorkspaceGrants(r.Context(), principal, target, revision, data.Draft)
+				if err != nil {
+					data.Error = "managed.grants_failed"
+					if errors.Is(err, identity.ErrManagedGrantStale) {
+						data.Error = "managed.grants_stale"
+					}
+				} else {
+					data.Impact = preview.Impact
+					data.GraphRevision = preview.GraphRevision
+					data.Review = true
+				}
 			} else {
-				proposal, err := h.identity.UpdateManagedWorkspaceGrants(r.Context(), principal, target, revision, data.Draft, auditContext(r))
+				limits, limitsErr := strconv.ParseBool(r.FormValue("impact_limits"))
+				features, featuresErr := strconv.ParseBool(r.FormValue("impact_features"))
+				connections, connectionsErr := strconv.ParseBool(r.FormValue("impact_connections"))
+				graphRevision, graphErr := strconv.ParseInt(r.FormValue("impact_graph_revision"), 10, 64)
+				if limitsErr != nil || featuresErr != nil || connectionsErr != nil || graphErr != nil || graphRevision < 0 {
+					h.renderError(w, http.StatusBadRequest)
+					return
+				}
+				impact := identity.ManagementGrants{Limits: identity.ManagementRight{Exercise: limits}, Features: identity.ManagementRight{Exercise: features}, Connections: identity.ManagementRight{Exercise: connections}}
+				preview := identity.ManagedGrantPreview{Impact: impact, GraphRevision: graphRevision}
+				proposal, err := h.identity.UpdateReviewedManagedWorkspaceGrants(r.Context(), principal, target, revision, data.Draft, preview, auditContext(r))
 				if err != nil {
 					data.Error = "managed.grants_failed"
 					if errors.Is(err, identity.ErrManagedGrantStale) {
@@ -86,6 +106,10 @@ func (h *Handler) managedGrantPage(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			h.renderError(w, http.StatusForbidden)
 			return
+		}
+		if data.Review && data.View.Revision != view.Revision {
+			data.Review = false
+			data.Error = "managed.grants_stale"
 		}
 		data.View = view
 	}

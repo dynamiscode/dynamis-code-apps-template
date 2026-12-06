@@ -121,14 +121,28 @@ func registerManagementTools(h *handler, server *mcp.Server) {
 			run.err = managementToolError(identity.ErrManagedGrantStale)
 			return managedGrantMutationOutput{}, run
 		}
+		preview, err := h.identity.PreviewManagedWorkspaceGrants(ctx, actor, target, input.Revision, input.Grants)
+		if err != nil {
+			run.err = managementToolError(err)
+			return managedGrantMutationOutput{}, run
+		}
 		before, _ := json.Marshal(view.Direct)
 		after, _ := json.Marshal(input.Grants)
-		consequence := "Changes take effect immediately. Reduced rights also end affected downstream authority; applied settings remain."
+		consequence := "Changes take effect immediately. Applied settings remain."
 		if input.Grants.Expands(view.Direct) {
-			consequence = "Nothing changes until the owner approves the entire request. If approved, reduced rights also end affected downstream authority; applied settings remain."
+			consequence = "Nothing changes until the owner approves the entire request. Applied settings remain. If downstream authority impact changes, the request must be reviewed again."
 		}
-		message := fmt.Sprintf("Current grants: %s. Proposed grants: %s. %s", before, after, consequence)
-		pending, err := approvalGate(req, "managed_grants_update_v1", input, message)
+		impactText := "No downstream delegated authority is currently affected."
+		if preview.Impact != (identity.ManagementGrants{}) {
+			affected, _ := json.Marshal(preview.Impact)
+			impactText = fmt.Sprintf("Affected downstream authority by category: %s.", affected)
+		}
+		message := fmt.Sprintf("Current grants: %s. Proposed grants: %s. %s %s", before, after, consequence, impactText)
+		confirmation := struct {
+			Input   managedGrantUpdateInput
+			Preview identity.ManagedGrantPreview
+		}{input, preview}
+		pending, err := approvalGate(req, "managed_grants_update_v1", confirmation, message)
 		if err != nil {
 			run.err = err
 			return managedGrantMutationOutput{}, run
@@ -137,7 +151,7 @@ func registerManagementTools(h *handler, server *mcp.Server) {
 			run.pending = pending
 			return managedGrantMutationOutput{}, run
 		}
-		proposal, err := h.identity.UpdateManagedWorkspaceGrants(ctx, actor, target, input.Revision, input.Grants, auditContext(req))
+		proposal, err := h.identity.UpdateReviewedManagedWorkspaceGrants(ctx, actor, target, input.Revision, input.Grants, preview, auditContext(req))
 		run.err = managementToolError(err)
 		status := "updated"
 		if proposal != nil {

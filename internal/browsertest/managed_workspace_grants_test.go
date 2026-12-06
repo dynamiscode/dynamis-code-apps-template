@@ -75,11 +75,14 @@ func TestManagedWorkspaceGrantJourney(t *testing.T) {
 	eventually(t, tab, `!location.pathname.startsWith('/managed-invitations')`, "acceptance did not navigate to workspace")
 	childPath := eval[string](t, tab, `location.pathname`)
 	navigate(t, tab, managerPath)
-	click(t, tab, `a[href$="/grants"]`)
+	grantKeyboardActivate(t, tab, `a[href$="/grants"]`, kb.Enter)
 	grantKeyboardActivate(t, tab, `input[name="limits_delegate"]`, " ")
 	grantKeyboardActivate(t, tab, `input[name="features_exercise"]`, " ")
 	grantKeyboardActivate(t, tab, `button[value="preview"]`, kb.Enter)
 	eventually(t, tab, `document.body.textContent.includes("Nothing changes until the owner approves the entire request")`, "mixed request did not explain atomic approval")
+	if !eval[bool](t, tab, `document.body.textContent.includes("No downstream delegated authority is currently affected")`) {
+		t.Fatal("review falsely reported downstream losses without descendants")
+	}
 	if !eval[bool](t, tab, `[...document.querySelectorAll('li')].some(li => li.textContent.includes('Limits') && li.textContent.includes('delegation allowed') && li.textContent.includes('delegation not allowed')) && [...document.querySelectorAll('li')].some(li => li.textContent.includes('Features') && li.textContent.includes('management not allowed') && li.textContent.includes('management allowed'))`) {
 		t.Fatal("mixed review did not identify changed rights")
 	}
@@ -134,8 +137,13 @@ func TestManagedWorkspaceGrantJourney(t *testing.T) {
 	navigate(t, tab, managerPath)
 	click(t, tab, `a[href$="/grants"]`)
 	click(t, tab, `input[name="limits_delegate"]`)
+	click(t, tab, `input[name="connections_exercise"]`)
 	click(t, tab, `button[value="preview"]`)
-	eventually(t, tab, `document.body.textContent.includes("Changes take effect immediately") && document.body.textContent.includes("downstream authority")`, "narrowing review did not explain immediate effect")
+	eventually(t, tab, `document.body.textContent.includes("If approved, downstream delegated authority currently affected") && document.body.textContent.includes("Limits")`, "mixed preview omitted conditional downstream loss")
+	click(t, tab, `button[value="edit"]`)
+	click(t, tab, `input[name="connections_exercise"]`)
+	click(t, tab, `button[value="preview"]`)
+	eventually(t, tab, `document.body.textContent.includes("Downstream delegated authority affected immediately") && document.body.textContent.includes("Limits")`, "narrowing review omitted actual downstream loss")
 	if !eval[bool](t, tab, `[...document.querySelectorAll('li')].some(li => li.textContent.includes('Limits') && li.textContent.includes('delegation allowed') && li.textContent.includes('delegation not allowed'))`) {
 		t.Fatal("narrowing review did not identify removed delegation")
 	}

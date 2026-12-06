@@ -11,6 +11,8 @@ type managedGrantPageData struct {
 	Page viewmodel.PageData
 	View identity.ManagedGrantView
 	Draft identity.ManagementGrants
+	Impact identity.ManagementGrants
+	GraphRevision int64
 	Path string
 	Error string
 	Notice string
@@ -92,6 +94,30 @@ templ managedGrantPage(data managedGrantPageData) {
 						} else {
 							<p>{ data.Page.T("managed.grants_immediate_consequences") }</p>
 						}
+						if data.Impact == (identity.ManagementGrants{}) {
+							<p>{ data.Page.T("managed.grants_downstream_none") }</p>
+						} else {
+							if data.Draft.Expands(data.View.Direct) {
+								<p>{ data.Page.T("managed.grants_downstream_pending") }</p>
+							} else {
+								<p>{ data.Page.T("managed.grants_downstream_immediate") }</p>
+							}
+							<ul>
+								if data.Impact.Limits.Exercise {
+									<li>{ data.Page.T("managed.grants_limits") }</li>
+								}
+								if data.Impact.Features.Exercise {
+									<li>{ data.Page.T("managed.grants_features") }</li>
+								}
+								if data.Impact.Connections.Exercise {
+									<li>{ data.Page.T("managed.grants_connections") }</li>
+								}
+							</ul>
+						}
+						<input type="hidden" name="impact_limits" value={ fmt.Sprint(data.Impact.Limits.Exercise) }/>
+						<input type="hidden" name="impact_features" value={ fmt.Sprint(data.Impact.Features.Exercise) }/>
+						<input type="hidden" name="impact_connections" value={ fmt.Sprint(data.Impact.Connections.Exercise) }/>
+						<input type="hidden" name="impact_graph_revision" value={ fmt.Sprint(data.GraphRevision) }/>
 						@managedGrantsHidden(data.Draft)
 						<button class="btn btn-outline" name="action" value="edit">{ data.Page.T("managed.edit") }</button>
 						<button class="btn" name="action" value="apply">{ data.Page.T("managed.grants_confirm") }</button>

@@ -42,7 +42,11 @@ func (s *Service) ResolveManagedWorkspaceGrants(ctx context.Context, actor Princ
 	if view.ManagingWorkspaceID != manager || view.Revision != revision {
 		return ErrManagedGrantStale
 	}
-	currentSnapshot, err := s.managementAuthoritySnapshot(ctx, tx, manager)
+	grants, err := decodeManagementGrants(encoded)
+	if err != nil {
+		return err
+	}
+	currentSnapshot, err := s.managementRequestSnapshot(ctx, tx, manager, actor.WorkspaceID, view.Direct, grants)
 	if err != nil {
 		return err
 	}
@@ -52,10 +56,6 @@ func (s *Service) ResolveManagedWorkspaceGrants(ctx context.Context, actor Princ
 	var role Role
 	if err := s.queryRow(ctx, tx, `SELECT role FROM workspace_members WHERE workspace_id = ? AND user_id = ? AND id = ? AND management_role_revision = ?`, manager, proposer, memberID, memberRevision).Scan(&role); err != nil || (role != Owner && role != Admin) {
 		return ErrManagedGrantStale
-	}
-	grants, err := decodeManagementGrants(encoded)
-	if err != nil {
-		return err
 	}
 	allowed, err := s.managementDelegation(ctx, tx, manager)
 	if err != nil {

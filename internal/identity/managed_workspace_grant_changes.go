@@ -97,7 +97,7 @@ func (s *Service) managedGrantView(ctx context.Context, q rowQueryer, workspace 
 		if err != nil {
 			return ManagedGrantView{}, err
 		}
-		currentSnapshot, err := s.managementAuthoritySnapshot(ctx, q, manager)
+		currentSnapshot, err := s.managementRequestSnapshot(ctx, q, manager, workspace, view.Direct, proposal.Grants)
 		if err != nil {
 			return ManagedGrantView{}, err
 		}
@@ -180,6 +180,15 @@ func (s *Service) ManagedWorkspaceGrants(ctx context.Context, actor Principal, t
 }
 
 func (s *Service) UpdateManagedWorkspaceGrants(ctx context.Context, actor Principal, target WorkspaceID, expectedRevision int64, proposed ManagementGrants, audit AuditContext) (*ManagedGrantProposal, error) {
+	return s.updateManagedWorkspaceGrants(ctx, actor, target, expectedRevision, proposed, nil, audit)
+}
+
+// UpdateReviewedManagedWorkspaceGrants rejects a confirmation if its downstream impact changed.
+func (s *Service) UpdateReviewedManagedWorkspaceGrants(ctx context.Context, actor Principal, target WorkspaceID, expectedRevision int64, proposed ManagementGrants, preview ManagedGrantPreview, audit AuditContext) (*ManagedGrantProposal, error) {
+	return s.updateManagedWorkspaceGrants(ctx, actor, target, expectedRevision, proposed, &preview, audit)
+}
+
+func (s *Service) updateManagedWorkspaceGrants(ctx context.Context, actor Principal, target WorkspaceID, expectedRevision int64, proposed ManagementGrants, preview *ManagedGrantPreview, audit AuditContext) (*ManagedGrantProposal, error) {
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {
 		return nil, err
@@ -208,6 +217,22 @@ func (s *Service) UpdateManagedWorkspaceGrants(ctx context.Context, actor Princi
 	if !proposed.within(view.Direct.union(allowed)) {
 		return nil, ErrForbidden
 	}
+	if preview != nil {
+		var graphRevision int64
+		if err := s.queryRow(ctx, tx, `SELECT revision FROM managed_workspace_capacity_revision WHERE id = 1`).Scan(&graphRevision); err != nil {
+			return nil, err
+		}
+		if graphRevision-1 != preview.GraphRevision {
+			return nil, ErrManagedGrantStale
+		}
+		impact, _, err := s.managedGrantImpact(ctx, tx, target, view.Direct, proposed)
+		if err != nil {
+			return nil, err
+		}
+		if impact != preview.Impact {
+			return nil, ErrManagedGrantStale
+		}
+	}
 	now := s.now().UTC()
 	if _, err := s.exec(ctx, tx, `UPDATE managed_workspace_grant_proposals SET resolved_at = ?, outcome = 'superseded' WHERE workspace_id = ? AND resolved_at IS NULL`, timestamp(now), target); err != nil {
 		return nil, err
@@ -221,7 +246,7 @@ func (s *Service) UpdateManagedWorkspaceGrants(ctx context.Context, actor Princi
 		if _, err := s.exec(ctx, tx, `UPDATE managed_workspace_relationships SET grants_revision = grants_revision + 1 WHERE workspace_id = ?`, target); err != nil {
 			return nil, err
 		}
-		snapshot, err := s.managementAuthoritySnapshot(ctx, tx, actor.WorkspaceID)
+		snapshot, err := s.managementRequestSnapshot(ctx, tx, actor.WorkspaceID, target, view.Direct, proposed)
 		if err != nil {
 			return nil, err
 		}

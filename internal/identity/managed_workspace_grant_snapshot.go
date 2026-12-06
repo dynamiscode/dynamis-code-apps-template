@@ -35,3 +35,15 @@ func (s *Service) managementAuthoritySnapshot(ctx context.Context, q rowQueryer,
 	encoded, err := json.Marshal(links)
 	return string(encoded), err
 }
+
+func (s *Service) managementRequestSnapshot(ctx context.Context, q rowQueryer, manager, target WorkspaceID, before, proposed ManagementGrants) (string, error) {
+	authority, err := s.managementAuthoritySnapshot(ctx, q, manager)
+	if err != nil {
+		return "", err
+	}
+	impact, descendants, err := s.managedGrantImpact(ctx, q, target, before, proposed)
+	if err != nil {
+		return "", err
+	}
+	return authority + "\n" + encodeManagementGrants(impact) + "\n" + descendants, nil
+}

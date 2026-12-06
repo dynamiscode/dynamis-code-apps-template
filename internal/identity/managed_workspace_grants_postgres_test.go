@@ -2,6 +2,7 @@ package identity
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"testing"
 	"time"
@@ -84,5 +85,50 @@ func TestPostgresManagedGrantApprovalRevocationRace(t *testing.T) {
 	final, err := a.ManagedWorkspaceGrants(ctx, owner, child)
 	if err != nil || final.Direct != (ManagementGrants{}) || final.Pending != nil {
 		t.Fatalf("grant survived revocation: %+v, approval %v, revoke %v, read %v", final, approvalErr, revokeErr, err)
+	}
+}
+
+func TestPostgresManagedGrantPreviewStaleAfterDescendantChange(t *testing.T) {
+	ctx := context.Background()
+	db := testdb.Postgres(t)
+	a, err := NewService(db, config.Postgres)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := NewService(db, config.Postgres)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, err := a.BootstrapFirstOwner(ctx, BootstrapInput{Email: "root@example.com", Password: "long-enough-password", WorkspaceName: "Root"}, AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	manager := mustAuthorize(t, a, root.UserID, root.WorkspaceID, InvitationsManage)
+	var middle, leaf, other WorkspaceID
+	for _, workspace := range []*WorkspaceID{&middle, &leaf, &other} {
+		if err := a.queryRow(ctx, db, `INSERT INTO workspaces (name, locale, created_at) VALUES (?, ?, ?) RETURNING id`, "Managed", "en", timestamp(a.now())).Scan(workspace); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := a.exec(ctx, db, `INSERT INTO workspace_members (workspace_id, user_id, role, created_at) VALUES (?, ?, ?, ?)`, middle, root.UserID, Owner, timestamp(a.now())); err != nil {
+		t.Fatal(err)
+	}
+	grants := ManagementGrants{Limits: ManagementRight{Exercise: true, Delegate: true}}
+	for _, edge := range []struct{ child, parent WorkspaceID }{{middle, root.WorkspaceID}, {leaf, middle}, {other, middle}} {
+		if _, err := a.exec(ctx, db, `INSERT INTO managed_workspace_relationships (workspace_id, managing_workspace_id, created_at, grants) VALUES (?, ?, ?, ?)`, edge.child, edge.parent, timestamp(a.now()), encodeManagementGrants(grants)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	narrow := ManagementGrants{Limits: ManagementRight{Exercise: true}}
+	preview, err := a.PreviewManagedWorkspaceGrants(ctx, manager, middle, 0, narrow)
+	if err != nil || !preview.Impact.Limits.Exercise {
+		t.Fatalf("preview: %+v %v", preview, err)
+	}
+	childManager := mustAuthorize(t, b, root.UserID, middle, InvitationsManage)
+	if _, err := b.UpdateManagedWorkspaceGrants(ctx, childManager, leaf, 0, ManagementGrants{}, AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.UpdateReviewedManagedWorkspaceGrants(ctx, manager, middle, 0, narrow, preview, AuditContext{}); !errors.Is(err, ErrManagedGrantStale) {
+		t.Fatalf("changed graph accepted old review: %v", err)
 	}
 }
