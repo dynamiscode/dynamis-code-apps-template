@@ -83,6 +83,9 @@ func TestManagedWorkspaceGrantJourney(t *testing.T) {
 	if !eval[bool](t, tab, `document.body.textContent.includes("No downstream delegated authority is currently affected")`) {
 		t.Fatal("review falsely reported downstream losses without descendants")
 	}
+	if eval[bool](t, tab, `!!document.querySelector('input[name="impact_graph_revision"]') || !document.querySelector('input[name="review_token"]')?.value`) {
+		t.Fatal("review did not use an opaque scoped token")
+	}
 	if !eval[bool](t, tab, `[...document.querySelectorAll('li')].some(li => li.textContent.includes('Limits') && li.textContent.includes('delegation allowed') && li.textContent.includes('delegation not allowed')) && [...document.querySelectorAll('li')].some(li => li.textContent.includes('Features') && li.textContent.includes('management not allowed') && li.textContent.includes('management allowed'))`) {
 		t.Fatal("mixed review did not identify changed rights")
 	}

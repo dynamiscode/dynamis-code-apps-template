@@ -54,20 +54,11 @@ func (h *Handler) managedGrantPage(w http.ResponseWriter, r *http.Request) {
 					}
 				} else {
 					data.Impact = preview.Impact
-					data.GraphRevision = preview.GraphRevision
+					data.ReviewToken = preview.Token
 					data.Review = true
 				}
 			} else {
-				limits, limitsErr := strconv.ParseBool(r.FormValue("impact_limits"))
-				features, featuresErr := strconv.ParseBool(r.FormValue("impact_features"))
-				connections, connectionsErr := strconv.ParseBool(r.FormValue("impact_connections"))
-				graphRevision, graphErr := strconv.ParseInt(r.FormValue("impact_graph_revision"), 10, 64)
-				if limitsErr != nil || featuresErr != nil || connectionsErr != nil || graphErr != nil || graphRevision < 0 {
-					h.renderError(w, http.StatusBadRequest)
-					return
-				}
-				impact := identity.ManagementGrants{Limits: identity.ManagementRight{Exercise: limits}, Features: identity.ManagementRight{Exercise: features}, Connections: identity.ManagementRight{Exercise: connections}}
-				preview := identity.ManagedGrantPreview{Impact: impact, GraphRevision: graphRevision}
+				preview := identity.ManagedGrantPreview{Token: r.FormValue("review_token")}
 				proposal, err := h.identity.UpdateReviewedManagedWorkspaceGrants(r.Context(), principal, target, revision, data.Draft, preview, auditContext(r))
 				if err != nil {
 					data.Error = "managed.grants_failed"

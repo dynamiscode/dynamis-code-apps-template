@@ -59,6 +59,14 @@ func (s *Service) authorizeManagedWorkspace(ctx context.Context, q rowQueryer, a
 	if err != nil || (current.Role != Owner && current.Role != Admin) {
 		return ErrForbidden
 	}
+	allowed, err := s.managementDelegation(ctx, q, actor.WorkspaceID)
+	if err != nil {
+		return err
+	}
+	right, valid := allowed.category(category)
+	if !valid || !right.Exercise {
+		return ErrForbidden
+	}
 	seen := map[WorkspaceID]bool{}
 	workspace := target
 	first := true

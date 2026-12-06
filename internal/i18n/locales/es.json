@@ -1516,7 +1516,7 @@
   "managed.grants_downstream_pending": "Si se aprueba, se perderá la autoridad delegada actualmente afectada en estas áreas:",
   "managed.grants_downstream_immediate": "Se perderá inmediatamente la autoridad delegada afectada en estas áreas:",
   "managed.grants_confirm": "Confirmar cambios",
-  "managed.grants_stale": "La solicitud o tu autoridad cambió. Revisa el estado actual e inténtalo de nuevo.",
+  "managed.grants_stale": "La solicitud o tu autoridad cambió, o la solicitud es anterior a la revisión actual. Revisa los permisos actuales y envía una nueva solicitud.",
   "managed.grants_failed": "No se pudo realizar el cambio. Comprueba tu autoridad e inténtalo de nuevo.",
   "managed.grants_updated": "Se actualizaron los permisos.",
   "managed.grants_requested": "Se ha solicitado la aprobación de la persona propietaria.",

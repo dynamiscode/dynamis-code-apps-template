@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"example.com/dynamis-code/apps-template/internal/identity"
@@ -121,37 +122,41 @@ func registerManagementTools(h *handler, server *mcp.Server) {
 			run.err = managementToolError(identity.ErrManagedGrantStale)
 			return managedGrantMutationOutput{}, run
 		}
-		preview, err := h.identity.PreviewManagedWorkspaceGrants(ctx, actor, target, input.Revision, input.Grants)
-		if err != nil {
-			run.err = managementToolError(err)
+		response, answered := req.Params.InputResponses[approvalInputID]
+		if !answered {
+			preview, err := h.identity.PreviewManagedWorkspaceGrants(ctx, actor, target, input.Revision, input.Grants)
+			if err != nil {
+				run.err = managementToolError(err)
+				return managedGrantMutationOutput{}, run
+			}
+			before, _ := json.Marshal(view.Direct)
+			after, _ := json.Marshal(input.Grants)
+			consequence := "Changes take effect immediately. Applied settings remain."
+			if input.Grants.Expands(view.Direct) {
+				consequence = "Nothing changes until the owner approves the entire request. Applied settings remain. If downstream authority impact changes, the request must be reviewed again."
+			}
+			impactText := "No downstream delegated authority is currently affected."
+			if preview.Impact != (identity.ManagementGrants{}) {
+				affected, _ := json.Marshal(preview.Impact)
+				impactText = fmt.Sprintf("Affected downstream authority by category: %s.", affected)
+			}
+			message := fmt.Sprintf("Current grants: %s. Proposed grants: %s. %s %s", before, after, consequence, impactText)
+			run.pending = &mcp.CallToolResult{
+				InputRequests: mcp.InputRequestMap{approvalInputID: &mcp.ElicitParams{Mode: "form", Message: message, RequestedSchema: approvalSchema}},
+				RequestState:  preview.Token + "." + approvalState("managed_grants_update_v1", input),
+			}
 			return managedGrantMutationOutput{}, run
 		}
-		before, _ := json.Marshal(view.Direct)
-		after, _ := json.Marshal(input.Grants)
-		consequence := "Changes take effect immediately. Applied settings remain."
-		if input.Grants.Expands(view.Direct) {
-			consequence = "Nothing changes until the owner approves the entire request. Applied settings remain. If downstream authority impact changes, the request must be reviewed again."
-		}
-		impactText := "No downstream delegated authority is currently affected."
-		if preview.Impact != (identity.ManagementGrants{}) {
-			affected, _ := json.Marshal(preview.Impact)
-			impactText = fmt.Sprintf("Affected downstream authority by category: %s.", affected)
-		}
-		message := fmt.Sprintf("Current grants: %s. Proposed grants: %s. %s %s", before, after, consequence, impactText)
-		confirmation := struct {
-			Input   managedGrantUpdateInput
-			Preview identity.ManagedGrantPreview
-		}{input, preview}
-		pending, err := approvalGate(req, "managed_grants_update_v1", confirmation, message)
-		if err != nil {
-			run.err = err
+		token, state, ok := strings.Cut(req.Params.RequestState, ".")
+		if !ok || state != approvalState("managed_grants_update_v1", input) {
+			run.err = managementToolError(identity.ErrManagedGrantStale)
 			return managedGrantMutationOutput{}, run
 		}
-		if pending != nil {
-			run.pending = pending
+		if confirmed, ok := response.(*mcp.ElicitResult); !ok || confirmed.Action != "accept" || confirmed.Content["confirm"] != true {
+			run.err = &toolError{category: "approval_declined", message: "human approval was declined"}
 			return managedGrantMutationOutput{}, run
 		}
-		proposal, err := h.identity.UpdateReviewedManagedWorkspaceGrants(ctx, actor, target, input.Revision, input.Grants, preview, auditContext(req))
+		proposal, err := h.identity.UpdateReviewedManagedWorkspaceGrants(ctx, actor, target, input.Revision, input.Grants, identity.ManagedGrantPreview{Token: token}, auditContext(req))
 		run.err = managementToolError(err)
 		status := "updated"
 		if proposal != nil {

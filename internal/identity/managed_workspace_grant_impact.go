@@ -5,10 +5,13 @@ import (
 	"database/sql"
 	"fmt"
 	"strings"
+	"time"
 )
 
 // managedGrantImpact records only descendants the manager can currently reach.
-func (s *Service) managedGrantImpact(ctx context.Context, q rowQueryer, target WorkspaceID, before, after ManagementGrants) (ManagementGrants, string, error) {
+func (s *Service) managedGrantImpact(ctx context.Context, q rowQueryer, target WorkspaceID, before, after, allowed ManagementGrants) (ManagementGrants, string, error) {
+	before = before.intersect(allowed)
+	after = after.intersect(allowed)
 	loses := func(old, next ManagementRight) bool {
 		return old.Exercise && old.Delegate && !(next.Exercise && next.Delegate)
 	}
@@ -86,8 +89,8 @@ func (s *Service) managedGrantImpact(ctx context.Context, q rowQueryer, target W
 }
 
 type ManagedGrantPreview struct {
-	Impact        ManagementGrants
-	GraphRevision int64
+	Impact ManagementGrants
+	Token  string
 }
 
 // PreviewManagedWorkspaceGrants returns only the affected categories, never descendant identities or data.
@@ -104,6 +107,9 @@ func (s *Service) PreviewManagedWorkspaceGrants(ctx context.Context, actor Princ
 		return ManagedGrantPreview{}, err
 	}
 	if _, err := s.authorizePrincipal(ctx, tx, actor, actor.WorkspaceID, WorkspaceUpdate); err != nil {
+		return ManagedGrantPreview{}, err
+	}
+	if err := s.lockManagedGrantGraph(ctx, tx); err != nil {
 		return ManagedGrantPreview{}, err
 	}
 	view, err := s.managedGrantView(ctx, tx, target)
@@ -123,16 +129,33 @@ func (s *Service) PreviewManagedWorkspaceGrants(ctx context.Context, actor Princ
 	if !proposed.within(view.Direct.union(allowed)) {
 		return ManagedGrantPreview{}, ErrForbidden
 	}
-	impact, _, err := s.managedGrantImpact(ctx, tx, target, view.Direct, proposed)
+	impact, descendants, err := s.managedGrantImpact(ctx, tx, target, view.Direct, proposed, allowed)
 	if err != nil {
 		return ManagedGrantPreview{}, err
 	}
-	var graphRevision int64
-	if err := s.queryRow(ctx, tx, `SELECT revision FROM managed_workspace_capacity_revision WHERE id = 1`).Scan(&graphRevision); err != nil {
+	authority, err := s.managementAuthoritySnapshot(ctx, tx, actor.WorkspaceID)
+	if err != nil {
+		return ManagedGrantPreview{}, err
+	}
+	var memberID MemberID
+	var roleRevision int64
+	if err := s.queryRow(ctx, tx, `SELECT id, management_role_revision FROM workspace_members WHERE workspace_id = ? AND user_id = ?`, actor.WorkspaceID, actor.UserID).Scan(&memberID, &roleRevision); err != nil {
+		return ManagedGrantPreview{}, err
+	}
+	secret, err := newSecret()
+	if err != nil {
+		return ManagedGrantPreview{}, err
+	}
+	now := s.now().UTC()
+	if _, err := s.exec(ctx, tx, `DELETE FROM managed_workspace_grant_reviews WHERE expires_at <= ?`, timestamp(now)); err != nil {
+		return ManagedGrantPreview{}, err
+	}
+	snapshot := encodeManagementRequestSnapshot(authority, impact, descendants)
+	if _, err := s.exec(ctx, tx, `INSERT INTO managed_workspace_grant_reviews (secret_hash, workspace_id, managing_workspace_id, actor_user_id, actor_member_id, actor_role_revision, grants_revision, proposed_grants, authority_snapshot, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, hashSecret(secret), target, actor.WorkspaceID, actor.UserID, memberID, roleRevision, revision, encodeManagementGrants(proposed), snapshot, timestamp(now.Add(15*time.Minute))); err != nil {
 		return ManagedGrantPreview{}, err
 	}
 	if err := tx.Commit(); err != nil {
 		return ManagedGrantPreview{}, err
 	}
-	return ManagedGrantPreview{Impact: impact, GraphRevision: graphRevision}, nil
+	return ManagedGrantPreview{Impact: impact, Token: secret}, nil
 }

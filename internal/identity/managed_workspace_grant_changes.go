@@ -218,19 +218,30 @@ func (s *Service) updateManagedWorkspaceGrants(ctx context.Context, actor Princi
 		return nil, ErrForbidden
 	}
 	if preview != nil {
-		var graphRevision int64
-		if err := s.queryRow(ctx, tx, `SELECT revision FROM managed_workspace_capacity_revision WHERE id = 1`).Scan(&graphRevision); err != nil {
+		if _, err := s.authorizePrincipal(ctx, tx, actor, actor.WorkspaceID, "invitations:read"); err != nil {
 			return nil, err
 		}
-		if graphRevision-1 != preview.GraphRevision {
+		if _, err := s.authorizePrincipal(ctx, tx, actor, actor.WorkspaceID, WorkspaceUpdate); err != nil {
+			return nil, err
+		}
+		secretHash := hashSecret(preview.Token)
+		var reviewed string
+		err := s.queryRow(ctx, tx, `SELECT r.authority_snapshot FROM managed_workspace_grant_reviews r JOIN workspace_members m ON m.id = r.actor_member_id AND m.workspace_id = r.managing_workspace_id AND m.user_id = r.actor_user_id AND m.management_role_revision = r.actor_role_revision WHERE r.secret_hash = ? AND r.workspace_id = ? AND r.managing_workspace_id = ? AND r.actor_user_id = ? AND r.grants_revision = ? AND r.proposed_grants = ? AND r.expires_at > ?`, secretHash, target, actor.WorkspaceID, actor.UserID, expectedRevision, encodeManagementGrants(proposed), timestamp(s.now().UTC())).Scan(&reviewed)
+		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrManagedGrantStale
 		}
-		impact, _, err := s.managedGrantImpact(ctx, tx, target, view.Direct, proposed)
 		if err != nil {
 			return nil, err
 		}
-		if impact != preview.Impact {
+		current, err := s.managementRequestSnapshot(ctx, tx, actor.WorkspaceID, target, view.Direct, proposed)
+		if err != nil {
+			return nil, err
+		}
+		if current != reviewed {
 			return nil, ErrManagedGrantStale
+		}
+		if _, err := s.exec(ctx, tx, `DELETE FROM managed_workspace_grant_reviews WHERE secret_hash = ?`, secretHash); err != nil {
+			return nil, err
 		}
 	}
 	now := s.now().UTC()

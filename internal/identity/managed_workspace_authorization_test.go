@@ -72,3 +72,43 @@ func TestManagedWorkspaceNestedAuthority(t *testing.T) {
 		t.Fatalf("former owner retains authority: %v", err)
 	}
 }
+
+func TestManagedAuthorityRequiresEveryAncestor(t *testing.T) {
+	s, db := newTestService(t)
+	ctx := context.Background()
+	root := bootstrapOwner(t, s)
+	middle := insertWorkspace(t, s, db, "Manager")
+	child := insertWorkspace(t, s, db, "Child")
+	leaf := insertWorkspace(t, s, db, "Private descendant")
+	insertMembership(t, s, db, middle, root.UserID, Owner)
+	both := ManagementGrants{Limits: ManagementRight{Exercise: true, Delegate: true}}
+	for _, edge := range []struct{ child, parent WorkspaceID }{{middle, root.WorkspaceID}, {child, middle}, {leaf, child}} {
+		if _, err := db.Exec(`INSERT INTO managed_workspace_relationships (workspace_id, managing_workspace_id, created_at, grants) VALUES (?, ?, ?, ?)`, edge.child, edge.parent, timestamp(s.now()), encodeManagementGrants(both)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	manager := mustAuthorize(t, s, root.UserID, middle, WorkspaceUpdate)
+	token, err := s.CreateAPIToken(ctx, manager, "existing", []Permission{WorkspaceUpdate, "invitations:read", "invitations:create"}, nil, AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tokenActor, err := s.AuthenticateAPIToken(ctx, token.Secret, WorkspaceUpdate, AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AuthorizeManagedWorkspace(ctx, tokenActor, child, ManagementLimits); err != nil {
+		t.Fatalf("initial authority: %v", err)
+	}
+	if _, err := db.Exec(`UPDATE managed_workspace_relationships SET grants = ? WHERE workspace_id = ?`, encodeManagementGrants(ManagementGrants{Limits: ManagementRight{Exercise: true}}), middle); err != nil {
+		t.Fatal(err)
+	}
+	for _, actor := range []Principal{manager, tokenActor} {
+		if err := s.AuthorizeManagedWorkspace(ctx, actor, child, ManagementLimits); !errors.Is(err, ErrForbidden) {
+			t.Fatalf("ancestor revocation did not remove B-to-C authority: %v", err)
+		}
+		preview, err := s.PreviewManagedWorkspaceGrants(ctx, actor, child, 0, ManagementGrants{Limits: ManagementRight{Exercise: true}})
+		if err != nil || preview.Impact != (ManagementGrants{}) {
+			t.Fatalf("preview exposed nonexistent downstream impact: %+v %v", preview, err)
+		}
+	}
+}

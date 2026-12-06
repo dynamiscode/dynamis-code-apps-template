@@ -45,6 +45,9 @@ func (s *Service) CleanupExpiredManagedWorkspaceInvitations(ctx context.Context)
 			return err
 		}
 	}
+	if _, err := s.exec(ctx, tx, `DELETE FROM managed_workspace_grant_reviews WHERE expires_at <= ?`, timestamp(now)); err != nil {
+		return err
+	}
 	for _, item := range expired {
 		actor := Principal{WorkspaceID: item.workspaceID, AuthMethod: "system"}
 		if err := s.auditManagedWorkspaceInvitation(ctx, tx, actor, item.id, "expired", AuditContext{}, now); err != nil {
@@ -60,6 +63,7 @@ func (s *Service) NextManagedWorkspaceCredentialExpiry(ctx context.Context) (tim
 		SELECT expires_at FROM managed_workspace_invitations WHERE secret_hash IS NOT NULL
 		UNION ALL SELECT expires_at FROM managed_workspace_invitation_handoffs
 		UNION ALL SELECT expires_at FROM managed_workspace_invitation_verifications
+		UNION ALL SELECT expires_at FROM managed_workspace_grant_reviews
 	) AS credentials`).Scan(&next)
 	if err != nil || !next.Valid {
 		return time.Time{}, err

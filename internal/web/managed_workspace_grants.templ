@@ -12,7 +12,7 @@ type managedGrantPageData struct {
 	View identity.ManagedGrantView
 	Draft identity.ManagementGrants
 	Impact identity.ManagementGrants
-	GraphRevision int64
+	ReviewToken string
 	Path string
 	Error string
 	Notice string
@@ -114,10 +114,7 @@ templ managedGrantPage(data managedGrantPageData) {
 								}
 							</ul>
 						}
-						<input type="hidden" name="impact_limits" value={ fmt.Sprint(data.Impact.Limits.Exercise) }/>
-						<input type="hidden" name="impact_features" value={ fmt.Sprint(data.Impact.Features.Exercise) }/>
-						<input type="hidden" name="impact_connections" value={ fmt.Sprint(data.Impact.Connections.Exercise) }/>
-						<input type="hidden" name="impact_graph_revision" value={ fmt.Sprint(data.GraphRevision) }/>
+						<input type="hidden" name="review_token" value={ data.ReviewToken }/>
 						@managedGrantsHidden(data.Draft)
 						<button class="btn btn-outline" name="action" value="edit">{ data.Page.T("managed.edit") }</button>
 						<button class="btn" name="action" value="apply">{ data.Page.T("managed.grants_confirm") }</button>

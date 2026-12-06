@@ -41,9 +41,17 @@ func (s *Service) managementRequestSnapshot(ctx context.Context, q rowQueryer, m
 	if err != nil {
 		return "", err
 	}
-	impact, descendants, err := s.managedGrantImpact(ctx, q, target, before, proposed)
+	allowed, err := s.managementDelegation(ctx, q, manager)
 	if err != nil {
 		return "", err
 	}
-	return authority + "\n" + encodeManagementGrants(impact) + "\n" + descendants, nil
+	impact, descendants, err := s.managedGrantImpact(ctx, q, target, before, proposed, allowed)
+	if err != nil {
+		return "", err
+	}
+	return encodeManagementRequestSnapshot(authority, impact, descendants), nil
+}
+
+func encodeManagementRequestSnapshot(authority string, impact ManagementGrants, descendants string) string {
+	return "v2\n" + authority + "\n" + encodeManagementGrants(impact) + "\n" + descendants
 }

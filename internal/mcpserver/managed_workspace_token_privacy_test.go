@@ -19,17 +19,33 @@ func TestManagedGrantMCPExistingTokenRevocationAndPrivacy(t *testing.T) {
 	state := newTestStateWith(t, config.MCP{}, true)
 	state.handler = NewHandler(state.auth, config.MCP{}, nil, WithManagement(), WithClients(clients.NewService(state.db, config.SQLite, state.auth, 25)))
 	now := time.Now().UTC().Format(time.RFC3339Nano)
-	var middle, leaf identity.WorkspaceID
-	for _, dest := range []*identity.WorkspaceID{&middle, &leaf} {
+	var middle, leaf, deep identity.WorkspaceID
+	for _, dest := range []*identity.WorkspaceID{&middle, &leaf, &deep} {
 		if err := state.db.QueryRow(`INSERT INTO workspaces (name, created_at) VALUES ('private workspace', ?) RETURNING id`, now).Scan(dest); err != nil {
 			t.Fatal(err)
 		}
 	}
 	both := `{"limits":{"exercise":true,"delegate":true},"features":{"exercise":false,"delegate":false},"connections":{"exercise":false,"delegate":false}}`
-	for _, edge := range []struct{ child, parent identity.WorkspaceID }{{middle, state.workspaceKey}, {leaf, middle}} {
+	for _, edge := range []struct{ child, parent identity.WorkspaceID }{{middle, state.workspaceKey}, {leaf, middle}, {deep, leaf}} {
 		if _, err := state.db.Exec(`INSERT INTO managed_workspace_relationships (workspace_id, managing_workspace_id, created_at, grants) VALUES (?, ?, ?, ?)`, edge.child, edge.parent, now, both); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if _, err := state.db.Exec(`INSERT INTO workspace_members (workspace_id, user_id, role, created_at) VALUES (?, ?, 'owner', ?)`, middle, state.actor.UserID, now); err != nil {
+		t.Fatal(err)
+	}
+	middleActor, err := state.auth.Authorize(context.Background(), state.actor.UserID, middle, identity.WorkspaceUpdate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldMiddleToken, err := state.auth.CreateAPIToken(context.Background(), middleActor, "existing middle token", []identity.Permission{identity.WorkspaceUpdate, "invitations:read"}, nil, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	middleSession := connectClient(t, state.handler, oldMiddleToken.Secret, true)
+	deepArgs := map[string]any{"workspaceId": middle.String(), "targetId": deep.String()}
+	if result := callTool(t, middleSession, "managed_grants_get_v1", deepArgs); result.IsError {
+		t.Fatalf("initial middle authority: %s", contentText(result))
 	}
 	server := httptest.NewServer(state.handler)
 	defer server.Close()
@@ -80,6 +96,9 @@ func TestManagedGrantMCPExistingTokenRevocationAndPrivacy(t *testing.T) {
 	}
 	if result := callTool(t, session, "managed_grants_get_v1", leafArgs); !result.IsError {
 		t.Fatal("old token retained descendant access")
+	}
+	if result := callTool(t, middleSession, "managed_grants_get_v1", deepArgs); !result.IsError {
+		t.Fatal("old middle token retained ancestor-revoked authority")
 	}
 	if result := callTool(t, session, "managed_grants_update_v1", leafUpdate); !result.IsError {
 		t.Fatal("revoked token changed descendant grants")

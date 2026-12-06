@@ -1516,7 +1516,7 @@
   "managed.grants_downstream_pending": "If approved, downstream delegated authority currently affected would be lost in these areas:",
   "managed.grants_downstream_immediate": "Downstream delegated authority affected immediately will be lost in these areas:",
   "managed.grants_confirm": "Confirm changes",
-  "managed.grants_stale": "This request or your authority changed. Review the current state and try again.",
+  "managed.grants_stale": "This request or your authority changed, or the request predates the current review. Review the current grants and submit a new request.",
   "managed.grants_failed": "The change could not be made. Check your authority and try again.",
   "managed.grants_updated": "The grants were updated.",
   "managed.grants_requested": "The owner has been asked to approve the changes.",
