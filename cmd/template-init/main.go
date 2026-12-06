@@ -848,6 +848,7 @@ func clientsPath(relative string) bool {
 		relative == "internal/identity/engagement_membership_test.go" ||
 		relative == "internal/bootstrap/managed_workspace_surfaces_test.go" ||
 		relative == "internal/bootstrap/client_feature_restriction_test.go" ||
+		relative == "internal/bootstrap/managed_connection_demotion_test.go" ||
 		relative == "internal/httpapi/managed_workspace_grants_test.go" || relative == "internal/httpapi/managed_workspace_token_privacy_test.go" ||
 		relative == "internal/mcpserver/managed_workspace_token_privacy_test.go" ||
 		relative == "internal/identity/managed_workspace_features_test.go" || relative == "internal/identity/managed_feature_race_test.go" ||
@@ -1614,6 +1615,7 @@ func agentPath(relative string) bool {
 		relative == "internal/appctl" || strings.HasPrefix(relative, "internal/appctl/") ||
 		relative == "internal/mcpserver" || strings.HasPrefix(relative, "internal/mcpserver/") ||
 		relative == "internal/bootstrap/agent_smoke_test.go" ||
+		relative == "internal/bootstrap/managed_connection_demotion_test.go" ||
 		relative == "internal/httpapi/managed_workspace_grants_test.go" ||
 		relative == "internal/httpapi/managed_workspace_token_privacy_test.go"
 }
