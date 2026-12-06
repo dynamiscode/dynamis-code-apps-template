@@ -52,6 +52,22 @@ func TestManagementPresetExpansionWaitsForApproval(t *testing.T) {
 	if err := db.QueryRow(`SELECT membership_limit FROM managed_workspace_limits WHERE workspace_id = ?`, target).Scan(&limit); err != nil || limit != 3 {
 		t.Fatalf("approved limit: %d %v", limit, err)
 	}
+	grants.Features.Exercise = true
+	controls.Memberships.Value = 2
+	preview, err = service.PreviewManagementPreset(ctx, actor, target, controls)
+	if err != nil {
+		t.Fatal(err)
+	}
+	proposal, err = service.ApplyManagementPreset(ctx, actor, target, controls, preview.Token, AuditContext{})
+	if err != nil || proposal == nil {
+		t.Fatalf("second request: %+v %v", proposal, err)
+	}
+	if err := service.ResolveManagedWorkspaceGrants(ctx, ownerActor, proposal.ID, false, AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.QueryRow(`SELECT membership_limit FROM managed_workspace_limits WHERE workspace_id = ?`, target).Scan(&limit); err != nil || limit != 3 {
+		t.Fatalf("rejection changed limit: %d %v", limit, err)
+	}
 }
 
 func TestManagementPresetInvitationSnapshot(t *testing.T) {
