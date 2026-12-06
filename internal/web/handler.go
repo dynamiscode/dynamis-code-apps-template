@@ -183,6 +183,8 @@ func (h *Handler) Routes() http.Handler {
 		assetsHandler.ServeHTTP(writer, request)
 	}))
 	mux.HandleFunc("GET /language", h.language)
+	mux.HandleFunc("GET /instance/workspace-allowances", h.workspaceCreatorAdministration)
+	mux.HandleFunc("POST /instance/workspace-allowances", h.workspaceCreatorAdministration)
 	mux.HandleFunc("GET /intake/{token}", h.publicIntake)
 	mux.HandleFunc("POST /intake/{token}", h.publicIntake)
 	mux.HandleFunc("GET /login", h.serveAuthPage(h.loginView))
@@ -590,6 +592,7 @@ func (h *Handler) home(writer http.ResponseWriter, request *http.Request) {
 		OwnershipAccepted: request.URL.Query().Get("ownership") == "accepted", MembershipLeft: request.URL.Query().Get("membership") == "left",
 		MemberProcessed:    request.URL.Query().Get("member_action") == "processed",
 		CanCreateWorkspace: h.workspaceCreationEnabled(),
+		IsInstanceAdmin:    h.identity.IsInstanceAdmin(request.Context(), session.UserID),
 	})
 }
 

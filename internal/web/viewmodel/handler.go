@@ -242,6 +242,7 @@ type PageData struct {
 	CanManage                        bool
 	CanReadWorkspaceSettings         bool
 	CanCreateWorkspace               bool
+	IsInstanceAdmin                  bool
 	CanTransfer                      bool
 	CanShare                         bool
 	PublicShareURL                   string

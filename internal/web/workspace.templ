@@ -11,6 +11,9 @@ import "strconv"
 templ workspaceSelection(data viewmodel.PageData) {
 	@templates.DashboardShell(data, templates.DashboardStandalone) {
 		@molecules.PageHeading(data.T("workspace.workspaces"), "")
+		if data.IsInstanceAdmin {
+			<a class="btn btn-outline" href="/instance/workspace-allowances">Workspace creation allowances</a>
+		}
 		if data.NotificationWarning {
 			<p role="status">{ data.T("ownership.notification_failed") }</p>
 		}
