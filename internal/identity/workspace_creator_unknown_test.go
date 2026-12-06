@@ -11,7 +11,7 @@ func TestUnknownCreatorsBlockBothAdmissionsWithoutPartialCounts(t *testing.T) {
 	ctx := context.Background()
 	owner := bootstrapOwner(t, s)
 	manager := mustAuthorize(t, s, owner.UserID, owner.WorkspaceID, InvitationsManage)
-	invitation, err := s.CreateManagedWorkspaceInvitation(ctx, manager, "recipient@example.com", AuditContext{})
+	invitation, err := s.CreateManagedWorkspaceInvitation(ctx, manager, "recipient@example.com", ManagementGrants{}, AuditContext{})
 	if err != nil {
 		t.Fatal(err)
 	}
