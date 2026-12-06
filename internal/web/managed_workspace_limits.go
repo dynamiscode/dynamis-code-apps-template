@@ -44,23 +44,27 @@ func (h *Handler) managedLimitsPage(w http.ResponseWriter, r *http.Request) {
 		h.renderError(w, http.StatusForbidden)
 		return
 	}
-	data := managedLimitsPageData{View: view, Path: r.URL.Path, Descendants: limitText(view.Direct.Descendants), Memberships: limitText(view.Direct.Memberships)}
+	data := managedLimitsPageData{View: view, Path: r.URL.Path, Descendants: limitText(view.Direct.Descendants), Memberships: limitText(view.Direct.Memberships), Clients: limitText(view.Direct.Clients), ClientsEnabled: h.clientsEnabled}
 	if r.Method == http.MethodPost {
 		if r.ParseForm() != nil || !h.identity.VerifyCSRF(r.Context(), session.ID, r.FormValue("csrf")) {
 			h.renderError(w, http.StatusForbidden)
 			return
 		}
 		data.Descendants, data.Memberships = r.FormValue("descendants"), r.FormValue("memberships")
+		if h.clientsEnabled {
+			data.Clients = r.FormValue("clients")
+		}
 		if err != nil || !view.Editable {
 			data.Error = "managed.limits_authority"
 			data.View.Editable = true
 		} else {
 			descendants, e1 := parseManagedLimit(data.Descendants)
 			memberships, e2 := parseManagedLimit(data.Memberships)
-			if e1 != nil || e2 != nil {
+			clients, e3 := parseManagedLimit(data.Clients)
+			if e1 != nil || e2 != nil || e3 != nil {
 				data.Error = "managed.limits_invalid"
 			} else if r.FormValue("action") == "save" {
-				if err := h.identity.SetManagedLimits(r.Context(), principal, target, identity.ManagedWorkspaceLimits{Descendants: descendants, Memberships: memberships}, auditContext(r)); err != nil {
+				if err := h.identity.SetManagedLimits(r.Context(), principal, target, identity.ManagedWorkspaceLimits{Descendants: descendants, Memberships: memberships, Clients: clients}, auditContext(r)); err != nil {
 					data.Error = "managed.limits_authority"
 				} else {
 					data.Notice = "managed.limits_saved"

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 
+	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/intake"
 )
 
@@ -42,6 +43,9 @@ func (h *handler) submitPublicIntake(w http.ResponseWriter, r *http.Request) {
 			return
 		case errors.Is(err, intake.ErrInvalidInput):
 			h.invalidRequest(w, r, "The submission is invalid.")
+			return
+		case errors.Is(err, identity.ErrManagedClientCapacity), errors.Is(err, identity.ErrManagedWorkspaceCapacityUncertain):
+			writeProblem(w, r, http.StatusServiceUnavailable, "intake-unavailable", "The form cannot accept submissions right now. Try again or contact the organization.")
 			return
 		case err != nil:
 			h.internal(w, r)

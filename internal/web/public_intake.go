@@ -7,6 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/intake"
 	"example.com/dynamis-code/apps-template/internal/web/viewmodel"
 )
@@ -88,6 +89,8 @@ func (h *Handler) publicIntake(w http.ResponseWriter, r *http.Request) {
 			if strings.TrimSpace(submission.Email) == "" && strings.TrimSpace(submission.Phone) == "" {
 				message = data.T("public_intake.contact_required")
 			}
+		case errors.Is(err, identity.ErrManagedClientCapacity), errors.Is(err, identity.ErrManagedWorkspaceCapacityUncertain):
+			status, message = http.StatusServiceUnavailable, data.T("public_intake.capacity")
 		case err != nil:
 			h.renderError(w, http.StatusInternalServerError)
 			return
