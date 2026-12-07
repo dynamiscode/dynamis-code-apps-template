@@ -49,7 +49,7 @@ func lifecycleToolError(err error) error {
 	case errors.Is(err, identity.ErrNotFound), errors.Is(err, identity.ErrForbidden):
 		return &toolError{category: "not_found", message: "workspace not found"}
 	case errors.Is(err, identity.ErrWorkspaceDeletionRoot):
-		return &toolError{category: "conflict", message: "an unmanaged workspace with active managed children cannot be deleted"}
+		return &toolError{category: "conflict", message: "an unmanaged root workspace cannot be deleted; contact an instance administrator for assistance"}
 	case errors.Is(err, identity.ErrWorkspaceDeletionChanged):
 		return &toolError{category: "conflict", message: "deletion consequences changed; review them again"}
 	case errors.Is(err, identity.ErrWorkspaceRecoveryUnavailable):

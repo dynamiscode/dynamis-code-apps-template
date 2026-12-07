@@ -138,7 +138,7 @@ func (h *handler) workspaceRecovery(w http.ResponseWriter, r *http.Request) {
 func (h *handler) lifecycleProblem(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.Is(err, identity.ErrWorkspaceDeletionRoot):
-		writeProblem(w, r, http.StatusConflict, "workspace-deletion-root", "An unmanaged workspace with active managed children cannot be deleted.")
+		writeProblem(w, r, http.StatusConflict, "workspace-deletion-root", "An unmanaged root workspace cannot be deleted. Contact an instance administrator for assistance.")
 	case errors.Is(err, identity.ErrWorkspaceDeletionChanged):
 		writeProblem(w, r, http.StatusConflict, "workspace-deletion-changed", "Deletion consequences changed. Review them again.")
 	case errors.Is(err, identity.ErrWorkspaceRecoveryUnavailable):
