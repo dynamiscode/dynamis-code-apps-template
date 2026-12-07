@@ -1,4 +1,5 @@
 {
+  "oauth.scope_workspace_delete": "Eliminar el espacio de trabajo",
   "lifecycle.delete_title": "Eliminar espacio de trabajo",
   "lifecycle.recovery_title": "Recuperar espacios de trabajo eliminados",
   "lifecycle.preview": "Revisar eliminación",

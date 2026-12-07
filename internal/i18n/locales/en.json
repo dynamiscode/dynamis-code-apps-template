@@ -1,4 +1,5 @@
 {
+  "oauth.scope_workspace_delete": "Delete the workspace",
   "lifecycle.delete_title": "Delete workspace",
   "lifecycle.recovery_title": "Recover deleted workspaces",
   "lifecycle.preview": "Review deletion",
