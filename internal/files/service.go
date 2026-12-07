@@ -410,6 +410,9 @@ func (s *Service) uploadStream(ctx context.Context, actor identity.Principal, wo
 		return File{}, err
 	}
 	defer tx.Rollback()
+	if err := s.checkWriter(ctx, tx, file, writerToken); err != nil {
+		return File{}, err
+	}
 	if err := s.store.Put(ctx, s.storedObjectKey(file), stage, size, detected); err != nil {
 		tx.Rollback()
 		value := hex.EncodeToString(digest[:])
@@ -503,6 +506,18 @@ func (s *Service) claimWriter(ctx context.Context, fileID FileID) (string, error
 	return token, nil
 }
 
+func (s *Service) checkWriter(ctx context.Context, tx *sql.Tx, file File, token string) error {
+	var active bool
+	err := tx.QueryRowContext(ctx, database.Rebind(s.driver, `SELECT EXISTS (SELECT 1 FROM files WHERE id = ? AND workspace_id = ? AND object_key = ? AND writer_token = ? AND writer_started = 1 AND status = ? AND accounting_uncertain = 0 AND updated_at > ?)`), file.ID, file.WorkspaceID, file.storageKey, token, Pending, stamp(s.now().Add(-UploadLeaseDuration))).Scan(&active)
+	if err != nil {
+		return err
+	}
+	if !active {
+		return ErrNotReady
+	}
+	return nil
+}
+
 func (s *Service) confirmStorageWrite(ctx context.Context, tx *sql.Tx, file File, token string) error {
 	result, err := tx.ExecContext(ctx, database.Rebind(s.driver, `UPDATE files SET storage_write_confirmed = 1, confirmed_object_key = ?, confirmed_writer_token = ?, confirmed_provider = ? WHERE id = ? AND workspace_id = ? AND object_key = ? AND writer_token = ? AND writer_started = 1 AND status = ?`), file.storageKey, token, s.store.PublicationProvider(), file.ID, file.WorkspaceID, file.storageKey, token, Pending)
 	if err != nil {
@@ -574,6 +589,9 @@ func (s *Service) putContent(ctx context.Context, actor identity.Principal, work
 		return File{}, err
 	}
 	defer tx.Rollback()
+	if err := s.checkWriter(ctx, tx, file, writerToken); err != nil {
+		return File{}, err
+	}
 	if _, err := stage.Seek(0, io.SeekStart); err != nil {
 		return File{}, err
 	}
