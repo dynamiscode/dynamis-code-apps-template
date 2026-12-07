@@ -3,7 +3,7 @@ ACTIONLINT_VERSION ?= v1.7.12
 GITLEAKS_VERSION ?= v8.30.1
 ACTIONCHECK_TEST ?= go test ./scripts/actioncheck/...
 
-.PHONY: setup setup-hooks fmt-check lint test ci-local vet race deps-check secret-check vuln-check workflow-check fuzz-smoke generate-check templ-generate templ-check test-templ-check css-build css-check build image docker-smoke accessibility-smoke browser-smoke webmcp-smoke template-smoke profile-preflight profile-preflight-quick profile-preflight-full profile-preflight-profile test-profile-preflight verify js-check test-unit test-postgres test-postgres-routing logger-injection commit-msg-hook
+.PHONY: setup setup-hooks fmt-check lint test ci-local vet race deps-check secret-check vuln-check workflow-check fuzz-smoke generate-check templ-generate templ-check test-templ-check css-build css-check build image docker-smoke accessibility-smoke browser-smoke browser-fixture-smoke browser-compile-check webmcp-smoke template-smoke profile-preflight profile-preflight-quick profile-preflight-full profile-preflight-profile test-profile-preflight verify js-check test-unit test-postgres test-postgres-routing logger-injection commit-msg-hook
 
 setup: setup-hooks
 	test -f .env || cp .env.example .env
@@ -50,7 +50,7 @@ test-postgres:
 test-postgres-routing:
 	sh scripts/test-postgres-routing.sh
 
-lint: fmt-check vet js-check doc-links web-conformance logger-injection commit-msg-hook test-templ-check test-profile-preflight
+lint: fmt-check vet js-check doc-links web-conformance logger-injection commit-msg-hook test-templ-check test-profile-preflight browser-compile-check
 
 logger-injection:
 	./scripts/check-logger-injection.sh
@@ -138,6 +138,14 @@ accessibility-smoke:
 
 browser-smoke:
 	go test -tags browser -count=1 -v -timeout 30m ./internal/browsertest/... ./cmd/browsersmoke ./cmd/preview ./cmd/screenshot
+
+browser-compile-check:
+	@set -e; for package in ./internal/browsertest ./cmd/browsersmoke ./cmd/preview ./cmd/screenshot; do \
+		go test -tags browser -vet=off -c -o /dev/null "$$package"; \
+	done
+
+browser-fixture-smoke:
+	go test -tags browser -count=1 -v -timeout 10m ./internal/browsertest -run '^(TestFixtureIsolationConcurrent|TestListFilterFieldSelectionStaysLocalAndReloadCloses|TestResponsiveListComponent|TestOIDCCompletesVerifiedCallback|TestSetupWizardCreatesOwnerThenDisables|TestFormUXPatterns)$$'
 
 profile-preflight:
 	sh scripts/profile-preflight.sh affected "$(or $(BASE),origin/main)"

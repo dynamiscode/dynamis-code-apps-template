@@ -201,6 +201,12 @@ conformance test fails if the link changes.
    node scripts/watch-ci.mjs dynamiscode/dynamis-code-apps-template --watch
    ```
    The Actions-only watcher does not verify required checks or non-Actions statuses.
+   A `startup_failure` means Actions could not start a workflow. Check the
+   workflow configuration and PR mergeability, then check whether GitHub offers
+   a retry for that run. The watcher waits up to its timeout for a replacement
+   run or attempt; a timeout is inconclusive, not a passing check. Do not close
+   and reopen a PR as a routine retry. PR state changes require explicit user
+   action.
 4. When merging via CLI, enable auto-merge so squashing occurs automatically
    once all required checks succeed:
    ```sh

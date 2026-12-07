@@ -110,6 +110,8 @@ try {
     for (const status of paged(`repos/${repo}/commits/${localHead}/statuses?per_page=100`).flat()) latest(statuses, status.context, status);
     const current = new Map();
     if (!workflows.size) current.set("workflows", "none reported");
+    const startupFailures = [...workflows.values()].filter((workflow) => workflow.status === "completed" && workflow.conclusion === "startup_failure");
+    current.set("watcher", !workflows.size ? "waiting for workflow runs" : startupFailures.length ? "waiting for replacement workflow runs after startup failure" : "checking CI");
     for (const workflow of workflows.values()) current.set(`workflow ${workflow.name} (run ${workflow.id}, attempt ${workflow.run_attempt})`, `${workflow.status === "completed" ? workflow.conclusion || "unknown" : workflow.status} ${safeLink(workflow.html_url, repo)}`.trim());
     for (const job of jobs) current.set(`job ${job.workflow} / ${job.name}`, `${job.status === "completed" ? job.conclusion || "unknown" : job.status} ${safeLink(job.html_url, repo)}`.trim());
     for (const run of runs.values()) current.set(`check ${run.name} (app ${run.app?.id ?? "unknown"})`, `${run.status === "completed" ? run.conclusion || "unknown" : run.status} ${safeLink(run.html_url, repo)}`.trim());
@@ -122,9 +124,9 @@ try {
     for (const [name, state] of current) if (previous.get(name) !== state) console.log(`${name}: ${state}`);
     for (const name of previous.keys()) if (!current.has(name)) console.log(`${name}: removed`);
     previous = current;
-    const failed = [...workflows.values(), ...jobs, ...runs.values()].some((run) => run.status === "completed" && !["success", "skipped", "neutral"].includes(run.conclusion)) || [...statuses.values()].some((status) => ["failure", "error"].includes(status.state));
+    const failed = [...workflows.values()].some((workflow) => workflow.status === "completed" && !["success", "skipped", "neutral", "startup_failure"].includes(workflow.conclusion)) || [...jobs, ...runs.values()].some((run) => run.status === "completed" && !["success", "skipped", "neutral"].includes(run.conclusion)) || [...statuses.values()].some((status) => ["failure", "error"].includes(status.state));
     if (failed) throw new Error("CI failed or was cancelled");
-    const pending = !workflows.size || [...workflows.values(), ...jobs].some((run) => run.status !== "completed") || [...current.values()].some((state) => /^(missing|none reported|queued|in_progress|pending|requested|waiting|expected|unknown)\b/.test(state)) || [...runs.values()].some((run) => run.status !== "completed") || [...statuses.values()].some((status) => status.state !== "success");
+    const pending = !workflows.size || startupFailures.length > 0 || [...workflows.values(), ...jobs].some((run) => run.status !== "completed") || [...current.values()].some((state) => /^(missing|none reported|queued|in_progress|pending|requested|waiting|expected|unknown)\b/.test(state)) || [...runs.values()].some((run) => run.status !== "completed") || [...statuses.values()].some((status) => status.state !== "success");
     if (!pending) {
       const final = api(prPath);
       if (final.state !== "open" || final.head?.sha !== localHead || final.base?.ref !== initial.base.ref) throw new Error("PR changed before completion; restart the watcher");
@@ -136,7 +138,9 @@ try {
     }
     const remaining = deadline - Date.now();
     if (remaining <= 0) {
-      console.error("CI watcher: Timed out waiting for CI");
+      console.error(startupFailures.length
+        ? `CI watcher: Timed out waiting for replacement after startup failure: ${startupFailures.map((workflow) => `${workflow.name} (run ${workflow.id}, attempt ${workflow.run_attempt})`).join(", ")}. Check workflow configuration, PR mergeability and retry availability.`
+        : "CI watcher: Timed out waiting for CI");
       process.exitCode = 3;
       break;
     }
