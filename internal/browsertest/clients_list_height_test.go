@@ -12,6 +12,7 @@ import (
 )
 
 func TestClientsListHeightAndScrolling(t *testing.T) {
+	isolateFixtures(t)
 	tab := newTab(t, 1280, 900, "")
 	openClients(t, tab)
 	path := eval[string](t, tab, `location.pathname`)

@@ -119,6 +119,7 @@ func tempFile(t *testing.T, name string, content []byte) string {
 // TestFilesLayouts ports the Files layout, theme and list-display checks from the files
 // screenshot tests. Screenshot comparisons are deferred to the baseline recapture.
 func TestFilesLayouts(t *testing.T) {
+	isolateFixtures(t)
 	for _, c := range []struct {
 		name, theme string
 		width       int64
@@ -162,6 +163,7 @@ func TestFilesLayouts(t *testing.T) {
 
 // TestFilesSystemThemeFollowsOSPreference ports the system-theme test.
 func TestFilesSystemThemeFollowsOSPreference(t *testing.T) {
+	isolateFixtures(t)
 	tab := newTab(t, 1280, 900, "")
 	workspacePath := openFiles(t, tab)
 	restore := setAccountTheme(t, tab, "system")
@@ -183,6 +185,7 @@ func TestFilesSystemThemeFollowsOSPreference(t *testing.T) {
 // TestFilesKeyboardAndSpanishLabels ports the keyboard and Spanish labels test. The Spanish
 // list-options summary is not ported: the sort and filter disclosure was removed in #533 by design.
 func TestFilesKeyboardAndSpanishLabels(t *testing.T) {
+	isolateFixtures(t)
 	tab := newTab(t, 1280, 900, "")
 	workspacePath := openFiles(t, tab)
 	press(t, tab, "\t")
@@ -199,6 +202,7 @@ func TestFilesKeyboardAndSpanishLabels(t *testing.T) {
 
 // TestFilesPassAxe ports the Files axe check.
 func TestFilesPassAxe(t *testing.T) {
+	isolateFixtures(t)
 	tab := newTab(t, 1280, 900, "")
 	openFiles(t, tab)
 	expectAxeClean(t, tab)
@@ -206,6 +210,7 @@ func TestFilesPassAxe(t *testing.T) {
 
 // TestFilesUploadProgressRecoversAndRetries verifies progress and safe retry after an unknown response.
 func TestFilesUploadProgressRecoversAndRetries(t *testing.T) {
+	isolateFixtures(t)
 	tab := newTab(t, 1280, 900, "")
 	openFiles(t, tab)
 	uploadURL := eval[string](t, tab, `(() => {
@@ -297,6 +302,7 @@ func TestFilesUploadProgressRecoversAndRetries(t *testing.T) {
 }
 
 func TestFileCopyKeyboardJourney(t *testing.T) {
+	isolateFixtures(t)
 	tab := newTab(t, 320, 800, "")
 	workspace := openFiles(t, tab)
 	run(t, tab, chromedp.SetUploadFiles("#file-upload", []string{tempFile(t, "copy-journey.txt", []byte("copy contents"))}))
@@ -319,6 +325,7 @@ func TestFileCopyKeyboardJourney(t *testing.T) {
 }
 
 func TestFileVersionsKeyboardJourney(t *testing.T) {
+	isolateFixtures(t)
 	tab := newTab(t, 320, 800, "")
 	workspace := openFiles(t, tab)
 	run(t, tab, chromedp.SetUploadFiles("#file-upload", []string{tempFile(t, "version-journey.txt", []byte("first"))}))
@@ -349,6 +356,7 @@ func TestFileVersionsKeyboardJourney(t *testing.T) {
 }
 
 func TestFileUploadUnknownOutcomeCanCheckAndCancel(t *testing.T) {
+	isolateFixtures(t)
 	tab := newTab(t, 320, 800, "")
 	workspace := openFiles(t, tab)
 	call(t, tab, fetch.Enable, fetch.EnableParams{Patterns: []*fetch.RequestPattern{{URLPattern: "*/files/*/operation", RequestStage: fetch.RequestStageRequest}}})
@@ -382,6 +390,7 @@ func TestFileUploadUnknownOutcomeCanCheckAndCancel(t *testing.T) {
 }
 
 func TestNoScriptFileVersionJourney(t *testing.T) {
+	isolateFixtures(t)
 	tab := newTab(t, 320, 800, "")
 	workspace := openIsolatedFiles(t, tab)
 	call(t, tab, emulation.SetScriptExecutionDisabled, emulation.SetScriptExecutionDisabledParams{Value: true})
@@ -410,6 +419,7 @@ func TestNoScriptFileVersionJourney(t *testing.T) {
 }
 
 func TestNoScriptLostUploadResponseIsRecoverable(t *testing.T) {
+	isolateFixtures(t)
 	tab := newTab(t, 320, 800, "")
 	workspace := openIsolatedFiles(t, tab)
 	call(t, tab, emulation.SetScriptExecutionDisabled, emulation.SetScriptExecutionDisabledParams{Value: true})
@@ -448,6 +458,7 @@ func TestNoScriptLostUploadResponseIsRecoverable(t *testing.T) {
 }
 
 func TestNoScriptOversizedRecoveryOffersSafeNextStep(t *testing.T) {
+	isolateFixtures(t)
 	tab := newTab(t, 320, 800, "")
 	workspace := openIsolatedFiles(t, tab)
 	call(t, tab, emulation.SetScriptExecutionDisabled, emulation.SetScriptExecutionDisabledParams{Value: true})
@@ -464,6 +475,7 @@ func TestNoScriptOversizedRecoveryOffersSafeNextStep(t *testing.T) {
 }
 
 func TestNoScriptCancelInterruptedUpload(t *testing.T) {
+	isolateFixtures(t)
 	tab := newTab(t, 320, 800, "")
 	workspace := openIsolatedFiles(t, tab)
 	call(t, tab, fetch.Enable, fetch.EnableParams{Patterns: []*fetch.RequestPattern{{URLPattern: "*/files/*/operation", RequestStage: fetch.RequestStageRequest}}})
@@ -497,6 +509,7 @@ func TestNoScriptCancelInterruptedUpload(t *testing.T) {
 
 // TestFilesViewerListsAndDownloadsWithoutUploadControls ports the read-only viewer test.
 func TestFilesViewerListsAndDownloadsWithoutUploadControls(t *testing.T) {
+	isolateFixtures(t)
 	owner := newTab(t, 1280, 900, "")
 	workspacePath := openFiles(t, owner)
 	run(t, owner, chromedp.SetUploadFiles("#file-upload", []string{tempFile(t, "viewer-readable.txt", []byte("private file"))}))

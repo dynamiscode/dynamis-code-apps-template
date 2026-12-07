@@ -140,6 +140,7 @@ const shimWebMCP = `(() => {
 // TestMembersLayouts ports the members route layout checks. Screenshot comparisons are
 // deferred to the baseline recapture.
 func TestMembersLayouts(t *testing.T) {
+	isolateFixtures(t)
 	for _, c := range []struct {
 		name  string
 		width int64
@@ -173,6 +174,7 @@ func TestMembersLayouts(t *testing.T) {
 // TestMembersActionsAndPermissions ports the members action, confirmation, permission,
 // WebMCP-prepared role change and Spanish test.
 func TestMembersActionsAndPermissions(t *testing.T) {
+	isolateFixtures(t)
 	owner := newTab(t, 1280, 900, "")
 	// The shim must exist before the first document loads, as addInitScript did.
 	call(t, owner, page.AddScriptToEvaluateOnNewDocument, page.AddScriptToEvaluateOnNewDocumentParams{Source: shimWebMCP})

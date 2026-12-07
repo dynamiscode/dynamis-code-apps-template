@@ -16,6 +16,7 @@ import (
 )
 
 func TestManagedWorkspaceDeletionAndRecoveryJourney(t *testing.T) {
+	isolateFixtures(t)
 	manager := newTab(t, 320, 800, "")
 	signInAs(t, manager, fixtureOwnerEmail, fixturePassword)
 	root := openBaselineWorkspaceSettings(t, manager)

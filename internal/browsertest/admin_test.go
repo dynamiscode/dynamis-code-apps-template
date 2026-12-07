@@ -40,6 +40,7 @@ func navigateTo(t *testing.T, tab context.Context, url string) {
 // TestUnconfiguredWebhookEncryptionExplainsControls ports the token secret and webhook
 // encryption test, run against the server without webhook encryption configured.
 func TestUnconfiguredWebhookEncryptionExplainsControls(t *testing.T) {
+	isolateFixtures(t, fixtureMembers)
 	tab := newTab(t, 1280, 900, "")
 	workspacePath := openAdminWorkspace(t, tab, membersURL)
 	navigateTo(t, tab, membersURL+workspacePath+"/settings/tokens")
@@ -68,6 +69,7 @@ func TestUnconfiguredWebhookEncryptionExplainsControls(t *testing.T) {
 
 // TestAuditHistoryRendersReadOnlyRoute ports the audit history read-only route test.
 func TestAuditHistoryRendersReadOnlyRoute(t *testing.T) {
+	isolateFixtures(t)
 	tab := newTab(t, 1280, 900, "")
 	workspacePath := openAdminWorkspace(t, tab, baseURL)
 	navigateTo(t, tab, baseURL+workspacePath+"/settings/audit?all=1")
@@ -78,6 +80,7 @@ func TestAuditHistoryRendersReadOnlyRoute(t *testing.T) {
 
 // TestNotificationsKeyboardAndSpanishNavigation ports the notifications keyboard and Spanish test.
 func TestNotificationsKeyboardAndSpanishNavigation(t *testing.T) {
+	isolateFixtures(t)
 	tab := newTab(t, 1280, 900, "")
 	signInAs(t, tab, fixtureOwnerEmail, fixturePassword)
 	navigate(t, tab, "/notifications")
@@ -99,6 +102,7 @@ func TestNotificationsKeyboardAndSpanishNavigation(t *testing.T) {
 // EventSource reports the ended stream as an error and reconnects with its cursor. A notification
 // written while the stream is closed must be replayed to the page and counted.
 func TestNotificationsReplayAfterNativeLifetimeReconnect(t *testing.T) {
+	isolateFixtures(t, fixtureMembers)
 	tab := newTab(t, 1280, 900, "")
 	script := `(() => { window.__esErrors = 0; const NativeEventSource = window.EventSource; window.EventSource = class extends NativeEventSource { constructor(...args) { super(...args); this.addEventListener("error", () => { window.__esErrors++; }); } }; })();`
 	call(t, tab, page.AddScriptToEvaluateOnNewDocument, page.AddScriptToEvaluateOnNewDocumentParams{Source: script})

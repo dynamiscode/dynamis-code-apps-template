@@ -11,6 +11,7 @@ import (
 )
 
 func TestSignInKeyboardFocus(t *testing.T) {
+	isolateFixtures(t)
 	tab := newTab(t, 390, 844, "light")
 	navigate(t, tab, "/login")
 	waitVisible(t, tab, "#email")
@@ -37,6 +38,7 @@ func assertTabFocus(t *testing.T, tab context.Context, selector string) {
 }
 
 func TestIdentityRolesWithoutJavaScript(t *testing.T) {
+	isolateFixtures(t)
 	tab := newTab(t, 390, 844, "light")
 	call(t, tab, emulation.SetScriptExecutionDisabled, emulation.SetScriptExecutionDisabledParams{Value: true})
 	navigate(t, tab, "/login")

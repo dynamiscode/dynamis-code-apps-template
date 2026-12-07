@@ -9,6 +9,7 @@ import (
 )
 
 func TestNotesEditorLayout(t *testing.T) {
+	isolateFixtures(t)
 	for _, width := range []int64{1280, 390} {
 		t.Run(fmt.Sprint(width), func(t *testing.T) {
 			tab := newTab(t, width, 900, "dark")

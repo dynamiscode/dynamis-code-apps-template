@@ -11,6 +11,7 @@ import (
 )
 
 func TestNotesEditorMarkdownCSP(t *testing.T) {
+	isolateFixtures(t)
 	tab := newTab(t, 1280, 900, "")
 	call(t, tab, page.AddScriptToEvaluateOnNewDocument, page.AddScriptToEvaluateOnNewDocumentParams{Source: `
 		document.addEventListener('securitypolicyviolation', event => {

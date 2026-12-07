@@ -22,6 +22,7 @@ import (
 )
 
 func TestManagedConnectionJourney(t *testing.T) {
+	isolateFixtures(t, fixtureNone)
 	ctx := context.Background()
 	cfg, err := config.LoadFrom(func(string) (string, bool) { return "", false })
 	if err != nil {

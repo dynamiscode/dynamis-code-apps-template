@@ -15,6 +15,7 @@ import (
 )
 
 func TestPublicIntakeLongConsentReflow(t *testing.T) {
+	isolateFixtures(t)
 	owner := newTab(t, 1280, 900, "light")
 	signIn(t, owner)
 	if eval[bool](t, owner, `location.pathname === "/"`) {

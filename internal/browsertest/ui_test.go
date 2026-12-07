@@ -87,6 +87,7 @@ func responseStatus(t *testing.T, tab context.Context, url string) int64 {
 
 // TestOIDCLoginAndCallbackFailure ports the configured OIDC login and callback failure checks.
 func TestOIDCLoginAndCallbackFailure(t *testing.T) {
+	isolateFixtures(t, fixtureMain, fixtureOIDC)
 	for _, viewport := range []string{"desktop", "mobile"} {
 		for _, theme := range []string{"light", "dark"} {
 			for _, locale := range []string{"en", "es"} {
@@ -147,6 +148,7 @@ func oidcNavigate(t *testing.T, tab context.Context, path string) {
 
 // TestOIDCCompletesVerifiedCallback ports the verified OIDC callback, session and denial test.
 func TestOIDCCompletesVerifiedCallback(t *testing.T) {
+	isolateFixtures(t, fixtureOIDC)
 	tab := newTab(t, 1280, 900, "")
 	oidcNavigate(t, tab, "/login")
 	fillByLabel(t, tab, "Email", "oidc-fixture@example.com")
@@ -185,6 +187,7 @@ func hasCookie(t *testing.T, tab context.Context, name string) bool {
 
 // TestOIDCUnconfiguredProviderIsUnavailable ports the unconfigured provider check.
 func TestOIDCUnconfiguredProviderIsUnavailable(t *testing.T) {
+	isolateFixtures(t, fixtureOIDC)
 	tab := newTab(t, 1280, 900, "")
 	if status := responseStatus(t, tab, oidcURL+"/auth/oidc/missing"); status != 404 {
 		t.Fatalf("unconfigured provider status %d, want 404", status)
@@ -193,6 +196,7 @@ func TestOIDCUnconfiguredProviderIsUnavailable(t *testing.T) {
 
 // TestSetupAccessibleAcrossLayouts ports the initial setup accessibility checks.
 func TestSetupAccessibleAcrossLayouts(t *testing.T) {
+	isolateFixtures(t, fixtureSetup)
 	for _, viewport := range []string{"desktop", "mobile"} {
 		for _, theme := range []string{"light", "dark"} {
 			for _, locale := range []string{"en", "es"} {
@@ -202,7 +206,7 @@ func TestSetupAccessibleAcrossLayouts(t *testing.T) {
 				}
 				t.Run(fmt.Sprintf("%s-%s-%s", viewport, theme, locale), func(t *testing.T) {
 					tab := newTab(t, width, height, theme)
-					setTheme(t, tab, theme)
+					call(t, tab, network.SetCookie, network.SetCookieParams{Name: "theme", Value: theme, URL: setupURL, Path: "/"})
 					run(t, tab, chromedp.Navigate(setupURL+"/language?locale="+locale+"&return_to=%2Fsetup"))
 					run(t, tab, chromedp.Navigate(setupURL+"/setup"))
 					expectAttribute(t, tab, "html", "lang", locale)
@@ -218,6 +222,7 @@ func TestSetupAccessibleAcrossLayouts(t *testing.T) {
 
 // TestSetupWizardCreatesOwnerThenDisables ports the setup validation and first-owner test.
 func TestSetupWizardCreatesOwnerThenDisables(t *testing.T) {
+	isolateFixtures(t, fixtureSetup)
 	tab := newTab(t, 1280, 900, "")
 	run(t, tab, chromedp.Navigate(setupURL+"/setup"))
 	clickByText(t, tab, "Next")
@@ -238,6 +243,7 @@ func TestSetupWizardCreatesOwnerThenDisables(t *testing.T) {
 
 // TestLoginSystemThemeFollowsPreference ports the login system-theme test.
 func TestLoginSystemThemeFollowsPreference(t *testing.T) {
+	isolateFixtures(t)
 	for _, scheme := range []string{"light", "dark"} {
 		t.Run(scheme, func(t *testing.T) {
 			tab := newTab(t, 1280, 900, scheme)
@@ -257,6 +263,7 @@ func TestLoginSystemThemeFollowsPreference(t *testing.T) {
 
 // TestInvalidLoginPreservesFormAndAlerts ports the invalid login test.
 func TestInvalidLoginPreservesFormAndAlerts(t *testing.T) {
+	isolateFixtures(t)
 	tab := newTab(t, 1280, 900, "")
 	navigate(t, tab, "/login")
 	fillByLabel(t, tab, "Email", "missing-user@example.com")
@@ -272,6 +279,7 @@ func TestInvalidLoginPreservesFormAndAlerts(t *testing.T) {
 
 // TestLoginPageAccessibleAcrossLayouts ports the login page accessibility matrix.
 func TestLoginPageAccessibleAcrossLayouts(t *testing.T) {
+	isolateFixtures(t)
 	for _, viewport := range []string{"desktop", "mobile"} {
 		for _, theme := range []string{"light", "dark"} {
 			for _, locale := range []string{"en", "es"} {
@@ -297,6 +305,7 @@ func TestLoginPageAccessibleAcrossLayouts(t *testing.T) {
 }
 
 func TestWorkspaceHomePassesAxe(t *testing.T) {
+	isolateFixtures(t)
 	tab := newTab(t, 1280, 900, "")
 	signInAs(t, tab, fixtureOwnerEmail, fixturePassword)
 	if eval[bool](t, tab, `location.pathname === "/"`) {

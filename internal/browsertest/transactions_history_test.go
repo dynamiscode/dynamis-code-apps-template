@@ -13,6 +13,7 @@ import (
 )
 
 func TestTransactionsFiltersClientHistoryViewerSpanishKeyboard(t *testing.T) {
+	isolateFixtures(t)
 	owner := newTab(t, 1280, 900, "")
 	signIn(t, owner)
 	workspace := openWorkspaceSettings(t, owner, "/transactions")

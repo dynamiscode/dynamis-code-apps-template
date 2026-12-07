@@ -32,6 +32,7 @@ func selectEngagementStage(t *testing.T, tab context.Context, name string) {
 }
 
 func TestEngagementFallbackAndRoles(t *testing.T) {
+	isolateFixtures(t)
 	owner := newTab(t, 1280, 900, "")
 	signIn(t, owner)
 	workspace := openWorkspaceSettings(t, owner, "/engagement-stages")
@@ -155,6 +156,7 @@ func TestEngagementFallbackAndRoles(t *testing.T) {
 }
 
 func TestEngagementDialogsRestoreKeyboardFocus(t *testing.T) {
+	isolateFixtures(t)
 	tab := newTab(t, 1280, 900, "")
 	signIn(t, tab)
 	workspace := openWorkspaceSettings(t, tab, "/engagements")
@@ -177,6 +179,7 @@ func TestEngagementDialogsRestoreKeyboardFocus(t *testing.T) {
 }
 
 func TestStageAddModalCloseAndCreate(t *testing.T) {
+	isolateFixtures(t)
 	tab := newTab(t, 1280, 900, "")
 	signIn(t, tab)
 	workspace := openWorkspaceSettings(t, tab, "/engagement-stages")

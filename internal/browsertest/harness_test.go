@@ -8,6 +8,7 @@ package browsertest
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	_ "embed"
 	"encoding/json"
 	"fmt"
@@ -43,6 +44,8 @@ const (
 var (
 	baseURL          string
 	repoRoot         string
+	binaryDir        string
+	seededDB         []byte
 	allocCtx         context.Context
 	chromeCandidates = []string{
 		"/opt/google/chrome/chrome",
@@ -51,31 +54,143 @@ var (
 )
 
 func TestMain(m *testing.M) {
-	start := time.Now()
-	cleanup, err := startFixtures()
-	fmt.Fprintf(os.Stderr, "browsertest fixture setup: %s\n", time.Since(start))
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "browsertest fixtures:", err)
-		os.Exit(1)
-	}
-	code := m.Run()
-	if code != 0 && serverLog != nil {
-		fmt.Fprintln(os.Stderr, "--- main server log ---")
-		fmt.Fprintln(os.Stderr, serverLog.String())
-	}
-	cleanup()
-	os.Exit(code)
-}
-
-// startFixtures builds the server and seed binaries, creates a disposable
-// SQLite database with an owner and a member, starts the server, and starts
-// one headless Chrome for the tests to share.
-func startFixtures() (func(), error) {
 	var err error
 	repoRoot, err = filepath.Abs("../..")
 	if err != nil {
-		return nil, err
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
 	}
+	binaryDir, err = os.MkdirTemp("", "browsertest-bin-")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	build := exec.Command("go", "build", "-o", binaryDir, "./cmd/server", "./cmd/bootstrap-admin", "./internal/browsertest/seedmember")
+	build.Dir = repoRoot
+	if out, err := build.CombinedOutput(); err != nil {
+		fmt.Fprintf(os.Stderr, "build browser fixtures: %v\n%s", err, out)
+		os.RemoveAll(binaryDir)
+		os.Exit(1)
+	}
+	if os.Getenv("DCS_BROWSER_LINUX") == "1" {
+		linuxBuild := exec.Command("go", "build", "-o", filepath.Join(binaryDir, "server-linux"), "./cmd/server")
+		linuxBuild.Dir = repoRoot
+		linuxBuild.Env = append(os.Environ(), "GOOS=linux", "GOARCH="+runtime.GOARCH, "CGO_ENABLED=0")
+		if out, err := linuxBuild.CombinedOutput(); err != nil {
+			fmt.Fprintf(os.Stderr, "build Linux browser server: %v\n%s", err, out)
+			os.RemoveAll(binaryDir)
+			os.Exit(1)
+		}
+	}
+	oidcBuild := exec.Command("go", "build", "-tags", "oidcfixture", "-o", filepath.Join(binaryDir, "oidc-fixture"), "./internal/web/testdata/oidcfixture")
+	oidcBuild.Dir = repoRoot
+	if out, err := oidcBuild.CombinedOutput(); err != nil {
+		fmt.Fprintf(os.Stderr, "build oidc-fixture: %v\n%s", err, out)
+		os.RemoveAll(binaryDir)
+		os.Exit(1)
+	}
+	seedPath := filepath.Join(binaryDir, "seed.db")
+	seedBase := []string{"PATH=" + os.Getenv("PATH"), "HOME=" + binaryDir, "TMPDIR=" + binaryDir,
+		"DATABASE_DRIVER=sqlite", "SQLITE_PATH=" + seedPath, "STORAGE_DRIVER=local",
+		"STORAGE_LOCAL_PATH=" + filepath.Join(binaryDir, "seed-files"), "BOOTSTRAP_ADMIN_PASSWORD=" + fixturePassword}
+	err = runTool(binaryDir, seedBase, "bootstrap-admin", "-email", fixtureOwnerEmail, "-workspace", "UI Baselines")
+	if err == nil {
+		seedEnv := append(append([]string{}, seedBase...),
+			"PLAYWRIGHT_EMAIL="+fixtureOwnerEmail, "PLAYWRIGHT_MEMBER_EMAIL="+fixtureMemberEmail,
+			"PLAYWRIGHT_MEMBER_PASSWORD="+fixtureMemberPass, "PLAYWRIGHT_SQLITE_PATH="+seedPath)
+		err = runTool(binaryDir, seedEnv, "seedmember")
+	}
+	if err == nil {
+		seededDB, err = os.ReadFile(seedPath)
+	}
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "seed browser fixtures: %v\n", err)
+		os.RemoveAll(binaryDir)
+		os.Exit(1)
+	}
+	code := m.Run()
+	os.RemoveAll(binaryDir)
+	os.Exit(code)
+}
+
+type fixtureRole uint8
+
+const fixtureNone fixtureRole = 0
+
+const (
+	fixtureMain fixtureRole = 1 << iota
+	fixtureMembers
+	fixtureOIDC
+	fixtureSetup
+	fixtureUX
+)
+
+func isolateFixtures(t *testing.T, roles ...fixtureRole) {
+	t.Helper()
+	requested := fixtureMain
+	if len(roles) != 0 {
+		requested = 0
+		for _, role := range roles {
+			requested |= role
+		}
+	}
+	cleanup, err := startFixtures(requested)
+	if err != nil {
+		t.Fatalf("browsertest fixtures: %v", err)
+	}
+	t.Cleanup(func() {
+		if t.Failed() && serverLog != nil {
+			t.Logf("--- main server log ---\n%s", serverLog.String())
+		}
+		cleanup()
+	})
+}
+
+func TestFixtureIsolationFirst(t *testing.T) {
+	isolateFixtures(t, fixtureMain, fixtureMembers)
+	checkFixtureIsolation(t)
+}
+
+func TestFixtureIsolationSecond(t *testing.T) {
+	isolateFixtures(t, fixtureMain, fixtureMembers)
+	checkFixtureIsolation(t)
+}
+
+func checkFixtureIsolation(t *testing.T) {
+	t.Helper()
+	for _, path := range []string{appDBFile, membersDBFile} {
+		db, err := sql.Open("sqlite", path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { db.Close() })
+		var owners, markers int
+		if err := db.QueryRow(`SELECT COUNT(*) FROM users WHERE email = ?`, fixtureOwnerEmail).Scan(&owners); err != nil {
+			t.Fatal(err)
+		}
+		if owners != 1 {
+			t.Fatalf("%s: seeded owner count = %d", path, owners)
+		}
+		if err := db.QueryRow(`SELECT COUNT(*) FROM notifications WHERE title = 'fixture isolation marker'`).Scan(&markers); err != nil {
+			t.Fatal(err)
+		}
+		if markers != 0 {
+			t.Fatalf("%s: previous test left %d notifications", path, markers)
+		}
+		result, err := db.Exec(`INSERT INTO notifications (user_id, workspace_id, notification_type, title, body, created_at)
+			SELECT u.id, wm.workspace_id, 'system', 'fixture isolation marker', 'marker', strftime('%Y-%m-%dT%H:%M:%fZ','now')
+			FROM users u JOIN workspace_members wm ON wm.user_id = u.id WHERE u.email = ? LIMIT 1`, fixtureOwnerEmail)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if count, err := result.RowsAffected(); err != nil || count != 1 {
+			t.Fatalf("%s: inserted %d markers: %v", path, count, err)
+		}
+	}
+}
+
+// startFixtures creates independent servers, databases, and storage for one test.
+func startFixtures(roles fixtureRole) (func(), error) {
 	dir, err := os.MkdirTemp("", "browsertest-")
 	if err != nil {
 		return nil, err
@@ -91,47 +206,21 @@ func startFixtures() (func(), error) {
 		return nil, err
 	}
 
-	build := exec.Command("go", "build", "-o", dir, "./cmd/server", "./cmd/bootstrap-admin", "./internal/browsertest/seedmember")
-	build.Dir = repoRoot
-	if out, err := build.CombinedOutput(); err != nil {
-		return fail(fmt.Errorf("build browser fixtures: %w\n%s", err, out))
-	}
-	if os.Getenv("DCS_BROWSER_LINUX") == "1" {
-		linuxBuild := exec.Command("go", "build", "-o", filepath.Join(dir, "server-linux"), "./cmd/server")
-		linuxBuild.Dir = repoRoot
-		linuxBuild.Env = append(os.Environ(), "GOOS=linux", "GOARCH="+runtime.GOARCH, "CGO_ENABLED=0")
-		if out, err := linuxBuild.CombinedOutput(); err != nil {
-			return fail(fmt.Errorf("build Linux browser server: %w\n%s", err, out))
-		}
-	}
-	oidcBuild := exec.Command("go", "build", "-tags", "oidcfixture", "-o", filepath.Join(dir, "oidc-fixture"), "./internal/web/testdata/oidcfixture")
-	oidcBuild.Dir = repoRoot
-	if out, err := oidcBuild.CombinedOutput(); err != nil {
-		return fail(fmt.Errorf("build oidc-fixture: %w\n%s", err, out))
-	}
-
+	baseURL, membersURL, oidcURL, setupURL, uxURL = "", "", "", "", ""
+	serverLog = nil
 	appDB := filepath.Join(dir, "app.db")
 	appDBFile = appDB
-	// membersDB is a copy of the seeded database, so the unkeyed server starts from the same data.
 	membersDB := filepath.Join(dir, "members.db")
 	membersDBFile = membersDB
-	base := []string{"PATH=" + os.Getenv("PATH"), "HOME=" + dir, "TMPDIR=" + dir,
-		"DATABASE_DRIVER=sqlite", "SQLITE_PATH=" + appDB, "STORAGE_DRIVER=local",
-		"STORAGE_LOCAL_PATH=" + filepath.Join(dir, "files"), "BOOTSTRAP_ADMIN_PASSWORD=" + fixturePassword}
-	if err := runTool(dir, base, "bootstrap-admin", "-email", fixtureOwnerEmail, "-workspace", "UI Baselines"); err != nil {
-		return fail(err)
+	if roles&fixtureMain != 0 {
+		if err := os.WriteFile(appDB, seededDB, 0o600); err != nil {
+			return fail(err)
+		}
 	}
-	seedEnv := append(append([]string{}, base...),
-		"PLAYWRIGHT_EMAIL="+fixtureOwnerEmail, "PLAYWRIGHT_MEMBER_EMAIL="+fixtureMemberEmail,
-		"PLAYWRIGHT_MEMBER_PASSWORD="+fixtureMemberPass, "PLAYWRIGHT_SQLITE_PATH="+appDB)
-	if err := runTool(dir, seedEnv, "seedmember"); err != nil {
-		return fail(err)
-	}
-
-	if data, err := os.ReadFile(appDB); err != nil {
-		return fail(err)
-	} else if err := os.WriteFile(membersDB, data, 0o600); err != nil {
-		return fail(err)
+	if roles&fixtureMembers != 0 {
+		if err := os.WriteFile(membersDB, seededDB, 0o600); err != nil {
+			return fail(err)
+		}
 	}
 
 	port, err := freePort()
@@ -152,126 +241,136 @@ func startFixtures() (func(), error) {
 	if os.Getenv("DCS_SMTP_HOST") != "" {
 		serverEnv = append(serverEnv, fmt.Sprintf("APP_PUBLIC_URL=http://127.0.0.1:%d", port))
 	}
-	server := exec.Command(filepath.Join(dir, "server"))
-	server.Env = serverEnv
-	containerName := ""
-	if os.Getenv("DCS_BROWSER_LINUX") == "1" {
-		containerName = "dcs-browser-" + filepath.Base(dir)
-		certDir := filepath.Dir(os.Getenv("SSL_CERT_FILE"))
-		args := []string{"run", "--rm", "--name", containerName, "--add-host", "host.docker.internal:host-gateway",
-			"-p", fmt.Sprintf("127.0.0.1:%d:%d", port, port), "-v", dir + ":" + dir,
-			"-v", certDir + ":" + certDir + ":ro"}
-		for _, entry := range serverEnv {
-			args = append(args, "-e", entry)
+	if roles&fixtureMain != 0 {
+		server := exec.Command(filepath.Join(binaryDir, "server"))
+		server.Env = serverEnv
+		containerName := ""
+		if os.Getenv("DCS_BROWSER_LINUX") == "1" {
+			containerName = "dcs-browser-" + filepath.Base(dir)
+			certDir := filepath.Dir(os.Getenv("SSL_CERT_FILE"))
+			args := []string{"run", "--rm", "--name", containerName, "--add-host", "host.docker.internal:host-gateway",
+				"-p", fmt.Sprintf("127.0.0.1:%d:%d", port, port), "-v", dir + ":" + dir,
+				"-v", binaryDir + ":" + binaryDir + ":ro", "-v", certDir + ":" + certDir + ":ro"}
+			for _, entry := range serverEnv {
+				args = append(args, "-e", entry)
+			}
+			args = append(args, "postgres:16-alpine", filepath.Join(binaryDir, "server-linux"))
+			server = exec.Command("docker", args...)
 		}
-		args = append(args, "postgres:16-alpine", filepath.Join(dir, "server-linux"))
-		server = exec.Command("docker", args...)
-	}
-	serverLog = &bytes.Buffer{}
-	server.Stdout, server.Stderr = serverLog, serverLog
-	if err := server.Start(); err != nil {
-		return fail(err)
-	}
-	cleanups = append(cleanups, func() {
-		if containerName != "" {
-			_ = exec.Command("docker", "rm", "-f", containerName).Run()
+		serverLog = &bytes.Buffer{}
+		server.Stdout, server.Stderr = serverLog, serverLog
+		if err := server.Start(); err != nil {
+			return fail(err)
 		}
-		_ = server.Process.Kill()
-		_, _ = server.Process.Wait()
-	})
-	baseURL = fmt.Sprintf("http://127.0.0.1:%d", port)
-	if err := waitReady(baseURL + "/health/ready"); err != nil {
-		return fail(fmt.Errorf("%w: %s", err, serverLog.String()))
+		cleanups = append(cleanups, func() {
+			if containerName != "" {
+				_ = exec.Command("docker", "rm", "-f", containerName).Run()
+			}
+			_ = server.Process.Kill()
+			_, _ = server.Process.Wait()
+		})
+		baseURL = fmt.Sprintf("http://127.0.0.1:%d", port)
+		if err := waitReady(baseURL + "/health/ready"); err != nil {
+			return fail(fmt.Errorf("%w: %s", err, serverLog.String()))
+		}
 	}
 
-	// The unkeyed server has no webhook encryption key, the state the admin pages explain.
-	unkeyedPort, err := freePort()
-	if err != nil {
-		return fail(err)
-	}
-	unkeyedEnv := []string{"PATH=" + os.Getenv("PATH"), "HOME=" + dir, "TMPDIR=" + dir,
-		"MULTI_WORKSPACE_ENABLED=true", "HTTP_SECURE=false", "HTTP_REQUESTS_PER_MINUTE=10000", "HTTP_AUTH_REQUESTS_PER_MINUTE=1000",
-		"DATABASE_DRIVER=sqlite", "SQLITE_PATH=" + membersDB, "STORAGE_DRIVER=local",
-		"STORAGE_LOCAL_PATH=" + filepath.Join(dir, "members-files"), "HTTP_SSE_POLL_INTERVAL=1s",
-		"HTTP_SSE_MAX_LIFETIME=1m", fmt.Sprintf("HTTP_ADDRESS=127.0.0.1:%d", unkeyedPort)}
-	unkeyed := exec.Command(filepath.Join(dir, "server"))
-	unkeyed.Env = unkeyedEnv
-	unkeyed.Stdout, unkeyed.Stderr = &bytes.Buffer{}, &bytes.Buffer{}
-	if err := unkeyed.Start(); err != nil {
-		return fail(err)
-	}
-	cleanups = append(cleanups, func() {
-		_ = unkeyed.Process.Kill()
-		_, _ = unkeyed.Process.Wait()
-	})
-	membersURL = fmt.Sprintf("http://127.0.0.1:%d", unkeyedPort)
-	if err := waitReady(membersURL + "/health/ready"); err != nil {
-		return fail(err)
-	}
-
-	// The OIDC fixture is a separate server with its own database.
-	oidcPort, err := freePort()
-	if err != nil {
-		return fail(err)
-	}
-	oidc := exec.Command(filepath.Join(dir, "oidc-fixture"))
-	oidc.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + dir, "TMPDIR=" + dir,
-		fmt.Sprintf("OIDC_FIXTURE_ADDRESS=127.0.0.1:%d", oidcPort), "OIDC_FIXTURE_DATABASE=" + filepath.Join(dir, "oidc-fixture.db")}
-	oidc.Stdout, oidc.Stderr = &bytes.Buffer{}, &bytes.Buffer{}
-	if err := oidc.Start(); err != nil {
-		return fail(err)
-	}
-	cleanups = append(cleanups, func() {
-		_ = oidc.Process.Kill()
-		_, _ = oidc.Process.Wait()
-	})
-	oidcURL = fmt.Sprintf("http://127.0.0.1:%d", oidcPort)
-	if err := waitReady(oidcURL + "/health/ready"); err != nil {
-		return fail(err)
+	if roles&fixtureMembers != 0 {
+		// The unkeyed server has no webhook encryption key, the state the admin pages explain.
+		unkeyedPort, err := freePort()
+		if err != nil {
+			return fail(err)
+		}
+		unkeyedEnv := []string{"PATH=" + os.Getenv("PATH"), "HOME=" + dir, "TMPDIR=" + dir,
+			"MULTI_WORKSPACE_ENABLED=true", "HTTP_SECURE=false", "HTTP_REQUESTS_PER_MINUTE=10000", "HTTP_AUTH_REQUESTS_PER_MINUTE=1000",
+			"DATABASE_DRIVER=sqlite", "SQLITE_PATH=" + membersDB, "STORAGE_DRIVER=local",
+			"STORAGE_LOCAL_PATH=" + filepath.Join(dir, "members-files"), "HTTP_SSE_POLL_INTERVAL=1s",
+			"HTTP_SSE_MAX_LIFETIME=1m", fmt.Sprintf("HTTP_ADDRESS=127.0.0.1:%d", unkeyedPort)}
+		unkeyed := exec.Command(filepath.Join(binaryDir, "server"))
+		unkeyed.Env = unkeyedEnv
+		unkeyed.Stdout, unkeyed.Stderr = &bytes.Buffer{}, &bytes.Buffer{}
+		if err := unkeyed.Start(); err != nil {
+			return fail(err)
+		}
+		cleanups = append(cleanups, func() {
+			_ = unkeyed.Process.Kill()
+			_, _ = unkeyed.Process.Wait()
+		})
+		membersURL = fmt.Sprintf("http://127.0.0.1:%d", unkeyedPort)
+		if err := waitReady(membersURL + "/health/ready"); err != nil {
+			return fail(err)
+		}
 	}
 
-	// The setup server starts with an empty database, so the first-owner wizard is open.
-	setupPort, err := freePort()
-	if err != nil {
-		return fail(err)
-	}
-	setupEnv := append(append([]string{}, serverEnv...), "SQLITE_PATH="+filepath.Join(dir, "setup.db"),
-		"STORAGE_LOCAL_PATH="+filepath.Join(dir, "setup-files"), fmt.Sprintf("HTTP_ADDRESS=127.0.0.1:%d", setupPort))
-	setup := exec.Command(filepath.Join(dir, "server"))
-	setup.Env = setupEnv
-	setup.Stdout, setup.Stderr = &bytes.Buffer{}, &bytes.Buffer{}
-	if err := setup.Start(); err != nil {
-		return fail(err)
-	}
-	cleanups = append(cleanups, func() {
-		_ = setup.Process.Kill()
-		_, _ = setup.Process.Wait()
-	})
-	setupURL = fmt.Sprintf("http://127.0.0.1:%d", setupPort)
-	if err := waitReady(setupURL + "/health/ready"); err != nil {
-		return fail(err)
+	if roles&fixtureOIDC != 0 {
+		// The OIDC fixture is a separate server with its own database.
+		oidcPort, err := freePort()
+		if err != nil {
+			return fail(err)
+		}
+		oidc := exec.Command(filepath.Join(binaryDir, "oidc-fixture"))
+		oidc.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + dir, "TMPDIR=" + dir,
+			fmt.Sprintf("OIDC_FIXTURE_ADDRESS=127.0.0.1:%d", oidcPort), "OIDC_FIXTURE_DATABASE=" + filepath.Join(dir, "oidc-fixture.db")}
+		oidc.Stdout, oidc.Stderr = &bytes.Buffer{}, &bytes.Buffer{}
+		if err := oidc.Start(); err != nil {
+			return fail(err)
+		}
+		cleanups = append(cleanups, func() {
+			_ = oidc.Process.Kill()
+			_, _ = oidc.Process.Wait()
+		})
+		oidcURL = fmt.Sprintf("http://127.0.0.1:%d", oidcPort)
+		if err := waitReady(oidcURL + "/health/ready"); err != nil {
+			return fail(err)
+		}
 	}
 
-	// The UX journey runs its own first-owner setup on a fresh database.
-	uxPort, err := freePort()
-	if err != nil {
-		return fail(err)
+	if roles&fixtureSetup != 0 {
+		// The setup server starts with an empty database, so the first-owner wizard is open.
+		setupPort, err := freePort()
+		if err != nil {
+			return fail(err)
+		}
+		setupEnv := append(append([]string{}, serverEnv...), "SQLITE_PATH="+filepath.Join(dir, "setup.db"),
+			"STORAGE_LOCAL_PATH="+filepath.Join(dir, "setup-files"), fmt.Sprintf("HTTP_ADDRESS=127.0.0.1:%d", setupPort))
+		setup := exec.Command(filepath.Join(binaryDir, "server"))
+		setup.Env = setupEnv
+		setup.Stdout, setup.Stderr = &bytes.Buffer{}, &bytes.Buffer{}
+		if err := setup.Start(); err != nil {
+			return fail(err)
+		}
+		cleanups = append(cleanups, func() {
+			_ = setup.Process.Kill()
+			_, _ = setup.Process.Wait()
+		})
+		setupURL = fmt.Sprintf("http://127.0.0.1:%d", setupPort)
+		if err := waitReady(setupURL + "/health/ready"); err != nil {
+			return fail(err)
+		}
 	}
-	uxEnv := append(append([]string{}, serverEnv...), "SQLITE_PATH="+filepath.Join(dir, "ux.db"),
-		"STORAGE_LOCAL_PATH="+filepath.Join(dir, "ux-files"), fmt.Sprintf("HTTP_ADDRESS=127.0.0.1:%d", uxPort))
-	ux := exec.Command(filepath.Join(dir, "server"))
-	ux.Env = uxEnv
-	ux.Stdout, ux.Stderr = &bytes.Buffer{}, &bytes.Buffer{}
-	if err := ux.Start(); err != nil {
-		return fail(err)
-	}
-	cleanups = append(cleanups, func() {
-		_ = ux.Process.Kill()
-		_, _ = ux.Process.Wait()
-	})
-	uxURL = fmt.Sprintf("http://127.0.0.1:%d", uxPort)
-	if err := waitReady(uxURL + "/health/ready"); err != nil {
-		return fail(err)
+
+	if roles&fixtureUX != 0 {
+		// The UX journey runs its own first-owner setup on a fresh database.
+		uxPort, err := freePort()
+		if err != nil {
+			return fail(err)
+		}
+		uxEnv := append(append([]string{}, serverEnv...), "SQLITE_PATH="+filepath.Join(dir, "ux.db"),
+			"STORAGE_LOCAL_PATH="+filepath.Join(dir, "ux-files"), fmt.Sprintf("HTTP_ADDRESS=127.0.0.1:%d", uxPort))
+		ux := exec.Command(filepath.Join(binaryDir, "server"))
+		ux.Env = uxEnv
+		ux.Stdout, ux.Stderr = &bytes.Buffer{}, &bytes.Buffer{}
+		if err := ux.Start(); err != nil {
+			return fail(err)
+		}
+		cleanups = append(cleanups, func() {
+			_ = ux.Process.Kill()
+			_, _ = ux.Process.Wait()
+		})
+		uxURL = fmt.Sprintf("http://127.0.0.1:%d", uxPort)
+		if err := waitReady(uxURL + "/health/ready"); err != nil {
+			return fail(err)
+		}
 	}
 
 	browserCtx, stopBrowser, err := startChrome()

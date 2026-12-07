@@ -11,6 +11,7 @@ import (
 // labels, and webhook event labels. Local headless Chrome defaults to the OS
 // dark preference, so the light scheme is emulated explicitly.
 func TestFixedContrastSurfacesAxeCleanInLight(t *testing.T) {
+	isolateFixtures(t)
 	tab := newTab(t, 1280, 900, "light")
 	signInAs(t, tab, fixtureOwnerEmail, fixturePassword)
 	workspacePath := openWorkspaceSettings(t, tab, "/settings/general")

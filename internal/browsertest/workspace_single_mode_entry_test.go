@@ -19,6 +19,7 @@ import (
 )
 
 func TestSingleModeKeyboardEntryWithZeroAndOneMembership(t *testing.T) {
+	isolateFixtures(t)
 	ctx := context.Background()
 	cfg, err := config.LoadFrom(func(string) (string, bool) { return "", false })
 	if err != nil {

@@ -13,6 +13,7 @@ import (
 
 // TestEmailVerificationFailure ports scripts/playwright/email-verification.spec.mjs.
 func TestEmailVerificationFailure(t *testing.T) {
+	isolateFixtures(t)
 	copies := map[string]struct{ heading, message string }{
 		"en": {"Email verification", "The email verification link is invalid or expired."},
 		"es": {"Verificación de correo", "El enlace de verificación de correo no es válido o venció."},

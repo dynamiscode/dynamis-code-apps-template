@@ -16,6 +16,7 @@ import (
 // TestResponsiveListComponent ports scripts/playwright/components.spec.mjs. It renders the
 // responsive list fixture produced by TestResponsiveListBrowserFixture.
 func TestResponsiveListComponent(t *testing.T) {
+	isolateFixtures(t, fixtureNone)
 	fixturePath := filepath.Join(t.TempDir(), "fixture.html")
 	generate := exec.Command("go", "test", "./internal/web", "-run", "^TestResponsiveListBrowserFixture$", "-count=1")
 	generate.Dir = repoRoot

@@ -23,6 +23,7 @@ func createArchiveClient(t *testing.T, tab context.Context, listPath, name strin
 }
 
 func TestClientArchiveModal(t *testing.T) {
+	isolateFixtures(t)
 	for _, surface := range []string{"list", "detail"} {
 		t.Run(surface, func(t *testing.T) {
 			tab := newTab(t, 1280, 900, "")
@@ -91,6 +92,7 @@ func TestClientArchiveModal(t *testing.T) {
 }
 
 func TestClientArchiveWithoutJavaScript(t *testing.T) {
+	isolateFixtures(t)
 	tab := newTab(t, 1280, 900, "")
 	openClients(t, tab)
 	listPath := eval[string](t, tab, "location.pathname")

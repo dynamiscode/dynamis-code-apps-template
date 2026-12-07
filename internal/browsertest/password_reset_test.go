@@ -10,6 +10,7 @@ import (
 
 // TestPasswordRecoveryStates ports scripts/playwright/password-reset.spec.mjs.
 func TestPasswordRecoveryStates(t *testing.T) {
+	isolateFixtures(t)
 	layouts := []struct {
 		name          string
 		width, height int64

@@ -82,6 +82,7 @@ func startColumnDrag(t *testing.T, tab context.Context, source, destination []fl
 }
 
 func TestColumnDragPreviewDropAndCancel(t *testing.T) {
+	isolateFixtures(t)
 	tab := newTab(t, 1280, 900, "")
 	watchColumnListRefresh(t, tab)
 	openClients(t, tab)
@@ -146,6 +147,7 @@ func TestColumnDragPreviewDropAndCancel(t *testing.T) {
 }
 
 func TestColumnReorderKeyboardAndNoJavaScript(t *testing.T) {
+	isolateFixtures(t)
 	tab := newTab(t, 1280, 900, "")
 	watchColumnListRefresh(t, tab)
 	openClients(t, tab)

@@ -32,6 +32,7 @@ func dragStage(t *testing.T, tab context.Context, source, target []float64) {
 }
 
 func TestStageDragReorderAndGroupConfirmation(t *testing.T) {
+	isolateFixtures(t)
 	tab := newTab(t, 1280, 2400, "")
 	signIn(t, tab)
 	workspace := openWorkspaceSettings(t, tab, "/engagement-stages")
@@ -124,6 +125,7 @@ func TestStageDragReorderAndGroupConfirmation(t *testing.T) {
 }
 
 func TestStageMoveMenuOnTouch(t *testing.T) {
+	isolateFixtures(t)
 	tab := newTab(t, 390, 844, "")
 	call(t, tab, emulation.SetTouchEmulationEnabled, emulation.SetTouchEmulationEnabledParams{Enabled: true})
 	signIn(t, tab)

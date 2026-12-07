@@ -14,6 +14,7 @@ import (
 )
 
 func TestManagedWorkspaceCreationJourney(t *testing.T) {
+	isolateFixtures(t)
 	tab := newTab(t, 320, 800, "")
 	signInAs(t, tab, fixtureOwnerEmail, fixturePassword)
 	workspacePath := openWorkspaceSettings(t, tab, "/settings/general")
@@ -79,6 +80,7 @@ func TestManagedWorkspaceCreationJourney(t *testing.T) {
 }
 
 func TestManagedWorkspaceInvitationRotationAndRevocation(t *testing.T) {
+	isolateFixtures(t)
 	tab := newTab(t, 320, 800, "")
 	signInAs(t, tab, fixtureOwnerEmail, fixturePassword)
 	workspacePath := openWorkspaceSettings(t, tab, "/settings/general")
@@ -111,6 +113,7 @@ func TestManagedWorkspaceInvitationRotationAndRevocation(t *testing.T) {
 }
 
 func TestManagedWorkspaceResendDifferentManagerJourney(t *testing.T) {
+	isolateFixtures(t)
 	db, err := sql.Open("sqlite", appDBFile)
 	if err != nil {
 		t.Fatal(err)
@@ -201,6 +204,7 @@ func TestManagedWorkspaceResendDifferentManagerJourney(t *testing.T) {
 }
 
 func TestManagedWorkspaceCapacityErrorPreservesInput(t *testing.T) {
+	isolateFixtures(t)
 	db, err := sql.Open("sqlite", appDBFile)
 	if err != nil {
 		t.Fatal(err)
@@ -289,6 +293,7 @@ func TestManagedWorkspaceCapacityErrorPreservesInput(t *testing.T) {
 }
 
 func TestManagedWorkspaceCreatorAllowancePreservesInput(t *testing.T) {
+	isolateFixtures(t)
 	db, err := sql.Open("sqlite", appDBFile)
 	if err != nil {
 		t.Fatal(err)
@@ -362,6 +367,7 @@ func TestManagedWorkspaceCreatorAllowancePreservesInput(t *testing.T) {
 }
 
 func TestManagedWorkspaceExpiredLinkJourney(t *testing.T) {
+	isolateFixtures(t)
 	manager := newTab(t, 320, 800, "")
 	signInAs(t, manager, fixtureOwnerEmail, fixturePassword)
 	workspacePath := openWorkspaceSettings(t, manager, "/settings/general")

@@ -31,6 +31,7 @@ func (m *managedBrowserMailer) Send(_ context.Context, _, _, body string) error 
 }
 
 func TestManagedWorkspaceNewAccountBrowserJourney(t *testing.T) {
+	isolateFixtures(t, fixtureNone)
 	ctx := context.Background()
 	cfg, err := config.LoadFrom(func(string) (string, bool) { return "", false })
 	if err != nil {

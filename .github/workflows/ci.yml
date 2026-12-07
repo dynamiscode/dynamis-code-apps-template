@@ -97,6 +97,7 @@ jobs:
         run: sh scripts/check-migration-history.sh "$BASE_SHA" "$HEAD_SHA"
       - run: sh scripts/test-check-migration-history.sh
       - run: sh scripts/test-check-postgres-test-results.sh
+      - run: sh scripts/test-shard-postgres-packages.sh
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
@@ -208,7 +209,19 @@ jobs:
           fi
 
   postgres:
+    if: always()
+    needs: [postgres-shards]
     runs-on: ubuntu-24.04
+    steps:
+      - name: Require all PostgreSQL shards
+        run: test '${{ needs.postgres-shards.result }}' = success
+
+  postgres-shards:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2]
     services:
       postgres:
         image: postgres:14.24-alpine3.24@sha256:727876d274666da0b92a445390ba093c84b8e9f8343e1c53cd4e9a7ab2d85310
@@ -254,15 +267,15 @@ jobs:
           done
       - name: Run race tests and require PostgreSQL upgrades
         shell: bash
+        env:
+          SHARD: ${{ matrix.shard }}
         run: |
           set -euo pipefail
-          go list ./... > "$RUNNER_TEMP/packages"
-          grep -Fx 'example.com/dynamis-code/apps-template/internal/web' "$RUNNER_TEMP/packages"
-          grep -Fx 'example.com/dynamis-code/apps-template/cmd/template-init' "$RUNNER_TEMP/packages"
-          grep -Fvx -e 'example.com/dynamis-code/apps-template/internal/web' -e 'example.com/dynamis-code/apps-template/cmd/template-init' "$RUNNER_TEMP/packages" > "$RUNNER_TEMP/postgres-packages"
-          mapfile -t packages < "$RUNNER_TEMP/postgres-packages"
+          go list -f '{{.ImportPath}} {{len .TestGoFiles}} {{len .XTestGoFiles}}' ./... > "$RUNNER_TEMP/packages"
+          sh scripts/shard-postgres-packages.sh "$RUNNER_TEMP/packages" "$RUNNER_TEMP/shards"
+          mapfile -t packages < "$RUNNER_TEMP/shards/$SHARD"
           go test -race -json -timeout 30m "${packages[@]}" | tee "$RUNNER_TEMP/postgres-test.jsonl"
-          sh scripts/check-postgres-test-results.sh "$RUNNER_TEMP/postgres-test.jsonl"
+          sh scripts/check-postgres-test-results.sh "$RUNNER_TEMP/postgres-test.jsonl" "$RUNNER_TEMP/shards/$SHARD"
 
   changes:
     runs-on: ubuntu-24.04

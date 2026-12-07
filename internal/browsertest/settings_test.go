@@ -11,6 +11,7 @@ import (
 
 // TestSettingsKeyboardReachableAndAxeClean ports the settings keyboard order and axe checks.
 func TestSettingsKeyboardReachableAndAxeClean(t *testing.T) {
+	isolateFixtures(t)
 	tab := newTab(t, 1280, 900, "")
 	signInAs(t, tab, fixtureOwnerEmail, fixturePassword)
 	workspacePath := openWorkspaceSettings(t, tab, "/settings/general")
@@ -48,6 +49,7 @@ func TestSettingsKeyboardReachableAndAxeClean(t *testing.T) {
 
 // TestSettingsRenderInSpanish ports the Spanish settings test.
 func TestSettingsRenderInSpanish(t *testing.T) {
+	isolateFixtures(t)
 	tab := newTab(t, 1280, 900, "")
 	signInAs(t, tab, fixtureOwnerEmail, fixturePassword)
 	workspacePath := openWorkspaceSettings(t, tab, "/settings/general")
@@ -79,6 +81,7 @@ func TestSettingsRenderInSpanish(t *testing.T) {
 
 // TestSettingsReflowAt320Pixels ports the token and provisioning reflow test.
 func TestSettingsReflowAt320Pixels(t *testing.T) {
+	isolateFixtures(t)
 	tab := newTab(t, 1280, 900, "")
 	signInAs(t, tab, fixtureOwnerEmail, fixturePassword)
 	workspacePath := openWorkspaceSettings(t, tab, "/settings/general")
@@ -95,6 +98,7 @@ func TestSettingsReflowAt320Pixels(t *testing.T) {
 // TestMemberSettingsPermissions ports the member permissions test: email is hidden and
 // general settings are read-only for a member.
 func TestMemberSettingsPermissions(t *testing.T) {
+	isolateFixtures(t)
 	tab := newTab(t, 1280, 900, "")
 	signInAs(t, tab, fixtureMemberEmail, fixtureMemberPass)
 	workspacePath := openWorkspaceSettings(t, tab, "/settings/general")

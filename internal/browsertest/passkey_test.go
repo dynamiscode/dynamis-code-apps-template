@@ -16,6 +16,7 @@ import (
 )
 
 func TestPasskeyEnrollmentAndLogin(t *testing.T) {
+	isolateFixtures(t)
 	dir := t.TempDir()
 	binary := filepath.Join(dir, "server")
 	build := exec.Command("go", "build", "-o", binary, "./cmd/server")

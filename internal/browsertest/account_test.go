@@ -16,6 +16,7 @@ import (
 // TestAccountAndSecurityPagesRender ports the account page layout checks per viewport and theme.
 // The screenshot comparisons are deferred to the baseline recapture.
 func TestAccountAndSecurityPagesRender(t *testing.T) {
+	isolateFixtures(t)
 	for _, layout := range []struct {
 		name          string
 		width, height int64
@@ -50,6 +51,7 @@ func TestAccountAndSecurityPagesRender(t *testing.T) {
 }
 
 func TestAccountRecoveryShortcutReflowsInSpanish(t *testing.T) {
+	isolateFixtures(t)
 	for _, width := range []int64{280, 320} {
 		t.Run(fmt.Sprint(width), func(t *testing.T) {
 			tab := newTab(t, width, 800, "")
@@ -64,6 +66,7 @@ func TestAccountRecoveryShortcutReflowsInSpanish(t *testing.T) {
 
 // TestProfilePreferencePersistsThroughOrdinaryForm ports the profile persistence test.
 func TestProfilePreferencePersistsThroughOrdinaryForm(t *testing.T) {
+	isolateFixtures(t)
 	tab := newTab(t, 1280, 900, "")
 	signInAs(t, tab, fixtureOwnerEmail, fixturePassword)
 	navigate(t, tab, "/account")
@@ -84,6 +87,7 @@ func TestProfilePreferencePersistsThroughOrdinaryForm(t *testing.T) {
 
 // TestAccountThemeSelectorSurfaceAndPersistence exercises the native selector and profile form.
 func TestAccountThemeSelectorSurfaceAndPersistence(t *testing.T) {
+	isolateFixtures(t)
 	tab := newTab(t, 1280, 900, "")
 	signInAs(t, tab, fixtureOwnerEmail, fixturePassword)
 	navigate(t, tab, "/account")
@@ -142,6 +146,7 @@ func joinComma(parts []string) string {
 // TestSessionRevokedFromOrdinaryForm ports the session revocation test. A second browser
 // signs in as the same owner, and the first browser revokes that session.
 func TestSessionRevokedFromOrdinaryForm(t *testing.T) {
+	isolateFixtures(t)
 	tab := newTab(t, 1280, 900, "")
 	signInAs(t, tab, fixtureOwnerEmail, fixturePassword)
 	other := newTab(t, 1280, 900, "")
@@ -157,6 +162,7 @@ func TestSessionRevokedFromOrdinaryForm(t *testing.T) {
 // TestExpiredSessionRejectedAndListed ports the expired session test: the database marks a
 // second session expired, its next request redirects to sign-in, and the list shows it expired.
 func TestExpiredSessionRejectedAndListed(t *testing.T) {
+	isolateFixtures(t)
 	tab := newTab(t, 1280, 900, "")
 	signInAs(t, tab, fixtureOwnerEmail, fixturePassword)
 	second := newTab(t, 1280, 900, "")

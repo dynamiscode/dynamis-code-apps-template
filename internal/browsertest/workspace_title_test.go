@@ -10,6 +10,7 @@ import (
 )
 
 func TestWorkspaceTitleInSidebarAndMobileNavigation(t *testing.T) {
+	isolateFixtures(t)
 	for _, layout := range []struct {
 		name          string
 		width, height int64
@@ -45,6 +46,7 @@ func TestWorkspaceTitleInSidebarAndMobileNavigation(t *testing.T) {
 }
 
 func TestHeaderLanguageDropdownSwitchesAndReturnsToPage(t *testing.T) {
+	isolateFixtures(t)
 	tab := newTab(t, 1280, 900, "")
 	signInAs(t, tab, fixtureMemberEmail, fixtureMemberPass)
 	workspace := openWorkspaceSettings(t, tab, "/clients")

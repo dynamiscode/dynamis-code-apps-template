@@ -19,10 +19,12 @@ import (
 )
 
 func TestClientCapacityRecoveryJourney(t *testing.T) {
+	isolateFixtures(t, fixtureNone)
 	testClientCapacityRecoveryJourney(t, config.SQLite)
 }
 
 func TestClientCapacityPostgresRecoveryJourney(t *testing.T) {
+	isolateFixtures(t, fixtureNone)
 	testClientCapacityRecoveryJourney(t, config.Postgres)
 }
 

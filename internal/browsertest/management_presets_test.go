@@ -22,6 +22,7 @@ import (
 )
 
 func TestManagementPresetKeyboardAndResponsive(t *testing.T) {
+	isolateFixtures(t)
 	managementPresetJourney(t, "", "")
 }
 

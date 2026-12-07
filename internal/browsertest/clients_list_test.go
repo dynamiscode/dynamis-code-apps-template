@@ -58,6 +58,7 @@ func ensureClient(t *testing.T, tab context.Context) {
 }
 
 func TestListFilterFieldSelectionStaysLocalAndReloadCloses(t *testing.T) {
+	isolateFixtures(t)
 	tab := newTab(t, 1280, 900, "")
 	openClients(t, tab)
 	ensureClient(t, tab)
@@ -183,6 +184,7 @@ func acceptDialogs(tab context.Context) {
 }
 
 func TestDropdownActionsWork(t *testing.T) {
+	isolateFixtures(t)
 	tab := newTab(t, 1280, 900, "")
 	openClients(t, tab)
 	ensureClient(t, tab)
@@ -195,6 +197,7 @@ func TestDropdownActionsWork(t *testing.T) {
 }
 
 func TestClientFilterTriggerKeyboard(t *testing.T) {
+	isolateFixtures(t)
 	tab := newTab(t, 1280, 900, "")
 	openClients(t, tab)
 	ensureClient(t, tab)
@@ -204,6 +207,7 @@ func TestClientFilterTriggerKeyboard(t *testing.T) {
 }
 
 func TestClientSelectionAndNameHoverIndependently(t *testing.T) {
+	isolateFixtures(t)
 	tab := newTab(t, 1280, 900, "")
 	openClients(t, tab)
 	ensureClient(t, tab)
@@ -231,6 +235,7 @@ func TestClientSelectionAndNameHoverIndependently(t *testing.T) {
 }
 
 func TestClientRowActionsKeyboard(t *testing.T) {
+	isolateFixtures(t)
 	tab := newTab(t, 1280, 900, "")
 	openClients(t, tab)
 	ensureClient(t, tab)
@@ -240,6 +245,7 @@ func TestClientRowActionsKeyboard(t *testing.T) {
 }
 
 func TestClientsSortableHeaderCoversCell(t *testing.T) {
+	isolateFixtures(t)
 	tab := newTab(t, 1280, 900, "")
 	openClients(t, tab)
 	ensureClient(t, tab)
@@ -252,6 +258,7 @@ func TestClientsSortableHeaderCoversCell(t *testing.T) {
 }
 
 func TestClientCreateDialogFocus(t *testing.T) {
+	isolateFixtures(t)
 	tab := newTab(t, 1280, 900, "")
 	openClients(t, tab)
 	click(t, tab, "[data-client-create]")
@@ -264,6 +271,7 @@ func TestClientCreateDialogFocus(t *testing.T) {
 }
 
 func TestClientTimelineDialog(t *testing.T) {
+	isolateFixtures(t)
 	tab := newTab(t, 1280, 900, "")
 	openClients(t, tab)
 	click(t, tab, `a[href$="/clients/new"]`)
@@ -300,6 +308,7 @@ func TestClientTimelineDialog(t *testing.T) {
 
 // TestClientDetailLifecycle ports the detail editing, custom value and lifecycle test.
 func TestClientDetailLifecycle(t *testing.T) {
+	isolateFixtures(t)
 	tab := newTab(t, 1280, 900, "")
 	openClients(t, tab)
 	name := fmt.Sprintf("Lifecycle %d", time.Now().UnixMilli())
@@ -352,6 +361,7 @@ func TestClientDetailLifecycle(t *testing.T) {
 // TestClientsListAdaptsAcrossViewports ports the layout, theme and live-status checks.
 // Screenshot comparisons are not ported here; see the consolidation PR body.
 func TestClientsListAdaptsAcrossViewports(t *testing.T) {
+	isolateFixtures(t)
 	tab := newTab(t, 1280, 900, "")
 	openClients(t, tab)
 	for _, width := range []int64{1280, 390} {
@@ -382,6 +392,7 @@ func TestClientsListAdaptsAcrossViewports(t *testing.T) {
 
 // TestClientsListKeepsServerDraftDuringRefresh checks a rejected draft while another user creates a client.
 func TestClientsListKeepsServerDraftDuringRefresh(t *testing.T) {
+	isolateFixtures(t)
 	tab := newTab(t, 1280, 900, "")
 	openClients(t, tab)
 	waitVisible(t, tab, "#client-list")
@@ -428,6 +439,7 @@ func TestClientsListKeepsServerDraftDuringRefresh(t *testing.T) {
 
 // TestClientsListFollowsSpanishLocale ports the Spanish workspace locale test.
 func TestClientsListFollowsSpanishLocale(t *testing.T) {
+	isolateFixtures(t)
 	tab := newTab(t, 1280, 900, "")
 	openClients(t, tab)
 	here := eval[string](t, tab, "location.pathname + location.search")
@@ -446,6 +458,7 @@ func TestClientsListFollowsSpanishLocale(t *testing.T) {
 
 // TestClientDetailAndFieldsResponsiveLayouts ports the accessible responsive layout test.
 func TestClientDetailAndFieldsResponsiveLayouts(t *testing.T) {
+	isolateFixtures(t)
 	tab := newTab(t, 1280, 900, "")
 	openClients(t, tab)
 	click(t, tab, `a[href$="/clients/new"]`)
@@ -467,6 +480,7 @@ func TestClientDetailAndFieldsResponsiveLayouts(t *testing.T) {
 // TestClientsListQueryOpenDoesNotBlockRealtime ports the query-open test onto the shipped
 // add-filter disclosure. An open filter query must not stop the live refresh.
 func TestClientsListQueryOpenDoesNotBlockRealtime(t *testing.T) {
+	isolateFixtures(t)
 	tab := newTab(t, 1280, 900, "")
 	openClients(t, tab)
 	here := eval[string](t, tab, "location.pathname")
@@ -497,6 +511,7 @@ func TestClientsListQueryOpenDoesNotBlockRealtime(t *testing.T) {
 // TestClientFieldLifecycleSurvivesRefresh keeps the custom-field lifecycle that shared the
 // deleted multi-select test. The multi-select filter itself is not part of the shipped design.
 func TestClientFieldLifecycleSurvivesRefresh(t *testing.T) {
+	isolateFixtures(t)
 	tab := newTab(t, 1280, 900, "")
 	openClients(t, tab)
 	click(t, tab, `summary[aria-label="Manage"]`)
@@ -543,6 +558,7 @@ func newPeer(t *testing.T, tab context.Context) context.Context {
 }
 
 func TestClientCreateEntryFieldKeepsDraftOnDeselect(t *testing.T) {
+	isolateFixtures(t)
 	tab := newTab(t, 1280, 900, "")
 	openClients(t, tab)
 	path := eval[string](t, tab, "location.pathname")
@@ -557,6 +573,7 @@ func TestClientCreateEntryFieldKeepsDraftOnDeselect(t *testing.T) {
 }
 
 func TestEntryLabelsAndNativeSelectFallback(t *testing.T) {
+	isolateFixtures(t)
 	tab := newTab(t, 1280, 900, "")
 	openClients(t, tab)
 	click(t, tab, `summary[aria-label="Manage"]`)

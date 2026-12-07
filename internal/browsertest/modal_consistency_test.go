@@ -12,6 +12,7 @@ import (
 )
 
 func TestModalControlConsistency(t *testing.T) {
+	isolateFixtures(t)
 	for _, viewport := range []struct {
 		name   string
 		width  int64
@@ -68,6 +69,7 @@ func TestModalControlConsistency(t *testing.T) {
 }
 
 func TestEngagementCreateNotesLayout(t *testing.T) {
+	isolateFixtures(t)
 	for _, viewport := range []struct {
 		name   string
 		width  int64

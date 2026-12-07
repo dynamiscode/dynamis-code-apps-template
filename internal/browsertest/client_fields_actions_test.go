@@ -16,6 +16,7 @@ import (
 )
 
 func TestCustomFieldHeadingAndActions(t *testing.T) {
+	isolateFixtures(t)
 	tab := newTab(t, 1280, 900, "")
 	openClients(t, tab)
 	click(t, tab, `summary[aria-label="Manage"]`)

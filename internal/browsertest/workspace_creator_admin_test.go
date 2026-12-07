@@ -10,6 +10,7 @@ import (
 )
 
 func TestWorkspaceCreatorAllowanceJourney(t *testing.T) {
+	isolateFixtures(t)
 	db, err := sql.Open("sqlite", appDBFile)
 	if err != nil {
 		t.Fatal(err)

@@ -10,6 +10,7 @@ import (
 )
 
 func TestCatalogCurrencySearchWithoutJavaScript(t *testing.T) {
+	isolateFixtures(t)
 	tab := newTab(t, 1280, 900, "")
 	signIn(t, tab)
 	if eval[bool](t, tab, `location.pathname === "/"`) {
