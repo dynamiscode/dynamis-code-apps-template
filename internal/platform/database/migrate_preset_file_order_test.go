@@ -44,6 +44,11 @@ func TestPostgresPresetFileMigrationOrdering(t *testing.T) {
 			if _, err := db.Exec(`CREATE SCHEMA ` + schema); err != nil {
 				t.Fatal(err)
 			}
+			defer func() {
+				if _, err := db.Exec(`DROP SCHEMA ` + schema + ` CASCADE`); err != nil {
+					t.Errorf("remove test schema: %v", err)
+				}
+			}()
 			if _, err := db.Exec(`SET search_path TO ` + schema); err != nil {
 				t.Fatal(err)
 			}
