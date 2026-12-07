@@ -456,9 +456,9 @@ func disableReminderSource(relative string, raw []byte) []byte {
 		value = strings.ReplaceAll(value, `{"reminder-authority", "workspace_reminder_authority"}, `, "")
 		value = strings.ReplaceAll(value, `"reminder-authority", `, "")
 	case "internal/web/settings_pages.templ":
-		value = removeText(value, "\t\t\tif data.CanManage {\n\t\t\t\t<a class=\"btn btn-outline\" href={ \"/workspaces/\" + data.Workspace.ID.String() + \"/settings/reminder-authority\"", "\t\t\tif data.CatalogEnabled {")
+		value = removeText(value, "\t\t\tif data.CanManage {\n\t\t\t\t<a class=\"btn btn-outline\" href={ \"/workspaces/\" + data.Workspace.ID.String() + \"/settings/reminder-authority\"", "\t\t\tif data.Workspace.Role == identity.Owner {")
 	case "internal/web/settings_pages_templ.go":
-		value = removeText(value, "\t\t\tif data.CanManage {\n\t\t\t\ttempl_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2,", "\t\t\tif data.CatalogEnabled {")
+		value = removeText(value, "\t\t\tif data.CanManage {\n\t\t\t\ttempl_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2,", "\t\t\tif data.Workspace.Role == identity.Owner {")
 	case "docs/capabilities.md":
 		value = removeText(value, "Upcoming booked appointments with an engagement client email", "Resource writers can record")
 	}
@@ -831,6 +831,7 @@ func filesPath(relative string) bool {
 		relative == "internal/platform/database/migrations/000089_file_lineage.sql" ||
 		relative == "internal/platform/database/migrations/000094_file_accounting_evidence.sql" ||
 		relative == "internal/platform/database/migrations/000095_file_reconciliation_cursor.sql" ||
+		relative == "internal/platform/database/migrations/000097_workspace_writer_fence.sql" ||
 		relative == "internal/platform/database/migrate_preset_file_order_test.go" ||
 		relative == "internal/platform/database/migrate_file_accounting_test.go" ||
 		relative == "internal/identity/management_preset_retained_test.go" ||
@@ -950,6 +951,10 @@ func disableClientsSource(relative string, raw []byte) []byte {
 		value = strings.ReplaceAll(value, "\tif err := s.admitMutation(ctx, tx, workspaceID); err != nil {\n\t\treturn Stage{}, err\n\t}\n", "")
 	}
 	switch relative {
+	case "internal/identity/workspace_deletion.go":
+		value = removeText(value, "\tif _, err := s.exec(ctx, tx, `UPDATE public_intake_links", "\tneedsCheck, err :=")
+	case "internal/identity/workspace_cleanup.go":
+		value = removeLinesContaining(value, "UPDATE engagements SET agreement_file_id")
 	case "internal/identity/workspace_roles.go":
 		for _, group := range []string{`{"clients",`, `{"client_fields",`, `{"engagements",`, `{"public_intake",`} {
 			value = removeLinesContaining(value, group)
@@ -1302,10 +1307,10 @@ func disableClientsSource(relative string, raw []byte) []byte {
 		value = removeLinesContaining(value, "/workspaces/{workspaceId}/engagements/bulk-move")
 		value = removeLinesContaining(value, "h.changeQueuedAction")
 	case "internal/web/settings_pages.templ":
-		value = removeText(value, "\t\t\tif data.CanManage {\n\t\t\t\t<a class=\"btn btn-outline\" href={ \"/workspaces/\" + data.Workspace.ID.String() + \"/settings/reminder-authority\"", "\t\t\tif data.CatalogEnabled {")
+		value = removeText(value, "\t\t\tif data.CanManage {\n\t\t\t\t<a class=\"btn btn-outline\" href={ \"/workspaces/\" + data.Workspace.ID.String() + \"/settings/reminder-authority\"", "\t\t\tif data.Workspace.Role == identity.Owner {")
 		value = removeText(value, "\t\t\tif data.CanUpdateWorkspaceEmail {\n\t\t\t\t<a class=\"btn btn-outline\" href={ \"/workspaces/\" + data.Workspace.ID.String() + \"/settings/intake-email-authority\"", "\t\t\tif data.Error != \"\" {")
 	case "internal/web/settings_pages_templ.go":
-		value = removeText(value, "\t\t\tif data.CanManage {\n\t\t\t\ttempl_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2,", "\t\t\tif data.CatalogEnabled {")
+		value = removeText(value, "\t\t\tif data.CanManage {\n\t\t\t\ttempl_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2,", "\t\t\tif data.Workspace.Role == identity.Owner {")
 		value = removeText(value, "\t\t\tif data.CanUpdateWorkspaceEmail {\n\t\t\t\ttempl_7745c5c3_Err = templruntime.WriteString", "\t\t\tif data.Error != \"\" {")
 	case "internal/web/clients_scope.go":
 		value = removeLinesContaining(value, `"errors"`)
@@ -1459,6 +1464,14 @@ func nestedObject(value map[string]any, keys ...string) map[string]any {
 func disableFilesSource(relative string, raw []byte) []byte {
 	value := string(raw)
 	switch relative {
+	case "internal/identity/workspace_deletion.go":
+		value = strings.Replace(value, "\tif _, err := s.exec(ctx, tx, `UPDATE files SET writer_fenced = 1 WHERE workspace_id = ? AND status = 'pending'`, actor.WorkspaceID); err != nil {\n\t\treturn err\n\t}\n", "", 1)
+	case "internal/identity/workspace_recovery.go":
+		value = removeText(value, "\tif _, err := s.exec(ctx, tx, `UPDATE files SET updated_at", "\tneedsFallbackCheck, err :=")
+	case "internal/identity/workspace_cleanup.go":
+		value = removeLinesContaining(value, "(SELECT COUNT(*) FROM files WHERE workspace_id")
+		value = strings.Replace(value, "workspace, workspace, workspace, workspace).Scan(&blocked)", "workspace, workspace, workspace).Scan(&blocked)", 1)
+		value = removeText(value, "\tfor _, query := range []string{\n", "\tif _, err := s.exec(ctx, tx, `DELETE FROM managed_workspace_invitations")
 	case "internal/platform/database/migrations/000085_file_staging.sql":
 		value = removeLinesContaining(value, "ALTER TABLE files ")
 	case "internal/platform/database/migrations/000039_engagement_agreement.sql":
@@ -1481,7 +1494,7 @@ func disableFilesSource(relative string, raw []byte) []byte {
 		value = removeLineStarting(value, "\tstopFileCleanup ")
 		value = removeLineStarting(value, "\tstopFiles := startFileCleanup(")
 		value = removeLineStarting(value, "\t\tstopFileCleanup:")
-		value = removeText(value, "\tif a.stopFileCleanup != nil {", "\tif a.Jobs != nil {")
+		value = removeText(value, "\tif a.stopFileCleanup != nil {", "\tif a.stopWorkspaceLifecycle != nil {")
 		value = removeText(value, "\tstorageConfig := cfg.Storage", "\tif err := jobQueue.Register(webhooks.JobKind")
 		value = strings.ReplaceAll(value, "httpapi.NewHandlerWithWebhooksAndFiles", "httpapi.NewHandlerWithWebhooks")
 		value = strings.ReplaceAll(value, "web.NewHandlerWithServicesAndFilesAndSharing", "web.NewHandlerWithServices")
@@ -1489,6 +1502,7 @@ func disableFilesSource(relative string, raw []byte) []byte {
 		value = strings.ReplaceAll(value, "\t\twebhookService, fileService, cfg.PublicURL, mailer,", "\t\twebhookService, cfg.PublicURL, mailer,")
 		value = strings.ReplaceAll(value, "\t\tfileService, cfg.Bootstrap.SetupToken, cfg.PublicURL, mailer,", "\t\tcfg.Bootstrap.SetupToken, cfg.PublicURL, mailer,")
 		value = strings.ReplaceAll(value, "\t\tFiles: fileService, Jobs: jobQueue,", "\t\tJobs: jobQueue,")
+		value = strings.ReplaceAll(value, "fileService.CleanupExpiredWorkspaces", "nil")
 		value = removeLineStarting(value, "\t\tFiles:")
 	case "internal/httpapi/handler.go":
 		value = removeImport(value, "appfiles")

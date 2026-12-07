@@ -105,3 +105,19 @@ func testWorkspaceCleanup(t *testing.T, s *Service) {
 		t.Fatalf("file retained after cleanup: %v", err)
 	}
 }
+
+func TestWorkspaceCleanupEmptyWorkspace(t *testing.T) {
+	s, db := newTestService(t)
+	ctx := context.Background()
+	workspace := insertWorkspace(t, s, db, "expired")
+	if _, err := db.Exec(`INSERT INTO managed_workspace_deletions (workspace_id, deleted_at, recovery_deadline, cleanup_started_at) VALUES (?, ?, ?, ?)`, workspace, "2000-01-01T00:00:00Z", "2000-01-02T00:00:00Z", "2000-01-03T00:00:00Z"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.FinalizeExpiredWorkspaceCleanup(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var id WorkspaceID
+	if err := db.QueryRow(`SELECT id FROM workspaces WHERE id = ?`, workspace).Scan(&id); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("empty workspace retained: %v", err)
+	}
+}

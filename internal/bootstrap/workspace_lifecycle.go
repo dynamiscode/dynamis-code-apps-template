@@ -24,6 +24,9 @@ func startWorkspaceLifecycle(parent context.Context, deleteScheduled, warnExpiri
 				{"clean deleted workspaces", cleanup},
 				{"finalize expired workspace cleanup", finalize},
 			} {
+				if task.run == nil {
+					continue
+				}
 				if ctx.Err() != nil {
 					return
 				}

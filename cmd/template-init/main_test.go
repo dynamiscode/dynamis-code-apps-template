@@ -243,7 +243,7 @@ func TestGenerateWithoutFilesPrunesFilesTemplAndBuilds(t *testing.T) {
 		"internal/platform/database/migrations/000014_files.sql", "internal/platform/database/migrations/000020_file_short_ids.sql",
 		"internal/platform/database/migrations/000086_file_operation_outcomes.sql", "internal/platform/database/migrations/000087_file_operation_identity.sql",
 		"internal/platform/database/migrations/000088_file_copy_digest.sql", "internal/platform/database/migrations/000089_file_lineage.sql",
-		"internal/platform/database/migrations/000094_file_accounting_evidence.sql", "internal/platform/database/migrations/000095_file_reconciliation_cursor.sql",
+		"internal/platform/database/migrations/000094_file_accounting_evidence.sql", "internal/platform/database/migrations/000095_file_reconciliation_cursor.sql", "internal/platform/database/migrations/000097_workspace_writer_fence.sql",
 	} {
 		if _, err := os.Stat(filepath.Join(output, path)); !os.IsNotExist(err) {
 			t.Errorf("generated application without Files still has %s: %v", path, err)
@@ -313,7 +313,7 @@ func TestGeneratedNoFilesStartup(t *testing.T) {
 		t.Fatalf("generated application without Files failed to start: %v\n%s", err, result)
 	}
 	t.Logf("generated application startup:\n%s", result)
-	if err := runCommand(output, "go", "test", "./internal/identity", "./internal/httpapi", "./internal/mcpserver", "./internal/web", "-run", "^TestManagementPreset", "-count=1"); err != nil {
+	if err := runCommand(output, "go", "test", "./internal/identity", "./internal/httpapi", "./internal/mcpserver", "./internal/web", "-run", "^TestManagementPreset|^TestWorkspaceDeletion|^TestWorkspaceRecovery|^TestWorkspaceCleanupEmptyWorkspace$", "-count=1"); err != nil {
 		t.Fatalf("generated no-Files preset tests: %v", err)
 	}
 	if err := runCommand(output, "go", "test", "-tags", "browser", "./internal/browsertest", "-run", "^TestManagementPresetKeyboardAndResponsive$", "-count=1"); err != nil {
@@ -335,7 +335,7 @@ func TestGenerateClientsWithoutFilesPresetTests(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := runCommand(output, "go", "test", "./internal/identity", "./internal/httpapi", "./internal/mcpserver", "./internal/web",
-		"-run", "^TestManagementPreset|^TestManagedGrantMCPConsent$", "-count=1"); err != nil {
+		"-run", "^TestManagementPreset|^TestManagedGrantMCPConsent$|^TestWorkspaceDeletion|^TestWorkspaceRecovery|^TestWorkspaceCleanupEmptyWorkspace$", "-count=1"); err != nil {
 		t.Fatalf("generated Clients without Files preset tests: %v", err)
 	}
 }
