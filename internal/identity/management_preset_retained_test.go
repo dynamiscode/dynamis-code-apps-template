@@ -79,6 +79,18 @@ func TestManagementPresetRetainedBytesInvitationAndConsent(t *testing.T) {
 	value = 30
 	check(&value)
 	grants.Features.Exercise = true
+	legacyControls := ManagementPresetControls{Grants: &grants, RetainedBytes: &PresetLimit{Action: PresetSet, Value: 0}}
+	legacyReview, err := service.PreviewManagementPreset(ctx, manager, target, legacyControls)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`UPDATE management_preset_reviews SET controls = REPLACE(controls, ',"value":0', '') WHERE secret_hash = ?`, hashSecret(legacyReview.Token)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.ApplyManagementPreset(ctx, manager, target, legacyControls, legacyReview.Token, AuditContext{}); !errors.Is(err, ErrManagedGrantStale) {
+		t.Fatalf("unreviewed legacy zero ceiling accepted: %v", err)
+	}
+	check(&value)
 	proposal := apply(ManagementPresetControls{Grants: &grants, RetainedBytes: &PresetLimit{Action: PresetSet, Value: 0}})
 	if proposal == nil {
 		t.Fatal("expansion applied before approval")
