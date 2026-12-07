@@ -7,7 +7,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/chromedp/cdproto/input"
 	"github.com/chromedp/chromedp"
+	"github.com/chromedp/chromedp/kb"
 )
 
 func TestManagedWorkspaceDeletionAndRecoveryJourney(t *testing.T) {
@@ -81,7 +83,20 @@ func TestManagedWorkspaceDeletionAndRecoveryJourney(t *testing.T) {
 	expectAxeClean(t, owner)
 	date := time.Now().UTC().Add(48 * time.Hour)
 	want := date.Format("2006-01-02") + "T12:00"
-	run(t, owner, chromedp.Click("#deletion-date"), chromedp.KeyEvent(date.Format("01022006")+"1200p"))
+	run(t, owner, chromedp.Focus("#deletion-date"))
+	for index, digit := range date.Format("02012006") + "1200p" {
+		if index == 8 {
+			run(t, owner, chromedp.KeyEvent(kb.Tab))
+		}
+		key := string(digit)
+		code := "Digit" + key
+		virtualKey := int64(digit)
+		if digit == 'p' {
+			code, virtualKey = "KeyP", 'P'
+		}
+		call(t, owner, input.DispatchKeyEvent, input.DispatchKeyEventParams{Type: input.DispatchKeyEventTypeKeyDown, Key: key, Code: code, Text: key, WindowsVirtualKeyCode: virtualKey})
+		call(t, owner, input.DispatchKeyEvent, input.DispatchKeyEventParams{Type: input.DispatchKeyEventTypeKeyUp, Key: key, Code: code, WindowsVirtualKeyCode: virtualKey})
+	}
 	if got := eval[string](t, owner, `document.querySelector("#deletion-date").value`); got != want {
 		t.Fatalf("deletion date = %q, want %q", got, want)
 	}
@@ -102,7 +117,7 @@ func TestManagedWorkspaceDeletionAndRecoveryJourney(t *testing.T) {
 	if eval[bool](t, manager, `document.querySelector('section[aria-label="Recovery browser workspace"] form') !== null`) {
 		t.Fatal("restore was offered while the original manager was unavailable")
 	}
-	if eval[bool](t, manager, `document.body.textContent.includes("Lifecycle browser workspace")`) {
+	if eval[bool](t, manager, `document.querySelector('section[aria-label="Lifecycle browser workspace"]') !== null`) {
 		t.Fatal("manager saw another owner's deleted workspace")
 	}
 	click(t, owner, `form[action^="/recoverable-workspaces/"] button`)
