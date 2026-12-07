@@ -9,7 +9,7 @@ type Operation struct {
 }
 
 const OpenAPIVersion = "3.1.0"
-const OpenAPISHA256 = "4bb0b352170b86b0447fb88d42e91e0563187c410a33e1a08f501fd7224579d5"
+const OpenAPISHA256 = "5ec78590bfa02458b4864d84a0513c813ed1c2167bd274ff381f35f706c393b4"
 
 var Operations = []Operation{
 	{Method: "GET", Path: "/api/openapi.json", ID: "getOpenAPI"},
@@ -26,6 +26,8 @@ var Operations = []Operation{
 	{Method: "POST", Path: "/api/v1/auth/mfa/totp/complete", ID: "mfaTotpComplete"},
 	{Method: "POST", Path: "/api/v1/auth/mfa/totp/enroll", ID: "mfaTotpEnroll"},
 	{Method: "POST", Path: "/api/v1/intake/{token}", ID: "submitPublicIntake"},
+	{Method: "GET", Path: "/api/v1/recoverable-workspaces", ID: "listRecoverableWorkspaces"},
+	{Method: "POST", Path: "/api/v1/recoverable-workspaces/{workspaceId}/restore", ID: "restoreWorkspace"},
 	{Method: "GET", Path: "/api/v1/sessions", ID: "listSessions"},
 	{Method: "DELETE", Path: "/api/v1/sessions/{sessionId}", ID: "revokeSession"},
 	{Method: "GET", Path: "/api/v1/workspaces/{workspaceId}/catalog", ID: "listCatalog"},
@@ -57,6 +59,10 @@ var Operations = []Operation{
 	{Method: "GET", Path: "/api/v1/workspaces/{workspaceId}/clients/{clientId}/values", ID: "listClientValues"},
 	{Method: "DELETE", Path: "/api/v1/workspaces/{workspaceId}/clients/{clientId}/values/{fieldId}", ID: "clearClientValue"},
 	{Method: "PUT", Path: "/api/v1/workspaces/{workspaceId}/clients/{clientId}/values/{fieldId}", ID: "setClientValue"},
+	{Method: "DELETE", Path: "/api/v1/workspaces/{workspaceId}/deletion", ID: "cancelWorkspaceDeletion"},
+	{Method: "GET", Path: "/api/v1/workspaces/{workspaceId}/deletion", ID: "previewWorkspaceDeletion"},
+	{Method: "POST", Path: "/api/v1/workspaces/{workspaceId}/deletion", ID: "deleteWorkspace"},
+	{Method: "PUT", Path: "/api/v1/workspaces/{workspaceId}/deletion", ID: "scheduleWorkspaceDeletion"},
 	{Method: "GET", Path: "/api/v1/workspaces/{workspaceId}/engagement-label", ID: "getEngagementLabel"},
 	{Method: "PUT", Path: "/api/v1/workspaces/{workspaceId}/engagement-label", ID: "setEngagementLabel"},
 	{Method: "GET", Path: "/api/v1/workspaces/{workspaceId}/engagement-stages", ID: "listEngagementStages"},
