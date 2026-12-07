@@ -52,7 +52,7 @@ func TestPostgresManagementPresetApproval(t *testing.T) {
 		t.Fatal(err)
 	}
 	grants := ManagementGrants{Limits: ManagementRight{Exercise: true}}
-	controls := ManagementPresetControls{Grants: &grants, Memberships: &PresetLimit{Action: PresetSet, Value: 4}}
+	controls := ManagementPresetControls{Grants: &grants, Memberships: &PresetLimit{Action: PresetSet, Value: 4}, RetainedBytes: &PresetLimit{Action: PresetSet, Value: 16}}
 	preview, err := service.PreviewManagementPreset(ctx, manager, target, controls)
 	if err != nil {
 		t.Fatal(err)
@@ -66,7 +66,7 @@ func TestPostgresManagementPresetApproval(t *testing.T) {
 		t.Fatal(err)
 	}
 	view, err := service.ManagedLimits(ctx, manager, target)
-	if err != nil || view.Direct.Memberships == nil || *view.Direct.Memberships != 4 {
+	if err != nil || view.Direct.Memberships == nil || *view.Direct.Memberships != 4 || view.Direct.RetainedBytes == nil || *view.Direct.RetainedBytes != 16 {
 		t.Fatalf("approved limit: %+v %v", view.Direct, err)
 	}
 	other, err := NewService(db, config.Postgres)
@@ -83,15 +83,15 @@ func TestPostgresManagementPresetApproval(t *testing.T) {
 	if err != nil || proposal == nil {
 		t.Fatalf("second proposal: %+v %v", proposal, err)
 	}
-	changed := int64(7)
-	if err := other.SetManagedLimits(ctx, manager, target, ManagedWorkspaceLimits{Memberships: &changed}, AuditContext{}); err != nil {
+	changed, retained := int64(7), int64(16)
+	if err := other.SetManagedLimits(ctx, manager, target, ManagedWorkspaceLimits{Memberships: &changed, RetainedBytes: &retained}, AuditContext{}); err != nil {
 		t.Fatal(err)
 	}
 	if err := service.ResolveManagedWorkspaceGrants(ctx, owner, proposal.ID, true, AuditContext{}); !errors.Is(err, ErrManagedGrantStale) {
 		t.Fatalf("approved stale proposal: %v", err)
 	}
 	view, err = service.ManagedLimits(ctx, manager, target)
-	if err != nil || view.Direct.Memberships == nil || *view.Direct.Memberships != 7 {
+	if err != nil || view.Direct.Memberships == nil || *view.Direct.Memberships != 7 || view.Direct.RetainedBytes == nil || *view.Direct.RetainedBytes != 16 {
 		t.Fatalf("stale proposal changed limit: %+v %v", view.Direct, err)
 	}
 	service.now = func() time.Time { return proposal.ExpiresAt }

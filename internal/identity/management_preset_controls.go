@@ -13,9 +13,9 @@ func (s *Service) applyPresetControlsInTx(ctx context.Context, tx *sql.Tx, actor
 	if err := s.validatePresetAvailability(ctx, tx, controls); err != nil {
 		return err
 	}
-	if controls.Descendants != nil || controls.Memberships != nil || controls.Clients != nil {
-		var descendants, memberships, clients sql.NullInt64
-		err := s.queryRow(ctx, tx, `SELECT descendant_workspace_limit, membership_limit, client_limit FROM managed_workspace_limits WHERE workspace_id = ?`, target).Scan(&descendants, &memberships, &clients)
+	if controls.Descendants != nil || controls.Memberships != nil || controls.Clients != nil || controls.RetainedBytes != nil {
+		var descendants, memberships, clients, retainedBytes sql.NullInt64
+		err := s.queryRow(ctx, tx, `SELECT descendant_workspace_limit, membership_limit, client_limit, retained_file_bytes_limit FROM managed_workspace_limits WHERE workspace_id = ?`, target).Scan(&descendants, &memberships, &clients, &retainedBytes)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
@@ -28,6 +28,9 @@ func (s *Service) applyPresetControlsInTx(ctx context.Context, tx *sql.Tx, actor
 		}
 		if clients.Valid {
 			limits.Clients = &clients.Int64
+		}
+		if retainedBytes.Valid {
+			limits.RetainedBytes = &retainedBytes.Int64
 		}
 		set := func(control *PresetLimit, value **int64) {
 			if control == nil {
@@ -42,7 +45,8 @@ func (s *Service) applyPresetControlsInTx(ctx context.Context, tx *sql.Tx, actor
 		set(controls.Descendants, &limits.Descendants)
 		set(controls.Memberships, &limits.Memberships)
 		set(controls.Clients, &limits.Clients)
-		if err := s.setManagedLimitsInTx(ctx, tx, actor, target, limits, audit, false, true); err != nil {
+		set(controls.RetainedBytes, &limits.RetainedBytes)
+		if err := s.setManagedLimitsInTx(ctx, tx, actor, target, limits, audit, false, false); err != nil {
 			return err
 		}
 	}

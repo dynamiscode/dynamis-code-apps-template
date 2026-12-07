@@ -17,6 +17,9 @@ func (s *Service) validatePresetAvailability(ctx context.Context, q rowQueryer, 
 	if controls.Clients != nil {
 		needed["clients"] = true
 	}
+	if controls.RetainedBytes != nil {
+		needed["files"] = true
+	}
 	for feature := range needed {
 		var installed int
 		if err := s.queryRow(ctx, q, `SELECT COUNT(*) FROM schema_migrations WHERE version = ?`, versions[feature]).Scan(&installed); err != nil {
