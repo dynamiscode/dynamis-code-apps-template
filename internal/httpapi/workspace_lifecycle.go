@@ -37,11 +37,7 @@ func (h *handler) workspaceDeletion(w http.ResponseWriter, r *http.Request) {
 		h.invalidRequest(w, r, "The request parameters are invalid.")
 		return
 	}
-	permission := identity.WorkspaceUpdate
-	if r.Method == http.MethodGet {
-		permission = identity.WorkspaceRead
-	}
-	actor, ok := h.workspaceBearer(w, r, identity.ParseWorkspaceIDOrZero(r.PathValue("workspaceId")), permission)
+	actor, ok := h.workspaceBearer(w, r, identity.ParseWorkspaceIDOrZero(r.PathValue("workspaceId")), identity.WorkspaceDelete)
 	if !ok {
 		return
 	}
@@ -54,6 +50,9 @@ func (h *handler) workspaceDeletion(w http.ResponseWriter, r *http.Request) {
 		children := make([]lifecycleChild, 0, len(v.DirectChildren))
 		for _, child := range v.DirectChildren {
 			children = append(children, lifecycleChild{ID: child.ID, Name: child.Name})
+		}
+		if v.AffectedControls == nil {
+			v.AffectedControls = []string{}
 		}
 		writeJSON(w, http.StatusOK, deletionPreview{v.WorkspaceID, v.WorkspaceName, v.ManagerID, v.ManagerName, children, v.RecoveryDeadline, v.ScheduledAt, v.ConsequenceToken, v.AffectedControls})
 		return
