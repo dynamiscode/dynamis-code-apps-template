@@ -89,7 +89,17 @@ func testPresetFileMigrationOrdering(t *testing.T, db *sql.DB, driver config.Dat
 		t.Fatal(err)
 	}
 	if presetsFirst {
-		if _, err := db.ExecContext(ctx, Rebind(driver, `INSERT INTO management_presets (workspace_id, name, controls) VALUES (?, 'Preserved', '{}')`), workspace); err != nil {
+		if _, err := db.ExecContext(ctx, Rebind(driver, `INSERT INTO management_presets (workspace_id, name, controls) VALUES (?, 'Preserved', '{"memberships":{"action":"set","value":7}}')`), workspace); err != nil {
+			t.Fatal(err)
+		}
+		var user, invitation int64
+		if err := db.QueryRowContext(ctx, `INSERT INTO users (email, created_at) VALUES ('upgrade@example.com', '2026') RETURNING id`).Scan(&user); err != nil {
+			t.Fatal(err)
+		}
+		if err := db.QueryRowContext(ctx, Rebind(driver, `INSERT INTO managed_workspace_invitations (managing_workspace_id, invited_by_user_id, email, secret_hash, created_at, expires_at) VALUES (?, ?, 'recipient@example.com', 'hash', '2026', '2030') RETURNING id`), workspace, user).Scan(&invitation); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.ExecContext(ctx, Rebind(driver, `INSERT INTO management_preset_invitation_offers (invitation_id, controls, connection_snapshot) VALUES (?, '{"memberships":{"action":"set","value":7}}', 'sealed-snapshot')`), invitation); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -113,8 +123,12 @@ func testPresetFileMigrationOrdering(t *testing.T, db *sql.DB, driver config.Dat
 	}
 	if presetsFirst {
 		var presets int
-		if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM management_presets WHERE name = 'Preserved' AND controls = '{}'`).Scan(&presets); err != nil || presets != 1 {
+		if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM management_presets WHERE name = 'Preserved' AND controls = '{"memberships":{"action":"set","value":7}}'`).Scan(&presets); err != nil || presets != 1 {
 			t.Fatalf("preserved preset: %d %v", presets, err)
+		}
+		var offers int
+		if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM management_preset_invitation_offers WHERE controls = '{"memberships":{"action":"set","value":7}}' AND connection_snapshot = 'sealed-snapshot'`).Scan(&offers); err != nil || offers != 1 {
+			t.Fatalf("preserved invitation snapshot: %d %v", offers, err)
 		}
 	} else if _, err := db.ExecContext(ctx, Rebind(driver, `INSERT INTO management_presets (workspace_id, name, controls) VALUES (?, 'Available', '{}')`), workspace); err != nil {
 		t.Fatal(err)
