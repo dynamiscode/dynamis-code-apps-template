@@ -72,7 +72,18 @@ func TestManagementPresetRetainedBytesInvitationAndConsent(t *testing.T) {
 	}
 	check(&value)
 	owner := mustAuthorize(t, service, user, target, WorkspaceRead)
+	changed, memberships := int64(31), int64(4)
+	if err := service.SetManagedLimits(ctx, manager, target, ManagedWorkspaceLimits{Memberships: &memberships, RetainedBytes: &changed}, AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.ResolveManagedWorkspaceGrants(ctx, owner, proposal.ID, true, AuditContext{}); !errors.Is(err, ErrManagedGrantStale) {
+		t.Fatalf("approved proposal after retained-byte change: %v", err)
+	}
+	check(&changed)
 	if err := service.ResolveManagedWorkspaceGrants(ctx, owner, proposal.ID, false, AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.SetManagedLimits(ctx, manager, target, ManagedWorkspaceLimits{Memberships: &memberships, RetainedBytes: &value}, AuditContext{}); err != nil {
 		t.Fatal(err)
 	}
 	check(&value)
