@@ -160,3 +160,35 @@ func TestScheduledWorkspaceDeletionRechecksOwner(t *testing.T) {
 		t.Fatalf("scheduled=%d deleted=%d notified=%d", scheduled, deleted, notified)
 	}
 }
+
+func TestScheduledWorkspaceDeletionContinuesPastPersistentFailure(t *testing.T) {
+	s, db := newTestService(t)
+	ctx := context.Background()
+	root := bootstrapOwner(t, s)
+	due := timestamp(s.now().Add(-time.Second))
+	if _, err := db.Exec(`INSERT INTO managed_workspace_deletion_schedules (workspace_id, requested_by_user_id, scheduled_at) VALUES (?, ?, ?)`, root.WorkspaceID, root.UserID, due); err != nil {
+		t.Fatal(err)
+	}
+	for range 101 {
+		workspace := insertWorkspace(t, s, db, "Managed")
+		insertMembership(t, s, db, workspace, root.UserID, Owner)
+		if _, err := db.Exec(`INSERT INTO managed_workspace_relationships (workspace_id, managing_workspace_id, created_at, grants) VALUES (?, ?, ?, ?)`, workspace, root.WorkspaceID, timestamp(s.now()), encodeManagementGrants(ManagementGrants{})); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.Exec(`INSERT INTO managed_workspace_deletion_schedules (workspace_id, requested_by_user_id, scheduled_at) VALUES (?, ?, ?)`, workspace, root.UserID, due); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := range 2 {
+		if err := s.ProcessScheduledWorkspaceDeletions(ctx); !errors.Is(err, ErrWorkspaceDeletionRoot) {
+			t.Fatalf("run %d: %v", i, err)
+		}
+		var scheduled, deleted, notices int
+		if err := db.QueryRow(`SELECT (SELECT COUNT(*) FROM managed_workspace_deletion_schedules), (SELECT COUNT(*) FROM managed_workspace_deletions), (SELECT COUNT(*) FROM notifications WHERE title = 'Workspace deleted')`).Scan(&scheduled, &deleted, &notices); err != nil {
+			t.Fatal(err)
+		}
+		if scheduled != 1 || deleted != 101 || notices != 101 {
+			t.Fatalf("run %d: scheduled=%d deleted=%d notices=%d", i, scheduled, deleted, notices)
+		}
+	}
+}
