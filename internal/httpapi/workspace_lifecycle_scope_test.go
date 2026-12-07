@@ -49,6 +49,7 @@ func TestWorkspaceDeletionRESTRequiresDeleteScope(t *testing.T) {
 	}
 	old := issue("existing update credential", []identity.Permission{identity.WorkspaceRead, identity.WorkspaceUpdate})
 	allowed := issue("deletion credential", []identity.Permission{identity.WorkspaceDelete})
+	authorized := issue("deletion and management credential", []identity.Permission{identity.WorkspaceDelete, identity.WorkspaceUpdate})
 	path := "/api/v1/workspaces/" + child.String() + "/deletion"
 	for _, method := range []string{http.MethodGet, http.MethodPut, http.MethodDelete, http.MethodPost} {
 		if r := serveAuthorized(handler, method, path, `{"at":"2030-01-02T03:04:05Z","consequenceToken":"x"}`, old, nil); r.Code != http.StatusForbidden {
@@ -103,7 +104,11 @@ func TestWorkspaceDeletionRESTRequiresDeleteScope(t *testing.T) {
 	if stale.Code != http.StatusConflict {
 		t.Fatalf("stale preview: %d %s", stale.Code, stale.Body.String())
 	}
-	preview = serveAuthorized(handler, http.MethodGet, path, "", allowed, nil)
+	restricted := serveAuthorized(handler, http.MethodGet, path, "", allowed, nil)
+	if restricted.Code != http.StatusOK || strings.Contains(restricted.Body.String(), "sender@example.com") {
+		t.Fatalf("delete-only preview disclosed child connection: %d %s", restricted.Code, restricted.Body.String())
+	}
+	preview = serveAuthorized(handler, http.MethodGet, path, "", authorized, nil)
 	if preview.Code != http.StatusOK || json.Unmarshal(preview.Body.Bytes(), &response) != nil || len(response.DirectChildren) != 1 || response.DirectChildren[0].Name != "Promoted" {
 		t.Fatalf("updated preview: %d %s", preview.Code, preview.Body.String())
 	}
@@ -119,18 +124,39 @@ func TestWorkspaceDeletionRESTRequiresDeleteScope(t *testing.T) {
 	if !foundFallback || !foundRemoved || strings.Contains(preview.Body.String(), "secret-ciphertext") {
 		t.Fatalf("connection fallback disclosure: %s", preview.Body.String())
 	}
+	checkSender := func(want string) {
+		t.Helper()
+		preview = serveAuthorized(handler, http.MethodGet, path, "", authorized, nil)
+		if preview.Code != http.StatusOK || json.Unmarshal(preview.Body.Bytes(), &response) != nil {
+			t.Fatalf("sender preview: %d %s", preview.Code, preview.Body.String())
+		}
+		for _, detail := range response.ControlDetails {
+			if detail.WorkspaceName == "Promoted" && detail.Kind == "connections" && detail.Resource == "smtp" && detail.Value == want && detail.Effect == "retained" {
+				return
+			}
+		}
+		t.Fatalf("missing surviving sender %s: %s", want, preview.Body.String())
+	}
+	if _, err := db.Exec(`INSERT INTO workspace_email_settings (workspace_id, sender_address, sender_name, host, port, username, encrypted_password, secret_key_version, created_at, updated_at) VALUES (?, 'local@example.com', '', 'localhost', 25, '', '', 0, ?, ?)`, grandchild, now, now); err != nil {
+		t.Fatal(err)
+	}
+	checkSender("local@example.com")
+	if _, err := db.Exec(`INSERT INTO managed_email_connections (workspace_id, managing_workspace_id, provider, sender_address, sender_name, host, port, username, encrypted_password, secret_key_version, encrypted_account_token, account_secret_key_version, sender_domain_status, source_updated_at, updated_at) VALUES (?, ?, 'smtp', 'inherited@example.com', '', 'localhost', 25, '', '', 0, '', 0, '', ?, ?)`, grandchild, root, now, now); err != nil {
+		t.Fatal(err)
+	}
+	checkSender("inherited@example.com")
 	at := time.Now().UTC().Add(time.Hour).Format(time.RFC3339)
-	if r := serveAuthorized(handler, http.MethodPut, path, fmt.Sprintf(`{"at":%q,"consequenceToken":%q}`, at, response.ConsequenceToken), allowed, nil); r.Code != http.StatusNoContent {
+	if r := serveAuthorized(handler, http.MethodPut, path, fmt.Sprintf(`{"at":%q,"consequenceToken":%q}`, at, response.ConsequenceToken), authorized, nil); r.Code != http.StatusNoContent {
 		t.Fatalf("schedule: %d %s", r.Code, r.Body.String())
 	}
-	if r := serveAuthorized(handler, http.MethodDelete, path, "", allowed, nil); r.Code != http.StatusNoContent {
+	if r := serveAuthorized(handler, http.MethodDelete, path, "", authorized, nil); r.Code != http.StatusNoContent {
 		t.Fatalf("cancel: %d %s", r.Code, r.Body.String())
 	}
-	preview = serveAuthorized(handler, http.MethodGet, path, "", allowed, nil)
+	preview = serveAuthorized(handler, http.MethodGet, path, "", authorized, nil)
 	if preview.Code != http.StatusOK || json.Unmarshal(preview.Body.Bytes(), &response) != nil || response.ConsequenceToken == "" {
 		t.Fatalf("preview after cancel: %d %s", preview.Code, preview.Body.String())
 	}
-	if r := serveAuthorized(handler, http.MethodPost, path, fmt.Sprintf(`{"consequenceToken":%q}`, response.ConsequenceToken), allowed, nil); r.Code != http.StatusNoContent {
+	if r := serveAuthorized(handler, http.MethodPost, path, fmt.Sprintf(`{"consequenceToken":%q}`, response.ConsequenceToken), authorized, nil); r.Code != http.StatusNoContent {
 		t.Fatalf("delete: %d %s", r.Code, r.Body.String())
 	}
 }
