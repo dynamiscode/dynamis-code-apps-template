@@ -7,9 +7,12 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
+	"example.com/dynamis-code/apps-template/internal/platform/database"
+	"example.com/dynamis-code/apps-template/internal/platform/telemetry"
 )
 
 func TestNewBuildsSQLiteApplication(t *testing.T) {
@@ -173,5 +176,49 @@ func TestNewIgnoresBootstrapEnvironmentAfterCompletion(t *testing.T) {
 	}
 	if err := second.Close(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestCloseWaitsForSQLiteConnection(t *testing.T) {
+	cfg, err := config.LoadFrom(func(string) (string, bool) { return "", false })
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.Database.SQLitePath = filepath.Join(t.TempDir(), "app.db")
+	db, err := database.Open(context.Background(), cfg.Database)
+	if err != nil {
+		t.Fatal(err)
+	}
+	provider, err := telemetry.New(context.Background(), cfg.Telemetry)
+	if err != nil {
+		db.Close()
+		t.Fatal(err)
+	}
+	conn, err := db.Conn(context.Background())
+	if err != nil {
+		db.Close()
+		provider.Shutdown(context.Background())
+		t.Fatal(err)
+	}
+	defer conn.Close()
+
+	app := &App{DB: db, Telemetry: provider}
+	done := make(chan error, 1)
+	go func() { done <- app.Close() }()
+	select {
+	case err := <-done:
+		t.Fatalf("Close returned while SQLite connection was in use: %v", err)
+	case <-time.After(50 * time.Millisecond):
+	}
+	if err := conn.Close(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("Close did not return after the connection was released")
 	}
 }

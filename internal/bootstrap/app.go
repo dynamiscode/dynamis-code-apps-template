@@ -316,5 +316,15 @@ func (a *App) Close() error {
 	if a.Jobs != nil {
 		a.Jobs.Close()
 	}
-	return errors.Join(a.DB.Close(), a.Telemetry.Shutdown(ctx))
+	var drainErr error
+	if a.DB.Stats().MaxOpenConnections == 1 {
+		// Canceled SQL transactions can release connections after their workers exit.
+		conn, err := a.DB.Conn(ctx)
+		if err != nil {
+			drainErr = err
+		} else {
+			drainErr = conn.Close()
+		}
+	}
+	return errors.Join(drainErr, a.DB.Close(), a.Telemetry.Shutdown(ctx))
 }

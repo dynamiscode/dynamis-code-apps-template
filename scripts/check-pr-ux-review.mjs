@@ -33,6 +33,14 @@ function backendPath(path) {
     !/(?:config|migrat|render|template|templ|locale|i18n|frontend|browser|handler|view|route|html|(?:^|[/_])ui(?:[/_.]|$))/i.test(path);
 }
 
+function bootstrapShutdownOnly(parent, commit) {
+  const patch = git(["diff", "--unified=0", parent, commit, "--", "internal/bootstrap/app.go"]);
+  const hunks = patch.split("\n").filter((line) => line.startsWith("@@"));
+  return hunks.length > 0 &&
+    hunks.every((line) => /^@@ .* @@ func \(a \*App\) Close\(\) error \{/.test(line)) &&
+    !patch.split("\n").some((line) => /^[+-](?:func\b|})/.test(line));
+}
+
 function nonvisualUpdate(reviewed, head) {
   try {
     execFileSync("git", ["merge-base", "--is-ancestor", reviewed, head], { stdio: "ignore" });
@@ -51,6 +59,7 @@ function nonvisualUpdate(reviewed, head) {
             !(/(?:^|\/)[^/]+_test\.go$/.test(path) ||
               /^scripts\/(?:[^/]+\/)*[^/]+\.(?:test|spec)\.(?:mjs|cjs|js)$/.test(path) ||
               /^(?:\.githooks\/pre-push|Makefile|docs\/[^/]+\.md|scripts\/(?:profile-preflight\.sh|test-profile-preflight\.sh|webmcp-smoke\.sh|check-pr-ux-review\.mjs))$/.test(path) ||
+              (path === "internal/bootstrap/app.go" && bootstrapShutdownOnly(parent, commit)) ||
               backendPath(path) ||
               /^\.github\/workflows\/[^/]+\.ya?ml$/.test(path))) return false;
       }

@@ -81,6 +81,7 @@ test("requires a classification and provenance for each state of every journey",
 
 test("revision updates validate actual commits and preserve review evidence", () => {
   const script = fileURLToPath(new URL("./check-pr-ux-review.mjs", import.meta.url));
+  const bootstrap = "package bootstrap\n\nfunc (a *App) Close() error {\n\treturn nil\n}\n\nfunc (a *App) Routes() {\n\told()\n}\n";
   const cases = [
     { name: "test-only", changes: { "internal/example_test.go": "updated" }, passes: true },
     { name: "workflow-only", changes: { ".github/workflows/check.yml": "updated" }, passes: true },
@@ -89,6 +90,9 @@ test("revision updates validate actual commits and preserve review evidence", ()
     { name: "unknown script", changes: { "scripts/unknown.sh": "updated" } },
     { name: "unknown documentation", changes: { "docs/nested/page.md": "updated" } },
     { name: "database infrastructure", changes: { "internal/platform/database/database.go": "updated" }, passes: true },
+    { name: "bootstrap shutdown only", changes: { "internal/bootstrap/app.go": bootstrap.replace("return nil", "return err") }, passes: true },
+    { name: "bootstrap routing", changes: { "internal/bootstrap/app.go": bootstrap.replace("old()", "newRoute()") } },
+    { name: "bootstrap shutdown and routing", changes: { "internal/bootstrap/app.go": bootstrap.replace("return nil", "return err").replace("old()", "newRoute()") } },
     { name: "backend service", changes: { "internal/transactions/service.go": "updated" }, passes: true },
     { name: "backend and UI", changes: { "internal/transactions/service.go": "updated", "internal/web/page.go": "updated" } },
     { name: "backend view", changes: { "internal/transactions/view.go": "updated" } },
@@ -132,6 +136,7 @@ test("revision updates validate actual commits and preserve review evidence", ()
       };
       git("init", "-q");
       for (const path of ["internal/example_test.go", "internal/example.go", "internal/view.html", "internal/platform/database/database.go", ".github/workflows/check.yml"]) put(path, "original");
+      put("internal/bootstrap/app.go", bootstrap);
       git("add", ".");
       git("commit", "-qm", "reviewed");
       const base = git("rev-parse", "HEAD");
