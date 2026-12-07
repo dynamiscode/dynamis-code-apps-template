@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"log/slog"
 	"strings"
 	"testing"
 
@@ -60,7 +61,7 @@ func testService(t *testing.T, fallback appmail.Sender) (*Service, *sql.DB, iden
 		t.Fatal(err)
 	}
 	keys := secretbox.New(map[int][]byte{config.GeneralKeyVersion: []byte("01234567890123456789012345678901")}, config.GeneralKeyVersion)
-	service := NewService(db, config.SQLite, auth, keys, fallback)
+	service := NewService(db, config.SQLite, auth, keys, fallback, slog.Default())
 	seen := new(string)
 	service.login = func(_ context.Context, cfg config.Mail, _ string) error {
 		*seen = cfg.Password

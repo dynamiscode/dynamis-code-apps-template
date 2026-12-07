@@ -4,6 +4,7 @@ package browsertest
 
 import (
 	"context"
+	"log/slog"
 	"net/http/httptest"
 	"path/filepath"
 	"testing"
@@ -46,7 +47,7 @@ func TestManagedWorkspaceLimitsJourney(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg.Storage.LocalPath = t.TempDir()
-	store, err := appfiles.NewStore(ctx, cfg.Storage)
+	store, err := appfiles.NewStore(ctx, cfg.Storage, slog.Default())
 	if err != nil {
 		t.Fatal(err)
 	}

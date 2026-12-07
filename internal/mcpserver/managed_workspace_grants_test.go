@@ -3,6 +3,7 @@ package mcpserver
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
@@ -91,7 +92,7 @@ func TestManagedGrantMCPConsent(t *testing.T) {
 	if result := callTool(t, manager, "managed_limits_update_v1", limits); result.IsError {
 		t.Fatalf("limit update: %s", contentText(result))
 	}
-	store, err := appfiles.NewStore(ctx, config.Storage{Driver: config.StorageLocal, LocalPath: t.TempDir()})
+	store, err := appfiles.NewStore(ctx, config.Storage{Driver: config.StorageLocal, LocalPath: t.TempDir()}, slog.Default())
 	if err != nil {
 		t.Fatal(err)
 	}

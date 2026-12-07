@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -42,8 +43,11 @@ type ObjectInfo struct {
 	ContentType string
 }
 
-func NewStore(ctx context.Context, cfg config.Storage) (ObjectStore, error) {
+func NewStore(ctx context.Context, cfg config.Storage, logger *slog.Logger) (ObjectStore, error) {
 	if cfg.Driver == config.StorageS3 {
+		if !cfg.S3ConfirmedPutSemantics || !cfg.S3VersionedSnapshots {
+			logger.WarnContext(ctx, "S3 file writes blocked: verify PUT and immutable versioned snapshot guarantees before enabling STORAGE_S3_CONFIRMED_PUT_SEMANTICS and STORAGE_S3_VERSIONED_SNAPSHOTS")
+		}
 		return newS3Store(ctx, cfg)
 	}
 	return newLocalStore(cfg.LocalPath)

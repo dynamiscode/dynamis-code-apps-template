@@ -8,6 +8,7 @@ import (
 	"example.com/dynamis-code/apps-template/internal/platform/database"
 	"example.com/dynamis-code/apps-template/internal/platform/secretbox"
 	"example.com/dynamis-code/apps-template/internal/workspaceemail"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
@@ -170,7 +171,7 @@ func emailWebTest(t *testing.T) (http.Handler, *sql.DB, *identity.Service, *work
 		t.Fatal(err)
 	}
 	keys := secretbox.New(map[int][]byte{config.GeneralKeyVersion: []byte("01234567890123456789012345678901")}, config.GeneralKeyVersion)
-	email := workspaceemail.NewService(db, cfg.Database.Driver, auth, keys, nil)
+	email := workspaceemail.NewService(db, cfg.Database.Driver, auth, keys, nil, slog.Default())
 	handler, err := NewHandlerWithServices(auth, nil, nil, cfg.HTTP, "", "", email)
 	if err != nil {
 		t.Fatal(err)

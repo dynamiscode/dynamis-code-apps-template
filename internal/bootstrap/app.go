@@ -130,7 +130,7 @@ func New(ctx context.Context, cfg config.Config) (*App, error) {
 	if storageConfig.Driver == config.StorageLocal {
 		storageConfig.S3Prefix = ""
 	}
-	objectStore, err := appfiles.NewStore(ctx, storageConfig)
+	objectStore, err := appfiles.NewStore(ctx, storageConfig, slog.Default())
 	if err != nil {
 		db.Close()
 		telemetryProvider.Shutdown(context.Background())
@@ -170,7 +170,7 @@ func New(ctx context.Context, cfg config.Config) (*App, error) {
 	// Routes invitations through each workspace's SMTP and account email through the instance sender.
 	mailer := workspaceemail.NewService(
 		db, cfg.Database.Driver, identityService,
-		secretbox.New(cfg.Encryption.Keys, cfg.Encryption.Primary), instanceMailer,
+		secretbox.New(cfg.Encryption.Keys, cfg.Encryption.Primary), instanceMailer, slog.Default(),
 	)
 	if err := jobQueue.Register(jobs.EmailJobKind, jobs.EmailHandler(jobQueue, mailer, identityService)); err != nil {
 		db.Close()

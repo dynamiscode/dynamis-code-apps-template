@@ -3,6 +3,7 @@ package workspaceemail
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"testing"
 	"time"
 
@@ -29,7 +30,7 @@ func TestPostgresManagedConnectionLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	keys := secretbox.New(map[int][]byte{config.GeneralKeyVersion: []byte("01234567890123456789012345678901")}, config.GeneralKeyVersion)
-	service := NewService(db, config.Postgres, auth, keys, nil)
+	service := NewService(db, config.Postgres, auth, keys, nil, slog.Default())
 	service.login = func(context.Context, config.Mail, string) error { return nil }
 	input := validInput("")
 	input.Username = ""

@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
@@ -24,7 +25,7 @@ func TestAgreementFileChoicesAuthorizationAndWorkspace(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg.Storage.LocalPath = t.TempDir()
-	store, err := appfiles.NewStore(ctx, cfg.Storage)
+	store, err := appfiles.NewStore(ctx, cfg.Storage, slog.Default())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +94,7 @@ func TestAgreementPickerPaginationAndSubmission(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg.Storage.LocalPath = t.TempDir()
-	store, err := appfiles.NewStore(ctx, cfg.Storage)
+	store, err := appfiles.NewStore(ctx, cfg.Storage, slog.Default())
 	if err != nil {
 		t.Fatal(err)
 	}

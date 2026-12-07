@@ -5,6 +5,7 @@ package browsertest
 import (
 	"context"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -84,7 +85,7 @@ func TestManagedConnectionJourney(t *testing.T) {
 	}))
 	defer provider.Close()
 	keys := secretbox.New(map[int][]byte{config.GeneralKeyVersion: []byte("01234567890123456789012345678901")}, config.GeneralKeyVersion)
-	mailer := workspaceemail.NewService(db, cfg.Database.Driver, auth, keys, nil)
+	mailer := workspaceemail.NewService(db, cfg.Database.Driver, auth, keys, nil, slog.Default())
 	mailer.SetResendBaseURL(provider.URL)
 	input := workspaceemail.SaveInput{Provider: workspaceemail.ProviderResend, SenderAddress: "sender@example.com", Password: "test-key"}
 	if err := mailer.Save(ctx, manager, owner.WorkspaceID, input, identity.AuditContext{}); err != nil {

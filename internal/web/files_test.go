@@ -10,6 +10,7 @@ import (
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 	"example.com/dynamis-code/apps-template/internal/platform/database"
 	"html"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -60,7 +61,7 @@ func newFilesTestEnv(t *testing.T, maxObjectBytes, maxWorkspaceBytes int64) file
 	if err != nil {
 		t.Fatal(err)
 	}
-	store, err := appfiles.NewStore(ctx, cfg.Storage)
+	store, err := appfiles.NewStore(ctx, cfg.Storage, slog.Default())
 	if err != nil {
 		t.Fatal(err)
 	}

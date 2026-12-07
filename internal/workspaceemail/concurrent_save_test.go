@@ -3,6 +3,7 @@ package workspaceemail
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"testing"
 	"time"
 
@@ -58,7 +59,7 @@ func exerciseConcurrentRotation(t *testing.T, a, b *Service, actor identity.Prin
 
 func TestConcurrentBlankSaveDoesNotUndoRotationSQLite(t *testing.T) {
 	a, _, actor, _ := testService(t, nil)
-	b := NewService(a.db, a.driver, a.auth, a.secrets, nil)
+	b := NewService(a.db, a.driver, a.auth, a.secrets, nil, a.logger)
 	exerciseConcurrentRotation(t, a, b, actor)
 }
 
@@ -78,7 +79,7 @@ func TestConcurrentBlankSaveDoesNotUndoRotationPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	keys := secretbox.New(map[int][]byte{config.GeneralKeyVersion: []byte("01234567890123456789012345678901")}, config.GeneralKeyVersion)
-	a := NewService(db, config.Postgres, auth, keys, nil)
-	b := NewService(db, config.Postgres, auth, keys, nil)
+	a := NewService(db, config.Postgres, auth, keys, nil, slog.Default())
+	b := NewService(db, config.Postgres, auth, keys, nil, slog.Default())
 	exerciseConcurrentRotation(t, a, b, actor)
 }

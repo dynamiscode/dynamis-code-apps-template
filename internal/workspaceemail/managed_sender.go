@@ -2,7 +2,6 @@ package workspaceemail
 
 import (
 	"context"
-	"log/slog"
 	"time"
 
 	"example.com/dynamis-code/apps-template/internal/identity"
@@ -39,7 +38,7 @@ func (s *managedSender) record(ctx context.Context, err error) error {
 	recordCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
 	defer cancel()
 	if _, updateErr := s.service.exec(recordCtx, s.service.db, `UPDATE managed_email_connections SET delivery_failed = ? WHERE workspace_id = ? AND managing_workspace_id = ? AND updated_at = ?`, failed, s.target, s.manager, s.version); updateErr != nil {
-		slog.Error("could not record managed email delivery status")
+		s.service.logger.ErrorContext(recordCtx, "could not record managed email delivery status")
 	}
 	return err
 }

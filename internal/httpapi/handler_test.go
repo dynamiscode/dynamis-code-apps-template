@@ -391,7 +391,7 @@ func testHandlerWithBodyLimit(t *testing.T, storage func(*config.Storage), bodyL
 	if err := jobQueue.RegisterExhausted(webhooks.JobKind, webhookService.HandleExhaustedJob); err != nil {
 		t.Fatal(err)
 	}
-	objectStore, err := appfiles.NewStore(ctx, cfg.Storage)
+	objectStore, err := appfiles.NewStore(ctx, cfg.Storage, slog.Default())
 	if err != nil {
 		t.Fatal(err)
 	}

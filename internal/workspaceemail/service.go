@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/mail"
 	"strings"
 	"time"
@@ -120,6 +121,7 @@ type Service struct {
 	auth     *identity.Service
 	secrets  secretbox.Keyring
 	fallback appmail.Sender
+	logger   *slog.Logger
 	// resendBase and postmarkBase are provider API origins; tests point them at fake servers.
 	resendBase   string
 	postmarkBase string
@@ -128,9 +130,9 @@ type Service struct {
 }
 
 // NewService takes the instance sender (env config) as the fallback and for account email.
-func NewService(db *sql.DB, driver config.DatabaseDriver, auth *identity.Service, secrets secretbox.Keyring, fallback appmail.Sender) *Service {
+func NewService(db *sql.DB, driver config.DatabaseDriver, auth *identity.Service, secrets secretbox.Keyring, fallback appmail.Sender, logger *slog.Logger) *Service {
 	service := &Service{
-		db: db, driver: driver, auth: auth, secrets: secrets, fallback: fallback,
+		db: db, driver: driver, auth: auth, secrets: secrets, fallback: fallback, logger: logger,
 		resendBase:   appmail.ResendBaseURL,
 		postmarkBase: appmail.PostmarkBaseURL,
 		login: func(ctx context.Context, cfg config.Mail, senderName string) error {

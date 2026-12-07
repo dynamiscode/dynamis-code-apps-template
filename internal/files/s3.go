@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log/slog"
 	"net/http"
 	"os"
 	"time"
@@ -31,9 +30,6 @@ type s3Store struct {
 }
 
 func newS3Store(ctx context.Context, cfg config.Storage) (*s3Store, error) {
-	if !cfg.S3ConfirmedPutSemantics || !cfg.S3VersionedSnapshots {
-		slog.WarnContext(ctx, "S3 file writes blocked: verify PUT and immutable versioned snapshot guarantees before enabling STORAGE_S3_CONFIRMED_PUT_SEMANTICS and STORAGE_S3_VERSIONED_SNAPSHOTS")
-	}
 	awsCfg, err := awsconfig.LoadDefaultConfig(ctx, awsconfig.WithRegion(cfg.S3Region))
 	if err != nil {
 		return nil, err
