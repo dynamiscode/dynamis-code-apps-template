@@ -87,10 +87,19 @@ func TestManagementPresetRetainedBytesInvitationAndConsent(t *testing.T) {
 	check(&value)
 	apply(ManagementPresetControls{RetainedBytes: &PresetLimit{Action: PresetReset}})
 	check(nil)
+	if _, err := service.PreviewManagementPreset(ctx, manager, target, ManagementPresetControls{RetainedBytes: &PresetLimit{Action: PresetSet, Value: -1}}); !errors.Is(err, ErrInvalidProfile) {
+		t.Fatalf("negative retained-byte limit accepted: %v", err)
+	}
+	if _, err := service.PreviewManagementPresetInvitation(ctx, manager, "other@example.com", ManagementPresetControls{RetainedBytes: &PresetLimit{Action: PresetSet, Value: 1}}); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("retained-byte control without grant accepted: %v", err)
+	}
 	if _, err := db.Exec(`DELETE FROM schema_migrations WHERE version = 14`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := service.PreviewManagementPreset(ctx, manager, target, ManagementPresetControls{RetainedBytes: &PresetLimit{Action: PresetSet, Value: 1}}); !errors.Is(err, ErrManagementPresetUnavailable) {
 		t.Fatalf("uninstalled file metric accepted: %v", err)
+	}
+	if _, err := service.PreviewManagementPresetInvitation(ctx, manager, "other@example.com", ManagementPresetControls{Grants: &grants, RetainedBytes: &PresetLimit{Action: PresetSet, Value: 1}}); !errors.Is(err, ErrManagementPresetUnavailable) {
+		t.Fatalf("uninstalled file metric accepted in invitation: %v", err)
 	}
 }
