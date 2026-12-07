@@ -2,7 +2,9 @@ package identity
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 )
@@ -158,5 +160,99 @@ func TestScheduledWorkspaceDeletionRechecksOwner(t *testing.T) {
 	}
 	if scheduled != 0 || deleted != 0 || notified != 1 {
 		t.Fatalf("scheduled=%d deleted=%d notified=%d", scheduled, deleted, notified)
+	}
+}
+
+func TestWorkspaceDeletionReviewExpiresAndCannotBeReplayed(t *testing.T) {
+	s, db := newTestService(t)
+	ctx := context.Background()
+	root := bootstrapOwner(t, s)
+	workspace := insertWorkspace(t, s, db, "Managed")
+	insertMembership(t, s, db, workspace, root.UserID, Owner)
+	if _, err := db.Exec(`INSERT INTO managed_workspace_relationships (workspace_id, managing_workspace_id, created_at, grants) VALUES (?, ?, ?, ?)`, workspace, root.WorkspaceID, timestamp(s.now()), encodeManagementGrants(ManagementGrants{})); err != nil {
+		t.Fatal(err)
+	}
+	actor := mustAuthorize(t, s, root.UserID, workspace, WorkspaceDelete)
+	preview, err := s.PreviewWorkspaceDeletion(ctx, actor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ScheduleWorkspaceDeletion(ctx, actor, s.now().Add(time.Hour), preview.ConsequenceToken, AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ScheduleWorkspaceDeletion(ctx, actor, s.now().Add(time.Hour), preview.ConsequenceToken, AuditContext{}); !errors.Is(err, ErrWorkspaceDeletionChanged) {
+		t.Fatalf("replayed review: %v", err)
+	}
+	preview, err = s.PreviewWorkspaceDeletion(ctx, actor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`UPDATE workspace_deletion_reviews SET expires_at = ? WHERE secret_hash = ?`, timestamp(s.now().Add(-time.Second)), hashSecret(preview.ConsequenceToken)); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteWorkspace(ctx, actor, preview.ConsequenceToken, AuditContext{}); !errors.Is(err, ErrWorkspaceDeletionChanged) {
+		t.Fatalf("expired review: %v", err)
+	}
+}
+
+func TestWorkspaceDeletionReviewsControlsWithoutExposingDescendants(t *testing.T) {
+	s, db := newTestService(t)
+	ctx := context.Background()
+	root := bootstrapOwner(t, s)
+	workspace := insertWorkspace(t, s, db, "Managed")
+	child := insertWorkspace(t, s, db, "Direct child")
+	hidden := insertWorkspace(t, s, db, "Secret descendant")
+	insertMembership(t, s, db, workspace, root.UserID, Owner)
+	for _, edge := range []struct {
+		child, parent WorkspaceID
+		grants        ManagementGrants
+	}{
+		{workspace, root.WorkspaceID, unrestrictedManagementGrants()},
+		{child, workspace, ManagementGrants{}},
+		{hidden, child, unrestrictedManagementGrants()},
+	} {
+		if _, err := db.Exec(`INSERT INTO managed_workspace_relationships (workspace_id, managing_workspace_id, created_at, grants) VALUES (?, ?, ?, ?)`, edge.child, edge.parent, timestamp(s.now()), encodeManagementGrants(edge.grants)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := db.Exec(`INSERT INTO managed_workspace_limits (workspace_id, membership_limit) VALUES (?, 7)`, workspace); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO managed_feature_restrictions (workspace_id, feature) VALUES (?, 'private-feature')`, child); err != nil {
+		t.Fatal(err)
+	}
+	actor := mustAuthorize(t, s, root.UserID, workspace, WorkspaceDelete)
+	preview, err := s.PreviewWorkspaceDeletion(ctx, actor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(preview.DirectChildren) != 1 || preview.DirectChildren[0].ID != child {
+		t.Fatalf("children: %+v", preview.DirectChildren)
+	}
+	encoded, err := json.Marshal(preview.ControlDetails)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(encoded), `"resource":"memberships"`) || !strings.Contains(string(encoded), `"value":"7"`) {
+		t.Fatalf("missing workspace limit: %s", encoded)
+	}
+	if strings.Contains(string(encoded), "private-feature") || strings.Contains(string(encoded), "Secret descendant") {
+		t.Fatalf("exposed inaccessible controls: %s", encoded)
+	}
+	if _, err := db.Exec(`UPDATE managed_workspace_limits SET membership_limit = 8 WHERE workspace_id = ?`, workspace); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteWorkspace(ctx, actor, preview.ConsequenceToken, AuditContext{}); !errors.Is(err, ErrWorkspaceDeletionChanged) {
+		t.Fatalf("changed limit: %v", err)
+	}
+	preview, err = s.PreviewWorkspaceDeletion(ctx, actor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO managed_email_connections (workspace_id, managing_workspace_id, provider, sender_address, sender_name, host, port, username, encrypted_password, secret_key_version, encrypted_account_token, account_secret_key_version, sender_domain_status, source_updated_at, updated_at) VALUES (?, ?, 'smtp', 'sender@example.com', '', 'localhost', 25, '', 'secret-ciphertext', 1, '', 0, '', ?, ?)`, hidden, child, timestamp(s.now()), timestamp(s.now())); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteWorkspace(ctx, actor, preview.ConsequenceToken, AuditContext{}); !errors.Is(err, ErrWorkspaceDeletionChanged) {
+		t.Fatalf("changed connection: %v", err)
 	}
 }
