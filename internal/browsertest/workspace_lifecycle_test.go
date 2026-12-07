@@ -39,8 +39,43 @@ func TestManagedWorkspaceDeletionAndRecoveryJourney(t *testing.T) {
 	click(t, owner, `button[value="accept"]`)
 	eventually(t, owner, `document.body.textContent.includes("Lifecycle browser workspace")`, "workspace was not created")
 	workspace := eval[string](t, owner, `location.pathname`)
+	navigate(t, owner, workspace+"/settings/managed-workspaces")
+	fill(t, owner, "#managed-email", fixtureOwnerEmail)
+	click(t, owner, `button[value="review"]`)
+	click(t, owner, `button[value="send"]`)
+	waitVisible(t, owner, `input[aria-label="Invitation link"]`)
+	childLink := eval[string](t, owner, `document.querySelector('input[aria-label="Invitation link"]').value`)
+	if strings.HasPrefix(childLink, "/") {
+		childLink = baseURL + childLink
+	}
+	run(t, manager, chromedp.Navigate(childLink))
+	waitVisible(t, manager, "#managed-name")
+	fill(t, manager, "#managed-name", "Promoted browser workspace")
+	click(t, manager, `button[value="accept"]`)
+	eventually(t, manager, `document.body.textContent.includes("Promoted browser workspace")`, "child workspace was not created")
+	navigate(t, owner, workspace+"/settings/managed-workspaces")
+	fill(t, owner, "#managed-email", fixtureOwnerEmail)
+	click(t, owner, `button[value="review"]`)
+	click(t, owner, `button[value="send"]`)
+	waitVisible(t, owner, `input[aria-label="Invitation link"]`)
+	childLink = eval[string](t, owner, `document.querySelector('input[aria-label="Invitation link"]').value`)
+	if strings.HasPrefix(childLink, "/") {
+		childLink = baseURL + childLink
+	}
+	run(t, manager, chromedp.Navigate(childLink))
+	waitVisible(t, manager, "#managed-name")
+	fill(t, manager, "#managed-name", "Recovery browser workspace")
+	click(t, manager, `button[value="accept"]`)
+	eventually(t, manager, `document.body.textContent.includes("Recovery browser workspace")`, "recovery workspace was not created")
+	childWorkspace := eval[string](t, manager, `location.pathname`)
+	navigate(t, manager, childWorkspace+"/settings/deletion")
+	waitVisible(t, manager, "#deletion-preview")
+	click(t, manager, `input[name="confirm"]`)
+	click(t, manager, `button[value="delete"]`)
+	waitVisible(t, manager, `section[aria-label="Recovery browser workspace"] button`)
 	navigate(t, owner, workspace+"/settings/deletion")
 	waitVisible(t, owner, "#deletion-preview")
+	eventually(t, owner, `document.querySelector("#deletion-preview").parentElement.textContent.includes("Promoted browser workspace")`, "deletion preview omitted the direct child")
 	expectFocused(t, owner, "h1")
 	expectNoOverflow(t, owner, 320)
 	expectAxeClean(t, owner)
@@ -58,12 +93,22 @@ func TestManagedWorkspaceDeletionAndRecoveryJourney(t *testing.T) {
 	click(t, owner, `input[name="confirm"]`)
 	click(t, owner, `button[value="delete"]`)
 	waitVisible(t, owner, `form[action^="/recoverable-workspaces/"] button`)
+	navigate(t, manager, root+"/settings/managed-workspaces")
+	eventually(t, manager, `document.body.textContent.includes("Promoted browser workspace")`, "direct child was not promoted")
 	expectNoOverflow(t, owner, 320)
 	expectAxeClean(t, owner)
 	navigate(t, manager, "/recoverable-workspaces")
+	eventually(t, manager, `document.querySelector('section[aria-label="Recovery browser workspace"]').textContent.includes("temporarily unavailable")`, "original manager unavailability was not explained")
+	if eval[bool](t, manager, `document.querySelector('section[aria-label="Recovery browser workspace"] form') !== null`) {
+		t.Fatal("restore was offered while the original manager was unavailable")
+	}
 	if eval[bool](t, manager, `document.body.textContent.includes("Lifecycle browser workspace")`) {
 		t.Fatal("manager saw another owner's deleted workspace")
 	}
 	click(t, owner, `form[action^="/recoverable-workspaces/"] button`)
 	eventually(t, owner, `document.body.textContent.includes("Lifecycle browser workspace")`, "restored workspace was not listed")
+	navigate(t, manager, "/recoverable-workspaces")
+	waitVisible(t, manager, `section[aria-label="Recovery browser workspace"] form button`)
+	click(t, manager, `section[aria-label="Recovery browser workspace"] form button`)
+	eventually(t, manager, `document.body.textContent.includes("Recovery browser workspace")`, "child workspace was not restored")
 }
