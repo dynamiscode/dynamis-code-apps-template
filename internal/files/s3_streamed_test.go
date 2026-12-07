@@ -445,13 +445,20 @@ func TestS3LargeConfirmedObjectResumesWithFullStream(t *testing.T) {
 	if _, err := service.Initiate(ctx, actor, owner.WorkspaceID, InitiateInput{OriginalName: "blocked.txt", Size: 1}, identity.AuditContext{}); !errors.Is(err, identity.ErrManagedWorkspaceCapacityUncertain) {
 		t.Fatalf("growth with unverified S3 object = %v", err)
 	}
-	interrupted, cancel := context.WithTimeout(ctx, 50*time.Millisecond)
-	defer cancel()
-	if err := service.ReconcileConfirmedS3(interrupted); !errors.Is(err, identity.ErrManagedWorkspaceCapacityUncertain) {
-		t.Fatalf("interrupted S3 verification = %v", err)
-	}
-	if err := db.QueryRow(`SELECT accounting_uncertain FROM files WHERE id = ?`, file.ID).Scan(&uncertain); err != nil || uncertain != 1 {
-		t.Fatalf("interrupted S3 uncertainty = %d: %v", uncertain, err)
+	for range 2 {
+		interrupted, cancel := context.WithTimeout(ctx, 50*time.Millisecond)
+		restarted := NewService(db, config.SQLite, auth, store, 20<<20, 40<<20, 0, "large")
+		err := restarted.ReconcileConfirmedS3(interrupted)
+		cancel()
+		if !errors.Is(err, identity.ErrManagedWorkspaceCapacityUncertain) {
+			t.Fatalf("interrupted S3 verification = %v", err)
+		}
+		if err := db.QueryRow(`SELECT size, accounting_uncertain FROM files WHERE id = ?`, file.ID).Scan(&size, &uncertain); err != nil || size != 17<<20 || uncertain != 1 {
+			t.Fatalf("interrupted S3 accounting = %d, uncertain = %d: %v", size, uncertain, err)
+		}
+		if _, err := restarted.Initiate(ctx, actor, owner.WorkspaceID, InitiateInput{OriginalName: "blocked.txt", Size: 1}, identity.AuditContext{}); !errors.Is(err, identity.ErrManagedWorkspaceCapacityUncertain) {
+			t.Fatalf("growth after interrupted S3 verification = %v", err)
+		}
 	}
 	restarted := NewService(db, config.SQLite, auth, store, 20<<20, 40<<20, 0, "large")
 	if err := restarted.ReconcileConfirmedS3(ctx); err != nil {

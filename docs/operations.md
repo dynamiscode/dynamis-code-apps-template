@@ -229,6 +229,11 @@ it: mixed settings allow an enabled instance to accept writes. Older binaries do
 not enforce the marker or this setting; do not roll back to them with managed
 file writes enabled. Preserve the database and object-store backup for recovery.
 
+An interrupted S3 verification restarts from the beginning. Repeated process
+interruptions can prevent large objects from being verified and keep affected
+growth blocked. Keep one worker running long enough to finish the full read;
+do not clear uncertainty or lower charges to work around interrupted scans.
+
 Legacy or ambiguous S3 keys have no writer completion proof and remain blocked.
 For those keys, obtain provider evidence that every write and multipart operation
 has stopped and identify an immutable object version for each exact key. Contact
