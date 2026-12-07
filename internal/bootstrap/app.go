@@ -48,6 +48,7 @@ type App struct {
 	Telemetry                    *telemetry.Provider
 	stopManagedInvitationCleanup func()
 	stopFileCleanup              func()
+	stopWorkspaceLifecycle       func()
 }
 
 func New(ctx context.Context, cfg config.Config) (*App, error) {
@@ -231,6 +232,7 @@ func New(ctx context.Context, cfg config.Config) (*App, error) {
 	mux.Handle("/", httpapi.Wrap(webHandler.Routes(), cfg.HTTP, slog.Default()))
 	stopCleanup := startManagedInvitationCleanup(ctx, identityService)
 	stopFiles := startFileCleanup(ctx, fileService)
+	stopLifecycle := startWorkspaceLifecycle(ctx, identityService.ProcessScheduledWorkspaceDeletions, identityService.BeginExpiredWorkspaceCleanup, fileService.CleanupExpiredWorkspaces, time.Minute)
 
 	return &App{
 		DB: db, Identity: identityService, OIDC: oidcRegistry,
@@ -238,6 +240,7 @@ func New(ctx context.Context, cfg config.Config) (*App, error) {
 		Files: fileService, Jobs: jobQueue,
 		stopManagedInvitationCleanup: stopCleanup,
 		stopFileCleanup:              stopFiles,
+		stopWorkspaceLifecycle:       stopLifecycle,
 		Handler:                      telemetry.HTTPHandler(localHTTPOnly(httpapi.LimitPublicIntake(mux, cfg.HTTP.RequestsPerMinute), cfg.HTTP.Secure)), Telemetry: telemetryProvider,
 	}, nil
 }
@@ -306,6 +309,9 @@ func (a *App) Close() error {
 	}
 	if a.stopFileCleanup != nil {
 		a.stopFileCleanup()
+	}
+	if a.stopWorkspaceLifecycle != nil {
+		a.stopWorkspaceLifecycle()
 	}
 	if a.Jobs != nil {
 		a.Jobs.Close()
