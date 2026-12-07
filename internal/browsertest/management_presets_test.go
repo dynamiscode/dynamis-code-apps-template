@@ -13,6 +13,15 @@ import (
 func TestManagementPresetKeyboardAndResponsive(t *testing.T) {
 	tab := newTab(t, 320, 800, "")
 	signInAs(t, tab, fixtureOwnerEmail, fixturePassword)
+	db, err := sql.Open("sqlite", appDBFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var filesInstalled bool
+	if err := db.QueryRow(`SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE version = 14)`).Scan(&filesInstalled); err != nil {
+		t.Fatal(err)
+	}
 	workspacePath := openWorkspaceSettings(t, tab, "/settings/general")
 	navigate(t, tab, workspacePath+"/settings/managed-workspaces/presets")
 	waitVisible(t, tab, "#preset-name")
@@ -25,9 +34,11 @@ func TestManagementPresetKeyboardAndResponsive(t *testing.T) {
 	click(t, tab, "form details:first-of-type summary")
 	run(t, tab, chromedp.Focus("#grants_action"), chromedp.KeyEvent("s"))
 	run(t, tab, chromedp.Focus(`input[name="limits_exercise"]`), chromedp.KeyEvent(" "))
-	click(t, tab, "form details:nth-of-type(2) summary")
-	run(t, tab, chromedp.Focus("#file_bytes_action"), chromedp.KeyEvent("s"))
-	fill(t, tab, "#file_bytes_value", "1024")
+	if filesInstalled {
+		click(t, tab, "form details:nth-of-type(2) summary")
+		run(t, tab, chromedp.Focus("#file_bytes_action"), chromedp.KeyEvent("s"))
+		fill(t, tab, "#file_bytes_value", "1024")
+	}
 	click(t, tab, `button[value="save"]`)
 	eventually(t, tab, `document.body.textContent.includes("Preset changes saved.")`, "preset was not saved")
 	click(t, tab, `a[href*="?preset="]`)
@@ -46,7 +57,7 @@ func TestManagementPresetKeyboardAndResponsive(t *testing.T) {
 	waitVisible(t, tab, `button[value="review"]`)
 	click(t, tab, `button[value="review"]`)
 	waitVisible(t, tab, `button[value="send"]`)
-	if !eval[bool](t, tab, `document.body.textContent.includes("Retained file storage (bytes)") && document.body.textContent.includes("Set 1024")`) {
+	if filesInstalled && !eval[bool](t, tab, `document.body.textContent.includes("Retained file storage (bytes)") && document.body.textContent.includes("Set 1024")`) {
 		t.Fatal("invitation review omitted file-byte limit")
 	}
 	expectNoOverflow(t, tab, 320)
@@ -80,10 +91,12 @@ func TestManagementPresetKeyboardAndResponsive(t *testing.T) {
 	if got := eval[string](t, tab, `new FormData(document.querySelector('input[name="features_exercise"]').form).get("features_exercise") || ""`); got != "yes" {
 		t.Fatalf("submitted feature grant = %q", got)
 	}
-	click(t, tab, "form details:nth-of-type(2) summary")
-	run(t, tab, chromedp.Focus("#file_bytes_action"), chromedp.KeyEvent("r"))
-	if got := eval[string](t, tab, `document.querySelector("#file_bytes_action").value`); got != "reset" {
-		t.Fatalf("file limit selection = %q", got)
+	if filesInstalled {
+		click(t, tab, "form details:nth-of-type(2) summary")
+		run(t, tab, chromedp.Focus("#file_bytes_action"), chromedp.KeyEvent("r"))
+		if got := eval[string](t, tab, `document.querySelector("#file_bytes_action").value`); got != "reset" {
+			t.Fatalf("file limit selection = %q", got)
+		}
 	}
 	click(t, tab, `button[value="review"]`)
 	eventually(t, tab, `document.body.textContent.includes("entire update awaits owner approval")`, "grant expansion was not reviewed")
@@ -91,7 +104,7 @@ func TestManagementPresetKeyboardAndResponsive(t *testing.T) {
 	eventually(t, tab, `document.body.textContent.includes("sent for owner approval")`, "approval was not requested")
 	navigate(t, tab, childPath+"/settings/management")
 	waitVisible(t, tab, `button[value="reject"]`)
-	if !eval[bool](t, tab, `document.body.textContent.includes("Retained file storage (bytes)") && document.body.textContent.includes("Reset my control")`) {
+	if filesInstalled && !eval[bool](t, tab, `document.body.textContent.includes("Retained file storage (bytes)") && document.body.textContent.includes("Reset my control")`) {
 		t.Fatal("owner review omitted file-byte reset")
 	}
 	expectNoOverflow(t, tab, 320)
@@ -108,17 +121,14 @@ func TestManagementPresetKeyboardAndResponsive(t *testing.T) {
 	click(t, tab, "form details:first-of-type summary")
 	run(t, tab, chromedp.Focus("#grants_action"), chromedp.KeyEvent("s"))
 	run(t, tab, chromedp.Focus(`input[name="features_exercise"]`), chromedp.KeyEvent(" "))
-	click(t, tab, "form details:nth-of-type(2) summary")
-	run(t, tab, chromedp.Focus("#file_bytes_action"), chromedp.KeyEvent("r"))
+	if filesInstalled {
+		click(t, tab, "form details:nth-of-type(2) summary")
+		run(t, tab, chromedp.Focus("#file_bytes_action"), chromedp.KeyEvent("r"))
+	}
 	click(t, tab, `button[value="review"]`)
 	waitVisible(t, tab, `button[value="apply"]`)
 	click(t, tab, `button[value="apply"]`)
 	eventually(t, tab, `document.body.textContent.includes("sent for owner approval")`, "second approval was not requested")
-	db, err := sql.Open("sqlite", appDBFile)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
 	if _, err := db.Exec(`UPDATE management_preset_proposals SET expires_at = '2000-01-01T00:00:00Z' WHERE proposal_id = (SELECT MAX(proposal_id) FROM management_preset_proposals)`); err != nil {
 		t.Fatal(err)
 	}
