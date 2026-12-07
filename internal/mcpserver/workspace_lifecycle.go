@@ -18,27 +18,27 @@ type lifecycleScheduleInput struct {
 	At          time.Time        `json:"at"`
 }
 type lifecycleChild struct {
-	ID   identity.WorkspaceID `json:"id"`
-	Name string               `json:"name"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }
 type lifecyclePreview struct {
-	WorkspaceID      identity.WorkspaceID `json:"workspaceId"`
-	WorkspaceName    string               `json:"workspaceName"`
-	ManagerID        identity.WorkspaceID `json:"managerId"`
-	ManagerName      string               `json:"managerName"`
-	DirectChildren   []lifecycleChild     `json:"directChildren"`
-	RecoveryDeadline time.Time            `json:"recoveryDeadline"`
-	ScheduledAt      *time.Time           `json:"scheduledAt"`
-	ConsequenceToken string               `json:"consequenceToken"`
-	AffectedControls []string             `json:"affectedControls"`
+	WorkspaceID      string           `json:"workspaceId"`
+	WorkspaceName    string           `json:"workspaceName"`
+	ManagerID        string           `json:"managerId"`
+	ManagerName      string           `json:"managerName"`
+	DirectChildren   []lifecycleChild `json:"directChildren"`
+	RecoveryDeadline time.Time        `json:"recoveryDeadline"`
+	ScheduledAt      *time.Time       `json:"scheduledAt"`
+	ConsequenceToken string           `json:"consequenceToken"`
+	AffectedControls []string         `json:"affectedControls"`
 }
 type lifecycleRecovery struct {
-	WorkspaceID       identity.WorkspaceID `json:"workspaceId"`
-	WorkspaceName     string               `json:"workspaceName"`
-	ManagerID         identity.WorkspaceID `json:"managerId"`
-	ManagerName       string               `json:"managerName"`
-	RecoveryDeadline  time.Time            `json:"recoveryDeadline"`
-	UnavailableReason string               `json:"unavailableReason"`
+	WorkspaceID       string    `json:"workspaceId"`
+	WorkspaceName     string    `json:"workspaceName"`
+	ManagerID         string    `json:"managerId"`
+	ManagerName       string    `json:"managerName"`
+	RecoveryDeadline  time.Time `json:"recoveryDeadline"`
+	UnavailableReason string    `json:"unavailableReason"`
 }
 type lifecycleRecoveryList struct {
 	Workspaces []lifecycleRecovery `json:"workspaces"`
@@ -76,9 +76,12 @@ func registerLifecycleTools(h *handler, server *mcp.Server) {
 		run.err = lifecycleToolError(err)
 		children := make([]lifecycleChild, 0, len(v.DirectChildren))
 		for _, child := range v.DirectChildren {
-			children = append(children, lifecycleChild{child.ID, child.Name})
+			children = append(children, lifecycleChild{child.ID.String(), child.Name})
 		}
-		return lifecyclePreview{v.WorkspaceID, v.WorkspaceName, v.ManagerID, v.ManagerName, children, v.RecoveryDeadline, v.ScheduledAt, v.ConsequenceToken, v.AffectedControls}, run
+		if v.AffectedControls == nil {
+			v.AffectedControls = []string{}
+		}
+		return lifecyclePreview{v.WorkspaceID.String(), v.WorkspaceName, v.ManagerID.String(), v.ManagerName, children, v.RecoveryDeadline, v.ScheduledAt, v.ConsequenceToken, v.AffectedControls}, run
 	})
 	addTool(server, h, &mcp.Tool{Name: "workspace_deletion_schedule_v1", Description: "Schedule deletion; owner authority and consequences are rechecked at execution.", Annotations: write}, nil, func(ctx context.Context, req *mcp.CallToolRequest, input lifecycleScheduleInput) (managedGrantMutationOutput, toolRun) {
 		actor := principal(req)
@@ -156,7 +159,7 @@ func registerLifecycleTools(h *handler, server *mcp.Server) {
 		run.err = lifecycleToolError(err)
 		result := make([]lifecycleRecovery, 0, len(items))
 		for _, v := range items {
-			result = append(result, lifecycleRecovery{v.WorkspaceID, v.WorkspaceName, v.ManagerID, v.ManagerName, v.RecoveryDeadline, v.UnavailableReason})
+			result = append(result, lifecycleRecovery{v.WorkspaceID.String(), v.WorkspaceName, v.ManagerID.String(), v.ManagerName, v.RecoveryDeadline, v.UnavailableReason})
 		}
 		return lifecycleRecoveryList{result}, run
 	})

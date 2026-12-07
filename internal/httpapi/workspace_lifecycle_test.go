@@ -10,7 +10,7 @@ import (
 )
 
 func TestWorkspaceLifecycleBearerScope(t *testing.T) {
-	handler, db, workspace, ownerToken := testHandler(t)
+	handler, db, workspace, _ := testHandler(t)
 	service, err := identity.NewService(db, config.SQLite)
 	if err != nil {
 		t.Fatal(err)
@@ -28,6 +28,10 @@ func TestWorkspaceLifecycleBearerScope(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	deleteToken, err := service.CreateAPIToken(context.Background(), actor, "delete", []identity.Permission{identity.WorkspaceDelete}, nil, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
 	path := "/api/v1/workspaces/" + workspace + "/deletion"
 	if r := serveAuthorized(handler, http.MethodGet, path, "", "", nil); r.Code != http.StatusUnauthorized {
 		t.Fatalf("anonymous preview: %d", r.Code)
@@ -38,7 +42,7 @@ func TestWorkspaceLifecycleBearerScope(t *testing.T) {
 	if r := serveAuthorized(handler, http.MethodPost, "/api/v1/recoverable-workspaces/"+workspace+"/restore", "", readOnly.Secret, nil); r.Code != http.StatusForbidden {
 		t.Fatalf("read-only restore: %d %s", r.Code, r.Body.String())
 	}
-	if r := serveAuthorized(handler, http.MethodPost, path, `{"consequenceToken":"token","userId":"other"}`, ownerToken, nil); r.Code != http.StatusBadRequest {
+	if r := serveAuthorized(handler, http.MethodPost, path, `{"consequenceToken":"token","userId":"other"}`, deleteToken.Secret, nil); r.Code != http.StatusBadRequest {
 		t.Fatalf("untrusted identity accepted: %d %s", r.Code, r.Body.String())
 	}
 }
