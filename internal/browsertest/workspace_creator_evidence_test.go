@@ -13,7 +13,7 @@ import (
 )
 
 func TestCreatorEvidenceKeyboardJourney(t *testing.T) {
-	isolateFixtures(t)
+	isolateFixtures(t, fixtureMembers)
 	db, err := sql.Open("sqlite", membersDBFile)
 	if err != nil {
 		t.Fatal(err)

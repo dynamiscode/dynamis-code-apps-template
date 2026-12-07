@@ -364,6 +364,7 @@ func TestClientsListAdaptsAcrossViewports(t *testing.T) {
 	isolateFixtures(t)
 	tab := newTab(t, 1280, 900, "")
 	openClients(t, tab)
+	ensureClient(t, tab)
 	for _, width := range []int64{1280, 390} {
 		run(t, tab, chromedp.EmulateViewport(width, 900))
 		mobile := width <= 608
