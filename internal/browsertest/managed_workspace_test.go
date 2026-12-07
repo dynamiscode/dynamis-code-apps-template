@@ -108,6 +108,96 @@ func TestManagedWorkspaceInvitationRotationAndRevocation(t *testing.T) {
 	eventually(t, recipient, `document.body.textContent.includes("This invitation is unavailable")`, "revoked link remained usable")
 }
 
+func TestManagedWorkspaceResendDifferentManagerJourney(t *testing.T) {
+	db, err := sql.Open("sqlite", appDBFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	const firstEmail = "first-manager-resend@example.com"
+	const secondEmail = "second-manager-resend@example.com"
+	for _, email := range []string{firstEmail, secondEmail} {
+		var userID string
+		if err := db.QueryRow(`INSERT INTO users (email, password_hash, created_at, email_verified_at) SELECT ?, password_hash, created_at, email_verified_at FROM users WHERE email = ? RETURNING id`, email, fixtureOwnerEmail).Scan(&userID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.Exec(`INSERT INTO workspace_members (workspace_id, user_id, role, created_at) SELECT workspace_id, ?, 'admin', created_at FROM workspace_members WHERE user_id = (SELECT id FROM users WHERE email = ?) AND role = 'owner'`, userID, fixtureOwnerEmail); err != nil {
+			t.Fatal(err)
+		}
+	}
+	managerA := newTab(t, 1024, 800, "")
+	signInAs(t, managerA, firstEmail, fixturePassword)
+	workspacePath := openWorkspaceSettings(t, managerA, "/settings/general")
+	navigate(t, managerA, workspacePath+"/settings/managed-workspaces")
+	fill(t, managerA, "#managed-email", fixtureMemberEmail)
+	click(t, managerA, `input[name="limits_exercise"]`)
+	click(t, managerA, `button[value="review"]`)
+	click(t, managerA, `button[value="send"]`)
+	waitVisible(t, managerA, `input[aria-label="Invitation link"]`)
+	oldLink := eval[string](t, managerA, `document.querySelector('input[aria-label="Invitation link"]').value`)
+	firstExpiry := eval[string](t, managerA, `document.querySelector("tbody tr:first-child td:nth-child(3)").textContent.trim()`)
+	if strings.HasPrefix(oldLink, "/") {
+		oldLink = baseURL + oldLink
+	}
+	recipient := newTab(t, 1024, 800, "")
+	signInAs(t, recipient, fixtureMemberEmail, fixtureMemberPass)
+	run(t, recipient, chromedp.Navigate(oldLink))
+	waitVisible(t, recipient, "#managed-name")
+	oldOffer := eval[string](t, recipient, `document.querySelector('form[action="/managed-invitations/continue"]').previousElementSibling.textContent.trim()`)
+	if !strings.Contains(oldOffer, "Limits") || !strings.Contains(oldOffer, "management allowed") || firstExpiry == "" {
+		t.Fatalf("missing original offer or expiry: %q %q", oldOffer, firstExpiry)
+	}
+	fill(t, managerA, "#managed-email", fixtureMemberEmail)
+	click(t, managerA, `input[name="limits_exercise"]`)
+	click(t, managerA, `button[value="review"]`)
+	click(t, managerA, `button[value="send"]`)
+	waitVisible(t, managerA, `input[aria-label="Invitation link"]`)
+	secondExpiry := eval[string](t, managerA, `document.querySelector("tbody tr:first-child td:nth-child(3)").textContent.trim()`)
+	if _, err := db.Exec(`UPDATE workspace_members SET role = 'member', management_role_revision = management_role_revision + 1 WHERE user_id = (SELECT id FROM users WHERE email = ?)`, firstEmail); err != nil {
+		t.Fatal(err)
+	}
+	managerB := newTab(t, 1024, 800, "")
+	signInAs(t, managerB, secondEmail, fixturePassword)
+	navigate(t, managerB, workspacePath+"/settings/managed-workspaces")
+	click(t, managerB, `tbody tr:nth-child(2) button[value="resend"]`)
+	waitVisible(t, managerB, `input[aria-label="Invitation link"]`)
+	firstLink := eval[string](t, managerB, `document.querySelector('input[aria-label="Invitation link"]').value`)
+	if got := eval[string](t, managerB, `document.querySelector("tbody tr:nth-child(2) td:nth-child(3)").textContent.trim()`); got != firstExpiry {
+		t.Fatalf("first expiry changed: %q != %q", got, firstExpiry)
+	}
+	click(t, managerB, `tbody tr:first-child button[value="resend"]`)
+	secondLink := eval[string](t, managerB, `document.querySelector('input[aria-label="Invitation link"]').value`)
+	if got := eval[string](t, managerB, `document.querySelector("tbody tr:first-child td:nth-child(3)").textContent.trim()`); got != secondExpiry {
+		t.Fatalf("second expiry changed: %q != %q", got, secondExpiry)
+	}
+	navigate(t, recipient, "/managed-invitations/continue")
+	eventually(t, recipient, `document.body.textContent.includes("This invitation is unavailable")`, "old handoff remained usable")
+	run(t, recipient, chromedp.Navigate(oldLink))
+	eventually(t, recipient, `document.body.textContent.includes("This invitation is unavailable")`, "old link remained usable")
+	if strings.HasPrefix(firstLink, "/") {
+		firstLink = baseURL + firstLink
+	}
+	run(t, recipient, chromedp.Navigate(firstLink))
+	waitVisible(t, recipient, "#managed-name")
+	if got := eval[string](t, recipient, `document.querySelector('form[action="/managed-invitations/continue"]').previousElementSibling.textContent.trim()`); got != oldOffer {
+		t.Fatalf("resend changed offer: %q != %q", got, oldOffer)
+	}
+	fill(t, recipient, "#managed-name", "Resent browser workspace")
+	click(t, recipient, `button[value="accept"]`)
+	eventually(t, recipient, `document.body.textContent.includes("Resent browser workspace")`, "authorized resender's invitation was not accepted")
+	if _, err := db.Exec(`UPDATE workspace_members SET role = 'member', management_role_revision = management_role_revision + 1 WHERE user_id = (SELECT id FROM users WHERE email = ?)`, secondEmail); err != nil {
+		t.Fatal(err)
+	}
+	if strings.HasPrefix(secondLink, "/") {
+		secondLink = baseURL + secondLink
+	}
+	run(t, recipient, chromedp.Navigate(secondLink))
+	waitVisible(t, recipient, "#managed-name")
+	fill(t, recipient, "#managed-name", "Unauthorized browser workspace")
+	click(t, recipient, `button[value="accept"]`)
+	eventually(t, recipient, `document.body.textContent.includes("The sender no longer has authority")`, "invitation was accepted after resender lost authority")
+}
+
 func TestManagedWorkspaceCapacityErrorPreservesInput(t *testing.T) {
 	db, err := sql.Open("sqlite", appDBFile)
 	if err != nil {
