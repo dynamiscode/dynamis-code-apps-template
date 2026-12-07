@@ -30,6 +30,7 @@ func TestManagedWorkspaceDeletionAndRecoveryJourney(t *testing.T) {
 	}
 	owner := newTab(t, 320, 800, "")
 	run(t, owner, chromedp.Navigate(link))
+	click(t, owner, `a[href^="/login?return_to="]`)
 	fill(t, owner, "#email", fixtureMemberEmail)
 	fill(t, owner, "#password", fixtureMemberPass)
 	click(t, owner, `button[type="submit"]`)
