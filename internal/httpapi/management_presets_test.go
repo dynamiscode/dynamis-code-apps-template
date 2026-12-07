@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -156,6 +157,11 @@ func TestManagementPresetRESTRejectsIncompleteSnapshots(t *testing.T) {
 }
 
 func TestManagementPresetCLIAgainstService(t *testing.T) {
+	if _, err := os.Stat("../../cmd/appctl"); os.IsNotExist(err) {
+		t.Skip("appctl is not included in this profile")
+	} else if err != nil {
+		t.Fatal(err)
+	}
 	handler, db, workspace, token := testHandler(t)
 	server := httptest.NewServer(handler)
 	defer server.Close()
