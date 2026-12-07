@@ -32,6 +32,8 @@ import (
 	"sync"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 	"example.com/dynamis-code/apps-template/internal/platform/database"
@@ -347,10 +349,13 @@ func (s *Service) uploadStream(ctx context.Context, actor identity.Principal, wo
 	}
 	writerToken, err := s.claimWriter(ctx, file.ID)
 	if err != nil {
-		return File{}, err
+		return File{}, s.auth.ReportManagedCapacityUncertainty(ctx, actor, workspaceID, audit, err)
 	}
 	stage, closeStage, err := s.store.Stage(ctx, s.storedObjectKey(file))
 	if err != nil {
+		if _, local := s.store.(*localStore); local && errors.Is(err, unix.EWOULDBLOCK) {
+			return File{}, s.releaseContendedWriter(ctx, file.ID, writerToken)
+		}
 		s.markFailedOutcome(ctx, file.ID, writerToken, "failed", nil)
 		return File{}, err
 	}
@@ -497,8 +502,49 @@ func (s *Service) claimWriter(ctx context.Context, fileID FileID) (string, error
 	if err != nil {
 		return "", err
 	}
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
+	if err != nil {
+		return "", err
+	}
+	defer tx.Rollback()
+	if err := s.auth.LockManagedWorkspaceGraphInTx(ctx, tx); err != nil {
+		return "", err
+	}
+	var key string
+	var fenced, started, removed, writeStarted, tracked, uncertain bool
+	var size int64
+	err = tx.QueryRowContext(ctx, database.Rebind(s.driver, `SELECT object_key, writer_fenced, writer_started, staging_removed, object_write_started, tracked_staging, accounting_uncertain, size FROM files WHERE id = ? AND status = ? AND NOT EXISTS (SELECT 1 FROM managed_workspace_deletions d WHERE d.workspace_id = files.workspace_id)`), fileID, Pending).Scan(&key, &fenced, &started, &removed, &writeStarted, &tracked, &uncertain, &size)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrNotReady
+	}
+	if err != nil {
+		return "", err
+	}
+	if fenced && started && !removed && !writeStarted && tracked && !uncertain {
+		store, ok := s.store.(*localStore)
+		if !ok {
+			return "", ErrNotReady
+		}
+		release, err := store.recoverStage(key, size)
+		if errors.Is(err, unix.EWOULDBLOCK) {
+			return "", ErrNotReady
+		}
+		if err != nil {
+			if _, updateErr := tx.ExecContext(ctx, database.Rebind(s.driver, `UPDATE files SET accounting_uncertain = 1 WHERE id = ? AND status = ? AND writer_fenced = 1`), fileID, Pending); updateErr != nil {
+				return "", errors.Join(identity.ErrManagedWorkspaceCapacityUncertain, err, updateErr)
+			}
+			if commitErr := tx.Commit(); commitErr != nil {
+				return "", errors.Join(identity.ErrManagedWorkspaceCapacityUncertain, err, commitErr)
+			}
+			return "", errors.Join(identity.ErrManagedWorkspaceCapacityUncertain, err)
+		}
+		defer release()
+		if _, err := tx.ExecContext(ctx, database.Rebind(s.driver, `UPDATE files SET staging_removed = 1 WHERE id = ? AND status = ? AND writer_fenced = 1 AND writer_started = 1 AND object_write_started = 0`), fileID, Pending); err != nil {
+			return "", err
+		}
+	}
 	now := s.now()
-	result, err := s.db.ExecContext(ctx, database.Rebind(s.driver, `UPDATE files SET writer_started = 1, writer_token = ?, writer_fenced = 0, staging_removed = 0, updated_at = ? WHERE id = ? AND status = ? AND accounting_uncertain = 0 AND updated_at > ? AND NOT EXISTS (SELECT 1 FROM managed_workspace_deletions d WHERE d.workspace_id = files.workspace_id) AND (writer_started = 0 OR (writer_fenced = 1 AND staging_removed = 1 AND object_write_started = 0))`), token, stamp(now), fileID, Pending, stamp(now.Add(-UploadLeaseDuration)))
+	result, err := tx.ExecContext(ctx, database.Rebind(s.driver, `UPDATE files SET writer_started = 1, writer_token = ?, writer_fenced = 0, staging_removed = 0, updated_at = ? WHERE id = ? AND status = ? AND accounting_uncertain = 0 AND updated_at > ? AND NOT EXISTS (SELECT 1 FROM managed_workspace_deletions d WHERE d.workspace_id = files.workspace_id) AND (writer_started = 0 OR (writer_fenced = 1 AND staging_removed = 1 AND object_write_started = 0))`), token, stamp(now), fileID, Pending, stamp(now.Add(-UploadLeaseDuration)))
 	if err != nil {
 		return "", err
 	}
@@ -509,7 +555,15 @@ func (s *Service) claimWriter(ctx context.Context, fileID FileID) (string, error
 	if count != 1 {
 		return "", ErrNotReady
 	}
+	if err := tx.Commit(); err != nil {
+		return "", err
+	}
 	return token, nil
+}
+
+func (s *Service) releaseContendedWriter(ctx context.Context, fileID FileID, token string) error {
+	_, err := s.db.ExecContext(ctx, database.Rebind(s.driver, `UPDATE files SET writer_started = 0, writer_token = NULL WHERE id = ? AND status = ? AND writer_token = ? AND writer_fenced = 0 AND object_write_started = 0`), fileID, Pending, token)
+	return errors.Join(ErrNotReady, err)
 }
 
 func (s *Service) markObjectWriteStarted(ctx context.Context, fileID FileID, token string) error {
@@ -578,10 +632,13 @@ func (s *Service) putContent(ctx context.Context, actor identity.Principal, work
 	}
 	writerToken, err := s.claimWriter(ctx, file.ID)
 	if err != nil {
-		return File{}, err
+		return File{}, s.auth.ReportManagedCapacityUncertainty(ctx, actor, workspaceID, audit, err)
 	}
 	stage, closeStage, err := s.store.Stage(ctx, s.storedObjectKey(file))
 	if err != nil {
+		if _, local := s.store.(*localStore); local && errors.Is(err, unix.EWOULDBLOCK) {
+			return File{}, s.releaseContendedWriter(ctx, file.ID, writerToken)
+		}
 		return File{}, err
 	}
 	defer func() { s.finishStage(ctx, fileID, writerToken, closeStage) }()

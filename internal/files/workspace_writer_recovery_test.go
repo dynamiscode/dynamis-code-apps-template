@@ -9,10 +9,12 @@ import (
 	"io"
 	"net/url"
 	"os"
+	"os/exec"
 	"strings"
 	"testing"
 	"time"
 
+	"example.com/dynamis-code/apps-template/internal/files/filestest"
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 	"example.com/dynamis-code/apps-template/internal/platform/database"
@@ -107,6 +109,39 @@ func testWorkspaceWriterRecovery(t *testing.T, db *sql.DB, driver config.Databas
 	if err != nil {
 		t.Fatal(err)
 	}
+	if driver == config.Postgres {
+		testClaimWaitsForDeletion(t, db, auth, service, workspace, owner.WorkspaceID, pending.ID)
+	}
+	abandon := func(name, content string, reserved int64) File {
+		t.Helper()
+		file, err := service.Initiate(ctx, actor, workspace, InitiateInput{OriginalName: name, Size: reserved}, identity.AuditContext{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := service.claimWriter(ctx, file.ID); err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestAbandonedWorkspaceStageProcess$")
+		cmd.Env = append(os.Environ(), "DCS305_STAGE_ROOT="+store.root, "DCS305_STAGE_KEY="+service.storedObjectKey(file), "DCS305_STAGE_CONTENT="+content)
+		if output, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("abandoned stage process: %v: %s", err, output)
+		}
+		return file
+	}
+	crashed := abandon("crashed.txt", "data", 4)
+	oversized := abandon("oversized.txt", "big", 2)
+	s3Store, err := newS3Store(ctx, s3TestStorage(filestest.S3Endpoint(t)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s3Service := NewService(db, driver, auth, s3Store, 100, 100, 0, "s3-recovery")
+	s3Pending, err := s3Service.Initiate(ctx, actor, workspace, InitiateInput{OriginalName: "s3-pending.txt", Size: 3}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s3Service.claimWriter(ctx, s3Pending.ID); err != nil {
+		t.Fatal(err)
+	}
 	ambiguous, err := service.Initiate(ctx, actor, workspace, InitiateInput{OriginalName: "ambiguous.txt", Size: 2}, identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
@@ -157,6 +192,12 @@ func testWorkspaceWriterRecovery(t *testing.T, db *sql.DB, driver config.Databas
 	if _, err := service.PutContent(ctx, actor, workspace, pending.ID, strings.NewReader("hello"), identity.AuditContext{}); err != nil {
 		t.Fatalf("unstarted reservation did not resume over limit: %v", err)
 	}
+	if _, err := service.PutContent(ctx, actor, workspace, crashed.ID, strings.NewReader("data"), identity.AuditContext{}); err != nil {
+		t.Fatalf("crashed local writer did not resume: %v", err)
+	}
+	if _, err := s3Service.PutContent(ctx, actor, workspace, s3Pending.ID, strings.NewReader("s3!"), identity.AuditContext{}); !errors.Is(err, ErrNotReady) {
+		t.Fatalf("unproven S3 writer resumed: %v", err)
+	}
 	if _, err := service.UploadIdentified(ctx, actor, workspace, "stream.txt", strings.NewReader("hello"), "resume-stream", testFileDigest("hello"), identity.AuditContext{}); err != nil {
 		t.Fatalf("fenced stream did not resume its reservation: %v", err)
 	}
@@ -164,8 +205,8 @@ func testWorkspaceWriterRecovery(t *testing.T, db *sql.DB, driver config.Databas
 		t.Fatalf("ambiguous prior PUT was retried: %v", err)
 	}
 	var bytes int64
-	if err := db.QueryRowContext(ctx, `SELECT SUM(size) FROM files WHERE workspace_id = $1`, workspace).Scan(&bytes); err != nil || bytes != 12 {
-		t.Fatalf("retained bytes = %d, %v; want 12", bytes, err)
+	if err := db.QueryRowContext(ctx, `SELECT SUM(size) FROM files WHERE workspace_id = $1`, workspace).Scan(&bytes); err != nil || bytes != 21 {
+		t.Fatalf("retained bytes = %d, %v; want 21", bytes, err)
 	}
 	if _, err := db.ExecContext(ctx, `UPDATE managed_workspace_limits SET retained_file_bytes_limit = 100 WHERE workspace_id = $1`, owner.WorkspaceID); err != nil {
 		t.Fatal(err)
@@ -200,10 +241,52 @@ func testWorkspaceWriterRecovery(t *testing.T, db *sql.DB, driver config.Databas
 	if _, err := service.UploadIdentified(ctx, actor, workspace, "interrupted.txt", strings.NewReader("hello"), "resume-interrupted", testFileDigest("hello"), identity.AuditContext{}); err != nil {
 		t.Fatalf("old writer failure invalidated restored reservation: %v", err)
 	}
-	if err := db.QueryRowContext(ctx, `SELECT SUM(size) FROM files WHERE workspace_id = $1`, workspace).Scan(&bytes); err != nil || bytes != 17 {
-		t.Fatalf("retried retained bytes = %d, %v; want 17", bytes, err)
+	if err := db.QueryRowContext(ctx, `SELECT SUM(size) FROM files WHERE workspace_id = $1`, workspace).Scan(&bytes); err != nil || bytes != 26 {
+		t.Fatalf("retried retained bytes = %d, %v; want 26", bytes, err)
+	}
+	if _, err := db.ExecContext(ctx, `UPDATE managed_workspace_limits SET retained_file_bytes_limit = 100 WHERE workspace_id = $1`, owner.WorkspaceID); err != nil {
+		t.Fatal(err)
+	}
+	contended, err := service.Initiate(ctx, actor, workspace, InitiateInput{OriginalName: "contended.txt", Size: 3}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, releaseStage, err := store.Stage(ctx, service.storedObjectKey(contended))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.PutContent(ctx, actor, workspace, contended.ID, strings.NewReader("hey"), identity.AuditContext{}); !errors.Is(err, ErrNotReady) {
+		t.Fatalf("contended stage = %v", err)
+	}
+	if err := releaseStage(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.PutContent(ctx, actor, workspace, contended.ID, strings.NewReader("hey"), identity.AuditContext{}); err != nil {
+		t.Fatalf("contended reservation did not retry: %v", err)
 	}
 	testWorkspaceFileFinalization(t, db, auth, service, store, owner.WorkspaceID, owner.UserID)
+	if _, err := service.PutContent(ctx, actor, workspace, oversized.ID, strings.NewReader("ok"), identity.AuditContext{}); !errors.Is(err, identity.ErrManagedWorkspaceCapacityUncertain) {
+		t.Fatalf("oversized abandoned stage = %v", err)
+	}
+	stagePath, err := store.path(service.storedObjectKey(oversized))
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(stagePath + ".stage")
+	if err != nil || string(data) != "big" {
+		t.Fatalf("unverified stage was removed: %q, %v", data, err)
+	}
+	var uncertain bool
+	if err := db.QueryRowContext(ctx, `SELECT size, accounting_uncertain FROM files WHERE id = $1`, oversized.ID).Scan(&bytes, &uncertain); err != nil || bytes != 2 || !uncertain {
+		t.Fatalf("unverified stage accounting = %d, %t, %v", bytes, uncertain, err)
+	}
+	var alerts int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM audit_events WHERE workspace_id = $1 AND event_type = 'workspace.capacity.uncertain'`, workspace).Scan(&alerts); err != nil || alerts == 0 {
+		t.Fatalf("missing uncertainty audit: %d, %v", alerts, err)
+	}
+	if _, err := service.Initiate(ctx, actor, workspace, InitiateInput{OriginalName: "blocked.txt", Size: 1}, identity.AuditContext{}); !errors.Is(err, identity.ErrManagedWorkspaceCapacityUncertain) {
+		t.Fatalf("unverified stage did not block growth: %v", err)
+	}
 }
 
 type interruptedWorkspaceReader struct {
@@ -286,4 +369,82 @@ func testWorkspaceFileFinalization(t *testing.T, db *sql.DB, auth *identity.Serv
 	if _, err := store.Head(ctx, service.storedObjectKey(ready)); !errors.Is(err, ErrObjectNotFound) {
 		t.Fatalf("finalized workspace retained object: %v", err)
 	}
+}
+
+func testClaimWaitsForDeletion(t *testing.T, db *sql.DB, auth *identity.Service, service *Service, workspace, manager identity.WorkspaceID, file FileID) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	tx, err := db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	if err := auth.LockManagedWorkspaceGraphInTx(ctx, tx); err != nil {
+		t.Fatal(err)
+	}
+	result := make(chan error, 1)
+	go func() {
+		_, err := service.claimWriter(ctx, file)
+		result <- err
+	}()
+	for {
+		var waiting bool
+		err := db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid() AND wait_event_type = 'Lock' AND query LIKE '%managed_workspace_capacity_revision%')`).Scan(&waiting)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if waiting {
+			break
+		}
+		select {
+		case err := <-result:
+			t.Fatalf("claim did not wait for graph lock: %v", err)
+		case <-ctx.Done():
+			t.Fatal("claim did not reach graph lock")
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+	now := time.Now().UTC()
+	if _, err := tx.ExecContext(ctx, `INSERT INTO managed_workspace_deletions (workspace_id, original_manager_id, deleted_at, recovery_deadline) VALUES ($1, $2, $3, $4)`, workspace, manager, now.Format(time.RFC3339Nano), now.Add(time.Hour).Format(time.RFC3339Nano)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE files SET writer_fenced = 1 WHERE id = $1`, file); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-result; err == nil {
+		t.Fatal("claim succeeded after deletion won the lock")
+	}
+	var started, fenced bool
+	if err := db.QueryRowContext(ctx, `SELECT writer_started, writer_fenced FROM files WHERE id = $1`, file).Scan(&started, &fenced); err != nil || started || !fenced {
+		t.Fatalf("deletion fence lost: started=%t fenced=%t err=%v", started, fenced, err)
+	}
+	if _, err := db.ExecContext(ctx, `DELETE FROM managed_workspace_deletions WHERE workspace_id = $1`, workspace); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAbandonedWorkspaceStageProcess(t *testing.T) {
+	root := os.Getenv("DCS305_STAGE_ROOT")
+	if root == "" {
+		t.Skip("subprocess fixture")
+	}
+	store, err := newLocalStore(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stage, _, err := store.Stage(context.Background(), os.Getenv("DCS305_STAGE_KEY"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := stage.WriteString(os.Getenv("DCS305_STAGE_CONTENT")); err != nil {
+		t.Fatal(err)
+	}
+	if err := stage.Sync(); err != nil {
+		t.Fatal(err)
+	}
+	os.Exit(0)
 }
