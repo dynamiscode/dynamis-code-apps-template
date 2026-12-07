@@ -340,6 +340,25 @@ func TestGenerateClientsWithoutFilesPresetTests(t *testing.T) {
 	}
 }
 
+func TestGenerateCoreWithoutFilesMigrationGap(t *testing.T) {
+	_, file, _, _ := runtime.Caller(0)
+	root := filepath.Clean(filepath.Join(filepath.Dir(file), "..", ".."))
+	output := filepath.Join(t.TempDir(), "core-without-files")
+	if err := run([]string{
+		"-template-dir", root, "-output", output, "-name", "Core Without Files",
+		"-module", "example.com/acme/core-without-files",
+		"-repository", "https://github.com/acme/core-without-files",
+		"-security-url", "https://github.com/acme/core-without-files/security/advisories/new",
+		"-maintainer", "@acme/platform", "-profiles", "Core,Identity",
+		"-source", "https://example.com/acme/template", "-commit", strings.Repeat("a", 40),
+	}, time.Now); err != nil {
+		t.Fatal(err)
+	}
+	if err := runCommand(output, "go", "test", "./internal/platform/database", "-run", "^TestCreatorBackfillUsesOnlyUnambiguousCreationAudit$", "-count=1"); err != nil {
+		t.Fatalf("generated Core without Files migration gap: %v", err)
+	}
+}
+
 func TestGenerateWithoutAgentPrunesAgentSurfaceAndBuilds(t *testing.T) {
 	_, file, _, _ := runtime.Caller(0)
 	root := filepath.Clean(filepath.Join(filepath.Dir(file), "..", ".."))

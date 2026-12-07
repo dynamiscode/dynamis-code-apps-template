@@ -832,6 +832,7 @@ func filesPath(relative string) bool {
 		relative == "internal/platform/database/migrations/000094_file_accounting_evidence.sql" ||
 		relative == "internal/platform/database/migrations/000095_file_reconciliation_cursor.sql" ||
 		relative == "internal/platform/database/migrate_preset_file_order_test.go" ||
+		relative == "internal/platform/database/migrate_file_accounting_test.go" ||
 		relative == "internal/identity/management_preset_retained_test.go" ||
 		relative == "internal/engagement/agreement_test.go" || relative == "internal/web/agreement_files_test.go" ||
 		relative == "internal/platform/database/migrate_files_test.go" ||
