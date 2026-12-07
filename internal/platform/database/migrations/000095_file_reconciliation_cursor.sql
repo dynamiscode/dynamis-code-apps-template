@@ -3,6 +3,8 @@ ALTER TABLE files ADD COLUMN storage_write_confirmed INTEGER NOT NULL DEFAULT 0 
 ALTER TABLE files ADD COLUMN confirmed_object_key TEXT;
 ALTER TABLE files ADD COLUMN confirmed_writer_token TEXT;
 ALTER TABLE files ADD COLUMN confirmed_provider TEXT;
+ALTER TABLE files ADD COLUMN object_write_started INTEGER NOT NULL DEFAULT 1 CHECK (object_write_started IN (0, 1));
+ALTER TABLE files ADD COLUMN staging_removed INTEGER NOT NULL DEFAULT 0 CHECK (staging_removed IN (0, 1));
 
 CREATE TABLE file_reconciliation_state (
     id INTEGER PRIMARY KEY CHECK (id = 1),

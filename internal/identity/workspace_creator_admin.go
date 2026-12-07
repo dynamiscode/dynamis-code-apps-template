@@ -28,7 +28,7 @@ func (s *Service) ListWorkspaceCreatorAccounts(ctx context.Context, actor UserID
 	if !s.IsInstanceAdmin(ctx, actor) {
 		return nil, ErrForbidden
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT u.id, u.email, a.workspace_limit, (SELECT COUNT(*) FROM workspace_creator_attributions c WHERE c.creator_user_id = u.id) FROM users u LEFT JOIN workspace_creation_allowances a ON a.user_id = u.id ORDER BY lower(u.email), u.id`)
+	rows, err := s.db.QueryContext(ctx, `SELECT u.id, u.email, a.workspace_limit, (SELECT COUNT(*) FROM workspace_creator_attributions c WHERE c.creator_user_id = u.id AND NOT EXISTS (SELECT 1 FROM managed_workspace_deletions d WHERE d.workspace_id = c.workspace_id)) FROM users u LEFT JOIN workspace_creation_allowances a ON a.user_id = u.id ORDER BY lower(u.email), u.id`)
 	if err != nil {
 		return nil, err
 	}

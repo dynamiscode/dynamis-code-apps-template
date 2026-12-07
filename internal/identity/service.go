@@ -41,7 +41,8 @@ type Service struct {
 	webauthn        *webauthnlib.WebAuthn
 	singleWorkspace atomic.Bool
 	// oauthClientLimit bounds MCP OAuth client registrations (see mcp_oauth.go).
-	oauthClientLimit int
+	oauthClientLimit  int
+	presetConnections ManagedPresetConnections
 }
 
 func NewService(db *sql.DB, driver config.DatabaseDriver) (*Service, error) {
@@ -346,8 +347,9 @@ func (s *Service) authorize(
 	var memberID MemberID
 	var role Role
 	if err := s.queryRow(ctx, queryer, `
-		SELECT id, role FROM workspace_members
-		WHERE workspace_id = ? AND user_id = ?
+		SELECT m.id, m.role FROM workspace_members m
+		WHERE m.workspace_id = ? AND m.user_id = ?
+		AND NOT EXISTS (SELECT 1 FROM managed_workspace_deletions d WHERE d.workspace_id = m.workspace_id)
 	`, workspaceID, userID).Scan(&memberID, &role); err != nil {
 		return Principal{}, ErrForbidden
 	}
@@ -403,7 +405,8 @@ func (s *Service) ListWorkspaces(
 		SELECT w.id, w.name, m.role, w.locale
 		FROM workspace_members m
 		JOIN workspaces w ON w.id = m.workspace_id
-		WHERE m.user_id = ? ORDER BY lower(w.name), w.id
+		WHERE m.user_id = ? AND NOT EXISTS (SELECT 1 FROM managed_workspace_deletions d WHERE d.workspace_id = w.id)
+		ORDER BY lower(w.name), w.id
 	`), userID)
 	if err != nil {
 		return nil, err
@@ -428,8 +431,9 @@ func (s *Service) DefaultWorkspaceID(
 ) (WorkspaceID, bool, error) {
 	var workspaceID WorkspaceID
 	err := s.db.QueryRowContext(ctx, s.bind(`
-		SELECT workspace_id FROM workspace_members
-		WHERE user_id = ? ORDER BY created_at, workspace_id LIMIT 1
+		SELECT m.workspace_id FROM workspace_members m
+		WHERE m.user_id = ? AND NOT EXISTS (SELECT 1 FROM managed_workspace_deletions d WHERE d.workspace_id = m.workspace_id)
+		ORDER BY m.created_at, m.workspace_id LIMIT 1
 	`), userID).Scan(&workspaceID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, false, nil

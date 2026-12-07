@@ -240,6 +240,10 @@ func TestGenerateWithoutFilesPrunesFilesTemplAndBuilds(t *testing.T) {
 	}
 	for _, path := range []string{
 		"internal/web/files.templ", "internal/web/files_templ.go", "internal/web/templates/files.html", "docs/files-417-evidence.md", "internal/browsertest/files_test.go",
+		"internal/platform/database/migrations/000014_files.sql", "internal/platform/database/migrations/000020_file_short_ids.sql",
+		"internal/platform/database/migrations/000086_file_operation_outcomes.sql", "internal/platform/database/migrations/000087_file_operation_identity.sql",
+		"internal/platform/database/migrations/000088_file_copy_digest.sql", "internal/platform/database/migrations/000089_file_lineage.sql",
+		"internal/platform/database/migrations/000094_file_accounting_evidence.sql", "internal/platform/database/migrations/000095_file_reconciliation_cursor.sql", "internal/platform/database/migrations/000097_workspace_writer_fence.sql",
 	} {
 		if _, err := os.Stat(filepath.Join(output, path)); !os.IsNotExist(err) {
 			t.Errorf("generated application without Files still has %s: %v", path, err)
@@ -247,6 +251,111 @@ func TestGenerateWithoutFilesPrunesFilesTemplAndBuilds(t *testing.T) {
 	}
 	if err := runCommand(output, "go", "build", "./..."); err != nil {
 		t.Fatalf("generated application without Files does not build: %v", err)
+	}
+	smoke := `package bootstrap
+
+import (
+	"context"
+	"errors"
+	"net/url"
+	"os"
+	"testing"
+
+	"example.com/acme/without-files-app/internal/identity"
+	"example.com/acme/without-files-app/internal/platform/config"
+	"example.com/acme/without-files-app/internal/platform/testdb"
+)
+
+func TestGeneratedNoFilesStartup(t *testing.T) {
+	for _, driver := range []config.DatabaseDriver{config.SQLite, config.Postgres} {
+		t.Run(string(driver), func(t *testing.T) {
+			ctx := context.Background()
+			cfg, err := config.LoadFrom(func(string) (string, bool) { return "", false })
+			if err != nil { t.Fatal(err) }
+			cfg.WorkspaceMode = config.WorkspaceModeMulti
+			if driver == config.Postgres {
+				db := testdb.Postgres(t)
+				var name string
+				if err := db.QueryRowContext(ctx, "SELECT current_database()").Scan(&name); err != nil { t.Fatal(err) }
+				parsed, err := url.Parse(os.Getenv("POSTGRES_TEST_URL"))
+				if err != nil { t.Fatal(err) }
+				parsed.Path = "/" + name
+				cfg.Database.Driver, cfg.Database.URL = driver, parsed.String()
+			} else {
+				cfg.Database.SQLitePath = ":memory:"
+				cfg.Database.MaxOpenConns, cfg.Database.MaxIdleConns = 1, 1
+			}
+			app, err := New(ctx, cfg)
+			if err != nil { t.Fatal(err) }
+			t.Cleanup(func() { app.Close() })
+			rows, err := app.DB.QueryContext(ctx, "SELECT retained_file_bytes_limit FROM managed_workspace_limits LIMIT 0")
+			if err != nil { t.Fatalf("shared limit schema missing: %v", err) }
+			rows.Close()
+			owner, err := app.Identity.BootstrapFirstOwner(ctx, identity.BootstrapInput{Email:"owner@example.com", Password:"long-enough-password", WorkspaceName:"Root"}, identity.AuditContext{})
+			if err != nil { t.Fatal(err) }
+			actor, err := app.Identity.Authorize(ctx, owner.UserID, owner.WorkspaceID, identity.WorkspaceUpdate)
+			if err != nil { t.Fatal(err) }
+			grants := identity.ManagementGrants{Limits: identity.ManagementRight{Exercise:true}}
+			_, err = app.Identity.PreviewManagementPresetInvitation(ctx, actor, "new@example.com", identity.ManagementPresetControls{Grants:&grants, RetainedBytes:&identity.PresetLimit{Action:identity.PresetSet, Value:1}})
+			if !errors.Is(err, identity.ErrManagementPresetUnavailable) { t.Fatalf("unavailable file control: %v", err) }
+		})
+	}
+}
+`
+	if err := os.WriteFile(filepath.Join(output, "internal/bootstrap/no_files_startup_test.go"), []byte(smoke), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	command := exec.Command("go", "test", "./internal/bootstrap", "-run", "^TestGeneratedNoFilesStartup$", "-count=1", "-v")
+	command.Dir = output
+	command.Env = os.Environ()
+	result, err := command.CombinedOutput()
+	if err != nil {
+		t.Fatalf("generated application without Files failed to start: %v\n%s", err, result)
+	}
+	t.Logf("generated application startup:\n%s", result)
+	if err := runCommand(output, "go", "test", "./internal/identity", "./internal/httpapi", "./internal/mcpserver", "./internal/web", "-run", "^TestManagementPreset|^TestWorkspaceDeletion|^TestWorkspaceRecovery|^TestWorkspaceCleanupEmptyWorkspace$", "-count=1"); err != nil {
+		t.Fatalf("generated no-Files preset tests: %v", err)
+	}
+	if err := runCommand(output, "go", "test", "-tags", "browser", "./internal/browsertest", "-run", "^TestManagementPresetKeyboardAndResponsive$", "-count=1"); err != nil {
+		t.Fatalf("generated no-Files browser journey: %v", err)
+	}
+}
+func TestGenerateClientsWithoutFilesPresetTests(t *testing.T) {
+	_, file, _, _ := runtime.Caller(0)
+	root := filepath.Clean(filepath.Join(filepath.Dir(file), "..", ".."))
+	output := filepath.Join(t.TempDir(), "clients-without-files")
+	if err := run([]string{
+		"-template-dir", root, "-output", output, "-name", "Clients Without Files",
+		"-module", "example.com/acme/clients-without-files",
+		"-repository", "https://github.com/acme/clients-without-files",
+		"-security-url", "https://github.com/acme/clients-without-files/security/advisories/new",
+		"-maintainer", "@acme/platform", "-profiles", "Core,Identity,Agent,Clients",
+		"-source", "https://example.com/acme/template", "-commit", strings.Repeat("a", 40),
+	}, time.Now); err != nil {
+		t.Fatal(err)
+	}
+	if err := runCommand(output, "go", "test", "./internal/identity", "./internal/httpapi", "./internal/mcpserver", "./internal/web",
+		"-run", "^TestManagementPreset|^TestManagedGrantMCPConsent$|^TestWorkspaceDeletion|^TestWorkspaceRecovery|^TestWorkspaceCleanupEmptyWorkspace$", "-count=1"); err != nil {
+		t.Fatalf("generated Clients without Files preset tests: %v", err)
+	}
+}
+
+func TestGenerateCoreWithoutFilesMigrationGap(t *testing.T) {
+	_, file, _, _ := runtime.Caller(0)
+	root := filepath.Clean(filepath.Join(filepath.Dir(file), "..", ".."))
+	output := filepath.Join(t.TempDir(), "core-without-files")
+	if err := run([]string{
+		"-template-dir", root, "-output", output, "-name", "Core Without Files",
+		"-module", "example.com/acme/core-without-files",
+		"-repository", "https://github.com/acme/core-without-files",
+		"-security-url", "https://github.com/acme/core-without-files/security/advisories/new",
+		"-maintainer", "@acme/platform", "-profiles", "Core,Identity",
+		"-source", "https://example.com/acme/template", "-commit", strings.Repeat("a", 40),
+	}, time.Now); err != nil {
+		t.Fatal(err)
+	}
+	if err := runCommand(output, "go", "test", "./internal/platform/database", "-run", "^TestCreatorBackfillUsesOnlyUnambiguousCreationAudit$", "-count=1"); err != nil {
+		t.Fatalf("generated Core without Files migration gap: %v", err)
 	}
 }
 

@@ -3,17 +3,23 @@ package identity
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"time"
 )
 
 var ErrManagedGrantStale = errors.New("management grant request is no longer valid")
+var ErrManagedGrantExpired = errors.New("management grant request expired")
 
 type ManagedGrantProposal struct {
-	ID        int64
-	Grants    ManagementGrants
-	CreatedAt time.Time
-	Stale     bool
+	ID         int64
+	Grants     ManagementGrants
+	CreatedAt  time.Time
+	ExpiresAt  time.Time
+	Controls   *ManagementPresetControls
+	Connection *PresetConnectionSummary
+	Stale      bool
+	Expired    bool
 }
 
 type ManagedGrantView struct {
@@ -45,7 +51,7 @@ func (s *Service) managedGrantView(ctx context.Context, q rowQueryer, workspace 
 	var view ManagedGrantView
 	var encoded string
 	view.WorkspaceID = workspace
-	err := s.queryRow(ctx, q, `SELECT r.managing_workspace_id, w.name, r.grants, r.grants_revision FROM managed_workspace_relationships r JOIN workspaces w ON w.id = r.managing_workspace_id WHERE r.workspace_id = ?`, workspace).Scan(&view.ManagingWorkspaceID, &view.ManagingWorkspaceName, &encoded, &view.Revision)
+	err := s.queryRow(ctx, q, `SELECT r.managing_workspace_id, w.name, r.grants, r.grants_revision FROM managed_workspace_relationships r JOIN workspaces w ON w.id = r.managing_workspace_id WHERE r.workspace_id = ? AND NOT EXISTS (SELECT 1 FROM managed_workspace_deletions d WHERE d.workspace_id = r.workspace_id)`, workspace).Scan(&view.ManagingWorkspaceID, &view.ManagingWorkspaceName, &encoded, &view.Revision)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ManagedGrantView{}, ErrForbidden
 	}
@@ -93,6 +99,26 @@ func (s *Service) managedGrantView(ctx context.Context, q rowQueryer, workspace 
 		if err != nil {
 			return ManagedGrantView{}, err
 		}
+		var controls, presetSnapshot, connectionSnapshot, expires string
+		err = s.queryRow(ctx, q, `SELECT controls, state_snapshot, connection_snapshot, expires_at FROM management_preset_proposals WHERE proposal_id = ?`, proposal.ID).Scan(&controls, &presetSnapshot, &connectionSnapshot, &expires)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return ManagedGrantView{}, err
+		}
+		if err == nil {
+			proposal.ExpiresAt, err = parseTimestamp(expires)
+			if err != nil {
+				return ManagedGrantView{}, err
+			}
+			proposal.Expired = !s.now().UTC().Before(proposal.ExpiresAt)
+			proposal.Controls = &ManagementPresetControls{}
+			if err := json.Unmarshal([]byte(controls), proposal.Controls); err != nil {
+				return ManagedGrantView{}, err
+			}
+			proposal.Connection, err = s.describePresetConnection(proposal.Controls, connectionSnapshot)
+			if err != nil {
+				return ManagedGrantView{}, err
+			}
+		}
 		proposal.CreatedAt, err = parseTimestamp(created)
 		if err != nil {
 			return ManagedGrantView{}, err
@@ -107,9 +133,16 @@ func (s *Service) managedGrantView(ctx context.Context, q rowQueryer, workspace 
 			return ManagedGrantView{}, roleErr
 		}
 		proposal.Stale = manager != view.ManagingWorkspaceID || proposalRevision != view.Revision || currentSnapshot != snapshot || roleErr != nil || (role != Owner && role != Admin) || !proposal.Grants.within(view.Direct.union(allowed))
+		if proposal.Controls != nil {
+			state, err := s.presetState(ctx, q, Principal{UserID: proposer, WorkspaceID: manager}, workspace, view, proposal.Grants, false)
+			if err != nil {
+				return ManagedGrantView{}, err
+			}
+			proposal.Stale = proposal.Stale || state != presetSnapshot
+		}
 		view.Pending = &proposal
 	}
-	rows, err := q.QueryContext(ctx, s.bind(`SELECT a.event_type, a.actor_user_id, w.name, a.created_at FROM audit_events a JOIN workspaces w ON w.id = a.workspace_id WHERE a.target_type = 'workspace' AND a.target_key = ? AND a.event_type IN ('managed_workspace.grants_requested', 'managed_workspace.grants_updated', 'managed_workspace.grants_approved', 'managed_workspace.grants_rejected') ORDER BY a.created_at DESC, a.id DESC LIMIT 50`), workspace)
+	rows, err := q.QueryContext(ctx, s.bind(`SELECT a.event_type, COALESCE(a.actor_user_id, 0), w.name, a.created_at FROM audit_events a JOIN workspaces w ON w.id = a.workspace_id WHERE a.target_type = 'workspace' AND a.target_key = ? AND a.event_type IN ('managed_workspace.grants_requested', 'managed_workspace.grants_updated', 'managed_workspace.grants_approved', 'managed_workspace.grants_rejected', 'managed_workspace.grants_expired') ORDER BY a.created_at DESC, a.id DESC LIMIT 50`), workspace)
 	if err != nil {
 		return ManagedGrantView{}, err
 	}
@@ -194,6 +227,17 @@ func (s *Service) updateManagedWorkspaceGrants(ctx context.Context, actor Princi
 		return nil, err
 	}
 	defer tx.Rollback()
+	proposal, err := s.updateManagedWorkspaceGrantsInTx(ctx, tx, actor, target, expectedRevision, proposed, preview, audit)
+	if err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return proposal, nil
+}
+
+func (s *Service) updateManagedWorkspaceGrantsInTx(ctx context.Context, tx *sql.Tx, actor Principal, target WorkspaceID, expectedRevision int64, proposed ManagementGrants, preview *ManagedGrantPreview, audit AuditContext) (*ManagedGrantProposal, error) {
 	if err := s.managedWorkspaceInvitationManager(ctx, tx, actor, "invitations:create"); err != nil {
 		return nil, err
 	}
@@ -245,6 +289,9 @@ func (s *Service) updateManagedWorkspaceGrants(ctx context.Context, actor Princi
 		}
 	}
 	now := s.now().UTC()
+	if _, err := s.exec(ctx, tx, `DELETE FROM management_preset_proposals WHERE proposal_id IN (SELECT id FROM managed_workspace_grant_proposals WHERE workspace_id = ? AND resolved_at IS NULL)`, target); err != nil {
+		return nil, err
+	}
 	if _, err := s.exec(ctx, tx, `UPDATE managed_workspace_grant_proposals SET resolved_at = ?, outcome = 'superseded' WHERE workspace_id = ? AND resolved_at IS NULL`, timestamp(now), target); err != nil {
 		return nil, err
 	}
@@ -299,7 +346,7 @@ func (s *Service) updateManagedWorkspaceGrants(ctx context.Context, actor Princi
 			return nil, err
 		}
 		for _, owner := range owners {
-			_, err := s.CreateNotificationInTx(ctx, tx, Principal{AuthMethod: "system"}, NotificationInput{RecipientUserID: owner, WorkspaceID: target, NotificationType: "management_grants", Title: "Management grant approval requested", Body: "Review the requested management grants in workspace settings."}, audit)
+			_, err := s.CreateNotificationInTx(ctx, tx, Principal{AuthMethod: "system"}, NotificationInput{RecipientUserID: owner, WorkspaceID: target, NotificationType: "management_grants", Title: "Management approval requested", Body: "Review the requested management changes in workspace settings."}, audit)
 			if err != nil {
 				return nil, err
 			}
@@ -310,9 +357,6 @@ func (s *Service) updateManagedWorkspaceGrants(ctx context.Context, actor Princi
 		action = "managed_workspace.grants_requested"
 	}
 	if err := s.audit(ctx, tx, AuditEvent{EventType: action, ActorUserID: actor.UserID, AuthMethod: actor.AuthMethod, WorkspaceID: actor.WorkspaceID, TargetType: "workspace", TargetKey: int64(target), Action: action, Outcome: "success", RequestID: audit.RequestID, SourceAddress: audit.SourceAddress, Metadata: metadata(map[string]any{"before": view.Direct, "after": proposed}), CreatedAt: now}); err != nil {
-		return nil, err
-	}
-	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
 	return proposal, nil

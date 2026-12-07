@@ -13,6 +13,9 @@ func (s *Service) CleanupExpiredManagedWorkspaceInvitations(ctx context.Context)
 	}
 	defer tx.Rollback()
 	now := s.now().UTC()
+	if err := s.expirePresetProposalsInTx(ctx, tx, now); err != nil {
+		return err
+	}
 	rows, err := tx.QueryContext(ctx, s.bind(`UPDATE managed_workspace_invitations SET secret_hash = NULL WHERE expires_at <= ? AND secret_hash IS NOT NULL RETURNING id, managing_workspace_id`), timestamp(now))
 	if err != nil {
 		return err
@@ -45,6 +48,15 @@ func (s *Service) CleanupExpiredManagedWorkspaceInvitations(ctx context.Context)
 			return err
 		}
 	}
+	if _, err := s.exec(ctx, tx, `DELETE FROM management_preset_invitation_offers WHERE invitation_id IN (SELECT id FROM managed_workspace_invitations WHERE expires_at <= ?)`, timestamp(now)); err != nil {
+		return err
+	}
+	if _, err := s.exec(ctx, tx, `DELETE FROM management_preset_reviews WHERE expires_at <= ?`, timestamp(now)); err != nil {
+		return err
+	}
+	if err := s.cleanupPresetInvitationReviewsInTx(ctx, tx, now); err != nil {
+		return err
+	}
 	if _, err := s.exec(ctx, tx, `DELETE FROM managed_workspace_grant_reviews WHERE expires_at <= ?`, timestamp(now)); err != nil {
 		return err
 	}
@@ -64,6 +76,9 @@ func (s *Service) NextManagedWorkspaceCredentialExpiry(ctx context.Context) (tim
 		UNION ALL SELECT expires_at FROM managed_workspace_invitation_handoffs
 		UNION ALL SELECT expires_at FROM managed_workspace_invitation_verifications
 		UNION ALL SELECT expires_at FROM managed_workspace_grant_reviews
+		UNION ALL SELECT expires_at FROM management_preset_reviews
+		UNION ALL SELECT expires_at FROM management_preset_proposals
+		UNION ALL SELECT expires_at FROM management_preset_invitation_reviews
 	) AS credentials`).Scan(&next)
 	if err != nil || !next.Valid {
 		return time.Time{}, err

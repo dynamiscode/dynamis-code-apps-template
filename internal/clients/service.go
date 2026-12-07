@@ -215,6 +215,9 @@ func (s *Service) create(
 
 // CreateIntakeInTx creates a consented client only for an active workspace link.
 func (s *Service) CreateIntakeInTx(ctx context.Context, tx *sql.Tx, token string, workspaceID identity.WorkspaceID, input Input, audit identity.AuditContext) (Client, error) {
+	if err := s.auth.LockManagedWorkspaceGraphInTx(ctx, tx); err != nil {
+		return Client{}, err
+	}
 	if err := s.auth.AuthorizeIntakeInTx(ctx, tx, token, workspaceID); err != nil {
 		return Client{}, err
 	}

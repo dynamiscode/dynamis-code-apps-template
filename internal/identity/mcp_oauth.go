@@ -557,7 +557,7 @@ func pkceMatches(verifier, challenge string) bool {
 func mcpScopesOnly(scopes []Permission) bool {
 	for _, scope := range scopes {
 		switch scope {
-		case ResourcesRead, ResourcesWrite, WorkspaceRead, WorkspaceUpdate, "invitations:read", "invitations:create",
+		case ResourcesRead, ResourcesWrite, WorkspaceRead, WorkspaceUpdate, WorkspaceDelete, "invitations:read", "invitations:create",
 			"clients:read", "clients:create", "clients:update",
 			"clients:archive", "clients:restore", "clients:delete", "engagements:delete",
 			"client_fields:read", "client_fields:create", "client_fields:archive", "client_fields:restore", "client_fields:delete",

@@ -9,7 +9,7 @@ type Operation struct {
 }
 
 const OpenAPIVersion = "3.1.0"
-const OpenAPISHA256 = "4bb0b352170b86b0447fb88d42e91e0563187c410a33e1a08f501fd7224579d5"
+const OpenAPISHA256 = "2c4ce148af79b810f0a60a7aab815e37c018653d5ca699c76d0b1568f5408726"
 
 var Operations = []Operation{
 	{Method: "GET", Path: "/api/openapi.json", ID: "getOpenAPI"},
@@ -26,6 +26,8 @@ var Operations = []Operation{
 	{Method: "POST", Path: "/api/v1/auth/mfa/totp/complete", ID: "mfaTotpComplete"},
 	{Method: "POST", Path: "/api/v1/auth/mfa/totp/enroll", ID: "mfaTotpEnroll"},
 	{Method: "POST", Path: "/api/v1/intake/{token}", ID: "submitPublicIntake"},
+	{Method: "GET", Path: "/api/v1/recoverable-workspaces", ID: "listRecoverableWorkspaces"},
+	{Method: "POST", Path: "/api/v1/recoverable-workspaces/{workspaceId}/restore", ID: "restoreWorkspace"},
 	{Method: "GET", Path: "/api/v1/sessions", ID: "listSessions"},
 	{Method: "DELETE", Path: "/api/v1/sessions/{sessionId}", ID: "revokeSession"},
 	{Method: "GET", Path: "/api/v1/workspaces/{workspaceId}/catalog", ID: "listCatalog"},
@@ -57,6 +59,10 @@ var Operations = []Operation{
 	{Method: "GET", Path: "/api/v1/workspaces/{workspaceId}/clients/{clientId}/values", ID: "listClientValues"},
 	{Method: "DELETE", Path: "/api/v1/workspaces/{workspaceId}/clients/{clientId}/values/{fieldId}", ID: "clearClientValue"},
 	{Method: "PUT", Path: "/api/v1/workspaces/{workspaceId}/clients/{clientId}/values/{fieldId}", ID: "setClientValue"},
+	{Method: "DELETE", Path: "/api/v1/workspaces/{workspaceId}/deletion", ID: "cancelWorkspaceDeletion"},
+	{Method: "GET", Path: "/api/v1/workspaces/{workspaceId}/deletion", ID: "previewWorkspaceDeletion"},
+	{Method: "POST", Path: "/api/v1/workspaces/{workspaceId}/deletion", ID: "deleteWorkspace"},
+	{Method: "PUT", Path: "/api/v1/workspaces/{workspaceId}/deletion", ID: "scheduleWorkspaceDeletion"},
 	{Method: "GET", Path: "/api/v1/workspaces/{workspaceId}/engagement-label", ID: "getEngagementLabel"},
 	{Method: "PUT", Path: "/api/v1/workspaces/{workspaceId}/engagement-label", ID: "setEngagementLabel"},
 	{Method: "GET", Path: "/api/v1/workspaces/{workspaceId}/engagement-stages", ID: "listEngagementStages"},
@@ -97,9 +103,15 @@ var Operations = []Operation{
 	{Method: "PUT", Path: "/api/v1/workspaces/{workspaceId}/managed-workspaces/{targetId}/grants", ID: "updateManagedGrants"},
 	{Method: "GET", Path: "/api/v1/workspaces/{workspaceId}/managed-workspaces/{targetId}/limits", ID: "getManagedLimits"},
 	{Method: "PUT", Path: "/api/v1/workspaces/{workspaceId}/managed-workspaces/{targetId}/limits", ID: "updateManagedLimits"},
+	{Method: "POST", Path: "/api/v1/workspaces/{workspaceId}/managed-workspaces/{targetId}/preset/apply", ID: "applyManagementPreset"},
+	{Method: "POST", Path: "/api/v1/workspaces/{workspaceId}/managed-workspaces/{targetId}/preset/preview", ID: "previewManagementPreset"},
 	{Method: "GET", Path: "/api/v1/workspaces/{workspaceId}/management/grants", ID: "getOwnManagementGrants"},
 	{Method: "POST", Path: "/api/v1/workspaces/{workspaceId}/management/grants/{proposalId}", ID: "resolveManagedGrants"},
 	{Method: "GET", Path: "/api/v1/workspaces/{workspaceId}/management/limits", ID: "getOwnManagedLimits"},
+	{Method: "GET", Path: "/api/v1/workspaces/{workspaceId}/management/presets", ID: "listManagementPresets"},
+	{Method: "POST", Path: "/api/v1/workspaces/{workspaceId}/management/presets", ID: "createManagementPreset"},
+	{Method: "DELETE", Path: "/api/v1/workspaces/{workspaceId}/management/presets/{presetId}", ID: "deleteManagementPreset"},
+	{Method: "PUT", Path: "/api/v1/workspaces/{workspaceId}/management/presets/{presetId}", ID: "updateManagementPreset"},
 	{Method: "GET", Path: "/api/v1/workspaces/{workspaceId}/members", ID: "listMembers"},
 	{Method: "DELETE", Path: "/api/v1/workspaces/{workspaceId}/members/{memberId}", ID: "removeMember"},
 	{Method: "PATCH", Path: "/api/v1/workspaces/{workspaceId}/members/{memberId}", ID: "changeMemberRole"},

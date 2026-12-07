@@ -61,6 +61,9 @@ func clientPredicate(plan identity.ResourceAccessPlan) (string, []any) {
 }
 
 func (s *Service) admitMutation(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID) error {
+	if err := s.auth.LockManagedWorkspaceGraphInTx(ctx, tx); err != nil {
+		return err
+	}
 	available, err := s.auth.FeatureAvailableInTx(ctx, tx, workspaceID, "clients")
 	if err != nil {
 		return err

@@ -342,7 +342,7 @@ func (s *Service) reconcileUncertainReservations(ctx context.Context, token stri
 		tracked, started, uncertain bool
 	}
 	load := func(after FileID) ([]reservation, error) {
-		rows, err := s.db.QueryContext(ctx, database.Rebind(s.driver, `SELECT id, workspace_id, object_key, size, status, updated_at, tracked_staging, writer_started, accounting_uncertain FROM files WHERE status IN ('pending', 'failed') AND cleaned_at IS NULL AND id > ? ORDER BY id LIMIT 16`), after)
+		rows, err := s.db.QueryContext(ctx, database.Rebind(s.driver, `SELECT id, workspace_id, object_key, size, status, updated_at, tracked_staging, writer_started, accounting_uncertain FROM files WHERE status IN ('pending', 'failed') AND cleaned_at IS NULL AND NOT EXISTS (SELECT 1 FROM managed_workspace_deletions d WHERE d.workspace_id = files.workspace_id) AND id > ? ORDER BY id LIMIT 16`), after)
 		if err != nil {
 			return nil, err
 		}
@@ -416,6 +416,13 @@ func (s *Service) reconcileUncertainReservations(ctx context.Context, token stri
 			}
 			if count, err := lock.RowsAffected(); err != nil || count != 1 {
 				return errors.Join(identity.ErrManagedWorkspaceCapacityUncertain, err)
+			}
+			var deleted bool
+			if err := tx.QueryRowContext(ctx, database.Rebind(s.driver, `SELECT EXISTS (SELECT 1 FROM managed_workspace_deletions WHERE workspace_id = ?)`), file.workspace).Scan(&deleted); err != nil {
+				return err
+			}
+			if deleted {
+				return nil
 			}
 			var result sql.Result
 			if uncertain {

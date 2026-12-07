@@ -528,6 +528,15 @@ func jsString(s string) string {
 	data, _ := json.Marshal(s)
 	return string(data)
 }
+func urlQuery(value string) string {
+	return strings.NewReplacer("/", "%2F", "?", "%3F", "&", "%26", "=", "%3D").Replace(value)
+}
+
+// selectByLabelID chooses an option of the select with the given id.
+func selectByLabelID(t *testing.T, tab context.Context, id, value string) {
+	t.Helper()
+	eval[any](t, tab, fmt.Sprintf(`(() => { const control = document.getElementById(%s); control.value = %s; control.dispatchEvent(new Event("change", { bubbles: true })); })()`, jsString(id), jsString(value)))
+}
 
 // pageSummary describes the current page for a failure message.
 func pageSummary(tab context.Context) string {

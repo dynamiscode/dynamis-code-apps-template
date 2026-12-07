@@ -7,7 +7,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/chromedp/cdproto/accessibility"
+	"github.com/chromedp/cdproto/input"
 	"github.com/chromedp/chromedp"
+	"github.com/chromedp/chromedp/kb"
 )
 
 func TestManagedWorkspaceDeletionAndRecoveryJourney(t *testing.T) {
@@ -81,17 +84,58 @@ func TestManagedWorkspaceDeletionAndRecoveryJourney(t *testing.T) {
 	expectAxeClean(t, owner)
 	date := time.Now().UTC().Add(48 * time.Hour)
 	want := date.Format("2006-01-02") + "T12:00"
-	run(t, owner, chromedp.Click("#deletion-date"), chromedp.KeyEvent(date.Format("01022006")+"1200p"))
+	run(t, owner, chromedp.Focus("#deletion-date"))
+	tree := call(t, owner, accessibility.GetFullAXTree, accessibility.GetFullAXTreeParams{})
+	var dateKeys string
+	var yearEnd int
+	var period bool
+	for _, node := range tree.Nodes {
+		if node.Role == nil || string(node.Role.Value) != `"spinbutton"` || node.Name == nil {
+			continue
+		}
+		name := string(node.Name.Value)
+		switch {
+		case strings.Contains(name, "Day"):
+			dateKeys += date.Format("02")
+		case strings.Contains(name, "Month"):
+			dateKeys += date.Format("01")
+		case strings.Contains(name, "Year"):
+			dateKeys += date.Format("2006")
+			yearEnd = len(dateKeys)
+		case strings.Contains(name, "AM/PM"):
+			period = true
+		}
+	}
+	if len(dateKeys) != 8 || yearEnd == 0 {
+		t.Fatal("date input does not expose its day, month and year fields")
+	}
+	dateKeys += "1200"
+	if period {
+		dateKeys += "p"
+	}
+	for index, digit := range dateKeys {
+		if index == yearEnd {
+			run(t, owner, chromedp.KeyEvent(kb.Tab))
+		}
+		key := string(digit)
+		code := "Digit" + key
+		virtualKey := int64(digit)
+		if digit == 'p' {
+			code, virtualKey = "KeyP", 'P'
+		}
+		call(t, owner, input.DispatchKeyEvent, input.DispatchKeyEventParams{Type: input.DispatchKeyEventTypeKeyDown, Key: key, Code: code, Text: key, WindowsVirtualKeyCode: virtualKey})
+		call(t, owner, input.DispatchKeyEvent, input.DispatchKeyEventParams{Type: input.DispatchKeyEventTypeKeyUp, Key: key, Code: code, WindowsVirtualKeyCode: virtualKey})
+	}
 	if got := eval[string](t, owner, `document.querySelector("#deletion-date").value`); got != want {
 		t.Fatalf("deletion date = %q, want %q", got, want)
 	}
-	click(t, owner, `input[name="confirm"]`)
-	click(t, owner, `button[value="schedule"]`)
+	run(t, owner, chromedp.Focus(`input[name="confirm"]`), chromedp.KeyEvent(" "))
+	run(t, owner, chromedp.Focus(`button[value="schedule"]`), chromedp.KeyEvent("\r"))
 	waitVisible(t, owner, `button[value="cancel"]`)
-	click(t, owner, `button[value="cancel"]`)
+	run(t, owner, chromedp.Focus(`button[value="cancel"]`), chromedp.KeyEvent("\r"))
 	waitVisible(t, owner, `button[value="delete"]`)
-	click(t, owner, `input[name="confirm"]`)
-	click(t, owner, `button[value="delete"]`)
+	run(t, owner, chromedp.Focus(`input[name="confirm"]`), chromedp.KeyEvent(" "))
+	run(t, owner, chromedp.Focus(`button[value="delete"]`), chromedp.KeyEvent("\r"))
 	waitVisible(t, owner, `form[action^="/recoverable-workspaces/"] button`)
 	navigate(t, manager, root+"/settings/managed-workspaces")
 	eventually(t, manager, `document.body.textContent.includes("Promoted browser workspace")`, "direct child was not promoted")
@@ -102,13 +146,13 @@ func TestManagedWorkspaceDeletionAndRecoveryJourney(t *testing.T) {
 	if eval[bool](t, manager, `document.querySelector('section[aria-label="Recovery browser workspace"] form') !== null`) {
 		t.Fatal("restore was offered while the original manager was unavailable")
 	}
-	if eval[bool](t, manager, `document.body.textContent.includes("Lifecycle browser workspace")`) {
+	if eval[bool](t, manager, `document.querySelector('section[aria-label="Lifecycle browser workspace"]') !== null`) {
 		t.Fatal("manager saw another owner's deleted workspace")
 	}
-	click(t, owner, `form[action^="/recoverable-workspaces/"] button`)
-	eventually(t, owner, `document.body.textContent.includes("Lifecycle browser workspace")`, "restored workspace was not listed")
+	run(t, owner, chromedp.Focus(`form[action^="/recoverable-workspaces/"] button`), chromedp.KeyEvent("\r"))
+	eventually(t, owner, `location.pathname === "/" && document.body.textContent.includes("Lifecycle browser workspace")`, "restored workspace was not listed")
 	navigate(t, manager, "/recoverable-workspaces")
 	waitVisible(t, manager, `section[aria-label="Recovery browser workspace"] form button`)
 	click(t, manager, `section[aria-label="Recovery browser workspace"] form button`)
-	eventually(t, manager, `document.body.textContent.includes("Recovery browser workspace")`, "child workspace was not restored")
+	eventually(t, manager, `location.pathname === "/" && document.body.textContent.includes("Recovery browser workspace")`, "child workspace was not restored")
 }

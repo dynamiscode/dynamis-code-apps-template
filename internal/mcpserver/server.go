@@ -238,6 +238,12 @@ var managementToolScopes = map[string]identity.Permission{
 }
 
 var clientToolScopes = map[string]identity.Permission{
+	"workspace_deletion_preview_v1":    identity.WorkspaceDelete,
+	"workspace_deletion_schedule_v1":   identity.WorkspaceDelete,
+	"workspace_deletion_cancel_v1":     identity.WorkspaceDelete,
+	"workspace_delete_v1":              identity.WorkspaceDelete,
+	"recoverable_workspaces_list_v1":   identity.WorkspaceRead,
+	"workspace_restore_v1":             identity.WorkspaceUpdate,
 	"clients_timeline_list_v1":         "clients:read",
 	"clients_timeline_add_v1":          "clients:update",
 	"clients_list_v1":                  "clients:read",

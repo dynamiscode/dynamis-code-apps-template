@@ -1343,7 +1343,7 @@ func TestScheduledCleanupBoundsAndCoordinatesPendingWork(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := db.Exec(`UPDATE files SET status = 'failed' WHERE status = 'pending'`); err != nil {
+	if _, err := db.Exec(`UPDATE files SET status = 'failed', object_write_started = 1 WHERE status = 'pending'`); err != nil {
 		t.Fatal(err)
 	}
 	counting := &countingCleanupStore{ObjectStore: store, deletes: map[string]int{}, inspects: map[string]int{}}
@@ -1614,6 +1614,9 @@ func TestCleanupOutageRetainsCapacityUntilRetry(t *testing.T) {
 	input := InitiateInput{OriginalName: "one.txt", Size: 5, ContentType: "text/plain"}
 	file, err := service.Initiate(ctx, actor, owner.WorkspaceID, input, identity.AuditContext{})
 	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, `UPDATE files SET object_write_started = 1 WHERE id = ?`, file.ID); err != nil {
 		t.Fatal(err)
 	}
 	if err := service.CancelUpload(ctx, actor, owner.WorkspaceID, file.ID); err != nil {

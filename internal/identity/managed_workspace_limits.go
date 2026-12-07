@@ -105,14 +105,21 @@ func (s *Service) SetManagedLimitsPreserving(ctx context.Context, actor Principa
 }
 
 func (s *Service) setManagedLimits(ctx context.Context, actor Principal, target WorkspaceID, limits ManagedWorkspaceLimits, audit AuditContext, keepClients, keepRetained bool) error {
-	if limits.Descendants != nil && *limits.Descendants < 0 || limits.Memberships != nil && *limits.Memberships < 0 || limits.Clients != nil && *limits.Clients < 0 || limits.RetainedBytes != nil && *limits.RetainedBytes < 0 {
-		return ErrInvalidProfile
-	}
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
+	if err := s.setManagedLimitsInTx(ctx, tx, actor, target, limits, audit, keepClients, keepRetained); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (s *Service) setManagedLimitsInTx(ctx context.Context, tx *sql.Tx, actor Principal, target WorkspaceID, limits ManagedWorkspaceLimits, audit AuditContext, keepClients, keepRetained bool) error {
+	if limits.Descendants != nil && *limits.Descendants < 0 || limits.Memberships != nil && *limits.Memberships < 0 || limits.Clients != nil && *limits.Clients < 0 || limits.RetainedBytes != nil && *limits.RetainedBytes < 0 {
+		return ErrInvalidProfile
+	}
 	if err := s.AuthorizeManagedWorkspaceInTx(ctx, tx, actor, target, ManagementLimits); err != nil {
 		return err
 	}
@@ -139,12 +146,12 @@ func (s *Service) setManagedLimits(ctx context.Context, actor Principal, target 
 			limits.RetainedBytes = &retained.Int64
 		}
 	}
-	_, err = s.exec(ctx, tx, `INSERT INTO managed_workspace_limits (workspace_id, descendant_workspace_limit, membership_limit, client_limit, retained_file_bytes_limit) VALUES (?, ?, ?, ?, ?) ON CONFLICT (workspace_id) DO UPDATE SET descendant_workspace_limit = excluded.descendant_workspace_limit, membership_limit = excluded.membership_limit, client_limit = excluded.client_limit, retained_file_bytes_limit = excluded.retained_file_bytes_limit`, target, limits.Descendants, limits.Memberships, limits.Clients, limits.RetainedBytes)
+	_, err := s.exec(ctx, tx, `INSERT INTO managed_workspace_limits (workspace_id, descendant_workspace_limit, membership_limit, client_limit, retained_file_bytes_limit) VALUES (?, ?, ?, ?, ?) ON CONFLICT (workspace_id) DO UPDATE SET descendant_workspace_limit = excluded.descendant_workspace_limit, membership_limit = excluded.membership_limit, client_limit = excluded.client_limit, retained_file_bytes_limit = excluded.retained_file_bytes_limit`, target, limits.Descendants, limits.Memberships, limits.Clients, limits.RetainedBytes)
 	if err != nil {
 		return err
 	}
 	if err := s.audit(ctx, tx, AuditEvent{EventType: "managed_workspace.limits_updated", ActorUserID: actor.UserID, AuthMethod: actor.AuthMethod, WorkspaceID: actor.WorkspaceID, TargetType: "workspace", TargetKey: int64(target), Action: "managed_workspace.limits.update", Outcome: "success", RequestID: audit.RequestID, SourceAddress: audit.SourceAddress, Metadata: metadata(map[string]any{"descendants": limits.Descendants, "memberships": limits.Memberships, "clients": limits.Clients, "retainedBytes": limits.RetainedBytes}), CreatedAt: s.now().UTC()}); err != nil {
 		return err
 	}
-	return tx.Commit()
+	return nil
 }

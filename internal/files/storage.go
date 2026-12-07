@@ -148,6 +148,78 @@ func (s *localStore) Stage(_ context.Context, key string) (*os.File, func() erro
 	return stageAt(target)
 }
 
+func (s *localStore) recoverStage(key string, reserved int64) (release func(), err error) {
+	target, err := s.path(key)
+	if err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(filepath.Dir(target), 0o750); err != nil {
+		return nil, err
+	}
+	lock, err := lockLocalObject(target + ".stage")
+	if err != nil {
+		return nil, err
+	}
+	defer func() {
+		if err != nil {
+			unlockLocalObject(lock)
+		}
+	}()
+	objectLock, err := lockLocalObject(target)
+	if err != nil {
+		return nil, err
+	}
+	defer func() {
+		if err != nil {
+			unlockLocalObject(objectLock)
+		}
+	}()
+	objectInfo, err := objectLock.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if objectInfo.Size() != 0 {
+		return nil, ErrNotReady
+	}
+	info, err := lock.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if info.Size() != 0 {
+		return nil, ErrNotReady
+	}
+	for _, name := range []string{target, target + ".upload"} {
+		if _, err := os.Lstat(name); err == nil {
+			return nil, ErrNotSupported
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return nil, err
+		}
+	}
+	stage := target + ".stage"
+	info, err = os.Lstat(stage)
+	if err == nil {
+		if !info.Mode().IsRegular() || reserved < 0 || info.Size() > reserved {
+			return nil, ErrSizeMismatch
+		}
+		if err := os.Remove(stage); err != nil {
+			return nil, err
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return nil, err
+	}
+	dir, err := os.Open(filepath.Dir(target))
+	if err != nil {
+		return nil, err
+	}
+	if err := errors.Join(dir.Sync(), dir.Close()); err != nil {
+		return nil, err
+	}
+	return func() {
+		unlockLocalObject(objectLock)
+		unlockLocalObject(lock)
+	}, nil
+}
+
 func (s *localStore) InspectStage(_ context.Context, key string) (int64, func(), error) {
 	target, err := s.path(key)
 	if err != nil {

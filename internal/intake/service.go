@@ -299,7 +299,7 @@ func (s *Service) Resolve(ctx context.Context, token string) (identity.Workspace
 	}
 	var workspace identity.WorkspaceID
 	var consent string
-	err := s.db.QueryRowContext(ctx, database.Rebind(s.driver, `SELECT workspace_id, consent_text FROM public_intake_links WHERE token_hash = ?`), hashToken(token)).Scan(&workspace, &consent)
+	err := s.db.QueryRowContext(ctx, database.Rebind(s.driver, `SELECT l.workspace_id, l.consent_text FROM public_intake_links l WHERE l.token_hash = ? AND NOT EXISTS (SELECT 1 FROM managed_workspace_deletions d WHERE d.workspace_id = l.workspace_id)`), hashToken(token)).Scan(&workspace, &consent)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, "", ErrNotFound
 	}

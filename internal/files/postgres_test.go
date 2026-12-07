@@ -587,6 +587,7 @@ func TestPostgresFileStateTransitions(t *testing.T) {
 	if _, err := db.ExecContext(ctx, `DELETE FROM workspaces WHERE id = $1`, owner.WorkspaceID); err == nil {
 		t.Fatal("Postgres workspace deletion discarded retained file records")
 	}
+	testDeletedWorkspaceRetainsFileReservations(t, db, config.Postgres, auth, owner.UserID)
 }
 
 func TestPostgresSnapshotResumeAndScheduledCleanup(t *testing.T) {
@@ -669,7 +670,7 @@ func TestPostgresSnapshotResumeAndScheduledCleanup(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := db.Exec(`UPDATE files SET status = 'failed' WHERE status = 'pending'`); err != nil {
+	if _, err := db.Exec(`UPDATE files SET status = 'failed', object_write_started = 1 WHERE status = 'pending'`); err != nil {
 		t.Fatal(err)
 	}
 	counting := &countingCleanupStore{ObjectStore: store, deletes: map[string]int{}, inspects: map[string]int{}}
@@ -723,4 +724,42 @@ func TestPostgresSnapshotResumeAndScheduledCleanup(t *testing.T) {
 	if err := db.QueryRow(`SELECT accounting_uncertain FROM files WHERE id = $1`, s3File.ID).Scan(&uncertain); err != nil || uncertain != 0 {
 		t.Fatalf("Postgres S3 uncertainty = %d: %v", uncertain, err)
 	}
+}
+
+func TestPostgresS3UnpublishedFailureCleanupAndAmbiguousPut(t *testing.T) {
+	baseURL := os.Getenv("POSTGRES_TEST_URL")
+	if baseURL == "" {
+		t.Skip("POSTGRES_TEST_URL is not set")
+	}
+	ctx := context.Background()
+	admin, err := database.Open(ctx, config.Database{Driver: config.Postgres, URL: baseURL, MaxOpenConns: 2, MaxIdleConns: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { admin.Close() })
+	var suffix [6]byte
+	if _, err := rand.Read(suffix[:]); err != nil {
+		t.Fatal(err)
+	}
+	name := "s3_preput_" + hex.EncodeToString(suffix[:])
+	if _, err := admin.ExecContext(ctx, "CREATE DATABASE "+name); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = admin.ExecContext(context.Background(), "DROP DATABASE IF EXISTS "+name+" WITH (FORCE)")
+	})
+	parsed, err := url.Parse(baseURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parsed.Path = "/" + name
+	db, err := database.Open(ctx, config.Database{Driver: config.Postgres, URL: parsed.String(), MaxOpenConns: 4, MaxIdleConns: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	if err := database.Migrate(ctx, db, config.Postgres); err != nil {
+		t.Fatal(err)
+	}
+	testS3UnpublishedFailureCleanupAndAmbiguousPut(t, db, config.Postgres)
 }

@@ -38,14 +38,14 @@ func (s *Service) checkWorkspaceCreatorAllowance(ctx context.Context, tx *sql.Tx
 		return err
 	}
 	var unknown int64
-	if err := s.queryRow(ctx, tx, `SELECT COUNT(*) FROM workspaces w LEFT JOIN workspace_creator_attributions a ON a.workspace_id = w.id WHERE a.creator_user_id IS NULL`).Scan(&unknown); err != nil {
+	if err := s.queryRow(ctx, tx, `SELECT COUNT(*) FROM workspaces w LEFT JOIN workspace_creator_attributions a ON a.workspace_id = w.id WHERE a.creator_user_id IS NULL AND NOT EXISTS (SELECT 1 FROM managed_workspace_deletions d WHERE d.workspace_id = w.id)`).Scan(&unknown); err != nil {
 		return err
 	}
 	if unknown != 0 {
 		return ErrWorkspaceCreatorUnknown
 	}
 	var count int64
-	if err := s.queryRow(ctx, tx, `SELECT COUNT(*) FROM workspace_creator_attributions WHERE creator_user_id = ?`, userID).Scan(&count); err != nil {
+	if err := s.queryRow(ctx, tx, `SELECT COUNT(*) FROM workspace_creator_attributions a WHERE a.creator_user_id = ? AND NOT EXISTS (SELECT 1 FROM managed_workspace_deletions d WHERE d.workspace_id = a.workspace_id)`, userID).Scan(&count); err != nil {
 		return err
 	}
 	if count >= limit {
