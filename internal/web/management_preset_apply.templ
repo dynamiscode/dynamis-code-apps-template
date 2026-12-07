@@ -15,7 +15,7 @@ templ managementPresetApplyPage(data managementPresetApplyData) {
 			<p>{ data.Editor.Page.T("preset.customize_help") }</p>
 			if data.Editor.Error {
 				if data.Unavailable != "" {
-					<div tabindex="-1" autofocus>@molecules.ErrorAlert(data.Editor.Page.T("preset.unavailable", map[string]any{"control": data.Unavailable}))</div>
+					<div tabindex="-1" autofocus>@molecules.ErrorAlert(data.Editor.Page.T("preset.unavailable", map[string]any{"control": data.Editor.Page.T("managed.feature_" + data.Unavailable)}))</div>
 				} else if data.Stale {
 					<div tabindex="-1" autofocus>@molecules.ErrorAlert(data.Editor.Page.T("preset.review_stale"))</div>
 				} else {

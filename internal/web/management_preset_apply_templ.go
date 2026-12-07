@@ -137,7 +137,7 @@ func managementPresetApplyPage(data managementPresetApplyData) templ.Component {
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					templ_7745c5c3_Err = molecules.ErrorAlert(data.Editor.Page.T("preset.unavailable", map[string]any{"control": data.Unavailable})).Render(ctx, templ_7745c5c3_Buffer)
+					templ_7745c5c3_Err = molecules.ErrorAlert(data.Editor.Page.T("preset.unavailable", map[string]any{"control": data.Editor.Page.T("managed.feature_" + data.Unavailable)})).Render(ctx, templ_7745c5c3_Buffer)
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
