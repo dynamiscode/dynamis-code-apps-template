@@ -1616,6 +1616,9 @@ func TestCleanupOutageRetainsCapacityUntilRetry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if _, err := db.ExecContext(ctx, `UPDATE files SET object_write_started = 1 WHERE id = ?`, file.ID); err != nil {
+		t.Fatal(err)
+	}
 	if err := service.CancelUpload(ctx, actor, owner.WorkspaceID, file.ID); err != nil {
 		t.Fatal(err)
 	}
