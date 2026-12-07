@@ -1472,6 +1472,12 @@ func disableFilesSource(relative string, raw []byte) []byte {
 		value = removeLinesContaining(value, "(SELECT COUNT(*) FROM files WHERE workspace_id")
 		value = strings.Replace(value, "workspace, workspace, workspace, workspace).Scan(&blocked)", "workspace, workspace, workspace).Scan(&blocked)", 1)
 		value = removeText(value, "\tfor _, query := range []string{\n", "\tif _, err := s.exec(ctx, tx, `DELETE FROM managed_workspace_invitations")
+	case "internal/identity/workspace_cleanup_test.go":
+		value = removeText(value, "\tvar file int64\n", "\tassertRetained := func() {")
+		value = removeText(value, "\t\tvar size int\n", "\t}\n\tassertRetained()")
+		value = removeText(value, "\tassertRetained()\n\texec(`UPDATE files", "\texec(`INSERT INTO managed_workspace_relationships")
+		value = removeText(value, "\tvar foreignFile int64\n", "\tvar wg sync.WaitGroup")
+		value = removeText(value, "\tif err := s.queryRow(ctx, s.db, `SELECT id FROM files WHERE id = ?`", "}\n\nfunc TestWorkspaceCleanupEmptyWorkspace")
 	case "internal/platform/database/migrations/000085_file_staging.sql":
 		value = removeLinesContaining(value, "ALTER TABLE files ")
 	case "internal/platform/database/migrations/000039_engagement_agreement.sql":

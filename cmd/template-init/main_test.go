@@ -335,7 +335,7 @@ func TestGenerateClientsWithoutFilesPresetTests(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := runCommand(output, "go", "test", "./internal/identity", "./internal/httpapi", "./internal/mcpserver", "./internal/web",
-		"-run", "^TestManagementPreset|^TestManagedGrantMCPConsent$|^TestWorkspaceDeletion|^TestWorkspaceRecovery|^TestWorkspaceCleanupEmptyWorkspace$", "-count=1"); err != nil {
+		"-run", "^TestManagementPreset|^TestManagedGrantMCPConsent$|^TestWorkspaceDeletion|^TestWorkspaceRecovery|^TestWorkspaceCleanup", "-count=1"); err != nil {
 		t.Fatalf("generated Clients without Files preset tests: %v", err)
 	}
 }
