@@ -93,6 +93,9 @@ func testPresetFileMigrationOrdering(t *testing.T, db *sql.DB, driver config.Dat
 	if _, err := db.ExecContext(ctx, Rebind(driver, `INSERT INTO managed_workspace_limits (workspace_id, membership_limit) VALUES (?, 7)`), workspace); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := db.ExecContext(ctx, Rebind(driver, `INSERT INTO workspace_email_settings (workspace_id, sender_address, sender_name, host, port, username, encrypted_password, secret_key_version, created_at, updated_at) VALUES (?, 'sender@example.com', 'Legacy sender', 'smtp.example.com', 587, 'legacy-user', 'sealed-legacy-secret', 1, '2026', '2026')`), workspace); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := db.ExecContext(ctx, Rebind(driver, `INSERT INTO files (workspace_id, object_key, original_name, size, status, created_at, updated_at) VALUES (?, 'legacy-key', 'file.txt', 5, 'ready', '2026', '2026')`), workspace); err != nil {
 		t.Fatal(err)
 	}
@@ -166,6 +169,10 @@ func testPresetFileMigrationOrdering(t *testing.T, db *sql.DB, driver config.Dat
 	var invitations int
 	if err := db.QueryRowContext(ctx, Rebind(driver, `SELECT COUNT(*) FROM managed_workspace_invitations WHERE id = ? AND email = 'recipient@example.com' AND secret_hash = 'hash'`), invitation).Scan(&invitations); err != nil || invitations != 1 {
 		t.Fatalf("legacy invitation: %d %v", invitations, err)
+	}
+	var connections int
+	if err := db.QueryRowContext(ctx, Rebind(driver, `SELECT COUNT(*) FROM workspace_email_settings WHERE workspace_id = ? AND provider = 'smtp' AND sender_address = 'sender@example.com' AND encrypted_password = 'sealed-legacy-secret' AND secret_key_version = 1`), workspace).Scan(&connections); err != nil || connections != 1 {
+		t.Fatalf("legacy encrypted email connection: %d %v", connections, err)
 	}
 	if presetsFirst {
 		var presets int
