@@ -13,6 +13,13 @@ func TestManagementPresetRetainedBytesInvitationAndConsent(t *testing.T) {
 	manager := mustAuthorize(t, service, root.UserID, root.WorkspaceID, WorkspaceUpdate)
 	grants := ManagementGrants{Limits: ManagementRight{Exercise: true}}
 	controls := ManagementPresetControls{Grants: &grants, RetainedBytes: &PresetLimit{Action: PresetSet, Value: 42}}
+	if _, err := service.SaveManagementPreset(ctx, manager, ManagementPreset{Name: "File limit", Controls: controls}, AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	saved, err := service.ListManagementPresets(ctx, manager)
+	if err != nil || len(saved) != 1 || saved[0].Controls.RetainedBytes == nil || saved[0].Controls.RetainedBytes.Value != 42 {
+		t.Fatalf("saved retained-byte preset: %+v %v", saved, err)
+	}
 	preview, err := service.PreviewManagementPresetInvitation(ctx, manager, "retained-owner@example.com", controls)
 	if err != nil {
 		t.Fatal(err)
@@ -22,6 +29,10 @@ func TestManagementPresetRetainedBytesInvitationAndConsent(t *testing.T) {
 		t.Fatal(err)
 	}
 	controls.RetainedBytes.Value = 99
+	saved, err = service.ListManagementPresets(ctx, manager)
+	if err != nil || len(saved) != 1 || saved[0].Controls.RetainedBytes == nil || saved[0].Controls.RetainedBytes.Value != 42 {
+		t.Fatalf("customization changed saved preset: %+v %v", saved, err)
+	}
 	user := insertUser(t, service, db, "retained-owner@example.com")
 	if _, err := db.Exec(`UPDATE users SET email_verified_at = ? WHERE id = ?`, timestamp(service.now()), user); err != nil {
 		t.Fatal(err)
