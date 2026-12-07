@@ -52,6 +52,8 @@ templ workspaceDeletionView(data workspaceDeletionData) {
 										<dt>{ data.Page.T("lifecycle.resource") }</dt>
 										if detail.Kind == "authority" {
 											<dd>{ data.Page.T("lifecycle.control_" + detail.Resource) }</dd>
+										} else if detail.Kind == "connections" && detail.Resource == "instance_default" {
+											<dd>{ data.Page.T("lifecycle.instance_default") }</dd>
 										} else {
 											<dd class="break-words">{ detail.Resource }</dd>
 										}

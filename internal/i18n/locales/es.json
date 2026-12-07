@@ -21,6 +21,8 @@
   "lifecycle.effect_retained": "Conservado",
   "lifecycle.effect_transferred": "Transferido",
   "lifecycle.effect_unavailable": "No disponible mientras esté eliminado",
+  "lifecycle.effect_fallback": "Puede ser necesaria una conexión predeterminada de la instancia; su disponibilidad no se conoce aquí.",
+  "lifecycle.instance_default": "Conexión predeterminada de la instancia",
   "lifecycle.right_none": "Ninguna",
   "lifecycle.right_exercise": "Gestionar",
   "lifecycle.right_exercise_delegate": "Gestionar y delegar",

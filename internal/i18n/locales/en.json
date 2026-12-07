@@ -21,6 +21,8 @@
   "lifecycle.effect_retained": "Retained",
   "lifecycle.effect_transferred": "Transferred",
   "lifecycle.effect_unavailable": "Unavailable while deleted",
+  "lifecycle.effect_fallback": "An instance default may be needed; its availability is not known here.",
+  "lifecycle.instance_default": "Instance default connection",
   "lifecycle.right_none": "None",
   "lifecycle.right_exercise": "Manage",
   "lifecycle.right_exercise_delegate": "Manage and delegate",
