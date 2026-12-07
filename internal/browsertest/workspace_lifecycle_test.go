@@ -1,0 +1,58 @@
+//go:build browser
+
+package browsertest
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/chromedp/chromedp"
+)
+
+func TestManagedWorkspaceDeletionAndRecoveryJourney(t *testing.T) {
+	manager := newTab(t, 320, 800, "")
+	signInAs(t, manager, fixtureOwnerEmail, fixturePassword)
+	root := openWorkspaceSettings(t, manager, "/settings/general")
+	navigate(t, manager, root+"/settings/managed-workspaces")
+	fill(t, manager, "#managed-email", fixtureMemberEmail)
+	click(t, manager, `button[value="review"]`)
+	click(t, manager, `button[value="send"]`)
+	waitVisible(t, manager, `input[aria-label="Invitation link"]`)
+	link := eval[string](t, manager, `document.querySelector('input[aria-label="Invitation link"]').value`)
+	if strings.HasPrefix(link, "/") {
+		link = baseURL + link
+	}
+	owner := newTab(t, 320, 800, "")
+	run(t, owner, chromedp.Navigate(link))
+	fill(t, owner, "#email", fixtureMemberEmail)
+	fill(t, owner, "#password", fixtureMemberPass)
+	click(t, owner, `button[type="submit"]`)
+	waitVisible(t, owner, "#managed-name")
+	fill(t, owner, "#managed-name", "Lifecycle browser workspace")
+	click(t, owner, `button[value="accept"]`)
+	eventually(t, owner, `document.body.textContent.includes("Lifecycle browser workspace")`, "workspace was not created")
+	workspace := eval[string](t, owner, `location.pathname`)
+	navigate(t, owner, workspace+"/settings/deletion")
+	waitVisible(t, owner, "#deletion-preview")
+	expectFocused(t, owner, "h1")
+	expectNoOverflow(t, owner, 320)
+	expectAxeClean(t, owner)
+	fill(t, owner, "#deletion-date", time.Now().UTC().Add(48*time.Hour).Format("2006-01-02T15:04"))
+	click(t, owner, `input[name="confirm"]`)
+	click(t, owner, `button[value="schedule"]`)
+	waitVisible(t, owner, `button[value="cancel"]`)
+	click(t, owner, `button[value="cancel"]`)
+	waitVisible(t, owner, `button[value="delete"]`)
+	click(t, owner, `input[name="confirm"]`)
+	click(t, owner, `button[value="delete"]`)
+	waitVisible(t, owner, `form[action^="/recoverable-workspaces/"] button`)
+	expectNoOverflow(t, owner, 320)
+	expectAxeClean(t, owner)
+	navigate(t, manager, "/recoverable-workspaces")
+	if eval[bool](t, manager, `document.body.textContent.includes("Lifecycle browser workspace")`) {
+		t.Fatal("manager saw another owner's deleted workspace")
+	}
+	click(t, owner, `form[action^="/recoverable-workspaces/"] button`)
+	eventually(t, owner, `document.body.textContent.includes("Lifecycle browser workspace")`, "restored workspace was not listed")
+}

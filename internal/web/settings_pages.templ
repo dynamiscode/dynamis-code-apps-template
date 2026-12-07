@@ -5,6 +5,7 @@ import templates "example.com/dynamis-code/apps-template/internal/web/components
 
 import atoms "example.com/dynamis-code/apps-template/internal/web/components/atoms"
 import "example.com/dynamis-code/apps-template/internal/web/viewmodel"
+import "example.com/dynamis-code/apps-template/internal/identity"
 
 
 templ generalSettingsView(data viewmodel.PageData) {
@@ -19,6 +20,9 @@ templ generalSettingsView(data viewmodel.PageData) {
 			}
 			if data.CanManage {
 				<a class="btn btn-outline" href={ "/workspaces/" + data.Workspace.ID.String() + "/settings/reminder-authority" }>{ data.T("reminder_authority.title") }</a>
+			}
+			if data.Workspace.Role == identity.Owner {
+				<a class="btn btn-outline" href={ "/workspaces/" + data.Workspace.ID.String() + "/settings/deletion" }>{ data.T("lifecycle.delete_title") }</a>
 			}
 			if data.CatalogEnabled {
 				<section class="settings-panel card min-w-0 p-5" aria-labelledby="currency-settings-title">
