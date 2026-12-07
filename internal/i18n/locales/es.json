@@ -20,6 +20,7 @@
   "lifecycle.effect_removed": "Eliminado",
   "lifecycle.effect_retained": "Conservado",
   "lifecycle.effect_transferred": "Transferido",
+  "lifecycle.effect_unavailable": "No disponible mientras esté eliminado",
   "lifecycle.right_none": "Ninguna",
   "lifecycle.right_exercise": "Gestionar",
   "lifecycle.right_exercise_delegate": "Gestionar y delegar",

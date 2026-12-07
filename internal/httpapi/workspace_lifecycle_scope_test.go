@@ -76,7 +76,7 @@ func TestWorkspaceDeletionRESTRequiresDeleteScope(t *testing.T) {
 	}
 	foundAuthority := false
 	for _, detail := range response.ControlDetails {
-		if detail.WorkspaceName == "Managed" && detail.Kind == "authority" && detail.Resource == "limits" && detail.Source != "" && detail.Effect == "removed" {
+		if detail.WorkspaceName == "Managed" && detail.Kind == "authority" && detail.Resource == "limits" && detail.Source != "" && detail.Effect == "unavailable" {
 			foundAuthority = true
 		}
 	}

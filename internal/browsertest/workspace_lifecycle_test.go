@@ -46,7 +46,7 @@ func TestManagedWorkspaceDeletionAndRecoveryJourney(t *testing.T) {
 	signInAs(t, staleOwner, fixtureMemberEmail, fixtureMemberPass)
 	navigate(t, staleOwner, workspace+"/settings/deletion")
 	eventually(t, staleOwner, `document.body.textContent.includes("No direct children will be moved.")`, "empty deletion preview was not shown")
-	eventually(t, staleOwner, `(() => { const details = document.querySelector('[aria-label="Details of affected controls"]'); return details && details.textContent.includes("Management authority") && details.textContent.includes("UI Baselines") && details.textContent.includes("Removed"); })()`, "deletion preview omitted management consequences")
+	eventually(t, staleOwner, `(() => { const details = document.querySelector('[aria-label="Details of affected controls"]'); return details && details.textContent.includes("Management authority") && details.textContent.includes("UI Baselines") && details.textContent.includes("Unavailable while deleted"); })()`, "deletion preview omitted management consequences")
 	navigate(t, owner, workspace+"/settings/managed-workspaces")
 	fill(t, owner, "#managed-email", fixtureOwnerEmail)
 	click(t, owner, `button[value="review"]`)
