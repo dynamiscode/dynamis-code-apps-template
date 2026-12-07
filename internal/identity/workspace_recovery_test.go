@@ -73,4 +73,17 @@ func TestWorkspaceRecoveryExpiryNoticeIsSentOnce(t *testing.T) {
 	if err := db.QueryRow(`SELECT COUNT(*) FROM notifications WHERE user_id = ? AND notification_type = 'workspace_recovery'`, owner.UserID).Scan(&count); err != nil || count != 1 {
 		t.Fatalf("expiry notices: %d, %v", count, err)
 	}
+	if _, err := db.Exec(`UPDATE managed_workspace_deletions SET recovery_deadline = ? WHERE workspace_id = ?`, timestamp(now.Add(-time.Hour)), workspace); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.BeginExpiredWorkspaceCleanup(ctx); err != nil {
+		t.Fatal(err)
+	}
+	actor, err := service.AuthenticateRecoverySession(ctx, ownershipTestSession(t, service, owner.UserID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := service.RestoreWorkspace(ctx, actor, workspace, AuditContext{}); !errors.Is(err, ErrWorkspaceRecoveryUnavailable) {
+		t.Fatalf("restore after cleanup began: %v", err)
+	}
 }
