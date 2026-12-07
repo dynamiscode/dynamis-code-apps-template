@@ -51,6 +51,8 @@ run quick "$base" > "$work/output"
 contains 'TestCatalogProfileRequiresIdentity' "$GO_CALLS"
 contains 'TestParseProfilesClientsRequiresIdentityAndAgent' "$GO_CALLS"
 contains 'TestParseProfilesTransactionsRequiresIdentityAndClients' "$GO_CALLS"
+contains 'run ./scripts/check-numeric-history' "$GO_CALLS"
+contains 'TestMigrationCrossPackageSmoke' "$GO_CALLS"
 if grep -q 'TestGenerate' "$GO_CALLS"; then
 	echo 'quick checks unexpectedly ran generated builds' >&2; exit 1
 fi
