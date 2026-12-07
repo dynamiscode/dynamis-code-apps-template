@@ -45,7 +45,7 @@ func (s *Service) managedGrantView(ctx context.Context, q rowQueryer, workspace 
 	var view ManagedGrantView
 	var encoded string
 	view.WorkspaceID = workspace
-	err := s.queryRow(ctx, q, `SELECT r.managing_workspace_id, w.name, r.grants, r.grants_revision FROM managed_workspace_relationships r JOIN workspaces w ON w.id = r.managing_workspace_id WHERE r.workspace_id = ?`, workspace).Scan(&view.ManagingWorkspaceID, &view.ManagingWorkspaceName, &encoded, &view.Revision)
+	err := s.queryRow(ctx, q, `SELECT r.managing_workspace_id, w.name, r.grants, r.grants_revision FROM managed_workspace_relationships r JOIN workspaces w ON w.id = r.managing_workspace_id WHERE r.workspace_id = ? AND NOT EXISTS (SELECT 1 FROM managed_workspace_deletions d WHERE d.workspace_id = r.workspace_id)`, workspace).Scan(&view.ManagingWorkspaceID, &view.ManagingWorkspaceName, &encoded, &view.Revision)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ManagedGrantView{}, ErrForbidden
 	}

@@ -15,7 +15,7 @@ func (s *Service) AuthorizeIntakeInTx(ctx context.Context, tx *sql.Tx, token str
 	}
 	hash := sha256.Sum256([]byte(token))
 	var found WorkspaceID
-	err := tx.QueryRowContext(ctx, s.bind(`SELECT workspace_id FROM public_intake_links WHERE workspace_id = ? AND token_hash = ?`), workspace, hex.EncodeToString(hash[:])).Scan(&found)
+	err := tx.QueryRowContext(ctx, s.bind(`SELECT l.workspace_id FROM public_intake_links l WHERE l.workspace_id = ? AND l.token_hash = ? AND NOT EXISTS (SELECT 1 FROM managed_workspace_deletions d WHERE d.workspace_id = l.workspace_id)`), workspace, hex.EncodeToString(hash[:])).Scan(&found)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrForbidden
 	}

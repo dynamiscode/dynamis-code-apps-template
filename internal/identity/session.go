@@ -203,6 +203,22 @@ func (s *Service) AuthenticateSession(
 	return session, nil
 }
 
+// AuthenticateRecoverySession authenticates a user without granting workspace access.
+func (s *Service) AuthenticateRecoverySession(ctx context.Context, secret string) (Principal, error) {
+	session, err := s.AuthenticateSession(ctx, secret)
+	if err != nil {
+		return Principal{}, err
+	}
+	required, err := s.MFARequired(ctx, session.UserID)
+	if err != nil {
+		return Principal{}, err
+	}
+	if required && session.AuthLevel < AuthLevelMFA {
+		return Principal{}, ErrMFARequired
+	}
+	return Principal{UserID: session.UserID, AuthMethod: session.AuthMethod, AuthLevel: session.AuthLevel, sessionID: session.ID}, nil
+}
+
 func (s *Service) AuthenticateSessionForWorkspace(
 	ctx context.Context,
 	secret string,

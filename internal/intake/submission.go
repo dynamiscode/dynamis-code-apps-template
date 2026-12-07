@@ -26,7 +26,7 @@ func (s *Service) PublicForm(ctx context.Context, token string) (string, error) 
 	}
 	var workspace identity.WorkspaceID
 	var consent string
-	err := s.db.QueryRowContext(ctx, database.Rebind(s.driver, `SELECT workspace_id, consent_text FROM public_intake_links l WHERE l.token_hash = ? AND EXISTS (SELECT 1 FROM engagement_stages s WHERE s.workspace_id = l.workspace_id AND s.kind = 'open' AND s.archived_at IS NULL)`), hashToken(token)).Scan(&workspace, &consent)
+	err := s.db.QueryRowContext(ctx, database.Rebind(s.driver, `SELECT l.workspace_id, l.consent_text FROM public_intake_links l WHERE l.token_hash = ? AND NOT EXISTS (SELECT 1 FROM managed_workspace_deletions d WHERE d.workspace_id = l.workspace_id) AND EXISTS (SELECT 1 FROM engagement_stages s WHERE s.workspace_id = l.workspace_id AND s.kind = 'open' AND s.archived_at IS NULL)`), hashToken(token)).Scan(&workspace, &consent)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", ErrNotFound
 	}
@@ -61,7 +61,7 @@ func (s *Service) Submit(ctx context.Context, token string, input Submission, au
 		}
 	}()
 	defer tx.Rollback()
-	err = tx.QueryRowContext(ctx, database.Rebind(s.driver, `SELECT workspace_id FROM public_intake_links WHERE token_hash = ?`), hashToken(token)).Scan(&workspace)
+	err = tx.QueryRowContext(ctx, database.Rebind(s.driver, `SELECT l.workspace_id FROM public_intake_links l WHERE l.token_hash = ? AND NOT EXISTS (SELECT 1 FROM managed_workspace_deletions d WHERE d.workspace_id = l.workspace_id)`), hashToken(token)).Scan(&workspace)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrNotFound
 	}

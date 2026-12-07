@@ -93,7 +93,7 @@ func (s *Service) resourceAccess(ctx context.Context, q rowQueryer, actor Princi
 	}
 	var memberID MemberID
 	var role Role
-	if err := s.queryRow(ctx, q, `SELECT id, role FROM workspace_members WHERE workspace_id = ? AND user_id = ?`, workspaceID, actor.UserID).Scan(&memberID, &role); err != nil {
+	if err := s.queryRow(ctx, q, `SELECT m.id, m.role FROM workspace_members m WHERE m.workspace_id = ? AND m.user_id = ? AND NOT EXISTS (SELECT 1 FROM managed_workspace_deletions d WHERE d.workspace_id = m.workspace_id)`, workspaceID, actor.UserID).Scan(&memberID, &role); err != nil {
 		return ResourceAccessPlan{}, ErrForbidden
 	}
 	if ownerRecovery && role != Owner {

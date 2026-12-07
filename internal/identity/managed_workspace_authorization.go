@@ -82,6 +82,13 @@ func (s *Service) managedWorkspaceAuthority(ctx context.Context, q rowQueryer, m
 	if manager == target {
 		return ErrForbidden
 	}
+	var deleted int
+	if err := s.queryRow(ctx, q, `SELECT COUNT(*) FROM managed_workspace_deletions WHERE workspace_id IN (?, ?)`, manager, target).Scan(&deleted); err != nil {
+		return err
+	}
+	if deleted != 0 {
+		return ErrForbidden
+	}
 	allowed, err := s.managementDelegation(ctx, q, manager)
 	if err != nil {
 		return err

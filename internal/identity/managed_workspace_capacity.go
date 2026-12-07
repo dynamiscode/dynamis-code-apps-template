@@ -68,8 +68,8 @@ func (s *Service) admitManagedWorkspaceGrowth(ctx context.Context, tx *sql.Tx, w
 		SELECT id, id FROM ancestors UNION SELECT t.root, r.workspace_id FROM subtree t JOIN managed_workspace_relationships r ON r.managing_workspace_id = t.id
 	)
 	SELECT l.descendant_workspace_limit, l.membership_limit,
-		(SELECT COUNT(*) - 1 FROM subtree t WHERE t.root = l.workspace_id),
-		(SELECT COUNT(*) FROM workspace_members m JOIN subtree t ON t.id = m.workspace_id WHERE t.root = l.workspace_id)
+		(SELECT COUNT(*) - 1 FROM subtree t WHERE t.root = l.workspace_id AND NOT EXISTS (SELECT 1 FROM managed_workspace_deletions d WHERE d.workspace_id = t.id)),
+		(SELECT COUNT(*) FROM workspace_members m JOIN subtree t ON t.id = m.workspace_id WHERE t.root = l.workspace_id AND NOT EXISTS (SELECT 1 FROM managed_workspace_deletions d WHERE d.workspace_id = m.workspace_id))
 	FROM managed_workspace_limits l JOIN ancestors a ON a.id = l.workspace_id`), workspaceID)
 	if err != nil {
 		return err

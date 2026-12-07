@@ -184,7 +184,7 @@ func (s *Service) acceptManagedWorkspaceInvitation(ctx context.Context, sessionS
 		return 0, err
 	}
 	var role Role
-	if err := s.queryRow(ctx, tx, `SELECT role FROM workspace_members WHERE workspace_id = ? AND user_id = ?`, inv.ManagingWorkspaceID, inv.InvitedBy).Scan(&role); err != nil || (role != Owner && role != Admin) {
+	if err := s.queryRow(ctx, tx, `SELECT m.role FROM workspace_members m WHERE m.workspace_id = ? AND m.user_id = ? AND NOT EXISTS (SELECT 1 FROM managed_workspace_deletions d WHERE d.workspace_id = m.workspace_id)`, inv.ManagingWorkspaceID, inv.InvitedBy).Scan(&role); err != nil || (role != Owner && role != Admin) {
 		return 0, ErrForbidden
 	}
 	if err := s.admitManagedWorkspaceGrowth(ctx, tx, inv.ManagingWorkspaceID, 1, 1); err != nil {

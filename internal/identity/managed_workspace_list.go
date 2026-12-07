@@ -14,7 +14,7 @@ func (s *Service) ListManagedWorkspaces(ctx context.Context, actor Principal) ([
 	if err := s.managedWorkspaceInvitationManager(ctx, tx, actor, "invitations:read"); err != nil {
 		return nil, err
 	}
-	rows, err := tx.QueryContext(ctx, s.bind(`SELECT w.id, w.name, w.locale FROM managed_workspace_relationships r JOIN workspaces w ON w.id = r.workspace_id WHERE r.managing_workspace_id = ? ORDER BY w.name, w.id`), actor.WorkspaceID)
+	rows, err := tx.QueryContext(ctx, s.bind(`SELECT w.id, w.name, w.locale FROM managed_workspace_relationships r JOIN workspaces w ON w.id = r.workspace_id WHERE r.managing_workspace_id = ? AND NOT EXISTS (SELECT 1 FROM managed_workspace_deletions d WHERE d.workspace_id = w.id) ORDER BY w.name, w.id`), actor.WorkspaceID)
 	if err != nil {
 		return nil, err
 	}
