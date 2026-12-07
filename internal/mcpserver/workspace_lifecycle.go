@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"example.com/dynamis-code/apps-template/internal/identity"
@@ -61,6 +62,43 @@ func lifecycleToolError(err error) error {
 	}
 }
 
+func (h *handler) deletionApproval(ctx context.Context, req *mcp.CallToolRequest, actor identity.Principal, tool string, input any, message func(identity.WorkspaceDeletionPreview) string) (string, *mcp.CallToolResult, error) {
+	response, answered := req.Params.InputResponses[approvalInputID]
+	bind := func(token string) string {
+		return approvalState(tool, struct {
+			Actor string
+			Input any
+			Token string
+		}{actor.UserID.String(), input, token})
+	}
+	if answered {
+		token, state, ok := strings.Cut(req.Params.RequestState, ".")
+		if !ok || token == "" || state != bind(token) {
+			return "", nil, lifecycleToolError(identity.ErrWorkspaceDeletionChanged)
+		}
+		if confirmed, ok := response.(*mcp.ElicitResult); !ok || confirmed.Action != "accept" || confirmed.Content["confirm"] != true {
+			return "", nil, &toolError{category: "approval_declined", message: "human approval was declined"}
+		}
+		return token, nil, nil
+	}
+	preview, err := h.identity.PreviewWorkspaceDeletion(ctx, actor)
+	if err != nil {
+		return "", nil, lifecycleToolError(err)
+	}
+	return "", &mcp.CallToolResult{
+		InputRequests: mcp.InputRequestMap{approvalInputID: &mcp.ElicitParams{Mode: "form", Message: message(preview), RequestedSchema: approvalSchema}},
+		RequestState:  preview.ConsequenceToken + "." + bind(preview.ConsequenceToken),
+	}, nil
+}
+
+func deletionChildNames(children []identity.WorkspaceSummary) []lifecycleChild {
+	result := make([]lifecycleChild, 0, len(children))
+	for _, child := range children {
+		result = append(result, lifecycleChild{child.ID.String(), child.Name})
+	}
+	return result
+}
+
 func registerLifecycleTools(h *handler, server *mcp.Server) {
 	read := &mcp.ToolAnnotations{ReadOnlyHint: true, DestructiveHint: &falseValue, IdempotentHint: true, OpenWorldHint: &falseValue}
 	write := &mcp.ToolAnnotations{DestructiveHint: &trueValue, OpenWorldHint: &falseValue}
@@ -91,16 +129,9 @@ func registerLifecycleTools(h *handler, server *mcp.Server) {
 			run.err = invalidParameters()
 			return managedGrantMutationOutput{}, run
 		}
-		v, err := h.identity.PreviewWorkspaceDeletion(ctx, actor)
-		if err != nil {
-			run.err = lifecycleToolError(err)
-			return managedGrantMutationOutput{}, run
-		}
-		binding := struct {
-			Input lifecycleScheduleInput
-			Token string
-		}{input, v.ConsequenceToken}
-		pending, err := approvalGate(req, "workspace_deletion_schedule_v1", binding, fmt.Sprintf("Schedule deletion of %s at %s. Direct children: %v. New manager: %s. Affected controls: %v. Children do not return on restoration. Authority and consequences will be rechecked.", v.WorkspaceName, input.At.Format(time.RFC3339), v.DirectChildren, v.ManagerName, v.AffectedControls))
+		token, pending, err := h.deletionApproval(ctx, req, actor, "workspace_deletion_schedule_v1", input, func(v identity.WorkspaceDeletionPreview) string {
+			return fmt.Sprintf("Schedule deletion of %s at %s. Direct children: %v. New manager: %s. Affected controls: %v. Children do not return on restoration. Authority and consequences will be rechecked.", v.WorkspaceName, input.At.Format(time.RFC3339), deletionChildNames(v.DirectChildren), v.ManagerName, v.AffectedControls)
+		})
 		if err != nil {
 			run.err = err
 			return managedGrantMutationOutput{}, run
@@ -109,7 +140,7 @@ func registerLifecycleTools(h *handler, server *mcp.Server) {
 			run.pending = pending
 			return managedGrantMutationOutput{}, run
 		}
-		run.err = lifecycleToolError(h.identity.ScheduleWorkspaceDeletion(ctx, actor, input.At, v.ConsequenceToken, auditContext(req)))
+		run.err = lifecycleToolError(h.identity.ScheduleWorkspaceDeletion(ctx, actor, input.At, token, auditContext(req)))
 		return managedGrantMutationOutput{Status: "scheduled"}, run
 	})
 	addTool(server, h, &mcp.Tool{Name: "workspace_deletion_cancel_v1", Description: "Cancel scheduled workspace deletion.", Annotations: write}, nil, func(ctx context.Context, req *mcp.CallToolRequest, input lifecycleInput) (managedGrantMutationOutput, toolRun) {
@@ -131,16 +162,9 @@ func registerLifecycleTools(h *handler, server *mcp.Server) {
 			run.err = lifecycleToolError(identity.ErrNotFound)
 			return managedGrantMutationOutput{}, run
 		}
-		v, err := h.identity.PreviewWorkspaceDeletion(ctx, actor)
-		if err != nil {
-			run.err = lifecycleToolError(err)
-			return managedGrantMutationOutput{}, run
-		}
-		binding := struct {
-			Input lifecycleInput
-			Token string
-		}{input, v.ConsequenceToken}
-		pending, err := approvalGate(req, "workspace_delete_v1", binding, fmt.Sprintf("Delete %s. Direct children: %v. New manager: %s. Affected controls: %v. Children do not return on restoration. Recovery deadline: %s.", v.WorkspaceName, v.DirectChildren, v.ManagerName, v.AffectedControls, v.RecoveryDeadline.Format(time.RFC3339)))
+		token, pending, err := h.deletionApproval(ctx, req, actor, "workspace_delete_v1", input, func(v identity.WorkspaceDeletionPreview) string {
+			return fmt.Sprintf("Delete %s. Direct children: %v. New manager: %s. Affected controls: %v. Children do not return on restoration. Recovery deadline: %s.", v.WorkspaceName, deletionChildNames(v.DirectChildren), v.ManagerName, v.AffectedControls, v.RecoveryDeadline.Format(time.RFC3339))
+		})
 		if err != nil {
 			run.err = err
 			return managedGrantMutationOutput{}, run
@@ -149,7 +173,7 @@ func registerLifecycleTools(h *handler, server *mcp.Server) {
 			run.pending = pending
 			return managedGrantMutationOutput{}, run
 		}
-		run.err = lifecycleToolError(h.identity.DeleteWorkspace(ctx, actor, v.ConsequenceToken, auditContext(req)))
+		run.err = lifecycleToolError(h.identity.DeleteWorkspace(ctx, actor, token, auditContext(req)))
 		return managedGrantMutationOutput{Status: "deleted"}, run
 	})
 	addTool(server, h, &mcp.Tool{Name: "recoverable_workspaces_list_v1", Description: "List workspaces recoverable by the authenticated former owner without feature data.", Annotations: read}, nil, func(ctx context.Context, req *mcp.CallToolRequest, input struct{}) (lifecycleRecoveryList, toolRun) {
