@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"testing/iotest"
 
 	appfiles "example.com/dynamis-code/apps-template/internal/files"
 )
@@ -74,7 +75,7 @@ func TestNoJavaScriptRetryIdentityAndVersions(t *testing.T) {
 	}
 	for _, test := range []struct{ operation, content string }{{"native-operation", "other"}, {"different-operation", "first"}} {
 		response := post(path, test.operation, "notes.txt", test.content)
-		if response.Code != http.StatusUnprocessableEntity || !strings.Contains(response.Body.String(), "Resolve the previous upload") {
+		if response.Code != http.StatusUnprocessableEntity || !strings.Contains(response.Body.String(), "We cannot confirm this retry") {
 			t.Fatalf("unsafe retry = %d: %s", response.Code, response.Body.String())
 		}
 	}
@@ -102,6 +103,57 @@ func TestNoJavaScriptRetryIdentityAndVersions(t *testing.T) {
 	history := request(env.routes, http.MethodGet, versionPath, nil, env.cookies, nil)
 	if history.Code != http.StatusOK || !strings.Contains(history.Body.String(), "Version 1") || !strings.Contains(history.Body.String(), "Version 2") {
 		t.Fatalf("native version history = %d: %s", history.Code, history.Body.String())
+	}
+}
+
+func TestNoJavaScriptLongRejectedRetryShowsUnconfirmed(t *testing.T) {
+	for _, tc := range []struct {
+		name           string
+		maximum, quota int64
+	}{
+		{"object", 5, 100},
+		{"quota", 20, 5},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := newFilesTestEnv(t, tc.maximum, tc.quota)
+			post := func(content string) *httptest.ResponseRecorder {
+				var body bytes.Buffer
+				writer := multipart.NewWriter(&body)
+				for _, field := range [][2]string{{"csrf", env.csrf}, {"operationId", "native-long"}} {
+					if err := writer.WriteField(field[0], field[1]); err != nil {
+						t.Fatal(err)
+					}
+				}
+				part, err := writer.CreateFormFile("file", "large.txt")
+				if err != nil {
+					t.Fatal(err)
+				}
+				if _, err := part.Write([]byte(content)); err != nil {
+					t.Fatal(err)
+				}
+				if err := writer.Close(); err != nil {
+					t.Fatal(err)
+				}
+				req := httptest.NewRequest(http.MethodPost, env.filesPath(), iotest.OneByteReader(&body))
+				req.Header.Set("Content-Type", writer.FormDataContentType())
+				for _, cookie := range env.cookies {
+					req.AddCookie(cookie)
+				}
+				response := httptest.NewRecorder()
+				env.routes.ServeHTTP(response, req)
+				return response
+			}
+			body := strings.Repeat("a", 100)
+			if response := post(body); response.Code != http.StatusUnprocessableEntity || tc.name == "object" && !strings.Contains(response.Body.String(), "per-file size limit") || tc.name == "quota" && !strings.Contains(response.Body.String(), "file storage limit") {
+				t.Fatalf("native %s rejection = %d: %s", tc.name, response.Code, response.Body.String())
+			}
+			for _, retry := range []string{body, body[:99] + "b"} {
+				response := post(retry)
+				if response.Code != http.StatusUnprocessableEntity || !strings.Contains(response.Body.String(), "We cannot confirm this retry") || !strings.Contains(response.Body.String(), "Previous upload") {
+					t.Fatalf("native retry = %d: %s", response.Code, response.Body.String())
+				}
+			}
+		})
 	}
 }
 

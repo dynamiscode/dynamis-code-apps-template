@@ -14,6 +14,7 @@ import (
 	"testing/iotest"
 	"time"
 
+	"example.com/dynamis-code/apps-template/internal/files/filestest"
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 	"example.com/dynamis-code/apps-template/internal/platform/database"
@@ -583,5 +584,127 @@ func TestPostgresFileStateTransitions(t *testing.T) {
 	}
 	if _, err := db.ExecContext(ctx, `DELETE FROM workspaces WHERE id = $1`, owner.WorkspaceID); err == nil {
 		t.Fatal("Postgres workspace deletion discarded retained file records")
+	}
+}
+
+func TestPostgresSnapshotResumeAndScheduledCleanup(t *testing.T) {
+	baseURL := os.Getenv("POSTGRES_TEST_URL")
+	if baseURL == "" {
+		t.Skip("POSTGRES_TEST_URL is not set")
+	}
+	ctx := context.Background()
+	admin, err := database.Open(ctx, config.Database{Driver: config.Postgres, URL: baseURL, MaxOpenConns: 2, MaxIdleConns: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { admin.Close() })
+	var suffix [6]byte
+	if _, err := rand.Read(suffix[:]); err != nil {
+		t.Fatal(err)
+	}
+	name := "snapshot_" + hex.EncodeToString(suffix[:])
+	if _, err := admin.ExecContext(ctx, "CREATE DATABASE "+name); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = admin.ExecContext(context.Background(), "DROP DATABASE IF EXISTS "+name+" WITH (FORCE)")
+	})
+	parsed, err := url.Parse(baseURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parsed.Path = "/" + name
+	db, err := database.Open(ctx, config.Database{Driver: config.Postgres, URL: parsed.String(), MaxOpenConns: 4, MaxIdleConns: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	if err := database.Migrate(ctx, db, config.Postgres); err != nil {
+		t.Fatal(err)
+	}
+	auth, err := identity.NewService(db, config.Postgres)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, err := auth.BootstrapFirstOwner(ctx, identity.BootstrapInput{Email: "snapshot-postgres@example.com", Password: "long-enough-password", WorkspaceName: "Snapshot"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := newLocalStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := NewService(db, config.Postgres, auth, store, 20, 100, 0, "")
+	actor, err := auth.Authorize(ctx, owner.UserID, owner.WorkspaceID, identity.ResourcesWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, err := service.Upload(ctx, actor, owner.WorkspaceID, "one.txt", strings.NewReader("hello"), identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	service.store = &interruptedSnapshotStore{localStore: store, key: service.storedObjectKey(file)}
+	if _, err := service.CleanupStaleFiles(ctx, time.Time{}); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("Postgres interrupted snapshot = %v", err)
+	}
+	var offset int64
+	if err := db.QueryRow(`SELECT byte_offset FROM file_reconciliation_progress WHERE file_id = $1`, file.ID).Scan(&offset); err != nil || offset != 2 {
+		t.Fatalf("Postgres checkpoint = %d: %v", offset, err)
+	}
+	restarted := NewService(db, config.Postgres, auth, store, 20, 100, 0, "")
+	if _, err := restarted.CleanupStaleFiles(ctx, time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	var uncertain int
+	if err := db.QueryRow(`SELECT byte_offset FROM file_reconciliation_progress WHERE file_id = $1`, file.ID).Scan(&offset); err != nil || offset != 5 {
+		t.Fatalf("Postgres resumed checkpoint = %d: %v", offset, err)
+	}
+	if err := db.QueryRow(`SELECT accounting_uncertain FROM files WHERE id = $1`, file.ID).Scan(&uncertain); err != nil || uncertain != 0 {
+		t.Fatalf("Postgres resumed uncertainty = %d: %v", uncertain, err)
+	}
+	for range 40 {
+		if _, err := restarted.Initiate(ctx, actor, owner.WorkspaceID, InitiateInput{OriginalName: "pending.txt", Size: 1}, identity.AuditContext{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := db.Exec(`UPDATE files SET status = 'failed' WHERE status = 'pending'`); err != nil {
+		t.Fatal(err)
+	}
+	counting := &countingCleanupStore{ObjectStore: store, deletes: map[string]int{}, inspects: map[string]int{}}
+	restarted.store = counting
+	peer := NewService(db, config.Postgres, auth, counting, 20, 100, 0, "")
+	_, _ = restarted.CleanupScheduledFiles(ctx, time.Time{})
+	if len(counting.deletes) > 16 || len(counting.inspects) > 16 {
+		t.Fatalf("Postgres pass deleted %d, inspected %d", len(counting.deletes), len(counting.inspects))
+	}
+	deletes, inspects := len(counting.deletes), len(counting.inspects)
+	_, _ = peer.CleanupScheduledFiles(ctx, time.Time{})
+	if len(counting.deletes) != deletes || len(counting.inspects) != inspects {
+		t.Fatal("Postgres peer repeated scheduled cleanup")
+	}
+	if _, err := db.Exec(`UPDATE file_reconciliation_state SET next_scan_at = $1 WHERE id = 1`, stamp(time.Now().Add(-time.Second))); err != nil {
+		t.Fatal(err)
+	}
+	_, _ = peer.CleanupScheduledFiles(ctx, time.Time{})
+	if len(counting.deletes) <= deletes || len(counting.inspects) <= inspects {
+		t.Fatal("Postgres cleanup cursors did not advance")
+	}
+	s3, err := newS3Store(ctx, s3TestStorage(filestest.S3Endpoint(t)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s3Service := NewService(db, config.Postgres, auth, s3, 20<<20, 40<<20, 0, "postgres")
+	s3File, err := s3Service.Upload(ctx, actor, owner.WorkspaceID, "large.txt", strings.NewReader(strings.Repeat("a", 17<<20)), identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`UPDATE files SET accounting_uncertain = 1 WHERE id = $1`, s3File.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s3Service.ReconcileConfirmedS3(ctx); err != nil {
+		t.Fatalf("Postgres confirmed S3 verification = %v", err)
+	}
+	if err := db.QueryRow(`SELECT accounting_uncertain FROM files WHERE id = $1`, s3File.ID).Scan(&uncertain); err != nil || uncertain != 0 {
+		t.Fatalf("Postgres S3 uncertainty = %d: %v", uncertain, err)
 	}
 }

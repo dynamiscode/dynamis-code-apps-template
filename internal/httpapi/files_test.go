@@ -362,6 +362,7 @@ func TestS3InitiatedUploadStreamsThroughApplication(t *testing.T) {
 		storage.S3Region = "us-east-1"
 		storage.S3Bucket = "files"
 		storage.S3ForcePathStyle = true
+		storage.S3ConfirmedPutSemantics = true
 	})
 	base := "/api/v1/workspaces/" + workspaceID + "/files"
 	initiateBody := `{"originalName":"notes.txt","size":5,"contentType":"text/plain"}`
@@ -429,6 +430,23 @@ func TestS3InitiatedUploadStreamsThroughApplication(t *testing.T) {
 	}
 	denied := serveAuthorized(handler, http.MethodPut, pending.UploadURL, "hello", viewerAPIToken(t, db, workspaceID), octetHeaders)
 	assertProblem(t, denied, http.StatusForbidden, "insufficient-scope")
+}
+
+func TestUnverifiedS3ProviderReturnsActionableError(t *testing.T) {
+	handler, _, workspaceID, token := testHandlerWithStorage(t, func(storage *config.Storage) {
+		storage.Driver = config.StorageS3
+		storage.S3Endpoint = filestest.S3Endpoint(t)
+		storage.S3Region = "us-east-1"
+		storage.S3Bucket = "files"
+		storage.S3ForcePathStyle = true
+		storage.S3ConfirmedPutSemantics = false
+	})
+	path := "/api/v1/workspaces/" + workspaceID + "/files/uploads"
+	response := serveAuthorized(handler, http.MethodPost, path, `{"originalName":"notes.txt","size":5,"contentType":"text/plain"}`, token, map[string]string{"Content-Type": "application/json"})
+	assertProblem(t, response, http.StatusServiceUnavailable, "storage-provider-unverified")
+	if !strings.Contains(response.Body.String(), "Ask the operator") {
+		t.Fatalf("provider error omitted action: %s", response.Body.String())
+	}
 }
 
 // viewerAPIToken returns a read-only bearer token for a new viewer member of the

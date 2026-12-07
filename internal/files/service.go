@@ -345,7 +345,8 @@ func (s *Service) uploadStream(ctx context.Context, actor identity.Principal, wo
 	if file.Status != Pending {
 		return s.replayStream(file, source, declared, nil)
 	}
-	if err := s.claimWriter(ctx, file.ID); err != nil {
+	writerToken, err := s.claimWriter(ctx, file.ID)
+	if err != nil {
 		return File{}, err
 	}
 	stage, closeStage, err := s.store.Stage(ctx, s.storedObjectKey(file))
@@ -415,6 +416,9 @@ func (s *Service) uploadStream(ctx context.Context, actor identity.Principal, wo
 		s.markFailedOutcome(ctx, file.ID, "failed", &value)
 		return File{}, err
 	}
+	if err := s.confirmStorageWrite(ctx, tx, file, writerToken); err != nil {
+		return File{}, err
+	}
 	if err := closeStage(); err != nil {
 		tx.Rollback()
 		value := hex.EncodeToString(digest[:])
@@ -476,9 +480,31 @@ func (s *Service) replayStream(file File, source io.Reader, declared *[sha256.Si
 	return file, nil
 }
 
-func (s *Service) claimWriter(ctx context.Context, fileID FileID) error {
+func (s *Service) claimWriter(ctx context.Context, fileID FileID) (string, error) {
+	if !s.store.ProvesSuccessfulPut() {
+		return "", errors.Join(identity.ErrManagedWorkspaceCapacityUncertain, ErrNotSupported)
+	}
+	token, err := id.New()
+	if err != nil {
+		return "", err
+	}
 	now := s.now()
-	result, err := s.db.ExecContext(ctx, database.Rebind(s.driver, `UPDATE files SET writer_started = 1, updated_at = ? WHERE id = ? AND status = ? AND writer_started = 0 AND accounting_uncertain = 0 AND updated_at > ?`), stamp(now), fileID, Pending, stamp(now.Add(-UploadLeaseDuration)))
+	result, err := s.db.ExecContext(ctx, database.Rebind(s.driver, `UPDATE files SET writer_started = 1, writer_token = ?, updated_at = ? WHERE id = ? AND status = ? AND writer_started = 0 AND accounting_uncertain = 0 AND updated_at > ?`), token, stamp(now), fileID, Pending, stamp(now.Add(-UploadLeaseDuration)))
+	if err != nil {
+		return "", err
+	}
+	count, err := result.RowsAffected()
+	if err != nil {
+		return "", err
+	}
+	if count != 1 {
+		return "", ErrNotReady
+	}
+	return token, nil
+}
+
+func (s *Service) confirmStorageWrite(ctx context.Context, tx *sql.Tx, file File, token string) error {
+	result, err := tx.ExecContext(ctx, database.Rebind(s.driver, `UPDATE files SET storage_write_confirmed = 1, confirmed_object_key = ?, confirmed_writer_token = ?, confirmed_provider = ? WHERE id = ? AND workspace_id = ? AND object_key = ? AND writer_token = ? AND writer_started = 1 AND status = ?`), file.storageKey, token, s.store.PublicationProvider(), file.ID, file.WorkspaceID, file.storageKey, token, Pending)
 	if err != nil {
 		return err
 	}
@@ -501,7 +527,8 @@ func (s *Service) putContent(ctx context.Context, actor identity.Principal, work
 	if err != nil {
 		return File{}, err
 	}
-	if err := s.claimWriter(ctx, file.ID); err != nil {
+	writerToken, err := s.claimWriter(ctx, file.ID)
+	if err != nil {
 		return File{}, err
 	}
 	stage, closeStage, err := s.store.Stage(ctx, s.storedObjectKey(file))
@@ -555,6 +582,9 @@ func (s *Service) putContent(ctx context.Context, actor identity.Principal, work
 		s.markFailed(ctx, file.ID)
 		return File{}, err
 	}
+	if err := s.confirmStorageWrite(ctx, tx, file, writerToken); err != nil {
+		return File{}, err
+	}
 	if err := closeStage(); err != nil {
 		tx.Rollback()
 		s.markFailed(ctx, file.ID)
@@ -576,6 +606,9 @@ func (s *Service) Complete(ctx context.Context, actor identity.Principal, worksp
 	}
 	if fileID == 0 {
 		return File{}, ErrNotFound
+	}
+	if !s.store.ProvesSuccessfulPut() {
+		return File{}, errors.Join(identity.ErrManagedWorkspaceCapacityUncertain, ErrNotSupported)
 	}
 	s.finalizationMu.Lock()
 	defer s.finalizationMu.Unlock()
@@ -990,6 +1023,9 @@ func (s *Service) reserve(ctx context.Context, actor identity.Principal, workspa
 			resultErr = s.auth.ReportManagedCapacityUncertainty(ctx, actor, workspaceID, audit, resultErr)
 		}
 	}()
+	if !s.store.ProvesSuccessfulPut() {
+		return File{}, errors.Join(identity.ErrManagedWorkspaceCapacityUncertain, ErrNotSupported)
+	}
 	objectToken, err := id.New()
 	if err != nil {
 		return File{}, err
@@ -1262,7 +1298,7 @@ func (s *Service) completeDB(ctx context.Context, tx *sql.Tx, actor identity.Pri
 	now := s.now().UTC()
 	var expected sql.NullString
 	var reserved int64
-	err := tx.QueryRowContext(ctx, database.Rebind(s.driver, `SELECT expected_sha256, size FROM files WHERE id = ? AND workspace_id = ? AND status = ? AND updated_at > ?`), file.ID, file.WorkspaceID, Pending, stamp(now.Add(-UploadLeaseDuration))).Scan(&expected, &reserved)
+	err := tx.QueryRowContext(ctx, database.Rebind(s.driver, `SELECT expected_sha256, size FROM files WHERE id = ? AND workspace_id = ? AND status = ? AND storage_write_confirmed = 1 AND writer_token IS NOT NULL AND confirmed_object_key = object_key AND confirmed_writer_token = writer_token AND confirmed_provider = ? AND updated_at > ?`), file.ID, file.WorkspaceID, Pending, s.store.PublicationProvider(), stamp(now.Add(-UploadLeaseDuration))).Scan(&expected, &reserved)
 	if errors.Is(err, sql.ErrNoRows) {
 		return File{}, ErrNotReady
 	}
@@ -1426,10 +1462,13 @@ func (s *Service) CleanupScheduledFiles(ctx context.Context, cutoff time.Time) (
 }
 
 func (s *Service) cleanupStaleFiles(ctx context.Context, cutoff time.Time, scheduled bool) (int64, error) {
-	rows, err := s.db.QueryContext(ctx, database.Rebind(s.driver, `
-		SELECT id, workspace_id, object_key, size, tracked_staging FROM files WHERE cleaned_at IS NULL AND ((status = ? AND updated_at <= ?) OR status = ?)
-	`), Pending, stamp(cutoff), Failed)
-	if err != nil {
+	token, err := s.acquireReconciliationLease(ctx, scheduled)
+	if err != nil || token == "" {
+		return 0, err
+	}
+	defer s.releaseReconciliationLease(ctx, token)
+	var after FileID
+	if err := s.db.QueryRowContext(ctx, database.Rebind(s.driver, `SELECT cleanup_after FROM file_reconciliation_state WHERE id = 1 AND lease_token = ?`), token).Scan(&after); err != nil {
 		return 0, err
 	}
 	type staleFile struct {
@@ -1439,23 +1478,38 @@ func (s *Service) cleanupStaleFiles(ctx context.Context, cutoff time.Time, sched
 		size      int64
 		tracked   bool
 	}
-	var stale []staleFile
-	for rows.Next() {
-		var file staleFile
-		if err := rows.Scan(&file.id, &file.workspace, &file.key, &file.size, &file.tracked); err != nil {
-			rows.Close()
-			return 0, err
+	load := func(after FileID) ([]staleFile, error) {
+		rows, err := s.db.QueryContext(ctx, database.Rebind(s.driver, `SELECT id, workspace_id, object_key, size, tracked_staging FROM files WHERE cleaned_at IS NULL AND ((status = ? AND updated_at <= ?) OR status = ?) AND id > ? ORDER BY id LIMIT 16`), Pending, stamp(cutoff), Failed, after)
+		if err != nil {
+			return nil, err
 		}
-		stale = append(stale, file)
+		defer rows.Close()
+		var stale []staleFile
+		for rows.Next() {
+			var file staleFile
+			if err := rows.Scan(&file.id, &file.workspace, &file.key, &file.size, &file.tracked); err != nil {
+				return nil, err
+			}
+			stale = append(stale, file)
+		}
+		return stale, rows.Err()
 	}
-	err = rows.Err()
-	rows.Close()
+	stale, err := load(after)
 	if err != nil {
 		return 0, err
+	}
+	if len(stale) == 0 && after != 0 {
+		stale, err = load(0)
+		if err != nil {
+			return 0, err
+		}
 	}
 	var cleaned int64
 	var cleanupErr error
 	for _, file := range stale {
+		if err := s.advanceReconciliationCursor(ctx, token, "cleanup_after", file.id); err != nil {
+			return cleaned, errors.Join(cleanupErr, err)
+		}
 		_, err := s.db.ExecContext(ctx, database.Rebind(s.driver, `
 			UPDATE files SET status = ?, outcome = COALESCE(outcome, 'failed') WHERE id = ? AND status = ? AND updated_at <= ?
 		`), Failed, file.id, Pending, stamp(cutoff))
@@ -1486,7 +1540,7 @@ func (s *Service) cleanupStaleFiles(ctx context.Context, cutoff time.Time, sched
 			cleanupErr = errors.Join(cleanupErr, err)
 		}
 	}
-	return cleaned, errors.Join(cleanupErr, s.reconcileUncertainReservations(ctx), s.reconcileReadyAccounting(ctx, scheduled))
+	return cleaned, errors.Join(cleanupErr, s.reconcileUncertainReservations(ctx, token), s.reconcileReadyAccounting(ctx, token))
 }
 
 // CleanupStale is an alias for CleanupStaleFiles.

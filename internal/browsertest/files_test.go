@@ -3,6 +3,7 @@
 package browsertest
 
 import (
+	"bytes"
 	"context"
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
@@ -448,6 +449,22 @@ func TestNoScriptLostUploadResponseIsRecoverable(t *testing.T) {
 	grantKeyboardActivate(t, tab, `form[action$="/operation/form/acknowledge"] button`, kb.Enter)
 	eventually(t, tab, `document.querySelector("#file-recovery-heading") === null`, "native acknowledgement did not finish")
 	eventually(t, tab, `[...document.querySelectorAll("li.list-row")].filter(x => x.textContent.includes("native-lost.txt")).length === 1`, "lost response created a duplicate")
+}
+
+func TestNoScriptOversizedRecoveryOffersSafeNextStep(t *testing.T) {
+	tab := newTab(t, 320, 800, "")
+	workspace := openIsolatedFiles(t, tab)
+	call(t, tab, emulation.SetScriptExecutionDisabled, emulation.SetScriptExecutionDisabledParams{Value: true})
+	navigate(t, tab, workspace+"/files")
+	path := tempFile(t, "native-oversized.txt", bytes.Repeat([]byte("a"), 34<<20))
+	run(t, tab, chromedp.SetUploadFiles("#file-upload", []string{path}))
+	grantKeyboardActivate(t, tab, `.file-upload-form button[type="submit"]`, kb.Enter)
+	waitVisible(t, tab, "#file-recovery-heading")
+	eventually(t, tab, `document.body.textContent.includes("Temporary data may remain charged until cleanup finishes")`, "native recovery did not explain retained cleanup")
+	waitVisible(t, tab, `form[action$="/operation/form/acknowledge"] button`)
+	expectNoOverflow(t, tab, 320)
+	grantKeyboardActivate(t, tab, `form[action$="/operation/form/acknowledge"] button`, kb.Enter)
+	eventually(t, tab, `document.querySelector("#file-recovery-heading") === null`, "native retry acknowledgement did not finish")
 }
 
 func TestNoScriptCancelInterruptedUpload(t *testing.T) {

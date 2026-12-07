@@ -612,11 +612,111 @@ func TestReadyReconciliationHoldsLargeUndercountUntilVerified(t *testing.T) {
 	if err := db.QueryRow(`SELECT size, accounting_uncertain FROM files WHERE id = ?`, file.ID).Scan(&size, &uncertain); err != nil || size < 16<<20 || uncertain != 1 {
 		t.Fatalf("observed lower bound = %d, uncertain = %d: %v", size, uncertain, err)
 	}
-	if _, err := service.CleanupStaleFiles(ctx, time.Time{}); err != nil {
+	var offset int64
+	if err := db.QueryRow(`SELECT byte_offset FROM file_reconciliation_progress WHERE file_id = ?`, file.ID).Scan(&offset); err != nil || offset != 16<<20 {
+		t.Fatalf("durable checkpoint = %d: %v", offset, err)
+	}
+	restarted := NewService(db, config.SQLite, auth, store, 20<<20, 40<<20, 0, "")
+	if _, err := restarted.CleanupStaleFiles(ctx, time.Time{}); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.QueryRow(`SELECT size, accounting_uncertain FROM files WHERE id = ?`, file.ID).Scan(&size, &uncertain); err != nil || size != 18<<20 || uncertain != 0 {
 		t.Fatalf("verified size = %d, uncertain = %d: %v", size, uncertain, err)
+	}
+}
+
+type interruptedSnapshotStore struct {
+	*localStore
+	key string
+}
+
+func (s *interruptedSnapshotStore) openSnapshot(ctx context.Context, key string) (*localSnapshot, error) {
+	snapshot, err := s.localStore.openSnapshot(ctx, key)
+	if err == nil && key == s.key {
+		snapshot.reader = &interruptAfterTwoBytes{reader: snapshot.file}
+	}
+	return snapshot, err
+}
+
+type interruptAfterTwoBytes struct {
+	reader io.Reader
+	read   bool
+}
+
+func (r *interruptAfterTwoBytes) Read(p []byte) (int, error) {
+	if r.read {
+		return 0, context.DeadlineExceeded
+	}
+	r.read = true
+	return r.reader.Read(p[:min(len(p), 2)])
+}
+
+func TestSnapshotHashResumesAfterInterruptionAndRestart(t *testing.T) {
+	ctx := context.Background()
+	db := openTestDB(t)
+	auth, err := identity.NewService(db, config.SQLite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, err := auth.BootstrapFirstOwner(ctx, identity.BootstrapInput{Email: "snapshot-restart@example.com", Password: "long-enough-password", WorkspaceName: "Snapshot"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := newLocalStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := NewService(db, config.SQLite, auth, store, 20, 100, 0, "")
+	actor, err := auth.Authorize(ctx, owner.UserID, owner.WorkspaceID, identity.ResourcesWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, err := service.Upload(ctx, actor, owner.WorkspaceID, "one.txt", strings.NewReader("hello"), identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	service.store = &interruptedSnapshotStore{localStore: store, key: service.storedObjectKey(file)}
+	if _, err := service.CleanupStaleFiles(ctx, time.Time{}); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("interrupted scan = %v", err)
+	}
+	var offset int64
+	var uncertain int
+	if err := db.QueryRow(`SELECT byte_offset FROM file_reconciliation_progress WHERE file_id = ?`, file.ID).Scan(&offset); err != nil || offset != 2 {
+		t.Fatalf("checkpoint = %d: %v", offset, err)
+	}
+	if err := db.QueryRow(`SELECT accounting_uncertain FROM files WHERE id = ?`, file.ID).Scan(&uncertain); err != nil || uncertain != 1 {
+		t.Fatalf("uncertainty after interruption = %d: %v", uncertain, err)
+	}
+	restarted := NewService(db, config.SQLite, auth, store, 20, 100, 0, "")
+	if _, err := restarted.CleanupStaleFiles(ctx, time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.QueryRow(`SELECT byte_offset FROM file_reconciliation_progress WHERE file_id = ?`, file.ID).Scan(&offset); err != nil || offset != 5 {
+		t.Fatalf("resumed checkpoint = %d: %v", offset, err)
+	}
+	if err := db.QueryRow(`SELECT accounting_uncertain FROM files WHERE id = ?`, file.ID).Scan(&uncertain); err != nil || uncertain != 0 {
+		t.Fatalf("uncertainty after verification = %d: %v", uncertain, err)
+	}
+	if _, err := db.Exec(`DELETE FROM file_reconciliation_progress WHERE file_id = ?`, file.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.CleanupStaleFiles(ctx, time.Time{}); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("second interruption = %v", err)
+	}
+	if err := store.Put(ctx, service.storedObjectKey(file), strings.NewReader("wrong"), 5, "text/plain"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := restarted.CleanupStaleFiles(ctx, time.Time{}); !errors.Is(err, identity.ErrManagedWorkspaceCapacityUncertain) {
+		t.Fatalf("changed snapshot was accepted = %v", err)
+	}
+	if err := db.QueryRow(`SELECT accounting_uncertain FROM files WHERE id = ?`, file.ID).Scan(&uncertain); err != nil || uncertain != 1 {
+		t.Fatalf("changed snapshot uncertainty = %d: %v", uncertain, err)
+	}
+	if err := store.Put(ctx, service.storedObjectKey(file), strings.NewReader("hello"), 5, "text/plain"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := restarted.CleanupStaleFiles(ctx, time.Time{}); err != nil {
+		t.Fatalf("restored snapshot = %v", err)
 	}
 }
 
@@ -1036,6 +1136,65 @@ func TestLiveStageSurvivesReconciliationAndLimitReduction(t *testing.T) {
 	}
 }
 
+type gatedInspectionStore struct {
+	ObjectStore
+	started chan struct{}
+	release chan struct{}
+}
+
+func (s *gatedInspectionStore) InspectStage(ctx context.Context, key string) (int64, func(), error) {
+	close(s.started)
+	<-s.release
+	return s.ObjectStore.InspectStage(ctx, key)
+}
+
+func TestWriterStartingDuringReconciliationCanComplete(t *testing.T) {
+	ctx := context.Background()
+	db := openTestDB(t)
+	auth, err := identity.NewService(db, config.SQLite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, err := auth.BootstrapFirstOwner(ctx, identity.BootstrapInput{Email: "scan-start@example.com", Password: "long-enough-password", WorkspaceName: "Scan start"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	local, err := newLocalStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := &gatedInspectionStore{ObjectStore: local, started: make(chan struct{}), release: make(chan struct{})}
+	service := NewService(db, config.SQLite, auth, store, 10, 10, 0, "")
+	actor, err := auth.Authorize(ctx, owner.UserID, owner.WorkspaceID, identity.ResourcesWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, err := service.Initiate(ctx, actor, owner.WorkspaceID, InitiateInput{OriginalName: "one.txt", Size: 5}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	scan := make(chan error, 1)
+	go func() {
+		_, err := service.CleanupStaleFiles(ctx, time.Time{})
+		scan <- err
+	}()
+	<-store.started
+	reader := &gatedFileReader{started: make(chan struct{}), release: make(chan struct{})}
+	upload := make(chan error, 1)
+	go func() {
+		_, err := service.PutContent(ctx, actor, owner.WorkspaceID, file.ID, reader, identity.AuditContext{})
+		upload <- err
+	}()
+	<-reader.started
+	close(store.release)
+	scanErr := <-scan
+	close(reader.release)
+	uploadErr := <-upload
+	if scanErr != nil || uploadErr != nil {
+		t.Fatalf("reconciliation = %v, active upload = %v", scanErr, uploadErr)
+	}
+}
+
 func TestStagingUndercountIsRaisedAndHeldUntilFenced(t *testing.T) {
 	ctx := context.Background()
 	db := openTestDB(t)
@@ -1141,6 +1300,71 @@ type stageFailureStore struct{ ObjectStore }
 
 func (*stageFailureStore) InspectStage(context.Context, string) (int64, func(), error) {
 	return 0, nil, errors.New("stage inspection unavailable")
+}
+
+type countingCleanupStore struct {
+	ObjectStore
+	deletes  map[string]int
+	inspects map[string]int
+}
+
+func (s *countingCleanupStore) FenceAndDelete(_ context.Context, key string) error {
+	s.deletes[key]++
+	return ErrNotSupported
+}
+
+func (s *countingCleanupStore) InspectStage(_ context.Context, key string) (int64, func(), error) {
+	s.inspects[key]++
+	return 0, nil, ErrNotSupported
+}
+
+func TestScheduledCleanupBoundsAndCoordinatesPendingWork(t *testing.T) {
+	ctx := context.Background()
+	db := openTestDB(t)
+	auth, err := identity.NewService(db, config.SQLite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, err := auth.BootstrapFirstOwner(ctx, identity.BootstrapInput{Email: "cleanup-bounds@example.com", Password: "long-enough-password", WorkspaceName: "Cleanup"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := newLocalStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := NewService(db, config.SQLite, auth, store, 10, 100, 0, "")
+	actor, err := auth.Authorize(ctx, owner.UserID, owner.WorkspaceID, identity.ResourcesWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 40 {
+		if _, err := service.Initiate(ctx, actor, owner.WorkspaceID, InitiateInput{OriginalName: "pending.txt", Size: 1}, identity.AuditContext{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := db.Exec(`UPDATE files SET status = 'failed' WHERE status = 'pending'`); err != nil {
+		t.Fatal(err)
+	}
+	counting := &countingCleanupStore{ObjectStore: store, deletes: map[string]int{}, inspects: map[string]int{}}
+	service.store = counting
+	peer := NewService(db, config.SQLite, auth, counting, 10, 100, 0, "")
+	_, _ = service.CleanupScheduledFiles(ctx, time.Time{})
+	if len(counting.deletes) > 16 || len(counting.inspects) > 16 {
+		t.Fatalf("first scheduled pass deleted %d and inspected %d objects", len(counting.deletes), len(counting.inspects))
+	}
+	deletes, inspects := len(counting.deletes), len(counting.inspects)
+	_, _ = peer.CleanupScheduledFiles(ctx, time.Time{})
+	if len(counting.deletes) != deletes || len(counting.inspects) != inspects {
+		t.Fatal("second instance repeated scheduled cleanup")
+	}
+	if _, err := db.Exec(`UPDATE file_reconciliation_state SET next_scan_at = ? WHERE id = 1`, stamp(time.Now().Add(-time.Second))); err != nil {
+		t.Fatal(err)
+	}
+	_, _ = peer.CleanupScheduledFiles(ctx, time.Time{})
+	if len(counting.deletes) <= deletes || len(counting.inspects) <= inspects {
+		t.Fatal("cleanup cursors did not advance")
+	}
 }
 
 func TestConcurrentMultipartRetryDoesNotDuplicateOrCancel(t *testing.T) {
@@ -1488,6 +1712,56 @@ func TestStreamQuotaRejectionReplaysLimit(t *testing.T) {
 	}
 	if _, err := service.UploadBrowser(ctx, actor, owner.WorkspaceID, "one.txt", strings.NewReader("654321"), "stream-limit", 0, identity.AuditContext{}); !errors.Is(err, ErrOperationConflict) {
 		t.Fatalf("changed rejected request = %v, want identity conflict", err)
+	}
+}
+
+func TestNativeLongRejectedRetryRemainsUnconfirmed(t *testing.T) {
+	for _, tc := range []struct {
+		name           string
+		maximum, quota int64
+		want           error
+	}{
+		{"object", 5, 100, ErrObjectLimit},
+		{"quota", 20, 5, ErrLimit},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			db := openTestDB(t)
+			auth, err := identity.NewService(db, config.SQLite)
+			if err != nil {
+				t.Fatal(err)
+			}
+			owner, err := auth.BootstrapFirstOwner(ctx, identity.BootstrapInput{Email: "native-" + tc.name + "@example.com", Password: "long-enough-password", WorkspaceName: "Native"}, identity.AuditContext{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			store, err := newLocalStore(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			service := NewService(db, config.SQLite, auth, store, tc.maximum, tc.quota, 0, "")
+			actor, err := auth.Authorize(ctx, owner.UserID, owner.WorkspaceID, identity.ResourcesWrite)
+			if err != nil {
+				t.Fatal(err)
+			}
+			body := strings.Repeat("a", 100)
+			if _, err := service.UploadBrowser(ctx, actor, owner.WorkspaceID, "one.txt", iotest.OneByteReader(strings.NewReader(body)), "native-long", 0, identity.AuditContext{}); !errors.Is(err, tc.want) {
+				t.Fatalf("native rejection = %v, want %v", err, tc.want)
+			}
+			for _, retry := range []string{body, body[:99] + "b"} {
+				reader := strings.NewReader(retry)
+				if _, err := service.UploadBrowser(ctx, actor, owner.WorkspaceID, "one.txt", reader, "native-long", 0, identity.AuditContext{}); !errors.Is(err, ErrNotReady) || reader.Len() != len(retry) {
+					t.Fatalf("native retry = %v, remaining %d", err, reader.Len())
+				}
+			}
+			fileID, status, err := service.BrowserUnacknowledged(ctx, actor, owner.WorkspaceID)
+			if err != nil || fileID == 0 || !status.CleanupPending {
+				t.Fatalf("native unresolved operation = %s %+v: %v", fileID, status, err)
+			}
+			if cleaned, err := service.CleanupStaleFiles(ctx, time.Time{}); err != nil || cleaned != 1 {
+				t.Fatalf("verified native cleanup = %d: %v", cleaned, err)
+			}
+		})
 	}
 }
 

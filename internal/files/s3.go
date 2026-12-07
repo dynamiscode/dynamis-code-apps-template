@@ -2,8 +2,12 @@ package files
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"os"
 	"time"
@@ -18,12 +22,17 @@ import (
 )
 
 type s3Store struct {
-	client  *s3.Client
-	presign *s3.PresignClient
-	bucket  string
+	client                *s3.Client
+	presign               *s3.PresignClient
+	bucket                string
+	confirmedPutSemantics bool
+	publicationProvider   string
 }
 
 func newS3Store(ctx context.Context, cfg config.Storage) (*s3Store, error) {
+	if !cfg.S3ConfirmedPutSemantics {
+		slog.WarnContext(ctx, "S3 file writes blocked: verify provider PUT finality and conditional-create guarantees, then set STORAGE_S3_CONFIRMED_PUT_SEMANTICS=true")
+	}
 	awsCfg, err := awsconfig.LoadDefaultConfig(ctx, awsconfig.WithRegion(cfg.S3Region))
 	if err != nil {
 		return nil, err
@@ -34,8 +43,9 @@ func newS3Store(ctx context.Context, cfg config.Storage) (*s3Store, error) {
 			options.BaseEndpoint = aws.String(cfg.S3Endpoint)
 		}
 	})
+	providerHash := sha256.Sum256([]byte(fmt.Sprintf("%q:%q:%q:%t", cfg.S3Endpoint, cfg.S3Region, cfg.S3Bucket, cfg.S3ForcePathStyle)))
 	return &s3Store{
-		client: client, presign: s3.NewPresignClient(client), bucket: cfg.S3Bucket,
+		client: client, presign: s3.NewPresignClient(client), bucket: cfg.S3Bucket, confirmedPutSemantics: cfg.S3ConfirmedPutSemantics, publicationProvider: hex.EncodeToString(providerHash[:]),
 	}, nil
 }
 
@@ -107,6 +117,10 @@ func isS3NotFound(err error) bool {
 // RequiresCompletion is true because a streamed object written through the
 // application is verified by Complete before the file becomes ready.
 func (*s3Store) RequiresCompletion() bool { return true }
+
+func (s *s3Store) ProvesSuccessfulPut() bool { return s.confirmedPutSemantics }
+
+func (s *s3Store) PublicationProvider() string { return s.publicationProvider }
 
 func (s *s3Store) PresignGet(ctx context.Context, key string, ttl time.Duration) (string, error) {
 	result, err := s.presign.PresignGetObject(ctx, &s3.GetObjectInput{

@@ -28,6 +28,8 @@ type ObjectStore interface {
 	Stage(context.Context, string) (*os.File, func() error, error)
 	InspectStage(context.Context, string) (int64, func(), error)
 	FenceAndDelete(context.Context, string) error
+	ProvesSuccessfulPut() bool
+	PublicationProvider() string
 	Head(context.Context, string) (ObjectInfo, error)
 	// RequiresCompletion reports whether a content write leaves the file pending
 	// until Complete verifies the stored object.
@@ -281,6 +283,10 @@ func (s *localStore) Head(_ context.Context, key string) (ObjectInfo, error) {
 }
 
 func (*localStore) RequiresCompletion() bool { return false }
+
+func (*localStore) ProvesSuccessfulPut() bool { return true }
+
+func (s *localStore) PublicationProvider() string { return "local:" + s.root }
 
 func (*localStore) PresignGet(context.Context, string, time.Duration) (string, error) {
 	return "", ErrNotSupported

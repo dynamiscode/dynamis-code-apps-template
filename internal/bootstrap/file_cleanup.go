@@ -26,5 +26,21 @@ func startFileCleanup(parent context.Context, service *appfiles.Service) func() 
 			}
 		}
 	}()
-	return func() { cancel(); <-done }
+	s3Done := make(chan struct{})
+	go func() {
+		defer close(s3Done)
+		ticker := time.NewTicker(time.Minute)
+		defer ticker.Stop()
+		for {
+			if err := service.ReconcileConfirmedS3(ctx); err != nil && ctx.Err() == nil {
+				slog.ErrorContext(ctx, "verify retained S3 object", "error", err)
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+			}
+		}
+	}()
+	return func() { cancel(); <-done; <-s3Done }
 }

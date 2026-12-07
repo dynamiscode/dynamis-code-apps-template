@@ -449,6 +449,8 @@ func (h *handler) fileProblem(writer http.ResponseWriter, request *http.Request,
 		writeProblem(writer, request, http.StatusConflict, "storage-limit", "The workspace file storage limit was reached.")
 	case errors.Is(err, appfiles.ErrOperationConflict):
 		writeProblem(writer, request, http.StatusConflict, "operation-conflict", "The operation identity does not match this request.")
+	case errors.Is(err, identity.ErrManagedWorkspaceCapacityUncertain) && errors.Is(err, appfiles.ErrNotSupported):
+		writeProblem(writer, request, http.StatusServiceUnavailable, "storage-provider-unverified", "File writes are disabled. Ask the operator to verify the storage provider's write guarantees.")
 	case errors.Is(err, identity.ErrManagedWorkspaceCapacityUncertain):
 		writeProblem(writer, request, http.StatusServiceUnavailable, "storage-accounting-unavailable", "Storage accounting is temporarily unavailable. Try again later.")
 	case errors.Is(err, appfiles.ErrNotReady):

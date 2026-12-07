@@ -305,7 +305,6 @@ func (h *Handler) filesUpload(writer http.ResponseWriter, request *http.Request)
 		h.renderFilesError(writer, request, "files.error_choose")
 		return
 	}
-	defer upload.Close()
 	versionOf := appfiles.ParseFileIDOrZero(request.PathValue("fileId"))
 	file, err := h.files.UploadBrowser(request.Context(), principal, workspaceID, upload.FileName(), upload, operationID, versionOf, auditContext(request))
 	if err == nil && file.Status != appfiles.Ready {

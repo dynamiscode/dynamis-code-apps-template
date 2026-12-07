@@ -107,6 +107,16 @@ func TestLoadFromValidatesStorage(t *testing.T) {
 	if cfg.Storage.Driver != StorageS3 || !cfg.Storage.S3ForcePathStyle || cfg.Storage.MaxObjectBytes != 1024 {
 		t.Fatalf("Storage = %+v", cfg.Storage)
 	}
+	if cfg.Storage.S3ConfirmedPutSemantics {
+		t.Fatal("S3 proof must not be enabled without operator confirmation")
+	}
+	confirmed, err := LoadFrom(env(map[string]string{"STORAGE_DRIVER": "s3", "STORAGE_S3_BUCKET": "files", "STORAGE_S3_ENDPOINT": "http://127.0.0.1:9000", "STORAGE_S3_CONFIRMED_PUT_SEMANTICS": "true"}))
+	if err != nil || !confirmed.Storage.S3ConfirmedPutSemantics {
+		t.Fatalf("confirmed S3 semantics = %+v, %v", confirmed.Storage, err)
+	}
+	if _, err := LoadFrom(env(map[string]string{"STORAGE_DRIVER": "s3", "STORAGE_S3_BUCKET": "files", "STORAGE_S3_CONFIRMED_PUT_SEMANTICS": "true"})); err == nil {
+		t.Fatal("S3 proof accepted without an explicit endpoint")
+	}
 	if _, err := LoadFrom(env(map[string]string{"STORAGE_MAX_OBJECT_BYTES": "33554432"})); err != nil {
 		t.Fatalf("larger configurable object limit rejected: %v", err)
 	}

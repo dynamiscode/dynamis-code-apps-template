@@ -143,6 +143,10 @@ record exists or changed.
   entire rejected stream, so the server cannot independently verify unseen bytes.
   Results remain recoverable for at least 24 hours. Missing or invalid headers
   return `400` before writing. JSON upload initiation does not require them.
+  In the browser without JavaScript, a retry of a rejected upload can remain
+  unconfirmed if the original body was not fully read. Check the previous upload
+  and acknowledge it before starting another. Temporary storage remains charged
+  until cleanup is verified.
 - SCIM: create/revoke the dedicated credential with
   `POST/DELETE /api/v1/workspaces/{workspaceId}/scim-token`, then use
   `GET/POST /scim/v2/{workspaceId}/Users`, `GET/PATCH/DELETE
