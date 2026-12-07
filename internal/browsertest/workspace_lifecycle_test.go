@@ -14,6 +14,11 @@ func TestManagedWorkspaceDeletionAndRecoveryJourney(t *testing.T) {
 	manager := newTab(t, 320, 800, "")
 	signInAs(t, manager, fixtureOwnerEmail, fixturePassword)
 	root := openWorkspaceSettings(t, manager, "/settings/general")
+	navigate(t, manager, root+"/settings/deletion")
+	eventually(t, manager, `document.body.textContent.includes("Unmanaged root workspaces cannot be deleted")`, "root deletion was not blocked")
+	if eval[bool](t, manager, `document.querySelector('button[value="delete"], button[value="schedule"]') !== null`) {
+		t.Fatal("root deletion actions were available")
+	}
 	navigate(t, manager, root+"/settings/managed-workspaces")
 	fill(t, manager, "#managed-email", fixtureMemberEmail)
 	click(t, manager, `button[value="review"]`)

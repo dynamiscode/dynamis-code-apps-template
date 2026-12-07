@@ -19,7 +19,7 @@
   "lifecycle.confirm": "I understand the consequences shown above.",
   "lifecycle.delete_now": "Delete now",
   "lifecycle.schedule": "Schedule deletion",
-  "lifecycle.root": "A workspace without a manager cannot be deleted while it has active managed children.",
+  "lifecycle.root": "Unmanaged root workspaces cannot be deleted. Contact an instance administrator for help.",
   "lifecycle.changed": "The consequences changed. Review the current preview before confirming again.",
   "lifecycle.invalid": "Check the confirmation and future deletion date, then try again.",
   "lifecycle.failure": "The request could not be completed. Review the current information and try again.",

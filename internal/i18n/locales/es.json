@@ -19,7 +19,7 @@
   "lifecycle.confirm": "Entiendo las consecuencias indicadas arriba.",
   "lifecycle.delete_now": "Eliminar ahora",
   "lifecycle.schedule": "Programar eliminación",
-  "lifecycle.root": "Un espacio sin gestor no se puede eliminar mientras tenga espacios secundarios gestionados activos.",
+  "lifecycle.root": "Los espacios raíz no gestionados no se pueden eliminar. Contacta con un administrador de la instancia para obtener ayuda.",
   "lifecycle.changed": "Las consecuencias cambiaron. Revisa la vista actual antes de confirmar de nuevo.",
   "lifecycle.invalid": "Comprueba la confirmación y la fecha futura de eliminación e inténtalo de nuevo.",
   "lifecycle.failure": "No se pudo completar la solicitud. Revisa la información actual e inténtalo de nuevo.",
