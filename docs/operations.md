@@ -203,6 +203,14 @@ instance or all PostgreSQL application instances, start one new version to run
 forward-only migrations, then check readiness and smoke paths before restoring
 traffic. PostgreSQL migrations take a transaction advisory lock. All migration
 steps and history writes share one transaction; interruption rolls them back.
+Migration 000094 marks existing retained files and unverifiable staging as
+accounting-uncertain until reconciliation establishes their usage. Stop all old
+file writers as part of the upgrade; older binaries do not enforce this flag.
+Do not restore traffic until the new version is running and reconciliation
+alerts have been reviewed. Unknown staging or an S3-compatible backend without
+provable writer quiescence can keep capacity blocked; do not clear its charge
+without independently verified cleanup.
+
 Migration 000003 declares the nullable item creator that deleting an account
 relies on; migration 000009 is an empty placeholder kept for history. Migration 000013 preserves upgrades from
 pre-merge SCIM-at-000010 and files-at-000012 histories while adding missing

@@ -157,8 +157,60 @@ func TestBrowserS3FailureNeverReleasesUnfencedCapacity(t *testing.T) {
 	if cleaned, err := service.CleanupStaleFiles(ctx, time.Now().Add(time.Minute)); cleaned != 0 || !errors.Is(err, ErrNotSupported) {
 		t.Fatalf("unfenced native S3 cleanup = %d, %v", cleaned, err)
 	}
-	if _, err := service.Initiate(ctx, actor, owner.WorkspaceID, InitiateInput{OriginalName: "two.txt", Size: 5}, identity.AuditContext{}); !errors.Is(err, ErrLimit) {
-		t.Fatalf("unfenced native S3 reservation was released: %v", err)
+	if _, err := service.Initiate(ctx, actor, owner.WorkspaceID, InitiateInput{OriginalName: "two.txt", Size: 5}, identity.AuditContext{}); !errors.Is(err, identity.ErrManagedWorkspaceCapacityUncertain) {
+		t.Fatalf("unfenced native S3 reservation did not block growth: %v", err)
+	}
+	var size int64
+	if err := db.QueryRow(`SELECT size FROM files WHERE id = ?`, fileID).Scan(&size); err != nil || size != 5 {
+		t.Fatalf("unfenced native S3 charge = %d, %v", size, err)
+	}
+}
+
+func TestS3ExpiredStageRemainsUncertainAndCharged(t *testing.T) {
+	ctx := context.Background()
+	db := openTestDB(t)
+	auth, err := identity.NewService(db, config.SQLite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, err := auth.BootstrapFirstOwner(ctx, identity.BootstrapInput{Email: "active-s3@example.com", Password: "long-enough-password", WorkspaceName: "Active S3"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := newS3Store(ctx, s3TestStorage(filestest.S3Endpoint(t)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := NewService(db, config.SQLite, auth, store, 5, 10, 0, "")
+	actor, err := auth.Authorize(ctx, owner.UserID, owner.WorkspaceID, identity.ResourcesWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, err := service.Initiate(ctx, actor, owner.WorkspaceID, InitiateInput{OriginalName: "pending.txt", Size: 5}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := service.claimWriter(ctx, file.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.CleanupStaleFiles(ctx, time.Time{}); err != nil {
+		t.Fatalf("live S3 lease incorrectly blocked = %v", err)
+	}
+	if _, err := db.Exec(`UPDATE files SET updated_at = ? WHERE id = ?`, stamp(time.Now().Add(-UploadLeaseDuration-time.Second)), file.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.CleanupStaleFiles(ctx, time.Time{}); !errors.Is(err, identity.ErrManagedWorkspaceCapacityUncertain) || !errors.Is(err, ErrNotSupported) {
+		t.Fatalf("S3 stage uncertainty = %v", err)
+	}
+	if _, err := service.Initiate(ctx, actor, owner.WorkspaceID, InitiateInput{OriginalName: "blocked.txt", Size: 1}, identity.AuditContext{}); !errors.Is(err, identity.ErrManagedWorkspaceCapacityUncertain) {
+		t.Fatalf("S3 uncertain stage allowed growth: %v", err)
+	}
+	if cleaned, err := service.CleanupStaleFiles(ctx, time.Now()); cleaned != 0 || !errors.Is(err, ErrNotSupported) {
+		t.Fatalf("S3 unfenced cleanup = %d, %v", cleaned, err)
+	}
+	var size int64
+	if err := db.QueryRow(`SELECT size FROM files WHERE id = ?`, file.ID).Scan(&size); err != nil || size != 5 {
+		t.Fatalf("S3 uncertain charge = %d, %v", size, err)
 	}
 }
 

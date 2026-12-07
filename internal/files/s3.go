@@ -55,6 +55,10 @@ func (*s3Store) Stage(_ context.Context, key string) (*os.File, func() error, er
 	return s3Stage(key)
 }
 
+func (*s3Store) InspectStage(context.Context, string) (int64, func(), error) {
+	return 0, nil, ErrNotSupported
+}
+
 func (s *s3Store) Get(ctx context.Context, key string) (io.ReadCloser, error) {
 	result, err := s.client.GetObject(ctx, &s3.GetObjectInput{
 		Bucket: aws.String(s.bucket), Key: aws.String(key),

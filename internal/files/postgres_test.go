@@ -3,6 +3,7 @@ package files
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"net/url"
@@ -93,8 +94,20 @@ func TestPostgresFileStateTransitions(t *testing.T) {
 		}
 		return status
 	}
+	seedVerifiedObject := func(file File) {
+		t.Helper()
+		const contents = "0123456789"
+		if err := store.Put(ctx, service.storedObjectKey(file), strings.NewReader(contents), int64(len(contents)), "text/plain"); err != nil {
+			t.Fatal(err)
+		}
+		digest := sha256.Sum256([]byte(contents))
+		if _, err := db.ExecContext(ctx, `UPDATE files SET sha256 = $1 WHERE id = $2`, hex.EncodeToString(digest[:]), file.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
 
 	ready := initiate("postgres_ready.txt")
+	seedVerifiedObject(ready)
 	if err := service.transitionFile(ctx, nil, ready.ID, Pending, Ready); err != nil {
 		t.Fatalf("Pending -> Ready on Postgres failed: %v", err)
 	}
@@ -112,6 +125,7 @@ func TestPostgresFileStateTransitions(t *testing.T) {
 	}
 
 	inTx := initiate("postgres_tx.txt")
+	seedVerifiedObject(inTx)
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -373,6 +387,26 @@ func TestPostgresFileStateTransitions(t *testing.T) {
 	if err := db.QueryRowContext(ctx, `SELECT size FROM files WHERE id = $1`, native.ID).Scan(&reconciled); err != nil || reconciled != 5 {
 		t.Fatalf("Postgres reconciled size = %d, %v", reconciled, err)
 	}
+	if _, err := db.ExecContext(ctx, `UPDATE files SET size = 1 WHERE id = $1`, native.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.CleanupStaleFiles(ctx, time.Time{}); err != nil {
+		t.Fatalf("Postgres positive drift repair = %v", err)
+	}
+	if err := db.QueryRowContext(ctx, `SELECT size FROM files WHERE id = $1`, native.ID).Scan(&reconciled); err != nil || reconciled != 5 {
+		t.Fatalf("Postgres positive drift size = %d, %v", reconciled, err)
+	}
+	service.store = &getFailureStore{ObjectStore: store}
+	if _, err := service.CleanupStaleFiles(ctx, time.Time{}); err == nil {
+		t.Fatal("Postgres storage outage did not mark accounting uncertain")
+	}
+	if _, err := service.Initiate(ctx, actor, owner.WorkspaceID, InitiateInput{OriginalName: "unavailable.txt", Size: 1}, identity.AuditContext{}); !errors.Is(err, identity.ErrManagedWorkspaceCapacityUncertain) {
+		t.Fatalf("Postgres admission during storage outage = %v", err)
+	}
+	service.store = store
+	if _, err := service.CleanupStaleFiles(ctx, time.Time{}); err != nil {
+		t.Fatalf("Postgres verified outage recovery = %v", err)
+	}
 	concurrentStart := make(chan struct{})
 	concurrentResults := make(chan error, 2)
 	for _, operation := range []string{"postgres-native-race-a", "postgres-native-race-b"} {
@@ -398,6 +432,30 @@ func TestPostgresFileStateTransitions(t *testing.T) {
 	if nativeSuccesses != 1 {
 		t.Fatalf("Postgres concurrent native successes = %d, want 1", nativeSuccesses)
 	}
+	restStart := make(chan struct{})
+	restResults := make(chan attempt, 2)
+	for _, instance := range []*Service{service, service2} {
+		go func(instance *Service) {
+			<-restStart
+			file, err := instance.UploadIdentified(ctx, actor, owner.WorkspaceID, "rest-race.txt", strings.NewReader("hello"), "postgres-rest-race", identity.AuditContext{})
+			restResults <- attempt{file, err}
+		}(instance)
+	}
+	close(restStart)
+	firstAttempt, secondAttempt := <-restResults, <-restResults
+	var restID FileID
+	for _, result := range []attempt{firstAttempt, secondAttempt} {
+		if result.err != nil {
+			result.file, result.err = service.UploadIdentified(ctx, actor, owner.WorkspaceID, "rest-race.txt", strings.NewReader("hello"), "postgres-rest-race", identity.AuditContext{})
+		}
+		if result.err != nil || result.file.Status != Ready {
+			t.Fatalf("Postgres concurrent REST retry = %+v, %v", result.file, result.err)
+		}
+		if restID != 0 && restID != result.file.ID {
+			t.Fatalf("Postgres REST retry created multiple files: %s, %s", restID, result.file.ID)
+		}
+		restID = result.file.ID
+	}
 	limited := NewService(db, config.Postgres, auth, store, 20, 1, 0, "")
 	for range 2 {
 		if _, err := limited.UploadIdentified(ctx, actor, owner.WorkspaceID, "quota.txt", strings.NewReader("hello"), "postgres-stream-limit", identity.AuditContext{}); !errors.Is(err, ErrLimit) {
@@ -406,6 +464,52 @@ func TestPostgresFileStateTransitions(t *testing.T) {
 	}
 	if _, err := limited.UploadIdentified(ctx, actor, owner.WorkspaceID, "quota.txt", strings.NewReader("other"), "postgres-stream-limit", identity.AuditContext{}); !errors.Is(err, ErrOperationConflict) {
 		t.Fatalf("Postgres streamed quota mismatch = %v", err)
+	}
+	terminal := NewService(db, config.Postgres, auth, store, 5, 200, 0, "")
+	for _, tc := range []struct {
+		key, name, contents string
+		want                error
+	}{
+		{"postgres-object-limit", "large.txt", "123456", ErrObjectLimit},
+		{"postgres-invalid", "invalid.png", "text", ErrInvalidInput},
+	} {
+		for range 2 {
+			if _, err := terminal.UploadIdentified(ctx, actor, owner.WorkspaceID, tc.name, strings.NewReader(tc.contents), tc.key, identity.AuditContext{}); !errors.Is(err, tc.want) {
+				t.Fatalf("Postgres %s replay = %v", tc.key, err)
+			}
+		}
+	}
+	if _, err := service.UploadIdentified(ctx, childActor, child, "large.txt", strings.NewReader("123456"), "postgres-object-limit", identity.AuditContext{}); !errors.Is(err, ErrOperationConflict) {
+		t.Fatalf("Postgres cross-workspace identity reuse = %v", err)
+	}
+	stageService := NewService(db, config.Postgres, auth, store, 20, 200, 0, "")
+	stageFile, err := stageService.Initiate(ctx, actor, owner.WorkspaceID, InitiateInput{OriginalName: "stage.txt", Size: 1}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stagePath, err := store.path(stageService.storedObjectKey(stageFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(stagePath), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(stagePath+".stage", []byte("hello"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, `UPDATE files SET writer_started = 1 WHERE id = $1`, stageFile.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := stageService.CleanupStaleFiles(ctx, time.Time{}); !errors.Is(err, identity.ErrManagedWorkspaceCapacityUncertain) {
+		t.Fatalf("Postgres staging undercount = %v", err)
+	}
+	var stageSize int64
+	var stageUncertain bool
+	if err := db.QueryRowContext(ctx, `SELECT size, accounting_uncertain FROM files WHERE id = $1`, stageFile.ID).Scan(&stageSize, &stageUncertain); err != nil || stageSize != 5 || !stageUncertain {
+		t.Fatalf("Postgres staged reservation = %d, %t, %v", stageSize, stageUncertain, err)
+	}
+	if _, err := stageService.CleanupStaleFiles(ctx, time.Now()); err != nil {
+		t.Fatalf("Postgres staging cleanup = %v", err)
 	}
 	if _, err := db.ExecContext(ctx, `DELETE FROM workspaces WHERE id = $1`, owner.WorkspaceID); err == nil {
 		t.Fatal("Postgres workspace deletion discarded retained file records")

@@ -26,6 +26,7 @@ type ObjectStore interface {
 	Put(context.Context, string, io.Reader, int64, string) error
 	Get(context.Context, string) (io.ReadCloser, error)
 	Stage(context.Context, string) (*os.File, func() error, error)
+	InspectStage(context.Context, string) (int64, func(), error)
 	FenceAndDelete(context.Context, string) error
 	Head(context.Context, string) (ObjectInfo, error)
 	// RequiresCompletion reports whether a content write leaves the file pending
@@ -143,6 +144,48 @@ func (s *localStore) Stage(_ context.Context, key string) (*os.File, func() erro
 		return nil, nil, err
 	}
 	return stageAt(target)
+}
+
+func (s *localStore) InspectStage(_ context.Context, key string) (int64, func(), error) {
+	target, err := s.path(key)
+	if err != nil {
+		return 0, nil, err
+	}
+	if err := os.MkdirAll(filepath.Dir(target), 0o750); err != nil {
+		return 0, nil, err
+	}
+	stageLock, err := lockLocalObject(target + ".stage")
+	if err != nil {
+		return 0, nil, err
+	}
+	lock, err := lockLocalObject(target)
+	if err != nil {
+		unlockLocalObject(stageLock)
+		return 0, nil, err
+	}
+	release := func() {
+		unlockLocalObject(lock)
+		unlockLocalObject(stageLock)
+	}
+	var maximum int64
+	for _, name := range []string{target + ".stage", target + ".upload", target} {
+		info, err := os.Stat(name)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			release()
+			return 0, nil, err
+		}
+		if !info.Mode().IsRegular() {
+			release()
+			return 0, nil, ErrNotSupported
+		}
+		if info.Size() > maximum {
+			maximum = info.Size()
+		}
+	}
+	return maximum, release, nil
 }
 
 func s3Stage(key string) (*os.File, func() error, error) {

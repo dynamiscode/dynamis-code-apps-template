@@ -261,7 +261,7 @@ func (s *Service) priorOperation(ctx context.Context, actor identity.Principal, 
 	var previousRequest string
 	var previousOutcome, previousDigest sql.NullString
 	var previousID FileID
-	err = tx.QueryRowContext(ctx, database.Rebind(s.driver, `SELECT workspace_id, owner_user_id, operation_request_hash, outcome, expected_sha256, id FROM files WHERE operation_key_hash = ?`), keyHash).Scan(&previousWorkspace, &previousOwner, &previousRequest, &previousOutcome, &previousDigest, &previousID)
+	err = tx.QueryRowContext(ctx, database.Rebind(s.driver, `SELECT workspace_id, owner_user_id, operation_request_hash, COALESCE(terminal_error, outcome), expected_sha256, id FROM files WHERE operation_key_hash = ?`), keyHash).Scan(&previousWorkspace, &previousOwner, &previousRequest, &previousOutcome, &previousDigest, &previousID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return File{}, false, nil
 	}
@@ -315,14 +315,11 @@ func (s *Service) uploadStream(ctx context.Context, actor identity.Principal, wo
 	}
 	keyHash, requestHash := "", ""
 	if operationID != "" {
-		keyMaterial := operationID
+		key := sha256.Sum256([]byte(operationID))
 		kind := "api-multipart"
 		if browser {
 			kind = "multipart"
-		} else {
-			keyMaterial = fmt.Sprintf("api-multipart:%d:%d:%s", actor.UserID, workspaceID, operationID)
 		}
-		key := sha256.Sum256([]byte(keyMaterial))
 		request := sha256.Sum256([]byte(fmt.Sprintf("%s:%d:%q", kind, versionOf, originalName)))
 		keyHash, requestHash = hex.EncodeToString(key[:]), hex.EncodeToString(request[:])
 		if versionOf != 0 {
@@ -452,7 +449,7 @@ func (s *Service) replayStream(file File, source io.Reader, err error) (File, er
 
 func (s *Service) claimWriter(ctx context.Context, fileID FileID) error {
 	now := s.now()
-	result, err := s.db.ExecContext(ctx, database.Rebind(s.driver, `UPDATE files SET writer_started = 1, updated_at = ? WHERE id = ? AND status = ? AND writer_started = 0 AND updated_at > ?`), stamp(now), fileID, Pending, stamp(now.Add(-UploadLeaseDuration)))
+	result, err := s.db.ExecContext(ctx, database.Rebind(s.driver, `UPDATE files SET writer_started = 1, updated_at = ? WHERE id = ? AND status = ? AND writer_started = 0 AND accounting_uncertain = 0 AND updated_at > ?`), stamp(now), fileID, Pending, stamp(now.Add(-UploadLeaseDuration)))
 	if err != nil {
 		return err
 	}
@@ -990,7 +987,7 @@ func (s *Service) reserve(ctx context.Context, actor identity.Principal, workspa
 		var previousRequest string
 		var previousOutcome, previousDigest sql.NullString
 		var previousID FileID
-		err := tx.QueryRowContext(ctx, database.Rebind(s.driver, `SELECT workspace_id, owner_user_id, operation_request_hash, outcome, expected_sha256, id FROM files WHERE operation_key_hash = ?`), keyHash).Scan(&previousWorkspace, &previousOwner, &previousRequest, &previousOutcome, &previousDigest, &previousID)
+		err := tx.QueryRowContext(ctx, database.Rebind(s.driver, `SELECT workspace_id, owner_user_id, operation_request_hash, COALESCE(terminal_error, outcome), expected_sha256, id FROM files WHERE operation_key_hash = ?`), keyHash).Scan(&previousWorkspace, &previousOwner, &previousRequest, &previousOutcome, &previousDigest, &previousID)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return File{}, err
 		}
@@ -1116,7 +1113,7 @@ func (s *Service) checkGrowth(ctx context.Context, tx *sql.Tx, workspaceID ident
 	)
 	SELECT l.retained_file_bytes_limit,
 		COALESCE((SELECT SUM(f.size) FROM files f JOIN subtree t ON t.id = f.workspace_id WHERE t.root = a.id), 0),
-		(SELECT COUNT(*) FROM files f JOIN subtree t ON t.id = f.workspace_id WHERE t.root = a.id AND (f.size < 0 OR (f.status IN ('pending', 'failed') AND f.tracked_staging = 0)))
+		(SELECT COUNT(*) FROM files f JOIN subtree t ON t.id = f.workspace_id WHERE t.root = a.id AND (f.size < 0 OR f.accounting_uncertain = 1 OR (f.status IN ('pending', 'failed') AND f.tracked_staging = 0)))
 	FROM ancestors a LEFT JOIN managed_workspace_limits l ON l.workspace_id = a.id`), workspaceID)
 	if err != nil {
 		return err
@@ -1197,7 +1194,7 @@ func (s *Service) renewWriter(ctx context.Context, actor identity.Principal, fil
 	}
 	defer tx.Rollback()
 	now := s.now()
-	result, err := tx.ExecContext(ctx, database.Rebind(s.driver, `UPDATE files SET updated_at = ? WHERE id = ? AND status = ? AND writer_started = 1 AND updated_at > ?`), stamp(now), file.ID, Pending, stamp(now.Add(-UploadLeaseDuration)))
+	result, err := tx.ExecContext(ctx, database.Rebind(s.driver, `UPDATE files SET updated_at = ? WHERE id = ? AND status = ? AND writer_started = 1 AND accounting_uncertain = 0 AND updated_at > ?`), stamp(now), file.ID, Pending, stamp(now.Add(-UploadLeaseDuration)))
 	if err != nil {
 		return err
 	}
@@ -1378,7 +1375,12 @@ func fileOutcomeError(outcome string) error {
 }
 
 func (s *Service) markFailedOutcome(ctx context.Context, fileID FileID, outcome string, requestDigest *string) {
-	_, err := s.db.ExecContext(ctx, database.Rebind(s.driver, `UPDATE files SET status = ?, updated_at = ?, outcome = ?, expected_sha256 = ? WHERE id = ? AND status = ?`), Failed, stamp(s.now().UTC()), outcome, requestDigest, fileID, Pending)
+	var terminalError any
+	if outcome == "object_limit" || outcome == "invalid" {
+		terminalError = outcome
+		outcome = "failed"
+	}
+	_, err := s.db.ExecContext(ctx, database.Rebind(s.driver, `UPDATE files SET status = ?, updated_at = ?, outcome = ?, terminal_error = ?, expected_sha256 = ? WHERE id = ? AND status = ?`), Failed, stamp(s.now().UTC()), outcome, terminalError, requestDigest, fileID, Pending)
 	if err != nil {
 		s.logger.ErrorContext(ctx, "mark file failed", "file_id", fileID.String(), "error", err)
 	}
@@ -1434,7 +1436,7 @@ func (s *Service) CleanupStaleFiles(ctx context.Context, cutoff time.Time) (int6
 		}
 		if err == nil {
 			var result sql.Result
-			result, err = s.db.ExecContext(ctx, database.Rebind(s.driver, `UPDATE files SET size = 0, cleaned_at = ? WHERE id = ? AND status = ? AND cleaned_at IS NULL`), stamp(s.now()), file.id, Failed)
+			result, err = s.db.ExecContext(ctx, database.Rebind(s.driver, `UPDATE files SET size = 0, cleaned_at = ?, accounting_uncertain = 0 WHERE id = ? AND status = ? AND cleaned_at IS NULL`), stamp(s.now()), file.id, Failed)
 			if err == nil {
 				var count int64
 				count, err = result.RowsAffected()
@@ -1446,7 +1448,7 @@ func (s *Service) CleanupStaleFiles(ctx context.Context, cutoff time.Time) (int6
 			cleanupErr = errors.Join(cleanupErr, err)
 		}
 	}
-	return cleaned, errors.Join(cleanupErr, s.reconcileInvalidReadySizes(ctx))
+	return cleaned, errors.Join(cleanupErr, s.reconcileUncertainReservations(ctx), s.reconcileReadyAccounting(ctx))
 }
 
 // CleanupStale is an alias for CleanupStaleFiles.

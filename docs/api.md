@@ -135,8 +135,8 @@ record exists or changed.
   malformed, unknown, and integer-key IDs return the same not-found problem.
   Multipart `POST /files` requires one nonblank `Idempotency-Key` header of at
   most 128 bytes. This is a breaking change for existing multipart clients.
-  Generate a new key for each upload and reuse it with the same filename and
-  bytes when retrying; a mismatched reuse returns `409`. Results remain
+  Generate a new unpredictable key for each upload and reuse it with the same
+  filename and bytes when retrying; a mismatched reuse returns `409`. Results remain
   recoverable for at least 24 hours. Missing or invalid keys return `400` before
   any file is written. JSON upload initiation does not require this header.
 - SCIM: create/revoke the dedicated credential with
