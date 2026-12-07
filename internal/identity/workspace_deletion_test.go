@@ -31,6 +31,9 @@ func TestWorkspaceDeletionPromotesWithoutGrantExpansion(t *testing.T) {
 	if _, err := db.Exec(`INSERT INTO managed_email_connections (workspace_id, managing_workspace_id, provider, sender_address, sender_name, host, port, username, encrypted_password, secret_key_version, encrypted_account_token, account_secret_key_version, sender_domain_status, source_updated_at, updated_at) VALUES (?, ?, 'smtp', 'sender@example.com', '', 'localhost', 25, '', '', 0, '', 0, '', ?, ?)`, child, middle, timestamp(s.now()), timestamp(s.now())); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := db.Exec(`INSERT INTO managed_feature_restrictions (workspace_id, feature) VALUES (?, 'clients')`, child); err != nil {
+		t.Fatal(err)
+	}
 	actor := mustAuthorize(t, s, middleOwner, middle, WorkspaceDelete)
 	preview, err := s.PreviewWorkspaceDeletion(ctx, actor)
 	if err != nil {
@@ -38,6 +41,15 @@ func TestWorkspaceDeletionPromotesWithoutGrantExpansion(t *testing.T) {
 	}
 	if len(preview.DirectChildren) != 1 || preview.DirectChildren[0].ID != child {
 		t.Fatalf("preview: %+v", preview)
+	}
+	found := false
+	for _, control := range preview.ControlDetails {
+		if control.WorkspaceName == "Child" && control.Kind == "features" && control.Resource == "clients" && control.Source == "Middle" && control.Effect == "transferred" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("missing transferred child restriction: %+v", preview.ControlDetails)
 	}
 	if err := s.DeleteWorkspace(ctx, actor, preview.ConsequenceToken, AuditContext{}); err != nil {
 		t.Fatal(err)
