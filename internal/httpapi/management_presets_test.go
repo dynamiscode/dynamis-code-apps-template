@@ -119,3 +119,35 @@ func TestManagementPresetRESTUnavailableControl(t *testing.T) {
 		t.Fatalf("unavailable control = %d: %s", response.Code, response.Body.String())
 	}
 }
+
+func TestManagementPresetRESTRejectsIncompleteSnapshots(t *testing.T) {
+	handler, _, workspace, token := testHandler(t)
+	base := "/api/v1/workspaces/" + workspace
+	endpoints := []struct{ path, prefix, suffix string }{
+		{base + "/management/presets", `{"name":"Incomplete","controls":`, `}`},
+		{base + "/managed-workspaces/" + workspace + "/preset/preview", `{"controls":`, `}`},
+		{base + "/managed-workspaces/" + workspace + "/preset/apply", `{"controls":`, `,"reviewToken":"review"}`},
+	}
+	invalid := []string{
+		`{"grants":{"limits":{"exercise":true,"delegate":false}}}`,
+		`{"grants":{"limits":{"exercise":true},"features":{"exercise":false,"delegate":false},"connections":{"exercise":false,"delegate":false}}}`,
+		`{"grants":{"limits":{"exercise":null,"delegate":false},"features":{"exercise":false,"delegate":false},"connections":{"exercise":false,"delegate":false}}}`,
+	}
+	for _, name := range []string{"descendants", "memberships", "clients", "retainedBytes"} {
+		invalid = append(invalid, `{"`+name+`":{"action":"set"}}`, `{"`+name+`":{"action":"set","value":null}}`)
+	}
+	for _, endpoint := range endpoints {
+		for _, controls := range invalid {
+			response := serveAuthorized(handler, http.MethodPost, endpoint.path, endpoint.prefix+controls+endpoint.suffix, token, nil)
+			if response.Code != http.StatusBadRequest {
+				t.Fatalf("%s %s: %d %s", endpoint.path, controls, response.Code, response.Body.String())
+			}
+		}
+	}
+	for i, controls := range []string{`{"descendants":{"action":"set","value":0}}`, `{"memberships":{"action":"reset"}}`, `{"clients":null,"grants":null}`, `{"memberships":{"action":"reset","value":null}}`, `{"grants":{"limits":{"exercise":false,"delegate":false},"features":{"exercise":false,"delegate":false},"connections":{"exercise":false,"delegate":false}}}`} {
+		response := serveAuthorized(handler, http.MethodPost, endpoints[0].path, `{"name":"`+[]string{"Zero", "Reset", "Unchanged", "Null reset", "Complete"}[i]+`","controls":`+controls+`}`, token, nil)
+		if response.Code != http.StatusCreated {
+			t.Fatalf("valid snapshot %s: %d %s", controls, response.Code, response.Body.String())
+		}
+	}
+}
