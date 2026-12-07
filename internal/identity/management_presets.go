@@ -20,13 +20,14 @@ type PresetLimit struct {
 }
 
 type ManagementPresetControls struct {
-	PresetID    string                  `json:"preset_id,omitempty"`
-	Grants      *ManagementGrants       `json:"grants,omitempty"`
-	Descendants *PresetLimit            `json:"descendants,omitempty"`
-	Memberships *PresetLimit            `json:"memberships,omitempty"`
-	Clients     *PresetLimit            `json:"clients,omitempty"`
-	Features    map[string]PresetAction `json:"features,omitempty"`
-	Connection  PresetAction            `json:"connection,omitempty"`
+	PresetID      string                  `json:"preset_id,omitempty"`
+	Grants        *ManagementGrants       `json:"grants,omitempty"`
+	Descendants   *PresetLimit            `json:"descendants,omitempty"`
+	Memberships   *PresetLimit            `json:"memberships,omitempty"`
+	Clients       *PresetLimit            `json:"clients,omitempty"`
+	RetainedBytes *PresetLimit            `json:"retainedBytes,omitempty"`
+	Features      map[string]PresetAction `json:"features,omitempty"`
+	Connection    PresetAction            `json:"connection,omitempty"`
 }
 
 type ManagementPreset struct {
@@ -37,7 +38,7 @@ type ManagementPreset struct {
 }
 
 func validPresetControls(c ManagementPresetControls) bool {
-	for _, limit := range []*PresetLimit{c.Descendants, c.Memberships, c.Clients} {
+	for _, limit := range []*PresetLimit{c.Descendants, c.Memberships, c.Clients, c.RetainedBytes} {
 		if limit != nil && (limit.Action != PresetSet && limit.Action != PresetReset || limit.Action == PresetSet && limit.Value < 0) {
 			return false
 		}

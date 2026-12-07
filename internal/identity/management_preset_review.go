@@ -25,7 +25,7 @@ func (s *Service) presetState(ctx context.Context, q rowQueryer, actor Principal
 	rows, err := q.QueryContext(ctx, s.bind(`WITH RECURSIVE ancestors(id, depth) AS (
 		SELECT CAST(? AS BIGINT), 0
 		UNION ALL SELECT r.managing_workspace_id, a.depth + 1 FROM managed_workspace_relationships r JOIN ancestors a ON r.workspace_id = a.id
-	) SELECT a.id, l.descendant_workspace_limit, l.membership_limit, l.client_limit, f.feature,
+	) SELECT a.id, l.descendant_workspace_limit, l.membership_limit, l.client_limit, l.retained_file_bytes_limit, f.feature,
 		(SELECT MAX(e.id) FROM audit_events e WHERE e.target_type = 'workspace' AND e.target_key = a.id AND e.event_type IN ('managed_workspace.limits_updated', 'managed_workspace.feature_restriction', 'managed_email.applied', 'managed_email.removed'))
 	FROM ancestors a LEFT JOIN managed_workspace_limits l ON l.workspace_id = a.id
 	LEFT JOIN managed_feature_restrictions f ON f.workspace_id = a.id ORDER BY a.depth, f.feature`), target)
@@ -33,15 +33,15 @@ func (s *Service) presetState(ctx context.Context, q rowQueryer, actor Principal
 		return "", err
 	}
 	type controlState struct {
-		Workspace                         WorkspaceID
-		Descendants, Memberships, Clients sql.NullInt64
-		Feature                           sql.NullString
-		ControlRevision                   sql.NullInt64
+		Workspace                                        WorkspaceID
+		Descendants, Memberships, Clients, RetainedBytes sql.NullInt64
+		Feature                                          sql.NullString
+		ControlRevision                                  sql.NullInt64
 	}
 	var controls []controlState
 	for rows.Next() {
 		var item controlState
-		if err := rows.Scan(&item.Workspace, &item.Descendants, &item.Memberships, &item.Clients, &item.Feature, &item.ControlRevision); err != nil {
+		if err := rows.Scan(&item.Workspace, &item.Descendants, &item.Memberships, &item.Clients, &item.RetainedBytes, &item.Feature, &item.ControlRevision); err != nil {
 			rows.Close()
 			return "", err
 		}

@@ -269,4 +269,14 @@ func TestManagementPresetReviewStalesWhenAncestorLimitChanges(t *testing.T) {
 	if _, err := service.ApplyManagementPreset(ctx, middleActor, target, controls, preview.Token, AuditContext{}); !errors.Is(err, ErrManagedGrantStale) {
 		t.Fatalf("accepted review after ancestor limit change: %v", err)
 	}
+	preview, err = service.PreviewManagementPreset(ctx, middleActor, target, controls)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := service.SetManagedLimits(ctx, rootActor, middle, ManagedWorkspaceLimits{RetainedBytes: &limit}, AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.ApplyManagementPreset(ctx, middleActor, target, controls, preview.Token, AuditContext{}); !errors.Is(err, ErrManagedGrantStale) {
+		t.Fatalf("accepted review after ancestor retained-byte limit change: %v", err)
+	}
 }

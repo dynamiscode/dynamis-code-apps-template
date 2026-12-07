@@ -112,7 +112,7 @@ func (s *Service) PreviewManagementPresetInvitation(ctx context.Context, actor P
 }
 
 func (s *Service) validatePresetInvitationInTx(ctx context.Context, tx *sql.Tx, actor Principal, grants ManagementGrants, controls ManagementPresetControls) ([]byte, error) {
-	if (controls.Descendants != nil || controls.Memberships != nil || controls.Clients != nil) && !grants.Limits.Exercise {
+	if (controls.Descendants != nil || controls.Memberships != nil || controls.Clients != nil || controls.RetainedBytes != nil) && !grants.Limits.Exercise {
 		return nil, ErrForbidden
 	}
 	if len(controls.Features) != 0 && !grants.Features.Exercise {
