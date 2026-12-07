@@ -229,10 +229,23 @@ it: mixed settings allow an enabled instance to accept writes. Older binaries do
 not enforce the marker or this setting; do not roll back to them with managed
 file writes enabled. Preserve the database and object-store backup for recovery.
 
-An interrupted S3 verification restarts from the beginning. Repeated process
-interruptions can prevent large objects from being verified and keep affected
-growth blocked. Keep one worker running long enough to finish the full read;
-do not clear uncertainty or lower charges to work around interrupted scans.
+S3 writes and reconciliation also require `STORAGE_S3_VERSIONED_SNAPSHOTS=true`, separately
+from the confirmed PUT setting. Set it only after verifying that the configured
+provider returns non-null immutable version IDs, honors version-pinned range
+reads, and prevents mutation or deletion of confirmed keys throughout
+verification and charge transfer. This setting is an operator attestation, not
+an automatic provider test. Enable bucket versioning and enforce the necessary
+access and retention controls before enabling it. Verify these guarantees for
+the exact endpoint and bucket; block incompatible providers rather than
+enabling the setting or clearing uncertainty. Stop every instance before
+changing the setting and use the same verified value on all instances.
+
+S3 verification checkpoints the hash for the pinned immutable version and
+resumes after interruption. A changed or unavailable version remains uncertain;
+do not clear uncertainty or lower charges to work around verification failures.
+
+Permanent removal of retained files is owned by DCS-305. Directly deleting a
+file record is blocked until an authorized cleanup path can prove removal.
 
 Legacy or ambiguous S3 keys have no writer completion proof and remain blocked.
 For those keys, obtain provider evidence that every write and multipart operation

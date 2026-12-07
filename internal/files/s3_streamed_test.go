@@ -4,9 +4,13 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/service/s3"
 
 	"example.com/dynamis-code/apps-template/internal/files/filestest"
 	"example.com/dynamis-code/apps-template/internal/identity"
@@ -336,7 +340,7 @@ func TestStreamedS3ContentWriteDeniesViewer(t *testing.T) {
 func s3TestStorage(endpoint string) config.Storage {
 	return config.Storage{
 		Driver: config.StorageS3, S3Endpoint: endpoint, S3Region: "us-east-1",
-		S3Bucket: "files", S3ForcePathStyle: true, S3ConfirmedPutSemantics: true,
+		S3Bucket: "files", S3ForcePathStyle: true, S3ConfirmedPutSemantics: true, S3VersionedSnapshots: true,
 	}
 }
 
@@ -389,6 +393,58 @@ func TestS3AmbiguousPutTimeoutNeverProvesPublication(t *testing.T) {
 	if cleaned, err := service.CleanupStaleFiles(ctx, time.Now()); cleaned != 0 || !errors.Is(err, ErrNotSupported) {
 		t.Fatalf("ambiguous timeout cleanup = %d: %v", cleaned, err)
 	}
+}
+
+type interruptRangeClient struct {
+	client s3.HTTPClient
+	cancel context.CancelFunc
+	ranges int
+}
+
+func (c *interruptRangeClient) Do(request *http.Request) (*http.Response, error) {
+	if request.Header.Get("Range") != "" {
+		c.ranges++
+		if c.ranges == 2 {
+			c.cancel()
+			return nil, context.Canceled
+		}
+	}
+	return c.client.Do(request)
+}
+
+type mutateRangeClient struct {
+	client s3.HTTPClient
+	mutate func() error
+	ranges int
+}
+
+func (c *mutateRangeClient) Do(request *http.Request) (*http.Response, error) {
+	if request.Header.Get("Range") != "" {
+		c.ranges++
+		if c.ranges == 2 {
+			if err := c.mutate(); err != nil {
+				return nil, err
+			}
+		}
+	}
+	return c.client.Do(request)
+}
+
+type invalidRangeClient struct {
+	client s3.HTTPClient
+	status bool
+}
+
+func (c *invalidRangeClient) Do(request *http.Request) (*http.Response, error) {
+	response, err := c.client.Do(request)
+	if err == nil && request.Header.Get("Range") != "" {
+		if c.status {
+			response.StatusCode = http.StatusOK
+		} else {
+			response.Header.Set("Content-Range", "bytes 0-0/1")
+		}
+	}
+	return response, err
 }
 
 func TestS3LargeConfirmedObjectResumesWithFullStream(t *testing.T) {
@@ -445,14 +501,24 @@ func TestS3LargeConfirmedObjectResumesWithFullStream(t *testing.T) {
 	if _, err := service.Initiate(ctx, actor, owner.WorkspaceID, InitiateInput{OriginalName: "blocked.txt", Size: 1}, identity.AuditContext{}); !errors.Is(err, identity.ErrManagedWorkspaceCapacityUncertain) {
 		t.Fatalf("growth with unverified S3 object = %v", err)
 	}
+	var previousOffset int64
 	for range 2 {
-		interrupted, cancel := context.WithTimeout(ctx, 50*time.Millisecond)
-		restarted := NewService(db, config.SQLite, auth, store, 20<<20, 40<<20, 0, "large")
+		interrupted, cancel := context.WithCancel(ctx)
+		options := store.client.Options()
+		options.HTTPClient = &interruptRangeClient{client: options.HTTPClient, cancel: cancel}
+		interruptedStore := *store
+		interruptedStore.client = s3.New(options)
+		restarted := NewService(db, config.SQLite, auth, &interruptedStore, 20<<20, 40<<20, 0, "large")
 		err := restarted.ReconcileConfirmedS3(interrupted)
 		cancel()
 		if !errors.Is(err, identity.ErrManagedWorkspaceCapacityUncertain) {
 			t.Fatalf("interrupted S3 verification = %v", err)
 		}
+		var offset int64
+		if err := db.QueryRow(`SELECT byte_offset FROM file_s3_progress WHERE file_id = ?`, file.ID).Scan(&offset); err != nil || offset <= previousOffset {
+			t.Fatalf("S3 checkpoint did not advance from %d to %d: %v", previousOffset, offset, err)
+		}
+		previousOffset = offset
 		if err := db.QueryRow(`SELECT size, accounting_uncertain FROM files WHERE id = ?`, file.ID).Scan(&size, &uncertain); err != nil || size != 17<<20 || uncertain != 1 {
 			t.Fatalf("interrupted S3 accounting = %d, uncertain = %d: %v", size, uncertain, err)
 		}
@@ -471,7 +537,7 @@ func TestS3LargeConfirmedObjectResumesWithFullStream(t *testing.T) {
 	if err := db.QueryRow(`SELECT COUNT(*) FROM file_s3_verification WHERE file_id = ?`, file.ID).Scan(&scans); err != nil || scans != 1 {
 		t.Fatalf("durable S3 verification = %d: %v", scans, err)
 	}
-	if _, err := db.Exec(`UPDATE files SET sha256 = ? WHERE id = ?`, strings.Repeat("0", 64), file.ID); err != nil {
+	if _, err := store.client.PutObject(ctx, &s3.PutObjectInput{Bucket: aws.String(store.bucket), Key: aws.String(service.storedObjectKey(file)), Body: strings.NewReader(strings.Repeat("b", 17<<20)), ContentLength: aws.Int64(17 << 20)}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.Exec(`UPDATE file_s3_verification SET verified_at = ? WHERE file_id = ?`, stamp(time.Now().Add(-25*time.Hour)), file.ID); err != nil {
@@ -482,6 +548,83 @@ func TestS3LargeConfirmedObjectResumesWithFullStream(t *testing.T) {
 	}
 	if err := db.QueryRow(`SELECT size, accounting_uncertain FROM files WHERE id = ?`, file.ID).Scan(&size, &uncertain); err != nil || size != 17<<20 || uncertain != 1 {
 		t.Fatalf("changed S3 accounting = %d, uncertain = %d: %v", size, uncertain, err)
+	}
+}
+
+func TestS3VersionChangeDuringVerificationRetainsCharge(t *testing.T) {
+	ctx := context.Background()
+	db := openTestDB(t)
+	auth, err := identity.NewService(db, config.SQLite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, err := auth.BootstrapFirstOwner(ctx, identity.BootstrapInput{Email: "s3-mutation@example.com", Password: "long-enough-password", WorkspaceName: "Mutation"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := newS3Store(ctx, s3TestStorage(filestest.S3Endpoint(t)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := NewService(db, config.SQLite, auth, store, 6<<20, 12<<20, 0, "")
+	actor, err := auth.Authorize(ctx, owner.UserID, owner.WorkspaceID, identity.ResourcesWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, err := service.Upload(ctx, actor, owner.WorkspaceID, "one.txt", strings.NewReader(strings.Repeat("a", 5<<20)), identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`UPDATE files SET accounting_uncertain = 1 WHERE id = ?`, file.ID); err != nil {
+		t.Fatal(err)
+	}
+	options := store.client.Options()
+	client := &mutateRangeClient{client: options.HTTPClient}
+	client.mutate = func() error {
+		_, err := store.client.PutObject(ctx, &s3.PutObjectInput{Bucket: aws.String(store.bucket), Key: aws.String(service.storedObjectKey(file)), Body: strings.NewReader(strings.Repeat("b", 5<<20)), ContentLength: aws.Int64(5 << 20)})
+		return err
+	}
+	options.HTTPClient = client
+	mutatingStore := *store
+	mutatingStore.client = s3.New(options)
+	scanner := NewService(db, config.SQLite, auth, &mutatingStore, 6<<20, 12<<20, 0, "")
+	if err := scanner.ReconcileConfirmedS3(ctx); !errors.Is(err, identity.ErrManagedWorkspaceCapacityUncertain) {
+		t.Fatalf("changed current version accepted: %v", err)
+	}
+	var size int64
+	var uncertain int
+	if err := db.QueryRow(`SELECT size, accounting_uncertain FROM files WHERE id = ?`, file.ID).Scan(&size, &uncertain); err != nil || size != 5<<20 || uncertain != 1 {
+		t.Fatalf("changed version accounting = %d, uncertain = %d: %v", size, uncertain, err)
+	}
+	if _, err := store.client.PutObject(ctx, &s3.PutObjectInput{Bucket: aws.String(store.bucket), Key: aws.String(service.storedObjectKey(file)), Body: strings.NewReader(strings.Repeat("a", 5<<20)), ContentLength: aws.Int64(5 << 20)}); err != nil {
+		t.Fatal(err)
+	}
+	client.ranges = 0
+	client.mutate = func() error {
+		_, err := db.Exec(`UPDATE file_reconciliation_state SET s3_lease_token = ?, s3_lease_until = ? WHERE id = 1`, "replacement-worker", stamp(time.Now().Add(time.Minute)))
+		return err
+	}
+	if err := scanner.ReconcileConfirmedS3(ctx); !errors.Is(err, identity.ErrManagedWorkspaceCapacityUncertain) {
+		t.Fatalf("stale worker committed after lease replacement: %v", err)
+	}
+	if err := db.QueryRow(`SELECT size, accounting_uncertain FROM files WHERE id = ?`, file.ID).Scan(&size, &uncertain); err != nil || size != 5<<20 || uncertain != 1 {
+		t.Fatalf("stale worker accounting = %d, uncertain = %d: %v", size, uncertain, err)
+	}
+	if _, err := db.Exec(`UPDATE file_reconciliation_state SET s3_lease_token = NULL, s3_lease_until = NULL WHERE id = 1`); err != nil {
+		t.Fatal(err)
+	}
+	for _, badStatus := range []bool{false, true} {
+		options = store.client.Options()
+		options.HTTPClient = &invalidRangeClient{client: options.HTTPClient, status: badStatus}
+		invalidStore := *store
+		invalidStore.client = s3.New(options)
+		invalidScanner := NewService(db, config.SQLite, auth, &invalidStore, 6<<20, 12<<20, 0, "")
+		if err := invalidScanner.ReconcileConfirmedS3(ctx); !errors.Is(err, identity.ErrManagedWorkspaceCapacityUncertain) {
+			t.Fatalf("invalid range (bad status %t) accepted: %v", badStatus, err)
+		}
+		if err := db.QueryRow(`SELECT size, accounting_uncertain FROM files WHERE id = ?`, file.ID).Scan(&size, &uncertain); err != nil || size != 5<<20 || uncertain != 1 {
+			t.Fatalf("invalid range accounting = %d, uncertain = %d: %v", size, uncertain, err)
+		}
 	}
 }
 
@@ -599,5 +742,26 @@ func TestUnverifiedS3ProviderBlocksNewWritesBeforeReservation(t *testing.T) {
 	}
 	if _, err := service.Initiate(ctx, actor, owner.WorkspaceID, InitiateInput{OriginalName: "two.txt", Size: 1}, identity.AuditContext{}); !errors.Is(err, identity.ErrManagedWorkspaceCapacityUncertain) {
 		t.Fatalf("unverified instance accepted write in mixed configuration = %v", err)
+	}
+	cfg.S3VersionedSnapshots = false
+	unversionedStore, err := newS3Store(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unversioned := NewService(db, config.SQLite, auth, unversionedStore, 20, 100, 0, "")
+	_, reader, err = unversioned.Open(ctx, actor, owner.WorkspaceID, file.ID)
+	if err != nil {
+		t.Fatalf("read through unversioned instance = %v", err)
+	}
+	content, readErr = io.ReadAll(reader)
+	_ = reader.Close()
+	if readErr != nil || string(content) != "hello" {
+		t.Fatalf("read through unversioned instance = %q: %v", content, readErr)
+	}
+	if _, err := unversioned.Initiate(ctx, actor, owner.WorkspaceID, InitiateInput{OriginalName: "three.txt", Size: 1}, identity.AuditContext{}); !errors.Is(err, identity.ErrManagedWorkspaceCapacityUncertain) {
+		t.Fatalf("unversioned provider accepted write = %v", err)
+	}
+	if err := unversioned.ReconcileConfirmedS3(ctx); !errors.Is(err, identity.ErrManagedWorkspaceCapacityUncertain) {
+		t.Fatalf("unversioned provider reconciliation = %v", err)
 	}
 }

@@ -128,6 +128,7 @@ type Storage struct {
 	S3Prefix                string
 	S3ForcePathStyle        bool
 	S3ConfirmedPutSemantics bool
+	S3VersionedSnapshots    bool
 	MaxObjectBytes          int64
 	MaxWorkspaceBytes       int64
 	SignedURLTTL            time.Duration
@@ -387,6 +388,10 @@ func loadStorage(lookup LookupEnv) (Storage, error) {
 		return Storage{}, err
 	}
 	storage.S3ConfirmedPutSemantics, err = boolValue(lookup, "STORAGE_S3_CONFIRMED_PUT_SEMANTICS", false)
+	if err != nil {
+		return Storage{}, err
+	}
+	storage.S3VersionedSnapshots, err = boolValue(lookup, "STORAGE_S3_VERSIONED_SNAPSHOTS", false)
 	if err != nil {
 		return Storage{}, err
 	}

@@ -14,6 +14,8 @@ import (
 	"testing/iotest"
 	"time"
 
+	awss3 "github.com/aws/aws-sdk-go-v2/service/s3"
+
 	"example.com/dynamis-code/apps-template/internal/files/filestest"
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
@@ -700,6 +702,20 @@ func TestPostgresSnapshotResumeAndScheduledCleanup(t *testing.T) {
 	}
 	if _, err := db.Exec(`UPDATE files SET accounting_uncertain = 1 WHERE id = $1`, s3File.ID); err != nil {
 		t.Fatal(err)
+	}
+	interrupted, cancel := context.WithCancel(ctx)
+	options := s3.client.Options()
+	options.HTTPClient = &interruptRangeClient{client: options.HTTPClient, cancel: cancel}
+	interruptedStore := *s3
+	interruptedStore.client = awss3.New(options)
+	interruptedService := NewService(db, config.Postgres, auth, &interruptedStore, 20<<20, 40<<20, 0, "postgres")
+	err = interruptedService.ReconcileConfirmedS3(interrupted)
+	cancel()
+	if !errors.Is(err, identity.ErrManagedWorkspaceCapacityUncertain) {
+		t.Fatalf("Postgres interrupted S3 verification = %v", err)
+	}
+	if err := db.QueryRow(`SELECT byte_offset FROM file_s3_progress WHERE file_id = $1`, s3File.ID).Scan(&offset); err != nil || offset != 4<<20 {
+		t.Fatalf("Postgres S3 checkpoint = %d: %v", offset, err)
 	}
 	if err := s3Service.ReconcileConfirmedS3(ctx); err != nil {
 		t.Fatalf("Postgres confirmed S3 verification = %v", err)

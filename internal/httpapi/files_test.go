@@ -363,6 +363,7 @@ func TestS3InitiatedUploadStreamsThroughApplication(t *testing.T) {
 		storage.S3Bucket = "files"
 		storage.S3ForcePathStyle = true
 		storage.S3ConfirmedPutSemantics = true
+		storage.S3VersionedSnapshots = true
 	})
 	base := "/api/v1/workspaces/" + workspaceID + "/files"
 	initiateBody := `{"originalName":"notes.txt","size":5,"contentType":"text/plain"}`

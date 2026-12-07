@@ -2,9 +2,7 @@ package files
 
 import (
 	"context"
-	"crypto/sha256"
 	"database/sql"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -50,9 +48,9 @@ func (s *Service) ReconcileConfirmedS3(ctx context.Context) error {
 	var key, digest, writer string
 	var recorded int64
 	var uncertain bool
-	query := `SELECT f.id, f.workspace_id, f.object_key, f.sha256, f.writer_token, f.size, f.accounting_uncertain FROM files f WHERE f.status = 'ready' AND f.storage_write_confirmed = 1 AND f.writer_token IS NOT NULL AND f.confirmed_object_key = f.object_key AND f.confirmed_writer_token = f.writer_token AND f.confirmed_provider = ? AND f.sha256 IS NOT NULL AND (f.size < 0 OR f.size >= ?) AND (f.accounting_uncertain = 1 OR NOT EXISTS (SELECT 1 FROM file_s3_verification v WHERE v.file_id = f.id AND v.object_key = f.object_key AND v.expected_digest = f.sha256 AND v.writer_token = f.writer_token AND v.provider = f.confirmed_provider AND v.verified_at > ?)) AND f.id > ? ORDER BY f.id LIMIT 1`
+	query := `SELECT f.id, f.workspace_id, f.object_key, f.sha256, f.writer_token, f.size, f.accounting_uncertain FROM files f WHERE f.status = 'ready' AND f.storage_write_confirmed = 1 AND f.writer_token IS NOT NULL AND f.confirmed_object_key = f.object_key AND f.confirmed_writer_token = f.writer_token AND f.confirmed_provider = ? AND f.sha256 IS NOT NULL AND f.sha256 <> '' AND (f.accounting_uncertain = 1 OR NOT EXISTS (SELECT 1 FROM file_s3_verification v WHERE v.file_id = f.id AND v.object_key = f.object_key AND v.expected_digest = f.sha256 AND v.writer_token = f.writer_token AND v.provider = f.confirmed_provider AND v.verified_at > ?)) AND f.id > ? ORDER BY f.id LIMIT 1`
 	load := func(after FileID) error {
-		return s.db.QueryRowContext(ctx, database.Rebind(s.driver, query), store.PublicationProvider(), int64(16<<20), stamp(time.Now().Add(-24*time.Hour)), after).Scan(&fileID, &workspace, &key, &digest, &writer, &recorded, &uncertain)
+		return s.db.QueryRowContext(ctx, database.Rebind(s.driver, query), store.PublicationProvider(), stamp(time.Now().Add(-24*time.Hour)), after).Scan(&fileID, &workspace, &key, &digest, &writer, &recorded, &uncertain)
 	}
 	err = load(after)
 	if errors.Is(err, sql.ErrNoRows) && after != 0 {
@@ -96,15 +94,7 @@ func (s *Service) ReconcileConfirmedS3(ctx context.Context) error {
 			}
 		}
 	}()
-	reader, err := s.store.Get(workerCtx, key)
-	var size int64
-	var hashValue string
-	if err == nil {
-		hash := sha256.New()
-		size, err = io.Copy(hash, &pacedReader{ctx: workerCtx, reader: reader, window: time.Now()})
-		err = errors.Join(err, reader.Close())
-		hashValue = hex.EncodeToString(hash.Sum(nil))
-	}
+	size, hashValue, err := s.hashS3Snapshot(workerCtx, store, token, fileID, key, digest, writer)
 	cancel()
 	err = errors.Join(err, <-done)
 	if err != nil || hashValue != digest {

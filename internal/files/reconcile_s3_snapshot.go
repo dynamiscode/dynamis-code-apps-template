@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -46,7 +47,9 @@ func (s *Service) hashS3Snapshot(ctx context.Context, store *s3Store, token stri
 	paced := &pacedReader{ctx: ctx, window: time.Now()}
 	for offset < size {
 		end := min(size-1, offset+(4<<20)-1)
-		response, getErr := store.client.GetObject(ctx, &s3.GetObjectInput{Bucket: aws.String(store.bucket), Key: aws.String(key), VersionId: aws.String(version), Range: aws.String(fmt.Sprintf("bytes=%d-%d", offset, end))})
+		response, getErr := store.client.GetObject(ctx, &s3.GetObjectInput{Bucket: aws.String(store.bucket), Key: aws.String(key), VersionId: aws.String(version), Range: aws.String(fmt.Sprintf("bytes=%d-%d", offset, end))}, func(options *s3.Options) {
+			options.HTTPClient = s3RangeClient{HTTPClient: options.HTTPClient}
+		})
 		if getErr != nil {
 			return offset, "", getErr
 		}
@@ -107,4 +110,15 @@ func (s *Service) saveS3Checkpoint(ctx context.Context, token string, fileID Fil
 		return err
 	}
 	return tx.Commit()
+}
+
+type s3RangeClient struct{ s3.HTTPClient }
+
+func (c s3RangeClient) Do(request *http.Request) (*http.Response, error) {
+	response, err := c.HTTPClient.Do(request)
+	if err == nil && response.StatusCode != http.StatusPartialContent {
+		response.Body.Close()
+		return nil, ErrNotSupported
+	}
+	return response, err
 }

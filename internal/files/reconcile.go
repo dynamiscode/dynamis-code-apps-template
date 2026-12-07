@@ -101,7 +101,7 @@ func (s *Service) reconcileReadyAccounting(ctx context.Context, token string) er
 		}
 		filter := ""
 		if isS3 {
-			filter = ` AND (storage_write_confirmed <> 1 OR writer_token IS NULL OR confirmed_object_key IS NULL OR confirmed_writer_token IS NULL OR confirmed_provider IS NULL OR confirmed_object_key <> object_key OR confirmed_writer_token <> writer_token OR confirmed_provider <> ? OR (size >= 0 AND size < 16777216))`
+			filter = ` AND (storage_write_confirmed <> 1 OR writer_token IS NULL OR confirmed_object_key IS NULL OR confirmed_writer_token IS NULL OR confirmed_provider IS NULL OR confirmed_object_key <> object_key OR confirmed_writer_token <> writer_token OR confirmed_provider <> ? OR sha256 IS NULL OR sha256 = '')`
 		}
 		query := `SELECT id, workspace_id, object_key, sha256, size, accounting_uncertain, CASE WHEN storage_write_confirmed = 1 AND confirmed_object_key = object_key AND confirmed_writer_token = writer_token THEN 1 ELSE 0 END, writer_token, confirmed_provider FROM files WHERE status = 'ready' AND accounting_uncertain = ?` + filter + ` AND id > ? ORDER BY id LIMIT ?`
 		flagValue := 0

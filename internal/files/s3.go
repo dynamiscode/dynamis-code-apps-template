@@ -26,12 +26,13 @@ type s3Store struct {
 	presign               *s3.PresignClient
 	bucket                string
 	confirmedPutSemantics bool
+	versionedSnapshots    bool
 	publicationProvider   string
 }
 
 func newS3Store(ctx context.Context, cfg config.Storage) (*s3Store, error) {
-	if !cfg.S3ConfirmedPutSemantics {
-		slog.WarnContext(ctx, "S3 file writes blocked: verify provider PUT finality and conditional-create guarantees, then set STORAGE_S3_CONFIRMED_PUT_SEMANTICS=true")
+	if !cfg.S3ConfirmedPutSemantics || !cfg.S3VersionedSnapshots {
+		slog.WarnContext(ctx, "S3 file writes blocked: verify PUT and immutable versioned snapshot guarantees before enabling STORAGE_S3_CONFIRMED_PUT_SEMANTICS and STORAGE_S3_VERSIONED_SNAPSHOTS")
 	}
 	awsCfg, err := awsconfig.LoadDefaultConfig(ctx, awsconfig.WithRegion(cfg.S3Region))
 	if err != nil {
@@ -45,7 +46,7 @@ func newS3Store(ctx context.Context, cfg config.Storage) (*s3Store, error) {
 	})
 	providerHash := sha256.Sum256([]byte(fmt.Sprintf("%q:%q:%q:%t", cfg.S3Endpoint, cfg.S3Region, cfg.S3Bucket, cfg.S3ForcePathStyle)))
 	return &s3Store{
-		client: client, presign: s3.NewPresignClient(client), bucket: cfg.S3Bucket, confirmedPutSemantics: cfg.S3ConfirmedPutSemantics, publicationProvider: hex.EncodeToString(providerHash[:]),
+		client: client, presign: s3.NewPresignClient(client), bucket: cfg.S3Bucket, confirmedPutSemantics: cfg.S3ConfirmedPutSemantics, versionedSnapshots: cfg.S3VersionedSnapshots, publicationProvider: hex.EncodeToString(providerHash[:]),
 	}, nil
 }
 
@@ -118,7 +119,7 @@ func isS3NotFound(err error) bool {
 // application is verified by Complete before the file becomes ready.
 func (*s3Store) RequiresCompletion() bool { return true }
 
-func (s *s3Store) ProvesSuccessfulPut() bool { return s.confirmedPutSemantics }
+func (s *s3Store) ProvesSuccessfulPut() bool { return s.confirmedPutSemantics && s.versionedSnapshots }
 
 func (s *s3Store) PublicationProvider() string { return s.publicationProvider }
 
