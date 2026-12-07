@@ -232,7 +232,7 @@ func New(ctx context.Context, cfg config.Config) (*App, error) {
 	mux.Handle("/", httpapi.Wrap(webHandler.Routes(), cfg.HTTP, slog.Default()))
 	stopCleanup := startManagedInvitationCleanup(ctx, identityService)
 	stopFiles := startFileCleanup(ctx, fileService)
-	stopLifecycle := startWorkspaceLifecycle(ctx, identityService.ProcessScheduledWorkspaceDeletions, identityService.WarnExpiringWorkspaceRecoveries, identityService.BeginExpiredWorkspaceCleanup, fileService.CleanupExpiredWorkspaces, time.Minute)
+	stopLifecycle := startWorkspaceLifecycle(ctx, identityService.ProcessScheduledWorkspaceDeletions, identityService.WarnExpiringWorkspaceRecoveries, identityService.BeginExpiredWorkspaceCleanup, fileService.CleanupExpiredWorkspaces, identityService.FinalizeExpiredWorkspaceCleanup, time.Minute)
 
 	return &App{
 		DB: db, Identity: identityService, OIDC: oidcRegistry,
