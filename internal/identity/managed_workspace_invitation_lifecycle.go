@@ -44,7 +44,7 @@ func (s *Service) ResendManagedWorkspaceInvitation(ctx context.Context, actor Pr
 		return "", ErrWorkspaceCreationDisabled
 	}
 	now := s.now().UTC()
-	result, err := s.exec(ctx, tx, `UPDATE managed_workspace_invitations SET secret_hash = ? WHERE id = ? AND managing_workspace_id = ? AND accepted_at IS NULL AND declined_at IS NULL AND revoked_at IS NULL AND expires_at > ?`, hashSecret(secret), id, actor.WorkspaceID, timestamp(now))
+	result, err := s.exec(ctx, tx, `UPDATE managed_workspace_invitations SET secret_hash = ?, invited_by_user_id = ? WHERE id = ? AND managing_workspace_id = ? AND accepted_at IS NULL AND declined_at IS NULL AND revoked_at IS NULL AND expires_at > ?`, hashSecret(secret), actor.UserID, id, actor.WorkspaceID, timestamp(now))
 	if err != nil {
 		return "", err
 	}

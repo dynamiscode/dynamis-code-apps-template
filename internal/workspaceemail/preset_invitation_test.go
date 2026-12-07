@@ -66,11 +66,26 @@ func TestPresetInvitationCapturesCredentialsAndRollsBackFailure(t *testing.T) {
 	if err := service.Save(ctx, manager, manager.WorkspaceID, validInput("rotated-secret"), identity.AuditContext{}); err != nil {
 		t.Fatal(err)
 	}
+	var resender identity.UserID
+	if err := db.QueryRow(`INSERT INTO users (email, password_hash, created_at) SELECT 'resender@example.com', password_hash, created_at FROM users WHERE id = ? RETURNING id`, manager.UserID).Scan(&resender); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO workspace_members (workspace_id, user_id, role, created_at) SELECT workspace_id, ?, ?, created_at FROM workspace_members WHERE workspace_id = ? AND user_id = ?`, resender, identity.Admin, manager.WorkspaceID, manager.UserID); err != nil {
+		t.Fatal(err)
+	}
+	resenderActor, err := service.auth.Authorize(ctx, resender, manager.WorkspaceID, identity.InvitationsManage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resentSecret, err := service.auth.ResendManagedWorkspaceInvitation(ctx, resenderActor, invitation.ID, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
 	session, err := service.auth.CreateSession(ctx, manager.UserID, "local", "", 0, identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	handoff, err := service.auth.BeginManagedWorkspaceInvitationReturn(ctx, invitation.Secret)
+	handoff, err := service.auth.BeginManagedWorkspaceInvitationReturn(ctx, resentSecret)
 	if err != nil {
 		t.Fatal(err)
 	}
