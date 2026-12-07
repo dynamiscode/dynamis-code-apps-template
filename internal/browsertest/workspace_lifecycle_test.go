@@ -3,6 +3,7 @@
 package browsertest
 
 import (
+	"database/sql"
 	"strings"
 	"testing"
 	"time"
@@ -24,6 +25,8 @@ func TestManagedWorkspaceDeletionAndRecoveryJourney(t *testing.T) {
 	}
 	navigate(t, manager, root+"/settings/managed-workspaces")
 	fill(t, manager, "#managed-email", fixtureMemberEmail)
+	click(t, manager, `input[name="connections_exercise"]`)
+	click(t, manager, `input[name="connections_delegate"]`)
 	click(t, manager, `button[value="review"]`)
 	click(t, manager, `button[value="send"]`)
 	waitVisible(t, manager, `input[aria-label="Invitation link"]`)
@@ -49,6 +52,7 @@ func TestManagedWorkspaceDeletionAndRecoveryJourney(t *testing.T) {
 	eventually(t, staleOwner, `(() => { const details = document.querySelector('[aria-label="Details of affected controls"]'); return details && details.textContent.includes("Management authority") && details.textContent.includes("UI Baselines") && details.textContent.includes("Unavailable while deleted"); })()`, "deletion preview omitted management consequences")
 	navigate(t, owner, workspace+"/settings/managed-workspaces")
 	fill(t, owner, "#managed-email", fixtureOwnerEmail)
+	click(t, owner, `input[name="connections_exercise"]`)
 	click(t, owner, `button[value="review"]`)
 	click(t, owner, `button[value="send"]`)
 	waitVisible(t, owner, `input[aria-label="Invitation link"]`)
@@ -61,6 +65,15 @@ func TestManagedWorkspaceDeletionAndRecoveryJourney(t *testing.T) {
 	fill(t, manager, "#managed-name", "Promoted browser workspace")
 	click(t, manager, `button[value="accept"]`)
 	eventually(t, manager, `document.body.textContent.includes("Promoted browser workspace")`, "child workspace was not created")
+	db, err := sql.Open("sqlite", appDBFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	if _, err := db.Exec(`INSERT INTO managed_email_connections (workspace_id, managing_workspace_id, provider, sender_address, sender_name, host, port, username, encrypted_password, secret_key_version, encrypted_account_token, account_secret_key_version, sender_domain_status, source_updated_at, updated_at) SELECT c.id, p.id, 'smtp', 'sender@example.com', '', 'localhost', 25, '', 'private-ciphertext', 1, '', 0, '', ?, ? FROM workspaces c JOIN workspaces p ON p.name = ? WHERE c.name = ?`, now, now, "Lifecycle browser workspace", "Promoted browser workspace"); err != nil {
+		t.Fatal(err)
+	}
 	navigate(t, owner, workspace+"/settings/managed-workspaces")
 	fill(t, owner, "#managed-email", fixtureOwnerEmail)
 	click(t, owner, `button[value="review"]`)
@@ -84,6 +97,10 @@ func TestManagedWorkspaceDeletionAndRecoveryJourney(t *testing.T) {
 	click(t, staleOwner, `input[name="confirm"]`)
 	click(t, staleOwner, `button[value="delete"]`)
 	eventually(t, staleOwner, `document.body.textContent.includes("The consequences changed") && document.body.textContent.includes("Promoted browser workspace")`, "stale preview did not require review of the current child")
+	eventually(t, staleOwner, `(() => { const details = document.querySelector('[aria-label="Details of affected controls"]'); return details && details.textContent.includes("sender@example.com") && details.textContent.includes("Instance default connection") && details.textContent.includes("availability is not known"); })()`, "sender fallback was not explained")
+	if eval[bool](t, staleOwner, `document.body.textContent.includes("private-ciphertext")`) {
+		t.Fatal("connection credential was disclosed")
+	}
 	expectFocused(t, staleOwner, "div[autofocus]")
 	navigate(t, owner, workspace+"/settings/deletion")
 	waitVisible(t, owner, "#deletion-preview")
