@@ -38,7 +38,7 @@ templ workspaceDeletionView(data workspaceDeletionData) {
 					<h3>{ data.Page.T("lifecycle.controls") }</h3>
 					<ul>
 						for _, control := range data.Preview.AffectedControls {
-							<li>{ control }</li>
+							<li>{ data.Page.T("lifecycle.control_" + control) }</li>
 						}
 					</ul>
 					<p>{ data.Page.T("lifecycle.deadline") }: <time datetime={ data.Preview.RecoveryDeadline.Format(time.RFC3339) }>{ data.Preview.RecoveryDeadline.UTC().Format("2006-01-02 15:04 UTC") }</time></p>
