@@ -64,7 +64,7 @@ func testPresetFileMigrationOrdering(t *testing.T, db *sql.DB, driver config.Dat
 	if err != nil {
 		t.Fatal(err)
 	}
-	first := fstest.MapFS{}
+	base, first := fstest.MapFS{}, fstest.MapFS{}
 	for _, entry := range entries {
 		version, err := strconv.Atoi(entry.Name()[:6])
 		if err != nil {
@@ -78,9 +78,12 @@ func testPresetFileMigrationOrdering(t *testing.T, db *sql.DB, driver config.Dat
 		if err != nil {
 			t.Fatal(err)
 		}
+		if version < 85 {
+			base[path] = &fstest.MapFile{Data: data}
+		}
 		first[path] = &fstest.MapFile{Data: data}
 	}
-	if err := migrateFS(ctx, db, driver, first); err != nil {
+	if err := migrateFS(ctx, db, driver, base); err != nil {
 		t.Fatal(err)
 	}
 	var workspace int64
@@ -93,17 +96,33 @@ func testPresetFileMigrationOrdering(t *testing.T, db *sql.DB, driver config.Dat
 	if _, err := db.ExecContext(ctx, Rebind(driver, `INSERT INTO files (workspace_id, object_key, original_name, size, status, created_at, updated_at) VALUES (?, 'legacy-key', 'file.txt', 5, 'ready', '2026', '2026')`), workspace); err != nil {
 		t.Fatal(err)
 	}
+	var user, child, member, invitation, proposal int64
+	if err := db.QueryRowContext(ctx, `INSERT INTO users (email, created_at) VALUES ('upgrade@example.com', '2026') RETURNING id`).Scan(&user); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.QueryRowContext(ctx, `INSERT INTO workspaces (name, created_at) VALUES ('Managed child', '2026') RETURNING id`).Scan(&child); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.QueryRowContext(ctx, Rebind(driver, `INSERT INTO workspace_members (workspace_id, user_id, role, created_at) VALUES (?, ?, 'owner', '2026') RETURNING id`), workspace, user).Scan(&member); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, Rebind(driver, `INSERT INTO managed_workspace_relationships (workspace_id, managing_workspace_id, grants, grants_revision, created_at) VALUES (?, ?, '{"limits":{"exercise":true,"delegate":false}}', 3, '2026')`), child, workspace); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.QueryRowContext(ctx, Rebind(driver, `INSERT INTO managed_workspace_grant_proposals (workspace_id, managing_workspace_id, proposed_by_user_id, proposer_member_id, proposer_role_revision, grants, grants_revision, authority_snapshot, created_at) VALUES (?, ?, ?, ?, 0, '{"limits":{"exercise":true,"delegate":true}}', 3, 'legacy-authority', '2026-05-01T00:00:00Z') RETURNING id`), child, workspace, user, member).Scan(&proposal); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.QueryRowContext(ctx, Rebind(driver, `INSERT INTO managed_workspace_invitations (managing_workspace_id, invited_by_user_id, email, secret_hash, created_at, expires_at) VALUES (?, ?, 'recipient@example.com', 'hash', '2026', '2030') RETURNING id`), workspace, user).Scan(&invitation); err != nil {
+		t.Fatal(err)
+	}
+	if err := migrateFS(ctx, db, driver, first); err != nil {
+		t.Fatal(err)
+	}
 	if presetsFirst {
 		if _, err := db.ExecContext(ctx, Rebind(driver, `INSERT INTO management_presets (workspace_id, name, controls) VALUES (?, 'Preserved', '{"memberships":{"action":"set","value":7}}')`), workspace); err != nil {
 			t.Fatal(err)
 		}
-		var user, invitation int64
-		if err := db.QueryRowContext(ctx, `INSERT INTO users (email, created_at) VALUES ('upgrade@example.com', '2026') RETURNING id`).Scan(&user); err != nil {
-			t.Fatal(err)
-		}
-		if err := db.QueryRowContext(ctx, Rebind(driver, `INSERT INTO managed_workspace_invitations (managing_workspace_id, invited_by_user_id, email, secret_hash, created_at, expires_at) VALUES (?, ?, 'recipient@example.com', 'hash', '2026', '2030') RETURNING id`), workspace, user).Scan(&invitation); err != nil {
-			t.Fatal(err)
-		}
+		// The offer is created after the preset schema exists, while its invitation predates both features.
 		if _, err := db.ExecContext(ctx, Rebind(driver, `INSERT INTO management_preset_invitation_offers (invitation_id, controls, connection_snapshot) VALUES (?, '{"memberships":{"action":"set","value":7}}', 'sealed-snapshot')`), invitation); err != nil {
 			t.Fatal(err)
 		}
@@ -125,6 +144,19 @@ func testPresetFileMigrationOrdering(t *testing.T, db *sql.DB, driver config.Dat
 	var retained sql.NullInt64
 	if err := db.QueryRowContext(ctx, Rebind(driver, `SELECT membership_limit, retained_file_bytes_limit FROM managed_workspace_limits WHERE workspace_id = ?`), workspace).Scan(&membership, &retained); err != nil || membership != 7 || retained.Valid {
 		t.Fatalf("preserved limits: %d %+v %v", membership, retained, err)
+	}
+	var uncertain int
+	if err := db.QueryRowContext(ctx, `SELECT accounting_uncertain FROM files WHERE object_key = 'legacy-key'`).Scan(&uncertain); err != nil || uncertain != 1 {
+		t.Fatalf("legacy file quarantine: %d %v", uncertain, err)
+	}
+	var revision int
+	var grants, proposed, authority string
+	if err := db.QueryRowContext(ctx, Rebind(driver, `SELECT r.grants_revision, r.grants, p.grants, p.authority_snapshot FROM managed_workspace_relationships r JOIN managed_workspace_grant_proposals p ON p.workspace_id = r.workspace_id WHERE r.workspace_id = ? AND p.id = ? AND p.resolved_at IS NULL`), child, proposal).Scan(&revision, &grants, &proposed, &authority); err != nil || revision != 3 || grants != `{"limits":{"exercise":true,"delegate":false}}` || proposed != `{"limits":{"exercise":true,"delegate":true}}` || authority != "legacy-authority" {
+		t.Fatalf("legacy management proposal: revision=%d grants=%q proposed=%q authority=%q err=%v", revision, grants, proposed, authority, err)
+	}
+	var invitations int
+	if err := db.QueryRowContext(ctx, Rebind(driver, `SELECT COUNT(*) FROM managed_workspace_invitations WHERE id = ? AND email = 'recipient@example.com' AND secret_hash = 'hash'`), invitation).Scan(&invitations); err != nil || invitations != 1 {
+		t.Fatalf("legacy invitation: %d %v", invitations, err)
 	}
 	if presetsFirst {
 		var presets int
