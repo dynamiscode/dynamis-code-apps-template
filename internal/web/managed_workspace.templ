@@ -47,7 +47,7 @@ templ managedWorkspaceManagement(data managedWorkspaceViewData) {
 				}
 				<ul>
 					for _, workspace := range data.Workspaces {
-						<li><a class="link" href={ "/workspaces/" + data.Page.Workspace.ID.String() + "/settings/managed-workspaces/" + workspace.ID.String() + "/grants" }>{ workspace.Name }</a> · <a class="link" href={ "/workspaces/" + data.Page.Workspace.ID.String() + "/settings/managed-workspaces/" + workspace.ID.String() + "/connections" }>{ data.Page.T("managed.connection_title") }</a></li>
+						<li><a class="link" href={ "/workspaces/" + data.Page.Workspace.ID.String() + "/settings/managed-workspaces/" + workspace.ID.String() + "/grants" }>{ workspace.Name }</a> · <a class="link" href={ "/workspaces/" + data.Page.Workspace.ID.String() + "/settings/managed-workspaces/" + workspace.ID.String() + "/connections" }>{ data.Page.T("managed.connection_title") }</a> · <a class="link" href={ "/workspaces/" + data.Page.Workspace.ID.String() + "/settings/managed-workspaces/presets/apply/" + workspace.ID.String() }>{ data.Page.T("preset.apply_title") }</a></li>
 					}
 				</ul>
 				if len(data.Descendants) > 0 {
@@ -115,7 +115,11 @@ templ managedWorkspaceManagement(data managedWorkspaceViewData) {
 						<button class="btn" name="action" value="review" type="submit" disabled?={ !data.ModeEnabled }>{ data.Page.T("managed.review_button") }</button>
 					}
 				</form>
+				if data.ModeEnabled {
+					<p><a class="link" href={ "/workspaces/" + data.Page.Workspace.ID.String() + "/settings/managed-workspaces/presets/invite" }>{ data.Page.T("preset.invite") }</a></p>
+				}
 			</section>
+			<p><a class="link" href={ "/workspaces/" + data.Page.Workspace.ID.String() + "/settings/managed-workspaces/presets" }>{ data.Page.T("preset.title") }</a></p>
 		</div>
 	}
 }
@@ -133,6 +137,10 @@ templ managedWorkspaceRecipient(data viewmodel.PageData, offer identity.ManagedW
 			<p>{ data.T("managed.offered_by", map[string]any{"workspace": offer.ManagingWorkspaceName}) }</p>
 			<p>{ data.T("managed.offer_explanation") }</p>
 			@managedGrantsSummary(data, offer.Grants)
+			if offer.Controls != nil {
+				@managementPresetSummary(data, *offer.Controls)
+				@presetConnectionSummary(data, offer.Connection)
+			}
 			if !modeEnabled {
 				<p>{ data.T("managed.single_mode") }</p>
 			}
@@ -175,7 +183,7 @@ templ managedGrantCheckboxes(page viewmodel.PageData, name string, title string,
 }
 
 templ managedGrantsSummary(page viewmodel.PageData, grants identity.ManagementGrants) {
-	<section aria-label={ page.T("managed.grants") }>
+	<div>
 		<h2>{ page.T("managed.grants") }</h2>
 		if grants == (identity.ManagementGrants{}) {
 			<p>{ page.T("managed.grants_none") }</p>
@@ -186,7 +194,7 @@ templ managedGrantsSummary(page viewmodel.PageData, grants identity.ManagementGr
 				@managedGrantSummaryRow(page, page.T("managed.grants_connections"), grants.Connections)
 			</ul>
 		}
-	</section>
+	</div>
 }
 
 templ managedGrantSummaryRow(page viewmodel.PageData, title string, right identity.ManagementRight) {

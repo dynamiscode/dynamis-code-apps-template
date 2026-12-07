@@ -197,10 +197,6 @@ func TestFilesKeyboardAndSpanishLabels(t *testing.T) {
 	eventually(t, tab, `[...document.querySelectorAll("label")].some((l) => l.textContent.trim() === "Archivo")`, "Spanish file label not shown")
 }
 
-func urlQuery(value string) string {
-	return strings.NewReplacer("/", "%2F", "?", "%3F", "&", "%26", "=", "%3D").Replace(value)
-}
-
 // TestFilesPassAxe ports the Files axe check.
 func TestFilesPassAxe(t *testing.T) {
 	tab := newTab(t, 1280, 900, "")
@@ -530,10 +526,4 @@ func TestFilesViewerListsAndDownloadsWithoutUploadControls(t *testing.T) {
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
-}
-
-// selectByLabelID chooses an option of the select with the given id.
-func selectByLabelID(t *testing.T, tab context.Context, id, value string) {
-	t.Helper()
-	eval[any](t, tab, fmt.Sprintf(`(() => { const control = document.getElementById(%s); control.value = %s; control.dispatchEvent(new Event("change", { bubbles: true })); })()`, jsString(id), jsString(value)))
 }

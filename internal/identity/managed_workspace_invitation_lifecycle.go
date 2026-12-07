@@ -15,6 +15,7 @@ type ManagedWorkspaceInvitationSummary struct {
 	DeliveryFailed bool
 }
 
+// Management writes lock the manager workspace before the target and graph.
 func (s *Service) managedWorkspaceInvitationManager(ctx context.Context, tx *sql.Tx, actor Principal, permission Permission) error {
 	if err := s.lockOwnershipWorkspace(ctx, tx, actor.WorkspaceID); err != nil {
 		return err
@@ -88,6 +89,9 @@ func (s *Service) RevokeManagedWorkspaceInvitation(ctx context.Context, actor Pr
 	if _, err := s.exec(ctx, tx, `DELETE FROM managed_workspace_invitation_verifications WHERE invitation_id = ?`, id); err != nil {
 		return err
 	}
+	if _, err := s.exec(ctx, tx, `DELETE FROM management_preset_invitation_offers WHERE invitation_id = ?`, id); err != nil {
+		return err
+	}
 	if err := s.auditManagedWorkspaceInvitation(ctx, tx, actor, id, "revoked", audit, now); err != nil {
 		return err
 	}
@@ -120,6 +124,9 @@ func (s *Service) DeclineManagedWorkspaceInvitation(ctx context.Context, session
 		return err
 	}
 	if _, err := s.exec(ctx, tx, `DELETE FROM managed_workspace_invitation_verifications WHERE invitation_id = ?`, inv.ID); err != nil {
+		return err
+	}
+	if _, err := s.exec(ctx, tx, `DELETE FROM management_preset_invitation_offers WHERE invitation_id = ?`, inv.ID); err != nil {
 		return err
 	}
 	actor := Principal{UserID: session.UserID, WorkspaceID: inv.ManagingWorkspaceID, AuthMethod: session.AuthMethod}

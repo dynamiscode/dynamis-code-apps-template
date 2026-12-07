@@ -817,15 +817,23 @@ func disableCatalogSource(relative string, raw []byte) []byte {
 func filesPath(relative string) bool {
 	relative = filepath.ToSlash(relative)
 	return relative == "internal/files" || strings.HasPrefix(relative, "internal/files/") ||
-		relative == "internal/httpapi/files.go" || relative == "internal/httpapi/files_test.go" || relative == "internal/web/files.go" || relative == "internal/web/files_test.go" ||
-		relative == "internal/web/files.templ" || relative == "internal/web/files_templ.go" ||
-		relative == "internal/web/files_export.go" || relative == "internal/web/files_export.templ" || relative == "internal/web/files_export_templ.go" ||
-		relative == "internal/web/files_stream_test.go" ||
-		relative == "internal/web/viewmodel/files.go" || relative == "internal/web/files_actions.go" || relative == "internal/web/files_order.go" || relative == "docs/files-417-evidence.md" ||
-		relative == "internal/web/files_no_javascript_test.go" || relative == "internal/browsertest/files_test.go" ||
+		relative == "internal/httpapi/files.go" || relative == "internal/httpapi/files_test.go" ||
+		relative == "internal/web/files.go" || relative == "internal/web/files.templ" || strings.HasPrefix(relative, "internal/web/files_") ||
+		relative == "internal/web/viewmodel/files.go" || relative == "docs/files-417-evidence.md" || relative == "internal/browsertest/files_test.go" ||
+		relative == "internal/bootstrap/file_cleanup.go" ||
+		relative == "internal/browsertest/managed_workspace_limits_test.go" ||
 		relative == "internal/browsertest/managed_workspace_features_test.go" ||
 		relative == "internal/platform/database/migrations/000014_files.sql" ||
 		relative == "internal/platform/database/migrations/000020_file_short_ids.sql" ||
+		relative == "internal/platform/database/migrations/000086_file_operation_outcomes.sql" ||
+		relative == "internal/platform/database/migrations/000087_file_operation_identity.sql" ||
+		relative == "internal/platform/database/migrations/000088_file_copy_digest.sql" ||
+		relative == "internal/platform/database/migrations/000089_file_lineage.sql" ||
+		relative == "internal/platform/database/migrations/000094_file_accounting_evidence.sql" ||
+		relative == "internal/platform/database/migrations/000095_file_reconciliation_cursor.sql" ||
+		relative == "internal/platform/database/migrate_preset_file_order_test.go" ||
+		relative == "internal/platform/database/migrate_file_accounting_test.go" ||
+		relative == "internal/identity/management_preset_retained_test.go" ||
 		relative == "internal/engagement/agreement_test.go" || relative == "internal/web/agreement_files_test.go" ||
 		relative == "internal/platform/database/migrate_files_test.go" ||
 		relative == "internal/platform/database/migrate_file_ids_test.go"
@@ -1451,6 +1459,8 @@ func nestedObject(value map[string]any, keys ...string) map[string]any {
 func disableFilesSource(relative string, raw []byte) []byte {
 	value := string(raw)
 	switch relative {
+	case "internal/platform/database/migrations/000085_file_staging.sql":
+		value = removeLinesContaining(value, "ALTER TABLE files ")
 	case "internal/platform/database/migrations/000039_engagement_agreement.sql":
 		value = removeLineStarting(value, "ALTER TABLE engagements ADD COLUMN agreement_file_id")
 	case "internal/portability/engagement.go":
@@ -1468,12 +1478,17 @@ func disableFilesSource(relative string, raw []byte) []byte {
 		value = removeImport(value, "appfiles")
 		value = removeLineStarting(value, "\twebHandler.EnableFilesPreferences(")
 		value = removeLineStarting(value, "\tFiles ")
+		value = removeLineStarting(value, "\tstopFileCleanup ")
+		value = removeLineStarting(value, "\tstopFiles := startFileCleanup(")
+		value = removeLineStarting(value, "\t\tstopFileCleanup:")
+		value = removeText(value, "\tif a.stopFileCleanup != nil {", "\tif a.Jobs != nil {")
 		value = removeText(value, "\tstorageConfig := cfg.Storage", "\tif err := jobQueue.Register(webhooks.JobKind")
 		value = strings.ReplaceAll(value, "httpapi.NewHandlerWithWebhooksAndFiles", "httpapi.NewHandlerWithWebhooks")
 		value = strings.ReplaceAll(value, "web.NewHandlerWithServicesAndFilesAndSharing", "web.NewHandlerWithServices")
 		value = strings.ReplaceAll(value, "web.NewHandlerWithServicesAndFiles", "web.NewHandlerWithServices")
 		value = strings.ReplaceAll(value, "\t\twebhookService, fileService, cfg.PublicURL, mailer,", "\t\twebhookService, cfg.PublicURL, mailer,")
 		value = strings.ReplaceAll(value, "\t\tfileService, cfg.Bootstrap.SetupToken, cfg.PublicURL, mailer,", "\t\tcfg.Bootstrap.SetupToken, cfg.PublicURL, mailer,")
+		value = strings.ReplaceAll(value, "\t\tFiles: fileService, Jobs: jobQueue,", "\t\tJobs: jobQueue,")
 		value = removeLineStarting(value, "\t\tFiles:")
 	case "internal/httpapi/handler.go":
 		value = removeImport(value, "appfiles")
@@ -1484,6 +1499,7 @@ func disableFilesSource(relative string, raw []byte) []byte {
 		value = strings.ReplaceAll(value, "webhookService, fileService, publicURL, mailer", "webhookService, publicURL, mailer")
 		for _, prefix := range []string{
 			"\t\t\"listFiles\":", "\t\t\"getFile\":", "\t\t\"initiateFileUpload\":", "\t\t\"completeFileUpload\":",
+			"\t\t\"getFileUploadStatus\":", "\t\t\"copyFile\":", "\t\t\"listFileVersions\":",
 		} {
 			value = removeLineStarting(value, prefix)
 		}
@@ -1496,6 +1512,17 @@ func disableFilesSource(relative string, raw []byte) []byte {
 		value = removeText(value, "\tobjectStore, err := appfiles.NewStore(ctx, cfg.Storage)", "\thandler, err := NewHandlerWithEngagement(")
 		value = strings.ReplaceAll(value, "NewHandlerWithWebhooksAndFiles", "NewHandlerWithWebhooks")
 		value = strings.ReplaceAll(value, "webhookService, fileService, \"\", nil", "webhookService, \"\", nil")
+	case "internal/mcpserver/managed_workspace_grants_test.go":
+		value = removeImport(value, "appfiles")
+		value = removeLinesContaining(value, `"errors"`)
+		value = removeLinesContaining(value, `"strings"`)
+		value = removeText(value, "\tstore, err := appfiles.NewStore(", "\tlimits[\"clients\"] = 3")
+	case "internal/web/managed_workspace_limits.go":
+		value = strings.ReplaceAll(value, "FilesEnabled: h.files != nil", "FilesEnabled: false")
+		value = removeBlockIncludingEnd(value, "\t\tif h.files != nil {", "\t\t}\n")
+		value = removeBlockIncludingEnd(value, "\t\t\tif h.files != nil {", "\t\t\t}\n")
+		value = strings.Replace(value, "\t\t\tvar e4 error\n", "", 1)
+		value = strings.Replace(value, " || e4 != nil", "", 1)
 	case "internal/web/clients.go":
 		value = removeImport(value, "appfiles")
 		value = removeLinesContaining(value, "var agreementFiles ")

@@ -218,6 +218,8 @@ func newHandlerWithIntake(
 		"listRecoverableWorkspaces": h.workspaceRecovery, "restoreWorkspace": h.workspaceRecovery,
 		"listMembers": h.listMembers, "changeMemberRole": h.changeMemberRole,
 		"getManagedGrants": h.getManagedGrants, "updateManagedGrants": h.updateManagedGrants,
+		"listManagementPresets": h.listManagementPresets, "createManagementPreset": h.saveManagementPreset, "updateManagementPreset": h.saveManagementPreset, "deleteManagementPreset": h.deleteManagementPreset,
+		"previewManagementPreset": h.previewManagementPreset, "applyManagementPreset": h.applyManagementPreset,
 		"reviewManagedConnection": h.managedConnection, "applyManagedConnection": h.managedConnection, "removeManagedConnection": h.managedConnection,
 		"getOwnManagementGrants": h.getOwnManagementGrants, "resolveManagedGrants": h.resolveManagedGrants,
 		"getManagedLimits": h.getManagedLimits, "getOwnManagedLimits": h.getManagedLimits, "updateManagedLimits": h.updateManagedLimits,

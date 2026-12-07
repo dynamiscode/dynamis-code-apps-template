@@ -66,7 +66,7 @@ func testCreatorBackfillUpgrade(t *testing.T, db *sql.DB, driver config.Database
 	}
 	after := fstest.MapFS{}
 	for _, entry := range entries {
-		if entry.Name() >= "000078" && entry.Name() < "000079" {
+		if entry.Name() >= "000090" || entry.Name() >= "000078" && entry.Name() < "000079" {
 			continue
 		}
 		path := "migrations/" + entry.Name()
@@ -104,7 +104,7 @@ func testCreatorBackfillUpgrade(t *testing.T, db *sql.DB, driver config.Database
 	if err := db.QueryRow(`SELECT COUNT(*) FROM schema_migrations WHERE version IN (78, 79)`).Scan(&count); err != nil || count != 2 {
 		t.Fatalf("out-of-order versions=%d: %v", count, err)
 	}
-	if err := migrateFS(ctx, db, driver, after); err != nil {
+	if err := Migrate(ctx, db, driver); err != nil {
 		t.Fatal(err)
 	}
 }
