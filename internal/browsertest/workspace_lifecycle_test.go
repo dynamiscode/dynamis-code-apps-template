@@ -44,7 +44,12 @@ func TestManagedWorkspaceDeletionAndRecoveryJourney(t *testing.T) {
 	expectFocused(t, owner, "h1")
 	expectNoOverflow(t, owner, 320)
 	expectAxeClean(t, owner)
-	fill(t, owner, "#deletion-date", time.Now().UTC().Add(48*time.Hour).Format("2006-01-02T15:04"))
+	date := time.Now().UTC().Add(48 * time.Hour)
+	want := date.Format("2006-01-02") + "T12:00"
+	run(t, owner, chromedp.Click("#deletion-date"), chromedp.KeyEvent(date.Format("01022006")+"1200p"))
+	if got := eval[string](t, owner, `document.querySelector("#deletion-date").value`); got != want {
+		t.Fatalf("deletion date = %q, want %q", got, want)
+	}
 	click(t, owner, `input[name="confirm"]`)
 	click(t, owner, `button[value="schedule"]`)
 	waitVisible(t, owner, `button[value="cancel"]`)
