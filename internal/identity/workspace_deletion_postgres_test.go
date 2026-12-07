@@ -294,3 +294,74 @@ func TestPostgresWorkspaceDeletionReviewDetectsChangedControlsAndConnections(t *
 		t.Fatalf("changed connection: %v", err)
 	}
 }
+
+func TestScheduledDeletionNotifiesCurrentOutcomesSQLite(t *testing.T) {
+	s, db := newTestService(t)
+	testScheduledDeletionNotifiesCurrentOutcomes(t, s, db)
+}
+
+func TestScheduledDeletionNotifiesCurrentOutcomesPostgres(t *testing.T) {
+	db := testdb.Postgres(t)
+	s, err := NewService(db, config.Postgres)
+	if err != nil {
+		t.Fatal(err)
+	}
+	testScheduledDeletionNotifiesCurrentOutcomes(t, s, db)
+}
+
+func testScheduledDeletionNotifiesCurrentOutcomes(t *testing.T, s *Service, db *sql.DB) {
+	t.Helper()
+	ctx := context.Background()
+	root := bootstrapOwner(t, s)
+	var manager, child WorkspaceID
+	for _, target := range []struct {
+		id   *WorkspaceID
+		name string
+	}{{&manager, "Deleted"}, {&child, "Child"}} {
+		if err := s.queryRow(ctx, db, `INSERT INTO workspaces (name, locale, created_at) VALUES (?, 'en', ?) RETURNING id`, target.name, timestamp(s.now())).Scan(target.id); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.exec(ctx, db, `INSERT INTO workspace_members (workspace_id, user_id, role, created_at) VALUES (?, ?, ?, ?)`, *target.id, root.UserID, Owner, timestamp(s.now())); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, edge := range [][2]WorkspaceID{{manager, root.WorkspaceID}, {child, manager}} {
+		if _, err := s.exec(ctx, db, `INSERT INTO managed_workspace_relationships (workspace_id, managing_workspace_id, created_at, grants) VALUES (?, ?, ?, ?)`, edge[0], edge[1], timestamp(s.now()), encodeManagementGrants(unrestrictedManagementGrants())); err != nil {
+			t.Fatal(err)
+		}
+	}
+	actor := mustAuthorize(t, s, root.UserID, manager, WorkspaceDelete)
+	preview, err := s.PreviewWorkspaceDeletion(ctx, actor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ScheduleWorkspaceDeletion(ctx, actor, s.now().Add(time.Hour), preview.ConsequenceToken, AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	changed := ManagementGrants{Limits: ManagementRight{Exercise: true}}
+	if _, err := s.exec(ctx, db, `UPDATE managed_workspace_relationships SET grants = ? WHERE workspace_id = ?`, encodeManagementGrants(changed), child); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.exec(ctx, db, `INSERT INTO managed_feature_restrictions (workspace_id, feature) VALUES (?, 'private-feature')`, child); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.exec(ctx, db, `UPDATE managed_workspace_deletion_schedules SET scheduled_at = ? WHERE workspace_id = ?`, timestamp(s.now().Add(-time.Second)), manager); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ProcessScheduledWorkspaceDeletions(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var childBody, ownerBody string
+	if err := s.queryRow(ctx, db, `SELECT body FROM notifications WHERE user_id = ? AND workspace_id = ? AND title = 'Management relationship changed'`, root.UserID, child).Scan(&childBody); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.queryRow(ctx, db, `SELECT body FROM notifications WHERE user_id = ? AND title = 'Workspace deleted'`, root.UserID).Scan(&ownerBody); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(childBody, "limits: exercise") || !strings.Contains(childBody, "features: none") || !strings.Contains(childBody, "connections: none") || !strings.Contains(childBody, "feature restrictions") {
+		t.Fatalf("missing current child outcome: %s", childBody)
+	}
+	if !strings.Contains(ownerBody, "Direct children") || strings.Contains(ownerBody, "private-feature") || strings.Contains(ownerBody, "Child") {
+		t.Fatalf("unsafe or incomplete owner outcome: %s", ownerBody)
+	}
+}

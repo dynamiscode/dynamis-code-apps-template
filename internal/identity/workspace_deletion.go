@@ -290,7 +290,11 @@ func (s *Service) deleteWorkspaceInTx(ctx context.Context, tx *sql.Tx, actor Pri
 	if _, err := s.exec(ctx, tx, `INSERT INTO managed_workspace_deletion_owners (workspace_id, user_id) SELECT workspace_id, user_id FROM workspace_members WHERE workspace_id = ? AND role = ?`, actor.WorkspaceID, Owner); err != nil {
 		return err
 	}
-	if err := s.deletionNotifyOwners(ctx, tx, actor.WorkspaceID, true, "Workspace deleted", "The workspace is available for recovery for 30 days."); err != nil {
+	ownerNotice := "The workspace is available for recovery for 30 days. Its controls and connections are unavailable during recovery."
+	if len(snapshot.Children) > 0 {
+		ownerNotice += " Direct children were moved to the managing workspace."
+	}
+	if err := s.deletionNotifyOwners(ctx, tx, actor.WorkspaceID, true, "Workspace deleted", ownerNotice); err != nil {
 		return err
 	}
 	for _, child := range snapshot.Children {
@@ -301,11 +305,38 @@ func (s *Service) deleteWorkspaceInTx(ctx context.Context, tx *sql.Tx, actor Pri
 		if err != nil {
 			return err
 		}
-		if _, err := s.exec(ctx, tx, `UPDATE managed_workspace_relationships SET managing_workspace_id = ?, grants = ?, grants_revision = grants_revision + 1 WHERE workspace_id = ?`, snapshot.ManagerID, encodeManagementGrants(old.intersect(snapshot.Allowed)), child.ID); err != nil {
+		next := old.intersect(snapshot.Allowed)
+		if _, err := s.exec(ctx, tx, `UPDATE managed_workspace_relationships SET managing_workspace_id = ?, grants = ?, grants_revision = grants_revision + 1 WHERE workspace_id = ?`, snapshot.ManagerID, encodeManagementGrants(next), child.ID); err != nil {
 			return err
 		}
 		if !child.Deleted {
-			if err := s.deletionNotifyOwners(ctx, tx, child.ID, false, "Management relationship changed", "The managing workspace was deleted. Review your workspace management settings."); err != nil {
+			body := fmt.Sprintf("Your workspace is now managed by %s. Management authority: limits: %s; features: %s; connections: %s.", snapshot.ManagerName, deletionRight(next.Limits), deletionRight(next.Features), deletionRight(next.Connections))
+			var limitsRemoved, featuresRemoved, featuresTransferred, connectionsRemoved bool
+			for _, control := range snapshot.Controls {
+				if control.Target != child.ID {
+					continue
+				}
+				limitsRemoved = limitsRemoved || control.Kind == "limits" && control.Effect == "removed"
+				featuresRemoved = featuresRemoved || control.Kind == "features" && control.Effect == "removed"
+				featuresTransferred = featuresTransferred || control.Kind == "features" && control.Effect == "transferred"
+			}
+			for _, connection := range snapshot.Connections {
+				connectionsRemoved = connectionsRemoved || connection.Target == child.ID && connection.Removed
+			}
+			if limitsRemoved {
+				body += " Limits imposed by the deleted workspace were removed."
+			}
+			if featuresRemoved {
+				body += " Feature restrictions imposed by the deleted workspace were removed."
+			}
+			if featuresTransferred {
+				body += " Existing feature restrictions transferred to the new manager."
+			}
+			if connectionsRemoved {
+				body += " Unauthorized managed connections were removed."
+			}
+			body += " Review your workspace management settings."
+			if err := s.deletionNotifyOwners(ctx, tx, child.ID, false, "Management relationship changed", body); err != nil {
 				return err
 			}
 		}
