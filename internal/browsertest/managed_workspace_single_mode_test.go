@@ -92,6 +92,7 @@ func TestManagedWorkspaceSingleModeJourney(t *testing.T) {
 	grantKeyboardActivate(t, manager, fmt.Sprintf(`a[href="/workspaces/%s"]`, second.String()), kb.Enter)
 	waitVisible(t, manager, "[data-workspace-home]")
 	grantKeyboardActivate(t, manager, `#app-drawer-button`, kb.Enter)
+	eventually(t, manager, `document.querySelector("#app-drawer-navigation").contains(document.activeElement)`, "drawer did not receive keyboard focus")
 	grantKeyboardActivate(t, manager, `a[href="/"]`, kb.Enter)
 	eventually(t, manager, `location.pathname === "/"`, "keyboard navigation did not return to workspace list")
 	workspacePath := "/workspaces/" + owner.WorkspaceID.String()

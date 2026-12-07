@@ -26,7 +26,7 @@ func TestManagementPresetKeyboardAndResponsive(t *testing.T) {
 	if err := db.QueryRow(`SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE version = 14)`).Scan(&filesInstalled); err != nil {
 		t.Fatal(err)
 	}
-	workspacePath := openWorkspaceSettings(t, tab, "/settings/general")
+	workspacePath := openBaselineWorkspaceSettings(t, tab)
 	navigate(t, tab, workspacePath+"/settings/managed-workspaces/presets")
 	waitVisible(t, tab, "#preset-name")
 	expectFocused(t, tab, "h1")
@@ -101,8 +101,9 @@ func TestManagementPresetKeyboardAndResponsive(t *testing.T) {
 	click(t, tab, `button[value="accept"]`)
 	eventually(t, tab, `!location.pathname.startsWith('/managed-invitations')`, "invitation was not accepted")
 	childPath := eval[string](t, tab, "location.pathname")
+	applySelector := `a[href="` + workspacePath + `/settings/managed-workspaces/presets/apply/` + childPath[len("/workspaces/"):] + `"]`
 	navigate(t, tab, workspacePath+"/settings/managed-workspaces")
-	click(t, tab, `a[href*="/presets/apply/"]`)
+	click(t, tab, applySelector)
 	waitVisible(t, tab, "#selected_preset")
 	run(t, tab, chromedp.Focus("#selected_preset"), chromedp.KeyEvent("b"))
 	eventually(t, tab, `document.querySelector("#selected_preset").value !== ""`, "preset was not selected")
@@ -147,7 +148,7 @@ func TestManagementPresetKeyboardAndResponsive(t *testing.T) {
 	click(t, tab, `button[value="reject"]`)
 	eventually(t, tab, `document.body.textContent.includes("requested grants were rejected")`, "approval was not rejected")
 	navigate(t, tab, workspacePath+"/settings/managed-workspaces")
-	click(t, tab, `a[href*="/presets/apply/"]`)
+	click(t, tab, applySelector)
 	run(t, tab, chromedp.Focus("#selected_preset"), chromedp.KeyEvent("b"))
 	eventually(t, tab, `document.querySelector("#selected_preset").value !== ""`, "preset was not selected")
 	run(t, tab, chromedp.Focus(`input[name="confirm_replace"]`), chromedp.KeyEvent(" "))
@@ -173,7 +174,7 @@ func TestManagementPresetKeyboardAndResponsive(t *testing.T) {
 		t.Fatal("expired proposal remained approvable")
 	}
 	navigate(t, tab, workspacePath+"/settings/managed-workspaces")
-	click(t, tab, `a[href*="/presets/apply/"]`)
+	click(t, tab, applySelector)
 	run(t, tab, chromedp.Focus("#selected_preset"), chromedp.KeyEvent("b"))
 	eventually(t, tab, `document.querySelector("#selected_preset").value !== ""`, "preset was not selected")
 	run(t, tab, chromedp.Focus(`input[name="confirm_replace"]`), chromedp.KeyEvent(" "))

@@ -3,6 +3,7 @@
 package browsertest
 
 import (
+	"context"
 	"database/sql"
 	"strings"
 	"testing"
@@ -17,7 +18,7 @@ import (
 func TestManagedWorkspaceDeletionAndRecoveryJourney(t *testing.T) {
 	manager := newTab(t, 320, 800, "")
 	signInAs(t, manager, fixtureOwnerEmail, fixturePassword)
-	root := openWorkspaceSettings(t, manager, "/settings/general")
+	root := openBaselineWorkspaceSettings(t, manager)
 	navigate(t, manager, root+"/settings/deletion")
 	eventually(t, manager, `document.body.textContent.includes("Unmanaged root workspaces cannot be deleted")`, "root deletion was not blocked")
 	if eval[bool](t, manager, `document.querySelector('button[value="delete"], button[value="schedule"]') !== null`) {
@@ -181,4 +182,16 @@ func TestManagedWorkspaceDeletionAndRecoveryJourney(t *testing.T) {
 	waitVisible(t, manager, `section[aria-label="Recovery browser workspace"] form button`)
 	click(t, manager, `section[aria-label="Recovery browser workspace"] form button`)
 	eventually(t, manager, `location.pathname === "/" && document.body.textContent.includes("Recovery browser workspace")`, "child workspace was not restored")
+}
+
+func openBaselineWorkspaceSettings(t *testing.T, tab context.Context) string {
+	t.Helper()
+	if eval[bool](t, tab, `location.pathname === "/"`) {
+		path := eval[string](t, tab, `Array.from(document.querySelectorAll('.cards a[href^="/workspaces/"]')).find(a => a.textContent.includes("UI Baselines"))?.getAttribute("href") || ""`)
+		if path == "" {
+			t.Fatal("baseline workspace was not listed")
+		}
+		click(t, tab, `a[href="`+path+`"]`)
+	}
+	return openWorkspaceSettings(t, tab, "/settings/general")
 }
