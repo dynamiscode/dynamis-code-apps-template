@@ -23,15 +23,16 @@ type lifecycleChild struct {
 	Name string `json:"name"`
 }
 type lifecyclePreview struct {
-	WorkspaceID      string           `json:"workspaceId"`
-	WorkspaceName    string           `json:"workspaceName"`
-	ManagerID        string           `json:"managerId"`
-	ManagerName      string           `json:"managerName"`
-	DirectChildren   []lifecycleChild `json:"directChildren"`
-	RecoveryDeadline time.Time        `json:"recoveryDeadline"`
-	ScheduledAt      *time.Time       `json:"scheduledAt"`
-	ConsequenceToken string           `json:"consequenceToken"`
-	AffectedControls []string         `json:"affectedControls"`
+	WorkspaceID      string                              `json:"workspaceId"`
+	WorkspaceName    string                              `json:"workspaceName"`
+	ManagerID        string                              `json:"managerId"`
+	ManagerName      string                              `json:"managerName"`
+	DirectChildren   []lifecycleChild                    `json:"directChildren"`
+	RecoveryDeadline time.Time                           `json:"recoveryDeadline"`
+	ScheduledAt      *time.Time                          `json:"scheduledAt"`
+	ConsequenceToken string                              `json:"consequenceToken"`
+	AffectedControls []string                            `json:"affectedControls"`
+	ControlDetails   []identity.WorkspaceDeletionControl `json:"controlDetails"`
 }
 type lifecycleRecovery struct {
 	WorkspaceID       string    `json:"workspaceId"`
@@ -119,7 +120,10 @@ func registerLifecycleTools(h *handler, server *mcp.Server) {
 		if v.AffectedControls == nil {
 			v.AffectedControls = []string{}
 		}
-		return lifecyclePreview{v.WorkspaceID.String(), v.WorkspaceName, v.ManagerID.String(), v.ManagerName, children, v.RecoveryDeadline, v.ScheduledAt, v.ConsequenceToken, v.AffectedControls}, run
+		if v.ControlDetails == nil {
+			v.ControlDetails = []identity.WorkspaceDeletionControl{}
+		}
+		return lifecyclePreview{v.WorkspaceID.String(), v.WorkspaceName, v.ManagerID.String(), v.ManagerName, children, v.RecoveryDeadline, v.ScheduledAt, v.ConsequenceToken, v.AffectedControls, v.ControlDetails}, run
 	})
 	addTool(server, h, &mcp.Tool{Name: "workspace_deletion_schedule_v1", Description: "Schedule deletion; owner authority and consequences are rechecked at execution.", Annotations: write}, nil, func(ctx context.Context, req *mcp.CallToolRequest, input lifecycleScheduleInput) (managedGrantMutationOutput, toolRun) {
 		actor := principal(req)
@@ -130,7 +134,7 @@ func registerLifecycleTools(h *handler, server *mcp.Server) {
 			return managedGrantMutationOutput{}, run
 		}
 		token, pending, err := h.deletionApproval(ctx, req, actor, "workspace_deletion_schedule_v1", input, func(v identity.WorkspaceDeletionPreview) string {
-			return fmt.Sprintf("Schedule deletion of %s at %s. Direct children: %v. New manager: %s. Affected controls: %v. Children do not return on restoration. Authority and consequences will be rechecked.", v.WorkspaceName, input.At.Format(time.RFC3339), deletionChildNames(v.DirectChildren), v.ManagerName, v.AffectedControls)
+			return fmt.Sprintf("Schedule deletion of %s at %s. Direct children: %v. New manager: %s. Affected controls and connections: %+v. Children do not return on restoration. Authority and consequences will be rechecked.", v.WorkspaceName, input.At.Format(time.RFC3339), deletionChildNames(v.DirectChildren), v.ManagerName, v.ControlDetails)
 		})
 		if err != nil {
 			run.err = err
@@ -163,7 +167,7 @@ func registerLifecycleTools(h *handler, server *mcp.Server) {
 			return managedGrantMutationOutput{}, run
 		}
 		token, pending, err := h.deletionApproval(ctx, req, actor, "workspace_delete_v1", input, func(v identity.WorkspaceDeletionPreview) string {
-			return fmt.Sprintf("Delete %s. Direct children: %v. New manager: %s. Affected controls: %v. Children do not return on restoration. Recovery deadline: %s.", v.WorkspaceName, deletionChildNames(v.DirectChildren), v.ManagerName, v.AffectedControls, v.RecoveryDeadline.Format(time.RFC3339))
+			return fmt.Sprintf("Delete %s. Direct children: %v. New manager: %s. Affected controls and connections: %+v. Children do not return on restoration. Recovery deadline: %s.", v.WorkspaceName, deletionChildNames(v.DirectChildren), v.ManagerName, v.ControlDetails, v.RecoveryDeadline.Format(time.RFC3339))
 		})
 		if err != nil {
 			run.err = err
