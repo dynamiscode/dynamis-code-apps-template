@@ -47,6 +47,7 @@ type App struct {
 	Handler                      http.Handler
 	Telemetry                    *telemetry.Provider
 	stopManagedInvitationCleanup func()
+	stopFileCleanup              func()
 }
 
 func New(ctx context.Context, cfg config.Config) (*App, error) {
@@ -229,12 +230,14 @@ func New(ctx context.Context, cfg config.Config) (*App, error) {
 	}
 	mux.Handle("/", httpapi.Wrap(webHandler.Routes(), cfg.HTTP, slog.Default()))
 	stopCleanup := startManagedInvitationCleanup(ctx, identityService)
+	stopFiles := startFileCleanup(ctx, fileService)
 
 	return &App{
 		DB: db, Identity: identityService, OIDC: oidcRegistry,
 		Portability: portabilityService, Webhooks: webhookService,
 		Files: fileService, Jobs: jobQueue,
 		stopManagedInvitationCleanup: stopCleanup,
+		stopFileCleanup:              stopFiles,
 		Handler:                      telemetry.HTTPHandler(localHTTPOnly(httpapi.LimitPublicIntake(mux, cfg.HTTP.RequestsPerMinute), cfg.HTTP.Secure)), Telemetry: telemetryProvider,
 	}, nil
 }
@@ -300,6 +303,9 @@ func (a *App) Close() error {
 	defer cancel()
 	if a.stopManagedInvitationCleanup != nil {
 		a.stopManagedInvitationCleanup()
+	}
+	if a.stopFileCleanup != nil {
+		a.stopFileCleanup()
 	}
 	if a.Jobs != nil {
 		a.Jobs.Close()
