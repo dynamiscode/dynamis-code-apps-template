@@ -13,8 +13,8 @@ import (
 )
 
 func TestTransactionsFiltersClientHistoryViewerSpanishKeyboard(t *testing.T) {
-	isolateFixtures(t)
-	owner := newTab(t, 1280, 900, "")
+	fixture := newFixture(t)
+	owner := fixture.newTab(t, 1280, 900, "")
 	signIn(t, owner)
 	workspace := openWorkspaceSettings(t, owner, "/transactions")
 	clientName := fmt.Sprintf("Transactions history %d", time.Now().UnixNano())
@@ -113,7 +113,7 @@ func TestTransactionsFiltersClientHistoryViewerSpanishKeyboard(t *testing.T) {
 	eventually(t, owner, `document.querySelector('#list-search')?.placeholder.includes('movimientos')`, "Spanish search controls missing")
 
 	navigate(t, owner, "/language?locale=en&return_to="+url.QueryEscape(workspace+"/settings/invitations"))
-	viewer := inviteMember(t, owner, workspace, fmt.Sprintf("transactions-viewer-%d@example.com", time.Now().UnixNano()), "viewer")
+	viewer := fixture.inviteMember(t, owner, workspace, fmt.Sprintf("transactions-viewer-%d@example.com", time.Now().UnixNano()), "viewer")
 	eventually(t, viewer, fmt.Sprintf(`location.pathname === %s`, jsString(workspace)), "viewer did not reach workspace")
 	navigate(t, viewer, clientPath)
 	waitVisible(t, viewer, "#client-detail")

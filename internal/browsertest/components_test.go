@@ -16,7 +16,7 @@ import (
 // TestResponsiveListComponent ports scripts/playwright/components.spec.mjs. It renders the
 // responsive list fixture produced by TestResponsiveListBrowserFixture.
 func TestResponsiveListComponent(t *testing.T) {
-	isolateFixtures(t, fixtureNone)
+	fixture := newFixture(t, fixtureNone)
 	fixturePath := filepath.Join(t.TempDir(), "fixture.html")
 	generate := exec.Command("go", "test", "./internal/web", "-run", "^TestResponsiveListBrowserFixture$", "-count=1")
 	generate.Dir = repoRoot
@@ -24,7 +24,7 @@ func TestResponsiveListComponent(t *testing.T) {
 	if out, err := generate.CombinedOutput(); err != nil {
 		t.Fatalf("generate fixture: %v\n%s", err, out)
 	}
-	fixture, err := os.ReadFile(fixturePath)
+	htmlFixture, err := os.ReadFile(fixturePath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,7 +40,7 @@ func TestResponsiveListComponent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dataURL := "data:text/html;base64," + base64.StdEncoding.EncodeToString(fixture)
+	dataURL := "data:text/html;base64," + base64.StdEncoding.EncodeToString(htmlFixture)
 
 	cases := []struct {
 		name, theme, visible, hidden string
@@ -53,7 +53,7 @@ func TestResponsiveListComponent(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			tab := newTab(t, c.width, 900, "")
+			tab := fixture.newTab(t, c.width, 900, "")
 			run(t, tab, chromedp.Navigate(dataURL))
 			eval[any](t, tab, fmt.Sprintf(`(() => {
 				document.documentElement.setAttribute("data-theme", %s);

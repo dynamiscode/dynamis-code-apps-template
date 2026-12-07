@@ -16,7 +16,7 @@ import (
 )
 
 func TestPasskeyEnrollmentAndLogin(t *testing.T) {
-	isolateFixtures(t)
+	fixture := newFixture(t)
 	dir := t.TempDir()
 	binary := filepath.Join(dir, "server")
 	build := exec.Command("go", "build", "-o", binary, "./cmd/server")
@@ -46,7 +46,7 @@ func TestPasskeyEnrollmentAndLogin(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	tab := newTab(t, 1280, 900, "")
+	tab := fixture.newTab(t, 1280, 900, "")
 	call(t, tab, webauthn.Enable, webauthn.EnableParams{})
 	authenticator := call(t, tab, webauthn.AddVirtualAuthenticator, webauthn.AddVirtualAuthenticatorParams{Options: &webauthn.VirtualAuthenticatorOptions{
 		Protocol: webauthn.AuthenticatorProtocolCtap2, Transport: webauthn.AuthenticatorTransportInternal,

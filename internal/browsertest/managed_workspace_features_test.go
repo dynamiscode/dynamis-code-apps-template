@@ -23,7 +23,7 @@ import (
 )
 
 func TestManagedFeatureJourney(t *testing.T) {
-	isolateFixtures(t, fixtureNone)
+	fixture := newFixture(t, fixtureNone)
 	ctx := context.Background()
 	cfg, err := config.LoadFrom(func(string) (string, bool) { return "", false })
 	if err != nil {
@@ -86,10 +86,8 @@ func TestManagedFeatureJourney(t *testing.T) {
 	}
 	server := httptest.NewServer(handler.Routes())
 	defer server.Close()
-	old := baseURL
-	baseURL = server.URL
-	defer func() { baseURL = old }()
-	tab := newTab(t, 320, 800, "")
+	fixture.baseURL = server.URL
+	tab := fixture.newTab(t, 320, 800, "")
 	signInAs(t, tab, fixtureOwnerEmail, fixturePassword)
 	navigate(t, tab, "/workspaces/"+owner.WorkspaceID.String()+"/settings/managed-workspaces/"+child.String()+"/grants")
 	grantKeyboardActivate(t, tab, `a[href$="/features"]`, kb.Enter)

@@ -9,10 +9,10 @@ import (
 )
 
 func TestNotesEditorLayout(t *testing.T) {
-	isolateFixtures(t)
+	fixture := newFixture(t)
 	for _, width := range []int64{1280, 390} {
 		t.Run(fmt.Sprint(width), func(t *testing.T) {
-			tab := newTab(t, width, 900, "dark")
+			tab := fixture.newTab(t, width, 900, "dark")
 			openClients(t, tab)
 			click(t, tab, `a[href$="/clients/new"]`)
 			fillByLabel(t, tab, "Display name", fmt.Sprintf("Notes layout %d", time.Now().UnixNano()))

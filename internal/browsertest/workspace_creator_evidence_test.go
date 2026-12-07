@@ -13,8 +13,8 @@ import (
 )
 
 func TestCreatorEvidenceKeyboardJourney(t *testing.T) {
-	isolateFixtures(t, fixtureMembers)
-	db, err := sql.Open("sqlite", membersDBFile)
+	fixture := newFixture(t, fixtureMembers)
+	db, err := sql.Open("sqlite", fixture.membersDBFile)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -23,9 +23,9 @@ func TestCreatorEvidenceKeyboardJourney(t *testing.T) {
 	if err := db.QueryRow(`INSERT INTO workspaces (name, locale, created_at) VALUES ('Private legacy', 'en', '2026-01-01') RETURNING id`).Scan(&workspaceID); err != nil {
 		t.Fatal(err)
 	}
-	tab := newTab(t, 390, 844, "")
-	signInOn(t, tab, membersURL)
-	navigateTo(t, tab, membersURL+"/instance/workspace-allowances")
+	tab := fixture.newTab(t, 390, 844, "")
+	signInOn(t, tab, fixture.membersURL)
+	navigateTo(t, tab, fixture.membersURL+"/instance/workspace-allowances")
 	waitVisible(t, tab, "#evidence-workspace")
 	fill(t, tab, "#evidence-workspace", "invalid")
 	fill(t, tab, "#evidence-reference", "Archive 42")

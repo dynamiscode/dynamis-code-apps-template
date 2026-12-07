@@ -22,14 +22,14 @@ import (
 )
 
 func TestManagementPresetKeyboardAndResponsive(t *testing.T) {
-	isolateFixtures(t)
-	managementPresetJourney(t, "", "")
+	fixture := newFixture(t)
+	fixture.managementPresetJourney(t, "", "")
 }
 
-func managementPresetJourney(t *testing.T, smtpPort, mailboxURL string) {
-	tab := newTab(t, 320, 800, "")
+func (fixture *browserFixture) managementPresetJourney(t *testing.T, smtpPort, mailboxURL string) {
+	tab := fixture.newTab(t, 320, 800, "")
 	signInAs(t, tab, fixtureOwnerEmail, fixturePassword)
-	db, err := sql.Open("sqlite", appDBFile)
+	db, err := sql.Open("sqlite", fixture.appDBFile)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,8 +118,8 @@ func managementPresetJourney(t *testing.T, smtpPort, mailboxURL string) {
 	click(t, tab, `button[value="send"]`)
 	waitVisible(t, tab, "#preset-invitation-link")
 	link := eval[string](t, tab, `document.querySelector("#preset-invitation-link").value`)
-	owner := newTab(t, 320, 800, "")
-	navigate(t, owner, strings.TrimPrefix(link, baseURL))
+	owner := fixture.newTab(t, 320, 800, "")
+	navigate(t, owner, strings.TrimPrefix(link, fixture.baseURL))
 	click(t, owner, `a[href^="/login?return_to="]`)
 	fill(t, owner, "#email", fixtureMemberEmail)
 	fill(t, owner, "#password", fixtureMemberPass)
@@ -222,7 +222,7 @@ func managementPresetJourney(t *testing.T, smtpPort, mailboxURL string) {
 			t.Fatal("local SMTP service did not receive the managed invitation")
 		}
 	}
-	navigate(t, tab, strings.TrimPrefix(nestedLink, baseURL))
+	navigate(t, tab, strings.TrimPrefix(nestedLink, fixture.baseURL))
 	waitVisible(t, tab, "#managed-name")
 	fill(t, tab, "#managed-name", "Preset grandchild")
 	click(t, tab, `button[value="accept"]`)

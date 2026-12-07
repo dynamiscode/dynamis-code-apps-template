@@ -74,14 +74,14 @@ func inputValue(t *testing.T, tab context.Context, selector string) string {
 }
 
 // acceptInvitation opens an invitation link in a new browser, sets the password and registers.
-func acceptInvitation(t *testing.T, link string) context.Context {
+func (fixture *browserFixture) acceptInvitation(t *testing.T, link string) context.Context {
 	t.Helper()
-	member := newTab(t, 1280, 900, "")
+	member := fixture.newTab(t, 1280, 900, "")
 	parsed, err := url.Parse(link)
 	if err != nil {
 		t.Fatal(err)
 	}
-	db, err := database.Open(context.Background(), config.Database{Driver: config.SQLite, SQLitePath: appDBFile, MaxOpenConns: 1, MaxIdleConns: 1})
+	db, err := database.Open(context.Background(), config.Database{Driver: config.SQLite, SQLitePath: fixture.appDBFile, MaxOpenConns: 1, MaxIdleConns: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,7 +94,7 @@ func acceptInvitation(t *testing.T, link string) context.Context {
 	if err != nil {
 		t.Fatal(err)
 	}
-	run(t, member, chromedp.Navigate(baseURL+"/invitations/"+proof.Secret+"/verify"))
+	run(t, member, chromedp.Navigate(fixture.baseURL+"/invitations/"+proof.Secret+"/verify"))
 	fill(t, member, "#invite-password", memberFixturePassword)
 	click(t, member, `form:has(#invite-password) button[type="submit"]`)
 	eventually(t, member, `location.pathname === "/" || /^\/workspaces\/[^/]+$/.test(location.pathname)`, "member registration did not reach a workspace")
@@ -102,7 +102,7 @@ func acceptInvitation(t *testing.T, link string) context.Context {
 }
 
 // inviteMember creates an invitation as the owner and accepts it in a separate browser.
-func inviteMember(t *testing.T, owner context.Context, workspacePath, email, role string) context.Context {
+func (fixture *browserFixture) inviteMember(t *testing.T, owner context.Context, workspacePath, email, role string) context.Context {
 	t.Helper()
 	navigate(t, owner, workspacePath+"/settings/invitations")
 	fillByLabel(t, owner, "Email", email)
@@ -115,14 +115,14 @@ func inviteMember(t *testing.T, owner context.Context, workspacePath, email, rol
 	waitVisible(t, owner, `input[aria-label="Copy this invitation link"]`)
 	link := eval[string](t, owner, `(() => { const input = document.querySelector('input[aria-label="Copy this invitation link"]'); const value = input.value; input.value = ""; return value; })()`)
 	navigate(t, owner, workspacePath+"/settings/members")
-	return acceptInvitation(t, baseURLJoin(link))
+	return fixture.acceptInvitation(t, fixture.baseURLJoin(link))
 }
 
-func baseURLJoin(link string) string {
+func (fixture *browserFixture) baseURLJoin(link string) string {
 	if strings.HasPrefix(link, "http") {
 		return link
 	}
-	return baseURL + link
+	return fixture.baseURL + link
 }
 
 // shimWebMCP installs the test shim used when the browser has no native document.modelContext.
@@ -140,7 +140,7 @@ const shimWebMCP = `(() => {
 // TestMembersLayouts ports the members route layout checks. Screenshot comparisons are
 // deferred to the baseline recapture.
 func TestMembersLayouts(t *testing.T) {
-	isolateFixtures(t)
+	fixture := newFixture(t)
 	for _, c := range []struct {
 		name  string
 		width int64
@@ -150,7 +150,7 @@ func TestMembersLayouts(t *testing.T) {
 		{"mobile light", 390, "light"}, {"mobile dark", 390, "dark"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			tab := newTab(t, c.width, 900, c.theme)
+			tab := fixture.newTab(t, c.width, 900, c.theme)
 			signInAs(t, tab, fixtureOwnerEmail, fixturePassword)
 			openWorkspaceSettings(t, tab, "/settings/members")
 			waitVisible(t, tab, "#member-list")
@@ -174,8 +174,8 @@ func TestMembersLayouts(t *testing.T) {
 // TestMembersActionsAndPermissions ports the members action, confirmation, permission,
 // WebMCP-prepared role change and Spanish test.
 func TestMembersActionsAndPermissions(t *testing.T) {
-	isolateFixtures(t)
-	owner := newTab(t, 1280, 900, "")
+	fixture := newFixture(t)
+	owner := fixture.newTab(t, 1280, 900, "")
 	// The shim must exist before the first document loads, as addInitScript did.
 	call(t, owner, page.AddScriptToEvaluateOnNewDocument, page.AddScriptToEvaluateOnNewDocumentParams{Source: shimWebMCP})
 	call(t, owner, emulation.SetFocusEmulationEnabled, emulation.SetFocusEmulationEnabledParams{Enabled: true})
@@ -183,8 +183,8 @@ func TestMembersActionsAndPermissions(t *testing.T) {
 	workspacePath := openWorkspaceSettings(t, owner, "/settings/members")
 	membersPath := workspacePath + "/settings/members"
 
-	removed := inviteMember(t, owner, workspacePath, "removed@example.com", "member")
-	transferred := inviteMember(t, owner, workspacePath, "transferred@example.com", "member")
+	removed := fixture.inviteMember(t, owner, workspacePath, "removed@example.com", "member")
+	transferred := fixture.inviteMember(t, owner, workspacePath, "transferred@example.com", "member")
 	navigate(t, owner, membersPath)
 	waitVisible(t, owner, "#member-list")
 	rowExists := func(email string) string {
@@ -269,7 +269,7 @@ func TestMembersActionsAndPermissions(t *testing.T) {
 	click(t, owner, `button[name="action"][value="workspace_roles"]`)
 	eventually(t, owner, rowTextCheck("removed@example.com", "Browser viewer"), "workspace role change did not show Browser viewer")
 
-	if status := navigateStatus(t, removed, membersPath); status != 200 {
+	if status := fixture.navigateStatus(t, removed, membersPath); status != 200 {
 		t.Fatalf("viewer members page status %d, want 200", status)
 	}
 	expectCount(t, removed, `form[data-webmcp-actions="member-role-update"]`, 0)
@@ -290,7 +290,7 @@ func TestMembersActionsAndPermissions(t *testing.T) {
 	navigate(t, owner, "/language?locale=es&return_to="+url.QueryEscape(membersPath))
 	eventually(t, owner, `[...document.querySelectorAll("body *")].some((el) => el.childElementCount === 0 && el.textContent.trim() === "Esto quita su acceso al espacio de trabajo, revoca sus tokens y deja de compartir sus recursos con esta persona.")`, "Spanish removal consequence not shown")
 
-	noJS := newTab(t, 1280, 900, "")
+	noJS := fixture.newTab(t, 1280, 900, "")
 	call(t, noJS, emulation.SetScriptExecutionDisabled, emulation.SetScriptExecutionDisabledParams{Value: true})
 	signInAs(t, noJS, fixtureOwnerEmail, fixturePassword)
 	openWorkspaceSettings(t, noJS, "/settings/members")
@@ -328,17 +328,17 @@ func TestMembersActionsAndPermissions(t *testing.T) {
 	navigate(t, noJS, membersPath)
 	eventually(t, noJS, rowTextCheck(fixtureOwnerEmail, "Owner"), "original owner was not restored")
 
-	if status := navigateStatus(t, removed, membersPath); status != 404 {
+	if status := fixture.navigateStatus(t, removed, membersPath); status != 404 {
 		t.Fatalf("removed member members page status %d, want 404", status)
 	}
 }
 
 // navigateStatus loads a path and returns the document's HTTP status.
-func navigateStatus(t *testing.T, tab context.Context, path string) int64 {
+func (fixture *browserFixture) navigateStatus(t *testing.T, tab context.Context, path string) int64 {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(tab, navigationWait)
 	defer cancel()
-	response, err := chromedp.Run(ctx, chromedp.NavigateResponse(baseURL+path))
+	response, err := chromedp.Run(ctx, chromedp.NavigateResponse(fixture.baseURL+path))
 	if err != nil || response == nil {
 		t.Fatalf("navigate %s: %v", path, err)
 	}

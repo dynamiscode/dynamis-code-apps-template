@@ -18,7 +18,7 @@ import (
 )
 
 func TestManagedWorkspaceLimitsJourney(t *testing.T) {
-	isolateFixtures(t, fixtureNone)
+	fixture := newFixture(t, fixtureNone)
 	ctx := context.Background()
 	cfg, err := config.LoadFrom(func(string) (string, bool) { return "", false })
 	if err != nil {
@@ -59,10 +59,8 @@ func TestManagedWorkspaceLimitsJourney(t *testing.T) {
 	}
 	server := httptest.NewServer(handler.Routes())
 	defer server.Close()
-	previousURL := baseURL
-	baseURL = server.URL
-	defer func() { baseURL = previousURL }()
-	tab := newTab(t, 320, 800, "")
+	fixture.baseURL = server.URL
+	tab := fixture.newTab(t, 320, 800, "")
 	signInAs(t, tab, fixtureOwnerEmail, fixturePassword)
 	managerPath := "/workspaces/" + owner.WorkspaceID.String() + "/settings/managed-workspaces"
 	navigate(t, tab, managerPath)

@@ -16,7 +16,7 @@ import (
 // TestAccountAndSecurityPagesRender ports the account page layout checks per viewport and theme.
 // The screenshot comparisons are deferred to the baseline recapture.
 func TestAccountAndSecurityPagesRender(t *testing.T) {
-	isolateFixtures(t)
+	fixture := newFixture(t)
 	for _, layout := range []struct {
 		name          string
 		width, height int64
@@ -26,7 +26,7 @@ func TestAccountAndSecurityPagesRender(t *testing.T) {
 		{"mobile-light", 390, 844, "light"}, {"mobile-dark", 390, 844, "dark"},
 	} {
 		t.Run(layout.name, func(t *testing.T) {
-			tab := newTab(t, layout.width, layout.height, layout.theme)
+			tab := fixture.newTab(t, layout.width, layout.height, layout.theme)
 			setTheme(t, tab, layout.theme)
 			signInAs(t, tab, fixtureOwnerEmail, fixturePassword)
 			restore := setAccountTheme(t, tab, layout.theme)
@@ -51,10 +51,10 @@ func TestAccountAndSecurityPagesRender(t *testing.T) {
 }
 
 func TestAccountRecoveryShortcutReflowsInSpanish(t *testing.T) {
-	isolateFixtures(t)
+	fixture := newFixture(t)
 	for _, width := range []int64{280, 320} {
 		t.Run(fmt.Sprint(width), func(t *testing.T) {
-			tab := newTab(t, width, 800, "")
+			tab := fixture.newTab(t, width, 800, "")
 			signInAs(t, tab, fixtureOwnerEmail, fixturePassword)
 			navigate(t, tab, "/language?locale=es&return_to="+urlQuery("/account"))
 			navigate(t, tab, "/account")
@@ -66,8 +66,8 @@ func TestAccountRecoveryShortcutReflowsInSpanish(t *testing.T) {
 
 // TestProfilePreferencePersistsThroughOrdinaryForm ports the profile persistence test.
 func TestProfilePreferencePersistsThroughOrdinaryForm(t *testing.T) {
-	isolateFixtures(t)
-	tab := newTab(t, 1280, 900, "")
+	fixture := newFixture(t)
+	tab := fixture.newTab(t, 1280, 900, "")
 	signInAs(t, tab, fixtureOwnerEmail, fixturePassword)
 	navigate(t, tab, "/account")
 	original := eval[map[string]string](t, tab, `(() => { const form = document.querySelector('form[action="/account/profile"]'); return { csrf: form.querySelector('[name="csrf"]').value, timezone: form.querySelector('[name="timezone"]').value, locale: form.querySelector('[name="locale"]').value, display_name: form.querySelector('[name="display_name"]').value, theme: form.querySelector('[name="theme"]').value }; })()`)
@@ -87,8 +87,8 @@ func TestProfilePreferencePersistsThroughOrdinaryForm(t *testing.T) {
 
 // TestAccountThemeSelectorSurfaceAndPersistence exercises the native selector and profile form.
 func TestAccountThemeSelectorSurfaceAndPersistence(t *testing.T) {
-	isolateFixtures(t)
-	tab := newTab(t, 1280, 900, "")
+	fixture := newFixture(t)
+	tab := fixture.newTab(t, 1280, 900, "")
 	signInAs(t, tab, fixtureOwnerEmail, fixturePassword)
 	navigate(t, tab, "/account")
 	restore := setAccountTheme(t, tab, "system")
@@ -146,10 +146,10 @@ func joinComma(parts []string) string {
 // TestSessionRevokedFromOrdinaryForm ports the session revocation test. A second browser
 // signs in as the same owner, and the first browser revokes that session.
 func TestSessionRevokedFromOrdinaryForm(t *testing.T) {
-	isolateFixtures(t)
-	tab := newTab(t, 1280, 900, "")
+	fixture := newFixture(t)
+	tab := fixture.newTab(t, 1280, 900, "")
 	signInAs(t, tab, fixtureOwnerEmail, fixturePassword)
-	other := newTab(t, 1280, 900, "")
+	other := fixture.newTab(t, 1280, 900, "")
 	signInAs(t, other, fixtureOwnerEmail, fixturePassword)
 
 	navigate(t, tab, "/sessions")
@@ -162,13 +162,13 @@ func TestSessionRevokedFromOrdinaryForm(t *testing.T) {
 // TestExpiredSessionRejectedAndListed ports the expired session test: the database marks a
 // second session expired, its next request redirects to sign-in, and the list shows it expired.
 func TestExpiredSessionRejectedAndListed(t *testing.T) {
-	isolateFixtures(t)
-	tab := newTab(t, 1280, 900, "")
+	fixture := newFixture(t)
+	tab := fixture.newTab(t, 1280, 900, "")
 	signInAs(t, tab, fixtureOwnerEmail, fixturePassword)
-	second := newTab(t, 1280, 900, "")
+	second := fixture.newTab(t, 1280, 900, "")
 	signInAs(t, second, fixtureOwnerEmail, fixturePassword)
 
-	db, err := sql.Open("sqlite", appDBFile)
+	db, err := sql.Open("sqlite", fixture.appDBFile)
 	if err != nil {
 		t.Fatal(err)
 	}

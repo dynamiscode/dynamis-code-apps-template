@@ -18,7 +18,7 @@ import (
 )
 
 func TestInvitationCapacityRetryJourney(t *testing.T) {
-	isolateFixtures(t, fixtureNone)
+	fixture := newFixture(t, fixtureNone)
 	ctx := context.Background()
 	cfg, err := config.LoadFrom(func(string) (string, bool) { return "", false })
 	if err != nil {
@@ -70,12 +70,10 @@ func TestInvitationCapacityRetryJourney(t *testing.T) {
 	}
 	server := httptest.NewServer(handler.Routes())
 	defer server.Close()
-	previousURL := baseURL
-	baseURL = server.URL
-	defer func() { baseURL = previousURL }()
-	tab := newTab(t, 320, 800, "")
-	call(t, tab, network.SetCookie, network.SetCookieParams{Name: "session", Value: session.Secret, URL: baseURL, Path: "/"})
-	call(t, tab, network.SetCookie, network.SetCookieParams{Name: "csrf", Value: session.CSRFSecret, URL: baseURL, Path: "/"})
+	fixture.baseURL = server.URL
+	tab := fixture.newTab(t, 320, 800, "")
+	call(t, tab, network.SetCookie, network.SetCookieParams{Name: "session", Value: session.Secret, URL: fixture.baseURL, Path: "/"})
+	call(t, tab, network.SetCookie, network.SetCookieParams{Name: "csrf", Value: session.CSRFSecret, URL: fixture.baseURL, Path: "/"})
 	navigate(t, tab, "/invitations/"+invitation.Secret)
 	waitVisible(t, tab, `button[value="accept"]`)
 	expectNoOverflow(t, tab, 320)

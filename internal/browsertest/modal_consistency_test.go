@@ -12,7 +12,7 @@ import (
 )
 
 func TestModalControlConsistency(t *testing.T) {
-	isolateFixtures(t)
+	fixture := newFixture(t)
 	for _, viewport := range []struct {
 		name   string
 		width  int64
@@ -28,7 +28,7 @@ func TestModalControlConsistency(t *testing.T) {
 			{"engagement", "/engagements", "[data-engagement-create]", "[data-engagement-dialog]", "[data-engagement-cancel]", `form:has(#engagement-name) button[type=submit]:not([formnovalidate])`},
 		} {
 			t.Run(viewport.name+"/"+modal.name, func(t *testing.T) {
-				tab := newTab(t, viewport.width, viewport.height, "")
+				tab := fixture.newTab(t, viewport.width, viewport.height, "")
 				signIn(t, tab)
 				openWorkspaceSettings(t, tab, modal.path)
 				run(t, tab, chromedp.Focus(modal.trigger), chromedp.KeyEvent("\r"))
@@ -69,7 +69,7 @@ func TestModalControlConsistency(t *testing.T) {
 }
 
 func TestEngagementCreateNotesLayout(t *testing.T) {
-	isolateFixtures(t)
+	fixture := newFixture(t)
 	for _, viewport := range []struct {
 		name   string
 		width  int64
@@ -80,7 +80,7 @@ func TestEngagementCreateNotesLayout(t *testing.T) {
 	} {
 		for _, javascript := range []bool{true, false} {
 			t.Run(fmt.Sprintf("%s/javascript-%t", viewport.name, javascript), func(t *testing.T) {
-				tab := newTab(t, viewport.width, viewport.height, "")
+				tab := fixture.newTab(t, viewport.width, viewport.height, "")
 				signIn(t, tab)
 				workspace := openWorkspaceSettings(t, tab, "/engagements")
 				if !javascript {

@@ -87,7 +87,7 @@ func responseStatus(t *testing.T, tab context.Context, url string) int64 {
 
 // TestOIDCLoginAndCallbackFailure ports the configured OIDC login and callback failure checks.
 func TestOIDCLoginAndCallbackFailure(t *testing.T) {
-	isolateFixtures(t, fixtureMain, fixtureOIDC)
+	fixture := newFixture(t, fixtureMain, fixtureOIDC)
 	for _, viewport := range []string{"desktop", "mobile"} {
 		for _, theme := range []string{"light", "dark"} {
 			for _, locale := range []string{"en", "es"} {
@@ -96,11 +96,11 @@ func TestOIDCLoginAndCallbackFailure(t *testing.T) {
 					width, height = 390, 844
 				}
 				t.Run(fmt.Sprintf("%s-%s-%s", viewport, theme, locale), func(t *testing.T) {
-					tab := newTab(t, width, height, theme)
+					tab := fixture.newTab(t, width, height, theme)
 					setTheme(t, tab, theme)
 					navigate(t, tab, "/language?locale="+locale+"&return_to=%2Flogin")
-					oidcNavigate(t, tab, "/language?locale="+locale+"&return_to=%2Flogin")
-					oidcNavigate(t, tab, "/login")
+					fixture.oidcNavigate(t, tab, "/language?locale="+locale+"&return_to=%2Flogin")
+					fixture.oidcNavigate(t, tab, "/login")
 					expectAttribute(t, tab, "html", "lang", locale)
 					expectTheme(t, tab, theme)
 					eval[any](t, tab, `(() => { const style = document.createElement("style"); style.textContent = "html { font-size: 12px; }"; document.head.append(style); })()`)
@@ -122,7 +122,7 @@ func TestOIDCLoginAndCallbackFailure(t *testing.T) {
 					expectNoCriticalOrSeriousAxe(t, tab)
 					expectNoOverflow(t, tab, width)
 
-					oidcNavigate(t, tab, "/auth/oidc/company/callback?error=access_denied")
+					fixture.oidcNavigate(t, tab, "/auth/oidc/company/callback?error=access_denied")
 					expectAttribute(t, tab, "html", "lang", locale)
 					expectTheme(t, tab, theme)
 					pattern := regexp.MustCompile(`(?i)could not be completed`)
@@ -141,16 +141,16 @@ func TestOIDCLoginAndCallbackFailure(t *testing.T) {
 }
 
 // oidcNavigate loads a path on the OIDC fixture origin in the same tab.
-func oidcNavigate(t *testing.T, tab context.Context, path string) {
+func (fixture *browserFixture) oidcNavigate(t *testing.T, tab context.Context, path string) {
 	t.Helper()
-	run(t, tab, chromedp.Navigate(oidcURL+path))
+	run(t, tab, chromedp.Navigate(fixture.oidcURL+path))
 }
 
 // TestOIDCCompletesVerifiedCallback ports the verified OIDC callback, session and denial test.
 func TestOIDCCompletesVerifiedCallback(t *testing.T) {
-	isolateFixtures(t, fixtureOIDC)
-	tab := newTab(t, 1280, 900, "")
-	oidcNavigate(t, tab, "/login")
+	fixture := newFixture(t, fixtureOIDC)
+	tab := fixture.newTab(t, 1280, 900, "")
+	fixture.oidcNavigate(t, tab, "/login")
 	fillByLabel(t, tab, "Email", "oidc-fixture@example.com")
 	fillByLabel(t, tab, "Password", "oidc-fixture-password-123")
 	clickByText(t, tab, "Sign in")
@@ -160,23 +160,23 @@ func TestOIDCCompletesVerifiedCallback(t *testing.T) {
 		t.Fatalf("first workspace link %q", workspacePath)
 	}
 	call(t, tab, network.ClearBrowserCookies, cdp.Empty{})
-	oidcNavigate(t, tab, "/login")
+	fixture.oidcNavigate(t, tab, "/login")
 	clickByText(t, tab, "Sign in with Company SSO")
-	eventually(t, tab, fmt.Sprintf("location.href === %s", jsString(oidcURL+"/")), "SSO callback did not reach the home page")
-	if !hasCookie(t, tab, "session") {
+	eventually(t, tab, fmt.Sprintf("location.href === %s", jsString(fixture.oidcURL+"/")), "SSO callback did not reach the home page")
+	if !fixture.hasCookie(t, tab, "session") {
 		t.Fatal("no session cookie after SSO")
 	}
 	waitVisible(t, tab, "#main")
 	expectNoCriticalOrSeriousAxe(t, tab)
-	if status := responseStatus(t, tab, oidcURL+workspacePath); status != 404 {
+	if status := responseStatus(t, tab, fixture.oidcURL+workspacePath); status != 404 {
 		t.Fatalf("unrelated workspace status %d, want 404", status)
 	}
 }
 
 // hasCookie reports whether the tab holds a cookie with the given name for the OIDC origin.
-func hasCookie(t *testing.T, tab context.Context, name string) bool {
+func (fixture *browserFixture) hasCookie(t *testing.T, tab context.Context, name string) bool {
 	t.Helper()
-	cookies := call(t, tab, network.GetCookies, network.GetCookiesParams{URLs: []string{oidcURL}})
+	cookies := call(t, tab, network.GetCookies, network.GetCookiesParams{URLs: []string{fixture.oidcURL}})
 	for _, cookie := range cookies.Cookies {
 		if cookie.Name == name {
 			return true
@@ -187,16 +187,16 @@ func hasCookie(t *testing.T, tab context.Context, name string) bool {
 
 // TestOIDCUnconfiguredProviderIsUnavailable ports the unconfigured provider check.
 func TestOIDCUnconfiguredProviderIsUnavailable(t *testing.T) {
-	isolateFixtures(t, fixtureOIDC)
-	tab := newTab(t, 1280, 900, "")
-	if status := responseStatus(t, tab, oidcURL+"/auth/oidc/missing"); status != 404 {
+	fixture := newFixture(t, fixtureOIDC)
+	tab := fixture.newTab(t, 1280, 900, "")
+	if status := responseStatus(t, tab, fixture.oidcURL+"/auth/oidc/missing"); status != 404 {
 		t.Fatalf("unconfigured provider status %d, want 404", status)
 	}
 }
 
 // TestSetupAccessibleAcrossLayouts ports the initial setup accessibility checks.
 func TestSetupAccessibleAcrossLayouts(t *testing.T) {
-	isolateFixtures(t, fixtureSetup)
+	fixture := newFixture(t, fixtureSetup)
 	for _, viewport := range []string{"desktop", "mobile"} {
 		for _, theme := range []string{"light", "dark"} {
 			for _, locale := range []string{"en", "es"} {
@@ -205,10 +205,10 @@ func TestSetupAccessibleAcrossLayouts(t *testing.T) {
 					width, height = 390, 844
 				}
 				t.Run(fmt.Sprintf("%s-%s-%s", viewport, theme, locale), func(t *testing.T) {
-					tab := newTab(t, width, height, theme)
-					call(t, tab, network.SetCookie, network.SetCookieParams{Name: "theme", Value: theme, URL: setupURL, Path: "/"})
-					run(t, tab, chromedp.Navigate(setupURL+"/language?locale="+locale+"&return_to=%2Fsetup"))
-					run(t, tab, chromedp.Navigate(setupURL+"/setup"))
+					tab := fixture.newTab(t, width, height, theme)
+					call(t, tab, network.SetCookie, network.SetCookieParams{Name: "theme", Value: theme, URL: fixture.setupURL, Path: "/"})
+					run(t, tab, chromedp.Navigate(fixture.setupURL+"/language?locale="+locale+"&return_to=%2Fsetup"))
+					run(t, tab, chromedp.Navigate(fixture.setupURL+"/setup"))
 					expectAttribute(t, tab, "html", "lang", locale)
 					expectTheme(t, tab, theme)
 					waitVisible(t, tab, `form[action="/setup"]`)
@@ -222,9 +222,9 @@ func TestSetupAccessibleAcrossLayouts(t *testing.T) {
 
 // TestSetupWizardCreatesOwnerThenDisables ports the setup validation and first-owner test.
 func TestSetupWizardCreatesOwnerThenDisables(t *testing.T) {
-	isolateFixtures(t, fixtureSetup)
-	tab := newTab(t, 1280, 900, "")
-	run(t, tab, chromedp.Navigate(setupURL+"/setup"))
+	fixture := newFixture(t, fixtureSetup)
+	tab := fixture.newTab(t, 1280, 900, "")
+	run(t, tab, chromedp.Navigate(fixture.setupURL+"/setup"))
 	clickByText(t, tab, "Next")
 	expectFocused(t, tab, "#email")
 	fillByLabel(t, tab, "Email", "setup-owner@example.com")
@@ -234,19 +234,19 @@ func TestSetupWizardCreatesOwnerThenDisables(t *testing.T) {
 	waitVisible(t, tab, "#workspace")
 	fill(t, tab, "#workspace", "Setup smoke workspace")
 	click(t, tab, `form[action="/setup"] button[type="submit"]`)
-	eventually(t, tab, fmt.Sprintf("location.href === %s", jsString(setupURL+"/login")), "setup did not reach login")
+	eventually(t, tab, fmt.Sprintf("location.href === %s", jsString(fixture.setupURL+"/login")), "setup did not reach login")
 	waitVisible(t, tab, `form[action="/login"]`)
-	if status := responseStatus(t, tab, setupURL+"/setup"); status != 404 {
+	if status := responseStatus(t, tab, fixture.setupURL+"/setup"); status != 404 {
 		t.Fatalf("setup after completion status %d, want 404", status)
 	}
 }
 
 // TestLoginSystemThemeFollowsPreference ports the login system-theme test.
 func TestLoginSystemThemeFollowsPreference(t *testing.T) {
-	isolateFixtures(t)
+	fixture := newFixture(t)
 	for _, scheme := range []string{"light", "dark"} {
 		t.Run(scheme, func(t *testing.T) {
-			tab := newTab(t, 1280, 900, scheme)
+			tab := fixture.newTab(t, 1280, 900, scheme)
 			navigate(t, tab, "/login")
 			expectTheme(t, tab, "system")
 			want := "#f3f6fa"
@@ -263,8 +263,8 @@ func TestLoginSystemThemeFollowsPreference(t *testing.T) {
 
 // TestInvalidLoginPreservesFormAndAlerts ports the invalid login test.
 func TestInvalidLoginPreservesFormAndAlerts(t *testing.T) {
-	isolateFixtures(t)
-	tab := newTab(t, 1280, 900, "")
+	fixture := newFixture(t)
+	tab := fixture.newTab(t, 1280, 900, "")
 	navigate(t, tab, "/login")
 	fillByLabel(t, tab, "Email", "missing-user@example.com")
 	fillByLabel(t, tab, "Password", "invalid-login-password-123")
@@ -279,7 +279,7 @@ func TestInvalidLoginPreservesFormAndAlerts(t *testing.T) {
 
 // TestLoginPageAccessibleAcrossLayouts ports the login page accessibility matrix.
 func TestLoginPageAccessibleAcrossLayouts(t *testing.T) {
-	isolateFixtures(t)
+	fixture := newFixture(t)
 	for _, viewport := range []string{"desktop", "mobile"} {
 		for _, theme := range []string{"light", "dark"} {
 			for _, locale := range []string{"en", "es"} {
@@ -288,7 +288,7 @@ func TestLoginPageAccessibleAcrossLayouts(t *testing.T) {
 					width, height = 390, 844
 				}
 				t.Run(fmt.Sprintf("%s-%s-%s", viewport, theme, locale), func(t *testing.T) {
-					tab := newTab(t, width, height, theme)
+					tab := fixture.newTab(t, width, height, theme)
 					setTheme(t, tab, theme)
 					navigate(t, tab, "/language?locale="+locale+"&return_to=%2Flogin")
 					navigate(t, tab, "/login")
@@ -305,8 +305,8 @@ func TestLoginPageAccessibleAcrossLayouts(t *testing.T) {
 }
 
 func TestWorkspaceHomePassesAxe(t *testing.T) {
-	isolateFixtures(t)
-	tab := newTab(t, 1280, 900, "")
+	fixture := newFixture(t)
+	tab := fixture.newTab(t, 1280, 900, "")
 	signInAs(t, tab, fixtureOwnerEmail, fixturePassword)
 	if eval[bool](t, tab, `location.pathname === "/"`) {
 		click(t, tab, ".cards a")

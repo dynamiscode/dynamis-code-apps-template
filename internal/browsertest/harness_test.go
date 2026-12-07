@@ -42,11 +42,9 @@ const (
 )
 
 var (
-	baseURL          string
 	repoRoot         string
 	binaryDir        string
 	seededDB         []byte
-	allocCtx         context.Context
 	chromeCandidates = []string{
 		"/opt/google/chrome/chrome",
 		"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
@@ -125,7 +123,16 @@ const (
 	fixtureUX
 )
 
-func isolateFixtures(t *testing.T, roles ...fixtureRole) {
+type browserFixture struct {
+	baseURL, membersURL, membersDBFile, appDBFile string
+	oidcURL, setupURL, uxURL                      string
+	allocCtx                                      context.Context
+	serverLog                                     *bytes.Buffer
+}
+
+type fixtureContextKey struct{}
+
+func newFixture(t *testing.T, roles ...fixtureRole) *browserFixture {
 	t.Helper()
 	requested := fixtureMain
 	if len(roles) != 0 {
@@ -134,31 +141,63 @@ func isolateFixtures(t *testing.T, roles ...fixtureRole) {
 			requested |= role
 		}
 	}
-	cleanup, err := startFixtures(requested)
+	f := &browserFixture{}
+	cleanup, err := f.startFixtures(requested)
 	if err != nil {
 		t.Fatalf("browsertest fixtures: %v", err)
 	}
 	t.Cleanup(func() {
-		if t.Failed() && serverLog != nil {
-			t.Logf("--- main server log ---\n%s", serverLog.String())
-		}
 		cleanup()
+		if t.Failed() && f.serverLog != nil {
+			t.Logf("--- main server log ---\n%s", f.serverLog.String())
+		}
 	})
+	return f
 }
 
 func TestFixtureIsolationFirst(t *testing.T) {
-	isolateFixtures(t, fixtureMain, fixtureMembers)
-	checkFixtureIsolation(t)
+	t.Parallel()
+	f := newFixture(t, fixtureMain, fixtureMembers)
+	checkFixtureIsolation(t, f)
 }
 
 func TestFixtureIsolationSecond(t *testing.T) {
-	isolateFixtures(t, fixtureMain, fixtureMembers)
-	checkFixtureIsolation(t)
+	t.Parallel()
+	f := newFixture(t, fixtureMain, fixtureMembers)
+	checkFixtureIsolation(t, f)
 }
 
-func checkFixtureIsolation(t *testing.T) {
+func TestFixtureIsolationConcurrent(t *testing.T) {
+	first := newFixture(t, fixtureMain, fixtureMembers)
+	second := newFixture(t, fixtureMain, fixtureMembers)
+	checkFixtureIsolation(t, first)
+
+	for _, path := range []string{second.appDBFile, second.membersDBFile} {
+		db, err := sql.Open("sqlite", path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { db.Close() })
+		var markers int
+		if err := db.QueryRow(`SELECT COUNT(*) FROM notifications WHERE title = 'fixture isolation marker'`).Scan(&markers); err != nil {
+			t.Fatal(err)
+		}
+		if markers != 0 {
+			t.Fatalf("%s: other fixture left %d notifications", path, markers)
+		}
+	}
+	for _, f := range []*browserFixture{first, second} {
+		tab := f.newTab(t, 800, 600, "")
+		navigate(t, tab, "/health/ready")
+		if got := eval[string](t, tab, "location.origin"); got != f.baseURL {
+			t.Fatalf("tab origin = %q, want %q", got, f.baseURL)
+		}
+	}
+}
+
+func checkFixtureIsolation(t *testing.T, f *browserFixture) {
 	t.Helper()
-	for _, path := range []string{appDBFile, membersDBFile} {
+	for _, path := range []string{f.appDBFile, f.membersDBFile} {
 		db, err := sql.Open("sqlite", path)
 		if err != nil {
 			t.Fatal(err)
@@ -190,7 +229,7 @@ func checkFixtureIsolation(t *testing.T) {
 }
 
 // startFixtures creates independent servers, databases, and storage for one test.
-func startFixtures(roles fixtureRole) (func(), error) {
+func (f *browserFixture) startFixtures(roles fixtureRole) (func(), error) {
 	dir, err := os.MkdirTemp("", "browsertest-")
 	if err != nil {
 		return nil, err
@@ -206,12 +245,10 @@ func startFixtures(roles fixtureRole) (func(), error) {
 		return nil, err
 	}
 
-	baseURL, membersURL, oidcURL, setupURL, uxURL = "", "", "", "", ""
-	serverLog = nil
 	appDB := filepath.Join(dir, "app.db")
-	appDBFile = appDB
+	f.appDBFile = appDB
 	membersDB := filepath.Join(dir, "members.db")
-	membersDBFile = membersDB
+	f.membersDBFile = membersDB
 	if roles&fixtureMain != 0 {
 		if err := os.WriteFile(appDB, seededDB, 0o600); err != nil {
 			return fail(err)
@@ -257,8 +294,8 @@ func startFixtures(roles fixtureRole) (func(), error) {
 			args = append(args, "postgres:16-alpine", filepath.Join(binaryDir, "server-linux"))
 			server = exec.Command("docker", args...)
 		}
-		serverLog = &bytes.Buffer{}
-		server.Stdout, server.Stderr = serverLog, serverLog
+		f.serverLog = &bytes.Buffer{}
+		server.Stdout, server.Stderr = f.serverLog, f.serverLog
 		if err := server.Start(); err != nil {
 			return fail(err)
 		}
@@ -267,11 +304,12 @@ func startFixtures(roles fixtureRole) (func(), error) {
 				_ = exec.Command("docker", "rm", "-f", containerName).Run()
 			}
 			_ = server.Process.Kill()
-			_, _ = server.Process.Wait()
+			_ = server.Wait()
 		})
-		baseURL = fmt.Sprintf("http://127.0.0.1:%d", port)
-		if err := waitReady(baseURL + "/health/ready"); err != nil {
-			return fail(fmt.Errorf("%w: %s", err, serverLog.String()))
+		f.baseURL = fmt.Sprintf("http://127.0.0.1:%d", port)
+		if err := waitReady(f.baseURL + "/health/ready"); err != nil {
+			cleanup()
+			return nil, fmt.Errorf("%w: %s", err, f.serverLog.String())
 		}
 	}
 
@@ -294,10 +332,10 @@ func startFixtures(roles fixtureRole) (func(), error) {
 		}
 		cleanups = append(cleanups, func() {
 			_ = unkeyed.Process.Kill()
-			_, _ = unkeyed.Process.Wait()
+			_ = unkeyed.Wait()
 		})
-		membersURL = fmt.Sprintf("http://127.0.0.1:%d", unkeyedPort)
-		if err := waitReady(membersURL + "/health/ready"); err != nil {
+		f.membersURL = fmt.Sprintf("http://127.0.0.1:%d", unkeyedPort)
+		if err := waitReady(f.membersURL + "/health/ready"); err != nil {
 			return fail(err)
 		}
 	}
@@ -317,10 +355,10 @@ func startFixtures(roles fixtureRole) (func(), error) {
 		}
 		cleanups = append(cleanups, func() {
 			_ = oidc.Process.Kill()
-			_, _ = oidc.Process.Wait()
+			_ = oidc.Wait()
 		})
-		oidcURL = fmt.Sprintf("http://127.0.0.1:%d", oidcPort)
-		if err := waitReady(oidcURL + "/health/ready"); err != nil {
+		f.oidcURL = fmt.Sprintf("http://127.0.0.1:%d", oidcPort)
+		if err := waitReady(f.oidcURL + "/health/ready"); err != nil {
 			return fail(err)
 		}
 	}
@@ -341,10 +379,10 @@ func startFixtures(roles fixtureRole) (func(), error) {
 		}
 		cleanups = append(cleanups, func() {
 			_ = setup.Process.Kill()
-			_, _ = setup.Process.Wait()
+			_ = setup.Wait()
 		})
-		setupURL = fmt.Sprintf("http://127.0.0.1:%d", setupPort)
-		if err := waitReady(setupURL + "/health/ready"); err != nil {
+		f.setupURL = fmt.Sprintf("http://127.0.0.1:%d", setupPort)
+		if err := waitReady(f.setupURL + "/health/ready"); err != nil {
 			return fail(err)
 		}
 	}
@@ -365,10 +403,10 @@ func startFixtures(roles fixtureRole) (func(), error) {
 		}
 		cleanups = append(cleanups, func() {
 			_ = ux.Process.Kill()
-			_, _ = ux.Process.Wait()
+			_ = ux.Wait()
 		})
-		uxURL = fmt.Sprintf("http://127.0.0.1:%d", uxPort)
-		if err := waitReady(uxURL + "/health/ready"); err != nil {
+		f.uxURL = fmt.Sprintf("http://127.0.0.1:%d", uxPort)
+		if err := waitReady(f.uxURL + "/health/ready"); err != nil {
 			return fail(err)
 		}
 	}
@@ -378,7 +416,7 @@ func startFixtures(roles fixtureRole) (func(), error) {
 		return fail(err)
 	}
 	cleanups = append(cleanups, stopBrowser)
-	allocCtx = browserCtx
+	f.allocCtx = browserCtx
 	return cleanup, nil
 }
 
@@ -447,9 +485,9 @@ func chromePath() string {
 
 // newTab opens a fresh page at the viewport with the given color scheme and
 // reduced motion, as the Playwright config did.
-func newTab(t *testing.T, width, height int64, colorScheme string) context.Context {
+func (f *browserFixture) newTab(t *testing.T, width, height int64, colorScheme string) context.Context {
 	t.Helper()
-	tab, cancelTab := chromedp.NewContext(allocCtx)
+	tab, cancelTab := chromedp.NewContext(context.WithValue(f.allocCtx, fixtureContextKey{}, f))
 	t.Cleanup(cancelTab)
 	// The first action on a tab owns its browser, so start it on the root
 	// context before any per-action timeout is derived from it.
@@ -470,7 +508,7 @@ func newTab(t *testing.T, width, height int64, colorScheme string) context.Conte
 // setTheme stores the theme cookie for the server, as the page's own preference does.
 func setTheme(t *testing.T, tab context.Context, theme string) {
 	t.Helper()
-	call(t, tab, network.SetCookie, network.SetCookieParams{Name: "theme", Value: theme, URL: baseURL, Path: "/"})
+	call(t, tab, network.SetCookie, network.SetCookieParams{Name: "theme", Value: theme, URL: tab.Value(fixtureContextKey{}).(*browserFixture).baseURL, Path: "/"})
 }
 
 // run performs browser actions under actionWait so a missing element fails the test.
@@ -570,7 +608,7 @@ func press(t *testing.T, tab context.Context, key string) {
 
 func navigate(t *testing.T, tab context.Context, path string) {
 	t.Helper()
-	run(t, tab, chromedp.Navigate(baseURL+path))
+	run(t, tab, chromedp.Navigate(tab.Value(fixtureContextKey{}).(*browserFixture).baseURL+path))
 }
 
 func attribute(t *testing.T, tab context.Context, selector, name string) string {
@@ -696,24 +734,6 @@ func settle(t *testing.T, tab context.Context) {
 		time.Sleep(50 * time.Millisecond)
 	}
 }
-
-// oidcURL and setupURL are the OIDC fixture and the empty-database setup server.
-var oidcURL, setupURL string
-
-// serverLog collects the main server's output, printed when a run fails.
-var serverLog *bytes.Buffer
-
-// membersURL is the server without webhook encryption configured.
-var membersURL string
-
-// membersDBFile is the unkeyed server's database, for fixtures that write to it directly.
-var membersDBFile string
-
-// appDBFile is the main server's database, for fixtures that inspect it.
-var appDBFile string
-
-// uxURL is a fresh server for the form UX journey, which creates its own owner.
-var uxURL string
 
 // navigationWait bounds a page load whose response status is read; CI runners can be slow.
 const navigationWait = 15 * time.Second

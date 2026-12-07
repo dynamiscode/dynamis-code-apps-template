@@ -13,8 +13,8 @@ import (
 )
 
 func TestTransactionsEntryJourney(t *testing.T) {
-	isolateFixtures(t)
-	tab := newTab(t, 1280, 900, "")
+	fixture := newFixture(t)
+	tab := fixture.newTab(t, 1280, 900, "")
 	signIn(t, tab)
 	if eval[bool](t, tab, `location.pathname === "/"`) {
 		click(t, tab, ".cards a")
@@ -150,8 +150,8 @@ func TestTransactionsEntryJourney(t *testing.T) {
 }
 
 func TestTransactionsExpenseCategories(t *testing.T) {
-	isolateFixtures(t)
-	tab := newTab(t, 390, 844, "")
+	fixture := newFixture(t)
+	tab := fixture.newTab(t, 390, 844, "")
 	acceptDialogs(tab)
 	signIn(t, tab)
 	if eval[bool](t, tab, `location.pathname === "/"`) {

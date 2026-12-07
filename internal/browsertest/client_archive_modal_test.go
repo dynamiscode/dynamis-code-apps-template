@@ -23,10 +23,10 @@ func createArchiveClient(t *testing.T, tab context.Context, listPath, name strin
 }
 
 func TestClientArchiveModal(t *testing.T) {
-	isolateFixtures(t)
+	fixture := newFixture(t)
 	for _, surface := range []string{"list", "detail"} {
 		t.Run(surface, func(t *testing.T) {
-			tab := newTab(t, 1280, 900, "")
+			tab := fixture.newTab(t, 1280, 900, "")
 			openClients(t, tab)
 			listPath := eval[string](t, tab, "location.pathname")
 			prefix := fmt.Sprintf("Archive modal %d", time.Now().UnixNano())
@@ -92,8 +92,8 @@ func TestClientArchiveModal(t *testing.T) {
 }
 
 func TestClientArchiveWithoutJavaScript(t *testing.T) {
-	isolateFixtures(t)
-	tab := newTab(t, 1280, 900, "")
+	fixture := newFixture(t)
+	tab := fixture.newTab(t, 1280, 900, "")
 	openClients(t, tab)
 	listPath := eval[string](t, tab, "location.pathname")
 	name := fmt.Sprintf("Archive fallback %d", time.Now().UnixNano())

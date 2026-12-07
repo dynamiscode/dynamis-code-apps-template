@@ -32,8 +32,8 @@ func selectEngagementStage(t *testing.T, tab context.Context, name string) {
 }
 
 func TestEngagementFallbackAndRoles(t *testing.T) {
-	isolateFixtures(t)
-	owner := newTab(t, 1280, 900, "")
+	fixture := newFixture(t)
+	owner := fixture.newTab(t, 1280, 900, "")
 	signIn(t, owner)
 	workspace := openWorkspaceSettings(t, owner, "/engagement-stages")
 	suffix := fmt.Sprint(time.Now().UnixNano())
@@ -96,8 +96,8 @@ func TestEngagementFallbackAndRoles(t *testing.T) {
 	if !eval[bool](t, owner, `Boolean(document.querySelector('.feature-list-heading-actions details > summary'))`) {
 		t.Fatal("owner cannot manage engagement settings")
 	}
-	viewer := inviteMember(t, owner, workspace, "engagement-viewer-"+suffix+"@example.com", "viewer")
-	member := newTab(t, 1280, 900, "")
+	viewer := fixture.inviteMember(t, owner, workspace, "engagement-viewer-"+suffix+"@example.com", "viewer")
+	member := fixture.newTab(t, 1280, 900, "")
 	signInAs(t, member, fixtureMemberEmail, fixtureMemberPass)
 	for _, tc := range []struct {
 		name   string
@@ -156,8 +156,8 @@ func TestEngagementFallbackAndRoles(t *testing.T) {
 }
 
 func TestEngagementDialogsRestoreKeyboardFocus(t *testing.T) {
-	isolateFixtures(t)
-	tab := newTab(t, 1280, 900, "")
+	fixture := newFixture(t)
+	tab := fixture.newTab(t, 1280, 900, "")
 	signIn(t, tab)
 	workspace := openWorkspaceSettings(t, tab, "/engagements")
 	trigger := "[data-engagement-create]"
@@ -179,8 +179,8 @@ func TestEngagementDialogsRestoreKeyboardFocus(t *testing.T) {
 }
 
 func TestStageAddModalCloseAndCreate(t *testing.T) {
-	isolateFixtures(t)
-	tab := newTab(t, 1280, 900, "")
+	fixture := newFixture(t)
+	tab := fixture.newTab(t, 1280, 900, "")
 	signIn(t, tab)
 	workspace := openWorkspaceSettings(t, tab, "/engagement-stages")
 	trigger := "#stages details > summary"

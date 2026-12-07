@@ -12,8 +12,8 @@ import (
 )
 
 func TestClientsListHeightAndScrolling(t *testing.T) {
-	isolateFixtures(t)
-	tab := newTab(t, 1280, 900, "")
+	fixture := newFixture(t)
+	tab := fixture.newTab(t, 1280, 900, "")
 	openClients(t, tab)
 	path := eval[string](t, tab, `location.pathname`)
 	prefix := fmt.Sprintf("List height %d", time.Now().UnixNano())

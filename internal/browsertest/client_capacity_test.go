@@ -19,16 +19,16 @@ import (
 )
 
 func TestClientCapacityRecoveryJourney(t *testing.T) {
-	isolateFixtures(t, fixtureNone)
-	testClientCapacityRecoveryJourney(t, config.SQLite)
+	fixture := newFixture(t, fixtureNone)
+	fixture.testClientCapacityRecoveryJourney(t, config.SQLite)
 }
 
 func TestClientCapacityPostgresRecoveryJourney(t *testing.T) {
-	isolateFixtures(t, fixtureNone)
-	testClientCapacityRecoveryJourney(t, config.Postgres)
+	fixture := newFixture(t, fixtureNone)
+	fixture.testClientCapacityRecoveryJourney(t, config.Postgres)
 }
 
-func testClientCapacityRecoveryJourney(t *testing.T, driver config.DatabaseDriver) {
+func (fixture *browserFixture) testClientCapacityRecoveryJourney(t *testing.T, driver config.DatabaseDriver) {
 	t.Helper()
 	ctx := context.Background()
 	cfg, err := config.LoadFrom(func(string) (string, bool) { return "", false })
@@ -70,10 +70,8 @@ func testClientCapacityRecoveryJourney(t *testing.T, driver config.DatabaseDrive
 	handler.EnableClients(clients.NewService(db, driver, auth, 50), nil)
 	server := httptest.NewServer(handler.Routes())
 	defer server.Close()
-	previousURL := baseURL
-	baseURL = server.URL
-	defer func() { baseURL = previousURL }()
-	tab := newTab(t, 320, 800, "")
+	fixture.baseURL = server.URL
+	tab := fixture.newTab(t, 320, 800, "")
 	signInAs(t, tab, fixtureOwnerEmail, fixturePassword)
 	navigate(t, tab, "/workspaces/"+owner.WorkspaceID.String()+"/clients/new")
 	fillByLabel(t, tab, "Display name", "Retained draft")

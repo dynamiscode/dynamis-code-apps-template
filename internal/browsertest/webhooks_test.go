@@ -53,8 +53,8 @@ func responseHeaders(t *testing.T, tab context.Context, urlPart, method string) 
 // TestWebhookRegistryAndDeliveryHistory ports the webhook registry and delivery history test.
 // The viewport screenshots are deferred to the baseline recapture.
 func TestWebhookRegistryAndDeliveryHistory(t *testing.T) {
-	isolateFixtures(t)
-	tab := newTab(t, 1280, 900, "")
+	fixture := newFixture(t)
+	tab := fixture.newTab(t, 1280, 900, "")
 	signInAs(t, tab, fixtureOwnerEmail, fixturePassword)
 	workspacePath := openWorkspaceSettings(t, tab, "/settings/webhooks")
 	receiver := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
