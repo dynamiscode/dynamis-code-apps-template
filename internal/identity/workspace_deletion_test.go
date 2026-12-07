@@ -256,3 +256,48 @@ func TestWorkspaceDeletionReviewsControlsWithoutExposingDescendants(t *testing.T
 		t.Fatalf("changed connection: %v", err)
 	}
 }
+
+func TestWorkspaceDeletionReviewWithoutChildrenIncludesOwnControls(t *testing.T) {
+	s, db := newTestService(t)
+	ctx := context.Background()
+	root := bootstrapOwner(t, s)
+	workspace := insertWorkspace(t, s, db, "Managed")
+	insertMembership(t, s, db, workspace, root.UserID, Owner)
+	if _, err := db.Exec(`INSERT INTO managed_workspace_relationships (workspace_id, managing_workspace_id, created_at, grants) VALUES (?, ?, ?, ?)`, workspace, root.WorkspaceID, timestamp(s.now()), encodeManagementGrants(unrestrictedManagementGrants())); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO managed_feature_restrictions (workspace_id, feature) VALUES (?, 'clients')`, workspace); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO managed_email_connections (workspace_id, managing_workspace_id, provider, sender_address, sender_name, host, port, username, encrypted_password, secret_key_version, encrypted_account_token, account_secret_key_version, sender_domain_status, source_updated_at, updated_at) VALUES (?, ?, 'smtp', 'sender@example.com', '', 'localhost', 25, '', 'secret-ciphertext', 1, '', 0, '', ?, ?)`, workspace, root.WorkspaceID, timestamp(s.now()), timestamp(s.now())); err != nil {
+		t.Fatal(err)
+	}
+	actor := mustAuthorize(t, s, root.UserID, workspace, WorkspaceDelete)
+	preview, err := s.PreviewWorkspaceDeletion(ctx, actor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	encoded, err := json.Marshal(preview.ControlDetails)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(preview.DirectChildren) != 0 || !strings.Contains(string(encoded), `"resource":"clients"`) || !strings.Contains(string(encoded), `"value":"sender@example.com"`) || strings.Contains(string(encoded), "secret-ciphertext") {
+		t.Fatalf("preview children=%v controls=%s", preview.DirectChildren, encoded)
+	}
+	if _, err := db.Exec(`UPDATE managed_email_connections SET encrypted_password = 'changed-ciphertext' WHERE workspace_id = ?`, workspace); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteWorkspace(ctx, actor, preview.ConsequenceToken, AuditContext{}); !errors.Is(err, ErrWorkspaceDeletionChanged) {
+		t.Fatalf("changed connection: %v", err)
+	}
+	preview, err = s.PreviewWorkspaceDeletion(ctx, actor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`DELETE FROM managed_feature_restrictions WHERE workspace_id = ? AND feature = 'clients'`, workspace); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteWorkspace(ctx, actor, preview.ConsequenceToken, AuditContext{}); !errors.Is(err, ErrWorkspaceDeletionChanged) {
+		t.Fatalf("changed feature restriction: %v", err)
+	}
+}

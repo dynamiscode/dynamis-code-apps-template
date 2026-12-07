@@ -61,7 +61,7 @@ func (s *Service) deletionConsequences(ctx context.Context, tx *sql.Tx, actor Pr
 			}
 			for _, category := range []ManagementCategory{ManagementLimits, ManagementFeatures, ManagementConnections} {
 				right, _ := grants.intersect(allowed).category(category)
-				snapshot.Controls = append(snapshot.Controls, deletionControlState{WorkspaceDeletionControl: WorkspaceDeletionControl{WorkspaceName: target.Name, Kind: "authority", Resource: string(category), Value: deletionRight(right), Source: snapshot.ManagerName, Effect: "removed"}, Target: target.ID, Owner: snapshot.ManagerID, Visible: true})
+				snapshot.Controls = append(snapshot.Controls, deletionControlState{WorkspaceDeletionControl: WorkspaceDeletionControl{WorkspaceName: target.Name, Kind: "authority", Resource: string(category), Value: deletionRight(right), Source: snapshot.ManagerName, Effect: "unavailable"}, Target: target.ID, Owner: snapshot.ManagerID, Visible: true})
 			}
 		}
 		visible := map[ManagementCategory]bool{}
@@ -105,7 +105,9 @@ func (s *Service) deletionConsequences(ctx context.Context, tx *sql.Tx, actor Pr
 				return err
 			}
 			effect := "retained"
-			if target.ID == actor.WorkspaceID || current == actor.WorkspaceID {
+			if target.ID == actor.WorkspaceID {
+				effect = "unavailable"
+			} else if current == actor.WorkspaceID {
 				effect = "removed"
 			}
 			for _, limit := range []struct {
@@ -136,7 +138,9 @@ func (s *Service) deletionConsequences(ctx context.Context, tx *sql.Tx, actor Pr
 					return err
 				}
 				featureEffect := "retained"
-				if target.ID == actor.WorkspaceID || current == actor.WorkspaceID {
+				if target.ID == actor.WorkspaceID {
+					featureEffect = "unavailable"
+				} else if current == actor.WorkspaceID {
 					featureEffect = "removed"
 				} else if current == target.ID {
 					featureEffect = "transferred"
@@ -223,7 +227,7 @@ func visibleDeletionControls(snapshot deletionSnapshot) []WorkspaceDeletionContr
 	}
 	for _, connection := range snapshot.Connections {
 		if connection.Target == snapshot.WorkspaceID {
-			result = append(result, WorkspaceDeletionControl{WorkspaceName: snapshot.WorkspaceName, Kind: "connections", Resource: connection.Provider, Value: connection.Sender, Source: connection.Source, Effect: "removed"})
+			result = append(result, WorkspaceDeletionControl{WorkspaceName: snapshot.WorkspaceName, Kind: "connections", Resource: connection.Provider, Value: connection.Sender, Source: connection.Source, Effect: "unavailable"})
 			continue
 		}
 		for _, child := range snapshot.Children {
