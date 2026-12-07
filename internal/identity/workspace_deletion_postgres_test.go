@@ -243,3 +243,54 @@ func TestPostgresScheduledDeletionContinuesPastPersistentFailure(t *testing.T) {
 		}
 	}
 }
+
+func TestPostgresWorkspaceDeletionReviewDetectsChangedControlsAndConnections(t *testing.T) {
+	ctx := context.Background()
+	db := testdb.Postgres(t)
+	s, err := NewService(db, config.Postgres)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, err := s.BootstrapFirstOwner(ctx, BootstrapInput{Email: "root@example.com", Password: "long-enough-password", WorkspaceName: "Root"}, AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var workspace, child WorkspaceID
+	for _, target := range []struct {
+		id   *WorkspaceID
+		name string
+	}{{&workspace, "Managed"}, {&child, "Child"}} {
+		if err := s.queryRow(ctx, db, `INSERT INTO workspaces (name, locale, created_at) VALUES (?, ?, ?) RETURNING id`, target.name, "en", timestamp(s.now())).Scan(target.id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.exec(ctx, db, `INSERT INTO workspace_members (workspace_id, user_id, role, created_at) VALUES (?, ?, ?, ?)`, workspace, root.UserID, Owner, timestamp(s.now())); err != nil {
+		t.Fatal(err)
+	}
+	for _, edge := range [][2]WorkspaceID{{workspace, root.WorkspaceID}, {child, workspace}} {
+		if _, err := s.exec(ctx, db, `INSERT INTO managed_workspace_relationships (workspace_id, managing_workspace_id, created_at, grants) VALUES (?, ?, ?, ?)`, edge[0], edge[1], timestamp(s.now()), encodeManagementGrants(unrestrictedManagementGrants())); err != nil {
+			t.Fatal(err)
+		}
+	}
+	actor := mustAuthorize(t, s, root.UserID, workspace, WorkspaceDelete)
+	preview, err := s.PreviewWorkspaceDeletion(ctx, actor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.exec(ctx, db, `INSERT INTO managed_workspace_limits (workspace_id, membership_limit) VALUES (?, 7)`, workspace); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteWorkspace(ctx, actor, preview.ConsequenceToken, AuditContext{}); !errors.Is(err, ErrWorkspaceDeletionChanged) {
+		t.Fatalf("changed limit: %v", err)
+	}
+	preview, err = s.PreviewWorkspaceDeletion(ctx, actor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.exec(ctx, db, `INSERT INTO managed_email_connections (workspace_id, managing_workspace_id, provider, sender_address, sender_name, host, port, username, encrypted_password, secret_key_version, encrypted_account_token, account_secret_key_version, sender_domain_status, source_updated_at, updated_at) VALUES (?, ?, 'smtp', 'sender@example.com', '', 'localhost', 25, '', 'secret-ciphertext', 1, '', 0, '', ?, ?)`, child, workspace, timestamp(s.now()), timestamp(s.now())); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteWorkspace(ctx, actor, preview.ConsequenceToken, AuditContext{}); !errors.Is(err, ErrWorkspaceDeletionChanged) {
+		t.Fatalf("changed connection: %v", err)
+	}
+}
