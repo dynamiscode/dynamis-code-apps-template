@@ -10,9 +10,9 @@ import (
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 )
 
-// Migration 000020 rebuilds files with integer keys. Existing rows must keep
-// their object keys, and a deleted key must never be reused.
-func TestSQLiteFileShortIDMigrationPreservesRowsAndNeverReusesKeys(t *testing.T) {
+// Migration 000020 rebuilds files with integer keys. The full upgrade preserves
+// object keys, blocks unproven deletion, and allocates distinct public IDs.
+func TestSQLiteFileShortIDMigrationPreservesRowsAndProtectsKeys(t *testing.T) {
 	t.Parallel()
 
 	db, err := Open(context.Background(), config.Database{
@@ -63,8 +63,12 @@ func TestSQLiteFileShortIDMigrationPreservesRowsAndNeverReusesKeys(t *testing.T)
 	if key == 0 || objectKey != "ws/object" {
 		t.Fatalf("rebuilt row = (%d, %q), want an integer key and the original object key", key, objectKey)
 	}
-	if _, err := db.Exec("DELETE FROM files WHERE id = ?", key); err != nil {
-		t.Fatal(err)
+	if _, err := db.Exec("DELETE FROM files WHERE id = ?", key); err == nil {
+		t.Fatal("unproven retained-file deletion succeeded")
+	}
+	var retained int64
+	if err := db.QueryRow("SELECT size FROM files WHERE id = ?", key).Scan(&retained); err != nil || retained != 5 {
+		t.Fatalf("unproven deletion released retained charge: %d, %v", retained, err)
 	}
 	var next int64
 	if err := db.QueryRow(`INSERT INTO files (workspace_id, object_key, original_name, size, status, created_at, updated_at)
@@ -72,6 +76,6 @@ func TestSQLiteFileShortIDMigrationPreservesRowsAndNeverReusesKeys(t *testing.T)
 		t.Fatal(err)
 	}
 	if next == key {
-		t.Fatalf("deleted file key %d was reused", key)
+		t.Fatalf("existing file key %d was reused", key)
 	}
 }

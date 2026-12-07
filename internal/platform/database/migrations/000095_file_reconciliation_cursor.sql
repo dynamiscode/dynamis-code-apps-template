@@ -29,6 +29,18 @@ CREATE TABLE file_reconciliation_progress (
     hash_state TEXT NOT NULL
 );
 
+CREATE TABLE file_s3_progress (
+    file_id BIGINT PRIMARY KEY REFERENCES files(id) ON DELETE CASCADE,
+    object_key TEXT NOT NULL,
+    expected_digest TEXT NOT NULL,
+    writer_token TEXT NOT NULL,
+    provider TEXT NOT NULL,
+    object_version TEXT NOT NULL,
+    object_size BIGINT NOT NULL CHECK (object_size >= 0),
+    byte_offset BIGINT NOT NULL CHECK (byte_offset >= 0),
+    hash_state TEXT NOT NULL
+);
+
 CREATE TABLE file_s3_verification (
     file_id BIGINT PRIMARY KEY REFERENCES files(id) ON DELETE CASCADE,
     object_key TEXT NOT NULL,
