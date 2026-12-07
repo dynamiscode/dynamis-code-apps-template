@@ -210,6 +210,11 @@ Do not restore traffic until the new version is running and reconciliation
 alerts have been reviewed. Unknown staging or an S3-compatible backend without
 provable writer quiescence can keep capacity blocked; do not clear its charge
 without independently verified cleanup.
+An upload rejected before object storage is contacted can release its
+reservation after the owning process confirms its staging data was removed.
+If that confirmation is lost in a crash or cleanup fails, the charge remains;
+another instance cannot assume it removed staging on the original host.
+
 Migration 000095 coordinates cleanup and retained-object checks across instances.
 Scheduled passes inspect at most 16 stale operations, 16 reservations, and four
 ready objects. Local ready-object verification uses durable checkpoints and
@@ -253,6 +258,11 @@ has stopped and identify an immutable object version for each exact key. Contact
 the operator responsible for a verified migration of the retained lineage and
 charges; a successful GET alone is not sufficient evidence, and operators must
 not clear uncertainty manually.
+Version-pinned reads or deletion of one version do not fence delayed writes.
+Permanent S3 removal additionally requires provider-backed per-key fencing of
+all in-flight and future writes, complete deletion of every object version and
+delete marker, and authoritative confirmation that none remain. The current
+adapter cannot establish that proof.
 
 Migration 000003 declares the nullable item creator that deleting an account
 relies on; migration 000009 is an empty placeholder kept for history. Migration 000013 preserves upgrades from
