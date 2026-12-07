@@ -15,7 +15,8 @@ import (
 )
 
 func TestPublicIntakeLongConsentReflow(t *testing.T) {
-	owner := newTab(t, 1280, 900, "light")
+	fixture := newFixture(t)
+	owner := fixture.newTab(t, 1280, 900, "light")
 	signIn(t, owner)
 	if eval[bool](t, owner, `location.pathname === "/"`) {
 		click(t, owner, ".cards a")
@@ -38,7 +39,7 @@ func TestPublicIntakeLongConsentReflow(t *testing.T) {
 		width, height int64
 	}{{"mobile-dark", "dark", 390, 844}, {"desktop-light", "light", 1440, 900}} {
 		t.Run(tc.name, func(t *testing.T) {
-			tab := newTab(t, tc.width, tc.height, tc.theme)
+			tab := fixture.newTab(t, tc.width, tc.height, tc.theme)
 			setTheme(t, tab, tc.theme)
 			run(t, tab, chromedp.Navigate(link))
 			waitVisible(t, tab, `input[name=consent]`)
@@ -73,7 +74,7 @@ func TestPublicIntakeLongConsentReflow(t *testing.T) {
 	}
 
 	t.Run("success-without-javascript", func(t *testing.T) {
-		tab := newTab(t, 390, 844, "light")
+		tab := fixture.newTab(t, 390, 844, "light")
 		call(t, tab, emulation.SetScriptExecutionDisabled, emulation.SetScriptExecutionDisabledParams{Value: true})
 		run(t, tab, chromedp.Navigate(link))
 		waitVisible(t, tab, `input[name=consent]`)

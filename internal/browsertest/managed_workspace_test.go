@@ -14,7 +14,8 @@ import (
 )
 
 func TestManagedWorkspaceCreationJourney(t *testing.T) {
-	tab := newTab(t, 320, 800, "")
+	fixture := newFixture(t)
+	tab := fixture.newTab(t, 320, 800, "")
 	signInAs(t, tab, fixtureOwnerEmail, fixturePassword)
 	workspacePath := openWorkspaceSettings(t, tab, "/settings/general")
 	navigate(t, tab, workspacePath+"/settings/managed-workspaces")
@@ -39,13 +40,13 @@ func TestManagedWorkspaceCreationJourney(t *testing.T) {
 	expectAxeClean(t, tab)
 	run(t, tab, chromedp.Focus(`div[role="region"][aria-label="Workspace creation invitations table"]`))
 	expectFocused(t, tab, `div[role="region"][aria-label="Workspace creation invitations table"]`)
-	call(t, tab, browser.SetPermission, browser.SetPermissionParams{Permission: &browser.PermissionDescriptor{Name: "clipboard-read"}, Setting: browser.PermissionSettingGranted, Origin: baseURL})
+	call(t, tab, browser.SetPermission, browser.SetPermissionParams{Permission: &browser.PermissionDescriptor{Name: "clipboard-read"}, Setting: browser.PermissionSettingGranted, Origin: fixture.baseURL})
 	click(t, tab, `button[data-copy-target="managed-invitation-link"]`)
 	eventually(t, tab, `document.querySelector("[data-copy-status]").textContent.trim() !== ""`, "copy did not report completion")
 	link := eval[string](t, tab, `document.querySelector('input[aria-label="Invitation link"]').value`)
 	absoluteLink := link
 	if strings.HasPrefix(absoluteLink, "/") {
-		absoluteLink = baseURL + absoluteLink
+		absoluteLink = fixture.baseURL + absoluteLink
 	}
 	if clipboard := eval[string](t, tab, `navigator.clipboard.readText()`, awaitPromise); clipboard != absoluteLink {
 		t.Fatalf("clipboard did not contain the invitation link")
@@ -57,7 +58,7 @@ func TestManagedWorkspaceCreationJourney(t *testing.T) {
 		t.Fatal("delivery failure was not explained")
 	}
 	if strings.HasPrefix(link, "/") {
-		link = baseURL + link
+		link = fixture.baseURL + link
 	}
 	run(t, tab, chromedp.Navigate(link))
 	waitVisible(t, tab, `form[action="/logout"] button`)
@@ -79,7 +80,8 @@ func TestManagedWorkspaceCreationJourney(t *testing.T) {
 }
 
 func TestManagedWorkspaceInvitationRotationAndRevocation(t *testing.T) {
-	tab := newTab(t, 320, 800, "")
+	fixture := newFixture(t)
+	tab := fixture.newTab(t, 320, 800, "")
 	signInAs(t, tab, fixtureOwnerEmail, fixturePassword)
 	workspacePath := openWorkspaceSettings(t, tab, "/settings/general")
 	navigate(t, tab, workspacePath+"/settings/managed-workspaces")
@@ -94,9 +96,9 @@ func TestManagedWorkspaceInvitationRotationAndRevocation(t *testing.T) {
 	if oldLink == newLink {
 		t.Fatal("resend did not rotate the invitation link")
 	}
-	recipient := newTab(t, 320, 800, "")
+	recipient := fixture.newTab(t, 320, 800, "")
 	if strings.HasPrefix(oldLink, "/") {
-		oldLink = baseURL + oldLink
+		oldLink = fixture.baseURL + oldLink
 	}
 	run(t, recipient, chromedp.Navigate(oldLink))
 	eventually(t, recipient, `document.body.textContent.includes("This invitation is unavailable")`, "old link remained usable")
@@ -104,14 +106,15 @@ func TestManagedWorkspaceInvitationRotationAndRevocation(t *testing.T) {
 	click(t, tab, `tbody tr:first-child button[value="revoke"]`)
 	eventually(t, tab, `document.body.textContent.includes("Revoked")`, "revocation was not displayed")
 	if strings.HasPrefix(newLink, "/") {
-		newLink = baseURL + newLink
+		newLink = fixture.baseURL + newLink
 	}
 	run(t, recipient, chromedp.Navigate(newLink))
 	eventually(t, recipient, `document.body.textContent.includes("This invitation is unavailable")`, "revoked link remained usable")
 }
 
 func TestManagedWorkspaceResendDifferentManagerJourney(t *testing.T) {
-	db, err := sql.Open("sqlite", appDBFile)
+	fixture := newFixture(t)
+	db, err := sql.Open("sqlite", fixture.appDBFile)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,7 +130,7 @@ func TestManagedWorkspaceResendDifferentManagerJourney(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	managerA := newTab(t, 1024, 800, "")
+	managerA := fixture.newTab(t, 1024, 800, "")
 	signInAs(t, managerA, firstEmail, fixturePassword)
 	workspacePath := openWorkspaceSettings(t, managerA, "/settings/general")
 	navigate(t, managerA, workspacePath+"/settings/managed-workspaces")
@@ -139,9 +142,9 @@ func TestManagedWorkspaceResendDifferentManagerJourney(t *testing.T) {
 	oldLink := eval[string](t, managerA, `document.querySelector('input[aria-label="Invitation link"]').value`)
 	firstExpiry := eval[string](t, managerA, `document.querySelector("tbody tr:first-child td:nth-child(3)").textContent.trim()`)
 	if strings.HasPrefix(oldLink, "/") {
-		oldLink = baseURL + oldLink
+		oldLink = fixture.baseURL + oldLink
 	}
-	recipient := newTab(t, 1024, 800, "")
+	recipient := fixture.newTab(t, 1024, 800, "")
 	signInAs(t, recipient, fixtureMemberEmail, fixtureMemberPass)
 	run(t, recipient, chromedp.Navigate(oldLink))
 	waitVisible(t, recipient, "#managed-name")
@@ -158,7 +161,7 @@ func TestManagedWorkspaceResendDifferentManagerJourney(t *testing.T) {
 	if _, err := db.Exec(`UPDATE workspace_members SET role = 'member', management_role_revision = management_role_revision + 1 WHERE user_id = (SELECT id FROM users WHERE email = ?)`, firstEmail); err != nil {
 		t.Fatal(err)
 	}
-	managerB := newTab(t, 1024, 800, "")
+	managerB := fixture.newTab(t, 1024, 800, "")
 	signInAs(t, managerB, secondEmail, fixturePassword)
 	navigate(t, managerB, workspacePath+"/settings/managed-workspaces")
 	click(t, managerB, `tbody tr:nth-child(2) button[value="resend"]`)
@@ -177,7 +180,7 @@ func TestManagedWorkspaceResendDifferentManagerJourney(t *testing.T) {
 	run(t, recipient, chromedp.Navigate(oldLink))
 	eventually(t, recipient, `document.body.textContent.includes("This invitation is unavailable")`, "old link remained usable")
 	if strings.HasPrefix(firstLink, "/") {
-		firstLink = baseURL + firstLink
+		firstLink = fixture.baseURL + firstLink
 	}
 	run(t, recipient, chromedp.Navigate(firstLink))
 	waitVisible(t, recipient, "#managed-name")
@@ -191,7 +194,7 @@ func TestManagedWorkspaceResendDifferentManagerJourney(t *testing.T) {
 		t.Fatal(err)
 	}
 	if strings.HasPrefix(secondLink, "/") {
-		secondLink = baseURL + secondLink
+		secondLink = fixture.baseURL + secondLink
 	}
 	run(t, recipient, chromedp.Navigate(secondLink))
 	waitVisible(t, recipient, "#managed-name")
@@ -201,7 +204,8 @@ func TestManagedWorkspaceResendDifferentManagerJourney(t *testing.T) {
 }
 
 func TestManagedWorkspaceCapacityErrorPreservesInput(t *testing.T) {
-	db, err := sql.Open("sqlite", appDBFile)
+	fixture := newFixture(t)
+	db, err := sql.Open("sqlite", fixture.appDBFile)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -218,14 +222,14 @@ func TestManagedWorkspaceCapacityErrorPreservesInput(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		cleanup, err := sql.Open("sqlite", appDBFile)
+		cleanup, err := sql.Open("sqlite", fixture.appDBFile)
 		if err == nil {
 			_, _ = cleanup.Exec(`INSERT INTO managed_workspace_capacity_revision (id, revision) VALUES (1, 0) ON CONFLICT (id) DO NOTHING`)
 			_, _ = cleanup.Exec(`DELETE FROM managed_workspace_limits WHERE workspace_id = ?`, workspaceID)
 			cleanup.Close()
 		}
 	})
-	tab := newTab(t, 320, 800, "")
+	tab := fixture.newTab(t, 320, 800, "")
 	signInAs(t, tab, fixtureOwnerEmail, fixturePassword)
 	workspacePath := openWorkspaceSettings(t, tab, "/settings/general")
 	navigate(t, tab, workspacePath+"/settings/managed-workspaces")
@@ -235,7 +239,7 @@ func TestManagedWorkspaceCapacityErrorPreservesInput(t *testing.T) {
 	waitVisible(t, tab, `input[aria-label="Invitation link"]`)
 	link := eval[string](t, tab, `document.querySelector('input[aria-label="Invitation link"]').value`)
 	if strings.HasPrefix(link, "/") {
-		link = baseURL + link
+		link = fixture.baseURL + link
 	}
 	run(t, tab, chromedp.Navigate(link))
 	click(t, tab, `form[action="/logout"] button`)
@@ -289,7 +293,8 @@ func TestManagedWorkspaceCapacityErrorPreservesInput(t *testing.T) {
 }
 
 func TestManagedWorkspaceCreatorAllowancePreservesInput(t *testing.T) {
-	db, err := sql.Open("sqlite", appDBFile)
+	fixture := newFixture(t)
+	db, err := sql.Open("sqlite", fixture.appDBFile)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -306,13 +311,13 @@ func TestManagedWorkspaceCreatorAllowancePreservesInput(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		cleanup, err := sql.Open("sqlite", appDBFile)
+		cleanup, err := sql.Open("sqlite", fixture.appDBFile)
 		if err == nil {
 			_, _ = cleanup.Exec(`DELETE FROM workspace_creation_allowances WHERE user_id = ?`, userID)
 			cleanup.Close()
 		}
 	})
-	tab := newTab(t, 320, 800, "")
+	tab := fixture.newTab(t, 320, 800, "")
 	signInAs(t, tab, fixtureOwnerEmail, fixturePassword)
 	workspacePath := openWorkspaceSettings(t, tab, "/settings/general")
 	navigate(t, tab, workspacePath+"/settings/managed-workspaces")
@@ -322,7 +327,7 @@ func TestManagedWorkspaceCreatorAllowancePreservesInput(t *testing.T) {
 	waitVisible(t, tab, `input[aria-label="Invitation link"]`)
 	link := eval[string](t, tab, `document.querySelector('input[aria-label="Invitation link"]').value`)
 	if strings.HasPrefix(link, "/") {
-		link = baseURL + link
+		link = fixture.baseURL + link
 	}
 	run(t, tab, chromedp.Navigate(link))
 	click(t, tab, `form[action="/logout"] button`)
@@ -344,7 +349,7 @@ func TestManagedWorkspaceCreatorAllowancePreservesInput(t *testing.T) {
 	if got := eval[string](t, tab, `document.querySelector("#managed-locale").value`); got != "es" {
 		t.Fatalf("language was lost: %q", got)
 	}
-	direct := newTab(t, 320, 800, "")
+	direct := fixture.newTab(t, 320, 800, "")
 	signInAs(t, direct, fixtureMemberEmail, fixtureMemberPass)
 	navigate(t, direct, "/")
 	click(t, direct, `details:has(form[action="/workspaces"]) summary`)
@@ -362,7 +367,8 @@ func TestManagedWorkspaceCreatorAllowancePreservesInput(t *testing.T) {
 }
 
 func TestManagedWorkspaceExpiredLinkJourney(t *testing.T) {
-	manager := newTab(t, 320, 800, "")
+	fixture := newFixture(t)
+	manager := fixture.newTab(t, 320, 800, "")
 	signInAs(t, manager, fixtureOwnerEmail, fixturePassword)
 	workspacePath := openWorkspaceSettings(t, manager, "/settings/general")
 	navigate(t, manager, workspacePath+"/settings/managed-workspaces")
@@ -371,7 +377,7 @@ func TestManagedWorkspaceExpiredLinkJourney(t *testing.T) {
 	click(t, manager, `button[value="send"]`)
 	waitVisible(t, manager, `input[aria-label="Invitation link"]`)
 	link := eval[string](t, manager, `document.querySelector('input[aria-label="Invitation link"]').value`)
-	db, err := sql.Open("sqlite", appDBFile)
+	db, err := sql.Open("sqlite", fixture.appDBFile)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -379,9 +385,9 @@ func TestManagedWorkspaceExpiredLinkJourney(t *testing.T) {
 	if _, err := db.Exec(`UPDATE managed_workspace_invitations SET expires_at = '2000-01-01T00:00:00.000000000Z' WHERE email = 'expired@example.com'`); err != nil {
 		t.Fatal(err)
 	}
-	recipient := newTab(t, 320, 800, "")
+	recipient := fixture.newTab(t, 320, 800, "")
 	if strings.HasPrefix(link, "/") {
-		link = baseURL + link
+		link = fixture.baseURL + link
 	}
 	run(t, recipient, chromedp.Navigate(link))
 	eventually(t, recipient, `document.body.textContent.includes("This invitation is unavailable")`, "expired link was not rejected")

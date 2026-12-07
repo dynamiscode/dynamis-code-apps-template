@@ -13,6 +13,7 @@ import (
 
 // TestEmailVerificationFailure ports scripts/playwright/email-verification.spec.mjs.
 func TestEmailVerificationFailure(t *testing.T) {
+	fixture := newFixture(t)
 	copies := map[string]struct{ heading, message string }{
 		"en": {"Email verification", "The email verification link is invalid or expired."},
 		"es": {"Verificación de correo", "El enlace de verificación de correo no es válido o venció."},
@@ -30,11 +31,11 @@ func TestEmailVerificationFailure(t *testing.T) {
 				}
 				name := fmt.Sprintf("%s-%s-%s", viewport, theme, locale)
 				t.Run(name, func(t *testing.T) {
-					tab := newTab(t, width, height, colorScheme)
+					tab := fixture.newTab(t, width, height, colorScheme)
 					setTheme(t, tab, theme)
 					navigate(t, tab, fmt.Sprintf("/language?locale=%s&return_to=%%2Flogin", locale))
 
-					response, err := chromedp.Run[*network.Response](tab, chromedp.NavigateResponse(baseURL+"/account/verify-email/unavailable"))
+					response, err := chromedp.Run[*network.Response](tab, chromedp.NavigateResponse(fixture.baseURL+"/account/verify-email/unavailable"))
 					if err != nil {
 						t.Fatalf("navigate: %v", err)
 					}

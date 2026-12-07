@@ -19,6 +19,7 @@ import (
 )
 
 func TestManagedWorkspaceGrantJourney(t *testing.T) {
+	fixture := newFixture(t, fixtureNone)
 	ctx := context.Background()
 	cfg, err := config.LoadFrom(func(string) (string, bool) { return "", false })
 	if err != nil {
@@ -50,10 +51,8 @@ func TestManagedWorkspaceGrantJourney(t *testing.T) {
 	}
 	server := httptest.NewServer(handler.Routes())
 	defer server.Close()
-	previousURL := baseURL
-	baseURL = server.URL
-	defer func() { baseURL = previousURL }()
-	tab := newTab(t, 320, 800, "")
+	fixture.baseURL = server.URL
+	tab := fixture.newTab(t, 320, 800, "")
 	signInAs(t, tab, fixtureOwnerEmail, fixturePassword)
 	managerPath := "/workspaces/" + owner.WorkspaceID.String() + "/settings/managed-workspaces"
 	navigate(t, tab, managerPath)
@@ -161,7 +160,7 @@ func TestManagedWorkspaceGrantJourney(t *testing.T) {
 	}
 	click(t, tab, `button[value="apply"]`)
 	eventually(t, tab, `document.body.textContent.includes("grants were updated")`, "delegation revocation failed")
-	if status := navigateStatus(t, tab, descendantPath); status != 403 {
+	if status := fixture.navigateStatus(t, tab, descendantPath); status != 403 {
 		t.Fatalf("descendant authority survived revocation: HTTP %d", status)
 	}
 	navigate(t, tab, managerPath)
@@ -170,7 +169,7 @@ func TestManagedWorkspaceGrantJourney(t *testing.T) {
 	click(t, tab, `button[value="preview"]`)
 	click(t, tab, `button[value="apply"]`)
 	eventually(t, tab, `document.body.textContent.includes("owner has been asked")`, "first request was not sent")
-	ownerTab := newTab(t, 320, 800, "")
+	ownerTab := fixture.newTab(t, 320, 800, "")
 	signInAs(t, ownerTab, fixtureOwnerEmail, fixturePassword)
 	navigate(t, ownerTab, childPath+"/settings/management")
 	waitVisible(t, ownerTab, `button[value="approve"]`)
@@ -200,9 +199,9 @@ func TestManagedWorkspaceGrantJourney(t *testing.T) {
 	if err := db.QueryRow(`SELECT id FROM workspace_members WHERE workspace_id = ? AND user_id = ?`, owner.WorkspaceID, admin).Scan(&member); err != nil {
 		t.Fatal(err)
 	}
-	adminTab := newTab(t, 320, 800, "")
+	adminTab := fixture.newTab(t, 320, 800, "")
 	signInAs(t, adminTab, "grant-admin@example.com", fixturePassword)
-	if status := navigateStatus(t, adminTab, childPath+"/clients"); status != 403 && status != 404 {
+	if status := fixture.navigateStatus(t, adminTab, childPath+"/clients"); status != 403 && status != 404 {
 		t.Fatalf("manager gained access to child client data: HTTP %d", status)
 	}
 	navigate(t, adminTab, managerPath)
@@ -222,7 +221,7 @@ func TestManagedWorkspaceGrantJourney(t *testing.T) {
 	run(t, tab, chromedp.KeyEvent(kb.ArrowDown), chromedp.KeyEvent(kb.Enter))
 	click(t, tab, tableForm+` input[name="confirm_role"]`)
 	click(t, tab, tableForm+` button[value="role"]`)
-	if status := navigateStatus(t, adminTab, managerPath); status != 403 {
+	if status := fixture.navigateStatus(t, adminTab, managerPath); status != 403 {
 		t.Fatalf("former administrator retained management access: HTTP %d", status)
 	}
 	click(t, ownerTab, `button[value="approve"]`)

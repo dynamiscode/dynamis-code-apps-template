@@ -32,7 +32,8 @@ func dragStage(t *testing.T, tab context.Context, source, target []float64) {
 }
 
 func TestStageDragReorderAndGroupConfirmation(t *testing.T) {
-	tab := newTab(t, 1280, 2400, "")
+	fixture := newFixture(t)
+	tab := fixture.newTab(t, 1280, 2400, "")
 	signIn(t, tab)
 	workspace := openWorkspaceSettings(t, tab, "/engagement-stages")
 	suffix := fmt.Sprint(time.Now().UnixNano())
@@ -104,7 +105,7 @@ func TestStageDragReorderAndGroupConfirmation(t *testing.T) {
 	click(t, tab, `dialog[aria-labelledby="confirm-stage-move-title"] a`)
 	eventually(t, tab, order, "cancelling changed stage order")
 	moveToWon()
-	other := newTab(t, 1280, 2400, "")
+	other := fixture.newTab(t, 1280, 2400, "")
 	signIn(t, other)
 	navigate(t, other, workspace+"/engagement-stages")
 	click(t, other, "#stages details > summary")
@@ -124,7 +125,8 @@ func TestStageDragReorderAndGroupConfirmation(t *testing.T) {
 }
 
 func TestStageMoveMenuOnTouch(t *testing.T) {
-	tab := newTab(t, 390, 844, "")
+	fixture := newFixture(t)
+	tab := fixture.newTab(t, 390, 844, "")
 	call(t, tab, emulation.SetTouchEmulationEnabled, emulation.SetTouchEmulationEnabledParams{Enabled: true})
 	signIn(t, tab)
 	openWorkspaceSettings(t, tab, "/engagement-stages")

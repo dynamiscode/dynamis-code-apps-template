@@ -19,6 +19,7 @@ import (
 )
 
 func TestSingleModeKeyboardEntryWithZeroAndOneMembership(t *testing.T) {
+	fixture := newFixture(t)
 	ctx := context.Background()
 	cfg, err := config.LoadFrom(func(string) (string, bool) { return "", false })
 	if err != nil {
@@ -62,13 +63,11 @@ func TestSingleModeKeyboardEntryWithZeroAndOneMembership(t *testing.T) {
 	handler.SetWorkspaceMode(config.WorkspaceModeSingle)
 	server := httptest.NewServer(handler.Routes())
 	defer server.Close()
-	previousURL := baseURL
-	baseURL = server.URL
-	defer func() { baseURL = previousURL }()
+	fixture.baseURL = server.URL
 
 	for _, width := range []int64{320, 1280} {
 		t.Run(fmt.Sprintf("width-%d", width), func(t *testing.T) {
-			ownerTab := newTab(t, width, 800, "")
+			ownerTab := fixture.newTab(t, width, 800, "")
 			navigate(t, ownerTab, "/login")
 			run(t, ownerTab, chromedp.SendKeys("#email", fixtureOwnerEmail), chromedp.SendKeys("#password", fixturePassword))
 			grantKeyboardActivate(t, ownerTab, `button[type="submit"]`, kb.Enter)
@@ -78,11 +77,11 @@ func TestSingleModeKeyboardEntryWithZeroAndOneMembership(t *testing.T) {
 				t.Fatal("management authority appeared as workspace membership")
 			}
 			expectNoOverflow(t, ownerTab, width)
-			if status := navigateStatus(t, ownerTab, "/workspaces/"+managedID.String()); status != 404 {
+			if status := fixture.navigateStatus(t, ownerTab, "/workspaces/"+managedID.String()); status != 404 {
 				t.Fatalf("managed-only workspace access = %d, want 404", status)
 			}
 
-			emptyTab := newTab(t, width, 800, "")
+			emptyTab := fixture.newTab(t, width, 800, "")
 			navigate(t, emptyTab, "/login")
 			run(t, emptyTab, chromedp.SendKeys("#email", "no-memberships@example.com"), chromedp.SendKeys("#password", fixturePassword))
 			grantKeyboardActivate(t, emptyTab, `button[type="submit"]`, kb.Enter)

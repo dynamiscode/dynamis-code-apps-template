@@ -10,7 +10,8 @@ import (
 )
 
 func TestWorkspaceCreatorAllowanceJourney(t *testing.T) {
-	db, err := sql.Open("sqlite", appDBFile)
+	fixture := newFixture(t)
+	db, err := sql.Open("sqlite", fixture.appDBFile)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,9 +32,9 @@ func TestWorkspaceCreatorAllowanceJourney(t *testing.T) {
 			t.Errorf("restore workspace creation allowance: %v", err)
 		}
 	})
-	tab := newTab(t, 390, 844, "")
-	signInOn(t, tab, baseURL)
-	navigateTo(t, tab, baseURL+"/?workspaces=1")
+	tab := fixture.newTab(t, 390, 844, "")
+	signInOn(t, tab, fixture.baseURL)
+	navigateTo(t, tab, fixture.baseURL+"/?workspaces=1")
 	click(t, tab, `a[href="/instance/workspace-allowances"]`)
 	expectText(t, tab, "h1", regexp.MustCompile("Workspace creation allowances"))
 	ownerInput := "#" + eval[string](t, tab, fmt.Sprintf(`[...document.querySelectorAll('section')].find(s => s.querySelector('h2')?.textContent.trim() === %s).querySelector('input[name="limit"]').id`, jsString(fixtureOwnerEmail)))
@@ -56,12 +57,12 @@ func TestWorkspaceCreatorAllowanceJourney(t *testing.T) {
 	eventually(t, tab, `document.body.textContent.includes("Review this allowance")`, "warning was not shown on retry")
 	click(t, tab, `button[name="action"][value="confirm_allowance"]`)
 	eventually(t, tab, `document.body.textContent.includes("Allowance saved")`, "confirmed allowance was not saved")
-	navigateTo(t, tab, baseURL+"/?workspaces=1")
+	navigateTo(t, tab, fixture.baseURL+"/?workspaces=1")
 	click(t, tab, "details.collapse summary")
 	fill(t, tab, `input[name="name"]`, "Blocked workspace")
 	click(t, tab, `form[action="/workspaces"] button[type="submit"]`)
 	eventually(t, tab, `document.body.textContent.includes("allowance")`, "allowance error not visible")
-	navigateTo(t, tab, baseURL+"/language?locale=es&return_to="+urlQuery("/instance/workspace-allowances"))
+	navigateTo(t, tab, fixture.baseURL+"/language?locale=es&return_to="+urlQuery("/instance/workspace-allowances"))
 	expectAttribute(t, tab, "html", "lang", "es")
 	expectText(t, tab, "h1", regexp.MustCompile("Límites de creación"))
 	expectText(t, tab, `label[for^="limit-"]`, regexp.MustCompile("vacío significa ilimitado"))

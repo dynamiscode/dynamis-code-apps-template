@@ -9,6 +9,7 @@ import test from "node:test";
 const script = fileURLToPath(new URL("./watch-pr-checks.mjs", import.meta.url));
 const pr = { number: 12, state: "open", head: { sha: "head", ref: "feature" }, base: { ref: "main" } };
 const run = { id: 1, head_sha: "head", name: "go", status: "completed", conclusion: "success", app: { id: 5 }, html_url: "https://github.com/acme/app/actions/runs/1" };
+const workflow = { id: 1, workflow_id: 10, run_attempt: 1, head_sha: "head", name: "CI", status: "completed", conclusion: "success" };
 
 function fixture() {
   const dir = mkdtempSync(path.join(tmpdir(), "watch-ci-"));
@@ -18,6 +19,8 @@ function fixture() {
     "repos/acme/app/pulls?state=open&per_page=100": [[pr]],
     "repos/acme/app/branches/main/protection/required_status_checks": { checks: [{ context: "go", app_id: 5 }] },
     "repos/acme/app/rulesets?includes_parents=true&per_page=100": [[]],
+    "repos/acme/app/actions/runs?head_sha=head&per_page=100": [{ workflow_runs: [structuredClone(workflow)] }],
+    "repos/acme/app/actions/runs/1/attempts/1/jobs?per_page=100": [{ jobs: [] }],
     "repos/acme/app/commits/head/check-runs?per_page=100": [{ check_runs: [structuredClone(run)] }],
     "repos/acme/app/commits/head/statuses?per_page=100": [[]],
   };
@@ -135,6 +138,37 @@ test("reports only changes while pending then completes", () => check((f) => {
   assert.equal(result.status, 0, result.stderr);
   assert.equal((result.stdout.match(/in_progress/g) || []).length, 1);
   assert.match(result.stdout, /success/);
+}));
+
+test("waits for current head workflow runs even when required checks have passed", () => check((f) => {
+  const key = "repos/acme/app/actions/runs?head_sha=head&per_page=100";
+  f.data[key] = { sequence: [[{ workflow_runs: [{ ...workflow, head_sha: "old" }] }], [{ workflow_runs: [workflow] }]] };
+  const result = f.invoke();
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /workflows: none reported/);
+  assert.match(result.stdout, /workflow CI.*success/);
+  assert.match(result.stdout, /CI complete for current head/);
+}));
+
+test("reports a failed job before its workflow completes", () => check((f) => {
+  f.data["repos/acme/app/actions/runs?head_sha=head&per_page=100"] = [{ workflow_runs: [{ ...workflow, status: "in_progress", conclusion: null }] }];
+  f.data["repos/acme/app/actions/runs/1/attempts/1/jobs?per_page=100"] = [{ jobs: [
+    { name: "tests", status: "completed", conclusion: "failure", html_url: "https://github.com/acme/app/actions/runs/1/job/2" },
+    { name: "build", status: "in_progress", conclusion: null },
+  ] }];
+  const result = f.invoke();
+  assert.equal(result.status, 1);
+  assert.match(result.stdout, /job CI \/ tests: failure.*actions\/runs\/1\/job\/2/);
+  assert.match(result.stderr, /CI failed/);
+  assert.doesNotMatch(result.stderr, /Timed out/);
+}));
+
+test("distinguishes missing workflow timeout from failure", () => check((f) => {
+  f.data["repos/acme/app/actions/runs?head_sha=head&per_page=100"] = [{ workflow_runs: [] }];
+  const result = f.invoke();
+  assert.equal(result.status, 3);
+  assert.match(result.stderr, /Timed out waiting for CI/);
+  assert.doesNotMatch(result.stderr, /CI failed/);
 }));
 
 test("rejects a head change during the watch", () => check((f) => {

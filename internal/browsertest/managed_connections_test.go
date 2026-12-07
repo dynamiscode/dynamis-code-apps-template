@@ -22,6 +22,7 @@ import (
 )
 
 func TestManagedConnectionJourney(t *testing.T) {
+	fixture := newFixture(t, fixtureNone)
 	ctx := context.Background()
 	cfg, err := config.LoadFrom(func(string) (string, bool) { return "", false })
 	if err != nil {
@@ -105,10 +106,8 @@ func TestManagedConnectionJourney(t *testing.T) {
 	}
 	server := httptest.NewServer(handler.Routes())
 	defer server.Close()
-	previousURL := baseURL
-	baseURL = server.URL
-	defer func() { baseURL = previousURL }()
-	tab := newTab(t, 320, 800, "")
+	fixture.baseURL = server.URL
+	tab := fixture.newTab(t, 320, 800, "")
 	signInAs(t, tab, fixtureOwnerEmail, fixturePassword)
 	path := "/workspaces/" + owner.WorkspaceID.String() + "/settings/managed-workspaces/" + child.String() + "/connections"
 	navigate(t, tab, path)
@@ -120,7 +119,7 @@ func TestManagedConnectionJourney(t *testing.T) {
 		t.Fatal("connection review overflows on mobile")
 	}
 	expectNoCriticalOrSeriousAxe(t, tab)
-	other := newTab(t, 1024, 800, "")
+	other := fixture.newTab(t, 1024, 800, "")
 	signInAs(t, other, fixtureOwnerEmail, fixturePassword)
 	navigate(t, other, "/workspaces/"+owner.WorkspaceID.String()+"/settings/email")
 	fill(t, other, "#email-api-key", "rotated-key")
@@ -154,10 +153,10 @@ func TestManagedConnectionJourney(t *testing.T) {
 	waitVisible(t, tab, `button[value="apply"]`)
 	grantKeyboardActivate(t, tab, `button[value="apply"]`, kb.Enter)
 	waitVisible(t, tab, `button[value="review_remove"]`)
-	if status := navigateStatus(t, tab, "/workspaces/"+child.String()+"/settings/email"); status != http.StatusForbidden && status != http.StatusNotFound {
+	if status := fixture.navigateStatus(t, tab, "/workspaces/"+child.String()+"/settings/email"); status != http.StatusForbidden && status != http.StatusNotFound {
 		t.Fatalf("manager obtained child email settings: HTTP %d", status)
 	}
-	childTab := newTab(t, 320, 800, "")
+	childTab := fixture.newTab(t, 320, 800, "")
 	signInAs(t, childTab, childEmail, fixturePassword)
 	navigate(t, childTab, "/workspaces/"+child.String()+"/settings/email")
 	if !eval[bool](t, childTab, `document.body.textContent.includes("sender@example.com") && document.body.textContent.includes("Manager") && document.body.textContent.includes("Locked")`) {
@@ -190,7 +189,7 @@ func TestManagedConnectionJourney(t *testing.T) {
 	waitVisible(t, tab, `button[value="apply"]`)
 	grantKeyboardActivate(t, tab, `button[value="apply"]`, kb.Enter)
 	eventually(t, tab, `document.body.textContent.includes("grants were updated")`, "connection authority was not revoked")
-	if status := navigateStatus(t, tab, path); status != http.StatusForbidden && status != http.StatusNotFound {
+	if status := fixture.navigateStatus(t, tab, path); status != http.StatusForbidden && status != http.StatusNotFound {
 		t.Fatalf("manager retained revoked connection access: HTTP %d", status)
 	}
 	navigate(t, childTab, "/workspaces/"+child.String()+"/settings/email")

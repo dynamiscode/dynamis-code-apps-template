@@ -18,6 +18,7 @@ import (
 )
 
 func TestManagedWorkspaceSingleModeJourney(t *testing.T) {
+	fixture := newFixture(t, fixtureNone)
 	ctx := context.Background()
 	cfg, err := config.LoadFrom(func(string) (string, bool) { return "", false })
 	if err != nil {
@@ -66,10 +67,8 @@ func TestManagedWorkspaceSingleModeJourney(t *testing.T) {
 	handler.SetWorkspaceMode(config.WorkspaceModeSingle)
 	server := httptest.NewServer(handler.Routes())
 	defer server.Close()
-	previousURL := baseURL
-	baseURL = server.URL
-	defer func() { baseURL = previousURL }()
-	recipient := newTab(t, 320, 800, "")
+	fixture.baseURL = server.URL
+	recipient := fixture.newTab(t, 320, 800, "")
 	navigate(t, recipient, "/managed-invitations/"+invitation.Secret)
 	eventually(t, recipient, `document.body.textContent.includes("Sign in with the invited account")`, "identity verification was not requested")
 	if eval[bool](t, recipient, `document.body.textContent.includes("single-workspace mode")`) {
@@ -84,7 +83,7 @@ func TestManagedWorkspaceSingleModeJourney(t *testing.T) {
 		t.Fatal("single-mode acceptance was not explained and disabled")
 	}
 	expectNoOverflow(t, recipient, 320)
-	manager := newTab(t, 320, 800, "")
+	manager := fixture.newTab(t, 320, 800, "")
 	signInAs(t, manager, fixtureOwnerEmail, fixturePassword)
 	if !eval[bool](t, manager, `location.pathname === "/" && document.body.textContent.includes("Another workspace") && !document.querySelector('form[action="/workspaces"]')`) {
 		t.Fatal("single mode did not offer the existing memberships without creation")
@@ -117,7 +116,7 @@ func TestManagedWorkspaceSingleModeJourney(t *testing.T) {
 	handler.SetWorkspaceMode(config.WorkspaceModeMulti)
 	server = httptest.NewServer(handler.Routes())
 	defer server.Close()
-	baseURL = server.URL
+	fixture.baseURL = server.URL
 	navigate(t, manager, workspacePath+"/settings/managed-workspaces")
 	grantKeyboardActivate(t, manager, `button[value="resend"]`, kb.Enter)
 	waitVisible(t, manager, "#managed-invitation-link")

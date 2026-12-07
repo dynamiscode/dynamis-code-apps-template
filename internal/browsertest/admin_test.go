@@ -40,9 +40,10 @@ func navigateTo(t *testing.T, tab context.Context, url string) {
 // TestUnconfiguredWebhookEncryptionExplainsControls ports the token secret and webhook
 // encryption test, run against the server without webhook encryption configured.
 func TestUnconfiguredWebhookEncryptionExplainsControls(t *testing.T) {
-	tab := newTab(t, 1280, 900, "")
-	workspacePath := openAdminWorkspace(t, tab, membersURL)
-	navigateTo(t, tab, membersURL+workspacePath+"/settings/tokens")
+	fixture := newFixture(t, fixtureMembers)
+	tab := fixture.newTab(t, 1280, 900, "")
+	workspacePath := openAdminWorkspace(t, tab, fixture.membersURL)
+	navigateTo(t, tab, fixture.membersURL+workspacePath+"/settings/tokens")
 	tokenName := fmt.Sprintf("browser token %d", time.Now().UnixMilli())
 	fill(t, tab, "#token-name", tokenName)
 	eval[any](t, tab, `document.querySelector('input[name="scope"][value="workspace:read"]').click()`)
@@ -52,14 +53,14 @@ func TestUnconfiguredWebhookEncryptionExplainsControls(t *testing.T) {
 	if secret == "" {
 		t.Fatal("token secret is empty")
 	}
-	navigateTo(t, tab, membersURL+workspacePath+"/settings/tokens")
+	navigateTo(t, tab, fixture.membersURL+workspacePath+"/settings/tokens")
 	eventually(t, tab, fmt.Sprintf(`[...document.querySelectorAll(".settings-record")].some((r) => r.textContent.includes(%s) && r.getClientRects().length > 0)`, jsString(tokenName)), "token record not visible")
 	expectCount(t, tab, ".success code", 0)
 	if strings.Contains(eval[string](t, tab, "document.body.textContent"), secret) {
 		t.Fatal("token secret appears after reload")
 	}
 
-	navigateTo(t, tab, membersURL+workspacePath+"/settings/webhooks")
+	navigateTo(t, tab, fixture.membersURL+workspacePath+"/settings/webhooks")
 	expectText(t, tab, "#webhook-secret-key-warning", regexp.MustCompile("ENCRYPTION_KEY"))
 	if !eval[bool](t, tab, `document.querySelector('form[data-persist="webhook-create"] button[value="create"]').disabled`) {
 		t.Fatal("webhook create is enabled without encryption")
@@ -68,9 +69,10 @@ func TestUnconfiguredWebhookEncryptionExplainsControls(t *testing.T) {
 
 // TestAuditHistoryRendersReadOnlyRoute ports the audit history read-only route test.
 func TestAuditHistoryRendersReadOnlyRoute(t *testing.T) {
-	tab := newTab(t, 1280, 900, "")
-	workspacePath := openAdminWorkspace(t, tab, baseURL)
-	navigateTo(t, tab, baseURL+workspacePath+"/settings/audit?all=1")
+	fixture := newFixture(t)
+	tab := fixture.newTab(t, 1280, 900, "")
+	workspacePath := openAdminWorkspace(t, tab, fixture.baseURL)
+	navigateTo(t, tab, fixture.baseURL+workspacePath+"/settings/audit?all=1")
 	eventually(t, tab, `[...document.querySelectorAll("h1")].some((h) => /Audit history|Historial de auditoría/i.test(h.textContent))`, "audit heading not shown")
 	waitVisible(t, tab, "#audit-table")
 	expectCount(t, tab, "#audit-table form", 0)
@@ -78,7 +80,8 @@ func TestAuditHistoryRendersReadOnlyRoute(t *testing.T) {
 
 // TestNotificationsKeyboardAndSpanishNavigation ports the notifications keyboard and Spanish test.
 func TestNotificationsKeyboardAndSpanishNavigation(t *testing.T) {
-	tab := newTab(t, 1280, 900, "")
+	fixture := newFixture(t)
+	tab := fixture.newTab(t, 1280, 900, "")
 	signInAs(t, tab, fixtureOwnerEmail, fixturePassword)
 	navigate(t, tab, "/notifications")
 	eventually(t, tab, `[...document.querySelectorAll("h1")].some((h) => h.textContent.trim() === "Notifications")`, "notifications heading not shown")
@@ -99,11 +102,12 @@ func TestNotificationsKeyboardAndSpanishNavigation(t *testing.T) {
 // EventSource reports the ended stream as an error and reconnects with its cursor. A notification
 // written while the stream is closed must be replayed to the page and counted.
 func TestNotificationsReplayAfterNativeLifetimeReconnect(t *testing.T) {
-	tab := newTab(t, 1280, 900, "")
+	fixture := newFixture(t, fixtureMembers)
+	tab := fixture.newTab(t, 1280, 900, "")
 	script := `(() => { window.__esErrors = 0; const NativeEventSource = window.EventSource; window.EventSource = class extends NativeEventSource { constructor(...args) { super(...args); this.addEventListener("error", () => { window.__esErrors++; }); } }; })();`
 	call(t, tab, page.AddScriptToEvaluateOnNewDocument, page.AddScriptToEvaluateOnNewDocumentParams{Source: script})
-	signInOn(t, tab, membersURL)
-	navigateTo(t, tab, membersURL+"/notifications")
+	signInOn(t, tab, fixture.membersURL)
+	navigateTo(t, tab, fixture.membersURL+"/notifications")
 	waitVisible(t, tab, "[data-notification-cursor]")
 	eventually(t, tab, `Number.isInteger(Number(document.querySelector("[data-unread-count]")?.textContent.trim()))`, "unread count did not render")
 
@@ -116,7 +120,7 @@ func TestNotificationsReplayAfterNativeLifetimeReconnect(t *testing.T) {
 		time.Sleep(500 * time.Millisecond)
 	}
 	before := eval[int](t, tab, `Number(document.querySelector("[data-unread-count]").textContent.trim())`)
-	db, err := sql.Open("sqlite", membersDBFile)
+	db, err := sql.Open("sqlite", fixture.membersDBFile)
 	if err != nil {
 		t.Fatal(err)
 	}

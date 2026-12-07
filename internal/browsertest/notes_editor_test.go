@@ -11,7 +11,8 @@ import (
 )
 
 func TestNotesEditorMarkdownCSP(t *testing.T) {
-	tab := newTab(t, 1280, 900, "")
+	fixture := newFixture(t)
+	tab := fixture.newTab(t, 1280, 900, "")
 	call(t, tab, page.AddScriptToEvaluateOnNewDocument, page.AddScriptToEvaluateOnNewDocumentParams{Source: `
 		document.addEventListener('securitypolicyviolation', event => {
 			const violations = JSON.parse(sessionStorage.getItem('notesCSPViolations') || '[]');

@@ -16,7 +16,8 @@ import (
 )
 
 func TestManagedWorkspaceDeletionAndRecoveryJourney(t *testing.T) {
-	manager := newTab(t, 320, 800, "")
+	fixture := newFixture(t)
+	manager := fixture.newTab(t, 320, 800, "")
 	signInAs(t, manager, fixtureOwnerEmail, fixturePassword)
 	root := openBaselineWorkspaceSettings(t, manager)
 	navigate(t, manager, root+"/settings/deletion")
@@ -33,9 +34,9 @@ func TestManagedWorkspaceDeletionAndRecoveryJourney(t *testing.T) {
 	waitVisible(t, manager, `input[aria-label="Invitation link"]`)
 	link := eval[string](t, manager, `document.querySelector('input[aria-label="Invitation link"]').value`)
 	if strings.HasPrefix(link, "/") {
-		link = baseURL + link
+		link = fixture.baseURL + link
 	}
-	owner := newTab(t, 320, 800, "")
+	owner := fixture.newTab(t, 320, 800, "")
 	run(t, owner, chromedp.Navigate(link))
 	click(t, owner, `a[href^="/login?return_to="]`)
 	fill(t, owner, "#email", fixtureMemberEmail)
@@ -46,7 +47,7 @@ func TestManagedWorkspaceDeletionAndRecoveryJourney(t *testing.T) {
 	click(t, owner, `button[value="accept"]`)
 	eventually(t, owner, `document.body.textContent.includes("Lifecycle browser workspace")`, "workspace was not created")
 	workspace := eval[string](t, owner, `location.pathname`)
-	staleOwner := newTab(t, 320, 800, "")
+	staleOwner := fixture.newTab(t, 320, 800, "")
 	signInAs(t, staleOwner, fixtureMemberEmail, fixtureMemberPass)
 	navigate(t, staleOwner, workspace+"/settings/deletion")
 	eventually(t, staleOwner, `document.body.textContent.includes("No direct children will be moved.")`, "empty deletion preview was not shown")
@@ -59,14 +60,14 @@ func TestManagedWorkspaceDeletionAndRecoveryJourney(t *testing.T) {
 	waitVisible(t, owner, `input[aria-label="Invitation link"]`)
 	childLink := eval[string](t, owner, `document.querySelector('input[aria-label="Invitation link"]').value`)
 	if strings.HasPrefix(childLink, "/") {
-		childLink = baseURL + childLink
+		childLink = fixture.baseURL + childLink
 	}
 	run(t, manager, chromedp.Navigate(childLink))
 	waitVisible(t, manager, "#managed-name")
 	fill(t, manager, "#managed-name", "Promoted browser workspace")
 	click(t, manager, `button[value="accept"]`)
 	eventually(t, manager, `document.body.textContent.includes("Promoted browser workspace")`, "child workspace was not created")
-	db, err := sql.Open("sqlite", appDBFile)
+	db, err := sql.Open("sqlite", fixture.appDBFile)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +83,7 @@ func TestManagedWorkspaceDeletionAndRecoveryJourney(t *testing.T) {
 	waitVisible(t, owner, `input[aria-label="Invitation link"]`)
 	childLink = eval[string](t, owner, `document.querySelector('input[aria-label="Invitation link"]').value`)
 	if strings.HasPrefix(childLink, "/") {
-		childLink = baseURL + childLink
+		childLink = fixture.baseURL + childLink
 	}
 	run(t, manager, chromedp.Navigate(childLink))
 	waitVisible(t, manager, "#managed-name")

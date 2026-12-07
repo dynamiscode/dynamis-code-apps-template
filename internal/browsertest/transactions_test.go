@@ -13,7 +13,8 @@ import (
 )
 
 func TestTransactionsEntryJourney(t *testing.T) {
-	tab := newTab(t, 1280, 900, "")
+	fixture := newFixture(t)
+	tab := fixture.newTab(t, 1280, 900, "")
 	signIn(t, tab)
 	if eval[bool](t, tab, `location.pathname === "/"`) {
 		click(t, tab, ".cards a")
@@ -149,7 +150,8 @@ func TestTransactionsEntryJourney(t *testing.T) {
 }
 
 func TestTransactionsExpenseCategories(t *testing.T) {
-	tab := newTab(t, 390, 844, "")
+	fixture := newFixture(t)
+	tab := fixture.newTab(t, 390, 844, "")
 	acceptDialogs(tab)
 	signIn(t, tab)
 	if eval[bool](t, tab, `location.pathname === "/"`) {
@@ -179,9 +181,7 @@ func TestTransactionsExpenseCategories(t *testing.T) {
 	fill(t, tab, "#transactions-description", "Category test")
 	click(t, tab, `#transactions-amount`)
 	fill(t, tab, "#transactions-amount", "125")
-	click(t, tab, `[data-entry-field]:has(#transactions-currency) .entry-picker-trigger`)
 	selectByLabelID(t, tab, "transactions-currency", "USD")
-	run(t, tab, chromedp.KeyEvent("\x1b"))
 	selectByLabelID(t, tab, "transactions-method", "cash")
 	selectByLabelID(t, tab, "transactions-direction", "out")
 	click(t, tab, `.transaction-advanced > summary`)

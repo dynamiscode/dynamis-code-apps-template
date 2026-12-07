@@ -18,8 +18,9 @@ import (
 // drafts, email settings, tokens, the account menu, and clients on a fresh server. The
 // "Find and sort" disclosure check is removed: the disclosure was removed in #533 by design.
 func TestFormUXPatterns(t *testing.T) {
-	tab := newTab(t, 1280, 900, "")
-	base := uxURL
+	fixture := newFixture(t, fixtureUX)
+	tab := fixture.newTab(t, 1280, 900, "")
+	base := fixture.uxURL
 	const email = "ux@example.com"
 	const password = "ux-password-1234!"
 	check := func(ok bool, message string) {

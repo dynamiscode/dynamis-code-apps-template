@@ -10,6 +10,7 @@ import (
 
 // TestPasswordRecoveryStates ports scripts/playwright/password-reset.spec.mjs.
 func TestPasswordRecoveryStates(t *testing.T) {
+	fixture := newFixture(t)
 	layouts := []struct {
 		name          string
 		width, height int64
@@ -32,7 +33,7 @@ func TestPasswordRecoveryStates(t *testing.T) {
 	}
 	for _, layout := range layouts {
 		t.Run(layout.name, func(t *testing.T) {
-			tab := newTab(t, layout.width, layout.height, layout.theme)
+			tab := fixture.newTab(t, layout.width, layout.height, layout.theme)
 			setTheme(t, tab, layout.theme)
 			navigate(t, tab, fmt.Sprintf("/language?locale=%s&return_to=%%2Fpassword-reset", layout.locale))
 			navigate(t, tab, "/password-reset")

@@ -31,6 +31,7 @@ func (m *managedBrowserMailer) Send(_ context.Context, _, _, body string) error 
 }
 
 func TestManagedWorkspaceNewAccountBrowserJourney(t *testing.T) {
+	fixture := newFixture(t, fixtureNone)
 	ctx := context.Background()
 	cfg, err := config.LoadFrom(func(string) (string, bool) { return "", false })
 	if err != nil {
@@ -66,10 +67,8 @@ func TestManagedWorkspaceNewAccountBrowserJourney(t *testing.T) {
 	server.Config.Handler = handler.Routes()
 	server.Start()
 	defer server.Close()
-	previousURL := baseURL
-	baseURL = server.URL
-	defer func() { baseURL = previousURL }()
-	manager := newTab(t, 320, 800, "")
+	fixture.baseURL = server.URL
+	manager := fixture.newTab(t, 320, 800, "")
 	signInAs(t, manager, fixtureOwnerEmail, fixturePassword)
 	navigate(t, manager, "/workspaces/"+owner.WorkspaceID.String()+"/settings/managed-workspaces")
 	fill(t, manager, "#managed-email", "new-recipient@example.com")
@@ -78,9 +77,9 @@ func TestManagedWorkspaceNewAccountBrowserJourney(t *testing.T) {
 	waitVisible(t, manager, `input[aria-label="Invitation link"]`)
 	link := eval[string](t, manager, `document.querySelector('input[aria-label="Invitation link"]').value`)
 	if strings.HasPrefix(link, "/") {
-		link = baseURL + link
+		link = fixture.baseURL + link
 	}
-	recipient := newTab(t, 320, 800, "")
+	recipient := fixture.newTab(t, 320, 800, "")
 	run(t, recipient, chromedp.Navigate(link))
 	click(t, recipient, `button[value="register"]`)
 	eventually(t, recipient, `document.body.textContent.includes("verification link was sent")`, "verification was not sent")

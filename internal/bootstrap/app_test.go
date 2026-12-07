@@ -2,10 +2,14 @@ package bootstrap
 
 import (
 	"context"
+	"database/sql"
+	"database/sql/driver"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -220,5 +224,113 @@ func TestCloseWaitsForSQLiteConnection(t *testing.T) {
 		}
 	case <-time.After(time.Second):
 		t.Fatal("Close did not return after the connection was released")
+	}
+}
+
+type blockingRollbackDriver struct {
+	started  chan struct{}
+	release  chan struct{}
+	finished chan struct{}
+}
+
+func (d *blockingRollbackDriver) Open(string) (driver.Conn, error)             { return d, nil }
+func (d *blockingRollbackDriver) Connect(context.Context) (driver.Conn, error) { return d, nil }
+func (d *blockingRollbackDriver) Driver() driver.Driver                        { return d }
+func (d *blockingRollbackDriver) Prepare(string) (driver.Stmt, error) {
+	return nil, errors.New("prepare not supported")
+}
+func (d *blockingRollbackDriver) Close() error              { return nil }
+func (d *blockingRollbackDriver) Begin() (driver.Tx, error) { return d, nil }
+func (d *blockingRollbackDriver) Commit() error             { return nil }
+func (d *blockingRollbackDriver) Rollback() error {
+	close(d.started)
+	<-d.release
+	close(d.finished)
+	return nil
+}
+
+func TestCloseWaitsForCanceledTransactionRollback(t *testing.T) {
+	cfg, err := config.LoadFrom(func(string) (string, bool) { return "", false })
+	if err != nil {
+		t.Fatal(err)
+	}
+	provider, err := telemetry.New(context.Background(), cfg.Telemetry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	driver := &blockingRollbackDriver{
+		started:  make(chan struct{}),
+		release:  make(chan struct{}),
+		finished: make(chan struct{}),
+	}
+	db := sql.OpenDB(driver)
+	db.SetMaxOpenConns(1)
+	ctx, cancel := context.WithCancel(context.Background())
+	var releaseOnce sync.Once
+	release := func() { releaseOnce.Do(func() { close(driver.release) }) }
+	closeFinished := make(chan struct{})
+	closeStarted := false
+	t.Cleanup(func() {
+		cancel()
+		release()
+		if closeStarted {
+			select {
+			case <-closeFinished:
+			case <-time.After(6 * time.Second):
+				t.Error("Close did not finish during cleanup")
+			}
+		} else {
+			db.Close()
+			provider.Shutdown(context.Background())
+		}
+	})
+	if _, err := db.BeginTx(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	cancel()
+	select {
+	case <-driver.started:
+	case <-time.After(time.Second):
+		t.Fatal("canceled transaction did not start rollback")
+	}
+
+	app := &App{DB: db, Telemetry: provider}
+	done := make(chan error, 1)
+	closeStarted = true
+	go func() {
+		defer close(closeFinished)
+		done <- app.Close()
+	}()
+	ticker := time.NewTicker(time.Millisecond)
+	defer ticker.Stop()
+	timeout := time.NewTimer(time.Second)
+	defer timeout.Stop()
+	for db.Stats().WaitCount == 0 {
+		select {
+		case err := <-done:
+			t.Fatalf("Close returned before rollback completed: %v", err)
+		case <-ticker.C:
+		case <-timeout.C:
+			t.Fatal("Close did not wait for the transaction connection")
+		}
+	}
+	select {
+	case err := <-done:
+		t.Fatalf("Close returned before rollback completed: %v", err)
+	default:
+	}
+	release()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("Close() error = %v", err)
+		}
+		select {
+		case <-driver.finished:
+		default:
+			t.Fatal("Close returned before rollback completed")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("Close did not return after rollback completed")
 	}
 }

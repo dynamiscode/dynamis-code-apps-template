@@ -10,6 +10,7 @@ import (
 )
 
 func TestWorkspaceTitleInSidebarAndMobileNavigation(t *testing.T) {
+	fixture := newFixture(t)
 	for _, layout := range []struct {
 		name          string
 		width, height int64
@@ -18,7 +19,7 @@ func TestWorkspaceTitleInSidebarAndMobileNavigation(t *testing.T) {
 		{"mobile", 390, 844},
 	} {
 		t.Run(layout.name, func(t *testing.T) {
-			tab := newTab(t, layout.width, layout.height, "")
+			tab := fixture.newTab(t, layout.width, layout.height, "")
 			signInAs(t, tab, fixtureOwnerEmail, fixturePassword)
 			workspace := openBaselineWorkspaceSettings(t, tab)
 			navigate(t, tab, workspace+"/clients")
@@ -45,7 +46,8 @@ func TestWorkspaceTitleInSidebarAndMobileNavigation(t *testing.T) {
 }
 
 func TestHeaderLanguageDropdownSwitchesAndReturnsToPage(t *testing.T) {
-	tab := newTab(t, 1280, 900, "")
+	fixture := newFixture(t)
+	tab := fixture.newTab(t, 1280, 900, "")
 	signInAs(t, tab, fixtureMemberEmail, fixtureMemberPass)
 	workspace := openWorkspaceSettings(t, tab, "/clients")
 	navigate(t, tab, "/settings/language")

@@ -81,6 +81,23 @@ try {
   for (;;) {
     const pr = api(prPath);
     if (pr.state !== "open" || pr.head?.sha !== localHead || pr.head?.ref !== branch || pr.base?.ref !== initial.base.ref) throw new Error("PR head, base or state changed; restart the watcher");
+    const workflows = new Map();
+    for (const page of paged(`repos/${repo}/actions/runs?head_sha=${localHead}&per_page=100`)) {
+      if (!Array.isArray(page.workflow_runs)) throw new Error("Invalid workflow runs response");
+      for (const workflow of page.workflow_runs) {
+        if (workflow.head_sha !== localHead) continue;
+        if (!Number.isSafeInteger(workflow.id) || !Number.isSafeInteger(workflow.workflow_id) || !Number.isSafeInteger(workflow.run_attempt) || typeof workflow.name !== "string" || typeof workflow.status !== "string") throw new Error("Invalid workflow run");
+        const previous = workflows.get(workflow.workflow_id);
+        if (!previous || workflow.id > previous.id || (workflow.id === previous.id && workflow.run_attempt > previous.run_attempt)) workflows.set(workflow.workflow_id, workflow);
+      }
+    }
+    const jobs = [];
+    for (const workflow of workflows.values()) {
+      for (const page of paged(`repos/${repo}/actions/runs/${workflow.id}/attempts/${workflow.run_attempt}/jobs?per_page=100`)) {
+        if (!Array.isArray(page.jobs)) throw new Error("Invalid workflow jobs response");
+        for (const job of page.jobs) jobs.push({ ...job, workflow: workflow.name });
+      }
+    }
     const runs = new Map();
     for (const page of paged(`repos/${repo}/commits/${localHead}/check-runs?per_page=100`)) {
       if (!Array.isArray(page.check_runs)) throw new Error("Invalid check runs response");
@@ -92,6 +109,9 @@ try {
     const statuses = new Map();
     for (const status of paged(`repos/${repo}/commits/${localHead}/statuses?per_page=100`).flat()) latest(statuses, status.context, status);
     const current = new Map();
+    if (!workflows.size) current.set("workflows", "none reported");
+    for (const workflow of workflows.values()) current.set(`workflow ${workflow.name} (run ${workflow.id}, attempt ${workflow.run_attempt})`, `${workflow.status === "completed" ? workflow.conclusion || "unknown" : workflow.status} ${safeLink(workflow.html_url, repo)}`.trim());
+    for (const job of jobs) current.set(`job ${job.workflow} / ${job.name}`, `${job.status === "completed" ? job.conclusion || "unknown" : job.status} ${safeLink(job.html_url, repo)}`.trim());
     for (const run of runs.values()) current.set(`check ${run.name} (app ${run.app?.id ?? "unknown"})`, `${run.status === "completed" ? run.conclusion || "unknown" : run.status} ${safeLink(run.html_url, repo)}`.trim());
     for (const status of statuses.values()) current.set(`status ${status.context}`, `${status.state} ${safeLink(status.target_url, repo)}`.trim());
     for (const check of required) {
@@ -102,9 +122,9 @@ try {
     for (const [name, state] of current) if (previous.get(name) !== state) console.log(`${name}: ${state}`);
     for (const name of previous.keys()) if (!current.has(name)) console.log(`${name}: removed`);
     previous = current;
-    const failed = [...runs.values()].some((run) => run.status === "completed" && !["success", "skipped", "neutral"].includes(run.conclusion)) || [...statuses.values()].some((status) => ["failure", "error"].includes(status.state));
+    const failed = [...workflows.values(), ...jobs, ...runs.values()].some((run) => run.status === "completed" && !["success", "skipped", "neutral"].includes(run.conclusion)) || [...statuses.values()].some((status) => ["failure", "error"].includes(status.state));
     if (failed) throw new Error("CI failed or was cancelled");
-    const pending = [...current.values()].some((state) => /^(missing|none reported|queued|in_progress|pending|requested|waiting|expected|unknown)\b/.test(state)) || [...runs.values()].some((run) => run.status !== "completed") || [...statuses.values()].some((status) => status.state !== "success");
+    const pending = !workflows.size || [...workflows.values(), ...jobs].some((run) => run.status !== "completed") || [...current.values()].some((state) => /^(missing|none reported|queued|in_progress|pending|requested|waiting|expected|unknown)\b/.test(state)) || [...runs.values()].some((run) => run.status !== "completed") || [...statuses.values()].some((status) => status.state !== "success");
     if (!pending) {
       const final = api(prPath);
       if (final.state !== "open" || final.head?.sha !== localHead || final.base?.ref !== initial.base.ref) throw new Error("PR changed before completion; restart the watcher");
@@ -115,7 +135,11 @@ try {
       break;
     }
     const remaining = deadline - Date.now();
-    if (remaining <= 0) throw new Error("Timed out waiting for CI");
+    if (remaining <= 0) {
+      console.error("CI watcher: Timed out waiting for CI");
+      process.exitCode = 3;
+      break;
+    }
     await new Promise((resolve) => setTimeout(resolve, Math.min(interval * 1000, remaining)));
   }
 } catch (error) {

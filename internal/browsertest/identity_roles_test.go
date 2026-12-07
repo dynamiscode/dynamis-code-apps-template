@@ -11,7 +11,8 @@ import (
 )
 
 func TestSignInKeyboardFocus(t *testing.T) {
-	tab := newTab(t, 390, 844, "light")
+	fixture := newFixture(t)
+	tab := fixture.newTab(t, 390, 844, "light")
 	navigate(t, tab, "/login")
 	waitVisible(t, tab, "#email")
 	for _, selector := range []string{`.skip-link`, "#email", "#password", `#password + .reveal`, `button[type=submit]`, `a[href="/password-reset"]`} {
@@ -37,7 +38,8 @@ func assertTabFocus(t *testing.T, tab context.Context, selector string) {
 }
 
 func TestIdentityRolesWithoutJavaScript(t *testing.T) {
-	tab := newTab(t, 390, 844, "light")
+	fixture := newFixture(t)
+	tab := fixture.newTab(t, 390, 844, "light")
 	call(t, tab, emulation.SetScriptExecutionDisabled, emulation.SetScriptExecutionDisabledParams{Value: true})
 	navigate(t, tab, "/login")
 	waitVisible(t, tab, "#email")

@@ -10,7 +10,8 @@ import (
 )
 
 func TestCatalogCurrencySearchWithoutJavaScript(t *testing.T) {
-	tab := newTab(t, 1280, 900, "")
+	fixture := newFixture(t)
+	tab := fixture.newTab(t, 1280, 900, "")
 	signIn(t, tab)
 	if eval[bool](t, tab, `location.pathname === "/"`) {
 		click(t, tab, ".cards a")
