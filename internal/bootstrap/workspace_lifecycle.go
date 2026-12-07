@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-func startWorkspaceLifecycle(parent context.Context, deleteScheduled, beginCleanup, cleanup func(context.Context) error, interval time.Duration) func() {
+func startWorkspaceLifecycle(parent context.Context, deleteScheduled, warnExpiring, beginCleanup, cleanup func(context.Context) error, interval time.Duration) func() {
 	ctx, cancel := context.WithCancel(parent)
 	done := make(chan struct{})
 	go func() {
@@ -19,6 +19,7 @@ func startWorkspaceLifecycle(parent context.Context, deleteScheduled, beginClean
 				run  func(context.Context) error
 			}{
 				{"process scheduled workspace deletions", deleteScheduled},
+				{"warn expiring workspace recoveries", warnExpiring},
 				{"begin expired workspace cleanup", beginCleanup},
 				{"clean deleted workspaces", cleanup},
 			} {

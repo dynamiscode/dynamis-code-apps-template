@@ -9,6 +9,7 @@ import (
 
 func TestWorkspaceLifecycleRetriesAndContinuesAfterErrors(t *testing.T) {
 	deleted := make(chan struct{}, 2)
+	warned := make(chan struct{}, 2)
 	started := make(chan struct{}, 2)
 	cleaned := make(chan struct{}, 2)
 	attempts := 0
@@ -19,6 +20,12 @@ func TestWorkspaceLifecycleRetriesAndContinuesAfterErrors(t *testing.T) {
 		}
 		select {
 		case deleted <- struct{}{}:
+		default:
+		}
+		return nil
+	}, func(context.Context) error {
+		select {
+		case warned <- struct{}{}:
 		default:
 		}
 		return nil
@@ -37,7 +44,7 @@ func TestWorkspaceLifecycleRetriesAndContinuesAfterErrors(t *testing.T) {
 	}, 10*time.Millisecond)
 	defer stop()
 
-	for _, event := range []<-chan struct{}{started, cleaned, deleted} {
+	for _, event := range []<-chan struct{}{warned, started, cleaned, deleted} {
 		select {
 		case <-event:
 		case <-time.After(time.Second):
@@ -54,7 +61,7 @@ func TestWorkspaceLifecycleStopCancelsInFlightWork(t *testing.T) {
 		<-ctx.Done()
 		close(exited)
 		return ctx.Err()
-	}, func(context.Context) error { return nil }, func(context.Context) error { return nil }, time.Minute)
+	}, func(context.Context) error { return nil }, func(context.Context) error { return nil }, func(context.Context) error { return nil }, time.Minute)
 	select {
 	case <-entered:
 	case <-time.After(time.Second):
