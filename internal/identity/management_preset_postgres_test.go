@@ -2,7 +2,9 @@ package identity
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -103,7 +105,7 @@ func TestPostgresManagementPresetApproval(t *testing.T) {
 		t.Fatal(err)
 	}
 	grants.Features.Exercise = true
-	controls.Memberships.Value = 2
+	controls.Memberships.Value = 0
 	preview, err = service.PreviewManagementPreset(ctx, manager, target, controls)
 	if err != nil {
 		t.Fatal(err)
@@ -111,6 +113,14 @@ func TestPostgresManagementPresetApproval(t *testing.T) {
 	proposal, err = service.ApplyManagementPreset(ctx, manager, target, controls, preview.Token, AuditContext{})
 	if err != nil || proposal == nil {
 		t.Fatalf("second proposal: %+v %v", proposal, err)
+	}
+	reviewView, err := service.ManagedWorkspaceGrants(ctx, owner, target)
+	if err != nil || reviewView.Pending == nil {
+		t.Fatalf("owner review: %+v %v", reviewView.Pending, err)
+	}
+	review, err := json.Marshal(reviewView.Pending.Controls)
+	if err != nil || !strings.Contains(string(review), `"memberships":{"action":"set","value":0}`) {
+		t.Fatalf("owner review omitted zero ceiling: %s %v", review, err)
 	}
 	changed, retained := int64(7), (*int64)(nil)
 	if filesInstalled {
