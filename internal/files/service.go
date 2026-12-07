@@ -290,15 +290,15 @@ func (s *Service) priorOperation(ctx context.Context, actor identity.Principal, 
 }
 
 func (s *Service) Upload(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, originalName string, source io.Reader, audit identity.AuditContext) (File, error) {
-	return s.uploadStream(ctx, actor, workspaceID, originalName, source, "", 0, false, audit)
+	return s.uploadStream(ctx, actor, workspaceID, originalName, source, "", 0, false, nil, audit)
 }
 
 // UploadIdentified streams a multipart request under a caller-supplied retry identity.
-func (s *Service) UploadIdentified(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, originalName string, source io.Reader, operationID string, audit identity.AuditContext) (File, error) {
+func (s *Service) UploadIdentified(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, originalName string, source io.Reader, operationID string, declared [sha256.Size]byte, audit identity.AuditContext) (File, error) {
 	if operationID == "" || len(operationID) > 128 || strings.TrimSpace(operationID) == "" {
 		return File{}, ErrInvalidInput
 	}
-	return s.uploadStream(ctx, actor, workspaceID, originalName, source, operationID, 0, false, audit)
+	return s.uploadStream(ctx, actor, workspaceID, originalName, source, operationID, 0, false, &declared, audit)
 }
 
 // UploadBrowser streams a form upload under a durable, recoverable operation identity.
@@ -306,10 +306,10 @@ func (s *Service) UploadBrowser(ctx context.Context, actor identity.Principal, w
 	if operationID == "" || len(operationID) > 128 || strings.TrimSpace(operationID) == "" {
 		return File{}, ErrInvalidInput
 	}
-	return s.uploadStream(ctx, actor, workspaceID, originalName, source, operationID, versionOf, true, audit)
+	return s.uploadStream(ctx, actor, workspaceID, originalName, source, operationID, versionOf, true, nil, audit)
 }
 
-func (s *Service) uploadStream(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, originalName string, source io.Reader, operationID string, versionOf FileID, browser bool, audit identity.AuditContext) (File, error) {
+func (s *Service) uploadStream(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, originalName string, source io.Reader, operationID string, versionOf FileID, browser bool, declared *[sha256.Size]byte, audit identity.AuditContext) (File, error) {
 	name, err := safeFilename(originalName)
 	if err != nil {
 		return File{}, ErrInvalidInput
@@ -322,11 +322,14 @@ func (s *Service) uploadStream(ctx context.Context, actor identity.Principal, wo
 			kind = "multipart"
 		}
 		request := sha256.Sum256([]byte(fmt.Sprintf("%s:%d:%q", kind, versionOf, originalName)))
+		if declared != nil {
+			request = sha256.Sum256([]byte(fmt.Sprintf("%s:%d:%q:%x", kind, versionOf, originalName, *declared)))
+		}
 		keyHash, requestHash = hex.EncodeToString(key[:]), hex.EncodeToString(request[:])
 		if versionOf != 0 {
 			prior, found, err := s.priorOperation(ctx, actor, workspaceID, keyHash, requestHash)
 			if found || err != nil {
-				return s.replayStream(prior, source, err)
+				return s.replayStream(prior, source, declared, err)
 			}
 			existing, err := s.Get(ctx, actor, workspaceID, versionOf)
 			if err != nil {
@@ -337,10 +340,10 @@ func (s *Service) uploadStream(ctx context.Context, actor identity.Principal, wo
 	}
 	file, err := s.reserve(ctx, actor, workspaceID, name, 0, keyHash, requestHash, nil, versionOf, browser, audit)
 	if err != nil {
-		return s.replayStream(file, source, err)
+		return s.replayStream(file, source, declared, err)
 	}
 	if file.Status != Pending {
-		return s.replayStream(file, source, nil)
+		return s.replayStream(file, source, declared, nil)
 	}
 	if err := s.claimWriter(ctx, file.ID); err != nil {
 		return File{}, err
@@ -377,7 +380,7 @@ func (s *Service) uploadStream(ctx context.Context, actor identity.Principal, wo
 			outcome = "invalid"
 		}
 		var requestDigest *string
-		if contentHash != nil && outcome != "failed" {
+		if contentHash != nil && outcome != "failed" && declared == nil {
 			n, drainErr := io.Copy(contentHash, io.LimitReader(source, s.maxObjectBytes+1))
 			if drainErr == nil && n <= s.maxObjectBytes {
 				value := hex.EncodeToString(contentHash.Sum(nil))
@@ -388,6 +391,10 @@ func (s *Service) uploadStream(ctx context.Context, actor identity.Principal, wo
 		if err != nil {
 			return File{}, err
 		}
+		return File{}, ErrInvalidInput
+	}
+	if declared != nil && digest != *declared {
+		s.markFailedOutcome(ctx, file.ID, "invalid", nil)
 		return File{}, ErrInvalidInput
 	}
 	if _, err := stage.Seek(0, io.SeekStart); err != nil {
@@ -418,7 +425,17 @@ func (s *Service) uploadStream(ctx context.Context, actor identity.Principal, wo
 	return s.completeDB(ctx, tx, actor, file, size, detected, digest, audit)
 }
 
-func (s *Service) replayStream(file File, source io.Reader, err error) (File, error) {
+func (s *Service) replayStream(file File, source io.Reader, declared *[sha256.Size]byte, err error) (File, error) {
+	if declared != nil {
+		if err != nil || file.Status != Ready {
+			return file, err
+		}
+		_, _, digest, readErr := inspect(source, io.Discard, s.maxObjectBytes, nil)
+		if readErr != nil || digest != *declared {
+			return File{}, ErrInvalidInput
+		}
+		return file, nil
+	}
 	if file.requestDigest != nil {
 		hash := sha256.New()
 		maximum := int64(math.MaxInt64)

@@ -3,6 +3,7 @@ package files
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"errors"
 	"io"
@@ -20,6 +21,10 @@ import (
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 	"example.com/dynamis-code/apps-template/internal/platform/database"
 )
+
+func testFileDigest(value string) [sha256.Size]byte {
+	return sha256.Sum256([]byte(value))
+}
 
 func TestLocalFileLifecycleAndValidation(t *testing.T) {
 	db := openTestDB(t)
@@ -1161,11 +1166,11 @@ func TestConcurrentMultipartRetryDoesNotDuplicateOrCancel(t *testing.T) {
 	reader := &gatedFileReader{started: make(chan struct{}), release: make(chan struct{})}
 	result := make(chan error, 1)
 	go func() {
-		_, err := service.UploadIdentified(ctx, actor, owner.WorkspaceID, "one.txt", reader, "same-rest", identity.AuditContext{})
+		_, err := service.UploadIdentified(ctx, actor, owner.WorkspaceID, "one.txt", reader, "same-rest", testFileDigest("hello"), identity.AuditContext{})
 		result <- err
 	}()
 	<-reader.started
-	_, retryErr := service.UploadIdentified(ctx, actor, owner.WorkspaceID, "one.txt", strings.NewReader("hello"), "same-rest", identity.AuditContext{})
+	_, retryErr := service.UploadIdentified(ctx, actor, owner.WorkspaceID, "one.txt", strings.NewReader("hello"), "same-rest", testFileDigest("hello"), identity.AuditContext{})
 	close(reader.release)
 	if err := <-result; err != nil {
 		t.Fatalf("original REST writer = %v", err)
@@ -1173,7 +1178,7 @@ func TestConcurrentMultipartRetryDoesNotDuplicateOrCancel(t *testing.T) {
 	if !errors.Is(retryErr, ErrNotReady) {
 		t.Fatalf("concurrent REST retry = %v", retryErr)
 	}
-	retry, err := service.UploadIdentified(ctx, actor, owner.WorkspaceID, "one.txt", strings.NewReader("hello"), "same-rest", identity.AuditContext{})
+	retry, err := service.UploadIdentified(ctx, actor, owner.WorkspaceID, "one.txt", strings.NewReader("hello"), "same-rest", testFileDigest("hello"), identity.AuditContext{})
 	if err != nil || retry.Status != Ready {
 		t.Fatalf("completed REST retry = %+v, %v", retry, err)
 	}
@@ -1514,7 +1519,7 @@ func TestStreamTerminalOutcomesPersistAndReplay(t *testing.T) {
 		{"invalid", "image.png", "text", ErrInvalidInput},
 	} {
 		for range 2 {
-			if _, err := service.UploadIdentified(ctx, actor, owner.WorkspaceID, tc.name, strings.NewReader(tc.contents), tc.key, identity.AuditContext{}); !errors.Is(err, tc.want) {
+			if _, err := service.UploadIdentified(ctx, actor, owner.WorkspaceID, tc.name, strings.NewReader(tc.contents), tc.key, testFileDigest(tc.contents), identity.AuditContext{}); !errors.Is(err, tc.want) {
 				t.Fatalf("%s retry = %v, want %v", tc.key, err, tc.want)
 			}
 		}
@@ -1545,11 +1550,11 @@ func TestReplayRejectsLongChangedBodyWithoutDrainingIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := service.UploadIdentified(ctx, actor, owner.WorkspaceID, "one.txt", strings.NewReader("123456"), "bounded-replay", identity.AuditContext{}); !errors.Is(err, ErrObjectLimit) {
+	if _, err := service.UploadIdentified(ctx, actor, owner.WorkspaceID, "one.txt", strings.NewReader("123456"), "bounded-replay", testFileDigest("123456"), identity.AuditContext{}); !errors.Is(err, ErrObjectLimit) {
 		t.Fatalf("original rejection = %v", err)
 	}
 	body := strings.NewReader(strings.Repeat("x", 1000))
-	if _, err := service.UploadIdentified(ctx, actor, owner.WorkspaceID, "one.txt", body, "bounded-replay", identity.AuditContext{}); !errors.Is(err, ErrOperationConflict) {
+	if _, err := service.UploadIdentified(ctx, actor, owner.WorkspaceID, "one.txt", body, "bounded-replay", testFileDigest(strings.Repeat("x", 1000)), identity.AuditContext{}); !errors.Is(err, ErrOperationConflict) {
 		t.Fatalf("changed long replay = %v", err)
 	}
 	if consumed := 1000 - body.Len(); consumed > 12 {
@@ -1557,7 +1562,7 @@ func TestReplayRejectsLongChangedBodyWithoutDrainingIt(t *testing.T) {
 	}
 }
 
-func TestOversizedTerminalRetryWithoutCompleteDigestFailsClosed(t *testing.T) {
+func TestOversizedTerminalRetryUsesDeclaredDigest(t *testing.T) {
 	for _, tc := range []struct {
 		name           string
 		maximum, quota int64
@@ -1587,17 +1592,22 @@ func TestOversizedTerminalRetryWithoutCompleteDigestFailsClosed(t *testing.T) {
 				t.Fatal(err)
 			}
 			original := strings.Repeat("a", 100)
-			if _, err := service.UploadIdentified(ctx, actor, owner.WorkspaceID, "one.txt", iotest.OneByteReader(strings.NewReader(original)), "long-retry", identity.AuditContext{}); !errors.Is(err, tc.want) {
+			if _, err := service.UploadIdentified(ctx, actor, owner.WorkspaceID, "one.txt", iotest.OneByteReader(strings.NewReader(original)), "long-retry", testFileDigest(original), identity.AuditContext{}); !errors.Is(err, tc.want) {
 				t.Fatalf("initial rejection = %v, want %v", err, tc.want)
 			}
+			service = NewService(db, config.SQLite, auth, store, tc.maximum, tc.quota, 0, "")
 			for _, body := range []string{original, original[:99] + "b"} {
 				reader := strings.NewReader(body)
-				if _, err := service.UploadIdentified(ctx, actor, owner.WorkspaceID, "one.txt", reader, "long-retry", identity.AuditContext{}); !errors.Is(err, ErrNotReady) {
-					t.Fatalf("unverifiable retry = %v, want not ready", err)
+				if _, err := service.UploadIdentified(ctx, actor, owner.WorkspaceID, "one.txt", reader, "long-retry", testFileDigest(original), identity.AuditContext{}); !errors.Is(err, tc.want) {
+					t.Fatalf("declared retry = %v, want %v", err, tc.want)
 				}
 				if reader.Len() != len(body) {
 					t.Fatal("unverifiable retry consumed input")
 				}
+			}
+			changed := original[:99] + "b"
+			if _, err := service.UploadIdentified(ctx, actor, owner.WorkspaceID, "one.txt", strings.NewReader(changed), "long-retry", testFileDigest(changed), identity.AuditContext{}); !errors.Is(err, ErrOperationConflict) {
+				t.Fatalf("changed declaration after restart = %v", err)
 			}
 		})
 	}
@@ -1643,16 +1653,16 @@ func TestMultipartIdentityIsBoundAcrossActorsTargetsAndTypes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	first, err := service.UploadIdentified(ctx, actor, owner.WorkspaceID, "one.txt", strings.NewReader("hello"), "binding-key", identity.AuditContext{})
+	first, err := service.UploadIdentified(ctx, actor, owner.WorkspaceID, "one.txt", strings.NewReader("hello"), "binding-key", testFileDigest("hello"), identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	retry, err := service.UploadIdentified(ctx, actor, owner.WorkspaceID, "one.txt", strings.NewReader("hello"), "binding-key", identity.AuditContext{})
+	retry, err := service.UploadIdentified(ctx, actor, owner.WorkspaceID, "one.txt", strings.NewReader("hello"), "binding-key", testFileDigest("hello"), identity.AuditContext{})
 	if err != nil || retry.ID != first.ID {
 		t.Fatalf("same request retry = %+v, %v", retry, err)
 	}
 	restarted := NewService(db, config.SQLite, auth, store, 20, 100, 0, "")
-	retry, err = restarted.UploadIdentified(ctx, actor, owner.WorkspaceID, "one.txt", strings.NewReader("hello"), "binding-key", identity.AuditContext{})
+	retry, err = restarted.UploadIdentified(ctx, actor, owner.WorkspaceID, "one.txt", strings.NewReader("hello"), "binding-key", testFileDigest("hello"), identity.AuditContext{})
 	if err != nil || retry.ID != first.ID {
 		t.Fatalf("retry after service restart = %+v, %v", retry, err)
 	}
@@ -1663,7 +1673,7 @@ func TestMultipartIdentityIsBoundAcrossActorsTargetsAndTypes(t *testing.T) {
 		{otherActor, owner.WorkspaceID},
 		{otherTarget, otherWorkspace},
 	} {
-		if _, err := service.UploadIdentified(ctx, tc.actor, tc.workspace, "one.txt", strings.NewReader("hello"), "binding-key", identity.AuditContext{}); !errors.Is(err, ErrOperationConflict) {
+		if _, err := service.UploadIdentified(ctx, tc.actor, tc.workspace, "one.txt", strings.NewReader("hello"), "binding-key", testFileDigest("hello"), identity.AuditContext{}); !errors.Is(err, ErrOperationConflict) {
 			t.Fatalf("actor or target reuse = %v", err)
 		}
 	}

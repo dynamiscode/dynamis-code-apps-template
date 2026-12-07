@@ -134,14 +134,15 @@ record exists or changed.
   short ID (ADR 0009, type `file`) and the only form in paths and bodies;
   malformed, unknown, and integer-key IDs return the same not-found problem.
   Multipart `POST /files` requires one nonblank `Idempotency-Key` header of at
-  most 128 bytes. This is a breaking change for existing multipart clients.
-  Generate a new unpredictable key for each upload and reuse it with the same
-  filename and bytes when retrying; a mismatched reuse returns `409`. Identifiable
-  results remain recoverable for at least 24 hours. Missing or invalid keys return `400` before
-  any file is written. JSON upload initiation does not require this header.
-  If an oversized or over-quota stream is rejected before its complete body can
-  be identified, retrying that key returns `409` `file-not-ready` rather than
-  accepting an unverified match or repeating the original limit error.
+  most 128 bytes and one `File-SHA256` header containing the 64 hexadecimal
+  characters of the SHA-256 digest of the file part's bytes. This breaks existing
+  multipart clients. Generate a new unpredictable key for each upload and reuse
+  it with the same filename and declared digest when retrying. A changed
+  declaration returns `409`; an accepted upload is checked against its actual
+  bytes. Limit rejections replay for matching declarations without reading the
+  entire rejected stream, so the server cannot independently verify unseen bytes.
+  Results remain recoverable for at least 24 hours. Missing or invalid headers
+  return `400` before writing. JSON upload initiation does not require them.
 - SCIM: create/revoke the dedicated credential with
   `POST/DELETE /api/v1/workspaces/{workspaceId}/scim-token`, then use
   `GET/POST /scim/v2/{workspaceId}/Users`, `GET/PATCH/DELETE

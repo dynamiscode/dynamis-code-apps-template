@@ -3,7 +3,9 @@ package httpapi
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"mime/multipart"
 	"net/http"
@@ -19,6 +21,11 @@ import (
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 )
+
+func fileDigest(value string) string {
+	sum := sha256.Sum256([]byte(value))
+	return hex.EncodeToString(sum[:])
+}
 
 func TestFileRESTLifecycle(t *testing.T) {
 	handler, db, workspaceID, token := testHandler(t)
@@ -39,6 +46,7 @@ func TestFileRESTLifecycle(t *testing.T) {
 	request.Header.Set("Authorization", "Bearer "+token)
 	request.Header.Set("Content-Type", form.FormDataContentType())
 	request.Header.Set("Idempotency-Key", "multipart-retry")
+	request.Header.Set("File-SHA256", fileDigest("hello files"))
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, request)
 	if response.Code != http.StatusCreated {
@@ -59,6 +67,7 @@ func TestFileRESTLifecycle(t *testing.T) {
 	retryRequest.Header.Set("Authorization", "Bearer "+token)
 	retryRequest.Header.Set("Content-Type", form.FormDataContentType())
 	retryRequest.Header.Set("Idempotency-Key", "multipart-retry")
+	retryRequest.Header.Set("File-SHA256", fileDigest("hello files"))
 	retryResponse := httptest.NewRecorder()
 	handler.ServeHTTP(retryResponse, retryRequest)
 	var replayed fileResponse
@@ -67,6 +76,7 @@ func TestFileRESTLifecycle(t *testing.T) {
 	}
 	changed := httptest.NewRequest(http.MethodPost, "/api/v1/workspaces/"+workspaceID+"/files", bytes.NewReader(bytes.Replace(payload, []byte("hello files"), []byte("hello other"), 1)))
 	changed.Header = retryRequest.Header.Clone()
+	changed.Header.Set("File-SHA256", fileDigest("hello other"))
 	conflict := httptest.NewRecorder()
 	handler.ServeHTTP(conflict, changed)
 	assertProblem(t, conflict, http.StatusConflict, "operation-conflict")
@@ -146,6 +156,7 @@ func TestMultipartLimitRetryAndBodyConflict(t *testing.T) {
 		req.Header.Set("Authorization", "Bearer "+token)
 		req.Header.Set("Content-Type", form.FormDataContentType())
 		req.Header.Set("Idempotency-Key", "quota-retry")
+		req.Header.Set("File-SHA256", fileDigest(contents))
 		response := httptest.NewRecorder()
 		handler.ServeHTTP(response, req)
 		return response
@@ -153,6 +164,59 @@ func TestMultipartLimitRetryAndBodyConflict(t *testing.T) {
 	assertProblem(t, post("123456"), http.StatusConflict, "storage-limit")
 	assertProblem(t, post("123456"), http.StatusConflict, "storage-limit")
 	assertProblem(t, post("654321"), http.StatusConflict, "operation-conflict")
+}
+
+func TestMultipartDeclaredDigestRequiredAndVerified(t *testing.T) {
+	handler, db, workspaceID, token := testHandler(t)
+	post := func(key, digest, content string) *httptest.ResponseRecorder {
+		var body bytes.Buffer
+		form := multipart.NewWriter(&body)
+		part, err := form.CreateFormFile("file", "digest.txt")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := part.Write([]byte(content)); err != nil {
+			t.Fatal(err)
+		}
+		if err := form.Close(); err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/workspaces/"+workspaceID+"/files", &body)
+		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("Content-Type", form.FormDataContentType())
+		req.Header.Set("Idempotency-Key", key)
+		if digest != "" {
+			req.Header.Set("File-SHA256", digest)
+		}
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, req)
+		return response
+	}
+	sum := sha256.Sum256([]byte("hello"))
+	digest := hex.EncodeToString(sum[:])
+	assertProblem(t, post("missing", "", "hello"), http.StatusBadRequest, "invalid-request")
+	assertProblem(t, post("invalid", "bad", "hello"), http.StatusBadRequest, "invalid-request")
+	assertProblem(t, post("invalid-hex", strings.Repeat("z", 64), "hello"), http.StatusBadRequest, "invalid-request")
+	duplicate := httptest.NewRequest(http.MethodPost, "/api/v1/workspaces/"+workspaceID+"/files", nil)
+	duplicate.Header.Set("Authorization", "Bearer "+token)
+	duplicate.Header.Set("Content-Type", "multipart/form-data; boundary=test")
+	duplicate.Header.Set("Idempotency-Key", "duplicate")
+	duplicate.Header.Add("File-SHA256", digest)
+	duplicate.Header.Add("File-SHA256", digest)
+	duplicateResponse := httptest.NewRecorder()
+	handler.ServeHTTP(duplicateResponse, duplicate)
+	assertProblem(t, duplicateResponse, http.StatusBadRequest, "invalid-request")
+	var count int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM files`).Scan(&count); err != nil || count != 0 {
+		t.Fatalf("invalid digest wrote %d files: %v", count, err)
+	}
+	assertProblem(t, post("wrong", digest, "other"), http.StatusBadRequest, "invalid-request")
+	if result := post("correct", digest, "hello"); result.Code != http.StatusCreated {
+		t.Fatalf("correct digest = %d %s", result.Code, result.Body.String())
+	}
+	assertProblem(t, post("correct", digest, "other"), http.StatusBadRequest, "invalid-request")
+	other := sha256.Sum256([]byte("other"))
+	assertProblem(t, post("correct", hex.EncodeToString(other[:]), "other"), http.StatusConflict, "operation-conflict")
 }
 
 func TestMultipartOversizedBodyDoesNotDrainOnRejection(t *testing.T) {
@@ -173,19 +237,16 @@ func TestMultipartOversizedBodyDoesNotDrainOnRejection(t *testing.T) {
 		t.Fatal(err)
 	}
 	payload := body.Bytes()
-	for index, problem := range []string{"file-too-large", "file-not-ready"} {
+	for range 2 {
 		reader := bytes.NewReader(payload)
 		req := httptest.NewRequest(http.MethodPost, "/api/v1/workspaces/"+workspaceID+"/files", reader)
 		req.Header.Set("Authorization", "Bearer "+token)
 		req.Header.Set("Content-Type", form.FormDataContentType())
 		req.Header.Set("Idempotency-Key", "oversized-retry")
+		req.Header.Set("File-SHA256", fileDigest(strings.Repeat("a", 1<<20)))
 		response := httptest.NewRecorder()
 		handler.ServeHTTP(response, req)
-		status := http.StatusRequestEntityTooLarge
-		if index != 0 {
-			status = http.StatusConflict
-		}
-		assertProblem(t, response, status, problem)
+		assertProblem(t, response, http.StatusRequestEntityTooLarge, "file-too-large")
 		if len(payload)-reader.Len() > 32<<10 {
 			t.Fatalf("rejection consumed %d bytes", len(payload)-reader.Len())
 		}

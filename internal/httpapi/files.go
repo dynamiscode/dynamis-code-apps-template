@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"encoding/hex"
 	"errors"
 	"io"
 	"mime"
@@ -96,6 +97,18 @@ func (h *handler) createFile(writer http.ResponseWriter, request *http.Request) 
 			h.invalidRequest(writer, request, "A single nonblank Idempotency-Key of at most 128 bytes is required for multipart uploads.")
 			return
 		}
+		digests := request.Header.Values("File-SHA256")
+		if len(digests) != 1 || len(digests[0]) != 64 {
+			h.invalidRequest(writer, request, "A single 64-character hexadecimal File-SHA256 header is required for multipart uploads.")
+			return
+		}
+		rawDigest, digestErr := hex.DecodeString(digests[0])
+		if digestErr != nil {
+			h.invalidRequest(writer, request, "A single 64-character hexadecimal File-SHA256 header is required for multipart uploads.")
+			return
+		}
+		var declared [32]byte
+		copy(declared[:], rawDigest)
 		reader, parseErr := request.MultipartReader()
 		if parseErr != nil {
 			h.fileProblem(writer, request, appfiles.ErrInvalidInput)
@@ -106,7 +119,7 @@ func (h *handler) createFile(writer http.ResponseWriter, request *http.Request) 
 			h.fileProblem(writer, request, appfiles.ErrInvalidInput)
 			return
 		}
-		file, err = h.files.UploadIdentified(request.Context(), principal, workspaceID, part.FileName(), part, keys[0], h.auditContext(request))
+		file, err = h.files.UploadIdentified(request.Context(), principal, workspaceID, part.FileName(), part, keys[0], declared, h.auditContext(request))
 		if err == nil && file.Status != appfiles.Ready {
 			err = appfiles.ErrNotReady
 		}

@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"example.com/dynamis-code/apps-template/internal/identity"
@@ -485,7 +486,7 @@ func TestPostgresFileStateTransitions(t *testing.T) {
 	for _, instance := range []*Service{service, service2} {
 		go func(instance *Service) {
 			<-restStart
-			file, err := instance.UploadIdentified(ctx, actor, owner.WorkspaceID, "rest-race.txt", strings.NewReader("hello"), "postgres-rest-race", identity.AuditContext{})
+			file, err := instance.UploadIdentified(ctx, actor, owner.WorkspaceID, "rest-race.txt", strings.NewReader("hello"), "postgres-rest-race", testFileDigest("hello"), identity.AuditContext{})
 			restResults <- attempt{file, err}
 		}(instance)
 	}
@@ -494,7 +495,7 @@ func TestPostgresFileStateTransitions(t *testing.T) {
 	var restID FileID
 	for _, result := range []attempt{firstAttempt, secondAttempt} {
 		if result.err != nil {
-			result.file, result.err = service.UploadIdentified(ctx, actor, owner.WorkspaceID, "rest-race.txt", strings.NewReader("hello"), "postgres-rest-race", identity.AuditContext{})
+			result.file, result.err = service.UploadIdentified(ctx, actor, owner.WorkspaceID, "rest-race.txt", strings.NewReader("hello"), "postgres-rest-race", testFileDigest("hello"), identity.AuditContext{})
 		}
 		if result.err != nil || result.file.Status != Ready {
 			t.Fatalf("Postgres concurrent REST retry = %+v, %v", result.file, result.err)
@@ -506,11 +507,11 @@ func TestPostgresFileStateTransitions(t *testing.T) {
 	}
 	limited := NewService(db, config.Postgres, auth, store, 20, 1, 0, "")
 	for range 2 {
-		if _, err := limited.UploadIdentified(ctx, actor, owner.WorkspaceID, "quota.txt", strings.NewReader("hello"), "postgres-stream-limit", identity.AuditContext{}); !errors.Is(err, ErrLimit) {
+		if _, err := limited.UploadIdentified(ctx, actor, owner.WorkspaceID, "quota.txt", strings.NewReader("hello"), "postgres-stream-limit", testFileDigest("hello"), identity.AuditContext{}); !errors.Is(err, ErrLimit) {
 			t.Fatalf("Postgres streamed quota retry = %v", err)
 		}
 	}
-	if _, err := limited.UploadIdentified(ctx, actor, owner.WorkspaceID, "quota.txt", strings.NewReader("other"), "postgres-stream-limit", identity.AuditContext{}); !errors.Is(err, ErrOperationConflict) {
+	if _, err := limited.UploadIdentified(ctx, actor, owner.WorkspaceID, "quota.txt", strings.NewReader("other"), "postgres-stream-limit", testFileDigest("other"), identity.AuditContext{}); !errors.Is(err, ErrOperationConflict) {
 		t.Fatalf("Postgres streamed quota mismatch = %v", err)
 	}
 	terminal := NewService(db, config.Postgres, auth, store, 5, 200, 0, "")
@@ -522,12 +523,33 @@ func TestPostgresFileStateTransitions(t *testing.T) {
 		{"postgres-invalid", "invalid.png", "text", ErrInvalidInput},
 	} {
 		for range 2 {
-			if _, err := terminal.UploadIdentified(ctx, actor, owner.WorkspaceID, tc.name, strings.NewReader(tc.contents), tc.key, identity.AuditContext{}); !errors.Is(err, tc.want) {
+			if _, err := terminal.UploadIdentified(ctx, actor, owner.WorkspaceID, tc.name, strings.NewReader(tc.contents), tc.key, testFileDigest(tc.contents), identity.AuditContext{}); !errors.Is(err, tc.want) {
 				t.Fatalf("Postgres %s replay = %v", tc.key, err)
 			}
 		}
 	}
-	if _, err := service.UploadIdentified(ctx, childActor, child, "large.txt", strings.NewReader("123456"), "postgres-object-limit", identity.AuditContext{}); !errors.Is(err, ErrOperationConflict) {
+	for _, tc := range []struct {
+		key      string
+		instance *Service
+		want     error
+	}{
+		{"postgres-long-object", terminal, ErrObjectLimit},
+		{"postgres-long-quota", limited, ErrLimit},
+	} {
+		body := strings.Repeat("a", 100)
+		if _, err := tc.instance.UploadIdentified(ctx, actor, owner.WorkspaceID, "long.txt", iotest.OneByteReader(strings.NewReader(body)), tc.key, testFileDigest(body), identity.AuditContext{}); !errors.Is(err, tc.want) {
+			t.Fatalf("Postgres long rejection = %v, want %v", err, tc.want)
+		}
+		retry := strings.NewReader(body)
+		if _, err := service2.UploadIdentified(ctx, actor, owner.WorkspaceID, "long.txt", retry, tc.key, testFileDigest(body), identity.AuditContext{}); !errors.Is(err, tc.want) || retry.Len() != len(body) {
+			t.Fatalf("Postgres long retry = %v, remaining %d", err, retry.Len())
+		}
+		changed := body[:99] + "b"
+		if _, err := service2.UploadIdentified(ctx, actor, owner.WorkspaceID, "long.txt", strings.NewReader(changed), tc.key, testFileDigest(changed), identity.AuditContext{}); !errors.Is(err, ErrOperationConflict) {
+			t.Fatalf("Postgres changed declaration = %v", err)
+		}
+	}
+	if _, err := service.UploadIdentified(ctx, childActor, child, "large.txt", strings.NewReader("123456"), "postgres-object-limit", testFileDigest("123456"), identity.AuditContext{}); !errors.Is(err, ErrOperationConflict) {
 		t.Fatalf("Postgres cross-workspace identity reuse = %v", err)
 	}
 	stageService := NewService(db, config.Postgres, auth, store, 20, 200, 0, "")
