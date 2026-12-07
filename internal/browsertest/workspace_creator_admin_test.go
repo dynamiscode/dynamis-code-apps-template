@@ -3,12 +3,34 @@
 package browsertest
 
 import (
+	"database/sql"
 	"fmt"
 	"regexp"
 	"testing"
 )
 
 func TestWorkspaceCreatorAllowanceJourney(t *testing.T) {
+	db, err := sql.Open("sqlite", appDBFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	var ownerID int64
+	var allowance sql.NullInt64
+	if err := db.QueryRow(`SELECT u.id, a.workspace_limit FROM users u LEFT JOIN workspace_creation_allowances a ON a.user_id = u.id WHERE u.email = ?`, fixtureOwnerEmail).Scan(&ownerID, &allowance); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		var err error
+		if allowance.Valid {
+			_, err = db.Exec(`INSERT INTO workspace_creation_allowances (user_id, workspace_limit) VALUES (?, ?) ON CONFLICT (user_id) DO UPDATE SET workspace_limit = excluded.workspace_limit`, ownerID, allowance.Int64)
+		} else {
+			_, err = db.Exec(`DELETE FROM workspace_creation_allowances WHERE user_id = ?`, ownerID)
+		}
+		if err != nil {
+			t.Errorf("restore workspace creation allowance: %v", err)
+		}
+	})
 	tab := newTab(t, 390, 844, "")
 	signInOn(t, tab, baseURL)
 	navigateTo(t, tab, baseURL+"/?workspaces=1")

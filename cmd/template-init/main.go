@@ -1529,12 +1529,13 @@ func disableFilesSource(relative string, raw []byte) []byte {
 		value = removeLinesContaining(value, `"files:read",`)
 		value = removeImport(value, "appfiles")
 		value = strings.Replace(value, "\tcfg.Storage.LocalPath = t.TempDir()\n", "", 1)
-		value = removeText(value, "\tobjectStore, err := appfiles.NewStore(ctx, cfg.Storage)", "\thandler, err := NewHandlerWithEngagement(")
+		value = removeText(value, "\tobjectStore, err := appfiles.NewStore(", "\thandler, err := NewHandlerWithEngagement(")
 		value = strings.ReplaceAll(value, "NewHandlerWithWebhooksAndFiles", "NewHandlerWithWebhooks")
 		value = strings.ReplaceAll(value, "webhookService, fileService, \"\", nil", "webhookService, \"\", nil")
 	case "internal/mcpserver/managed_workspace_grants_test.go":
 		value = removeImport(value, "appfiles")
 		value = removeLinesContaining(value, `"errors"`)
+		value = removeLinesContaining(value, `"log/slog"`)
 		value = removeLinesContaining(value, `"strings"`)
 		value = removeText(value, "\tstore, err := appfiles.NewStore(", "\tlimits[\"clients\"] = 3")
 	case "internal/web/managed_workspace_limits.go":

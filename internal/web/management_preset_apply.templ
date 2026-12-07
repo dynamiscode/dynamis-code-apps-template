@@ -82,7 +82,7 @@ templ managementPresetApplyPage(data managementPresetApplyData) {
 					<select class="select" id="selected_preset" name="selected_preset">
 						<option value="">{ data.Editor.Page.T("preset.choose_prompt") }</option>
 						for _, preset := range data.Editor.Presets {
-							<option value={ id.EncodeKey(id.TypeManagementPreset, preset.ID) } selected?={ data.Editor.Values.Get("preset_id") == id.EncodeKey(id.TypeManagementPreset, preset.ID) }>{ preset.Name }</option>
+							<option value={ id.EncodeKey(id.TypeManagementPreset, preset.ID) } selected?={ data.SelectedPreset == id.EncodeKey(id.TypeManagementPreset, preset.ID) }>{ preset.Name }</option>
 						}
 					</select>
 					<label><input class="checkbox" type="checkbox" name="confirm_replace" value="yes"/> { data.Editor.Page.T("preset.replace_confirm") }</label>

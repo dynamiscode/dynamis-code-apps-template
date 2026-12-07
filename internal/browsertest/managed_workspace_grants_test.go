@@ -64,6 +64,11 @@ func TestManagedWorkspaceGrantJourney(t *testing.T) {
 	eventually(t, tab, `document.body.textContent.includes("delegation allowed")`, "offer review omitted selected grants")
 	click(t, tab, `button[value="send"]`)
 	waitVisible(t, tab, "#managed-invitation-link")
+	if !eval[bool](t, tab, `(() => { const region = document.querySelector('[role="region"][aria-labelledby="managed-invitations-title"]'); return region && region.scrollWidth > region.clientWidth && document.documentElement.scrollWidth <= innerWidth; })()`) {
+		t.Fatal("invitation table is not contained in a horizontal scroll region at 320px")
+	}
+	run(t, tab, chromedp.Focus(`[role="region"][aria-labelledby="managed-invitations-title"]`), chromedp.KeyEvent(kb.ArrowRight))
+	eventually(t, tab, `document.querySelector('[role="region"][aria-labelledby="managed-invitations-title"]').scrollLeft > 0`, "invitation table could not be scrolled by keyboard")
 	link := eval[string](t, tab, `document.querySelector('#managed-invitation-link').value`)
 	navigate(t, tab, link)
 	waitVisible(t, tab, "#managed-name")
@@ -79,6 +84,7 @@ func TestManagedWorkspaceGrantJourney(t *testing.T) {
 	grantKeyboardActivate(t, tab, `input[name="limits_delegate"]`, " ")
 	grantKeyboardActivate(t, tab, `input[name="features_exercise"]`, " ")
 	grantKeyboardActivate(t, tab, `button[value="preview"]`, kb.Enter)
+	eventually(t, tab, `document.body.textContent.includes("Workspace: Managed child.") && document.body.textContent.includes("Managed by Manager.") && document.querySelector('button[value="edit"]')?.textContent.trim() === "Edit grants"`, "grant review did not identify the target, manager, and edit action")
 	eventually(t, tab, `document.body.textContent.includes("Nothing changes until the owner approves the entire request")`, "mixed request did not explain atomic approval")
 	if !eval[bool](t, tab, `document.body.textContent.includes("No downstream delegated authority is currently affected")`) {
 		t.Fatal("review falsely reported downstream losses without descendants")
@@ -134,6 +140,9 @@ func TestManagedWorkspaceGrantJourney(t *testing.T) {
 	eventually(t, tab, `document.body.textContent.includes("Other managed descendants") && document.body.textContent.includes("Grandchild")`, "authorized descendant missing")
 	descendantPath := eval[string](t, tab, `[...document.querySelectorAll('a')].find(a => a.textContent.trim() === 'Grandchild').getAttribute('href')`)
 	navigate(t, tab, descendantPath)
+	if !eval[bool](t, tab, `document.body.textContent.includes("Workspace: Grandchild.") && document.body.textContent.includes("Managed by Managed child.")`) {
+		t.Fatal("descendant grant page did not identify the target and its direct manager")
+	}
 	if eval[bool](t, tab, `!!document.querySelector('input[name="limits_exercise"]')`) {
 		t.Fatal("indirect controls were editable")
 	}

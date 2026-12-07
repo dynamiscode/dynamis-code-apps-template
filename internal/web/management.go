@@ -42,11 +42,6 @@ func (h *Handler) createWorkspace(writer http.ResponseWriter, request *http.Requ
 			h.beginMFALogin(writer, request, session, "/")
 			return
 		}
-		workspaces, listErr := h.identity.ListWorkspaces(request.Context(), session.UserID)
-		if listErr != nil {
-			h.renderError(writer, http.StatusInternalServerError)
-			return
-		}
 		key := "creator_admin.creation_failed"
 		status := http.StatusServiceUnavailable
 		var values map[string]any
@@ -65,10 +60,8 @@ func (h *Handler) createWorkspace(writer http.ResponseWriter, request *http.Requ
 			key, status = "creator_admin.invalid_locale", http.StatusUnprocessableEntity
 		}
 		message := h.catalog.Translate(h.pageLocale(writer, viewmodel.PageData{}), key, values)
-		h.render(writer, status, "home.html", viewmodel.PageData{
-			Title: "Workspaces", NavPage: "home", CSRF: csrf, Workspaces: workspaces,
-			CanCreateWorkspace: h.workspaceCreationEnabled(),
-			Error:              message, WorkspaceName: request.FormValue("name"), WorkspaceLocale: request.FormValue("locale"),
+		h.renderHome(writer, request, session, csrf, status, viewmodel.PageData{
+			Error: message, WorkspaceName: request.FormValue("name"), WorkspaceLocale: request.FormValue("locale"),
 		})
 		return
 	}

@@ -115,6 +115,21 @@ func (h *Handler) managedGrantPage(w http.ResponseWriter, r *http.Request) {
 		h.renderError(w, http.StatusInternalServerError)
 		return
 	}
+	targetWorkspace := workspaceByID(workspaces, target)
+	if target != workspace {
+		var managed []identity.WorkspaceSummary
+		if view.ManagingWorkspaceID == workspace {
+			managed, err = h.identity.ListManagedWorkspaces(r.Context(), principal)
+		} else {
+			managed, err = h.identity.ListManagedWorkspaceDescendants(r.Context(), principal)
+		}
+		if err != nil {
+			h.renderError(w, http.StatusInternalServerError)
+			return
+		}
+		targetWorkspace = workspaceByID(managed, target)
+	}
+	data.WorkspaceName = targetWorkspace.Name
 	page := viewmodel.PageData{Title: "Management grants", NavPage: "management", NavSection: "settings", CSRF: csrf, Workspace: workspaceByID(workspaces, workspace), Workspaces: workspaces}
 	h.renderInvitationComponent(w, r, http.StatusOK, page, func(page viewmodel.PageData) templ.Component { data.Page = page; return managedGrantPage(data) })
 }

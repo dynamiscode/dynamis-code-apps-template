@@ -27,6 +27,7 @@ type managementPresetApplyData struct {
 	Warning          string
 	Notice           string
 	Unavailable      string
+	SelectedPreset   string
 	Stale            bool
 }
 
@@ -177,6 +178,10 @@ func (h *Handler) managementPresetApplyPage(w http.ResponseWriter, r *http.Reque
 			h.renderError(w, http.StatusBadRequest)
 			return
 		}
+	}
+	data.SelectedPreset = data.Editor.Values.Get("selected_preset")
+	if _, present := data.Editor.Values["selected_preset"]; !present {
+		data.SelectedPreset = data.Editor.Values.Get("preset_id")
 	}
 	data.Editor.Features = presetFeatureNames(data.Editor.Features, data.Editor.Values)
 	workspaces, err := h.identity.ListWorkspaces(r.Context(), session.UserID)

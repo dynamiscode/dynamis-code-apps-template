@@ -5,7 +5,9 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
+	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 )
 
@@ -25,6 +27,68 @@ func TestWorkspaceCreationDistinguishesFailures(t *testing.T) {
 	response = request(handler, http.MethodPost, "/workspaces", form, cookies, nil)
 	if response.Code != http.StatusForbidden || !strings.Contains(response.Body.String(), "unavailable in single-workspace mode") || strings.Contains(response.Body.String(), "Enter a workspace name between") {
 		t.Fatalf("disabled failure = %d: %s", response.Code, response.Body.String())
+	}
+}
+
+func TestWorkspaceCreationAllowanceErrorPreservesHomeNavigation(t *testing.T) {
+	h, _, workspaceID, owner, db := testWebWithMFARawDB(t, 10, false)
+	routes := h.Routes()
+	ownerCookies, ownerCSRF := loginWorkspaceUser(t, routes, "owner@example.com", "long-enough-password")
+	var targetID identity.UserID
+	if err := db.QueryRow(`INSERT INTO users (email, password_hash, email_verified_at, created_at)
+		SELECT ?, password_hash, created_at, created_at FROM users WHERE id = ? RETURNING id`, "target@example.com", owner.UserID).Scan(&targetID); err != nil {
+		t.Fatal(err)
+	}
+	var memberID identity.MemberID
+	if err := db.QueryRow(`INSERT INTO workspace_members (workspace_id, user_id, role, created_at)
+		VALUES (?, ?, ?, ?) RETURNING id`, workspaceID, targetID, identity.Member, time.Now().UTC().Format(time.RFC3339Nano)).Scan(&memberID); err != nil {
+		t.Fatal(err)
+	}
+	ownership := "/workspaces/" + workspaceID.String() + "/ownership"
+	proposal := request(routes, http.MethodPost, ownership, url.Values{
+		"csrf": {ownerCSRF}, "action": {"propose"}, "member_id": {memberID.String()},
+		"confirm": {"yes"}, "password": {"long-enough-password"},
+	}, ownerCookies, nil)
+	if proposal.Code != http.StatusSeeOther {
+		t.Fatalf("ownership proposal = %d: %s", proposal.Code, proposal.Body.String())
+	}
+	if _, err := db.Exec(`INSERT INTO workspace_creation_allowances (user_id, workspace_limit) VALUES (?, 0), (?, 0)`, owner.UserID, targetID); err != nil {
+		t.Fatal(err)
+	}
+	targetCookies, targetCSRF := loginWorkspaceUser(t, routes, "target@example.com", "long-enough-password")
+	for _, tc := range []struct {
+		name    string
+		cookies []*http.Cookie
+		csrf    string
+		admin   bool
+	}{
+		{"owner", ownerCookies, ownerCSRF, true},
+		{"recipient", targetCookies, targetCSRF, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			response := request(routes, http.MethodPost, "/workspaces", url.Values{
+				"csrf": {tc.csrf}, "name": {"Retained workspace"}, "locale": {"es"},
+			}, tc.cookies, nil)
+			body := response.Body.String()
+			for _, want := range []string{
+				"workspace creation allowance has been reached", `value="Retained workspace"`,
+				`selected value="es"`,
+				`href="` + ownership + `"`,
+			} {
+				if !strings.Contains(body, want) {
+					t.Errorf("response missing %q: %s", want, body)
+				}
+			}
+			if tc.admin && !strings.Contains(body, `href="/workspaces/`+workspaceID.String()+`"`) {
+				t.Errorf("owner workspace navigation missing: %s", body)
+			}
+			if response.Code != http.StatusUnprocessableEntity {
+				t.Errorf("status = %d, want 422", response.Code)
+			}
+			if got := strings.Contains(body, `href="/instance/workspace-allowances"`); got != tc.admin {
+				t.Errorf("instance admin link present = %t, want %t", got, tc.admin)
+			}
+		})
 	}
 }
 

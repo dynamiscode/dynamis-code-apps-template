@@ -36,6 +36,17 @@ func TestManagementPresetInvitationJourney(t *testing.T) {
 		t.Fatalf("save = %d: %s", saved.Code, saved.Body.String())
 	}
 	path := base + "/invite"
+	unconfirmed := request(handler, http.MethodPost, path, url.Values{"csrf": {session.CSRFSecret}, "action": {"load"}, "selected_preset": {match[1]}, "email": {"owner@example.com"}, "memberships_value": {"7"}}, cookies, nil)
+	selected := `<option value="` + match[1] + `" selected`
+	if unconfirmed.Code != http.StatusOK || !strings.Contains(unconfirmed.Body.String(), "confirm before loading a preset") || !strings.Contains(unconfirmed.Body.String(), selected) || !strings.Contains(unconfirmed.Body.String(), `name="memberships_value" value="7"`) {
+		t.Fatalf("unconfirmed load lost selection or edits: %d: %s", unconfirmed.Code, unconfirmed.Body.String())
+	}
+	for _, invalid := range []string{"", "invalid"} {
+		refused := request(handler, http.MethodPost, path, url.Values{"csrf": {session.CSRFSecret}, "action": {"load"}, "selected_preset": {invalid}, "confirm_replace": {"yes"}, "email": {"owner@example.com"}}, cookies, nil)
+		if refused.Code != http.StatusOK || !strings.Contains(refused.Body.String(), "confirm before loading a preset") || strings.Contains(refused.Body.String(), `name="review_token"`) {
+			t.Fatalf("invalid preset %q was not refused: %d: %s", invalid, refused.Code, refused.Body.String())
+		}
+	}
 	loaded := request(handler, http.MethodPost, path, url.Values{"csrf": {session.CSRFSecret}, "action": {"load"}, "selected_preset": {match[1]}, "confirm_replace": {"yes"}, "email": {"owner@example.com"}}, cookies, nil)
 	if loaded.Code != http.StatusOK || !strings.Contains(loaded.Body.String(), `value="3"`) || filesInstalled && !strings.Contains(loaded.Body.String(), `value="1024"`) {
 		t.Fatalf("load = %d: %s", loaded.Code, loaded.Body.String())

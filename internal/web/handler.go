@@ -567,6 +567,10 @@ func (h *Handler) home(writer http.ResponseWriter, request *http.Request) {
 	if !ok {
 		return
 	}
+	h.renderHome(writer, request, session, csrf, http.StatusOK, viewmodel.PageData{})
+}
+
+func (h *Handler) renderHome(writer http.ResponseWriter, request *http.Request, session identity.Session, csrf string, status int, data viewmodel.PageData) {
 	transfers, err := h.identity.ListPendingOwnershipTransfersForUser(request.Context(), session.UserID)
 	if err != nil {
 		h.renderError(writer, http.StatusInternalServerError)
@@ -579,7 +583,7 @@ func (h *Handler) home(writer http.ResponseWriter, request *http.Request) {
 	}
 	// Only an explicit single mode lands users in a workspace; the zero value
 	// keeps the multi-workspace list.
-	if h.workspaceMode == config.WorkspaceModeSingle && len(workspaces) == 1 && request.URL.Query().Get("workspaces") != "1" && request.URL.Query().Get("notification") != "failed" && request.URL.Query().Get("ownership") != "accepted" && request.URL.Query().Get("membership") != "left" && request.URL.Query().Get("member_action") != "processed" {
+	if status == http.StatusOK && h.workspaceMode == config.WorkspaceModeSingle && len(workspaces) == 1 && request.URL.Query().Get("workspaces") != "1" && request.URL.Query().Get("notification") != "failed" && request.URL.Query().Get("ownership") != "accepted" && request.URL.Query().Get("membership") != "left" && request.URL.Query().Get("member_action") != "processed" {
 		workspaceID := workspaces[0].ID
 		for _, transfer := range transfers {
 			if transfer.WorkspaceID == workspaceID && transfer.TargetUserID == session.UserID {
@@ -596,7 +600,11 @@ func (h *Handler) home(writer http.ResponseWriter, request *http.Request) {
 	for _, workspace := range workspaces {
 		principal, err := h.identity.AuthenticateSessionForWorkspace(request.Context(), cookieValue(request, "session"), workspace.ID, "")
 		if errors.Is(err, identity.ErrMFARequired) {
-			h.beginMFALogin(writer, request, session, request.URL.RequestURI())
+			returnTo := request.URL.RequestURI()
+			if request.Method != http.MethodGet {
+				returnTo = "/"
+			}
+			h.beginMFALogin(writer, request, session, returnTo)
 			return
 		}
 		if errors.Is(err, identity.ErrForbidden) {
@@ -614,14 +622,16 @@ func (h *Handler) home(writer http.ResponseWriter, request *http.Request) {
 			}
 		}
 	}
-	h.render(writer, http.StatusOK, "home.html", viewmodel.PageData{
-		Title: "Workspaces", NavPage: "home", CSRF: csrf, Workspaces: workspaces, WorkspacePaths: paths, CurrentUserID: session.UserID,
-		OwnershipTransfers: transfers, NotificationWarning: request.URL.Query().Get("notification") == "failed",
-		OwnershipAccepted: request.URL.Query().Get("ownership") == "accepted", MembershipLeft: request.URL.Query().Get("membership") == "left",
-		MemberProcessed:    request.URL.Query().Get("member_action") == "processed",
-		CanCreateWorkspace: h.workspaceCreationEnabled(),
-		IsInstanceAdmin:    h.identity.IsInstanceAdmin(request.Context(), session.UserID),
-	})
+	data.Title, data.NavPage, data.CSRF = "Workspaces", "home", csrf
+	data.Workspaces, data.WorkspacePaths, data.CurrentUserID = workspaces, paths, session.UserID
+	data.OwnershipTransfers = transfers
+	data.NotificationWarning = request.URL.Query().Get("notification") == "failed"
+	data.OwnershipAccepted = request.URL.Query().Get("ownership") == "accepted"
+	data.MembershipLeft = request.URL.Query().Get("membership") == "left"
+	data.MemberProcessed = request.URL.Query().Get("member_action") == "processed"
+	data.CanCreateWorkspace = h.workspaceCreationEnabled()
+	data.IsInstanceAdmin = h.identity.IsInstanceAdmin(request.Context(), session.UserID)
+	h.render(writer, status, "home.html", data)
 }
 
 func (h *Handler) workspaceHome(writer http.ResponseWriter, request *http.Request) {

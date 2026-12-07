@@ -10,6 +10,7 @@ import "example.com/dynamis-code/apps-template/internal/web/viewmodel"
 
 type managedGrantPageData struct {
 	Page viewmodel.PageData
+	WorkspaceName string
 	View identity.ManagedGrantView
 	Draft identity.ManagementGrants
 	Impact identity.ManagementGrants
@@ -32,6 +33,7 @@ templ managedGrantPage(data managedGrantPageData) {
 			if data.Notice != "" {
 				<p role="status">{ data.Page.T(data.Notice) }</p>
 			}
+			<p>{ data.Page.T("managed.grants_workspace", map[string]any{"workspace": data.WorkspaceName}) }</p>
 			<p>{ data.Page.T("managed.grants_manager", map[string]any{"workspace": data.View.ManagingWorkspaceName}) }</p>
 			<p><a class="link" href={ strings.TrimSuffix(data.Path, "/grants") + "/features" }>{ data.Page.T("managed.features_title") }</a></p>
 			if data.View.WorkspaceID == data.Page.Workspace.ID {
@@ -132,7 +134,7 @@ templ managedGrantPage(data managedGrantPageData) {
 						}
 						<input type="hidden" name="review_token" value={ data.ReviewToken }/>
 						@managedGrantsHidden(data.Draft)
-						<button class="btn btn-outline" name="action" value="edit">{ data.Page.T("managed.edit") }</button>
+						<button class="btn btn-outline" name="action" value="edit">{ data.Page.T("managed.grants_edit") }</button>
 						<button class="btn" name="action" value="apply">{ data.Page.T("managed.grants_confirm") }</button>
 					} else {
 						@managedGrantsEditor(data.Page, data.Draft)

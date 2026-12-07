@@ -703,7 +703,7 @@ func managementPresetApplyPage(data managementPresetApplyData) templ.Component {
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					if data.Editor.Values.Get("preset_id") == id.EncodeKey(id.TypeManagementPreset, preset.ID) {
+					if data.SelectedPreset == id.EncodeKey(id.TypeManagementPreset, preset.ID) {
 						templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 72, " selected")
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
@@ -716,7 +716,7 @@ func managementPresetApplyPage(data managementPresetApplyData) templ.Component {
 					var templ_7745c5c3_Var37 string
 					templ_7745c5c3_Var37, templ_7745c5c3_Err = templ.JoinStringErrs(preset.Name)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `management_preset_apply.templ`, Line: 85, Col: 189}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `management_preset_apply.templ`, Line: 85, Col: 173}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var37))
 					if templ_7745c5c3_Err != nil {

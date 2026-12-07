@@ -320,6 +320,31 @@ func TestGeneratedNoFilesStartup(t *testing.T) {
 		t.Fatalf("generated no-Files browser journey: %v", err)
 	}
 }
+
+func TestGenerateFileProfileHandlerAndGrantTests(t *testing.T) {
+	_, file, _, _ := runtime.Caller(0)
+	root := filepath.Clean(filepath.Join(filepath.Dir(file), "..", ".."))
+	for _, profiles := range []string{"Core,Identity,Agent,Clients", "Core,Identity,Agent,Files,Clients"} {
+		t.Run(profiles, func(t *testing.T) {
+			output := filepath.Join(t.TempDir(), "app")
+			if err := run([]string{
+				"-template-dir", root, "-output", output, "-name", "Profile Application",
+				"-module", "example.com/acme/profile-app",
+				"-repository", "https://github.com/acme/profile-app",
+				"-security-url", "https://github.com/acme/profile-app/security/advisories/new",
+				"-maintainer", "@acme/platform", "-profiles", profiles,
+				"-source", "https://example.com/acme/template", "-commit", strings.Repeat("a", 40),
+			}, time.Now); err != nil {
+				t.Fatal(err)
+			}
+			if err := runCommand(output, "go", "test", "./internal/httpapi", "./internal/mcpserver",
+				"-run", "^(TestHTTPContracts|TestManagedGrantMCPConsent)$", "-count=1"); err != nil {
+				t.Fatalf("generated handler and grant tests: %v", err)
+			}
+		})
+	}
+}
+
 func TestGenerateClientsWithoutFilesPresetTests(t *testing.T) {
 	_, file, _, _ := runtime.Caller(0)
 	root := filepath.Clean(filepath.Join(filepath.Dir(file), "..", ".."))
