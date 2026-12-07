@@ -669,6 +669,12 @@ func TestApplicationMigration42(t *testing.T) {
 	if err := runCommand(output, "go", "test", "./internal/platform/database", "-run", "^TestApplicationMigration42$"); err != nil {
 		t.Fatalf("generated application migration 42: %v", err)
 	}
+	if err := os.Remove(migrationPath); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(output, "internal/platform/database/application_migration_test.go")); err != nil {
+		t.Fatal(err)
+	}
 	for _, path := range []string{"internal/bootstrap/agent.go", "internal/mcpserver/server_test.go"} {
 		content, err := os.ReadFile(filepath.Join(output, path))
 		if err != nil || strings.Contains(string(content), "clients") {
