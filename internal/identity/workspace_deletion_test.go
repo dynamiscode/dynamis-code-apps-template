@@ -303,6 +303,16 @@ func TestWorkspaceDeletionReviewsControlsWithoutExposingDescendants(t *testing.T
 	if err := s.DeleteWorkspace(ctx, actor, preview.ConsequenceToken, AuditContext{}); !errors.Is(err, ErrWorkspaceDeletionChanged) {
 		t.Fatalf("changed connection: %v", err)
 	}
+	preview, err = s.PreviewWorkspaceDeletion(ctx, actor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO workspace_email_settings (workspace_id, sender_address, sender_name, host, port, username, encrypted_password, secret_key_version, created_at, updated_at) VALUES (?, 'fallback@example.com', '', 'localhost', 25, '', '', 0, ?, ?)`, hidden, timestamp(s.now()), timestamp(s.now())); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteWorkspace(ctx, actor, preview.ConsequenceToken, AuditContext{}); !errors.Is(err, ErrWorkspaceDeletionChanged) {
+		t.Fatalf("changed sender fallback: %v", err)
+	}
 }
 
 func TestWorkspaceDeletionReviewWithoutChildrenIncludesOwnControls(t *testing.T) {
