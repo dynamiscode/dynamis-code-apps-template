@@ -92,6 +92,10 @@ func testDeletedWorkspaceRetainsFileReservations(t *testing.T, db *sql.DB, drive
 	if _, err := service.PutContent(ctx, deletedActor, deleted, reservation.ID, strings.NewReader("hello"), identity.AuditContext{}); err != nil {
 		t.Fatalf("reserved upload after restoration: %v", err)
 	}
+	unpublished, err := service.Initiate(ctx, deletedActor, deleted, InitiateInput{OriginalName: "unpublished.txt", Size: 1}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err := db.ExecContext(ctx, `INSERT INTO managed_workspace_deletions (workspace_id, original_manager_id, deleted_at, recovery_deadline, cleanup_started_at) VALUES ($1, $2, $3, $3, $3)`, deleted, root, now); err != nil {
 		t.Fatal(err)
 	}
@@ -101,6 +105,10 @@ func testDeletedWorkspaceRetainsFileReservations(t *testing.T, db *sql.DB, drive
 	}
 	if err := service.CleanupExpiredWorkspaces(ctx); err == nil {
 		t.Fatal("cleanup succeeded while a writer held the staging fence")
+	}
+	var cleaned bool
+	if err := db.QueryRowContext(ctx, `SELECT size, status, cleaned_at IS NOT NULL FROM files WHERE id = $1`, unpublished.ID).Scan(&size, &status, &cleaned); err != nil || size != 0 || status != Failed || !cleaned {
+		t.Fatalf("unpublished cleanup = %d, %s, %t, %v", size, status, cleaned, err)
 	}
 	if err := closeStage(); err != nil {
 		t.Fatal(err)

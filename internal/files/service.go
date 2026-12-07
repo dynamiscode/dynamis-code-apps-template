@@ -413,6 +413,9 @@ func (s *Service) uploadStream(ctx context.Context, actor identity.Principal, wo
 		return File{}, err
 	}
 	defer tx.Rollback()
+	if err := s.checkWriter(ctx, tx, file, writerToken); err != nil {
+		return File{}, err
+	}
 	if err := s.store.Put(ctx, s.storedObjectKey(file), stage, size, detected); err != nil {
 		tx.Rollback()
 		value := hex.EncodeToString(digest[:])
@@ -522,6 +525,18 @@ func (s *Service) markObjectWriteStarted(ctx context.Context, fileID FileID, tok
 	return nil
 }
 
+func (s *Service) checkWriter(ctx context.Context, tx *sql.Tx, file File, token string) error {
+	var active bool
+	err := tx.QueryRowContext(ctx, database.Rebind(s.driver, `SELECT EXISTS (SELECT 1 FROM files WHERE id = ? AND workspace_id = ? AND object_key = ? AND writer_token = ? AND writer_started = 1 AND status = ? AND accounting_uncertain = 0 AND updated_at > ?)`), file.ID, file.WorkspaceID, file.storageKey, token, Pending, stamp(s.now().Add(-UploadLeaseDuration))).Scan(&active)
+	if err != nil {
+		return err
+	}
+	if !active {
+		return ErrNotReady
+	}
+	return nil
+}
+
 func (s *Service) finishStage(ctx context.Context, fileID FileID, token string, closeStage func() error) {
 	if err := closeStage(); err != nil {
 		s.logger.ErrorContext(ctx, "file staging cleanup unresolved", "file_id", fileID.String(), "error", err)
@@ -611,6 +626,9 @@ func (s *Service) putContent(ctx context.Context, actor identity.Principal, work
 		return File{}, err
 	}
 	defer tx.Rollback()
+	if err := s.checkWriter(ctx, tx, file, writerToken); err != nil {
+		return File{}, err
+	}
 	if err := s.store.Put(ctx, s.storedObjectKey(file), stage, size, detected); err != nil {
 		tx.Rollback()
 		s.markFailed(ctx, file.ID)
