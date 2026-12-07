@@ -112,6 +112,7 @@ func TestWorkspaceEmailSettingsAreAdminOnlyAndLoginTested(t *testing.T) {
 	}
 	if !strings.Contains(failed.Body.String(), `value="127.0.0.1"`) ||
 		!strings.Contains(failed.Body.String(), `value="mailer@example.com"`) ||
+		!strings.Contains(failed.Body.String(), `value="1"`) ||
 		strings.Contains(failed.Body.String(), "wrong-pass") {
 		t.Fatalf("failed save did not preserve non-secret input safely: %s", failed.Body.String())
 	}

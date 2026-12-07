@@ -27,7 +27,7 @@ func (h *Handler) renderSettingsPage(
 }
 
 func emailPortValue(settings workspaceemail.Settings) string {
-	if settings.Configured && settings.UsesSMTP() {
+	if settings.UsesSMTP() && settings.Port != 0 {
 		return strconv.Itoa(settings.Port)
 	}
 	return "587"
