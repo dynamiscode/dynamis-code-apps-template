@@ -92,8 +92,10 @@ func TestManagedFeatureJourney(t *testing.T) {
 	signInAs(t, tab, fixtureOwnerEmail, fixturePassword)
 	navigate(t, tab, "/workspaces/"+owner.WorkspaceID.String()+"/settings/managed-workspaces/"+child.String()+"/grants")
 	grantKeyboardActivate(t, tab, `a[href$="/features"]`, kb.Enter)
+	eventually(t, tab, `document.body.textContent.includes("Workspace: Child.")`, "direct target workspace missing")
 	grantKeyboardActivate(t, tab, `button[value="restrict"]`, kb.Enter)
 	eventually(t, tab, `document.body.textContent.includes("Restricted by Manager")`, "restriction source missing")
+	eventually(t, tab, `document.body.textContent.includes("Workspace: Child.")`, "target workspace missing after saving restriction")
 	grantKeyboardActivate(t, tab, `form:has(input[value="files"]) button[value="restrict"]`, kb.Enter)
 	eventually(t, tab, `document.querySelector('form:has(input[value="files"]) button[value="allow"]') !== null`, "file restriction not saved")
 	if eval[bool](t, tab, `document.documentElement.scrollWidth > innerWidth`) {
@@ -104,13 +106,20 @@ func TestManagedFeatureJourney(t *testing.T) {
 	if eval[string](t, tab, `document.activeElement.tagName`) == "BODY" {
 		t.Fatal("keyboard focus did not reach a control")
 	}
+	navigate(t, tab, "/workspaces/"+owner.WorkspaceID.String()+"/settings/managed-workspaces/"+grandchild.String()+"/features")
+	eventually(t, tab, `document.body.textContent.includes("Workspace: Grandchild.")`, "indirect target workspace missing")
+	if eval[bool](t, tab, `!!document.querySelector('button[value="allow"],button[value="restrict"]')`) {
+		t.Fatal("indirect manager can edit restrictions")
+	}
 	navigate(t, tab, "/workspaces/"+child.String()+"/settings/managed-workspaces/"+grandchild.String()+"/features")
+	eventually(t, tab, `document.body.textContent.includes("Workspace: Grandchild.")`, "child manager target workspace missing")
 	eventually(t, tab, `document.body.textContent.includes("inherited, read-only")`, "inherited source not labeled read-only")
 	grantKeyboardActivate(t, tab, `button[value="restrict"]`, kb.Enter)
 	eventually(t, tab, `document.body.textContent.includes("Restricted by Child")`, "direct restriction source missing")
 	grantKeyboardActivate(t, tab, `button[value="allow"]`, kb.Enter)
 	eventually(t, tab, `document.body.textContent.includes("inherited, read-only") && !document.body.textContent.includes("Restricted by Child")`, "removing direct restriction removed inherited restriction")
 	navigate(t, tab, "/workspaces/"+child.String()+"/settings/management/features")
+	eventually(t, tab, `document.body.textContent.includes("Workspace: Child.")`, "owner target workspace missing")
 	eventually(t, tab, `document.body.textContent.includes("Restricted by Manager")`, "owner did not see restriction source")
 	if eval[bool](t, tab, `!!document.querySelector('button[value="allow"],button[value="restrict"]')`) {
 		t.Fatal("owner can edit manager restriction")

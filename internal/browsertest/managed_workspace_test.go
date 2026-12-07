@@ -37,6 +37,8 @@ func TestManagedWorkspaceCreationJourney(t *testing.T) {
 	waitVisible(t, tab, `input[aria-label="Invitation link"]`)
 	expectFocused(t, tab, "div[autofocus]")
 	expectAxeClean(t, tab)
+	run(t, tab, chromedp.Focus(`div[role="region"][aria-label="Workspace creation invitations table"]`))
+	expectFocused(t, tab, `div[role="region"][aria-label="Workspace creation invitations table"]`)
 	call(t, tab, browser.SetPermission, browser.SetPermissionParams{Permission: &browser.PermissionDescriptor{Name: "clipboard-read"}, Setting: browser.PermissionSettingGranted, Origin: baseURL})
 	click(t, tab, `button[data-copy-target="managed-invitation-link"]`)
 	eventually(t, tab, `document.querySelector("[data-copy-status]").textContent.trim() !== ""`, "copy did not report completion")

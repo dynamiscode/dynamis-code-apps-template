@@ -1630,6 +1630,7 @@
   "managed.invitations": "Workspace creation invitations",
   "managed.empty_invitations": "No creation invitations yet.",
   "managed.invitations_scroll": "Scroll horizontally to see all invitation details and actions.",
+  "managed.invitations_table": "Workspace creation invitations table",
   "managed.create": "Invite someone to create a workspace",
   "managed.offer_explanation": "The recipient owns the new workspace. Management grants do not give access to workspace data.",
   "managed.grants": "Management grants",

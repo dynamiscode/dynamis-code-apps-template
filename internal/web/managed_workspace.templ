@@ -65,7 +65,7 @@ templ managedWorkspaceManagement(data managedWorkspaceViewData) {
 					<p>{ data.Page.T("managed.empty_invitations") }</p>
 				} else {
 				<p id="managed-invitations-scroll">{ data.Page.T("managed.invitations_scroll") }</p>
-				<div class="max-w-full overflow-x-auto" role="region" aria-labelledby="managed-invitations-title" aria-describedby="managed-invitations-scroll" tabindex="0"><table class="table">
+				<div class="max-w-full overflow-x-auto" role="region" aria-label={ data.Page.T("managed.invitations_table") } aria-describedby="managed-invitations-scroll" tabindex="0"><table class="table">
 					<thead><tr><th>{ data.Page.T("common.email") }</th><th>{ data.Page.T("invitations.status") }</th><th>{ data.Page.T("invitations.expires") }</th><th>{ data.Page.T("clients.actions") }</th></tr></thead>
 					<tbody>
 						for _, inv := range data.Invitations {

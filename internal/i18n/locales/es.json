@@ -1630,6 +1630,7 @@
   "managed.invitations": "Invitaciones para crear espacios de trabajo",
   "managed.empty_invitations": "Todavía no hay invitaciones de creación.",
   "managed.invitations_scroll": "Desplázate horizontalmente para ver todos los detalles y acciones de las invitaciones.",
+  "managed.invitations_table": "Tabla de invitaciones para crear espacios de trabajo",
   "managed.create": "Invitar a alguien a crear un espacio de trabajo",
   "managed.offer_explanation": "La persona destinataria será propietaria del nuevo espacio. Los permisos de gestión no dan acceso a los datos del espacio.",
   "managed.grants": "Permisos de gestión",
