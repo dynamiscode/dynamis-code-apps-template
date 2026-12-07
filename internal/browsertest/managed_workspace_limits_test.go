@@ -80,6 +80,9 @@ func TestManagedWorkspaceLimitsJourney(t *testing.T) {
 	click(t, tab, `a[href$="/limits"]`)
 	waitVisible(t, tab, "#descendants")
 	waitVisible(t, tab, "#retainedBytes")
+	if !eval[bool](t, tab, `document.body.textContent.includes('Workspace: Limited child.')`) {
+		t.Fatal("limits did not identify the managed workspace")
+	}
 	expectNoOverflow(t, tab, 320)
 	expectNoCriticalOrSeriousAxe(t, tab)
 	if !eval[bool](t, tab, `document.body.textContent.includes('Manager') && document.body.textContent.includes('Inherited limits and sources') && document.body.textContent.includes('3')`) {

@@ -21,9 +21,10 @@ type ManagedLimitSource struct {
 }
 
 type ManagedLimitView struct {
-	Direct    ManagedWorkspaceLimits
-	Inherited []ManagedLimitSource
-	Editable  bool
+	WorkspaceName string `json:"-"`
+	Direct        ManagedWorkspaceLimits
+	Inherited     []ManagedLimitSource
+	Editable      bool
 }
 
 // ManagedLimits returns controls without exposing usage or remaining shared capacity.
@@ -42,7 +43,7 @@ func (s *Service) ManagedLimits(ctx context.Context, actor Principal, target Wor
 	}
 	var view ManagedLimitView
 	var parent WorkspaceID
-	if err := s.queryRow(ctx, tx, `SELECT managing_workspace_id FROM managed_workspace_relationships WHERE workspace_id = ?`, target).Scan(&parent); err != nil {
+	if err := s.queryRow(ctx, tx, `SELECT r.managing_workspace_id, w.name FROM managed_workspace_relationships r JOIN workspaces w ON w.id = r.workspace_id WHERE r.workspace_id = ?`, target).Scan(&parent, &view.WorkspaceName); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return view, ErrForbidden
 		}

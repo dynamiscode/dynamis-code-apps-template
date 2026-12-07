@@ -32,6 +32,9 @@ templ managedLimitsPage(data managedLimitsPageData) {
 	@templates.DashboardShell(data.Page, templates.DashboardSettings) {
 		<div class="settings-page">
 			<h1 tabindex="-1" if data.Error == "" { autofocus }>{ data.Page.T("managed.limits_title") }</h1>
+			if data.View.WorkspaceName != "" {
+				<p>{ data.Page.T("managed.grants_workspace", map[string]any{"workspace": data.View.WorkspaceName}) }</p>
+			}
 			if data.Error != "" {
 				<div tabindex="-1" autofocus>@molecules.ErrorAlert(data.Page.T(data.Error))</div>
 			}
@@ -40,21 +43,17 @@ templ managedLimitsPage(data managedLimitsPageData) {
 			}
 			<h2>{ data.Page.T("managed.limits_direct") }</h2>
 			if data.View.Editable {
-				<form method="post" action={ data.Path } data-unsaved-warning if data.Review { data-dirty-on-load }>
+				<form class="grid gap-4" method="post" action={ data.Path } data-unsaved-warning if data.Review { data-dirty-on-load }>
 					<input type="hidden" name="csrf" value={ data.Page.CSRF }/>
 					<p>{ data.Page.T("managed.limits_help") }</p>
-					<label for="descendants">{ data.Page.T("managed.limits_descendants") }</label>
-					<input class="input input-bordered" id="descendants" name="descendants" type="number" min="0" step="1" value={ data.Descendants }/>
-					<label for="memberships">{ data.Page.T("managed.limits_memberships") }</label>
-					<input class="input input-bordered" id="memberships" name="memberships" type="number" min="0" step="1" value={ data.Memberships }/>
+					@molecules.TextField("descendants", data.Page.T("managed.limits_descendants"), templ.Attributes{"name": "descendants", "type": "number", "min": "0", "step": "1", "value": data.Descendants})
+					@molecules.TextField("memberships", data.Page.T("managed.limits_memberships"), templ.Attributes{"name": "memberships", "type": "number", "min": "0", "step": "1", "value": data.Memberships})
 					if data.FilesEnabled {
-						<label for="retainedBytes">{ data.Page.T("managed.limits_retained_bytes") }</label>
-						<input class="input input-bordered" id="retainedBytes" name="retainedBytes" type="number" min="0" step="1" value={ data.RetainedBytes }/>
+						@molecules.TextField("retainedBytes", data.Page.T("managed.limits_retained_bytes"), templ.Attributes{"name": "retainedBytes", "type": "number", "min": "0", "step": "1", "value": data.RetainedBytes})
 						<p>{ data.Page.T("managed.limits_retained_help") }</p>
 					}
-				if data.ClientsEnabled {
-						<label for="clients">{ data.Page.T("managed.limits_clients") }</label>
-						<input class="input input-bordered" id="clients" name="clients" type="number" min="0" step="1" value={ data.Clients }/>
+					if data.ClientsEnabled {
+						@molecules.TextField("clients", data.Page.T("managed.limits_clients"), templ.Attributes{"name": "clients", "type": "number", "min": "0", "step": "1", "value": data.Clients})
 					}
 					if data.Review {
 						<p role="alert">{ data.Page.T("managed.limits_warning") }</p>
