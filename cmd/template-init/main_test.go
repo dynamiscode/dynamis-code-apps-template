@@ -313,6 +313,31 @@ func TestGeneratedNoFilesStartup(t *testing.T) {
 		t.Fatalf("generated application without Files failed to start: %v\n%s", err, result)
 	}
 	t.Logf("generated application startup:\n%s", result)
+	if err := runCommand(output, "go", "test", "./internal/identity", "./internal/httpapi", "./internal/mcpserver", "./internal/web", "-run", "^TestManagementPreset", "-count=1"); err != nil {
+		t.Fatalf("generated no-Files preset tests: %v", err)
+	}
+	if err := runCommand(output, "go", "test", "-tags", "browser", "./internal/browsertest", "-run", "^TestManagementPresetKeyboardAndResponsive$", "-count=1"); err != nil {
+		t.Fatalf("generated no-Files browser journey: %v", err)
+	}
+}
+func TestGenerateClientsWithoutFilesPresetTests(t *testing.T) {
+	_, file, _, _ := runtime.Caller(0)
+	root := filepath.Clean(filepath.Join(filepath.Dir(file), "..", ".."))
+	output := filepath.Join(t.TempDir(), "clients-without-files")
+	if err := run([]string{
+		"-template-dir", root, "-output", output, "-name", "Clients Without Files",
+		"-module", "example.com/acme/clients-without-files",
+		"-repository", "https://github.com/acme/clients-without-files",
+		"-security-url", "https://github.com/acme/clients-without-files/security/advisories/new",
+		"-maintainer", "@acme/platform", "-profiles", "Core,Identity,Agent,Clients",
+		"-source", "https://example.com/acme/template", "-commit", strings.Repeat("a", 40),
+	}, time.Now); err != nil {
+		t.Fatal(err)
+	}
+	if err := runCommand(output, "go", "test", "./internal/identity", "./internal/httpapi", "./internal/mcpserver", "./internal/web",
+		"-run", "^TestManagementPreset|^TestManagedGrantMCPConsent$", "-count=1"); err != nil {
+		t.Fatalf("generated Clients without Files preset tests: %v", err)
+	}
 }
 
 func TestGenerateWithoutAgentPrunesAgentSurfaceAndBuilds(t *testing.T) {

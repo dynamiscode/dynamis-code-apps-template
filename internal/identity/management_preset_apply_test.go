@@ -208,22 +208,34 @@ func TestManagementPresetLeavesAndResetsOnlySelectedLimits(t *testing.T) {
 	if err := service.SetManagedLimits(ctx, actor, target, ManagedWorkspaceLimits{Descendants: &a, Memberships: &b, Clients: &c}, AuditContext{}); err != nil {
 		t.Fatal(err)
 	}
-	controls := ManagementPresetControls{Memberships: &PresetLimit{Action: PresetReset}, Clients: &PresetLimit{Action: PresetSet, Value: 4}}
+	var clientsInstalled bool
+	if err := db.QueryRow(`SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE version = 22)`).Scan(&clientsInstalled); err != nil {
+		t.Fatal(err)
+	}
+	set := &PresetLimit{Action: PresetSet, Value: 4}
+	controls := ManagementPresetControls{Memberships: &PresetLimit{Action: PresetReset}}
+	if clientsInstalled {
+		controls.Clients = set
+	} else {
+		controls.Descendants = set
+	}
 	preview, err := service.PreviewManagementPreset(ctx, actor, target, controls)
 	if err != nil || preview.RequiresApproval {
 		t.Fatalf("preview: %+v %v", preview, err)
 	}
-	controls.Clients.Value = 5
+	set.Value = 5
 	if _, err := service.ApplyManagementPreset(ctx, actor, target, controls, preview.Token, AuditContext{}); !errors.Is(err, ErrManagedGrantStale) {
 		t.Fatalf("changed proposal accepted: %v", err)
 	}
-	controls.Clients.Value = 4
+	set.Value = 4
 	proposal, err := service.ApplyManagementPreset(ctx, actor, target, controls, preview.Token, AuditContext{})
 	if err != nil || proposal != nil {
 		t.Fatalf("apply: %+v %v", proposal, err)
 	}
 	view, err := service.ManagedLimits(ctx, actor, target)
-	if err != nil || view.Direct.Descendants == nil || *view.Direct.Descendants != 8 || view.Direct.Memberships != nil || view.Direct.Clients == nil || *view.Direct.Clients != 4 {
+	if err != nil || view.Direct.Descendants == nil || view.Direct.Memberships != nil || view.Direct.Clients == nil ||
+		clientsInstalled && (*view.Direct.Descendants != 8 || *view.Direct.Clients != 4) ||
+		!clientsInstalled && (*view.Direct.Descendants != 4 || *view.Direct.Clients != 9) {
 		t.Fatalf("unexpected limits: %+v %v", view.Direct, err)
 	}
 	if _, err := db.Exec(`DELETE FROM schema_migrations WHERE version = 40`); err != nil {
