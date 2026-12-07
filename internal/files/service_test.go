@@ -1343,7 +1343,7 @@ func TestScheduledCleanupBoundsAndCoordinatesPendingWork(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := db.Exec(`UPDATE files SET status = 'failed' WHERE status = 'pending'`); err != nil {
+	if _, err := db.Exec(`UPDATE files SET status = 'failed', object_write_started = 1 WHERE status = 'pending'`); err != nil {
 		t.Fatal(err)
 	}
 	counting := &countingCleanupStore{ObjectStore: store, deletes: map[string]int{}, inspects: map[string]int{}}

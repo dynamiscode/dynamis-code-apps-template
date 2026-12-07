@@ -354,7 +354,7 @@ func (s *Service) uploadStream(ctx context.Context, actor identity.Principal, wo
 		s.markFailed(ctx, file.ID)
 		return File{}, err
 	}
-	defer func() { _ = closeStage() }()
+	defer func() { s.finishStage(ctx, file.ID, writerToken, closeStage) }()
 	var reserved int64
 	target := reservationWriter{Writer: stage, reserve: func(n int64) error {
 		if n > s.maxObjectBytes-reserved {
@@ -405,6 +405,9 @@ func (s *Service) uploadStream(ctx context.Context, actor identity.Principal, wo
 	}
 	s.finalizationMu.Lock()
 	defer s.finalizationMu.Unlock()
+	if err := s.markObjectWriteStarted(ctx, file.ID, writerToken); err != nil {
+		return File{}, err
+	}
 	tx, err := s.contentTx(ctx, actor, file.WorkspaceID)
 	if err != nil {
 		return File{}, err
@@ -503,6 +506,34 @@ func (s *Service) claimWriter(ctx context.Context, fileID FileID) (string, error
 	return token, nil
 }
 
+func (s *Service) markObjectWriteStarted(ctx context.Context, fileID FileID, token string) error {
+	now := s.now()
+	result, err := s.db.ExecContext(ctx, database.Rebind(s.driver, `UPDATE files SET object_write_started = 1 WHERE id = ? AND status = ? AND writer_token = ? AND writer_started = 1 AND object_write_started = 0 AND updated_at > ?`), fileID, Pending, token, stamp(now.Add(-UploadLeaseDuration)))
+	if err != nil {
+		return err
+	}
+	count, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if count != 1 {
+		return ErrNotReady
+	}
+	return nil
+}
+
+func (s *Service) finishStage(ctx context.Context, fileID FileID, token string, closeStage func() error) {
+	if err := closeStage(); err != nil {
+		s.logger.ErrorContext(ctx, "file staging cleanup unresolved", "file_id", fileID.String(), "error", err)
+		return
+	}
+	recordCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+	defer cancel()
+	if _, err := s.db.ExecContext(recordCtx, database.Rebind(s.driver, `UPDATE files SET staging_removed = 1 WHERE id = ? AND writer_token = ? AND writer_started = 1`), fileID, token); err != nil {
+		s.logger.ErrorContext(recordCtx, "file staging removal proof not recorded", "file_id", fileID.String(), "error", err)
+	}
+}
+
 func (s *Service) confirmStorageWrite(ctx context.Context, tx *sql.Tx, file File, token string) error {
 	result, err := tx.ExecContext(ctx, database.Rebind(s.driver, `UPDATE files SET storage_write_confirmed = 1, confirmed_object_key = ?, confirmed_writer_token = ?, confirmed_provider = ? WHERE id = ? AND workspace_id = ? AND object_key = ? AND writer_token = ? AND writer_started = 1 AND status = ?`), file.storageKey, token, s.store.PublicationProvider(), file.ID, file.WorkspaceID, file.storageKey, token, Pending)
 	if err != nil {
@@ -535,7 +566,7 @@ func (s *Service) putContent(ctx context.Context, actor identity.Principal, work
 	if err != nil {
 		return File{}, err
 	}
-	defer func() { _ = closeStage() }()
+	defer func() { s.finishStage(ctx, fileID, writerToken, closeStage) }()
 	remaining := file.Size
 	target := reservationWriter{Writer: stage, reserve: func(n int64) error {
 		if n > remaining {
@@ -569,14 +600,17 @@ func (s *Service) putContent(ctx context.Context, actor identity.Principal, work
 		s.markFailed(ctx, file.ID)
 		return File{}, ErrInvalidInput
 	}
+	if _, err := stage.Seek(0, io.SeekStart); err != nil {
+		return File{}, err
+	}
+	if err := s.markObjectWriteStarted(ctx, file.ID, writerToken); err != nil {
+		return File{}, err
+	}
 	tx, err := s.contentTx(ctx, actor, file.WorkspaceID)
 	if err != nil {
 		return File{}, err
 	}
 	defer tx.Rollback()
-	if _, err := stage.Seek(0, io.SeekStart); err != nil {
-		return File{}, err
-	}
 	if err := s.store.Put(ctx, s.storedObjectKey(file), stage, size, detected); err != nil {
 		tx.Rollback()
 		s.markFailed(ctx, file.ID)
@@ -1112,8 +1146,8 @@ func (s *Service) reserve(ctx context.Context, actor identity.Principal, workspa
 		file.Status, outcome, cleaned = Failed, "limit", stamp(now)
 	}
 	if err := tx.QueryRowContext(ctx, database.Rebind(s.driver, `
-		INSERT INTO files (workspace_id, owner_user_id, object_key, original_name, size, status, created_at, updated_at, tracked_staging, operation_key_hash, operation_request_hash, outcome, cleaned_at, expected_sha256)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?)
+		INSERT INTO files (workspace_id, owner_user_id, object_key, original_name, size, status, created_at, updated_at, tracked_staging, object_write_started, operation_key_hash, operation_request_hash, outcome, cleaned_at, expected_sha256)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?, ?, ?, ?)
 		RETURNING id
 	`), workspaceID, actor.UserID, file.storageKey, name, size, file.Status, stamp(now), stamp(now), keyValue, requestValue, outcome, cleaned, expectedDigest).Scan(&file.ID); err != nil {
 		return File{}, err
@@ -1455,6 +1489,15 @@ func (s *Service) markFailedOutcome(ctx context.Context, fileID FileID, outcome 
 	}
 }
 
+func (s *Service) releaseUnpublishedReservation(ctx context.Context, db dbExecutor, fileID FileID) (bool, error) {
+	result, err := db.ExecContext(ctx, database.Rebind(s.driver, `UPDATE files SET size = 0, cleaned_at = ?, accounting_uncertain = 0 WHERE id = ? AND status = ? AND cleaned_at IS NULL AND tracked_staging = 1 AND object_write_started = 0 AND (writer_started = 0 OR staging_removed = 1)`), stamp(s.now()), fileID, Failed)
+	if err != nil {
+		return false, err
+	}
+	count, err := result.RowsAffected()
+	return count == 1, err
+}
+
 // CleanupStaleFiles fences tracked staging and objects before releasing reservations.
 func (s *Service) CleanupStaleFiles(ctx context.Context, cutoff time.Time) (int64, error) {
 	return s.cleanupStaleFiles(ctx, cutoff, false)
@@ -1542,6 +1585,17 @@ func (s *Service) cleanupStaleFiles(ctx context.Context, cutoff time.Time, sched
 				return err
 			}
 			if status != Failed {
+				return nil
+			}
+			released, err := s.releaseUnpublishedReservation(ctx, tx, file.id)
+			if err != nil {
+				return err
+			}
+			if released {
+				if err := tx.Commit(); err != nil {
+					return err
+				}
+				cleaned++
 				return nil
 			}
 			if !file.tracked {

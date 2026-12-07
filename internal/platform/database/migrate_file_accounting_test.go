@@ -189,7 +189,7 @@ func testShippedFileUpgrade(t *testing.T, db *sql.DB, driver config.DatabaseDriv
 	}
 	for _, entry := range []struct{ key, status string }{{"object", "ready"}, {"pending", "pending"}, {"failed", "failed"}} {
 		var count int
-		err := db.QueryRow(Rebind(driver, `SELECT COUNT(*) FROM files f JOIN file_version_lineage l ON l.file_id = f.id WHERE f.workspace_id = ? AND f.owner_user_id = ? AND f.object_key = ? AND f.original_name = 'old.txt' AND f.detected_mime = 'text/plain' AND f.size = 5 AND f.sha256 = 'digest' AND f.status = ? AND f.created_at = '2026' AND f.updated_at = '2026' AND f.accounting_uncertain = 1 AND l.root_id = f.id AND l.version_number = 1`), workspace, user, entry.key, entry.status).Scan(&count)
+		err := db.QueryRow(Rebind(driver, `SELECT COUNT(*) FROM files f JOIN file_version_lineage l ON l.file_id = f.id WHERE f.workspace_id = ? AND f.owner_user_id = ? AND f.object_key = ? AND f.original_name = 'old.txt' AND f.detected_mime = 'text/plain' AND f.size = 5 AND f.sha256 = 'digest' AND f.status = ? AND f.created_at = '2026' AND f.updated_at = '2026' AND f.accounting_uncertain = 1 AND f.object_write_started = 1 AND f.staging_removed = 0 AND l.root_id = f.id AND l.version_number = 1`), workspace, user, entry.key, entry.status).Scan(&count)
 		if err != nil || count != 1 {
 			t.Fatalf("shipped %s file preserved = %d: %v", entry.status, count, err)
 		}

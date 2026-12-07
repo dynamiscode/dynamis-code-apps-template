@@ -2,9 +2,12 @@ package files
 
 import (
 	"context"
+	"crypto/sha256"
+	"database/sql"
 	"errors"
 	"io"
 	"net/http"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -15,6 +18,7 @@ import (
 	"example.com/dynamis-code/apps-template/internal/files/filestest"
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
+	"example.com/dynamis-code/apps-template/internal/platform/database"
 )
 
 // A streamed S3 upload is written by the application, so the content write
@@ -143,6 +147,161 @@ func TestS3CompleteRejectsUnconfirmedObject(t *testing.T) {
 	var retained int64
 	if err := db.QueryRow(`SELECT storage_write_confirmed, size FROM files WHERE id = ?`, file.ID).Scan(&confirmed, &retained); err != nil || confirmed != 0 || retained != 5 {
 		t.Fatalf("ambiguous S3 reservation = %d, confirmed %d: %v", retained, confirmed, err)
+	}
+}
+
+func TestS3UnpublishedFailureCleanupAndAmbiguousPut(t *testing.T) {
+	testS3UnpublishedFailureCleanupAndAmbiguousPut(t, openTestDB(t), config.SQLite)
+}
+
+func testS3UnpublishedFailureCleanupAndAmbiguousPut(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
+	t.Helper()
+	ctx := context.Background()
+	auth, err := identity.NewService(db, driver)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, err := auth.BootstrapFirstOwner(ctx, identity.BootstrapInput{Email: "s3-preput@example.com", Password: "long-enough-password", WorkspaceName: "Pre-PUT"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := newS3Store(ctx, s3TestStorage(filestest.S3Endpoint(t)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := NewService(db, driver, auth, store, 4, 4, 0, "")
+	peer := NewService(db, driver, auth, store, 4, 4, 0, "")
+	actor, err := auth.Authorize(ctx, owner.UserID, owner.WorkspaceID, identity.ResourcesWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unclaimed, err := service.Initiate(ctx, actor, owner.WorkspaceID, InitiateInput{OriginalName: "unclaimed.txt", Size: 4}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := service.CancelUpload(ctx, actor, owner.WorkspaceID, unclaimed.ID); err != nil {
+		t.Fatal(err)
+	}
+	if cleaned, err := peer.CleanupStaleFiles(ctx, time.Time{}); err != nil || cleaned != 1 {
+		t.Fatalf("unclaimed upload cleanup = %d: %v", cleaned, err)
+	}
+	if _, err := service.claimWriter(ctx, unclaimed.ID); !errors.Is(err, ErrNotReady) {
+		t.Fatalf("writer started after unclaimed cleanup: %v", err)
+	}
+	digest := sha256.Sum256([]byte("text"))
+	if _, err := service.UploadIdentified(ctx, actor, owner.WorkspaceID, "image.png", strings.NewReader("text"), "invalid-content", digest, identity.AuditContext{}); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("invalid upload = %v", err)
+	}
+	var invalidID FileID
+	if err := db.QueryRow(`SELECT id FROM files WHERE original_name = 'image.png'`).Scan(&invalidID); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	released, releaseErr := peer.releaseUnpublishedReservation(ctx, tx, invalidID)
+	rollbackErr := tx.Rollback()
+	if releaseErr != nil || !released || rollbackErr != nil {
+		t.Fatalf("transactional unpublished release = %t, %v, rollback %v", released, releaseErr, rollbackErr)
+	}
+	if _, err := peer.Initiate(ctx, actor, owner.WorkspaceID, InitiateInput{OriginalName: "blocked.txt", Size: 1}, identity.AuditContext{}); !errors.Is(err, ErrLimit) {
+		t.Fatalf("uncleaned stage did not retain charge: %v", err)
+	}
+	if cleaned, err := peer.CleanupStaleFiles(ctx, time.Time{}); err != nil || cleaned != 1 {
+		t.Fatalf("confirmed unpublished cleanup = %d: %v", cleaned, err)
+	}
+	if _, err := peer.UploadIdentified(ctx, actor, owner.WorkspaceID, "image.png", strings.NewReader("text"), "invalid-content", digest, identity.AuditContext{}); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("invalid upload retry = %v", err)
+	}
+	pending, err := service.Initiate(ctx, actor, owner.WorkspaceID, InitiateInput{OriginalName: "held.txt", Size: 4}, identity.AuditContext{})
+	if err != nil {
+		t.Fatalf("capacity not released after stage removal: %v", err)
+	}
+	reader := &gatedFileReader{started: make(chan struct{}), release: make(chan struct{})}
+	result := make(chan error, 1)
+	go func() {
+		_, err := service.PutContent(ctx, actor, owner.WorkspaceID, pending.ID, reader, identity.AuditContext{})
+		result <- err
+	}()
+	<-reader.started
+	_, ageErr := db.Exec(database.Rebind(driver, `UPDATE files SET updated_at = ? WHERE id = ?`), stamp(time.Now().Add(-UploadLeaseDuration-time.Second)), pending.ID)
+	cleaned, cleanupErr := peer.CleanupStaleFiles(ctx, time.Now())
+	close(reader.release)
+	<-result
+	if ageErr != nil || cleaned != 0 || !errors.Is(cleanupErr, ErrNotSupported) {
+		t.Fatalf("live staging released before owner cleanup: aged=%v, cleaned=%d, err=%v", ageErr, cleaned, cleanupErr)
+	}
+	if cleaned, err := peer.CleanupStaleFiles(ctx, time.Now()); err != nil || cleaned != 1 {
+		t.Fatalf("staging cleanup retry = %d: %v", cleaned, err)
+	}
+	var staleToken string
+	if err := db.QueryRow(database.Rebind(driver, `SELECT writer_token FROM files WHERE id = ?`), pending.ID).Scan(&staleToken); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.markObjectWriteStarted(ctx, pending.ID, staleToken); !errors.Is(err, ErrNotReady) {
+		t.Fatalf("stale writer started PUT after cleanup: %v", err)
+	}
+	pending, err = peer.Initiate(ctx, actor, owner.WorkspaceID, InitiateInput{OriginalName: "ambiguous.txt", Size: 4}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	timeoutService := NewService(db, driver, auth, &timeoutPutStore{ObjectStore: store}, 4, 4, 0, "")
+	if _, err := timeoutService.PutContent(ctx, actor, owner.WorkspaceID, pending.ID, strings.NewReader("good"), identity.AuditContext{}); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("ambiguous S3 PUT = %v", err)
+	}
+	for range 2 {
+		if cleaned, err := peer.CleanupStaleFiles(ctx, time.Now()); cleaned != 0 || !errors.Is(err, ErrNotSupported) {
+			t.Fatalf("ambiguous S3 cleanup = %d: %v", cleaned, err)
+		}
+	}
+	var retained int64
+	if err := db.QueryRow(database.Rebind(driver, `SELECT size FROM files WHERE id = ?`), pending.ID).Scan(&retained); err != nil || retained != 4 {
+		t.Fatalf("ambiguous PUT retained charge = %d: %v", retained, err)
+	}
+}
+
+type unconfirmedStageRemovalStore struct{ ObjectStore }
+
+func (s *unconfirmedStageRemovalStore) Stage(ctx context.Context, key string) (*os.File, func() error, error) {
+	file, closeStage, err := s.ObjectStore.Stage(ctx, key)
+	if err != nil {
+		return nil, nil, err
+	}
+	return file, func() error {
+		return errors.Join(closeStage(), errors.New("stage removal could not be confirmed"))
+	}, nil
+}
+
+func TestS3UnconfirmedStageRemovalRetainsCharge(t *testing.T) {
+	ctx := context.Background()
+	db := openTestDB(t)
+	auth, err := identity.NewService(db, config.SQLite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, err := auth.BootstrapFirstOwner(ctx, identity.BootstrapInput{Email: "s3-stage-error@example.com", Password: "long-enough-password", WorkspaceName: "Stage error"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := newS3Store(ctx, s3TestStorage(filestest.S3Endpoint(t)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := NewService(db, config.SQLite, auth, &unconfirmedStageRemovalStore{ObjectStore: store}, 4, 4, 0, "")
+	actor, err := auth.Authorize(ctx, owner.UserID, owner.WorkspaceID, identity.ResourcesWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.Upload(ctx, actor, owner.WorkspaceID, "image.png", strings.NewReader("text"), identity.AuditContext{}); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("invalid upload = %v", err)
+	}
+	if cleaned, err := service.CleanupStaleFiles(ctx, time.Now()); cleaned != 0 || !errors.Is(err, ErrNotSupported) {
+		t.Fatalf("unconfirmed stage cleanup = %d: %v", cleaned, err)
+	}
+	var size int64
+	if err := db.QueryRow(`SELECT size FROM files`).Scan(&size); err != nil || size != 4 {
+		t.Fatalf("unconfirmed stage retained charge = %d: %v", size, err)
 	}
 }
 
