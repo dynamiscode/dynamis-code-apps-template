@@ -27,6 +27,26 @@ for commit in $(git rev-list "$base..$head"); do
 		printf 'Migration removed or renamed in commit %s:\n%s\n' "$commit" "$deleted" >&2
 		exit 1
 	fi
+	added=$(git diff-tree --no-commit-id --diff-filter=A --name-only -r "$commit^" "$commit" -- "$path")
+	while IFS= read -r file; do
+		name=${file##*/}
+		case "$name" in
+			*_*.sql)
+				version=${name%%_*}
+				case "$version" in
+					''|*[!0-9]*) continue ;;
+				esac
+				if git cat-file -e "$1:$file" 2>/dev/null &&
+					[ "$(git rev-parse "$1:$file")" = "$(git rev-parse "$commit:$file")" ]; then
+					continue
+				fi
+				printf 'New numeric migration in commit %s (legacy history ends at 99): %s\n' "$commit" "$file" >&2
+				exit 1
+				;;
+		esac
+	done <<EOF
+$added
+EOF
 done
 
 changed=$(git diff --name-only --diff-filter=M "$base" "$head" -- "$path")

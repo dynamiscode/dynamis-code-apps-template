@@ -75,3 +75,78 @@ If a release needs a data migration, follow its release notes and the backup,
 restore, and upgrade procedure before advancing the lock. A customized
 application may stop following the template by documenting that decision and
 removing `template.lock`; no automatic merge path is implied.
+
+## Reconcile application and template migrations
+
+Keep the existing numbered migrations unchanged. New migrations use a UUID
+filename and declare their identity and parent in the first two lines:
+
+```sql
+-- migration: 11111111-1111-4111-8111-111111111111
+-- parent: legacy
+CREATE TABLE example (id INTEGER PRIMARY KEY);
+```
+
+Name this file `11111111-1111-4111-8111-111111111111_example.sql`. Use a new
+UUID for each migration. The first new migration names `legacy` as its parent;
+each later migration names its immediate predecessor's UUID. Do not edit a
+released migration, including its parent. The runner records a checksum of
+the file and rejects changed files and divergent histories.
+Do not put transaction-control statements in migration SQL. The runner owns
+the transaction.
+
+When upstream and application migrations have the same parent, the runner
+rejects the source before it executes SQL. It also requires every database's
+identified history to be an exact prefix of the source chain, including each
+file's SHA-256 checksum and position. Adding a migration after the two branches
+does not merge them.
+
+### Recover from divergent deployed histories
+
+1. Stop deployments, migration runners, and writers for every affected
+   database. Keep the last working release and its migration files available.
+   Take a consistent backup of each database and verify that it can be restored
+   to an isolated environment. Include both migration history tables and the
+   application data.
+2. For each database, record its release and query its history:
+
+   ```sql
+   SELECT version, applied_at FROM schema_migrations ORDER BY version;
+   SELECT migration_id, checksum, position, applied_at
+   FROM schema_migrations_identified ORDER BY position;
+   ```
+
+   If the identified table does not exist, record that fact rather than creating
+   it. Preserve the exact migration files used by each release, including their
+   headers. Compare their complete-file SHA-256 checksums with the recorded
+   checksums, and compare the actual schema and data with the expected effects
+   of each branch. Legacy version numbers alone cannot prove file contents.
+3. If only one branch has ever been deployed, retain its entire chain unchanged.
+   If the other branch was never released or applied anywhere, replace its
+   migration with a newly identified migration after the deployed chain's tip.
+   Review and adapt its SQL for that schema and data. Apply it with the normal
+   runner to restored copies of each affected database and to a fresh database.
+   Verify the resulting schema, data, and history before deploying the same
+   reviewed release. If any branch's deployment status or effects are unknown,
+   stop and investigate instead.
+4. If both branches have been deployed, stop. No single linear source chain can
+   preserve both sibling histories as prefixes, and this runner has no merge or
+   history-reconciliation operation. A new migration cannot run until preflight
+   accepts the history. Reverting a parent or marking a sibling as applied
+   would change or misrepresent history, and may skip SQL that never ran.
+   Keep each database on its matching release while the database owner designs
+   and reviews a deployment-specific conversion, including verified schema and
+   data transformations, history treatment, and a rollback plan. Do not change
+   history or deploy a common release until that conversion has been proven on
+   restored copies for every deployed history and on a fresh installation.
+
+If a tested recovery fails during deployment, keep writers stopped and restore
+the verified backup using the database's restore procedure. A restore discards
+changes made after the backup, so account for those changes before restarting
+writers. Never edit migration history solely to bypass a preflight error.
+
+Legacy history records only version numbers, not filenames or checksums. Before
+adopting this runner, compare deployed application migration files and schema
+with the intended legacy history. A reused legacy number or a historical
+rewrite cannot be detected from the database history alone. Resolve any
+ambiguity before applying further migrations.

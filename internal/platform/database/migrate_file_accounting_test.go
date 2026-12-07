@@ -185,7 +185,7 @@ func testShippedFileUpgrade(t *testing.T, db *sql.DB, driver config.DatabaseDriv
 		}
 	}
 	if err := migrateFS(ctx, db, driver, fstest.MapFS{
-		"migrations/999999_interrupted.sql": {Data: []byte(`UPDATE workspace_members SET role = 'viewer'; INSERT INTO missing_table VALUES (1);`)},
+		"migrations/11111111-1111-4111-8111-111111111111_interrupted.sql": {Data: []byte("-- migration: 11111111-1111-4111-8111-111111111111\n-- parent: legacy\nUPDATE workspace_members SET role = 'viewer'; INSERT INTO missing_table VALUES (1);")},
 	}); err == nil {
 		t.Fatal("interrupted upgrade unexpectedly succeeded")
 	}

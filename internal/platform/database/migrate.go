@@ -45,6 +45,11 @@ func migrateFS(
 		return err
 	}
 
+	identified, err := loadIdentifiedMigrations(source)
+	if err != nil {
+		return err
+	}
+
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin migrations: %w", err)
@@ -72,6 +77,23 @@ func migrateFS(
 	applied, err := appliedVersions(ctx, tx)
 	if err != nil {
 		return err
+	}
+
+	for version := range applied {
+		if !knownLegacyVersion(version) {
+			return fmt.Errorf("unknown legacy migration version %d: manual reconciliation required", version)
+		}
+	}
+	pending, hasHistory, err := preflightIdentifiedMigrations(ctx, tx, identified)
+	if err != nil {
+		return err
+	}
+	if hasHistory {
+		for _, migration := range migrations {
+			if !applied[migration.version] {
+				return fmt.Errorf("legacy migration %s is missing before applied identified migrations: manual reconciliation required", migration.name)
+			}
+		}
 	}
 
 	for _, migration := range migrations {
@@ -112,6 +134,16 @@ func migrateFS(
 			return fmt.Errorf("record migration %s: %w", migration.name, err)
 		}
 		applied[migration.version] = true
+	}
+
+	for _, migration := range pending {
+		if _, err := tx.ExecContext(ctx, renderMigration(migration.sql, driver)); err != nil {
+			return fmt.Errorf("apply migration %s: %w", migration.name, err)
+		}
+		query := Rebind(driver, "INSERT INTO schema_migrations_identified (migration_id, checksum, position, applied_at) VALUES (?, ?, ?, ?)")
+		if _, err := tx.ExecContext(ctx, query, migration.id, migration.checksum, migration.position, time.Now().UTC().Format(time.RFC3339Nano)); err != nil {
+			return fmt.Errorf("record migration %s: %w", migration.name, err)
+		}
 	}
 
 	if err := tx.Commit(); err != nil {
@@ -286,13 +318,16 @@ func loadMigrations(source fs.FS) ([]migration, error) {
 	migrations := make([]migration, 0, len(names))
 	var previous int64
 	for _, name := range names {
+		if identifiedFilename(path.Base(name)) {
+			continue
+		}
 		prefix, _, ok := strings.Cut(path.Base(name), "_")
 		if !ok {
 			return nil, fmt.Errorf("migration %q must use VERSION_NAME.sql", name)
 		}
 		version, err := strconv.ParseInt(prefix, 10, 64)
-		if err != nil || version <= previous {
-			return nil, fmt.Errorf("migration %q has invalid version", name)
+		if err != nil || version <= previous || !knownLegacyVersion(version) {
+			return nil, fmt.Errorf("migration %q has invalid or reserved legacy version", name)
 		}
 		contents, err := fs.ReadFile(source, name)
 		if err != nil {
