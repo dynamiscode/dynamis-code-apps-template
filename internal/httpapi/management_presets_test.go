@@ -4,6 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -149,5 +152,62 @@ func TestManagementPresetRESTRejectsIncompleteSnapshots(t *testing.T) {
 		if response.Code != http.StatusCreated {
 			t.Fatalf("valid snapshot %s: %d %s", controls, response.Code, response.Body.String())
 		}
+	}
+}
+
+func TestManagementPresetCLIAgainstService(t *testing.T) {
+	handler, db, workspace, token := testHandler(t)
+	server := httptest.NewServer(handler)
+	defer server.Close()
+	binary := filepath.Join(t.TempDir(), "appctl")
+	build := exec.Command("go", "build", "-o", binary, "../../cmd/appctl")
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("build appctl: %v: %s", err, out)
+	}
+	run := func(args ...string) ([]byte, error) {
+		t.Helper()
+		cmd := exec.Command(binary, args...)
+		cmd.Env = []string{"APPCTL_BASE_URL=" + server.URL, "APPCTL_TOKEN=" + token}
+		return cmd.CombinedOutput()
+	}
+	out, err := run("management", "presets-save", "--workspace", workspace, "--snapshot", `{"name":"CLI zero","controls":{"memberships":{"action":"set","value":0}}}`, "--confirm")
+	if err != nil {
+		t.Fatalf("save preset: %v: %s", err, out)
+	}
+	out, err = run("management", "presets-list", "--workspace", workspace)
+	if err != nil || !strings.Contains(string(out), `"name":"CLI zero"`) || !strings.Contains(string(out), `"value":0`) {
+		t.Fatalf("list persisted preset: %v: %s", err, out)
+	}
+	out, err = run("management", "presets-save", "--workspace", workspace, "--snapshot", `{"name":"Incomplete","controls":{"grants":{"limits":{"exercise":true}}}}`, "--confirm")
+	if err == nil {
+		t.Fatalf("incomplete grants were accepted: %s", out)
+	}
+	var rootID, child identity.WorkspaceID
+	if err := db.QueryRow(`SELECT workspace_id FROM workspace_members WHERE role = 'owner' LIMIT 1`).Scan(&rootID); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	if err := db.QueryRow(`INSERT INTO workspaces (name, created_at) VALUES (?, ?) RETURNING id`, "CLI child", now).Scan(&child); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO managed_workspace_relationships (workspace_id, managing_workspace_id, created_at) VALUES (?, ?, ?)`, child, rootID, now); err != nil {
+		t.Fatal(err)
+	}
+	controls := `{"grants":{"limits":{"exercise":true,"delegate":false},"features":{"exercise":false,"delegate":false},"connections":{"exercise":false,"delegate":false}},"memberships":{"action":"set","value":0}}`
+	out, err = run("management", "preset-preview", "--workspace", workspace, "--target", child.String(), "--controls", controls)
+	var review struct {
+		Token string `json:"reviewToken"`
+	}
+	if err != nil || json.Unmarshal(out, &review) != nil || review.Token == "" {
+		t.Fatalf("preview: %v: %s", err, out)
+	}
+	args := []string{"management", "preset-apply", "--workspace", workspace, "--target", child.String(), "--controls", controls, "--review-token", review.Token, "--confirm"}
+	out, err = run(args...)
+	if err != nil || !strings.Contains(string(out), `"approval_requested"`) {
+		t.Fatalf("apply: %v: %s", err, out)
+	}
+	out, err = run(args...)
+	if err == nil {
+		t.Fatalf("review token was reused: %s", out)
 	}
 }

@@ -3,9 +3,13 @@
 package browsertest
 
 import (
+	"context"
 	"database/sql"
 	"testing"
+	"time"
 
+	"github.com/chromedp/cdproto/cdp"
+	"github.com/chromedp/cdproto/page"
 	"github.com/chromedp/chromedp"
 	_ "modernc.org/sqlite"
 )
@@ -31,6 +35,32 @@ func TestManagementPresetKeyboardAndResponsive(t *testing.T) {
 	expectNoOverflow(t, tab, 320)
 	expectAxeClean(t, tab)
 	fill(t, tab, "#preset-name", "Browser preset")
+	dialogs := make(chan string, 1)
+	_ = chromedp.Listen(tab, func(ev any) {
+		if dialog, ok := ev.(*page.EventJavascriptDialogOpening); ok {
+			select {
+			case dialogs <- string(dialog.Type):
+			default:
+			}
+			go func() {
+				_, _ = chromedp.Run[cdp.Empty](tab, func(ctx context.Context, target *chromedp.Target) (cdp.Empty, error) {
+					return cdp.Call(ctx, target, page.HandleJavaScriptDialog, page.HandleJavaScriptDialogParams{Accept: false})
+				})
+			}()
+		}
+	})
+	click(t, tab, `a[href$="/settings/managed-workspaces"]`)
+	select {
+	case dialog := <-dialogs:
+		if dialog != "beforeunload" {
+			t.Fatalf("unexpected navigation dialog: %s", dialog)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("unsaved preset did not warn before navigation")
+	}
+	if !eval[bool](t, tab, `location.pathname.endsWith("/presets") && document.querySelector("#preset-name").value === "Browser preset"`) {
+		t.Fatal("canceling navigation did not preserve the unsaved preset")
+	}
 	click(t, tab, "form details:first-of-type summary")
 	run(t, tab, chromedp.Focus("#grants_action"), chromedp.KeyEvent("s"))
 	run(t, tab, chromedp.Focus(`input[name="limits_exercise"]`), chromedp.KeyEvent(" "))
@@ -142,4 +172,26 @@ func TestManagementPresetKeyboardAndResponsive(t *testing.T) {
 	if eval[bool](t, tab, `!!document.querySelector('button[value="approve"]')`) {
 		t.Fatal("expired proposal remained approvable")
 	}
+	navigate(t, tab, workspacePath+"/settings/managed-workspaces")
+	click(t, tab, `a[href*="/presets/apply/"]`)
+	run(t, tab, chromedp.Focus("#selected_preset"), chromedp.KeyEvent("b"))
+	eventually(t, tab, `document.querySelector("#selected_preset").value !== ""`, "preset was not selected")
+	run(t, tab, chromedp.Focus(`input[name="confirm_replace"]`), chromedp.KeyEvent(" "))
+	click(t, tab, `button[value="load"]`)
+	eventually(t, tab, `document.querySelector('input[name="preset_id"]').value !== ""`, "preset did not load")
+	click(t, tab, "form details:first-of-type summary")
+	run(t, tab, chromedp.Focus(`input[name="features_exercise"]`), chromedp.KeyEvent(" "))
+	click(t, tab, "form details:nth-of-type(2) summary")
+	run(t, tab, chromedp.Focus("#memberships_action"), chromedp.KeyEvent("s"))
+	fill(t, tab, "#memberships_value", "0")
+	click(t, tab, `button[value="review"]`)
+	waitVisible(t, tab, `button[value="apply"]`)
+	click(t, tab, `button[value="apply"]`)
+	eventually(t, tab, `document.body.textContent.includes("sent for owner approval")`, "approval was not requested")
+	navigate(t, tab, childPath+"/settings/management")
+	waitVisible(t, tab, `button[value="approve"]`)
+	click(t, tab, `button[value="approve"]`)
+	eventually(t, tab, `document.body.textContent.includes("requested grants were approved")`, "request was not approved")
+	navigate(t, tab, childPath+"/settings/management/limits")
+	eventually(t, tab, `/Active memberships:\s*0/.test(document.body.textContent)`, "approved zero membership limit was not applied")
 }
