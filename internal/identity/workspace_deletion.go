@@ -185,7 +185,7 @@ func (s *Service) ScheduleWorkspaceDeletion(ctx context.Context, actor Principal
 	if deletionToken(snapshot) != consequenceToken {
 		return ErrWorkspaceDeletionChanged
 	}
-	if _, err = s.exec(ctx, tx, `INSERT INTO managed_workspace_deletion_schedules (workspace_id, requested_by_user_id, scheduled_at) VALUES (?, ?, ?) ON CONFLICT(workspace_id) DO UPDATE SET requested_by_user_id = excluded.requested_by_user_id, scheduled_at = excluded.scheduled_at`, actor.WorkspaceID, actor.UserID, timestamp(at)); err != nil {
+	if _, err = s.exec(ctx, tx, `INSERT INTO managed_workspace_deletion_schedules (workspace_id, requested_by_user_id, scheduled_at) VALUES (?, ?, ?) ON CONFLICT(workspace_id) DO UPDATE SET requested_by_user_id = excluded.requested_by_user_id, scheduled_at = excluded.scheduled_at, failure_notified_at = NULL`, actor.WorkspaceID, actor.UserID, timestamp(at)); err != nil {
 		return err
 	}
 	if err = s.deletionAudit(ctx, tx, actor, "workspace.deletion_scheduled", audit); err != nil {
@@ -418,6 +418,11 @@ func (s *Service) ProcessScheduledWorkspaceDeletions(ctx context.Context) error 
 		for _, workspace := range workspaces {
 			if err := s.processScheduledWorkspaceDeletion(ctx, workspace); err != nil {
 				failures = errors.Join(failures, fmt.Errorf("workspace %s: %w", workspace, err))
+				if ctx.Err() == nil {
+					if noticeErr := s.notifyScheduledWorkspaceDeletionFailure(ctx, workspace); noticeErr != nil {
+						failures = errors.Join(failures, fmt.Errorf("workspace %s failure notice: %w", workspace, noticeErr))
+					}
+				}
 			}
 		}
 		if len(workspaces) < batchSize {
@@ -425,6 +430,29 @@ func (s *Service) ProcessScheduledWorkspaceDeletions(ctx context.Context) error 
 		}
 		last = workspaces[len(workspaces)-1]
 	}
+}
+
+func (s *Service) notifyScheduledWorkspaceDeletionFailure(ctx context.Context, workspace WorkspaceID) error {
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	result, err := s.exec(ctx, tx, `UPDATE managed_workspace_deletion_schedules SET failure_notified_at = ? WHERE workspace_id = ? AND scheduled_at <= ? AND failure_notified_at IS NULL`, timestamp(s.now().UTC()), workspace, timestamp(s.now().UTC()))
+	if err != nil {
+		return err
+	}
+	count, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if count == 0 {
+		return tx.Commit()
+	}
+	if err := s.deletionNotifyOwners(ctx, tx, workspace, false, "Scheduled deletion needs attention", "The scheduled deletion could not be completed. It will be retried; review or cancel the schedule in workspace settings."); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (s *Service) processScheduledWorkspaceDeletion(ctx context.Context, workspace WorkspaceID) error {

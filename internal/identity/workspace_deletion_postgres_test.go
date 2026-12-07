@@ -237,5 +237,9 @@ func TestPostgresScheduledDeletionContinuesPastPersistentFailure(t *testing.T) {
 		if scheduled != 1 || deleted != 2 || notices != 2 {
 			t.Fatalf("run %d: scheduled=%d deleted=%d notices=%d", i, scheduled, deleted, notices)
 		}
+		var failures int
+		if err := s.queryRow(ctx, db, `SELECT COUNT(*) FROM notifications WHERE user_id = ? AND title = 'Scheduled deletion needs attention'`, root.UserID).Scan(&failures); err != nil || failures != 1 {
+			t.Fatalf("run %d: failure notices=%d err=%v", i, failures, err)
+		}
 	}
 }
