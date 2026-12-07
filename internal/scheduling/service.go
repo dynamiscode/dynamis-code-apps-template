@@ -146,6 +146,9 @@ func (s *Service) write(ctx context.Context, actor identity.Principal, workspace
 		return err
 	}
 	defer tx.Rollback()
+	if err := s.requireFeatureInTx(ctx, tx, workspace, "catalog"); err != nil {
+		return err
+	}
 	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspace, permission); err != nil {
 		return err
 	}
@@ -153,6 +156,17 @@ func (s *Service) write(ctx context.Context, actor identity.Principal, workspace
 		return err
 	}
 	return tx.Commit()
+}
+
+func (s *Service) requireFeatureInTx(ctx context.Context, tx *sql.Tx, workspace identity.WorkspaceID, feature string) error {
+	available, err := s.auth.FeatureAvailableInTx(ctx, tx, workspace, feature)
+	if err != nil {
+		return err
+	}
+	if !available {
+		return identity.ErrForbidden
+	}
+	return nil
 }
 
 func validResource(ctx context.Context, tx *sql.Tx, workspace identity.WorkspaceID, name string, user *identity.UserID) error {

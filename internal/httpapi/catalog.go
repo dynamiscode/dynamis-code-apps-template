@@ -52,7 +52,7 @@ func (h *handler) mutateCatalog(writer http.ResponseWriter, request *http.Reques
 	workspaceID := identity.ParseWorkspaceIDOrZero(request.PathValue("workspaceId"))
 	permission := identity.Permission("catalog_entries:restore")
 	if request.Method == http.MethodDelete {
-		permission = "catalog_entries:delete"
+		permission = ""
 	} else if archived {
 		permission = "catalog_entries:archive"
 	}

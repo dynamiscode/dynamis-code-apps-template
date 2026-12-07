@@ -103,6 +103,11 @@ func migrateFS(
 				return fmt.Errorf("backfill workspace currencies: %w", err)
 			}
 		}
+		if migration.version == 92 {
+			if err := backfillPresetProposalExpiry(ctx, tx, driver); err != nil {
+				return fmt.Errorf("backfill preset proposal expiry: %w", err)
+			}
+		}
 		if err := recordMigration(ctx, tx, driver, migration.version); err != nil {
 			return fmt.Errorf("record migration %s: %w", migration.name, err)
 		}
@@ -207,6 +212,22 @@ func renderMigration(sql string, driver config.DatabaseDriver) string {
 		FOR EACH ROW EXECUTE FUNCTION transactions_client_revision_fn();`
 	}
 	sql = strings.ReplaceAll(sql, "{{transactions_client_revision_trigger}}", clientRevisionTrigger)
+	workspaceFileDeleteGuard := `CREATE TRIGGER workspace_file_delete_guard BEFORE DELETE ON workspaces
+		WHEN EXISTS (SELECT 1 FROM files WHERE workspace_id = OLD.id)
+		BEGIN SELECT RAISE(ABORT, 'workspace has retained file records'); END;`
+	if driver == config.Postgres {
+		workspaceFileDeleteGuard = `CREATE FUNCTION workspace_file_delete_guard_fn() RETURNS trigger LANGUAGE plpgsql AS $$
+		BEGIN
+			IF EXISTS (SELECT 1 FROM files WHERE workspace_id = OLD.id) THEN
+				RAISE EXCEPTION 'workspace has retained file records';
+			END IF;
+			RETURN OLD;
+		END;
+		$$;
+		CREATE TRIGGER workspace_file_delete_guard BEFORE DELETE ON workspaces
+		FOR EACH ROW EXECUTE FUNCTION workspace_file_delete_guard_fn();`
+	}
+	sql = strings.ReplaceAll(sql, "{{workspace_file_delete_guard}}", workspaceFileDeleteGuard)
 	return renderJSONTextExpr(sql, driver)
 }
 

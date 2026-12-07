@@ -203,6 +203,89 @@ instance or all PostgreSQL application instances, start one new version to run
 forward-only migrations, then check readiness and smoke paths before restoring
 traffic. PostgreSQL migrations take a transaction advisory lock. All migration
 steps and history writes share one transaction; interruption rolls them back.
+
+For managed workspace upgrades, stop every application instance and background
+worker before taking the backup and keep traffic blocked until every serving
+binary supports managed workspace enforcement. Verify the database backup by
+restoring it to an isolated environment with the intended rollback binary, and
+preserve a matching object-store backup and encryption keys. Record the backup
+time and deployed binary versions. Start one new binary to migrate, verify
+readiness and existing workspace access and controls, then start only compatible
+instances before restoring traffic. Keep older servers and tools isolated from
+the upgraded database: they do not automatically reject its newer schema, and
+can ignore management and lifecycle restrictions. In particular, an older
+`dbtool` can open and migrate the upgraded database. Enforce isolation through
+deployment controls and database access, not an assumed binary compatibility check.
+
+To roll back, stop all instances and workers and block traffic. Restore the
+verified pre-upgrade database and matching object-store backup, then start only
+the compatible older binary and verify access before reopening traffic. This
+discards later writes and cannot undo external effects such as sent email.
+Restoring an older snapshot can revive invitations, sessions, API tokens, and
+other credentials that were later revoked or expired; assess and revoke or
+rotate affected access before reopening traffic. Do not use a database-only
+rollback with mismatched object storage or keys.
+Migration 000094 marks existing retained files and unverifiable staging as
+accounting-uncertain until reconciliation establishes their usage. Stop all old
+file writers as part of the upgrade; older binaries do not enforce this flag.
+Do not restore traffic until the new version is running and reconciliation
+alerts have been reviewed. Unknown staging or an S3-compatible backend without
+provable writer quiescence can keep capacity blocked; do not clear its charge
+without independently verified cleanup.
+An upload rejected before object storage is contacted can release its
+reservation after the owning process confirms its staging data was removed.
+If that confirmation is lost in a crash or cleanup fails, the charge remains;
+another instance cannot assume it removed staging on the original host.
+
+Migration 000095 coordinates cleanup and retained-object checks across instances.
+Scheduled passes inspect at most 16 stale operations, 16 reservations, and four
+ready objects. Local ready-object verification uses durable checkpoints and
+resumes after interruption; each category reads at most 16 MiB plus an EOF probe.
+Confirmed S3 publications use a single renewable, rate-limited full-object
+verification across instances. S3 writes are blocked by default. Set
+`STORAGE_S3_CONFIRMED_PUT_SEMANTICS=true` only after verifying that successful
+PUTs are final and `If-None-Match: *` atomically prevents competing creates for
+the configured provider and endpoint. An explicit `STORAGE_S3_ENDPOINT` is
+required when enabling this setting; publication proof is bound to that endpoint,
+region, bucket, path-style mode, exact object key and writer token.
+[Amazon S3 documents these conditional-write guarantees](https://docs.aws.amazon.com/AmazonS3/latest/userguide/conditional-writes.html);
+other S3-compatible providers require their own evidence.
+The setting is an operator assertion, not an automatic provider test. All
+instances must use the same verified value. Stop every instance before changing
+it: mixed settings allow an enabled instance to accept writes. Older binaries do
+not enforce the marker or this setting; do not roll back to them with managed
+file writes enabled. Preserve the database and object-store backup for recovery.
+
+S3 writes and reconciliation also require `STORAGE_S3_VERSIONED_SNAPSHOTS=true`, separately
+from the confirmed PUT setting. Set it only after verifying that the configured
+provider returns non-null immutable version IDs, honors version-pinned range
+reads, and prevents mutation or deletion of confirmed keys throughout
+verification and charge transfer. This setting is an operator attestation, not
+an automatic provider test. Enable bucket versioning and enforce the necessary
+access and retention controls before enabling it. Verify these guarantees for
+the exact endpoint and bucket; block incompatible providers rather than
+enabling the setting or clearing uncertainty. Stop every instance before
+changing the setting and use the same verified value on all instances.
+
+S3 verification checkpoints the hash for the pinned immutable version and
+resumes after interruption. A changed or unavailable version remains uncertain;
+do not clear uncertainty or lower charges to work around verification failures.
+
+Permanent removal of retained files is owned by DCS-305. Directly deleting a
+file record is blocked until an authorized cleanup path can prove removal.
+
+Legacy or ambiguous S3 keys have no writer completion proof and remain blocked.
+For those keys, obtain provider evidence that every write and multipart operation
+has stopped and identify an immutable object version for each exact key. Contact
+the operator responsible for a verified migration of the retained lineage and
+charges; a successful GET alone is not sufficient evidence, and operators must
+not clear uncertainty manually.
+Version-pinned reads or deletion of one version do not fence delayed writes.
+Permanent S3 removal additionally requires provider-backed per-key fencing of
+all in-flight and future writes, complete deletion of every object version and
+delete marker, and authoritative confirmation that none remain. The current
+adapter cannot establish that proof.
+
 Migration 000003 declares the nullable item creator that deleting an account
 relies on; migration 000009 is an empty placeholder kept for history. Migration 000013 preserves upgrades from
 pre-merge SCIM-at-000010 and files-at-000012 histories while adding missing

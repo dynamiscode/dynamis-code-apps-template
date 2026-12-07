@@ -328,6 +328,16 @@ func TestPublicIntakeForm(t *testing.T) {
 			}
 		})
 	}
+	if _, err := env.db.Exec(`INSERT INTO managed_workspace_limits (workspace_id, client_limit) VALUES (?, 0)`, env.workspaceID); err != nil {
+		t.Fatal(err)
+	}
+	blocked := request(env.routes, http.MethodPost, "/intake/"+token, url.Values{"name": {"Visitor"}, "email": {"visitor@example.com"}, "consent": {"on"}}, nil, nil)
+	if blocked.Code != http.StatusServiceUnavailable || !strings.Contains(blocked.Body.String(), "cannot accept submissions") || !strings.Contains(blocked.Body.String(), `value="Visitor"`) {
+		t.Fatalf("capacity must preserve the draft and explain recovery: %d %s", blocked.Code, blocked.Body.String())
+	}
+	if _, err := env.db.Exec(`UPDATE managed_workspace_limits SET client_limit = NULL WHERE workspace_id = ?`, env.workspaceID); err != nil {
+		t.Fatal(err)
+	}
 	result := request(env.routes, http.MethodPost, "/intake/"+token, url.Values{"name": {"Visitor"}, "email": {"visitor@example.com"}, "consent": {"on"}}, nil, nil)
 	if result.Code != http.StatusOK || !strings.Contains(result.Body.String(), "Thank you") || strings.Contains(result.Body.String(), "Visitor") || strings.Contains(result.Body.String(), "/workspaces/") {
 		t.Fatalf("confirmation: %d, body %s", result.Code, result.Body.String())

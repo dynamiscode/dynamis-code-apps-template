@@ -8,6 +8,7 @@ import (
 	"example.com/dynamis-code/apps-template/internal/platform/database"
 	"example.com/dynamis-code/apps-template/internal/platform/secretbox"
 	"example.com/dynamis-code/apps-template/internal/workspaceemail"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
@@ -109,6 +110,12 @@ func TestWorkspaceEmailSettingsAreAdminOnlyAndLoginTested(t *testing.T) {
 		!strings.Contains(failed.Body.String(), `role="alert"`) || !strings.Contains(failed.Body.String(), `tabindex="-1"`) {
 		t.Fatalf("failed login save = %d, body=%s", failed.Code, failed.Body.String())
 	}
+	if !strings.Contains(failed.Body.String(), `value="127.0.0.1"`) ||
+		!strings.Contains(failed.Body.String(), `value="mailer@example.com"`) ||
+		!strings.Contains(failed.Body.String(), `value="1"`) ||
+		strings.Contains(failed.Body.String(), "wrong-pass") {
+		t.Fatalf("failed save did not preserve non-secret input safely: %s", failed.Body.String())
+	}
 	if count := countWorkspaceEmail(t, db); count != 0 {
 		t.Fatalf("failed login stored %d settings rows", count)
 	}
@@ -165,7 +172,7 @@ func emailWebTest(t *testing.T) (http.Handler, *sql.DB, *identity.Service, *work
 		t.Fatal(err)
 	}
 	keys := secretbox.New(map[int][]byte{config.GeneralKeyVersion: []byte("01234567890123456789012345678901")}, config.GeneralKeyVersion)
-	email := workspaceemail.NewService(db, cfg.Database.Driver, auth, keys, nil)
+	email := workspaceemail.NewService(db, cfg.Database.Driver, auth, keys, nil, slog.Default())
 	handler, err := NewHandlerWithServices(auth, nil, nil, cfg.HTTP, "", "", email)
 	if err != nil {
 		t.Fatal(err)

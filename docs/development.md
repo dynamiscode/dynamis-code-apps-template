@@ -8,7 +8,7 @@ set -a; . ./.env; set +a
 go run ./cmd/server
 ```
 
-Running `make setup` configures `.githooks` and installs dependencies. Refresh only the hook path with `make setup-hooks`. The hooks check Go formatting and conflict markers on commit, reject AI attribution trailers in commit messages, and run the profile preflight before push. `make lint` tests the commit-message hook and profile preflight.
+Running `make setup` configures `.githooks` and installs dependencies. Refresh only the hook path with `make setup-hooks`. The hooks check Go formatting and conflict markers on commit, reject AI attribution trailers in commit messages, and check reviewed browser scripts and profile constraints before push. `make lint` tests the commit-message hook and profile preflight.
 
 Run `make ci-local` optionally to check locally before pushing. It runs the CI checks that work without Docker, Postgres, or browser smoke (`lint`, `test-unit`, `race`, `deps-check`, `generate-check`, `templ-check`, `css-check`, `notes-check`, `build`, `secret-check`). CI-only targets are listed in the Makefile comment above `ci-local`.
 
@@ -72,31 +72,34 @@ New browser journeys and meaningful interaction or visual changes require
 [rendered UX review](ux-review.md). Report missing browser evidence as blocked;
 a passing automated check does not substitute for the review.
 
-The checked-in pre-push hook checks reviewed browser scripts and runs
-`make profile-preflight` after `make setup` or `make setup-hooks` configures Git
-to use `.githooks`. The profile preflight compares committed,
-staged, unstaged, and untracked application code against `origin/main` and
-runs the existing generated-profile matrix when affected. Shared code can
-affect any profile, so the complete matrix runs rather than guessing individual
-profiles. Documentation-only and other unrelated changes skip the matrix.
+The pre-push hook always checks reviewed browser scripts. For application
+changes it also runs the fast profile-constraint tests, not generated builds.
+It compares committed, staged, unstaged, and untracked changes with
+`origin/main`. Fetch the base first; a missing base blocks the push. For another
+base use `BASE=<commit> git push`. The hook checks the current working tree,
+not the exact pushed commits; check other pushed branches separately.
 
-Fetch the intended base first; a missing base blocks the push. For another
-integration base, use `BASE=<commit> git push` or run
-`make profile-preflight BASE=<commit>` manually. Both checks use the current
-working tree, including uncommitted files, not the exact pushed commits. Rerun
-after changes and check other pushed branches separately. The hook does not
-replace `make verify` or CI. Git hooks execute code from the checkout: enable
-them only for trusted checkouts, and note that `git push --no-verify` bypasses
-the local gate. Run `make test-profile-preflight` for its offline deterministic
-self-check, including the push hook.
-
-For SSH connections that close during preflight, enable keepalives when pushing:
+For local generated-profile checks:
 
 ```sh
-GIT_SSH_COMMAND='ssh -o ServerAliveInterval=30 -o ServerAliveCountMax=10' git push
+make profile-preflight BASE=origin/main
+make profile-preflight-profile PROFILE=catalog  # catalog, files, clients, agent, or transactions
+make profile-preflight-full
 ```
 
-If you already set `GIT_SSH_COMMAND`, add the options to that command instead.
+The affected-code check skips unrelated changes and runs all template tests for
+application changes: shared code can affect every profile. The explicit profile
+command selects tests by profile-related names for iteration; it cannot identify
+every affected test or interaction. Run the full
+command before release or merge. CI's required Go race gate also runs the entire
+template test package across its profile matrix on pull requests, merge groups,
+and main.
+
+These commands use the working tree, including uncommitted files. Rerun after
+changes. The hook does not replace `make verify` or CI. Git hooks execute code
+from the checkout: enable them only for trusted checkouts, and note that
+`git push --no-verify` bypasses the local gate. Run `make test-profile-preflight`
+for its offline deterministic self-check, including the push hook.
 
 ## Catalog verification ladder
 

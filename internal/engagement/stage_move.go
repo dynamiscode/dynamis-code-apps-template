@@ -71,6 +71,9 @@ func (s *Service) MoveStages(ctx context.Context, actor identity.Principal, work
 		return err
 	}
 	defer tx.Rollback()
+	if err := s.admitMutation(ctx, tx, workspaceID); err != nil {
+		return err
+	}
 	if _, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "engagement_stages:update"); err != nil {
 		return err
 	}

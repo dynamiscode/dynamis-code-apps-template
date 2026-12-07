@@ -85,6 +85,13 @@ func (s *Service) changeCategory(ctx context.Context, actor identity.Principal, 
 	if err != nil || !plan.Allows(identity.ResourceAttributes{}) {
 		return Category{}, identity.ErrForbidden
 	}
+	available, err := s.auth.FeatureAvailableInTx(ctx, tx, workspace, "transactions")
+	if err != nil {
+		return Category{}, err
+	}
+	if !available {
+		return Category{}, identity.ErrForbidden
+	}
 	readPlan, readErr := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspace, "expense_categories:read")
 	canRead := readErr == nil && readPlan.Allows(identity.ResourceAttributes{})
 	name = strings.TrimSpace(name)

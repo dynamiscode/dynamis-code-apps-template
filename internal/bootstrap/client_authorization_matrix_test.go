@@ -524,6 +524,7 @@ func newClientAuthorizationFixture(t *testing.T, role identity.Role, isolation b
 	cfg.Database.SQLitePath = ":memory:"
 	cfg.Database.MaxOpenConns = 1
 	cfg.Database.MaxIdleConns = 1
+	cfg.WorkspaceMode = config.WorkspaceModeMulti
 	app, err := New(ctx, cfg)
 	if err != nil {
 		t.Fatal(err)

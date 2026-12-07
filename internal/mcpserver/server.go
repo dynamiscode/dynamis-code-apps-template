@@ -201,8 +201,11 @@ func scopeMiddleware(next http.Handler, challenge string) http.Handler {
 	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		token := auth.TokenInfoFromContext(request.Context())
 		name := request.Header.Get("Mcp-Name")
-		needed, clientTool := clientToolScopes[name]
-		if !clientTool && name != "" {
+		needed, known := clientToolScopes[name]
+		if scope, ok := managementToolScopes[name]; ok {
+			needed, known = scope, true
+		}
+		if !known && name != "" {
 			needed = identity.ResourcesRead
 			if writeTools[name] {
 				needed = identity.ResourcesWrite
@@ -221,7 +224,31 @@ func scopeMiddleware(next http.Handler, challenge string) http.Handler {
 	})
 }
 
+var managementToolScopes = map[string]identity.Permission{
+	"managed_connection_review_v1": identity.WorkspaceUpdate,
+	"managed_connection_apply_v1":  identity.WorkspaceUpdate,
+	"managed_connection_remove_v1": identity.WorkspaceUpdate,
+	"managed_grants_get_v1":        "invitations:read",
+	"managed_grants_update_v1":     "invitations:create",
+	"management_grants_get_v1":     identity.WorkspaceRead,
+	"management_grants_resolve_v1": identity.WorkspaceUpdate,
+	"managed_limits_get_v1":        "invitations:read",
+	"managed_limits_update_v1":     "invitations:create",
+	"management_limits_get_v1":     identity.WorkspaceRead,
+	"management_presets_list_v1":   "invitations:read",
+	"management_presets_save_v1":   "invitations:create",
+	"management_presets_delete_v1": "invitations:create",
+	"management_preset_preview_v1": "invitations:create",
+	"management_preset_apply_v1":   "invitations:create",
+}
+
 var clientToolScopes = map[string]identity.Permission{
+	"workspace_deletion_preview_v1":    identity.WorkspaceDelete,
+	"workspace_deletion_schedule_v1":   identity.WorkspaceDelete,
+	"workspace_deletion_cancel_v1":     identity.WorkspaceDelete,
+	"workspace_delete_v1":              identity.WorkspaceDelete,
+	"recoverable_workspaces_list_v1":   identity.WorkspaceRead,
+	"workspace_restore_v1":             identity.WorkspaceUpdate,
 	"clients_timeline_list_v1":         "clients:read",
 	"clients_timeline_add_v1":          "clients:update",
 	"clients_list_v1":                  "clients:read",
@@ -321,7 +348,11 @@ func addToolWithTypes[In, Out any](
 		record.handled, record.toolName, record.annotations = true, tool.Name, tool.Annotations
 		if permission, ok := clientToolScopes[tool.Name]; ok {
 			actor := principal(request)
-			if _, err := h.identity.PlanResourceAccess(ctx, actor, actor.WorkspaceID, permission); err != nil {
+			_, err := h.identity.PlanResourceAccess(ctx, actor, actor.WorkspaceID, permission)
+			if err != nil && tool.Name == "clients_delete_v1" {
+				_, err = h.identity.PlanOwnerRecoveryAccess(ctx, actor, actor.WorkspaceID, permission)
+			}
+			if err != nil {
 				record.err = publicError(err)
 				var none Out
 				return nil, none, record.err

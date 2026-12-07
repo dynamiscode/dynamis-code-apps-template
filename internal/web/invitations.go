@@ -17,6 +17,19 @@ const (
 	invitationLoginLocation = "/login?return_to=%2Finvitations%2Fcontinue"
 )
 
+func invitationAdmissionErrorKey(err error, fallback string) string {
+	switch {
+	case errors.Is(err, identity.ErrManagedMembershipCapacity):
+		return "managed.membership_capacity_reached"
+	case errors.Is(err, identity.ErrManagedWorkspaceCapacityUncertain):
+		return "managed.capacity_unknown"
+	case errors.Is(err, identity.ErrManagedWorkspaceAdmissionRetry):
+		return "managed.admission_retry"
+	default:
+		return fallback
+	}
+}
+
 func (h *Handler) registerInvitationProofRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /invitations/{secret}/verify", h.serveInvitation(h.invitationProofPage))
 	mux.HandleFunc("POST /invitations/{secret}/verify", h.serveInvitation(h.invitationProofPost))
@@ -34,7 +47,10 @@ func (h *Handler) invitationLoginReturnTo(request *http.Request, candidate strin
 	if candidate == invitationContinuePath && h.invitationReturnActive(request) {
 		return invitationContinuePath
 	}
-	if strings.HasPrefix(candidate, "/invitations/") {
+	if candidate == managedInvitationContinuePath && h.managedInvitationActive(request) {
+		return managedInvitationContinuePath
+	}
+	if strings.HasPrefix(candidate, "/invitations/") || strings.HasPrefix(candidate, "/managed-invitations/") {
 		return "/"
 	}
 	return safeReturnTo(candidate)
@@ -130,7 +146,7 @@ func (h *Handler) invitationContinuePost(request *http.Request) invitationOutput
 		return invitationOutput{kind: invitationContinueMarkup, status: http.StatusUnprocessableEntity, data: viewmodel.PageData{
 			Title: "Workspace invitation", CSRF: cookieValue(request, "csrf"),
 			Invitation: invitation, InvitationAuthenticated: true,
-			ErrorKey: "invitations.accept_failed",
+			ErrorKey: invitationAdmissionErrorKey(err, "invitations.accept_failed"),
 		}}
 	}
 	return invitationOutput{kind: invitationAccepted, target: h.invitationDestination(request.Context(), cookieValue(request, "session"), workspaceID)}
@@ -170,7 +186,7 @@ func (h *Handler) invitationProofPost(request *http.Request) invitationOutput {
 	userID, workspaceID, err := h.identity.CreateInvitedLocalUser(request.Context(), request.PathValue("secret"), request.FormValue("password"), auditContext(request))
 	notificationFailed := errors.Is(err, identity.ErrMembershipNotification)
 	if err != nil && !notificationFailed {
-		return h.invitationProofResult(request, http.StatusUnprocessableEntity, "invitations.registration_failed")
+		return h.invitationProofResult(request, http.StatusUnprocessableEntity, invitationAdmissionErrorKey(err, "invitations.registration_failed"))
 	}
 	session, err := h.identity.CreateSession(request.Context(), userID, "local", "", 0, auditContext(request))
 	if err != nil {

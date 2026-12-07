@@ -391,7 +391,7 @@ func testHandlerWithBodyLimit(t *testing.T, storage func(*config.Storage), bodyL
 	if err := jobQueue.RegisterExhausted(webhooks.JobKind, webhookService.HandleExhaustedJob); err != nil {
 		t.Fatal(err)
 	}
-	objectStore, err := appfiles.NewStore(ctx, cfg.Storage)
+	objectStore, err := appfiles.NewStore(ctx, cfg.Storage, slog.Default())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -453,14 +453,17 @@ func TestPublicSharePathIsRedactedFromLogs(t *testing.T) {
 		t.Fatalf("ordinary logPath() = %q", got)
 	}
 	for path, want := range map[string]string{
-		"/intake/intake-secret":                "/intake/[redacted]",
-		"/api/v1/intake/intake-secret":         "/api/v1/intake/[redacted]",
-		"/invitations/invite-secret":           "/invitations/[redacted]",
-		"/invitations/invite-secret/sign-in":   "/invitations/[redacted]/sign-in",
-		"/invitations/proof-secret/verify":     "/invitations/[redacted]",
-		"/invitations/continue":                "/invitations/continue",
-		"/invitations/continue/unexpected":     "/invitations/[redacted]",
-		"/invitations/another-secret/register": "/invitations/[redacted]/register",
+		"/intake/intake-secret":                    "/intake/[redacted]",
+		"/api/v1/intake/intake-secret":             "/api/v1/intake/[redacted]",
+		"/invitations/invite-secret":               "/invitations/[redacted]",
+		"/invitations/invite-secret/sign-in":       "/invitations/[redacted]/sign-in",
+		"/invitations/proof-secret/verify":         "/invitations/[redacted]",
+		"/invitations/continue":                    "/invitations/continue",
+		"/invitations/continue/unexpected":         "/invitations/[redacted]",
+		"/invitations/another-secret/register":     "/invitations/[redacted]/register",
+		"/managed-invitations/invite-secret":       "/managed-invitations/[redacted]",
+		"/managed-invitations/verify/proof-secret": "/managed-invitations/verify/[redacted]",
+		"/managed-invitations/continue":            "/managed-invitations/continue",
 	} {
 		if got := logPath(path); got != want {
 			t.Errorf("logPath(%q) = %q, want %q", path, got, want)

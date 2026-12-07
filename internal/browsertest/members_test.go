@@ -31,11 +31,15 @@ func signInAs(t *testing.T, tab context.Context, email, password string) {
 	eventually(t, tab, `location.pathname === "/" || /^\/workspaces\/[^/]+$/.test(location.pathname)`, "sign-in did not reach a workspace")
 }
 
-// openWorkspaceSettings opens the first workspace and the given settings path under it.
+// openWorkspaceSettings opens the baseline workspace and the given settings path under it.
 func openWorkspaceSettings(t *testing.T, tab context.Context, suffix string) string {
 	t.Helper()
 	if eval[bool](t, tab, `location.pathname === "/"`) {
-		click(t, tab, `.cards a[href^="/workspaces/"]`)
+		path := eval[string](t, tab, `Array.from(document.querySelectorAll('.cards a[href^="/workspaces/"]')).find(a => a.textContent.includes("UI Baselines"))?.getAttribute("href") || ""`)
+		if path == "" {
+			t.Fatal("baseline workspace was not listed")
+		}
+		click(t, tab, `a[href="`+path+`"]`)
 	}
 	waitVisible(t, tab, "[data-workspace-home]")
 	workspacePath := regexp.MustCompile(`^(/workspaces/[^/]+)`).FindString(eval[string](t, tab, "location.pathname"))

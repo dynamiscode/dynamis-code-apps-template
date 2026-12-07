@@ -345,6 +345,16 @@ func logPath(path string) string {
 	if strings.HasPrefix(path, "/share/") {
 		return "/share/[redacted]"
 	}
+	if strings.HasPrefix(path, "/managed-invitations/") {
+		tail := strings.TrimPrefix(path, "/managed-invitations/")
+		if tail == "continue" {
+			return path
+		}
+		if strings.HasPrefix(tail, "verify/") {
+			return "/managed-invitations/verify/[redacted]"
+		}
+		return "/managed-invitations/[redacted]"
+	}
 	if strings.HasPrefix(path, "/invitations/") {
 		tail := strings.TrimPrefix(path, "/invitations/")
 		if tail == "continue" {

@@ -114,7 +114,7 @@ func TestPostgresMigrationFailureRollsBack(t *testing.T) {
 	t.Cleanup(func() { db.Close() })
 
 	err = migrateFS(context.Background(), db, config.Postgres, fstest.MapFS{
-		"migrations/000099_interrupted.sql": {Data: []byte(
+		"migrations/999999_interrupted.sql": {Data: []byte(
 			"CREATE TABLE interrupted (id TEXT); INSERT INTO interrupted (missing_column) VALUES (1);",
 		)},
 	})

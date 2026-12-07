@@ -82,6 +82,9 @@ func (s *Service) moveBooking(ctx context.Context, actor identity.Principal, wor
 		return err
 	}
 	defer tx.Rollback()
+	if err := s.requireFeatureInTx(ctx, tx, workspace, "catalog"); err != nil {
+		return err
+	}
 	for _, permission := range []identity.Permission{"bookings:update", "bookings:read", "working_hours:read", "scheduling_resources:read"} {
 		if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspace, permission); err != nil {
 			return err

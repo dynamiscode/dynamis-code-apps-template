@@ -57,6 +57,9 @@ func (s *Service) BulkArchive(
 		return err
 	}
 	defer tx.Rollback()
+	if err := s.admitMutation(ctx, tx, workspaceID); err != nil {
+		return err
+	}
 	permission := clientRestore
 	if archive {
 		permission = clientArchive
@@ -85,6 +88,9 @@ func (s *Service) setArchived(
 		return Client{}, err
 	}
 	defer tx.Rollback()
+	if err := s.admitMutation(ctx, tx, workspaceID); err != nil {
+		return Client{}, err
+	}
 	permission := clientRestore
 	if archive {
 		permission = clientArchive
@@ -193,13 +199,18 @@ func (s *Service) Delete(
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, clientDelete); err != nil {
-		return identity.ErrForbidden
-	}
-	if err := s.authorizeEngagementCascade(ctx, tx, actor, workspaceID); err != nil {
+	available, err := s.auth.FeatureAvailableInTx(ctx, tx, workspaceID, "clients")
+	if err != nil {
 		return err
 	}
-	if err := s.deleteInTx(ctx, tx, actor, workspaceID, clientID, audit); err != nil {
+	plan, err := s.deleteAccess(ctx, tx, actor, workspaceID, clientDelete, available)
+	if err != nil {
+		return identity.ErrForbidden
+	}
+	if err := s.authorizeEngagementCascade(ctx, tx, actor, workspaceID, available); err != nil {
+		return err
+	}
+	if err := s.deleteInTx(ctx, tx, actor, workspaceID, clientID, audit, plan); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -221,22 +232,34 @@ func (s *Service) BulkDelete(
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, clientDelete); err != nil {
+	available, err := s.auth.FeatureAvailableInTx(ctx, tx, workspaceID, "clients")
+	if err != nil {
+		return err
+	}
+	plan, err := s.deleteAccess(ctx, tx, actor, workspaceID, clientDelete, available)
+	if err != nil {
 		return identity.ErrForbidden
 	}
-	if err := s.authorizeEngagementCascade(ctx, tx, actor, workspaceID); err != nil {
+	if err := s.authorizeEngagementCascade(ctx, tx, actor, workspaceID, available); err != nil {
 		return err
 	}
 	for _, clientID := range uniqueClientIDs(clientIDs) {
-		if err := s.deleteInTx(ctx, tx, actor, workspaceID, clientID, audit); err != nil && !errors.Is(err, ErrNotFound) && !errors.Is(err, identity.ErrForbidden) {
+		if err := s.deleteInTx(ctx, tx, actor, workspaceID, clientID, audit, plan); err != nil && !errors.Is(err, ErrNotFound) && !errors.Is(err, identity.ErrForbidden) {
 			return err
 		}
 	}
 	return tx.Commit()
 }
 
-func (s *Service) authorizeEngagementCascade(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspaceID identity.WorkspaceID) error {
-	plan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "engagements:delete")
+func (s *Service) deleteAccess(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspaceID identity.WorkspaceID, permission identity.Permission, available bool) (identity.ResourceAccessPlan, error) {
+	if !available {
+		return s.auth.PlanOwnerRecoveryAccessInTx(ctx, tx, actor, workspaceID, permission)
+	}
+	return s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, permission)
+}
+
+func (s *Service) authorizeEngagementCascade(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspaceID identity.WorkspaceID, available bool) error {
+	plan, err := s.deleteAccess(ctx, tx, actor, workspaceID, "engagements:delete", available)
 	if err != nil {
 		return identity.ErrForbidden
 	}
@@ -256,10 +279,17 @@ func (s *Service) deleteInTx(
 	workspaceID identity.WorkspaceID,
 	clientID ClientID,
 	audit identity.AuditContext,
+	plan identity.ResourceAccessPlan,
 ) error {
-	client, err := s.authorizedClient(ctx, tx, actor, workspaceID, clientID, clientDelete)
+	client, err := s.get(ctx, tx, workspaceID, clientID)
 	if err != nil {
 		return err
+	}
+	if !plan.Allows(clientAttributes(client)) {
+		if s.readableClient(ctx, tx, actor, workspaceID, client) {
+			return identity.ErrForbidden
+		}
+		return ErrNotFound
 	}
 	now := s.now().UTC()
 	changeID, err := s.recordChange(ctx, tx, workspaceID, client.ID, "deleted", client.Version, now)

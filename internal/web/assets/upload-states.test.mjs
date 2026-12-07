@@ -48,7 +48,7 @@ function form() {
   const file = { files: [new File(["abc"], "a.pdf", { type: "application/pdf" })], disabled: false };
   const csrf = { value: "csrf" };
   const el = {
-    dataset: { statusUploading: "Subiendo archivo...", statusSuccess: "Carga completa.", statusError: "No se pudo cargar el archivo.", statusChooseFile: "Elige un archivo." }, action: "/w/files",
+    dataset: { statusUploading: "Subiendo archivo...", statusSuccess: "Carga completa.", statusError: "No se pudo cargar el archivo.", statusUnknown: "Resultado desconocido.", statusChooseFile: "Elige un archivo." }, action: "/w/files",
     querySelector(sel) {
       if (sel === "button" || sel === 'button[type="submit"]') return button;
       if (sel === 'input[type="file"]') return file;
@@ -124,15 +124,19 @@ for (const outcomes of paths()) {
         }
         release[stage]();
         await flush();
-        checkRules(f, { disabled: outcomes[stage] === "ok", error: outcomes[stage] !== "ok", progressHidden: true }, label);
+        checkRules(f, { disabled: outcomes[stage] !== "http", error: outcomes[stage] !== "ok", progressHidden: true }, label);
       }
       await run;
       const success = outcomes[0] === "ok";
-      checkRules(f, { disabled: success, error: !success, progressHidden: true }, label);
+      checkRules(f, { disabled: outcomes[0] !== "http", error: !success, progressHidden: true }, label);
       if (success) assert.equal(f.status.textContent, "Carga completa.", label);
       assert.deepEqual(window.location.assigned, success ? ["/w/files"] : [], label);
-      if (!success) {
-        if (outcomes[0] === "http") assert.equal(f.status.textContent, "Archivo demasiado grande.", label);
+      if (outcomes[0] === "throw") {
+        assert.equal(f.status.textContent, "Resultado desconocido.", label);
+        await u.handleSubmit({ preventDefault() {} });
+        assert.equal(calls.length, 1, `${label}: unknown outcome must not start another upload`);
+      } else if (!success) {
+        assert.equal(f.status.textContent, "Archivo demasiado grande.", label);
         const before = calls.length;
         const retry = u.handleSubmit({ preventDefault() {} });
         assert.equal(calls.length, before + 1, `${label}: retry did not start a new upload`);
@@ -164,5 +168,5 @@ test("upload form: fallback phase copy remains available without localized page 
   assert.equal(f.status.textContent, "Uploading file...");
   request.emit("error");
   await pending;
-  assert.equal(f.status.textContent, "Upload failed. Please try again.");
+  assert.equal(f.status.textContent, "Upload outcome unknown. Check your files before retrying.");
 });

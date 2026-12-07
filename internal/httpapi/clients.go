@@ -286,6 +286,10 @@ func (h *handler) clientMutationError(writer http.ResponseWriter, request *http.
 
 func (h *handler) clientError(writer http.ResponseWriter, request *http.Request, err error) {
 	switch {
+	case errors.Is(err, identity.ErrManagedClientCapacity):
+		writeProblem(writer, request, http.StatusConflict, "client-limit", "The shared client limit was reached. Permanently delete an unneeded client or contact your workspace manager.")
+	case errors.Is(err, identity.ErrManagedWorkspaceCapacityUncertain):
+		writeProblem(writer, request, http.StatusServiceUnavailable, "capacity-uncertain", "Client capacity could not be checked. Try again or contact your workspace manager.")
 	case errors.Is(err, identity.ErrForbidden):
 		writeProblem(writer, request, http.StatusForbidden, "forbidden", "Access is denied.")
 	case errors.Is(err, clients.ErrNotFound):

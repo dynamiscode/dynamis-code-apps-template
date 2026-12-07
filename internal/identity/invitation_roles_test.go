@@ -5,12 +5,15 @@ import (
 	"errors"
 	"testing"
 	"time"
+
+	"example.com/dynamis-code/apps-template/internal/platform/config"
 )
 
 func TestInvitationRolesAndReplacement(t *testing.T) {
 	service, db := newTestService(t)
 	ctx := context.Background()
 	bootstrap := bootstrapOwner(t, service)
+	service.SetWorkspaceMode(config.WorkspaceModeSingle)
 	owner := mustAuthorize(t, service, bootstrap.UserID, bootstrap.WorkspaceID, InvitationsManage)
 	for _, role := range []struct{ id, grants string }{{"reader", `[{"Permission":"workspace:read","Conditions":null}]`}, {"members", `[{"Permission":"members:read","Conditions":null}]`}} {
 		if _, err := db.Exec(`INSERT INTO workspace_roles (workspace_id,id,version,name,parents,grants) VALUES (?,?,1,?,'[]',?)`, bootstrap.WorkspaceID, role.id, role.id, role.grants); err != nil {

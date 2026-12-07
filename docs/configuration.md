@@ -71,6 +71,8 @@ begins. Changes require restart.
 | `STORAGE_S3_BUCKET` | bucket name | none | S3 only | No |
 | `STORAGE_S3_PREFIX` | safe object prefix | none | No | No |
 | `STORAGE_S3_FORCE_PATH_STYLE` | boolean | `false` | No | No |
+| `STORAGE_S3_CONFIRMED_PUT_SEMANTICS` | boolean | `false` | S3 writes require verified provider guarantees | No |
+| `STORAGE_S3_VERSIONED_SNAPSHOTS` | boolean | `false` | S3 writes and reconciliation require independently verified snapshot guarantees | No |
 | `STORAGE_MAX_OBJECT_BYTES` | bytes 1-1073741824 | `16777216` | No | No |
 | `STORAGE_MAX_WORKSPACE_BYTES` | bytes, at least object limit | `1073741824` | No | No |
 | `STORAGE_SIGNED_URL_TTL` | duration 1m-15m | `5m` | No | No |

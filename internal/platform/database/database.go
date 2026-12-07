@@ -12,8 +12,24 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/stdlib"
-	_ "modernc.org/sqlite"
+	"modernc.org/sqlite"
 )
+
+func init() {
+	driver := &sqlite.Driver{}
+	driver.RegisterConnectionHook(func(conn sqlite.ExecQuerierContext, _ string) error {
+		for _, statement := range []string{
+			"PRAGMA foreign_keys = ON",
+			"PRAGMA busy_timeout = 5000",
+		} {
+			if _, err := conn.ExecContext(context.Background(), statement, nil); err != nil {
+				return fmt.Errorf("configure SQLite connection: %w", err)
+			}
+		}
+		return nil
+	})
+	sql.Register("apps-template-sqlite", driver)
+}
 
 func Open(ctx context.Context, cfg config.Database) (*sql.DB, error) {
 	db, err := open(cfg)
@@ -67,7 +83,7 @@ func open(cfg config.Database) (*sql.DB, error) {
 				return nil, fmt.Errorf("create SQLite directory: %w", err)
 			}
 		}
-		db, err := sql.Open("sqlite", cfg.SQLitePath)
+		db, err := sql.Open("apps-template-sqlite", cfg.SQLitePath)
 		if err != nil {
 			return nil, fmt.Errorf("initialize SQLite driver: %w", err)
 		}
@@ -84,15 +100,8 @@ func open(cfg config.Database) (*sql.DB, error) {
 }
 
 func configureSQLite(ctx context.Context, db *sql.DB) error {
-	statements := []string{
-		"PRAGMA foreign_keys = ON",
-		"PRAGMA busy_timeout = 5000",
-		"PRAGMA journal_mode = WAL",
-	}
-	for _, statement := range statements {
-		if _, err := db.ExecContext(ctx, statement); err != nil {
-			return fmt.Errorf("configure SQLite: %w", err)
-		}
+	if _, err := db.ExecContext(ctx, "PRAGMA journal_mode = WAL"); err != nil {
+		return fmt.Errorf("configure SQLite: %w", err)
 	}
 	return nil
 }

@@ -49,6 +49,19 @@ func TestAccountAndSecurityPagesRender(t *testing.T) {
 	}
 }
 
+func TestAccountRecoveryShortcutReflowsInSpanish(t *testing.T) {
+	for _, width := range []int64{280, 320} {
+		t.Run(fmt.Sprint(width), func(t *testing.T) {
+			tab := newTab(t, width, 800, "")
+			signInAs(t, tab, fixtureOwnerEmail, fixturePassword)
+			navigate(t, tab, "/language?locale=es&return_to="+urlQuery("/account"))
+			navigate(t, tab, "/account")
+			waitVisible(t, tab, `a.account-shortcut[href="/recoverable-workspaces"]`)
+			expectNoOverflow(t, tab, width)
+		})
+	}
+}
+
 // TestProfilePreferencePersistsThroughOrdinaryForm ports the profile persistence test.
 func TestProfilePreferencePersistsThroughOrdinaryForm(t *testing.T) {
 	tab := newTab(t, 1280, 900, "")

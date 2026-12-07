@@ -168,6 +168,7 @@ func firstWebhook(values []*webhooks.Service) webhookManager {
 // multi-workspace list, so handlers built without it are unchanged.
 func (h *Handler) SetWorkspaceMode(mode config.WorkspaceMode) {
 	h.workspaceMode = mode
+	h.identity.SetWorkspaceMode(mode)
 }
 
 func (h *Handler) Routes() http.Handler {
@@ -182,6 +183,8 @@ func (h *Handler) Routes() http.Handler {
 		assetsHandler.ServeHTTP(writer, request)
 	}))
 	mux.HandleFunc("GET /language", h.language)
+	mux.HandleFunc("GET /instance/workspace-allowances", h.workspaceCreatorAdministration)
+	mux.HandleFunc("POST /instance/workspace-allowances", h.workspaceCreatorAdministration)
 	mux.HandleFunc("GET /intake/{token}", h.publicIntake)
 	mux.HandleFunc("POST /intake/{token}", h.publicIntake)
 	mux.HandleFunc("GET /login", h.serveAuthPage(h.loginView))
@@ -218,6 +221,30 @@ func (h *Handler) Routes() http.Handler {
 	if h.workspaceCreationEnabled() {
 		mux.HandleFunc("POST /workspaces", h.createWorkspace)
 	}
+	mux.HandleFunc("GET /recoverable-workspaces", h.recoverableWorkspaces)
+	mux.HandleFunc("POST /recoverable-workspaces/{workspaceId}", h.recoverableWorkspaces)
+	mux.HandleFunc("GET /workspaces/{workspaceId}/settings/deletion", h.workspaceDeletion)
+	mux.HandleFunc("POST /workspaces/{workspaceId}/settings/deletion", h.workspaceDeletion)
+	mux.HandleFunc("GET /workspaces/{workspaceId}/settings/managed-workspaces", h.managedWorkspacePage)
+	mux.HandleFunc("POST /workspaces/{workspaceId}/settings/managed-workspaces", h.managedWorkspacePage)
+	mux.HandleFunc("GET /workspaces/{workspaceId}/settings/managed-workspaces/presets", h.managementPresetsPage)
+	mux.HandleFunc("POST /workspaces/{workspaceId}/settings/managed-workspaces/presets", h.managementPresetsPage)
+	mux.HandleFunc("GET /workspaces/{workspaceId}/settings/managed-workspaces/presets/invite", h.managementPresetApplyPage)
+	mux.HandleFunc("POST /workspaces/{workspaceId}/settings/managed-workspaces/presets/invite", h.managementPresetApplyPage)
+	mux.HandleFunc("GET /workspaces/{workspaceId}/settings/managed-workspaces/presets/apply/{targetId}", h.managementPresetApplyPage)
+	mux.HandleFunc("POST /workspaces/{workspaceId}/settings/managed-workspaces/presets/apply/{targetId}", h.managementPresetApplyPage)
+	mux.HandleFunc("GET /workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/grants", h.managedGrantPage)
+	mux.HandleFunc("POST /workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/grants", h.managedGrantPage)
+	mux.HandleFunc("GET /workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/connections", h.managedConnectionsPage)
+	mux.HandleFunc("POST /workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/connections", h.managedConnectionsPage)
+	mux.HandleFunc("GET /workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/limits", h.managedLimitsPage)
+	mux.HandleFunc("POST /workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/limits", h.managedLimitsPage)
+	mux.HandleFunc("GET /workspaces/{workspaceId}/settings/management/limits", h.managedLimitsPage)
+	mux.HandleFunc("GET /workspaces/{workspaceId}/settings/management", h.managedGrantPage)
+	mux.HandleFunc("POST /workspaces/{workspaceId}/settings/management", h.managedGrantPage)
+	mux.HandleFunc("GET /workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/features", h.managedFeaturePage)
+	mux.HandleFunc("POST /workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/features", h.managedFeaturePage)
+	mux.HandleFunc("GET /workspaces/{workspaceId}/settings/management/features", h.managedFeaturePage)
 	mux.HandleFunc("GET /workspaces/{workspaceId}", h.workspaceHome)
 	if h.transactions != nil {
 		mux.HandleFunc("GET /workspaces/{workspaceId}/settings/transactions", h.transactionsSettingsPage)
@@ -309,10 +336,22 @@ func (h *Handler) Routes() http.Handler {
 	if h.files != nil {
 		mux.HandleFunc("GET /workspaces/{workspaceId}/files", h.filesPage)
 		mux.HandleFunc("POST /workspaces/{workspaceId}/files", h.filesUpload)
+		mux.HandleFunc("POST /workspaces/{workspaceId}/files/operations", h.browserFileOperation)
+		mux.HandleFunc("GET /workspaces/{workspaceId}/files/operations", h.browserFileOperation)
+		mux.HandleFunc("POST /workspaces/{workspaceId}/files/{fileId}/operation/ack", h.browserFileOperation)
+		mux.HandleFunc("GET /workspaces/{workspaceId}/files/{fileId}/operation", h.browserFileOperation)
+		mux.HandleFunc("PUT /workspaces/{workspaceId}/files/{fileId}/operation", h.browserFileOperation)
+		mux.HandleFunc("DELETE /workspaces/{workspaceId}/files/{fileId}/operation", h.browserFileOperation)
+		mux.HandleFunc("POST /workspaces/{workspaceId}/files/{fileId}/operation/form/{action}", h.browserFileFormAction)
 		mux.HandleFunc("POST /workspaces/{workspaceId}/files/preferences/columns/{column}", h.setFileColumn)
 		mux.HandleFunc("POST /workspaces/{workspaceId}/files/preferences/columns/reset", h.resetFileColumns)
 		mux.HandleFunc("POST /workspaces/{workspaceId}/files/preferences/columns/order", h.setFileColumnOrder)
 		mux.HandleFunc("GET /workspaces/{workspaceId}/files/{fileId}/content", h.fileDownload)
+		mux.HandleFunc("GET /workspaces/{workspaceId}/files/{fileId}/copy", h.fileCopy)
+		mux.HandleFunc("POST /workspaces/{workspaceId}/files/{fileId}/copy", h.fileCopy)
+		mux.HandleFunc("GET /workspaces/{workspaceId}/files/{fileId}/versions", h.fileVersions)
+		mux.HandleFunc("POST /workspaces/{workspaceId}/files/{fileId}/versions", h.filesUpload)
+		mux.HandleFunc("GET /workspaces/{workspaceId}/settings/management/features/files", h.fileExportPage)
 	}
 	mux.HandleFunc("GET /workspaces/{workspaceId}/settings", h.settingsPage)
 	mux.HandleFunc("GET /workspaces/{workspaceId}/settings/currencies", h.currencySettingsPage)
@@ -374,6 +413,11 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("POST /invitations/{secret}/sign-in", h.serveInvitation(h.invitationSignIn))
 	mux.HandleFunc("GET /invitations/continue", h.serveInvitation(h.invitationContinuePage))
 	mux.HandleFunc("POST /invitations/continue", h.serveInvitation(h.invitationContinuePost))
+	mux.HandleFunc("GET /managed-invitations/{secret}", h.managedInvitationStart)
+	mux.HandleFunc("GET /managed-invitations/continue", h.managedInvitationContinue)
+	mux.HandleFunc("POST /managed-invitations/continue", h.managedInvitationContinue)
+	mux.HandleFunc("GET /managed-invitations/verify/{secret}", h.managedInvitationVerification)
+	mux.HandleFunc("POST /managed-invitations/verify/{secret}", h.managedInvitationVerification)
 	return h.localeMiddleware(mux)
 }
 
@@ -507,6 +551,9 @@ func (h *Handler) logout(request *http.Request) authPageOutput {
 	if continueInvitation {
 		return authPageOutput{kind: authPageInvitationLogout}
 	}
+	if h.managedInvitationActive(request) {
+		return authPageOutput{kind: authPageInvitationLogout, target: "/login?return_to=%2Fmanaged-invitations%2Fcontinue"}
+	}
 	if h.oidc != nil {
 		if logoutURL, ok := h.oidc.LogoutURL(providerID); ok {
 			return authPageOutput{kind: authPageProviderLogout, target: logoutURL}
@@ -520,42 +567,44 @@ func (h *Handler) home(writer http.ResponseWriter, request *http.Request) {
 	if !ok {
 		return
 	}
+	h.renderHome(writer, request, session, csrf, http.StatusOK, viewmodel.PageData{})
+}
+
+func (h *Handler) renderHome(writer http.ResponseWriter, request *http.Request, session identity.Session, csrf string, status int, data viewmodel.PageData) {
 	transfers, err := h.identity.ListPendingOwnershipTransfersForUser(request.Context(), session.UserID)
 	if err != nil {
 		h.renderError(writer, http.StatusInternalServerError)
 		return
-	}
-	// Only an explicit single mode lands users in a workspace; the zero value
-	// keeps the multi-workspace list.
-	if h.workspaceMode == config.WorkspaceModeSingle && request.URL.Query().Get("workspaces") != "1" && request.URL.Query().Get("notification") != "failed" && request.URL.Query().Get("ownership") != "accepted" && request.URL.Query().Get("membership") != "left" && request.URL.Query().Get("member_action") != "processed" {
-		workspaceID, found, err := h.identity.DefaultWorkspaceID(request.Context(), session.UserID)
-		if err != nil {
-			h.renderError(writer, http.StatusInternalServerError)
-			return
-		}
-		if found {
-			for _, transfer := range transfers {
-				if transfer.WorkspaceID == workspaceID && transfer.TargetUserID == session.UserID {
-					http.Redirect(writer, request, ownershipPath(workspaceID), http.StatusFound)
-					return
-				}
-			}
-			if _, err := h.identity.AuthenticateSessionForWorkspace(request.Context(), cookieValue(request, "session"), workspaceID, identity.WorkspaceRead); err == nil {
-				http.Redirect(writer, request, "/workspaces/"+workspaceID.String(), http.StatusFound)
-				return
-			}
-		}
 	}
 	workspaces, err := h.identity.ListWorkspaces(request.Context(), session.UserID)
 	if err != nil {
 		h.renderError(writer, http.StatusInternalServerError)
 		return
 	}
+	// Only an explicit single mode lands users in a workspace; the zero value
+	// keeps the multi-workspace list.
+	if status == http.StatusOK && h.workspaceMode == config.WorkspaceModeSingle && len(workspaces) == 1 && request.URL.Query().Get("workspaces") != "1" && request.URL.Query().Get("notification") != "failed" && request.URL.Query().Get("ownership") != "accepted" && request.URL.Query().Get("membership") != "left" && request.URL.Query().Get("member_action") != "processed" {
+		workspaceID := workspaces[0].ID
+		for _, transfer := range transfers {
+			if transfer.WorkspaceID == workspaceID && transfer.TargetUserID == session.UserID {
+				http.Redirect(writer, request, ownershipPath(workspaceID), http.StatusFound)
+				return
+			}
+		}
+		if _, err := h.identity.AuthenticateSessionForWorkspace(request.Context(), cookieValue(request, "session"), workspaceID, identity.WorkspaceRead); err == nil {
+			http.Redirect(writer, request, "/workspaces/"+workspaceID.String(), http.StatusFound)
+			return
+		}
+	}
 	paths := make(map[identity.WorkspaceID]string, len(workspaces))
 	for _, workspace := range workspaces {
 		principal, err := h.identity.AuthenticateSessionForWorkspace(request.Context(), cookieValue(request, "session"), workspace.ID, "")
 		if errors.Is(err, identity.ErrMFARequired) {
-			h.beginMFALogin(writer, request, session, request.URL.RequestURI())
+			returnTo := request.URL.RequestURI()
+			if request.Method != http.MethodGet {
+				returnTo = "/"
+			}
+			h.beginMFALogin(writer, request, session, returnTo)
 			return
 		}
 		if errors.Is(err, identity.ErrForbidden) {
@@ -573,13 +622,16 @@ func (h *Handler) home(writer http.ResponseWriter, request *http.Request) {
 			}
 		}
 	}
-	h.render(writer, http.StatusOK, "home.html", viewmodel.PageData{
-		Title: "Workspaces", NavPage: "home", CSRF: csrf, Workspaces: workspaces, WorkspacePaths: paths, CurrentUserID: session.UserID,
-		OwnershipTransfers: transfers, NotificationWarning: request.URL.Query().Get("notification") == "failed",
-		OwnershipAccepted: request.URL.Query().Get("ownership") == "accepted", MembershipLeft: request.URL.Query().Get("membership") == "left",
-		MemberProcessed:    request.URL.Query().Get("member_action") == "processed",
-		CanCreateWorkspace: h.workspaceCreationEnabled(),
-	})
+	data.Title, data.NavPage, data.CSRF = "Workspaces", "home", csrf
+	data.Workspaces, data.WorkspacePaths, data.CurrentUserID = workspaces, paths, session.UserID
+	data.OwnershipTransfers = transfers
+	data.NotificationWarning = request.URL.Query().Get("notification") == "failed"
+	data.OwnershipAccepted = request.URL.Query().Get("ownership") == "accepted"
+	data.MembershipLeft = request.URL.Query().Get("membership") == "left"
+	data.MemberProcessed = request.URL.Query().Get("member_action") == "processed"
+	data.CanCreateWorkspace = h.workspaceCreationEnabled()
+	data.IsInstanceAdmin = h.identity.IsInstanceAdmin(request.Context(), session.UserID)
+	h.render(writer, status, "home.html", data)
 }
 
 func (h *Handler) workspaceHome(writer http.ResponseWriter, request *http.Request) {

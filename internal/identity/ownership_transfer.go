@@ -221,14 +221,14 @@ func (s *Service) AcceptOwnershipTransfer(ctx context.Context, sessionSecret str
 	if err := s.consumeOwnershipReauthentication(ctx, tx, session, workspaceID, member, transferID, "accept", credential); err != nil {
 		return err
 	}
-	result, err := s.exec(ctx, tx, `UPDATE workspace_members SET role = ? WHERE workspace_id = ? AND user_id = ? AND role = ?`, Admin, workspaceID, owner, Owner)
+	result, err := s.exec(ctx, tx, `UPDATE workspace_members SET role = ?, management_role_revision = management_role_revision + 1 WHERE workspace_id = ? AND user_id = ? AND role = ?`, Admin, workspaceID, owner, Owner)
 	if err != nil {
 		return err
 	}
 	if n, _ := result.RowsAffected(); n != 1 {
 		return ErrInvalidOwnershipTransfer
 	}
-	if _, err := s.exec(ctx, tx, `UPDATE workspace_members SET role = ? WHERE workspace_id = ? AND id = ?`, Owner, workspaceID, member); err != nil {
+	if _, err := s.exec(ctx, tx, `UPDATE workspace_members SET role = ?, management_role_revision = management_role_revision + CASE WHEN role <> ? THEN 1 ELSE 0 END WHERE workspace_id = ? AND id = ?`, Owner, Owner, workspaceID, member); err != nil {
 		return err
 	}
 	if err := s.ensureSCIMMembership(ctx, tx, workspaceID, owner, Admin, true, timestamp(now)); err != nil {

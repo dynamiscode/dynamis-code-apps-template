@@ -52,6 +52,17 @@ func clientPredicate(plan identity.ResourceAccessPlan, alias string) (string, []
 	return resourcePredicate(plan, identity.RoleConditionCreatedByCurrentMember, alias+".created_by_user_id")
 }
 
+func (s *Service) admitMutation(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID) error {
+	available, err := s.auth.FeatureAvailableInTx(ctx, tx, workspaceID, "clients")
+	if err != nil {
+		return err
+	}
+	if !available {
+		return identity.ErrForbidden
+	}
+	return nil
+}
+
 func (s *Service) authorizeEngagementInTx(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspaceID identity.WorkspaceID, engagementID ID, permission identity.Permission) error {
 	plan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, permission)
 	if err != nil {
