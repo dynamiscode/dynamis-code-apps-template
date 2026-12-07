@@ -235,6 +235,11 @@ var managementToolScopes = map[string]identity.Permission{
 	"managed_limits_get_v1":        "invitations:read",
 	"managed_limits_update_v1":     "invitations:create",
 	"management_limits_get_v1":     identity.WorkspaceRead,
+	"management_presets_list_v1":   "invitations:read",
+	"management_presets_save_v1":   "invitations:create",
+	"management_presets_delete_v1": "invitations:create",
+	"management_preset_preview_v1": "invitations:create",
+	"management_preset_apply_v1":   "invitations:create",
 }
 
 var clientToolScopes = map[string]identity.Permission{
