@@ -159,6 +159,9 @@ func (s *Service) RestoreWorkspace(ctx context.Context, actor Principal, workspa
 	if _, err := s.exec(ctx, tx, `DELETE FROM managed_workspace_deletions WHERE workspace_id = ?`, workspace); err != nil {
 		return err
 	}
+	if _, err := s.exec(ctx, tx, `UPDATE files SET updated_at = ? WHERE workspace_id = ? AND status = 'pending' AND writer_fenced = 1`, timestamp(s.now().UTC()), workspace); err != nil {
+		return err
+	}
 	needsFallbackCheck, err := s.RemoveUnauthorizedManagedEmailInTx(ctx, tx)
 	if err != nil {
 		return err
