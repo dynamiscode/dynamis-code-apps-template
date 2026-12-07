@@ -211,8 +211,11 @@ restoring it to an isolated environment with the intended rollback binary, and
 preserve a matching object-store backup and encryption keys. Record the backup
 time and deployed binary versions. Start one new binary to migrate, verify
 readiness and existing workspace access and controls, then start only compatible
-instances before restoring traffic. Never point an older binary at the upgraded
-managed database: it can ignore management and lifecycle restrictions.
+instances before restoring traffic. Keep older servers and tools isolated from
+the upgraded database: they do not automatically reject its newer schema, and
+can ignore management and lifecycle restrictions. In particular, an older
+`dbtool` can open and migrate the upgraded database. Enforce isolation through
+deployment controls and database access, not an assumed binary compatibility check.
 
 To roll back, stop all instances and workers and block traffic. Restore the
 verified pre-upgrade database and matching object-store backup, then start only

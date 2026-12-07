@@ -35,10 +35,23 @@ func TestSQLiteBackupRestoreAndEvidence(t *testing.T) {
 		"Known backup record", "2026-08-25T12:00:00Z").Scan(&backupWorkspaceID); err != nil {
 		t.Fatal(err)
 	}
+	var user int64
+	if err := db.QueryRow(`INSERT INTO users (email, created_at) VALUES ('backup@example.test', '2026') RETURNING id`).Scan(&user); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO workspace_members (workspace_id, user_id, role, created_at) VALUES (?, ?, 'owner', '2026')`, backupWorkspaceID, user); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO api_tokens (user_id, workspace_id, name, secret_hash, scopes, created_at) VALUES (?, ?, 'backup token', 'backup-token-hash', '[]', '2026')`, user, backupWorkspaceID); err != nil {
+		t.Fatal(err)
+	}
 	now := time.Date(2026, 8, 25, 13, 0, 0, 0, time.UTC)
 	backupPath := filepath.Join(directory, "app.backup")
 	if _, err := Create(ctx, db, cfg, backupPath, now); err != nil {
 		t.Fatalf("Create() error = %v", err)
+	}
+	if _, err := db.Exec(`UPDATE api_tokens SET revoked_at = '2026-08-25T13:30:00Z' WHERE secret_hash = 'backup-token-hash'`); err != nil {
+		t.Fatal(err)
 	}
 	db.Close()
 
@@ -56,6 +69,10 @@ func TestSQLiteBackupRestoreAndEvidence(t *testing.T) {
 	var name string
 	if err := restoredDB.QueryRow("SELECT name FROM workspaces WHERE id = ?", backupWorkspaceID).Scan(&name); err != nil || name != "Known backup record" {
 		t.Fatalf("restored name = %q, error = %v", name, err)
+	}
+	var active int
+	if err := restoredDB.QueryRow(`SELECT COUNT(*) FROM api_tokens WHERE secret_hash = 'backup-token-hash' AND revoked_at IS NULL`).Scan(&active); err != nil || active != 1 {
+		t.Fatalf("restored previously active token count = %d: %v", active, err)
 	}
 
 	if _, err := Verify(backupPath, config.SQLite, now.Add(48*time.Hour), 24*time.Hour); !errors.Is(err, ErrStale) {

@@ -331,7 +331,7 @@ func TestWorkspaceLifecycleRealCLI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg.WorkspaceMode = config.WorkspaceModeMulti
+	cfg.WorkspaceMode = config.WorkspaceModeSingle
 	cfg.Database.SQLitePath = ":memory:"
 	cfg.Database.MaxOpenConns, cfg.Database.MaxIdleConns = 1, 1
 	app, err := New(ctx, cfg)
