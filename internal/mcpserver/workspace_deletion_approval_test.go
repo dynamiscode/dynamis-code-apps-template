@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -25,6 +26,9 @@ func TestWorkspaceDeletionApprovalPreservesReview(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := state.db.Exec(`INSERT INTO managed_workspace_relationships (workspace_id, managing_workspace_id, created_at) VALUES (?, ?, ?)`, workspace, state.workspaceKey, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := state.db.Exec(`INSERT INTO managed_workspace_limits (workspace_id, client_limit) VALUES (?, 7)`, workspace); err != nil {
 		t.Fatal(err)
 	}
 	actor, err := state.auth.Authorize(ctx, state.actor.UserID, workspace, identity.WorkspaceDelete)
@@ -56,10 +60,27 @@ func TestWorkspaceDeletionApprovalPreservesReview(t *testing.T) {
 		}
 		return result
 	}
+	previewResult := invoke("workspace_deletion_preview_v1", map[string]any{"workspaceId": workspace.String()}, "", false)
+	if previewResult.IsError {
+		t.Fatalf("preview failed: %s", contentText(previewResult))
+	}
+	preview := decodeOutput[lifecyclePreview](t, previewResult)
+	found := false
+	for _, detail := range preview.ControlDetails {
+		if detail.Kind == "limits" && detail.Resource == "clients" && detail.Value == "7" && detail.WorkspaceName == "Managed" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("preview omitted affected client limit: %+v", preview.ControlDetails)
+	}
 	args := map[string]any{"workspaceId": workspace.String(), "at": time.Now().UTC().Add(time.Hour).Format(time.RFC3339)}
 	prompt := invoke("workspace_deletion_schedule_v1", args, "", false)
 	if !prompt.NeedsInput() || prompt.RequestState == "" {
 		t.Fatalf("expected review prompt: %+v", prompt)
+	}
+	if request, ok := prompt.InputRequests[approvalInputID].(*mcp.ElicitParams); !ok || !strings.Contains(request.Message, "clients") || !strings.Contains(request.Message, "7") {
+		t.Fatalf("scheduling review omitted affected client limit: %+v", prompt.InputRequests)
 	}
 	var other identity.UserID
 	if err := state.db.QueryRow(`INSERT INTO users (email, created_at) VALUES (?, ?) RETURNING id`, "other-owner@example.com", now).Scan(&other); err != nil {
@@ -122,6 +143,9 @@ func TestWorkspaceDeletionApprovalPreservesReview(t *testing.T) {
 	deletePrompt := invoke("workspace_delete_v1", deleteArgs, "", false)
 	if !deletePrompt.NeedsInput() {
 		t.Fatal("missing deletion review")
+	}
+	if request, ok := deletePrompt.InputRequests[approvalInputID].(*mcp.ElicitParams); !ok || !strings.Contains(request.Message, "clients") || !strings.Contains(request.Message, "7") {
+		t.Fatalf("deletion review omitted affected client limit: %+v", deletePrompt.InputRequests)
 	}
 	if result := invoke("workspace_delete_v1", deleteArgs, deletePrompt.RequestState, true); result.IsError || result.NeedsInput() {
 		t.Fatalf("reviewed deletion failed: %+v", result)
