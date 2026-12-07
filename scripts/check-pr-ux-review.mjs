@@ -28,13 +28,46 @@ function changedPaths(reviewed, head) {
   }
 }
 
+function backendPath(path) {
+  return /^internal\/(?:catalog|clients|currency|engagement|files|identity|intake|jobs|portability|scheduling|transactions|platform\/(?:backup|database|id|mail|maintenance|secretbox|sourceaudit|telemetry))\/(?:[a-z0-9_]+\/)*[a-z0-9_]+\.go$/.test(path) &&
+    !/(?:config|migrat|render|template|templ|locale|i18n|frontend|browser|handler|view|route|html|(?:^|[/_])ui(?:[/_.]|$))/i.test(path);
+}
+
+function nonvisualUpdate(reviewed, head) {
+  try {
+    execFileSync("git", ["merge-base", "--is-ancestor", reviewed, head], { stdio: "ignore" });
+    const commits = git(["rev-list", "--parents", `${reviewed}..${head}`]).split("\n");
+    if (!commits.length || commits.some((line) => line.split(" ").length !== 2)) return false;
+    for (const line of commits) {
+      const [commit, parent] = line.split(" ");
+      const changes = execFileSync("git", ["diff", "--name-status", "-z", "--no-renames", parent, commit, "--"], {
+        encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 1024 * 1024,
+      }).split("\0");
+      changes.pop();
+      if (!changes.length || changes.length % 2) return false;
+      for (let i = 0; i < changes.length; i += 2) {
+        const [status, path] = changes.slice(i, i + 2);
+        if (!["A", "M"].includes(status) ||
+            !(/(?:^|\/)[^/]+_test\.go$/.test(path) ||
+              /^scripts\/(?:[^/]+\/)*[^/]+\.(?:test|spec)\.(?:mjs|cjs|js)$/.test(path) ||
+              /^(?:\.githooks\/pre-push|Makefile|docs\/[^/]+\.md|scripts\/(?:profile-preflight\.sh|test-profile-preflight\.sh|webmcp-smoke\.sh|check-pr-ux-review\.mjs))$/.test(path) ||
+              backendPath(path) ||
+              /^\.github\/workflows\/[^/]+\.ya?ml$/.test(path))) return false;
+      }
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function checkReview(body, head, resolveRevision = (revision) => git(["rev-parse", "--verify", `${revision}^{commit}`]), describeChanges = changedPaths) {
   const section = (body ?? "").match(/^## Browser UX review\s*$([\s\S]*?)(?=^## |$(?![\s\S]))/m)?.[1]
     ?.replace(/<!--[\s\S]*?-->/g, "") ?? "";
   const fields = new Map();
   const journeys = [];
   let orphanState = false;
-  for (const match of section.matchAll(/^[ \t]*-[ \t]*(Status|Reason|Revision|Journey|State|Role|Viewport|Actions and outcomes|Evidence|Unresolved gaps):[ \t]*(.*?)[ \t]*$/gim)) {
+  for (const match of section.matchAll(/^[ \t]*-[ \t]*(Status|Reason|Revision|Updated revision|Revision update reason|Revision update attestation|Journey|State|Role|Viewport|Actions and outcomes|Evidence|Unresolved gaps):[ \t]*(.*?)[ \t]*$/gim)) {
     const key = match[1].toLowerCase();
     const value = match[2].trim();
     if (key === "journey") {
@@ -65,7 +98,20 @@ export function checkReview(body, head, resolveRevision = (revision) => git(["re
     } catch {
       return "UX review revision is unknown or ambiguous";
     }
-    if (reviewed !== head) {
+    const updatedRevision = fields.get("updated revision");
+    const updateReason = fields.get("revision update reason");
+    const attestation = fields.get("revision update attestation");
+    if (updatedRevision !== undefined || updateReason !== undefined || attestation !== undefined) {
+      if (missing(updatedRevision) || missing(updateReason)) return "A revision update requires an updated revision and a human reason";
+      if (attestation?.toLowerCase() !== "rendered and interactive behavior unchanged") return "A revision update requires an explicit rendered and interactive behavior attestation";
+      if (!/^[0-9a-f]{7,40}$/i.test(updatedRevision)) return "Updated UX review revision must identify the current PR head commit";
+      try {
+        if (resolveRevision(updatedRevision.toLowerCase()) !== head) return "Updated UX review revision must identify the current PR head commit";
+      } catch {
+        return "Updated UX review revision is unknown or ambiguous";
+      }
+      if (reviewed === head || !nonvisualUpdate(reviewed, head)) return "UX review revision update requires verified ancestry and only eligible nonvisual changes";
+    } else if (reviewed !== head) {
       return `UX review revision must identify the current PR head commit\nReviewed SHA: ${reviewed}\nCurrent SHA: ${head}${describeChanges(reviewed, head)}`;
     }
     if (!validLink(fields.get("evidence"))) return "UX review evidence must include a valid HTTPS link";

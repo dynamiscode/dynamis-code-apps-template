@@ -7,11 +7,42 @@ independent reviewer is useful when available and authorized, but no particular
 AI tool or model is required.
 For pull requests touching `internal/` or browser-related commands, CI requires
 a structured review record or a reasoned non-visual exemption. A reviewed
-record must name the current PR head SHA or an unambiguous prefix of at least
-seven hex digits. Update it after new commits and repeat the drive as applicable.
-For a stale revision, the check reports both commit IDs and available changed
-paths. Inspect those paths before updating the record; the check does not decide
-whether a change is visual.
+record must name the reviewed commit SHA or an unambiguous prefix of at least
+seven hex digits. For meaningful visual or user-journey changes, repeat the
+affected drive and update the review and evidence for the current PR head.
+
+For a later test-only or demonstrably nonvisual revision, retain the complete
+review, its original `Revision`, journeys, states, and evidence, and add:
+
+```text
+- Updated revision: <current PR head SHA>
+- Revision update reason: <human explanation of why these changes do not affect the reviewed experience>
+- Revision update attestation: rendered and interactive behavior unchanged
+```
+
+The gate verifies that the reviewed commit is an ancestor of the updated head
+and checks every intervening commit. Eligible added or modified paths are Go
+`*_test.go` files, JavaScript test files under `scripts/`, GitHub workflow
+files, `.githooks/pre-push`, `Makefile`, `docs/*.md` (direct children only),
+`scripts/profile-preflight.sh`, `scripts/test-profile-preflight.sh`,
+`scripts/webmcp-smoke.sh`, `scripts/check-pr-ux-review.mjs`, and Go files in
+these backend packages:
+
+`internal/{catalog,clients,currency,engagement,files,identity,intake,jobs,portability,scheduling,transactions}/`
+and `internal/platform/{backup,database,id,mail,maintenance,secretbox,sourceaudit,telemetry}/`.
+
+Backend Go paths containing `config`, `migrat`, `render`, `templ`, `locale`,
+`i18n`, `frontend`, `browser`, `handler`, `view`, `route`, `html`, or a `ui`
+path or filename component are excluded. Unknown paths, other production files,
+renames, deletions, and merges require a full review.
+
+The reason must explain why the actual changes have no user-facing effect.
+Backend paths alone do not prove that: if changes affect rendered or interactive
+behavior, including indirectly, repeat the affected journey review instead.
+Makefile, scripts, documentation, and workflow changes can also affect the UI.
+Review their actual diffs before attesting; use a full review if they do.
+For a stale revision without an update, the check reports both commit IDs and
+available changed paths.
 The check validates field shape, required state classifications, commit identity,
 and HTTPS link syntax. It does not fetch links or establish that artifacts are
 durable, accessible, or genuine; nor does it validate reasons, completeness of

@@ -117,6 +117,13 @@ func testDeletedWorkspaceRetainsFileReservations(t *testing.T, db *sql.DB, drive
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer func() {
+		if closeStage != nil {
+			if err := closeStage(); err != nil {
+				t.Error(err)
+			}
+		}
+	}()
 	if err := service.CleanupExpiredWorkspaces(ctx); err == nil {
 		t.Fatal("cleanup succeeded while a writer held the staging fence")
 	}
@@ -124,7 +131,9 @@ func testDeletedWorkspaceRetainsFileReservations(t *testing.T, db *sql.DB, drive
 	if err := db.QueryRowContext(ctx, `SELECT size, status, cleaned_at IS NOT NULL FROM files WHERE id = $1`, unpublished.ID).Scan(&size, &status, &cleaned); err != nil || size != 0 || status != Failed || !cleaned {
 		t.Fatalf("unpublished cleanup = %d, %s, %t, %v", size, status, cleaned, err)
 	}
-	if err := closeStage(); err != nil {
+	err = closeStage()
+	closeStage = nil
+	if err != nil {
 		t.Fatal(err)
 	}
 	service.store = failingFenceStore{ObjectStore: store}

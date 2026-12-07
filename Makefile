@@ -3,7 +3,7 @@ ACTIONLINT_VERSION ?= v1.7.12
 GITLEAKS_VERSION ?= v8.30.1
 ACTIONCHECK_TEST ?= go test ./scripts/actioncheck/...
 
-.PHONY: setup setup-hooks fmt-check lint test ci-local vet race deps-check secret-check vuln-check workflow-check fuzz-smoke generate-check templ-generate templ-check test-templ-check css-build css-check build image docker-smoke accessibility-smoke browser-smoke webmcp-smoke template-smoke profile-preflight test-profile-preflight verify js-check test-unit test-postgres test-postgres-routing logger-injection commit-msg-hook
+.PHONY: setup setup-hooks fmt-check lint test ci-local vet race deps-check secret-check vuln-check workflow-check fuzz-smoke generate-check templ-generate templ-check test-templ-check css-build css-check build image docker-smoke accessibility-smoke browser-smoke webmcp-smoke template-smoke profile-preflight profile-preflight-quick profile-preflight-full profile-preflight-profile test-profile-preflight verify js-check test-unit test-postgres test-postgres-routing logger-injection commit-msg-hook
 
 setup: setup-hooks
 	test -f .env || cp .env.example .env
@@ -40,6 +40,7 @@ test-unit:
 	node --test internal/web/assets/*.test.mjs
 	node --test scripts/pr-security-inventory.test.mjs
 	node --test scripts/check-action-links.test.mjs
+	node --test scripts/webmcp-smoke.test.mjs
 	node --test scripts/watch-ci.test.mjs scripts/watch-pr-checks.test.mjs scripts/race-shard.test.mjs scripts/pre-pr-check.test.mjs
 	sh scripts/test-postgres-routing.sh
 
@@ -139,7 +140,16 @@ browser-smoke:
 	go test -tags browser -count=1 -v -timeout 30m ./internal/browsertest/... ./cmd/browsersmoke ./cmd/preview ./cmd/screenshot
 
 profile-preflight:
-	sh scripts/profile-preflight.sh $(BASE)
+	sh scripts/profile-preflight.sh affected "$(or $(BASE),origin/main)"
+
+profile-preflight-quick:
+	sh scripts/profile-preflight.sh quick "$(or $(BASE),origin/main)"
+
+profile-preflight-full:
+	sh scripts/profile-preflight.sh full
+
+profile-preflight-profile:
+	sh scripts/profile-preflight.sh profile "$(PROFILE)"
 
 test-profile-preflight:
 	sh scripts/test-profile-preflight.sh
