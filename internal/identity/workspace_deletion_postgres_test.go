@@ -2,6 +2,9 @@ package identity
 
 import (
 	"context"
+	"database/sql"
+	"fmt"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -66,5 +69,128 @@ func TestPostgresWorkspaceDeletionRacesCancellation(t *testing.T) {
 	}
 	if cancelErr == nil && deleted != 0 {
 		t.Fatalf("successful cancellation followed by deletion")
+	}
+}
+
+func TestWorkspaceDeletionInvitationSnapshotsSQLite(t *testing.T) {
+	for _, scheduled := range []bool{false, true} {
+		t.Run(fmt.Sprint("scheduled=", scheduled), func(t *testing.T) {
+			service, db := newTestService(t)
+			testWorkspaceDeletionInvitationSnapshots(t, service, db, scheduled)
+		})
+	}
+}
+
+func TestWorkspaceDeletionInvitationSnapshotsPostgres(t *testing.T) {
+	for _, scheduled := range []bool{false, true} {
+		t.Run(fmt.Sprint("scheduled=", scheduled), func(t *testing.T) {
+			db := testdb.Postgres(t)
+			service, err := NewService(db, config.Postgres)
+			if err != nil {
+				t.Fatal(err)
+			}
+			testWorkspaceDeletionInvitationSnapshots(t, service, db, scheduled)
+		})
+	}
+}
+
+func testWorkspaceDeletionInvitationSnapshots(t *testing.T, s *Service, db *sql.DB, scheduled bool) {
+	t.Helper()
+	ctx := context.Background()
+	root := bootstrapOwner(t, s)
+	var workspace WorkspaceID
+	if err := s.queryRow(ctx, db, `INSERT INTO workspaces (name, locale, created_at) VALUES (?, ?, ?) RETURNING id`, "Managed", "en", timestamp(s.now())).Scan(&workspace); err != nil {
+		t.Fatal(err)
+	}
+	exec := func(query string, args ...any) {
+		t.Helper()
+		if _, err := s.exec(ctx, db, query, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`INSERT INTO workspace_members (workspace_id, user_id, role, created_at) VALUES (?, ?, ?, ?)`, workspace, root.UserID, Owner, timestamp(s.now()))
+	exec(`INSERT INTO managed_workspace_relationships (workspace_id, managing_workspace_id, created_at, grants) VALUES (?, ?, ?, ?)`, workspace, root.WorkspaceID, timestamp(s.now()), encodeManagementGrants(ManagementGrants{}))
+	exec(`INSERT INTO workspace_email_settings (workspace_id, sender_address, sender_name, host, port, username, encrypted_password, secret_key_version, created_at, updated_at) VALUES (?, 'sender@example.com', '', 'localhost', 25, '', 'source-ciphertext', 1, ?, ?)`, workspace, timestamp(s.now()), timestamp(s.now()))
+	exec(`INSERT INTO managed_workspace_limits (workspace_id, membership_limit) VALUES (?, 7)`, workspace)
+	var member int64
+	if err := s.queryRow(ctx, db, `SELECT id FROM workspace_members WHERE workspace_id = ? AND user_id = ?`, workspace, root.UserID).Scan(&member); err != nil {
+		t.Fatal(err)
+	}
+	exec(`INSERT INTO management_preset_invitation_reviews (secret_hash, managing_workspace_id, actor_user_id, actor_member_id, actor_role_revision, email, controls, authority_snapshot, connection_snapshot, expires_at) VALUES ('review-hash', ?, ?, ?, 0, 'review@example.com', '{}', '{}', 'review-ciphertext', ?)`, workspace, root.UserID, member, timestamp(s.now().Add(time.Hour)))
+	var pending int64
+	for i, state := range []string{"pending", "expired", "accepted", "declined", "revoked", "other"} {
+		manager := workspace
+		if state == "other" {
+			manager = root.WorkspaceID
+		}
+		expires := s.now().Add(time.Hour)
+		if state == "expired" {
+			expires = s.now().Add(-time.Hour)
+		}
+		var accepted, declined, revoked any
+		switch state {
+		case "accepted":
+			accepted = timestamp(s.now())
+		case "declined":
+			declined = timestamp(s.now())
+		case "revoked":
+			revoked = timestamp(s.now())
+		}
+		var id int64
+		err := s.queryRow(ctx, db, `INSERT INTO managed_workspace_invitations (managing_workspace_id, invited_by_user_id, email, secret_hash, created_at, expires_at, accepted_at, declined_at, revoked_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, manager, root.UserID, fmt.Sprintf("invite%d@example.com", i), fmt.Sprintf("hash%d", i), timestamp(s.now()), timestamp(expires), accepted, declined, revoked).Scan(&id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		exec(`INSERT INTO management_preset_invitation_offers (invitation_id, controls, connection_snapshot) VALUES (?, '{}', ?)`, id, "offer-ciphertext-"+state)
+		if state == "pending" {
+			pending = id
+		}
+	}
+	actor := mustAuthorize(t, s, root.UserID, workspace, WorkspaceDelete)
+	preview, err := s.PreviewWorkspaceDeletion(ctx, actor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if scheduled {
+		if err := s.ScheduleWorkspaceDeletion(ctx, actor, s.now().Add(time.Hour), preview.ConsequenceToken, AuditContext{}); err != nil {
+			t.Fatal(err)
+		}
+		exec(`UPDATE managed_workspace_deletion_schedules SET scheduled_at = ? WHERE workspace_id = ?`, timestamp(s.now().Add(-time.Second)), workspace)
+	}
+	exec(`CREATE TABLE snapshot_delete_guard (invitation_id BIGINT REFERENCES management_preset_invitation_offers(invitation_id))`)
+	exec(`INSERT INTO snapshot_delete_guard (invitation_id) VALUES (?)`, pending)
+	remove := func() error {
+		if scheduled {
+			return s.ProcessScheduledWorkspaceDeletions(ctx)
+		}
+		return s.DeleteWorkspace(ctx, actor, preview.ConsequenceToken, AuditContext{})
+	}
+	if err := remove(); err == nil || strings.Contains(err.Error(), "ciphertext") {
+		t.Fatalf("guarded deletion error = %v", err)
+	}
+	var deleted, offers, reviews, revoked int
+	if err := s.queryRow(ctx, db, `SELECT (SELECT COUNT(*) FROM managed_workspace_deletions WHERE workspace_id = ?), (SELECT COUNT(*) FROM management_preset_invitation_offers WHERE invitation_id = ?), (SELECT COUNT(*) FROM management_preset_invitation_reviews WHERE managing_workspace_id = ?), (SELECT COUNT(*) FROM managed_workspace_invitations WHERE id = ? AND revoked_at IS NOT NULL)`, workspace, pending, workspace, pending).Scan(&deleted, &offers, &reviews, &revoked); err != nil {
+		t.Fatal(err)
+	}
+	if deleted != 0 || offers != 1 || reviews != 1 || revoked != 0 {
+		t.Fatalf("failed deletion was not rolled back: deleted=%d offers=%d reviews=%d revoked=%d", deleted, offers, reviews, revoked)
+	}
+	exec(`DROP TABLE snapshot_delete_guard`)
+	if err := remove(); err != nil {
+		t.Fatal(err)
+	}
+	var remaining, other, source, applied int
+	if err := s.queryRow(ctx, db, `SELECT (SELECT COUNT(*) FROM management_preset_invitation_offers o JOIN managed_workspace_invitations i ON i.id = o.invitation_id WHERE i.managing_workspace_id = ?), (SELECT COUNT(*) FROM management_preset_invitation_offers o JOIN managed_workspace_invitations i ON i.id = o.invitation_id WHERE i.managing_workspace_id = ?), (SELECT COUNT(*) FROM workspace_email_settings WHERE workspace_id = ? AND encrypted_password = 'source-ciphertext'), (SELECT COUNT(*) FROM managed_workspace_limits WHERE workspace_id = ? AND membership_limit = 7), (SELECT COUNT(*) FROM management_preset_invitation_reviews WHERE managing_workspace_id = ?)`, workspace, root.WorkspaceID, workspace, workspace, workspace).Scan(&remaining, &other, &source, &applied, &reviews); err != nil {
+		t.Fatal(err)
+	}
+	if remaining != 0 || other != 1 || source != 1 || applied != 1 || reviews != 0 {
+		t.Fatalf("remaining=%d other=%d source=%d applied=%d reviews=%d", remaining, other, source, applied, reviews)
+	}
+	var leaked, livePending int
+	if err := s.queryRow(ctx, db, `SELECT (SELECT COUNT(*) FROM audit_events WHERE metadata LIKE '%ciphertext%') + (SELECT COUNT(*) FROM notifications WHERE title LIKE '%ciphertext%' OR body LIKE '%ciphertext%'), (SELECT COUNT(*) FROM managed_workspace_invitations WHERE id = ? AND (revoked_at IS NULL OR secret_hash IS NOT NULL))`, pending).Scan(&leaked, &livePending); err != nil {
+		t.Fatal(err)
+	}
+	if leaked != 0 || livePending != 0 {
+		t.Fatalf("sensitive data leaked=%d or pending invitation remained usable=%d", leaked, livePending)
 	}
 }

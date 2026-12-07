@@ -298,6 +298,8 @@ func (s *Service) deleteWorkspaceInTx(ctx context.Context, tx *sql.Tx, actor Pri
 		}
 	}
 	for _, query := range []string{
+		`DELETE FROM management_preset_invitation_offers WHERE invitation_id IN (SELECT id FROM managed_workspace_invitations WHERE managing_workspace_id = ?)`,
+		`DELETE FROM management_preset_invitation_reviews WHERE managing_workspace_id = ?`,
 		`DELETE FROM managed_workspace_invitation_handoffs WHERE invitation_id IN (SELECT id FROM managed_workspace_invitations WHERE managing_workspace_id = ?)`,
 		`DELETE FROM managed_workspace_invitation_verifications WHERE invitation_id IN (SELECT id FROM managed_workspace_invitations WHERE managing_workspace_id = ?)`,
 		`DELETE FROM managed_workspace_deletion_schedules WHERE workspace_id = ?`,
