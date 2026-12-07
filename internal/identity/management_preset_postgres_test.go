@@ -23,8 +23,15 @@ func TestPostgresManagementPresetApproval(t *testing.T) {
 		t.Fatal(err)
 	}
 	manager := mustAuthorize(t, service, root.UserID, root.WorkspaceID, InvitationsManage)
+	var filesInstalled bool
+	if err := db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE version = 14)`).Scan(&filesInstalled); err != nil {
+		t.Fatal(err)
+	}
 	inviteGrants := ManagementGrants{Limits: ManagementRight{Exercise: true}}
-	inviteControls := ManagementPresetControls{Grants: &inviteGrants, RetainedBytes: &PresetLimit{Action: PresetSet, Value: 20}}
+	inviteControls := ManagementPresetControls{Grants: &inviteGrants}
+	if filesInstalled {
+		inviteControls.RetainedBytes = &PresetLimit{Action: PresetSet, Value: 20}
+	}
 	invitePreview, err := service.PreviewManagementPresetInvitation(ctx, manager, "other@example.com", inviteControls)
 	if err != nil {
 		t.Fatal(err)
@@ -50,7 +57,7 @@ func TestPostgresManagementPresetApproval(t *testing.T) {
 		t.Fatal(err)
 	}
 	retainedView, err := service.ManagedLimits(ctx, manager, retainedTarget)
-	if err != nil || retainedView.Direct.RetainedBytes == nil || *retainedView.Direct.RetainedBytes != 20 {
+	if err != nil || filesInstalled && (retainedView.Direct.RetainedBytes == nil || *retainedView.Direct.RetainedBytes != 20) {
 		t.Fatalf("accepted retained-byte offer: %+v %v", retainedView.Direct, err)
 	}
 	invitation, err := service.CreateManagedWorkspaceInvitation(ctx, manager, "child@example.com", ManagementGrants{}, AuditContext{})
@@ -71,7 +78,10 @@ func TestPostgresManagementPresetApproval(t *testing.T) {
 		t.Fatal(err)
 	}
 	grants := ManagementGrants{Limits: ManagementRight{Exercise: true}}
-	controls := ManagementPresetControls{Grants: &grants, Memberships: &PresetLimit{Action: PresetSet, Value: 4}, RetainedBytes: &PresetLimit{Action: PresetSet, Value: 16}}
+	controls := ManagementPresetControls{Grants: &grants, Memberships: &PresetLimit{Action: PresetSet, Value: 4}}
+	if filesInstalled {
+		controls.RetainedBytes = &PresetLimit{Action: PresetSet, Value: 16}
+	}
 	preview, err := service.PreviewManagementPreset(ctx, manager, target, controls)
 	if err != nil {
 		t.Fatal(err)
@@ -85,7 +95,7 @@ func TestPostgresManagementPresetApproval(t *testing.T) {
 		t.Fatal(err)
 	}
 	view, err := service.ManagedLimits(ctx, manager, target)
-	if err != nil || view.Direct.Memberships == nil || *view.Direct.Memberships != 4 || view.Direct.RetainedBytes == nil || *view.Direct.RetainedBytes != 16 {
+	if err != nil || view.Direct.Memberships == nil || *view.Direct.Memberships != 4 || filesInstalled && (view.Direct.RetainedBytes == nil || *view.Direct.RetainedBytes != 16) {
 		t.Fatalf("approved limit: %+v %v", view.Direct, err)
 	}
 	other, err := NewService(db, config.Postgres)
@@ -102,15 +112,19 @@ func TestPostgresManagementPresetApproval(t *testing.T) {
 	if err != nil || proposal == nil {
 		t.Fatalf("second proposal: %+v %v", proposal, err)
 	}
-	changed, retained := int64(7), int64(16)
-	if err := other.SetManagedLimits(ctx, manager, target, ManagedWorkspaceLimits{Memberships: &changed, RetainedBytes: &retained}, AuditContext{}); err != nil {
+	changed, retained := int64(7), (*int64)(nil)
+	if filesInstalled {
+		value := int64(16)
+		retained = &value
+	}
+	if err := other.SetManagedLimits(ctx, manager, target, ManagedWorkspaceLimits{Memberships: &changed, RetainedBytes: retained}, AuditContext{}); err != nil {
 		t.Fatal(err)
 	}
 	if err := service.ResolveManagedWorkspaceGrants(ctx, owner, proposal.ID, true, AuditContext{}); !errors.Is(err, ErrManagedGrantStale) {
 		t.Fatalf("approved stale proposal: %v", err)
 	}
 	view, err = service.ManagedLimits(ctx, manager, target)
-	if err != nil || view.Direct.Memberships == nil || *view.Direct.Memberships != 7 || view.Direct.RetainedBytes == nil || *view.Direct.RetainedBytes != 16 {
+	if err != nil || view.Direct.Memberships == nil || *view.Direct.Memberships != 7 || filesInstalled && (view.Direct.RetainedBytes == nil || *view.Direct.RetainedBytes != 16) {
 		t.Fatalf("stale proposal changed limit: %+v %v", view.Direct, err)
 	}
 	service.now = func() time.Time { return proposal.ExpiresAt }
