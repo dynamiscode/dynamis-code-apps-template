@@ -2,9 +2,12 @@ package mcpserver
 
 import (
 	"context"
+	"errors"
+	"strings"
 	"testing"
 	"time"
 
+	appfiles "example.com/dynamis-code/apps-template/internal/files"
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -81,12 +84,27 @@ func TestManagedGrantMCPConsent(t *testing.T) {
 	if result, err := manager.CallTool(ctx, &mcp.CallToolParams{Name: "managed_limits_update_v1", Arguments: map[string]any{"workspaceId": state.workspaceID, "targetId": child.String(), "descendants": 0}}); err == nil && (result == nil || !result.IsError) {
 		t.Fatal("incomplete limit snapshot was accepted")
 	}
-	limits := map[string]any{"workspaceId": state.workspaceID, "targetId": child.String(), "descendants": 0, "memberships": nil, "clients": nil}
+	limits := map[string]any{"workspaceId": state.workspaceID, "targetId": child.String(), "descendants": 0, "memberships": nil, "clients": nil, "retainedBytes": 10}
 	if result := callTool(t, decliningManager, "managed_limits_update_v1", limits); !result.IsError {
 		t.Fatal("unconfirmed limit change was accepted")
 	}
 	if result := callTool(t, manager, "managed_limits_update_v1", limits); result.IsError {
 		t.Fatalf("limit update: %s", contentText(result))
+	}
+	store, err := appfiles.NewStore(ctx, config.Storage{Driver: config.StorageLocal, LocalPath: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := appfiles.NewService(state.db, config.SQLite, state.auth, store, 20, 20, 0, "")
+	fileActor, err := state.auth.Authorize(ctx, state.actor.UserID, child, "files:create")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := files.Upload(ctx, fileActor, child, "over.txt", strings.NewReader("12345678901"), identity.AuditContext{}); !errors.Is(err, appfiles.ErrLimit) {
+		t.Fatalf("MCP-set retained limit did not block upload: %v", err)
+	}
+	if _, err := files.Upload(ctx, fileActor, child, "within.txt", strings.NewReader("1234567890"), identity.AuditContext{}); err != nil {
+		t.Fatalf("MCP-set retained limit blocked valid upload: %v", err)
 	}
 	limits["clients"] = 3
 	if result := callTool(t, manager, "managed_limits_update_v1", limits); result.IsError {
@@ -100,6 +118,23 @@ func TestManagedGrantMCPConsent(t *testing.T) {
 	if preserved.Direct.Clients == nil || *preserved.Direct.Clients != 3 {
 		t.Fatalf("omission changed client ceiling: %+v", preserved.Direct)
 	}
+	delete(limits, "retainedBytes")
+	if result := callTool(t, manager, "managed_limits_update_v1", limits); result.IsError {
+		t.Fatalf("legacy retained limit update: %s", contentText(result))
+	}
+	preserved = decodeOutput[managedLimitsOutput](t, callTool(t, manager, "managed_limits_get_v1", args))
+	if preserved.Direct.RetainedBytes == nil || *preserved.Direct.RetainedBytes != 10 {
+		t.Fatalf("omission changed retained ceiling: %+v", preserved.Direct)
+	}
+	limits["retainedBytes"] = nil
+	if result := callTool(t, manager, "managed_limits_update_v1", limits); result.IsError {
+		t.Fatalf("clear retained ceiling: %s", contentText(result))
+	}
+	clearedRetained := decodeOutput[managedLimitsOutput](t, callTool(t, manager, "managed_limits_get_v1", args))
+	if clearedRetained.Direct.RetainedBytes != nil {
+		t.Fatalf("explicit null failed to clear retained ceiling: %+v", clearedRetained.Direct)
+	}
+	limits["retainedBytes"] = 10
 	limits["clients"] = nil
 	if result := callTool(t, manager, "managed_limits_update_v1", limits); result.IsError {
 		t.Fatalf("clear client ceiling: %s", contentText(result))
@@ -113,7 +148,7 @@ func TestManagedGrantMCPConsent(t *testing.T) {
 		t.Fatalf("limit view: %s", contentText(limitsView))
 	}
 	limitsResult := decodeOutput[managedLimitsOutput](t, limitsView)
-	if limitsResult.Direct.Descendants == nil || *limitsResult.Direct.Descendants != 0 || limitsResult.Direct.Memberships != nil {
+	if limitsResult.Direct.Descendants == nil || *limitsResult.Direct.Descendants != 0 || limitsResult.Direct.Memberships != nil || limitsResult.Direct.RetainedBytes == nil || *limitsResult.Direct.RetainedBytes != 10 {
 		t.Fatalf("unexpected limits: %+v", limitsResult)
 	}
 	if _, err := state.db.Exec(`UPDATE managed_workspace_relationships SET grants = '{}' WHERE workspace_id = ?`, child); err != nil {

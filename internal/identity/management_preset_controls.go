@@ -42,7 +42,7 @@ func (s *Service) applyPresetControlsInTx(ctx context.Context, tx *sql.Tx, actor
 		set(controls.Descendants, &limits.Descendants)
 		set(controls.Memberships, &limits.Memberships)
 		set(controls.Clients, &limits.Clients)
-		if err := s.setManagedLimitsInTx(ctx, tx, actor, target, limits, audit, false); err != nil {
+		if err := s.setManagedLimitsInTx(ctx, tx, actor, target, limits, audit, false, true); err != nil {
 			return err
 		}
 	}

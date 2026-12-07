@@ -3,3 +3,7 @@
     display: none;
   }
 }
+
+.file-recovery-active .file-upload-form {
+  display: none;
+}

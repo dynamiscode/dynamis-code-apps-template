@@ -9,9 +9,10 @@ import (
 // ManagedWorkspaceLimits are ceilings on a workspace and its descendants.
 // A nil limit means unlimited; ancestor ceilings still apply.
 type ManagedWorkspaceLimits struct {
-	Descendants *int64
-	Memberships *int64
-	Clients     *int64
+	Descendants   *int64
+	Memberships   *int64
+	Clients       *int64
+	RetainedBytes *int64
 }
 
 type ManagedLimitSource struct {
@@ -55,9 +56,9 @@ func (s *Service) ManagedLimits(ctx context.Context, actor Principal, target Wor
 			return ManagedLimitView{}, ErrManagedWorkspaceCapacityUncertain
 		}
 		seen[current] = true
-		var descendants, memberships, clients sql.NullInt64
+		var descendants, memberships, clients, retainedBytes sql.NullInt64
 		var name string
-		err := s.queryRow(ctx, tx, `SELECT w.name, l.descendant_workspace_limit, l.membership_limit, l.client_limit FROM workspaces w LEFT JOIN managed_workspace_limits l ON l.workspace_id = w.id WHERE w.id = ?`, current).Scan(&name, &descendants, &memberships, &clients)
+		err := s.queryRow(ctx, tx, `SELECT w.name, l.descendant_workspace_limit, l.membership_limit, l.client_limit, l.retained_file_bytes_limit FROM workspaces w LEFT JOIN managed_workspace_limits l ON l.workspace_id = w.id WHERE w.id = ?`, current).Scan(&name, &descendants, &memberships, &clients, &retainedBytes)
 		if err != nil {
 			return ManagedLimitView{}, err
 		}
@@ -71,9 +72,12 @@ func (s *Service) ManagedLimits(ctx context.Context, actor Principal, target Wor
 		if clients.Valid {
 			limits.Clients = &clients.Int64
 		}
+		if retainedBytes.Valid {
+			limits.RetainedBytes = &retainedBytes.Int64
+		}
 		if current == target {
 			view.Direct = limits
-		} else if descendants.Valid || memberships.Valid || clients.Valid {
+		} else if descendants.Valid || memberships.Valid || clients.Valid || retainedBytes.Valid {
 			view.Inherited = append(view.Inherited, ManagedLimitSource{WorkspaceName: name, Limits: limits})
 		}
 		err = s.queryRow(ctx, tx, `SELECT managing_workspace_id FROM managed_workspace_relationships WHERE workspace_id = ?`, current).Scan(&current)
@@ -92,31 +96,34 @@ func (s *Service) ManagedLimits(ctx context.Context, actor Principal, target Wor
 
 // SetManagedLimits replaces direct ceilings under current management authority.
 func (s *Service) SetManagedLimits(ctx context.Context, actor Principal, target WorkspaceID, limits ManagedWorkspaceLimits, audit AuditContext) error {
-	return s.setManagedLimits(ctx, actor, target, limits, audit, false)
+	return s.setManagedLimits(ctx, actor, target, limits, audit, false, false)
 }
 
-// SetManagedLimitsKeepingClients preserves the client ceiling for legacy updates.
-func (s *Service) SetManagedLimitsKeepingClients(ctx context.Context, actor Principal, target WorkspaceID, limits ManagedWorkspaceLimits, audit AuditContext) error {
-	return s.setManagedLimits(ctx, actor, target, limits, audit, true)
+// SetManagedLimitsPreserving retains omitted ceilings for partial updates.
+func (s *Service) SetManagedLimitsPreserving(ctx context.Context, actor Principal, target WorkspaceID, limits ManagedWorkspaceLimits, audit AuditContext, keepClients, keepRetained bool) error {
+	return s.setManagedLimits(ctx, actor, target, limits, audit, keepClients, keepRetained)
 }
 
-func (s *Service) setManagedLimits(ctx context.Context, actor Principal, target WorkspaceID, limits ManagedWorkspaceLimits, audit AuditContext, keepClients bool) error {
+func (s *Service) setManagedLimits(ctx context.Context, actor Principal, target WorkspaceID, limits ManagedWorkspaceLimits, audit AuditContext, keepClients, keepRetained bool) error {
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	if err := s.setManagedLimitsInTx(ctx, tx, actor, target, limits, audit, keepClients); err != nil {
+	if err := s.setManagedLimitsInTx(ctx, tx, actor, target, limits, audit, keepClients, keepRetained); err != nil {
 		return err
 	}
 	return tx.Commit()
 }
 
-func (s *Service) setManagedLimitsInTx(ctx context.Context, tx *sql.Tx, actor Principal, target WorkspaceID, limits ManagedWorkspaceLimits, audit AuditContext, keepClients bool) error {
-	if limits.Descendants != nil && *limits.Descendants < 0 || limits.Memberships != nil && *limits.Memberships < 0 || limits.Clients != nil && *limits.Clients < 0 {
+func (s *Service) setManagedLimitsInTx(ctx context.Context, tx *sql.Tx, actor Principal, target WorkspaceID, limits ManagedWorkspaceLimits, audit AuditContext, keepClients, keepRetained bool) error {
+	if limits.Descendants != nil && *limits.Descendants < 0 || limits.Memberships != nil && *limits.Memberships < 0 || limits.Clients != nil && *limits.Clients < 0 || limits.RetainedBytes != nil && *limits.RetainedBytes < 0 {
 		return ErrInvalidProfile
 	}
 	if err := s.AuthorizeManagedWorkspaceInTx(ctx, tx, actor, target, ManagementLimits); err != nil {
+		return err
+	}
+	if _, err := s.exec(ctx, tx, `UPDATE managed_workspace_capacity_revision SET revision = revision + 1 WHERE id = 1`); err != nil {
 		return err
 	}
 	var parent WorkspaceID
@@ -126,21 +133,24 @@ func (s *Service) setManagedLimitsInTx(ctx context.Context, tx *sql.Tx, actor Pr
 	if parent != actor.WorkspaceID {
 		return ErrForbidden
 	}
-	if keepClients {
-		var current sql.NullInt64
-		err := s.queryRow(ctx, tx, `SELECT client_limit FROM managed_workspace_limits WHERE workspace_id = ?`, target).Scan(&current)
+	if keepClients || keepRetained {
+		var clients, retained sql.NullInt64
+		err := s.queryRow(ctx, tx, `SELECT client_limit, retained_file_bytes_limit FROM managed_workspace_limits WHERE workspace_id = ?`, target).Scan(&clients, &retained)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
-		if current.Valid {
-			limits.Clients = &current.Int64
+		if keepClients && clients.Valid {
+			limits.Clients = &clients.Int64
+		}
+		if keepRetained && retained.Valid {
+			limits.RetainedBytes = &retained.Int64
 		}
 	}
-	_, err := s.exec(ctx, tx, `INSERT INTO managed_workspace_limits (workspace_id, descendant_workspace_limit, membership_limit, client_limit) VALUES (?, ?, ?, ?) ON CONFLICT (workspace_id) DO UPDATE SET descendant_workspace_limit = excluded.descendant_workspace_limit, membership_limit = excluded.membership_limit, client_limit = excluded.client_limit`, target, limits.Descendants, limits.Memberships, limits.Clients)
+	_, err := s.exec(ctx, tx, `INSERT INTO managed_workspace_limits (workspace_id, descendant_workspace_limit, membership_limit, client_limit, retained_file_bytes_limit) VALUES (?, ?, ?, ?, ?) ON CONFLICT (workspace_id) DO UPDATE SET descendant_workspace_limit = excluded.descendant_workspace_limit, membership_limit = excluded.membership_limit, client_limit = excluded.client_limit, retained_file_bytes_limit = excluded.retained_file_bytes_limit`, target, limits.Descendants, limits.Memberships, limits.Clients, limits.RetainedBytes)
 	if err != nil {
 		return err
 	}
-	if err := s.audit(ctx, tx, AuditEvent{EventType: "managed_workspace.limits_updated", ActorUserID: actor.UserID, AuthMethod: actor.AuthMethod, WorkspaceID: actor.WorkspaceID, TargetType: "workspace", TargetKey: int64(target), Action: "managed_workspace.limits.update", Outcome: "success", RequestID: audit.RequestID, SourceAddress: audit.SourceAddress, Metadata: metadata(map[string]any{"descendants": limits.Descendants, "memberships": limits.Memberships, "clients": limits.Clients}), CreatedAt: s.now().UTC()}); err != nil {
+	if err := s.audit(ctx, tx, AuditEvent{EventType: "managed_workspace.limits_updated", ActorUserID: actor.UserID, AuthMethod: actor.AuthMethod, WorkspaceID: actor.WorkspaceID, TargetType: "workspace", TargetKey: int64(target), Action: "managed_workspace.limits.update", Outcome: "success", RequestID: audit.RequestID, SourceAddress: audit.SourceAddress, Metadata: metadata(map[string]any{"descendants": limits.Descendants, "memberships": limits.Memberships, "clients": limits.Clients, "retainedBytes": limits.RetainedBytes}), CreatedAt: s.now().UTC()}); err != nil {
 		return err
 	}
 	return nil

@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	appfiles "example.com/dynamis-code/apps-template/internal/files"
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/listprefs"
@@ -105,6 +106,18 @@ func newFilesTestEnv(t *testing.T, maxObjectBytes, maxWorkspaceBytes int64) file
 
 func (env filesTestEnv) filesPath() string {
 	return "/workspaces/" + env.workspaceID.String() + "/files"
+}
+
+func (env filesTestEnv) acknowledgeFileUpload(t *testing.T) {
+	t.Helper()
+	var fileID appfiles.FileID
+	if err := env.db.QueryRow(`SELECT file_id FROM browser_file_operations WHERE acknowledged = 0 ORDER BY file_id LIMIT 1`).Scan(&fileID); err != nil {
+		t.Fatal(err)
+	}
+	response := request(env.routes, http.MethodPost, env.filesPath()+"/"+fileID.String()+"/operation/form/acknowledge", url.Values{"csrf": {env.csrf}}, env.cookies, nil)
+	if response.Code != http.StatusSeeOther {
+		t.Fatalf("acknowledge upload = %d: %s", response.Code, response.Body.String())
+	}
 }
 
 func TestFileDownloadMissingReturnsNotFound(t *testing.T) {
@@ -219,6 +232,7 @@ func TestFilesListUsesSharedPresentationAndSavedColumns(t *testing.T) {
 		if response := multipartRequest(t, env.routes, path, url.Values{"csrf": {env.csrf}}, name, "hello", env.cookies, nil); response.Code != http.StatusSeeOther {
 			t.Fatalf("upload %s = %d: %s", name, response.Code, response.Body.String())
 		}
+		env.acknowledgeFileUpload(t)
 	}
 	body := request(env.routes, http.MethodGet, path+"?all=1&limit=1", nil, env.cookies, nil).Body.String()
 	for _, required := range []string{`class="list-view-table"`, `class="list-view-cards"`, `data-column="original_name"`, `preferences/columns/size`, `class="client-field-choices"`, `page=2`, `/content`} {
@@ -267,6 +281,117 @@ func TestFilesMultipartUploadStoresFileAndRedirects(t *testing.T) {
 	page := request(env.routes, http.MethodGet, env.filesPath()+"?all=1", nil, env.cookies, nil)
 	if !strings.Contains(page.Body.String(), "notes.txt") {
 		t.Fatalf("uploaded file missing from list: %s", page.Body.String())
+	}
+}
+
+func TestBrowserFileOperationRetryAndCancel(t *testing.T) {
+	env := newFilesTestEnv(t, 10, 10)
+	call := func(method, path, body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		req.Header.Set("X-CSRF-Token", env.csrf)
+		for _, cookie := range env.cookies {
+			req.AddCookie(cookie)
+		}
+		recorder := httptest.NewRecorder()
+		env.routes.ServeHTTP(recorder, req)
+		return recorder
+	}
+	body := `{"originalName":"notes.txt","size":5,"contentType":"text/plain","operationId":"browser-operation"}`
+	var first struct {
+		ID    string `json:"id"`
+		State string `json:"state"`
+	}
+	for range 2 {
+		response := call(http.MethodPost, env.filesPath()+"/operations", body)
+		var got struct {
+			ID    string `json:"id"`
+			State string `json:"state"`
+		}
+		if err := json.Unmarshal(response.Body.Bytes(), &got); err != nil || response.Code != http.StatusOK || got.State != "pending" || first.ID != "" && first.ID != got.ID {
+			t.Fatalf("initiate retry = %d %s, %v", response.Code, response.Body.String(), err)
+		}
+		first = got
+	}
+	path := env.filesPath() + "/" + first.ID + "/operation"
+	recovered := call(http.MethodGet, env.filesPath()+"/operations", "")
+	if recovered.Code != http.StatusOK || !strings.Contains(recovered.Body.String(), first.ID) {
+		t.Fatalf("recover operation = %d %s", recovered.Code, recovered.Body.String())
+	}
+	if early := call(http.MethodPost, path+"/ack", ""); early.Code != http.StatusConflict {
+		t.Fatalf("acknowledged pending operation = %d", early.Code)
+	}
+	missingFormCSRF := request(env.routes, http.MethodPost, path+"/form/cancel", nil, env.cookies, nil)
+	if missingFormCSRF.Code != http.StatusForbidden {
+		t.Fatalf("native cancellation without CSRF = %d", missingFormCSRF.Code)
+	}
+	earlyForm := request(env.routes, http.MethodPost, path+"/form/acknowledge", url.Values{"csrf": {env.csrf}}, env.cookies, nil)
+	stillPending := call(http.MethodGet, env.filesPath()+"/operations", "")
+	if earlyForm.Code != http.StatusSeeOther || !strings.Contains(stillPending.Body.String(), first.ID) {
+		t.Fatalf("native pending acknowledgement changed recovery: %d, %s", earlyForm.Code, stillPending.Body.String())
+	}
+	viewer := request(env.routes, http.MethodGet, path, nil, env.viewerCookies, nil)
+	if viewer.Code != http.StatusForbidden {
+		t.Fatalf("viewer operation status = %d", viewer.Code)
+	}
+	missingCSRF := request(env.routes, http.MethodDelete, path, nil, env.cookies, nil)
+	if missingCSRF.Code != http.StatusForbidden {
+		t.Fatalf("cancel without CSRF = %d", missingCSRF.Code)
+	}
+	canceled := call(http.MethodDelete, path, "")
+	if canceled.Code != http.StatusOK || !strings.Contains(canceled.Body.String(), `"state":"canceled"`) {
+		t.Fatalf("cancel = %d %s", canceled.Code, canceled.Body.String())
+	}
+	status := call(http.MethodGet, path, "")
+	if status.Code != http.StatusOK || !strings.Contains(status.Body.String(), `"cleanupPending":true`) {
+		t.Fatalf("cancel status = %d %s", status.Code, status.Body.String())
+	}
+	if ack := call(http.MethodPost, path+"/ack", ""); ack.Code != http.StatusOK {
+		t.Fatalf("acknowledge canceled operation = %d %s", ack.Code, ack.Body.String())
+	}
+	if recovered := call(http.MethodGet, env.filesPath()+"/operations", ""); recovered.Code != http.StatusOK || !strings.Contains(recovered.Body.String(), `"id":null`) {
+		t.Fatalf("acknowledged operation remained recoverable = %d %s", recovered.Code, recovered.Body.String())
+	}
+}
+
+func TestFileCopyReviewAndRetry(t *testing.T) {
+	env := newFilesTestEnv(t, 16, 10)
+	if response := multipartRequest(t, env.routes, env.filesPath(), url.Values{"csrf": {env.csrf}}, "notes.txt", "hello", env.cookies, nil); response.Code != http.StatusSeeOther {
+		t.Fatalf("upload = %d: %s", response.Code, response.Body.String())
+	}
+	var source appfiles.FileID
+	if err := env.db.QueryRow(`SELECT id FROM files WHERE status = 'ready'`).Scan(&source); err != nil {
+		t.Fatal(err)
+	}
+	path := env.filesPath() + "/" + source.String() + "/copy"
+	page := request(env.routes, http.MethodGet, path, nil, env.cookies, nil)
+	if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), "notes.txt") || !strings.Contains(page.Body.String(), `name="operationId"`) {
+		t.Fatalf("copy review = %d: %s", page.Code, page.Body.String())
+	}
+	viewer := request(env.routes, http.MethodGet, path, nil, env.viewerCookies, nil)
+	if viewer.Code != http.StatusForbidden {
+		t.Fatalf("viewer copy review = %d", viewer.Code)
+	}
+	values := url.Values{"csrf": {env.csrf}, "operationId": {"same-copy-operation"}}
+	for range 2 {
+		response := request(env.routes, http.MethodPost, path, values, env.cookies, nil)
+		if response.Code != http.StatusSeeOther {
+			t.Fatalf("copy = %d: %s", response.Code, response.Body.String())
+		}
+	}
+	var count int
+	if err := env.db.QueryRow(`SELECT COUNT(*) FROM files WHERE status = 'ready'`).Scan(&count); err != nil || count != 2 {
+		t.Fatalf("visible files after retry = %d, %v", count, err)
+	}
+	overLimit := request(env.routes, http.MethodPost, path, url.Values{"csrf": {env.csrf}, "operationId": {"new-copy-operation"}}, env.cookies, nil)
+	if overLimit.Code != http.StatusOK || !strings.Contains(overLimit.Body.String(), "file storage limit") {
+		t.Fatalf("copy limit = %d: %s", overLimit.Code, overLimit.Body.String())
+	}
+	if _, err := env.db.Exec(`UPDATE files SET status = 'failed' WHERE id = ?`, source); err != nil {
+		t.Fatal(err)
+	}
+	replayed := request(env.routes, http.MethodPost, path, values, env.cookies, nil)
+	if replayed.Code != http.StatusSeeOther {
+		t.Fatalf("copy replay after source unavailable = %d: %s", replayed.Code, replayed.Body.String())
 	}
 }
 
@@ -343,7 +468,7 @@ func TestFilesUploadStatusMessages(t *testing.T) {
 		{
 			name: "storage limit", maxObject: 1 << 20, maxWorkspace: 10,
 			uploads: []struct{ filename, content string }{{"a.txt", "12345678"}, {"b.txt", "12345678"}},
-			want:    "The workspace file storage limit was reached.",
+			want:    "The file storage limit was reached.",
 		},
 		{
 			name: "invalid file", maxObject: 1 << 20, maxWorkspace: 1 << 30,
@@ -357,6 +482,9 @@ func TestFilesUploadStatusMessages(t *testing.T) {
 			var last *httptest.ResponseRecorder
 			for _, upload := range tc.uploads {
 				last = multipartRequest(t, env.routes, env.filesPath(), url.Values{"csrf": {env.csrf}}, upload.filename, upload.content, env.cookies, nil)
+				if last.Code == http.StatusSeeOther {
+					env.acknowledgeFileUpload(t)
+				}
 			}
 			if last.Code != http.StatusUnprocessableEntity || !strings.Contains(last.Body.String(), `role="alert"`) || !strings.Contains(last.Body.String(), tc.want) {
 				t.Fatalf("upload status = %d, want %d with %q: %s", last.Code, http.StatusUnprocessableEntity, tc.want, last.Body.String())

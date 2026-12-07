@@ -33,7 +33,7 @@ func runManagement(args []string, getenv func(string) string, stdout, stderr io.
 	proposal := flags.String("proposal", "", "proposal short ID")
 	revision := flags.Int64("revision", -1, "current grant revision")
 	grants := flags.String("grants", "", "complete grant snapshot as JSON")
-	limits := flags.String("limits", "", "both limit values as JSON, with null for unlimited")
+	limits := flags.String("limits", "", "all limit values as JSON, with null for unlimited")
 	preset := flags.String("preset", "", "preset short ID")
 	snapshot := flags.String("snapshot", "", "preset name, description and controls as JSON")
 	controls := flags.String("controls", "", "customized preset controls as JSON")

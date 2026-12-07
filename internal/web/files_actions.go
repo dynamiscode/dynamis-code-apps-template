@@ -6,10 +6,14 @@ import (
 	"example.com/dynamis-code/apps-template/internal/web/viewmodel"
 )
 
-// fileRowActions is a file row's menu. Files have no delete route in the web layer yet, so the menu opens the
-// file, which downloads it.
-func fileRowActions(data viewmodel.PageData, row viewmodel.ListRow) []organisms.ListAction {
-	return []organisms.ListAction{
+// fileRowActions contains the actions available for a file row.
+func fileRowActions(data viewmodel.PageData, row viewmodel.ListRow, canCopy bool) []organisms.ListAction {
+	actions := []organisms.ListAction{
 		{Label: data.T("ui.download"), Icon: "download", Href: data.CurrentPath + "/" + row.ID + "/content"},
+		{Label: data.T("files.versions"), Href: data.CurrentPath + "/" + row.ID + "/versions"},
 	}
+	if canCopy {
+		actions = append(actions, organisms.ListAction{Label: data.T("files.copy"), Href: data.CurrentPath + "/" + row.ID + "/copy"})
+	}
+	return actions
 }
