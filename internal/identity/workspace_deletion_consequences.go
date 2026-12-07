@@ -175,14 +175,24 @@ func (s *Service) deletionConsequences(ctx context.Context, tx *sql.Tx, actor Pr
 	if err := rows.Close(); err != nil {
 		return err
 	}
-	var local deletionConnectionState
-	local.Target, local.Source = actor.WorkspaceID, snapshot.WorkspaceName
-	err = s.queryRow(ctx, tx, `SELECT provider, sender_address, updated_at, host, username, encrypted_password, encrypted_account_token, port, secret_key_version, account_secret_key_version FROM workspace_email_settings WHERE workspace_id = ?`, actor.WorkspaceID).Scan(&local.Provider, &local.Sender, &local.Updated, &local.Host, &local.Username, &local.Password, &local.AccountToken, &local.Port, &local.PasswordVersion, &local.AccountVersion)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+	rows, err = tx.QueryContext(ctx, s.bind(`WITH RECURSIVE descendants(id) AS (SELECT CAST(? AS BIGINT) UNION ALL SELECT r.workspace_id FROM managed_workspace_relationships r JOIN descendants d ON r.managing_workspace_id = d.id) SELECT e.workspace_id, w.name, e.provider, e.sender_address, e.updated_at, e.host, e.username, e.encrypted_password, e.encrypted_account_token, e.port, e.secret_key_version, e.account_secret_key_version FROM workspace_email_settings e JOIN descendants d ON d.id = e.workspace_id JOIN workspaces w ON w.id = e.workspace_id WHERE e.workspace_id = ? OR EXISTS (SELECT 1 FROM managed_email_connections c WHERE c.workspace_id = e.workspace_id) ORDER BY e.workspace_id`), actor.WorkspaceID, actor.WorkspaceID)
+	if err != nil {
 		return err
 	}
-	if err == nil {
+	for rows.Next() {
+		var local deletionConnectionState
+		if err := rows.Scan(&local.Target, &local.Source, &local.Provider, &local.Sender, &local.Updated, &local.Host, &local.Username, &local.Password, &local.AccountToken, &local.Port, &local.PasswordVersion, &local.AccountVersion); err != nil {
+			rows.Close()
+			return err
+		}
 		snapshot.Connections = append(snapshot.Connections, local)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return err
+	}
+	if err := rows.Close(); err != nil {
+		return err
 	}
 	if _, err := tx.ExecContext(ctx, `SAVEPOINT deletion_consequence_review`); err != nil {
 		return err
@@ -211,6 +221,20 @@ func (s *Service) deletionConsequences(ctx context.Context, tx *sql.Tx, actor Pr
 		}
 		connection.Removed = errors.Is(err, ErrForbidden)
 	}
+	affected := make(map[WorkspaceID]bool)
+	for _, connection := range snapshot.Connections {
+		if connection.Removed {
+			affected[connection.Target] = true
+		}
+	}
+	kept := snapshot.Connections[:0]
+	for _, connection := range snapshot.Connections {
+		if connection.Target != actor.WorkspaceID && !affected[connection.Target] {
+			continue
+		}
+		kept = append(kept, connection)
+	}
+	snapshot.Connections = kept
 	if _, err := tx.ExecContext(ctx, `ROLLBACK TO SAVEPOINT deletion_consequence_review`); err != nil {
 		return err
 	}
