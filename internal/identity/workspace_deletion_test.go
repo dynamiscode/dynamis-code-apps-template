@@ -399,6 +399,13 @@ func TestWorkspaceDeletionReviewShowsResultingChildSender(t *testing.T) {
 		return WorkspaceDeletionPreview{}
 	}
 	preview := check("smtp", "inherited@example.com", "Workspace", "retained")
+	if _, err := db.Exec(`INSERT INTO workspace_email_settings (workspace_id, sender_address, sender_name, host, port, username, encrypted_password, secret_key_version, created_at, updated_at) VALUES (?, 'source@example.com', '', 'localhost', 25, '', '', 0, ?, ?)`, root.WorkspaceID, timestamp(s.now()), timestamp(s.now())); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteWorkspace(ctx, actor, preview.ConsequenceToken, AuditContext{}); !errors.Is(err, ErrWorkspaceDeletionChanged) {
+		t.Fatalf("changed sender source: %v", err)
+	}
+	preview = check("smtp", "inherited@example.com", "Workspace", "retained")
 	if _, err := db.Exec(`DELETE FROM managed_email_connections WHERE workspace_id = ? AND managing_workspace_id = ?`, child, root.WorkspaceID); err != nil {
 		t.Fatal(err)
 	}
