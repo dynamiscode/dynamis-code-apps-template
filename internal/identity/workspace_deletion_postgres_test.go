@@ -3,6 +3,7 @@ package identity
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -192,5 +193,49 @@ func testWorkspaceDeletionInvitationSnapshots(t *testing.T, s *Service, db *sql.
 	}
 	if leaked != 0 || livePending != 0 {
 		t.Fatalf("sensitive data leaked=%d or pending invitation remained usable=%d", leaked, livePending)
+	}
+}
+
+func TestPostgresScheduledDeletionContinuesPastPersistentFailure(t *testing.T) {
+	ctx := context.Background()
+	db := testdb.Postgres(t)
+	s, err := NewService(db, config.Postgres)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, err := s.BootstrapFirstOwner(ctx, BootstrapInput{Email: "root@example.com", Password: "long-enough-password", WorkspaceName: "Root"}, AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	due := timestamp(s.now().Add(-time.Second))
+	if _, err := s.exec(ctx, db, `INSERT INTO managed_workspace_deletion_schedules (workspace_id, requested_by_user_id, scheduled_at) VALUES (?, ?, ?)`, root.WorkspaceID, root.UserID, due); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		var workspace WorkspaceID
+		if err := s.queryRow(ctx, db, `INSERT INTO workspaces (name, locale, created_at) VALUES (?, ?, ?) RETURNING id`, "Managed", "en", timestamp(s.now())).Scan(&workspace); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.exec(ctx, db, `INSERT INTO workspace_members (workspace_id, user_id, role, created_at) VALUES (?, ?, ?, ?)`, workspace, root.UserID, Owner, timestamp(s.now())); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.exec(ctx, db, `INSERT INTO managed_workspace_relationships (workspace_id, managing_workspace_id, created_at, grants) VALUES (?, ?, ?, ?)`, workspace, root.WorkspaceID, timestamp(s.now()), encodeManagementGrants(ManagementGrants{})); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.exec(ctx, db, `INSERT INTO managed_workspace_deletion_schedules (workspace_id, requested_by_user_id, scheduled_at) VALUES (?, ?, ?)`, workspace, root.UserID, due); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := range 2 {
+		if err := s.ProcessScheduledWorkspaceDeletions(ctx); !errors.Is(err, ErrWorkspaceDeletionRoot) {
+			t.Fatalf("run %d: %v", i, err)
+		}
+		var scheduled, deleted, notices int
+		if err := s.queryRow(ctx, db, `SELECT (SELECT COUNT(*) FROM managed_workspace_deletion_schedules), (SELECT COUNT(*) FROM managed_workspace_deletions), (SELECT COUNT(*) FROM notifications WHERE title = 'Workspace deleted')`).Scan(&scheduled, &deleted, &notices); err != nil {
+			t.Fatal(err)
+		}
+		if scheduled != 1 || deleted != 2 || notices != 2 {
+			t.Fatalf("run %d: scheduled=%d deleted=%d notices=%d", i, scheduled, deleted, notices)
+		}
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"time"
 )
 
@@ -389,32 +390,41 @@ func (s *Service) deletionNotifyOwners(ctx context.Context, tx *sql.Tx, workspac
 }
 
 func (s *Service) ProcessScheduledWorkspaceDeletions(ctx context.Context) error {
-	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT workspace_id FROM managed_workspace_deletion_schedules WHERE scheduled_at <= ? ORDER BY workspace_id`), timestamp(s.now().UTC()))
-	if err != nil {
-		return err
-	}
-	var workspaces []WorkspaceID
-	for rows.Next() {
-		var id WorkspaceID
-		if err := rows.Scan(&id); err != nil {
+	const batchSize = 100
+	due := timestamp(s.now().UTC())
+	var last WorkspaceID
+	var failures error
+	for {
+		rows, err := s.db.QueryContext(ctx, s.bind(`SELECT workspace_id FROM managed_workspace_deletion_schedules WHERE scheduled_at <= ? AND workspace_id > ? ORDER BY workspace_id LIMIT ?`), due, last, batchSize)
+		if err != nil {
+			return errors.Join(failures, err)
+		}
+		var workspaces []WorkspaceID
+		for rows.Next() {
+			var id WorkspaceID
+			if err := rows.Scan(&id); err != nil {
+				rows.Close()
+				return errors.Join(failures, err)
+			}
+			workspaces = append(workspaces, id)
+		}
+		if err := rows.Err(); err != nil {
 			rows.Close()
-			return err
+			return errors.Join(failures, err)
 		}
-		workspaces = append(workspaces, id)
-	}
-	if err := rows.Err(); err != nil {
-		rows.Close()
-		return err
-	}
-	if err := rows.Close(); err != nil {
-		return err
-	}
-	for _, workspace := range workspaces {
-		if err := s.processScheduledWorkspaceDeletion(ctx, workspace); err != nil {
-			return err
+		if err := rows.Close(); err != nil {
+			return errors.Join(failures, err)
 		}
+		for _, workspace := range workspaces {
+			if err := s.processScheduledWorkspaceDeletion(ctx, workspace); err != nil {
+				failures = errors.Join(failures, fmt.Errorf("workspace %s: %w", workspace, err))
+			}
+		}
+		if len(workspaces) < batchSize {
+			return failures
+		}
+		last = workspaces[len(workspaces)-1]
 	}
-	return nil
 }
 
 func (s *Service) processScheduledWorkspaceDeletion(ctx context.Context, workspace WorkspaceID) error {
