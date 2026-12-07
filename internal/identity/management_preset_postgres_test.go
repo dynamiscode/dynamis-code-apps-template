@@ -23,16 +23,35 @@ func TestPostgresManagementPresetApproval(t *testing.T) {
 		t.Fatal(err)
 	}
 	manager := mustAuthorize(t, service, root.UserID, root.WorkspaceID, InvitationsManage)
-	inviteControls := ManagementPresetControls{}
+	inviteGrants := ManagementGrants{Limits: ManagementRight{Exercise: true}}
+	inviteControls := ManagementPresetControls{Grants: &inviteGrants, RetainedBytes: &PresetLimit{Action: PresetSet, Value: 20}}
 	invitePreview, err := service.PreviewManagementPresetInvitation(ctx, manager, "other@example.com", inviteControls)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := service.CreateManagedWorkspaceInvitationWithPreset(ctx, manager, "other@example.com", inviteControls, invitePreview.Token, AuditContext{}); err != nil {
+	retainedInvitation, err := service.CreateManagedWorkspaceInvitationWithPreset(ctx, manager, "other@example.com", inviteControls, invitePreview.Token, AuditContext{})
+	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := service.CreateManagedWorkspaceInvitationWithPreset(ctx, manager, "other@example.com", inviteControls, invitePreview.Token, AuditContext{}); !errors.Is(err, ErrManagedGrantStale) {
 		t.Fatalf("review replay accepted: %v", err)
+	}
+	otherUser := postgresInsertUser(t, service, "other@example.com")
+	if _, err := service.exec(ctx, db, `UPDATE users SET email_verified_at = ? WHERE id = ?`, timestamp(time.Now()), otherUser); err != nil {
+		t.Fatal(err)
+	}
+	otherSession := ownershipTestSession(t, service, otherUser)
+	otherHandoff, err := service.BeginManagedWorkspaceInvitationReturn(ctx, retainedInvitation.Secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	retainedTarget, err := service.AcceptManagedWorkspaceInvitation(ctx, otherSession, otherHandoff.Token, otherHandoff.Binding, WorkspaceCreateInput{Name: "Retained offer"}, AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	retainedView, err := service.ManagedLimits(ctx, manager, retainedTarget)
+	if err != nil || retainedView.Direct.RetainedBytes == nil || *retainedView.Direct.RetainedBytes != 20 {
+		t.Fatalf("accepted retained-byte offer: %+v %v", retainedView.Direct, err)
 	}
 	invitation, err := service.CreateManagedWorkspaceInvitation(ctx, manager, "child@example.com", ManagementGrants{}, AuditContext{})
 	if err != nil {
