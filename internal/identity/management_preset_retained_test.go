@@ -2,7 +2,9 @@ package identity
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -83,6 +85,14 @@ func TestManagementPresetRetainedBytesInvitationAndConsent(t *testing.T) {
 	}
 	check(&value)
 	owner := mustAuthorize(t, service, user, target, WorkspaceRead)
+	ownerView, err := service.ManagedWorkspaceGrants(ctx, owner, target)
+	if err != nil || ownerView.Pending == nil {
+		t.Fatalf("pending owner review: %+v %v", ownerView.Pending, err)
+	}
+	review, err := json.Marshal(ownerView.Pending.Controls)
+	if err != nil || !strings.Contains(string(review), `"retainedBytes":{"action":"set","value":0}`) {
+		t.Fatalf("owner review omitted zero ceiling: %s %v", review, err)
+	}
 	changed, memberships := int64(31), int64(4)
 	if err := service.SetManagedLimits(ctx, manager, target, ManagedWorkspaceLimits{Memberships: &memberships, RetainedBytes: &changed}, AuditContext{}); err != nil {
 		t.Fatal(err)
@@ -101,6 +111,17 @@ func TestManagementPresetRetainedBytesInvitationAndConsent(t *testing.T) {
 	proposal = apply(ManagementPresetControls{Grants: &grants, RetainedBytes: &PresetLimit{Action: PresetSet, Value: 0}})
 	if proposal == nil {
 		t.Fatal("expected owner approval")
+	}
+	if _, err := db.Exec(`UPDATE management_preset_proposals SET controls = REPLACE(controls, ',"value":0', '') WHERE proposal_id = ?`, proposal.ID); err != nil {
+		t.Fatal(err)
+	}
+	ownerView, err = service.ManagedWorkspaceGrants(ctx, owner, target)
+	if err != nil || ownerView.Pending == nil {
+		t.Fatalf("legacy owner review: %+v %v", ownerView.Pending, err)
+	}
+	review, err = json.Marshal(ownerView.Pending.Controls)
+	if err != nil || !strings.Contains(string(review), `"retainedBytes":{"action":"set","value":0}`) {
+		t.Fatalf("legacy owner review omitted zero ceiling: %s %v", review, err)
 	}
 	if err := service.ResolveManagedWorkspaceGrants(ctx, owner, proposal.ID, true, AuditContext{}); err != nil {
 		t.Fatal(err)
