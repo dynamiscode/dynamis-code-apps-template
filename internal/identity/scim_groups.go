@@ -22,6 +22,9 @@ func (s *Service) reactivateSCIMUser(ctx context.Context, tx *sql.Tx, actor Prin
 		}
 		return err
 	}
+	if err := s.admitManagedWorkspaceGrowth(ctx, tx, actor.WorkspaceID, 0, 1); err != nil {
+		return err
+	}
 	var memberID MemberID
 	if err := s.queryRow(ctx, tx, `INSERT INTO workspace_members (workspace_id, user_id, role, created_at) VALUES (?, ?, ?, ?) RETURNING id`, actor.WorkspaceID, userID, Member, timestamp(now)).Scan(&memberID); err != nil {
 		return err
@@ -183,7 +186,7 @@ func (s *Service) patchSCIMRoleGroup(ctx context.Context, actor Principal, group
 				if (op == "add" && targetRole == Admin) || (op == "remove" && targetRole != Admin) {
 					continue
 				}
-				result, err = s.exec(ctx, tx, `UPDATE workspace_members SET role = ? WHERE workspace_id = ? AND id = ?`, newRole, actor.WorkspaceID, memberID)
+				result, err = s.exec(ctx, tx, `UPDATE workspace_members SET role = ?, management_role_revision = management_role_revision + 1 WHERE workspace_id = ? AND id = ?`, newRole, actor.WorkspaceID, memberID)
 				if err == nil {
 					_, err = s.exec(ctx, tx, `UPDATE scim_users SET role = ? WHERE workspace_id = ? AND user_id = ?`, newRole, actor.WorkspaceID, userID)
 				}

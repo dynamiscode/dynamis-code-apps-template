@@ -280,6 +280,7 @@ li[data-optimistic="hidden"], tr[data-optimistic="hidden"] { display: none; }
 .account-heading h1 { margin: 0; font-size: 2rem; line-height: 1.2; letter-spacing: -.02em; }
 .account-intro { max-width: 54rem; margin: .5rem 0 0; color: var(--muted); }
 .account-shortcuts { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; }
+.account-shortcuts .account-shortcut { min-width: 0; max-width: 100%; height: auto; white-space: normal; overflow-wrap: anywhere; }
 .account-section-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
 .settings-panel-wide { grid-column: 1 / -1; }
 .session-list { display: grid; gap: 1rem; padding: 0; list-style: none; }

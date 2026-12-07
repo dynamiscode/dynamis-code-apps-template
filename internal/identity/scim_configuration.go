@@ -150,6 +150,13 @@ func (s *Service) createSCIMUser(ctx context.Context, actor Principal, input SCI
 			return SCIMUser{}, err
 		}
 	}
+	if err := s.admitManagedWorkspaceGrowth(ctx, tx, actor.WorkspaceID, 0, 1); err != nil {
+		if errors.Is(err, ErrManagedWorkspaceCapacityUncertain) {
+			_ = tx.Rollback()
+			return SCIMUser{}, s.reportManagedCapacityUncertainty(ctx, actor, audit, err)
+		}
+		return SCIMUser{}, err
+	}
 	now := s.now().UTC()
 	var userID UserID
 	if err := s.queryRow(ctx, tx, `INSERT INTO users (email, password_hash, created_at) VALUES (?, NULL, ?) RETURNING id`, email, timestamp(now)).Scan(&userID); err != nil {

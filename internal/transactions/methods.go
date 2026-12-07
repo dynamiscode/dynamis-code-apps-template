@@ -122,6 +122,13 @@ func (s *Service) SaveMethod(ctx context.Context, actor identity.Principal, work
 	if err != nil || !plan.Allows(identity.ResourceAttributes{}) {
 		return Method{}, identity.ErrForbidden
 	}
+	available, err := s.auth.FeatureAvailableInTx(ctx, tx, workspace, "transactions")
+	if err != nil {
+		return Method{}, err
+	}
+	if !available {
+		return Method{}, identity.ErrForbidden
+	}
 	readPlan, readErr := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspace, "payment_methods:read")
 	canRead := readErr == nil && readPlan.Allows(identity.ResourceAttributes{})
 	// Serialize all method writes within a workspace on both supported databases.

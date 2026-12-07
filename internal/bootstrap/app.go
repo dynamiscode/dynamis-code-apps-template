@@ -37,15 +37,18 @@ import (
 )
 
 type App struct {
-	DB          *sql.DB
-	Identity    *identity.Service
-	OIDC        *identity.OIDCRegistry
-	Portability *portability.Service
-	Webhooks    *webhooks.Service
-	Files       *appfiles.Service
-	Jobs        *jobs.Queue
-	Handler     http.Handler
-	Telemetry   *telemetry.Provider
+	DB                           *sql.DB
+	Identity                     *identity.Service
+	OIDC                         *identity.OIDCRegistry
+	Portability                  *portability.Service
+	Webhooks                     *webhooks.Service
+	Files                        *appfiles.Service
+	Jobs                         *jobs.Queue
+	Handler                      http.Handler
+	Telemetry                    *telemetry.Provider
+	stopManagedInvitationCleanup func()
+	stopFileCleanup              func()
+	stopWorkspaceLifecycle       func()
 }
 
 func New(ctx context.Context, cfg config.Config) (*App, error) {
@@ -127,7 +130,7 @@ func New(ctx context.Context, cfg config.Config) (*App, error) {
 	if storageConfig.Driver == config.StorageLocal {
 		storageConfig.S3Prefix = ""
 	}
-	objectStore, err := appfiles.NewStore(ctx, storageConfig)
+	objectStore, err := appfiles.NewStore(ctx, storageConfig, slog.Default())
 	if err != nil {
 		db.Close()
 		telemetryProvider.Shutdown(context.Background())
@@ -167,7 +170,7 @@ func New(ctx context.Context, cfg config.Config) (*App, error) {
 	// Routes invitations through each workspace's SMTP and account email through the instance sender.
 	mailer := workspaceemail.NewService(
 		db, cfg.Database.Driver, identityService,
-		secretbox.New(cfg.Encryption.Keys, cfg.Encryption.Primary), instanceMailer,
+		secretbox.New(cfg.Encryption.Keys, cfg.Encryption.Primary), instanceMailer, slog.Default(),
 	)
 	if err := jobQueue.Register(jobs.EmailJobKind, jobs.EmailHandler(jobQueue, mailer, identityService)); err != nil {
 		db.Close()
@@ -222,17 +225,23 @@ func New(ctx context.Context, cfg config.Config) (*App, error) {
 	mux := http.NewServeMux()
 	mux.Handle("/api/", handler)
 	mux.Handle("/health/", handler)
-	registerAgent(mux, identityService, clientService, transactionsService, cfg)
+	registerAgent(mux, identityService, clientService, transactionsService, mailer, cfg)
 	if cfg.MCP.OAuthBuiltIn {
 		webHandler.EnableMCPOAuth(cfg.MCP.OAuthResourceURL)
 	}
 	mux.Handle("/", httpapi.Wrap(webHandler.Routes(), cfg.HTTP, slog.Default()))
+	stopCleanup := startManagedInvitationCleanup(ctx, identityService)
+	stopFiles := startFileCleanup(ctx, fileService)
+	stopLifecycle := startWorkspaceLifecycle(ctx, identityService.ProcessScheduledWorkspaceDeletions, identityService.WarnExpiringWorkspaceRecoveries, identityService.BeginExpiredWorkspaceCleanup, fileService.CleanupExpiredWorkspaces, identityService.FinalizeExpiredWorkspaceCleanup, time.Minute)
 
 	return &App{
 		DB: db, Identity: identityService, OIDC: oidcRegistry,
 		Portability: portabilityService, Webhooks: webhookService,
 		Files: fileService, Jobs: jobQueue,
-		Handler: telemetry.HTTPHandler(localHTTPOnly(httpapi.LimitPublicIntake(mux, cfg.HTTP.RequestsPerMinute), cfg.HTTP.Secure)), Telemetry: telemetryProvider,
+		stopManagedInvitationCleanup: stopCleanup,
+		stopFileCleanup:              stopFiles,
+		stopWorkspaceLifecycle:       stopLifecycle,
+		Handler:                      telemetry.HTTPHandler(localHTTPOnly(httpapi.LimitPublicIntake(mux, cfg.HTTP.RequestsPerMinute), cfg.HTTP.Secure)), Telemetry: telemetryProvider,
 	}, nil
 }
 
@@ -295,8 +304,27 @@ func Run(ctx context.Context, cfg config.Config) error {
 func (a *App) Close() error {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
+	if a.stopManagedInvitationCleanup != nil {
+		a.stopManagedInvitationCleanup()
+	}
+	if a.stopFileCleanup != nil {
+		a.stopFileCleanup()
+	}
+	if a.stopWorkspaceLifecycle != nil {
+		a.stopWorkspaceLifecycle()
+	}
 	if a.Jobs != nil {
 		a.Jobs.Close()
 	}
-	return errors.Join(a.DB.Close(), a.Telemetry.Shutdown(ctx))
+	var drainErr error
+	if a.DB.Stats().MaxOpenConnections == 1 {
+		// Canceled SQL transactions can release connections after their workers exit.
+		conn, err := a.DB.Conn(ctx)
+		if err != nil {
+			drainErr = err
+		} else {
+			drainErr = conn.Close()
+		}
+	}
+	return errors.Join(drainErr, a.DB.Close(), a.Telemetry.Shutdown(ctx))
 }

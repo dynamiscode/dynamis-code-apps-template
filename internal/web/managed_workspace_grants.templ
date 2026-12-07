@@ -1,0 +1,172 @@
+package web
+
+import "fmt"
+import "strings"
+import "example.com/dynamis-code/apps-template/internal/identity"
+import "example.com/dynamis-code/apps-template/internal/platform/id"
+import molecules "example.com/dynamis-code/apps-template/internal/web/components/molecules"
+import templates "example.com/dynamis-code/apps-template/internal/web/components/templates"
+import "example.com/dynamis-code/apps-template/internal/web/viewmodel"
+
+type managedGrantPageData struct {
+	Page viewmodel.PageData
+	WorkspaceName string
+	View identity.ManagedGrantView
+	Draft identity.ManagementGrants
+	Impact identity.ManagementGrants
+	ReviewToken string
+	Path string
+	Error string
+	Notice string
+	Manager bool
+	Owner bool
+	Review bool
+}
+
+templ managedGrantPage(data managedGrantPageData) {
+	@templates.DashboardShell(data.Page, templates.DashboardSettings) {
+		<div class="settings-page">
+			<h1 tabindex="-1" if data.Error == "" { autofocus }>{ data.Page.T("managed.grants") }</h1>
+			if data.Error != "" {
+				<div tabindex="-1" autofocus>@molecules.ErrorAlert(data.Page.T(data.Error))</div>
+			}
+			if data.Notice != "" {
+				<p role="status">{ data.Page.T(data.Notice) }</p>
+			}
+			<p>{ data.Page.T("managed.grants_workspace", map[string]any{"workspace": data.WorkspaceName}) }</p>
+			<p>{ data.Page.T("managed.grants_manager", map[string]any{"workspace": data.View.ManagingWorkspaceName}) }</p>
+			<p><a class="link" href={ strings.TrimSuffix(data.Path, "/grants") + "/features" }>{ data.Page.T("managed.features_title") }</a></p>
+			if data.View.WorkspaceID == data.Page.Workspace.ID {
+				<a class="link" href={ data.Path + "/limits" }>{ data.Page.T("managed.limits_title") }</a>
+			} else {
+				<a class="link" href={ data.Path + "/../limits" }>{ data.Page.T("managed.limits_title") }</a>
+			}
+			<h2>{ data.Page.T("managed.grants_direct") }</h2>
+			@managedGrantsSummary(data.Page, data.View.Direct)
+			<h2>{ data.Page.T("managed.grants_effective") }</h2>
+			@managedGrantsSummary(data.Page, data.View.Effective)
+			if data.View.Direct != data.View.Effective {
+				<p>{ data.Page.T("managed.grants_restricted") }</p>
+			}
+			if len(data.View.Sources) > 0 {
+				<section>
+					<h2>{ data.Page.T("managed.grants_sources") }</h2>
+					for _, source := range data.View.Sources {
+						<h3>{ source.WorkspaceName }</h3>
+						@managedGrantsSummary(data.Page, source.Grants)
+					}
+				</section>
+			}
+			if data.View.Pending != nil {
+				<section aria-labelledby="pending-grants">
+					<h2 id="pending-grants">{ data.Page.T("managed.grants_pending") }</h2>
+					@managedGrantsSummary(data.Page, data.View.Pending.Grants)
+					if data.View.Pending.Controls != nil {
+						@managementPresetSummary(data.Page, *data.View.Pending.Controls)
+						@presetConnectionSummary(data.Page, data.View.Pending.Connection)
+					}
+					if !data.View.Pending.ExpiresAt.IsZero() {
+						<p>{ data.Page.T("preset.expires", map[string]any{"date": data.Page.DateTime(data.View.Pending.ExpiresAt)}) }</p>
+					}
+					if data.View.Pending.Expired {
+						<p>{ data.Page.T("preset.expired") }</p>
+					} else if data.View.Pending.Stale {
+						<p>{ data.Page.T("managed.grants_stale") }</p>
+					} else if data.Owner {
+						<form method="post" action={ data.Path }>
+							<input type="hidden" name="csrf" value={ data.Page.CSRF }/>
+							<input type="hidden" name="proposal" value={ id.EncodeKey(id.TypeManagedGrantProposal, data.View.Pending.ID) }/>
+							<button class="btn" name="action" value="approve">{ data.Page.T("managed.grants_approve") }</button>
+							<button class="btn btn-outline" name="action" value="reject">{ data.Page.T("managed.grants_reject") }</button>
+						</form>
+					}
+				</section>
+			}
+			if len(data.View.Changes) > 0 {
+				<section>
+					<h2>{ data.Page.T("managed.grants_changes") }</h2>
+					<ul>
+						for _, change := range data.View.Changes {
+							<li>{ data.Page.T(change.Action) } — { change.ManagingWorkspace } — { change.Actor.String() } — { data.Page.DateTime(change.CreatedAt) }</li>
+						}
+					</ul>
+				</section>
+			}
+			if data.Manager {
+				<form method="post" action={ data.Path } data-unsaved-warning>
+					<input type="hidden" name="csrf" value={ data.Page.CSRF }/>
+					<input type="hidden" name="revision" value={ fmt.Sprint(data.View.Revision) }/>
+					if data.Review {
+						<h2>{ data.Page.T("managed.grants_review") }</h2>
+						@managedGrantsSummary(data.Page, data.Draft)
+						if data.Draft != data.View.Direct {
+							<h3>{ data.Page.T("managed.grants_changed_rights") }</h3>
+							<ul>
+								@managedGrantDifference(data.Page, data.Page.T("managed.grants_limits"), data.View.Direct.Limits, data.Draft.Limits)
+								@managedGrantDifference(data.Page, data.Page.T("managed.grants_features"), data.View.Direct.Features, data.Draft.Features)
+								@managedGrantDifference(data.Page, data.Page.T("managed.grants_connections"), data.View.Direct.Connections, data.Draft.Connections)
+							</ul>
+						}
+						if data.Draft.Expands(data.View.Direct) {
+							<p>{ data.Page.T("managed.grants_pending_consequences") }</p>
+						} else {
+							<p>{ data.Page.T("managed.grants_immediate_consequences") }</p>
+						}
+						if data.Impact == (identity.ManagementGrants{}) {
+							<p>{ data.Page.T("managed.grants_downstream_none") }</p>
+						} else {
+							if data.Draft.Expands(data.View.Direct) {
+								<p>{ data.Page.T("managed.grants_downstream_pending") }</p>
+							} else {
+								<p>{ data.Page.T("managed.grants_downstream_immediate") }</p>
+							}
+							<ul>
+								if data.Impact.Limits.Exercise {
+									<li>{ data.Page.T("managed.grants_limits") }</li>
+								}
+								if data.Impact.Features.Exercise {
+									<li>{ data.Page.T("managed.grants_features") }</li>
+								}
+								if data.Impact.Connections.Exercise {
+									<li>{ data.Page.T("managed.grants_connections") }</li>
+								}
+							</ul>
+						}
+						<input type="hidden" name="review_token" value={ data.ReviewToken }/>
+						@managedGrantsHidden(data.Draft)
+						<button class="btn btn-outline" name="action" value="edit">{ data.Page.T("managed.grants_edit") }</button>
+						<button class="btn" name="action" value="apply">{ data.Page.T("managed.grants_confirm") }</button>
+					} else {
+						@managedGrantsEditor(data.Page, data.Draft)
+						<button class="btn" name="action" value="preview">{ data.Page.T("managed.grants_review") }</button>
+					}
+				</form>
+			}
+		</div>
+	}
+}
+
+templ managedGrantDifference(page viewmodel.PageData, title string, before identity.ManagementRight, after identity.ManagementRight) {
+	if before.Exercise != after.Exercise || before.Delegate != after.Delegate {
+		<li>
+			{ title }:
+			if before.Exercise != after.Exercise {
+				if before.Exercise {
+					{ page.T("managed.grants_exercise_yes") } → { page.T("managed.grants_exercise_no") }
+				} else {
+					{ page.T("managed.grants_exercise_no") } → { page.T("managed.grants_exercise_yes") }
+				}
+			}
+			if before.Delegate != after.Delegate {
+				if before.Exercise != after.Exercise {
+					;
+				}
+				if before.Delegate {
+					{ page.T("managed.grants_delegate_yes") } → { page.T("managed.grants_delegate_no") }
+				} else {
+					{ page.T("managed.grants_delegate_no") } → { page.T("managed.grants_delegate_yes") }
+				}
+			}
+		</li>
+	}
+}

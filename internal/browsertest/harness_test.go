@@ -17,6 +17,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -95,6 +96,14 @@ func startFixtures() (func(), error) {
 	if out, err := build.CombinedOutput(); err != nil {
 		return fail(fmt.Errorf("build browser fixtures: %w\n%s", err, out))
 	}
+	if os.Getenv("DCS_BROWSER_LINUX") == "1" {
+		linuxBuild := exec.Command("go", "build", "-o", filepath.Join(dir, "server-linux"), "./cmd/server")
+		linuxBuild.Dir = repoRoot
+		linuxBuild.Env = append(os.Environ(), "GOOS=linux", "GOARCH="+runtime.GOARCH, "CGO_ENABLED=0")
+		if out, err := linuxBuild.CombinedOutput(); err != nil {
+			return fail(fmt.Errorf("build Linux browser server: %w\n%s", err, out))
+		}
+	}
 	oidcBuild := exec.Command("go", "build", "-tags", "oidcfixture", "-o", filepath.Join(dir, "oidc-fixture"), "./internal/web/testdata/oidcfixture")
 	oidcBuild.Dir = repoRoot
 	if out, err := oidcBuild.CombinedOutput(); err != nil {
@@ -129,26 +138,50 @@ func startFixtures() (func(), error) {
 	if err != nil {
 		return fail(err)
 	}
+	serverHost, secure := "127.0.0.1", "false"
+	if os.Getenv("DCS_BROWSER_LINUX") == "1" {
+		serverHost, secure = "0.0.0.0", "true"
+	}
 	serverEnv := []string{"PATH=" + os.Getenv("PATH"), "HOME=" + dir, "TMPDIR=" + dir,
-		"MULTI_WORKSPACE_ENABLED=true", "HTTP_SECURE=false", "HTTP_REQUESTS_PER_MINUTE=10000", "HTTP_AUTH_REQUESTS_PER_MINUTE=1000",
+		"MULTI_WORKSPACE_ENABLED=true", "HTTP_SECURE=" + secure, "HTTP_REQUESTS_PER_MINUTE=10000", "HTTP_AUTH_REQUESTS_PER_MINUTE=1000",
 		"WEBHOOK_ENCRYPTION_KEY=" + strings.Repeat("0", 64), "ENCRYPTION_KEY=",
+		"SSL_CERT_FILE=" + os.Getenv("SSL_CERT_FILE"),
 		"DATABASE_DRIVER=sqlite", "SQLITE_PATH=" + appDB, "STORAGE_DRIVER=local",
 		"STORAGE_LOCAL_PATH=" + filepath.Join(dir, "files"), "HTTP_SSE_POLL_INTERVAL=1s",
-		"HTTP_SSE_MAX_LIFETIME=5m", fmt.Sprintf("HTTP_ADDRESS=127.0.0.1:%d", port)}
+		"HTTP_SSE_MAX_LIFETIME=5m", fmt.Sprintf("HTTP_ADDRESS=%s:%d", serverHost, port)}
+	if os.Getenv("DCS_SMTP_HOST") != "" {
+		serverEnv = append(serverEnv, fmt.Sprintf("APP_PUBLIC_URL=http://127.0.0.1:%d", port))
+	}
 	server := exec.Command(filepath.Join(dir, "server"))
 	server.Env = serverEnv
+	containerName := ""
+	if os.Getenv("DCS_BROWSER_LINUX") == "1" {
+		containerName = "dcs-browser-" + filepath.Base(dir)
+		certDir := filepath.Dir(os.Getenv("SSL_CERT_FILE"))
+		args := []string{"run", "--rm", "--name", containerName, "--add-host", "host.docker.internal:host-gateway",
+			"-p", fmt.Sprintf("127.0.0.1:%d:%d", port, port), "-v", dir + ":" + dir,
+			"-v", certDir + ":" + certDir + ":ro"}
+		for _, entry := range serverEnv {
+			args = append(args, "-e", entry)
+		}
+		args = append(args, "postgres:16-alpine", filepath.Join(dir, "server-linux"))
+		server = exec.Command("docker", args...)
+	}
 	serverLog = &bytes.Buffer{}
 	server.Stdout, server.Stderr = serverLog, serverLog
 	if err := server.Start(); err != nil {
 		return fail(err)
 	}
 	cleanups = append(cleanups, func() {
+		if containerName != "" {
+			_ = exec.Command("docker", "rm", "-f", containerName).Run()
+		}
 		_ = server.Process.Kill()
 		_, _ = server.Process.Wait()
 	})
 	baseURL = fmt.Sprintf("http://127.0.0.1:%d", port)
 	if err := waitReady(baseURL + "/health/ready"); err != nil {
-		return fail(err)
+		return fail(fmt.Errorf("%w: %s", err, serverLog.String()))
 	}
 
 	// The unkeyed server has no webhook encryption key, the state the admin pages explain.
@@ -527,6 +560,15 @@ func expectAxeClean(t *testing.T, tab context.Context) {
 func jsString(s string) string {
 	data, _ := json.Marshal(s)
 	return string(data)
+}
+func urlQuery(value string) string {
+	return strings.NewReplacer("/", "%2F", "?", "%3F", "&", "%26", "=", "%3D").Replace(value)
+}
+
+// selectByLabelID chooses an option of the select with the given id.
+func selectByLabelID(t *testing.T, tab context.Context, id, value string) {
+	t.Helper()
+	eval[any](t, tab, fmt.Sprintf(`(() => { const control = document.getElementById(%s); control.value = %s; control.dispatchEvent(new Event("change", { bubbles: true })); })()`, jsString(id), jsString(value)))
 }
 
 // pageSummary describes the current page for a failure message.

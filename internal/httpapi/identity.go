@@ -577,6 +577,12 @@ func (h *handler) identityProblem(writer http.ResponseWriter, request *http.Requ
 		writeProblem(writer, request, http.StatusConflict, "active-invitation", "An active invitation already exists.")
 	case errors.Is(err, identity.ErrLastOwner):
 		writeProblem(writer, request, http.StatusConflict, "last-owner", "The final owner cannot be changed.")
+	case errors.Is(err, identity.ErrManagedWorkspaceCapacity):
+		writeProblem(writer, request, http.StatusConflict, "capacity-reached", "Membership capacity is exhausted. Contact the managing workspace.")
+	case errors.Is(err, identity.ErrManagedWorkspaceCapacityUncertain):
+		writeProblem(writer, request, http.StatusServiceUnavailable, "capacity-unavailable", "Capacity cannot be verified. Contact an instance administrator.")
+	case errors.Is(err, identity.ErrManagedWorkspaceAdmissionRetry):
+		writeProblem(writer, request, http.StatusServiceUnavailable, "admission-retry", "Membership admission conflicted with another change. Try again.")
 	case errors.Is(err, identity.ErrInvalidInvitation):
 		writeProblem(writer, request, http.StatusConflict, "invalid-invitation", "The invitation is invalid or expired.")
 	case errors.Is(err, identity.ErrInvalidToken):

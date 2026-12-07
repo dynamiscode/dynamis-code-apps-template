@@ -1,5 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { checkReview } from "./check-pr-ux-review.mjs";
 
 const head = "abc1234567890123456789012345678901234567";
@@ -34,6 +39,8 @@ test("accepts a complete review or an explained non-visual exemption", () => {
 
 test("rejects incomplete, blocked, and ambiguous records", () => {
   assert.match(check("## Browser UX review\n<!-- - Status: reviewed -->\n"), /status/i);
+  assert.match(check("<!--\n## Browser UX review\n- Status: exempt\n- Reason: hidden\n"), /status/i);
+  assert.match(check("## Browser UX review\n<!<!-- hidden -->--\n- Status: exempt\n- Reason: hidden\n-->\n"), /status/i);
   assert.match(check(reviewed.replace("- Role: owner", "- Role: ")), /role/i);
   assert.match(check(reviewed.replace("https://github.com/example/repo/pull/1#issuecomment-1", "screenshot attached")), /HTTPS link/);
   assert.match(check(reviewed.replace("https://github.com/example/repo/pull/1#issuecomment-1", "https://[")), /HTTPS link/);
@@ -70,4 +77,90 @@ test("requires a classification and provenance for each state of every journey",
   assert.match(check(reviewed.replace("- Journey: Record a transaction and return to history", "- State: empty | blocked | unavailable\n- Journey: Record a transaction and return to history")), /state must follow/i);
   assert.equal(check(reviewed.replace("## Safety and scope", reviewed.slice(reviewed.indexOf("- Journey:"), reviewed.indexOf("- Role:")).replace("Record a transaction and return to history", "Correct a transaction") + "## Safety and scope")), null);
   assert.equal(check("## Browser UX review\n- Status: exempt\n- Reason: No UI change.\n- State: empty | blocked | unavailable\n"), null);
+});
+
+test("revision updates validate actual commits and preserve review evidence", () => {
+  const script = fileURLToPath(new URL("./check-pr-ux-review.mjs", import.meta.url));
+  const bootstrap = "package bootstrap\n\nfunc (a *App) Close() error {\n\treturn nil\n}\n\nfunc (a *App) Routes() {\n\told()\n}\n";
+  const cases = [
+    { name: "test-only", changes: { "internal/example_test.go": "updated" }, passes: true },
+    { name: "workflow-only", changes: { ".github/workflows/check.yml": "updated" }, passes: true },
+    { name: "attested workflow tooling", changes: { ".githooks/pre-push": "updated", "Makefile": "updated", "docs/ux-review.md": "updated", "scripts/profile-preflight.sh": "updated", "scripts/test-profile-preflight.sh": "updated", "scripts/webmcp-smoke.sh": "updated", "scripts/check-pr-ux-review.mjs": "updated" }, passes: true },
+    { name: "workflow tooling and UI", changes: { "Makefile": "updated", "internal/web/page.templ": "updated" } },
+    { name: "unknown script", changes: { "scripts/unknown.sh": "updated" } },
+    { name: "unknown documentation", changes: { "docs/nested/page.md": "updated" } },
+    { name: "database infrastructure", changes: { "internal/platform/database/database.go": "updated" }, passes: true },
+    { name: "bootstrap shutdown only", changes: { "internal/bootstrap/app.go": bootstrap.replace("return nil", "return err") }, passes: true },
+    { name: "bootstrap routing", changes: { "internal/bootstrap/app.go": bootstrap.replace("old()", "newRoute()") } },
+    { name: "bootstrap shutdown and routing", changes: { "internal/bootstrap/app.go": bootstrap.replace("return nil", "return err").replace("old()", "newRoute()") } },
+    { name: "backend service", changes: { "internal/transactions/service.go": "updated" }, passes: true },
+    { name: "backend and UI", changes: { "internal/transactions/service.go": "updated", "internal/web/page.go": "updated" } },
+    { name: "backend view", changes: { "internal/transactions/view.go": "updated" } },
+    { name: "backend handler", changes: { "internal/transactions/handler.go": "updated" } },
+    { name: "backend locale", changes: { "internal/transactions/locales/en.go": "updated" } },
+    { name: "backend template", changes: { "internal/transactions/page_templ.go": "updated" } },
+    { name: "unknown internal package", changes: { "internal/unknown/service.go": "updated" } },
+    { name: "missing attestation", changes: { "internal/transactions/service.go": "updated" }, noAttestation: true },
+    { name: "false attestation", changes: { "internal/transactions/service.go": "updated" }, attestation: "behavior changed" },
+    { name: "database migration", changes: { "internal/platform/database/migrate.go": "updated" } },
+    { name: "database schema", changes: { "internal/platform/database/migrations/001.sql": "updated" } },
+    { name: "database rendering", changes: { "internal/platform/database/render.go": "updated" } },
+    { name: "database config", changes: { "internal/platform/config/config.go": "updated" } },
+    { name: "database and UI", changes: { "internal/platform/database/database.go": "updated", "internal/view.html": "updated" } },
+    { name: "production Go", changes: { "internal/example.go": "updated" } },
+    { name: "unknown path", changes: { "unknown.txt": "updated" } },
+    { name: "mixed UI", changes: { "internal/example_test.go": "updated", "internal/view.html": "updated" } },
+    { name: "deletion", changes: { "internal/example_test.go": null } },
+    { name: "rename", changes: { "internal/example_test.go": null, "internal/other_test.go": "original" } },
+    { name: "unrelated history", changes: { "internal/example_test.go": "updated" }, unrelated: true },
+    { name: "missing reason", changes: { "internal/example_test.go": "updated" }, reason: "" },
+    { name: "forged target", changes: { "internal/example_test.go": "updated" }, forged: true },
+    { name: "missing evidence", changes: { "internal/example_test.go": "updated" }, noEvidence: true },
+    { name: "duplicate update", changes: { "internal/example_test.go": "updated" }, duplicate: true },
+    { name: "visual change later reverted", changes: { "internal/view.html": "updated" }, revert: true },
+  ];
+  for (const scenario of cases) {
+    const dir = mkdtempSync(join(tmpdir(), "ux-review-"));
+    try {
+      const git = (...args) => execFileSync("git", args, {
+        cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"],
+        env: { ...process.env, GIT_AUTHOR_NAME: "Test", GIT_AUTHOR_EMAIL: "test@example.org", GIT_COMMITTER_NAME: "Test", GIT_COMMITTER_EMAIL: "test@example.org" },
+      }).trim();
+      const put = (path, content) => {
+        const target = join(dir, path);
+        if (content === null) rmSync(target);
+        else {
+          mkdirSync(dirname(target), { recursive: true });
+          writeFileSync(target, content);
+        }
+      };
+      git("init", "-q");
+      for (const path of ["internal/example_test.go", "internal/example.go", "internal/view.html", "internal/platform/database/database.go", ".github/workflows/check.yml"]) put(path, "original");
+      put("internal/bootstrap/app.go", bootstrap);
+      git("add", ".");
+      git("commit", "-qm", "reviewed");
+      const base = git("rev-parse", "HEAD");
+      for (const [path, content] of Object.entries(scenario.changes)) put(path, content);
+      git("add", "-A");
+      git("commit", "-qm", "update");
+      if (scenario.revert) {
+        put("internal/view.html", "original");
+        git("add", ".");
+        git("commit", "-qm", "revert visual change");
+      }
+      const head = scenario.unrelated
+        ? git("commit-tree", git("rev-parse", "HEAD^{tree}"), "-m", "unrelated")
+        : git("rev-parse", "HEAD");
+      let body = reviewed.replace("abc1234", base).replace("- Revision: " + base,
+        `- Revision: ${base}\n- Updated revision: ${scenario.forged ? base : head}\n- Revision update reason: ${scenario.reason ?? "The change only refactors backend infrastructure without changing behavior."}${scenario.noAttestation ? "" : `\n- Revision update attestation: ${scenario.attestation ?? "rendered and interactive behavior unchanged"}`}`);
+      if (scenario.noEvidence) body = body.replace("https://github.com/example/repo/pull/1#issuecomment-1", "missing");
+      if (scenario.duplicate) body = body.replace("- Revision update reason:", `- Updated revision: ${head}\n- Revision update reason:`);
+      const event = join(dir, "event.json");
+      writeFileSync(event, JSON.stringify({ pull_request: { body, head: { sha: head } } }));
+      const result = spawnSync(process.execPath, [script, event], { cwd: dir, encoding: "utf8" });
+      assert.equal(result.status === 0, Boolean(scenario.passes), `${scenario.name}: ${result.stderr}`);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
 });

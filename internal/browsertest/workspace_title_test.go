@@ -20,7 +20,8 @@ func TestWorkspaceTitleInSidebarAndMobileNavigation(t *testing.T) {
 		t.Run(layout.name, func(t *testing.T) {
 			tab := newTab(t, layout.width, layout.height, "")
 			signInAs(t, tab, fixtureOwnerEmail, fixturePassword)
-			workspace := openWorkspaceSettings(t, tab, "/clients")
+			workspace := openBaselineWorkspaceSettings(t, tab)
+			navigate(t, tab, workspace+"/clients")
 			visible := `el => { if (!el) return false; const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return s.visibility === "visible" && s.display !== "none" && r.width > 0 && r.height > 0 && r.right > 0 && r.left < innerWidth; }`
 			headerTitle := `document.querySelector('header a[href="' + ` + jsString(workspace) + ` + '"]')`
 			switcher := `document.querySelector('.drawer-side details > summary')`

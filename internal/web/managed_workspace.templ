@@ -1,0 +1,258 @@
+package web
+
+import "example.com/dynamis-code/apps-template/internal/identity"
+import "example.com/dynamis-code/apps-template/internal/platform/id"
+import atoms "example.com/dynamis-code/apps-template/internal/web/components/atoms"
+import molecules "example.com/dynamis-code/apps-template/internal/web/components/molecules"
+import templates "example.com/dynamis-code/apps-template/internal/web/components/templates"
+import "example.com/dynamis-code/apps-template/internal/web/viewmodel"
+
+type managedWorkspaceViewData struct {
+	Page viewmodel.PageData
+	Workspaces []identity.WorkspaceSummary
+	Descendants []identity.WorkspaceSummary
+	Invitations []identity.ManagedWorkspaceInvitationSummary
+	Email string
+	Grants identity.ManagementGrants
+	Link string
+	Warning string
+	Step string
+	ModeEnabled bool
+}
+
+templ managedWorkspaceManagement(data managedWorkspaceViewData) {
+	@templates.DashboardShell(data.Page, templates.DashboardSettings) {
+		<div class="settings-page">
+			if data.Step == "review" {
+				<h1 tabindex="-1" if data.Warning == "" { autofocus }>{ data.Page.T("managed.review_button") }</h1>
+			} else {
+				<h1 tabindex="-1" if data.Warning == "" { autofocus }>{ data.Page.T("managed.title") }</h1>
+			}
+			if data.Warning != "" {
+				<div tabindex="-1" autofocus>@molecules.ErrorAlert(data.Warning)</div>
+			}
+			if data.Link != "" {
+				<p role="status">{ data.Page.T("managed.link_ready") }</p>
+				@atoms.PlainInput(atoms.InputProps{ID: "managed-invitation-link", Value: data.Link, Attrs: templ.Attributes{"readonly": true, "aria-label": data.Page.T("managed.copy_link")}})
+				<div>
+					<button type="button" class="btn btn-outline" data-copy-target="managed-invitation-link" data-copy-success={ data.Page.T("intake.copied") }>{ data.Page.T("intake.copy_button") }</button>
+					<span role="status" aria-live="polite" data-copy-status></span>
+					<a class="btn btn-outline" href={ data.Link }>{ data.Page.T("managed.open_link") }</a>
+				</div>
+			}
+			<section aria-labelledby="managed-workspaces-title">
+				<h2 id="managed-workspaces-title">{ data.Page.T("managed.workspaces") }</h2>
+				if len(data.Workspaces) == 0 {
+					<p>{ data.Page.T("managed.empty_workspaces") }</p>
+				}
+				<ul>
+					for _, workspace := range data.Workspaces {
+						<li><a class="link" href={ "/workspaces/" + data.Page.Workspace.ID.String() + "/settings/managed-workspaces/" + workspace.ID.String() + "/grants" }>{ workspace.Name }</a> · <a class="link" href={ "/workspaces/" + data.Page.Workspace.ID.String() + "/settings/managed-workspaces/" + workspace.ID.String() + "/connections" }>{ data.Page.T("managed.connection_title") }</a> · <a class="link" href={ "/workspaces/" + data.Page.Workspace.ID.String() + "/settings/managed-workspaces/presets/apply/" + workspace.ID.String() }>{ data.Page.T("preset.apply_title") }</a></li>
+					}
+				</ul>
+				if len(data.Descendants) > 0 {
+					<h3>{ data.Page.T("managed.descendants") }</h3>
+					<ul>
+						for _, workspace := range data.Descendants {
+							<li><a class="link" href={ "/workspaces/" + data.Page.Workspace.ID.String() + "/settings/managed-workspaces/" + workspace.ID.String() + "/grants" }>{ workspace.Name }</a> · <a class="link" href={ "/workspaces/" + data.Page.Workspace.ID.String() + "/settings/managed-workspaces/" + workspace.ID.String() + "/connections" }>{ data.Page.T("managed.connection_title") }</a></li>
+						}
+					</ul>
+				}
+			</section>
+			<section aria-labelledby="managed-invitations-title">
+				<h2 id="managed-invitations-title">{ data.Page.T("managed.invitations") }</h2>
+				if len(data.Invitations) == 0 {
+					<p>{ data.Page.T("managed.empty_invitations") }</p>
+				} else {
+				<p id="managed-invitations-scroll">{ data.Page.T("managed.invitations_scroll") }</p>
+				<div class="max-w-full overflow-x-auto" role="region" aria-label={ data.Page.T("managed.invitations_table") } aria-describedby="managed-invitations-scroll" tabindex="0"><table class="table">
+					<thead><tr><th>{ data.Page.T("common.email") }</th><th>{ data.Page.T("invitations.status") }</th><th>{ data.Page.T("invitations.expires") }</th><th>{ data.Page.T("clients.actions") }</th></tr></thead>
+					<tbody>
+						for _, inv := range data.Invitations {
+							<tr>
+								<th scope="row">{ inv.Email }</th>
+								<td>
+									{ data.Page.T("managed.status_" + inv.Status) }
+									if inv.DeliveryFailed && inv.Status == "pending" {
+										<p>{ data.Page.T("managed.delivery_failed_status") }</p>
+									}
+								</td>
+								<td>{ data.Page.DateTime(inv.ExpiresAt) }</td>
+								<td>
+									if inv.Status == "pending" {
+										<form method="post" action={ "/workspaces/" + data.Page.Workspace.ID.String() + "/settings/managed-workspaces" }>
+											<input type="hidden" name="csrf" value={ data.Page.CSRF }/><input type="hidden" name="invitation_id" value={ id.EncodeKey(id.TypeManagedWorkspaceInvitation, inv.ID) }/>
+											<button class="btn btn-outline" type="submit" name="action" value="resend" disabled?={ !data.ModeEnabled }>{ data.Page.T("invitations.resend") }</button>
+											<label><input type="checkbox" name="confirm_revoke" value="yes"/> { data.Page.T("managed.revoke_confirm") }</label>
+											<button class="btn btn-outline" type="submit" name="action" value="revoke">{ data.Page.T("invitations.revoke") }</button>
+										</form>
+									}
+								</td>
+							</tr>
+						}
+					</tbody>
+				</table></div>
+				}
+			</section>
+			<section aria-labelledby="managed-create-title">
+				<h2 id="managed-create-title">{ data.Page.T("managed.create") }</h2>
+				if !data.ModeEnabled {
+					<p>{ data.Page.T("managed.single_mode") }</p>
+				}
+				<p>{ data.Page.T("managed.offer_explanation") }</p>
+				<form method="post" action={ "/workspaces/" + data.Page.Workspace.ID.String() + "/settings/managed-workspaces" } data-unsaved-warning if data.Step == "review" { data-dirty-on-load }>
+					<input type="hidden" name="csrf" value={ data.Page.CSRF }/>
+					if data.Step == "review" {
+						<p>{ data.Page.T("managed.review") }</p>
+						<p>{ data.Page.T("common.email") }: { data.Email }</p>
+						@managedGrantsSummary(data.Page, data.Grants)
+						@managedGrantsHidden(data.Grants)
+						<input type="hidden" name="email" value={ data.Email }/>
+						<button class="btn btn-outline" name="action" value="edit" type="submit">{ data.Page.T("managed.edit") }</button>
+						<button class="btn" name="action" value="send" type="submit" disabled?={ !data.ModeEnabled }>{ data.Page.T("managed.send") }</button>
+					} else {
+						@atoms.PlainInput(atoms.InputProps{ID: "managed-email", Label: data.Page.T("common.email"), Name: "email", Type: "email", Value: data.Email, Required: true, MaxLength: "320"})
+						@managedGrantsEditor(data.Page, data.Grants)
+						<button class="btn" name="action" value="review" type="submit" disabled?={ !data.ModeEnabled }>{ data.Page.T("managed.review_button") }</button>
+					}
+				</form>
+				if data.ModeEnabled {
+					<p><a class="link" href={ "/workspaces/" + data.Page.Workspace.ID.String() + "/settings/managed-workspaces/presets/invite" }>{ data.Page.T("preset.invite") }</a></p>
+				}
+			</section>
+			<p><a class="link" href={ "/workspaces/" + data.Page.Workspace.ID.String() + "/settings/managed-workspaces/presets" }>{ data.Page.T("preset.title") }</a></p>
+		</div>
+	}
+}
+
+templ managedWorkspaceRecipient(data viewmodel.PageData, offer identity.ManagedWorkspaceInvitation, available bool, modeEnabled bool, name string, selectedLocale string) {
+	@authLayout(data, data.T("managed.recipient_title")) {
+		<h1 tabindex="-1" if data.Error == "" { autofocus }>{ data.T("managed.recipient_title") }</h1>
+		if data.Error != "" {
+			<div tabindex="-1" autofocus>@molecules.ErrorAlert(data.Error)</div>
+		}
+		if data.Saved {
+			<p role="status">{ data.T("managed.verification_sent") }</p>
+		}
+		if available {
+			<p>{ data.T("managed.offered_by", map[string]any{"workspace": offer.ManagingWorkspaceName}) }</p>
+			<p>{ data.T("managed.offer_explanation") }</p>
+			@managedGrantsSummary(data, offer.Grants)
+			if offer.Controls != nil {
+				@managementPresetSummary(data, *offer.Controls)
+				@presetConnectionSummary(data, offer.Connection)
+			}
+			if !modeEnabled {
+				<p>{ data.T("managed.single_mode") }</p>
+			}
+			<form action="/managed-invitations/continue" method="post">
+				<input type="hidden" name="csrf" value={ data.CSRF }/>
+				@atoms.PlainInput(atoms.InputProps{ID: "managed-name", Name: "name", Label: data.T("workspace.name"), Value: name, Required: true, MaxLength: "120"})
+				<label for="managed-locale">{ data.T("workspace.language_fallback") }</label>
+				<select class="select" id="managed-locale" name="locale"><option value="en" selected?={ selectedLocale == "en" }>{ data.T("common.english") }</option><option value="es" selected?={ selectedLocale == "es" || (selectedLocale == "" && data.Locale == "es") }>{ data.T("common.spanish") }</option></select>
+				<button class="btn" name="action" value="accept" type="submit" disabled?={ !modeEnabled }>{ data.T("workspace.create") }</button>
+				<button class="btn btn-outline" name="action" value="decline" type="submit" formnovalidate>{ data.T("managed.decline") }</button>
+			</form>
+		} else {
+			<p>{ data.T("managed.identity_required") }</p>
+			<a class="btn" href="/login?return_to=%2Fmanaged-invitations%2Fcontinue">{ data.T("account.sign_in") }</a>
+			<form method="post" action="/managed-invitations/continue"><input type="hidden" name="csrf" value={ data.CSRF }/><button class="btn btn-outline" type="submit" name="action" value="register">{ data.T("managed.register") }</button></form>
+			if data.InvitationAuthenticated {
+				<a class="btn btn-outline" href="/account">{ data.T("managed.verify_account") }</a>
+				<form method="post" action="/logout"><input type="hidden" name="csrf" value={ data.CSRF }/><button class="btn btn-outline" type="submit">{ data.T("navigation.sign_out") }</button></form>
+			}
+		}
+	}
+}
+
+templ managedGrantsEditor(page viewmodel.PageData, grants identity.ManagementGrants) {
+	<fieldset class="fieldset">
+		<legend class="fieldset-legend">{ page.T("managed.grants") }</legend>
+		<p>{ page.T("managed.grants_explanation") }</p>
+		@managedGrantCheckboxes(page, "limits", page.T("managed.grants_limits"), grants.Limits)
+		@managedGrantCheckboxes(page, "features", page.T("managed.grants_features"), grants.Features)
+		@managedGrantCheckboxes(page, "connections", page.T("managed.grants_connections"), grants.Connections)
+	</fieldset>
+}
+
+templ managedGrantCheckboxes(page viewmodel.PageData, name string, title string, right identity.ManagementRight) {
+	<fieldset class="fieldset">
+		<legend class="fieldset-legend">{ title }</legend>
+		<label><input class="checkbox" type="checkbox" name={ name + "_exercise" } value="yes" checked?={ right.Exercise }/> { page.T("managed.grants_exercise") }</label>
+		<label><input class="checkbox" type="checkbox" name={ name + "_delegate" } value="yes" checked?={ right.Delegate }/> { page.T("managed.grants_delegate") }</label>
+	</fieldset>
+}
+
+templ managedGrantsSummary(page viewmodel.PageData, grants identity.ManagementGrants) {
+	<div>
+		<h2>{ page.T("managed.grants") }</h2>
+		if grants == (identity.ManagementGrants{}) {
+			<p>{ page.T("managed.grants_none") }</p>
+		} else {
+			<ul>
+				@managedGrantSummaryRow(page, page.T("managed.grants_limits"), grants.Limits)
+				@managedGrantSummaryRow(page, page.T("managed.grants_features"), grants.Features)
+				@managedGrantSummaryRow(page, page.T("managed.grants_connections"), grants.Connections)
+			</ul>
+		}
+	</div>
+}
+
+templ managedGrantSummaryRow(page viewmodel.PageData, title string, right identity.ManagementRight) {
+	<li>
+		{ title }:
+		if right.Exercise {
+			{ page.T("managed.grants_exercise_yes") }
+		} else {
+			{ page.T("managed.grants_exercise_no") }
+		}
+		;
+		if right.Delegate {
+			{ page.T("managed.grants_delegate_yes") }
+		} else {
+			{ page.T("managed.grants_delegate_no") }
+		}
+	</li>
+}
+
+templ managedGrantsHidden(grants identity.ManagementGrants) {
+	if grants.Limits.Exercise {
+		<input type="hidden" name="limits_exercise" value="yes"/>
+	}
+	if grants.Limits.Delegate {
+		<input type="hidden" name="limits_delegate" value="yes"/>
+	}
+	if grants.Features.Exercise {
+		<input type="hidden" name="features_exercise" value="yes"/>
+	}
+	if grants.Features.Delegate {
+		<input type="hidden" name="features_delegate" value="yes"/>
+	}
+	if grants.Connections.Exercise {
+		<input type="hidden" name="connections_exercise" value="yes"/>
+	}
+	if grants.Connections.Delegate {
+		<input type="hidden" name="connections_delegate" value="yes"/>
+	}
+}
+
+templ managedWorkspaceRegister(data viewmodel.PageData, proof string) {
+	@authLayout(data, data.T("managed.register")) {
+		<h1 tabindex="-1" if data.Error == "" { autofocus }>{ data.T("managed.register") }</h1>
+		if data.Error != "" {
+			<div tabindex="-1" autofocus>@molecules.ErrorAlert(data.Error)</div>
+		}
+		<form method="post" action={ "/managed-invitations/verify/" + proof }>
+			<input type="hidden" name="csrf" value={ data.CSRF }/>
+			@atoms.PlainInput(atoms.InputProps{ID: "managed-password", Name: "password", Type: "password", Label: data.T("common.password"), Required: true, Attrs: templ.Attributes{"minlength": "12", "maxlength": "1024", "autocomplete": "new-password"}})
+			<button class="btn" type="submit">{ data.T("managed.register") }</button>
+		</form>
+	}
+}
+
+templ managedWorkspaceUnavailable(data viewmodel.PageData) {
+	@authLayout(data, data.T("managed.recipient_title")) {
+		<h1>{ data.T("managed.recipient_title") }</h1>
+		<div tabindex="-1" autofocus>@molecules.ErrorAlert(data.Error)</div>
+	}
+}

@@ -2,9 +2,13 @@ package files
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -17,9 +21,12 @@ import (
 )
 
 type s3Store struct {
-	client  *s3.Client
-	presign *s3.PresignClient
-	bucket  string
+	client                *s3.Client
+	presign               *s3.PresignClient
+	bucket                string
+	confirmedPutSemantics bool
+	versionedSnapshots    bool
+	publicationProvider   string
 }
 
 func newS3Store(ctx context.Context, cfg config.Storage) (*s3Store, error) {
@@ -33,8 +40,9 @@ func newS3Store(ctx context.Context, cfg config.Storage) (*s3Store, error) {
 			options.BaseEndpoint = aws.String(cfg.S3Endpoint)
 		}
 	})
+	providerHash := sha256.Sum256([]byte(fmt.Sprintf("%q:%q:%q:%t", cfg.S3Endpoint, cfg.S3Region, cfg.S3Bucket, cfg.S3ForcePathStyle)))
 	return &s3Store{
-		client: client, presign: s3.NewPresignClient(client), bucket: cfg.S3Bucket,
+		client: client, presign: s3.NewPresignClient(client), bucket: cfg.S3Bucket, confirmedPutSemantics: cfg.S3ConfirmedPutSemantics, versionedSnapshots: cfg.S3VersionedSnapshots, publicationProvider: hex.EncodeToString(providerHash[:]),
 	}, nil
 }
 
@@ -44,6 +52,18 @@ func (s *s3Store) Put(ctx context.Context, key string, source io.Reader, size in
 		ContentLength: aws.Int64(size), ContentType: aws.String(contentType), IfNoneMatch: aws.String("*"),
 	})
 	return err
+}
+
+func (*s3Store) FenceAndDelete(context.Context, string) error {
+	return ErrNotSupported
+}
+
+func (*s3Store) Stage(_ context.Context, key string) (*os.File, func() error, error) {
+	return s3Stage(key)
+}
+
+func (*s3Store) InspectStage(context.Context, string) (int64, func(), error) {
+	return 0, nil, ErrNotSupported
 }
 
 func (s *s3Store) Get(ctx context.Context, key string) (io.ReadCloser, error) {
@@ -94,6 +114,10 @@ func isS3NotFound(err error) bool {
 // RequiresCompletion is true because a streamed object written through the
 // application is verified by Complete before the file becomes ready.
 func (*s3Store) RequiresCompletion() bool { return true }
+
+func (s *s3Store) ProvesSuccessfulPut() bool { return s.confirmedPutSemantics && s.versionedSnapshots }
+
+func (s *s3Store) PublicationProvider() string { return s.publicationProvider }
 
 func (s *s3Store) PresignGet(ctx context.Context, key string, ttl time.Duration) (string, error) {
 	result, err := s.presign.PresignGetObject(ctx, &s3.GetObjectInput{

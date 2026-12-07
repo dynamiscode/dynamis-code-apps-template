@@ -139,4 +139,11 @@ func TestLinkLifecycle(t *testing.T) {
 	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM audit_events WHERE workspace_id = ? AND event_type LIKE 'public_intake.%'`, boot.WorkspaceID).Scan(&count); err != nil || count != 5 {
 		t.Fatalf("audit count: %d, %v", count, err)
 	}
+	now := time.Now().UTC()
+	if _, err := db.ExecContext(ctx, `INSERT INTO managed_workspace_deletions (workspace_id, deleted_at, recovery_deadline) VALUES (?, ?, ?)`, boot.WorkspaceID, now.Format(time.RFC3339Nano), now.Add(30*24*time.Hour).Format(time.RFC3339Nano)); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := svc.Resolve(ctx, newToken); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("deleted workspace intake link: %v", err)
+	}
 }

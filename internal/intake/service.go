@@ -299,11 +299,21 @@ func (s *Service) Resolve(ctx context.Context, token string) (identity.Workspace
 	}
 	var workspace identity.WorkspaceID
 	var consent string
-	err := s.db.QueryRowContext(ctx, database.Rebind(s.driver, `SELECT workspace_id, consent_text FROM public_intake_links WHERE token_hash = ?`), hashToken(token)).Scan(&workspace, &consent)
+	err := s.db.QueryRowContext(ctx, database.Rebind(s.driver, `SELECT l.workspace_id, l.consent_text FROM public_intake_links l WHERE l.token_hash = ? AND NOT EXISTS (SELECT 1 FROM managed_workspace_deletions d WHERE d.workspace_id = l.workspace_id)`), hashToken(token)).Scan(&workspace, &consent)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, "", ErrNotFound
 	}
-	return workspace, consent, err
+	if err != nil {
+		return 0, "", err
+	}
+	available, err := s.auth.FeatureAvailable(ctx, workspace, "clients")
+	if err != nil {
+		return 0, "", err
+	}
+	if !available {
+		return 0, "", ErrNotFound
+	}
+	return workspace, consent, nil
 }
 
 func (s *Service) audit(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspace identity.WorkspaceID, audit identity.AuditContext, action string) error {

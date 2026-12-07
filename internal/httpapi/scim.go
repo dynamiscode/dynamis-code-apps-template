@@ -557,6 +557,10 @@ func (h *handler) scimProblem(writer http.ResponseWriter, request *http.Request,
 		h.scimError(writer, request, status, "versionMismatch", "The entity tag is missing or stale.")
 	case errors.Is(err, identity.ErrLastOwner):
 		h.scimError(writer, request, http.StatusConflict, "mutability", "The final owner cannot be deactivated.")
+	case errors.Is(err, identity.ErrManagedWorkspaceCapacity):
+		h.scimError(writer, request, http.StatusConflict, "", "Membership capacity is exhausted. Contact the managing workspace.")
+	case errors.Is(err, identity.ErrManagedWorkspaceCapacityUncertain):
+		h.scimError(writer, request, http.StatusServiceUnavailable, "", "Capacity cannot be verified. Contact an instance administrator.")
 	case errors.Is(err, identity.ErrSCIMInvalid):
 		h.scimError(writer, request, http.StatusBadRequest, "invalidValue", "The SCIM request is invalid.")
 	default:

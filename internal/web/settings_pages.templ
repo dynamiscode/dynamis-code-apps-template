@@ -5,6 +5,7 @@ import templates "example.com/dynamis-code/apps-template/internal/web/components
 
 import atoms "example.com/dynamis-code/apps-template/internal/web/components/atoms"
 import "example.com/dynamis-code/apps-template/internal/web/viewmodel"
+import "example.com/dynamis-code/apps-template/internal/identity"
 
 
 templ generalSettingsView(data viewmodel.PageData) {
@@ -19,6 +20,9 @@ templ generalSettingsView(data viewmodel.PageData) {
 			}
 			if data.CanManage {
 				<a class="btn btn-outline" href={ "/workspaces/" + data.Workspace.ID.String() + "/settings/reminder-authority" }>{ data.T("reminder_authority.title") }</a>
+			}
+			if data.Workspace.Role == identity.Owner {
+				<a class="btn btn-outline" href={ "/workspaces/" + data.Workspace.ID.String() + "/settings/deletion" }>{ data.T("lifecycle.delete_title") }</a>
 			}
 			if data.CatalogEnabled {
 				<section class="settings-panel card min-w-0 p-5" aria-labelledby="currency-settings-title">
@@ -106,10 +110,20 @@ templ emailSettingsView(data viewmodel.PageData) {
 			if data.EmailSaved {
 				@molecules.SuccessAlert(data.T("email.saved"))
 			}
+			if data.CanReadWorkspaceEmail {
+				<section aria-labelledby="email-effective-title">
+					<h2 id="email-effective-title">{ data.T("email.effective_title") }</h2>
+					@connectionSummary(data, data.EmailSettings.Effective)
+					if data.EmailSettings.Effective.Locked {
+						<p>{ data.T("email.managed_locked") }</p>
+					}
+				</section>
+			}
+			<p>{ data.T("email.rotation_warning") }</p>
 			if data.CanReadWorkspaceEmail && data.EmailSettings.Configured {
-				<p>{ data.T("email.configured") }</p>
+				<p>{ data.T("email.local_configured") }</p>
 			} else if data.CanReadWorkspaceEmail {
-				<p>{ data.T("email.not_configured") }</p>
+				<p>{ data.T("email.local_not_configured") }</p>
 			}
 			if data.EmailSettings.Provider == "resend" || data.EmailSettings.Provider == "postmark" {
 				<p>{ data.T("email.domain_status") }: <code>
@@ -123,7 +137,7 @@ templ emailSettingsView(data viewmodel.PageData) {
 			<section class="settings-panel card min-w-0 p-5" aria-label={ data.T("email.title") }>
 				<form action={ "/workspaces/" + data.Workspace.ID.String() + "/settings/email" } method="post" data-dirty-track data-unsaved-warning>
 					<input type="hidden" name="csrf" value={ data.CSRF }/>
-					<fieldset disabled?={ !data.CanUpdateWorkspaceEmail }>
+					<fieldset disabled?={ !data.CanUpdateWorkspaceEmail || data.EmailSettings.Effective.Locked }>
 					@atoms.Select(atoms.SelectProps{
 						ID: "email-provider", Name: "provider", Label: data.T("email.provider"),
 						Options: []atoms.SelectOption{
@@ -165,7 +179,7 @@ templ emailSettingsView(data viewmodel.PageData) {
 						@atoms.PlainInput(atoms.InputProps{ID: "email-account-token", Name: "account_token", Type: "password", Label: data.T("email.account_token"), MaxLength: "1024", Attrs: templ.Attributes{"autocomplete": "new-password", "aria-describedby": "email-account-token-help"}})
 					</fieldset>
 					</fieldset>
-					if data.CanUpdateWorkspaceEmail {
+					if data.CanUpdateWorkspaceEmail && !data.EmailSettings.Effective.Locked {
 						@molecules.SubmitButton(data.T("email.save"), nil)
 					}
 				</form>

@@ -17,10 +17,11 @@ base=$(git -C "$repo" rev-parse HEAD)
 cat > "$work/bin/go" <<'EOF'
 #!/bin/sh
 printf '%s\n' "$*" >> "$GO_CALLS"
+cat >> "$work_stdin"
 exit "${GO_EXIT:-0}"
 EOF
 chmod +x "$work/bin/go"
-export GO_CALLS="$work/calls" PATH="$work/bin:$PATH"
+export GO_CALLS="$work/calls" PATH="$work/bin:$PATH" work_stdin="$work/go-stdin"
 
 run() { (cd "$repo" && sh "$script" "$@"); }
 contains() {
@@ -29,52 +30,90 @@ contains() {
 		return 1
 	fi
 }
-stage='unrelated changes skip the matrix'
+stage='unrelated changes skip affected and quick checks'
 printf 'unrelated\n' >> "$repo/docs/guide.md"
-run "$base" > "$work/output"
+run affected "$base" > "$work/output"
+contains 'skipped' "$work/output"
+run quick "$base" > "$work/output"
 contains 'skipped' "$work/output"
 if [ -e "$GO_CALLS" ]; then
 	echo 'unrelated changes unexpectedly ran Go tests' >&2; exit 1
 fi
 
-stage='unstaged code change runs the matrix'
+stage='unstaged shared code runs all template tests'
 printf 'changed\n' >> "$repo/internal/web/handler.go"
-run "$base" > "$work/output"
-contains 'testing generated profile matrix' "$work/output"
-contains 'TestGenerateCatalogProfile' "$GO_CALLS"
-contains 'TestGenerateWithClientsAndFilesProfilesBuilds' "$GO_CALLS"
-contains '-count=1' "$GO_CALLS"
-stage='preflight reruns the matrix'
-run "$base" > "$work/output"
+run affected "$base" > "$work/output"
+contains 'testing all profiles' "$work/output"
+contains '^test -count=1 -timeout 30m ./cmd/template-init$' "$GO_CALLS"
+stage='quick checks do not run generated builds'
+: > "$GO_CALLS"
+run quick "$base" > "$work/output"
+contains 'TestCatalogProfileRequiresIdentity' "$GO_CALLS"
+contains 'TestParseProfilesClientsRequiresIdentityAndAgent' "$GO_CALLS"
+contains 'TestParseProfilesTransactionsRequiresIdentityAndClients' "$GO_CALLS"
+if grep -q 'TestGenerate' "$GO_CALLS"; then
+	echo 'quick checks unexpectedly ran generated builds' >&2; exit 1
+fi
+stage='preflight reruns affected checks'
+: > "$GO_CALLS"
+run affected "$base" > "$work/output"
+run affected "$base" > "$work/output"
 if [ "$(wc -l < "$GO_CALLS" | tr -d ' ')" != 2 ]; then
 	echo 'expected two Go test invocations' >&2; exit 1
 fi
 stage='matrix failure propagates'
-if (GO_EXIT=1; export GO_EXIT; run "$base") > "$work/output" 2>&1; then
+if (GO_EXIT=1; export GO_EXIT; run affected "$base") > "$work/output" 2>&1; then
 	echo 'failed profile test unexpectedly passed' >&2; exit 1
 fi
 stage='staged code change runs the matrix'
 git -C "$repo" add internal/web/handler.go
-run "$base" > "$work/output"
-contains 'testing generated profile matrix' "$work/output"
+run affected "$base" > "$work/output"
+contains 'testing all profiles' "$work/output"
 git -C "$repo" commit -qm change
 stage='committed code change runs the matrix'
-run "$base" > "$work/output"
-contains 'testing generated profile matrix' "$work/output"
+run affected "$base" > "$work/output"
+contains 'testing all profiles' "$work/output"
 stage='deleted code runs the matrix'
 rm "$repo/internal/web/handler.go"
-run HEAD > "$work/output"
-contains 'testing generated profile matrix' "$work/output"
+run affected HEAD > "$work/output"
+contains 'testing all profiles' "$work/output"
 printf 'base\nchanged\n' > "$repo/internal/web/handler.go"
 stage='untracked code runs the matrix'
 printf 'new\n' > "$repo/internal/web/new.go"
-run HEAD > "$work/output"
-contains 'testing generated profile matrix' "$work/output"
+run affected HEAD > "$work/output"
+contains 'testing all profiles' "$work/output"
 stage='missing base is rejected'
-if run missing-base > "$work/output" 2>&1; then
+if run affected missing-base > "$work/output" 2>&1; then
 	echo 'missing base unexpectedly passed' >&2; exit 1
 fi
 contains 'base commit not found' "$work/output"
+
+stage='explicit full command runs every template test'
+: > "$GO_CALLS"
+run full > "$work/output"
+contains '^test -count=1 -timeout 30m ./cmd/template-init$' "$GO_CALLS"
+stage='explicit profile selection'
+for profile in catalog files clients agent transactions; do
+	: > "$GO_CALLS"
+	run profile "$profile" > "$work/output"
+	contains "selected profile: $profile" "$work/output"
+	case "$profile" in
+		catalog) contains 'Catalog' "$GO_CALLS" ;;
+		files) contains 'Files' "$GO_CALLS" ;;
+		clients) contains 'Clients' "$GO_CALLS" ;;
+		agent) contains 'Agent' "$GO_CALLS" ;;
+		transactions) contains 'Transactions' "$GO_CALLS" ;;
+	esac
+done
+if run profile unknown > "$work/output" 2>&1; then
+	echo 'unknown profile unexpectedly passed' >&2; exit 1
+fi
+if (GO_EXIT=1; export GO_EXIT; run profile catalog) > "$work/output" 2>&1; then
+	echo 'failed selected profile unexpectedly passed' >&2; exit 1
+fi
+if (GO_EXIT=1; export GO_EXIT; run full) > "$work/output" 2>&1; then
+	echo 'failed full check unexpectedly passed' >&2; exit 1
+fi
 
 stage='pre-push hook setup'
 template=$(CDPATH= cd -- "$(dirname "$script")/.." && pwd)
@@ -84,11 +123,12 @@ mkdir -p "$push_repo/scripts" "$push_repo/internal/web" "$push_repo/docs"
 cp "$template/Makefile" "$push_repo/Makefile"
 cp "$script" "$push_repo/scripts/profile-preflight.sh"
 cat > "$push_repo/scripts/check-js-actions.mjs" <<'EOF'
-import { appendFileSync, existsSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 appendFileSync(process.env.CHECK_CALLS, 'checked\n');
+appendFileSync(process.env.CHECK_STDIN, readFileSync(0));
 if (existsSync(process.env.CHECK_FAIL)) process.exitCode = 1;
 EOF
-export CHECK_CALLS="$work/check-calls" CHECK_FAIL="$work/check-fail"
+export CHECK_CALLS="$work/check-calls" CHECK_FAIL="$work/check-fail" CHECK_STDIN="$work/check-stdin"
 printf 'base\n' > "$push_repo/internal/web/handler.go"
 printf 'base\n' > "$push_repo/docs/guide.md"
 git -C "$push_repo" init -q
@@ -115,18 +155,18 @@ fi
 
 stage='pre-push does not expose remote or stdin data'
 (cd "$push_repo" && printf 'secret-token\n' | sh "$template/.githooks/pre-push" origin 'https://secret-token@example.invalid/repo') > "$work/output" 2>&1
-if grep -q 'secret-token' "$work/output"; then
+if grep -q 'secret-token' "$work/output" || [ -s "$CHECK_STDIN" ]; then
 	echo 'pre-push exposed hook data' >&2; exit 1
 fi
 
-stage='pre-push rejects matrix failure'
+stage='pre-push rejects quick check failure'
 printf 'changed\n' >> "$push_repo/internal/web/handler.go"
 git -C "$push_repo" add internal/web/handler.go
 git -C "$push_repo" -c core.hooksPath=/dev/null commit -qm code
 if (GO_EXIT=1; export GO_EXIT; git -C "$push_repo" -c core.hooksPath="$template/.githooks" push "$remote" HEAD:refs/heads/main) > "$work/output" 2>&1; then
-	echo 'push unexpectedly passed a failed matrix' >&2; exit 1
+	echo 'push unexpectedly passed a failed quick check' >&2; exit 1
 fi
-contains 'TestGenerateCatalogProfile' "$GO_CALLS"
+contains 'TestCatalogProfileRequiresIdentity' "$GO_CALLS"
 
 stage='pre-push rejects missing base'
 git -C "$push_repo" update-ref -d refs/remotes/origin/main
@@ -136,9 +176,14 @@ fi
 contains 'base commit not found' "$work/output"
 git -C "$push_repo" update-ref refs/remotes/origin/main "$push_base"
 
-stage='pre-push accepts passing matrix'
+stage='pre-push accepts passing quick checks'
 git -C "$push_repo" -c core.hooksPath="$template/.githooks" push "$remote" HEAD:refs/heads/main > "$work/output" 2>&1
-contains 'testing generated profile matrix' "$work/output"
+contains 'checking profile constraints' "$work/output"
+stage='pre-push does not pass stdin to Go'
+(cd "$push_repo" && printf 'secret-token\n' | sh "$template/.githooks/pre-push" origin 'https://secret-token@example.invalid/repo') > "$work/output" 2>&1
+if [ -s "$work_stdin" ] || grep -q 'secret-token' "$work/output"; then
+	echo 'pre-push exposed hook data to Go' >&2; exit 1
+fi
 
 stage='pre-push rejects a failed reviewed asset check'
 rm "$CHECK_CALLS"

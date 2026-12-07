@@ -120,16 +120,18 @@ const (
 )
 
 type Storage struct {
-	Driver            StorageDriver
-	LocalPath         string
-	S3Endpoint        string
-	S3Region          string
-	S3Bucket          string
-	S3Prefix          string
-	S3ForcePathStyle  bool
-	MaxObjectBytes    int64
-	MaxWorkspaceBytes int64
-	SignedURLTTL      time.Duration
+	Driver                  StorageDriver
+	LocalPath               string
+	S3Endpoint              string
+	S3Region                string
+	S3Bucket                string
+	S3Prefix                string
+	S3ForcePathStyle        bool
+	S3ConfirmedPutSemantics bool
+	S3VersionedSnapshots    bool
+	MaxObjectBytes          int64
+	MaxWorkspaceBytes       int64
+	SignedURLTTL            time.Duration
 }
 
 type OIDC struct {
@@ -385,6 +387,14 @@ func loadStorage(lookup LookupEnv) (Storage, error) {
 	if err != nil {
 		return Storage{}, err
 	}
+	storage.S3ConfirmedPutSemantics, err = boolValue(lookup, "STORAGE_S3_CONFIRMED_PUT_SEMANTICS", false)
+	if err != nil {
+		return Storage{}, err
+	}
+	storage.S3VersionedSnapshots, err = boolValue(lookup, "STORAGE_S3_VERSIONED_SNAPSHOTS", false)
+	if err != nil {
+		return Storage{}, err
+	}
 	if storage.S3Prefix != "" && (strings.ContainsAny(storage.S3Prefix, "\\\x00") || strings.Contains(storage.S3Prefix, "..")) {
 		return Storage{}, fmt.Errorf("STORAGE_S3_PREFIX must be a safe object prefix")
 	}
@@ -397,6 +407,9 @@ func loadStorage(lookup LookupEnv) (Storage, error) {
 	}
 	if driver == StorageS3 && storage.S3Bucket == "" {
 		return Storage{}, fmt.Errorf("STORAGE_S3_BUCKET is required when STORAGE_DRIVER is %q", StorageS3)
+	}
+	if driver == StorageS3 && storage.S3ConfirmedPutSemantics && storage.S3Endpoint == "" {
+		return Storage{}, fmt.Errorf("STORAGE_S3_ENDPOINT is required when STORAGE_S3_CONFIRMED_PUT_SEMANTICS is true")
 	}
 	return storage, nil
 }

@@ -68,9 +68,15 @@ func (h *handler) deleteClient(writer http.ResponseWriter, request *http.Request
 		h.invalidRequest(writer, request, "The request parameters are invalid.")
 		return
 	}
-	principal, ok := h.workspaceBearer(writer, request, workspaceID, "clients:delete")
+	principal, ok := h.workspaceBearer(writer, request, workspaceID, "")
 	if !ok {
 		return
+	}
+	if _, err := h.identity.PlanResourceAccess(request.Context(), principal, workspaceID, "clients:delete"); err != nil {
+		if _, err := h.identity.PlanOwnerRecoveryAccess(request.Context(), principal, workspaceID, "clients:delete"); err != nil {
+			writeProblem(writer, request, http.StatusForbidden, "insufficient-scope", "The credential lacks the required scope.")
+			return
+		}
 	}
 	if err := h.clients.Delete(request.Context(), principal, workspaceID, clientID, h.auditContext(request)); err != nil {
 		h.clientMutationError(writer, request, principal, err)

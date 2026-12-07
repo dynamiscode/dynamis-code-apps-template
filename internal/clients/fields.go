@@ -70,6 +70,9 @@ func (s *Service) DefineField(
 		return Field{}, err
 	}
 	defer tx.Rollback()
+	if err := s.admitMutation(ctx, tx, workspaceID); err != nil {
+		return Field{}, err
+	}
 	if _, err := s.auth.AuthorizePrincipalInTx(
 		ctx, tx, actor, workspaceID, identity.Permission("client_fields:create"),
 	); err != nil {
@@ -160,6 +163,9 @@ func (s *Service) setFieldArchived(
 		return Field{}, err
 	}
 	defer tx.Rollback()
+	if err := s.admitMutation(ctx, tx, workspaceID); err != nil {
+		return Field{}, err
+	}
 	permission := identity.Permission("client_fields:restore")
 	if archive {
 		permission = "client_fields:archive"

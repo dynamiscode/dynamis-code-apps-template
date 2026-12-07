@@ -1,0 +1,96 @@
+package web
+
+import "example.com/dynamis-code/apps-template/internal/platform/id"
+import molecules "example.com/dynamis-code/apps-template/internal/web/components/molecules"
+import templates "example.com/dynamis-code/apps-template/internal/web/components/templates"
+
+templ managementPresetApplyPage(data managementPresetApplyData) {
+	@templates.DashboardShell(data.Editor.Page, templates.DashboardSettings) {
+		<div class="settings-page">
+			<h1 tabindex="-1" if !data.Editor.Error { autofocus }>{ data.Editor.Page.T("preset.apply_title") }</h1>
+			<a class="link" href={ "/workspaces/" + data.Editor.Page.Workspace.ID.String() + "/settings/managed-workspaces" }>{ data.Editor.Page.T("managed.title") }</a>
+			if data.TargetName != "" {
+				<p>{ data.Editor.Page.T("preset.target", map[string]any{"workspace": data.TargetName}) }</p>
+			}
+			<p>{ data.Editor.Page.T("preset.customize_help") }</p>
+			if data.Editor.Error {
+				if data.Unavailable != "" {
+					<div tabindex="-1" autofocus>@molecules.ErrorAlert(data.Editor.Page.T("preset.unavailable", map[string]any{"control": data.Editor.Page.T("managed.feature_" + data.Unavailable)}))</div>
+				} else if data.Stale {
+					<div tabindex="-1" autofocus>@molecules.ErrorAlert(data.Editor.Page.T("preset.review_stale"))</div>
+				} else {
+					<div tabindex="-1" autofocus>@molecules.ErrorAlert(data.Editor.Page.T("preset.apply_failed"))</div>
+				}
+			}
+			if data.Invitation && !data.ModeEnabled {
+				<p>{ data.Editor.Page.T("managed.single_mode") }</p>
+			}
+			if data.Notice != "" {
+				<p role="status">{ data.Editor.Page.T(data.Notice) }</p>
+			}
+			if data.Warning != "" {
+				<div tabindex="-1" autofocus>@molecules.ErrorAlert(data.Warning)</div>
+			}
+			if data.Link != "" {
+				<p role="status">{ data.Editor.Page.T("managed.link_ready") }</p>
+				<label for="preset-invitation-link">{ data.Editor.Page.T("managed.copy_link") }</label>
+				<input class="input" id="preset-invitation-link" value={ data.Link } readonly/>
+			}
+			if data.Review {
+				<h2>{ data.Editor.Page.T("preset.review") }</h2>
+				if data.Invitation {
+					<p>{ data.Editor.Page.T("common.email") }: { data.Editor.Values.Get("email") }</p>
+					<p>{ data.Editor.Page.T("preset.invitation_capture") }</p>
+				} else if data.RequiresApproval {
+					<p>{ data.Editor.Page.T("preset.pending_help") }</p>
+				}
+				if data.Controls.Grants != nil {
+					@managedGrantsSummary(data.Editor.Page, *data.Controls.Grants)
+				} else if data.Invitation {
+					<p>{ data.Editor.Page.T("managed.grants_none") }</p>
+				} else {
+					<p>{ data.Editor.Page.T("managed.grants") }: { data.Editor.Page.T("preset.unchanged") }</p>
+				}
+				@managementPresetSummary(data.Editor.Page, data.Controls)
+				@presetConnectionSummary(data.Editor.Page, data.Connection)
+				<form method="post" action={ data.Editor.Path } data-unsaved-warning data-dirty-on-load>
+					<input type="hidden" name="csrf" value={ data.Editor.Page.CSRF }/>
+					<input type="hidden" name="review_token" value={ data.ReviewToken }/>
+					for name, values := range data.Editor.Values {
+						if name != "csrf" && name != "action" && name != "review_token" {
+							for _, value := range values {
+								<input type="hidden" name={ name } value={ value }/>
+							}
+						}
+					}
+					<button class="btn btn-outline" type="submit" name="action" value="edit">{ data.Editor.Page.T("preset.edit") }</button>
+					if data.Invitation {
+						<button class="btn" type="submit" name="action" value="send" disabled?={ !data.ModeEnabled }>{ data.Editor.Page.T("managed.send") }</button>
+					} else {
+						<button class="btn" type="submit" name="action" value="apply">{ data.Editor.Page.T("preset.apply") }</button>
+					}
+				</form>
+			} else {
+				<form method="post" action={ data.Editor.Path } data-unsaved-warning data-dirty-on-load?={ data.Editor.Error || data.Editor.Values.Get("preset_id") != "" }>
+					<input type="hidden" name="csrf" value={ data.Editor.Page.CSRF }/>
+					<input type="hidden" name="preset_id" value={ data.Editor.Values.Get("preset_id") }/>
+					if data.Invitation {
+						<label for="preset-email">{ data.Editor.Page.T("common.email") }</label>
+						<input class="input" type="email" id="preset-email" name="email" value={ data.Editor.Values.Get("email") } required/>
+					}
+					<label for="selected_preset">{ data.Editor.Page.T("preset.choose") }</label>
+					<select class="select" id="selected_preset" name="selected_preset">
+						<option value="">{ data.Editor.Page.T("preset.choose_prompt") }</option>
+						for _, preset := range data.Editor.Presets {
+							<option value={ id.EncodeKey(id.TypeManagementPreset, preset.ID) } selected?={ data.SelectedPreset == id.EncodeKey(id.TypeManagementPreset, preset.ID) }>{ preset.Name }</option>
+						}
+					</select>
+					<label><input class="checkbox" type="checkbox" name="confirm_replace" value="yes"/> { data.Editor.Page.T("preset.replace_confirm") }</label>
+					<button class="btn btn-outline" type="submit" name="action" value="load" formnovalidate>{ data.Editor.Page.T("preset.load") }</button>
+					@presetControlsEditor(data.Editor)
+					<button class="btn" type="submit" name="action" value="review" disabled?={ data.Invitation && !data.ModeEnabled }>{ data.Editor.Page.T("preset.review") }</button>
+				</form>
+			}
+		</div>
+	}
+}

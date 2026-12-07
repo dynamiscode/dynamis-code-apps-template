@@ -10,6 +10,7 @@ import (
 	"net/mail"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"example.com/dynamis-code/apps-template/internal/platform/config"
@@ -30,16 +31,18 @@ var (
 )
 
 type Service struct {
-	db             *sql.DB
-	driver         config.DatabaseDriver
-	logger         *slog.Logger
-	now            func() time.Time
-	passwordParams passwordParams
-	dummyHash      string
-	mfa            MFAConfig
-	webauthn       *webauthnlib.WebAuthn
+	db              *sql.DB
+	driver          config.DatabaseDriver
+	logger          *slog.Logger
+	now             func() time.Time
+	passwordParams  passwordParams
+	dummyHash       string
+	mfa             MFAConfig
+	webauthn        *webauthnlib.WebAuthn
+	singleWorkspace atomic.Bool
 	// oauthClientLimit bounds MCP OAuth client registrations (see mcp_oauth.go).
-	oauthClientLimit int
+	oauthClientLimit  int
+	presetConnections ManagedPresetConnections
 }
 
 func NewService(db *sql.DB, driver config.DatabaseDriver) (*Service, error) {
@@ -132,6 +135,9 @@ func (s *Service) BootstrapFirstOwner(
 	).Scan(&workspaceID); err != nil {
 		return BootstrapResult{}, fmt.Errorf("create first workspace: %w", err)
 	}
+	if err := s.recordWorkspaceCreator(ctx, tx, workspaceID, userID); err != nil {
+		return BootstrapResult{}, err
+	}
 	if _, err := s.exec(ctx, tx, `
 		INSERT INTO workspace_members (workspace_id, user_id, role, created_at)
 		VALUES (?, ?, ?, ?)
@@ -194,8 +200,17 @@ func (s *Service) CreateWorkspace(
 	input WorkspaceCreateInput,
 	audit AuditContext,
 ) (WorkspaceID, error) {
+	return retryWorkspaceAdmission(ctx, func() (WorkspaceID, error) {
+		return s.createWorkspace(ctx, actor, input, audit)
+	})
+}
+
+func (s *Service) createWorkspace(ctx context.Context, actor Principal, input WorkspaceCreateInput, audit AuditContext) (WorkspaceID, error) {
 	if actor.UserID == 0 || actor.AuthMethod == "" {
 		return 0, ErrForbidden
+	}
+	if s.singleWorkspace.Load() {
+		return 0, ErrWorkspaceCreationDisabled
 	}
 	if actor.AuthLevel < AuthLevelMFA {
 		required, err := s.mfaRequiredForRole(ctx, actor.UserID, Owner)
@@ -226,12 +241,22 @@ func (s *Service) CreateWorkspace(
 		return 0, err
 	}
 	defer tx.Rollback()
+	if err := s.checkWorkspaceCreatorAllowance(ctx, tx, actor.UserID); err != nil {
+		if errors.Is(err, ErrWorkspaceCreatorUnknown) {
+			_ = tx.Rollback()
+			return 0, s.reportManagedCapacityUncertainty(ctx, actor, audit, err)
+		}
+		return 0, err
+	}
 	var workspaceID WorkspaceID
 	if err := s.queryRow(ctx, tx,
 		"INSERT INTO workspaces (name, locale, created_at) VALUES (?, ?, ?) RETURNING id",
 		name, workspaceLocale, timestamp(now),
 	).Scan(&workspaceID); err != nil {
 		return 0, fmt.Errorf("create workspace: %w", err)
+	}
+	if err := s.recordWorkspaceCreator(ctx, tx, workspaceID, actor.UserID); err != nil {
+		return 0, err
 	}
 	if _, err := s.exec(ctx, tx, `
 		INSERT INTO workspace_members (workspace_id, user_id, role, created_at)
@@ -322,8 +347,9 @@ func (s *Service) authorize(
 	var memberID MemberID
 	var role Role
 	if err := s.queryRow(ctx, queryer, `
-		SELECT id, role FROM workspace_members
-		WHERE workspace_id = ? AND user_id = ?
+		SELECT m.id, m.role FROM workspace_members m
+		WHERE m.workspace_id = ? AND m.user_id = ?
+		AND NOT EXISTS (SELECT 1 FROM managed_workspace_deletions d WHERE d.workspace_id = m.workspace_id)
 	`, workspaceID, userID).Scan(&memberID, &role); err != nil {
 		return Principal{}, ErrForbidden
 	}
@@ -333,6 +359,15 @@ func (s *Service) authorize(
 	}
 	if permission != "" && !permissions[permission] {
 		return Principal{}, ErrForbidden
+	}
+	if feature := featureForPermission(permission); feature != "" {
+		allowed, err := s.featureAvailable(ctx, queryer, workspaceID, feature)
+		if err != nil {
+			return Principal{}, err
+		}
+		if !allowed {
+			return Principal{}, ErrForbidden
+		}
 	}
 	return Principal{
 		UserID:      userID,
@@ -370,7 +405,8 @@ func (s *Service) ListWorkspaces(
 		SELECT w.id, w.name, m.role, w.locale
 		FROM workspace_members m
 		JOIN workspaces w ON w.id = m.workspace_id
-		WHERE m.user_id = ? ORDER BY lower(w.name), w.id
+		WHERE m.user_id = ? AND NOT EXISTS (SELECT 1 FROM managed_workspace_deletions d WHERE d.workspace_id = w.id)
+		ORDER BY lower(w.name), w.id
 	`), userID)
 	if err != nil {
 		return nil, err
@@ -395,8 +431,9 @@ func (s *Service) DefaultWorkspaceID(
 ) (WorkspaceID, bool, error) {
 	var workspaceID WorkspaceID
 	err := s.db.QueryRowContext(ctx, s.bind(`
-		SELECT workspace_id FROM workspace_members
-		WHERE user_id = ? ORDER BY created_at, workspace_id LIMIT 1
+		SELECT m.workspace_id FROM workspace_members m
+		WHERE m.user_id = ? AND NOT EXISTS (SELECT 1 FROM managed_workspace_deletions d WHERE d.workspace_id = m.workspace_id)
+		ORDER BY m.created_at, m.workspace_id LIMIT 1
 	`), userID).Scan(&workspaceID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, false, nil
@@ -577,6 +614,20 @@ func (s *Service) AddMember(
 	role Role,
 	audit AuditContext,
 	roleIDs ...WorkspaceRoleID,
+) error {
+	_, err := retryMembershipAdmission(ctx, func() (WorkspaceID, error) {
+		return 0, s.addMember(ctx, actor, userID, role, audit, roleIDs...)
+	})
+	return err
+}
+
+func (s *Service) addMember(
+	ctx context.Context,
+	actor Principal,
+	userID UserID,
+	role Role,
+	audit AuditContext,
+	roleIDs ...WorkspaceRoleID,
 ) (resultErr error) {
 	defer func() {
 		if errors.Is(resultErr, ErrForbidden) {
@@ -644,6 +695,13 @@ func (s *Service) AddMember(
 			return ErrNotFound
 		}
 		return errors.New("user is already a workspace member")
+	}
+	if err := s.admitManagedWorkspaceGrowth(ctx, tx, actor.WorkspaceID, 0, 1); err != nil {
+		if errors.Is(err, ErrManagedWorkspaceCapacityUncertain) {
+			_ = tx.Rollback()
+			return s.reportManagedCapacityUncertainty(ctx, actor, audit, err)
+		}
+		return err
 	}
 	var memberID MemberID
 	if err := s.queryRow(ctx, tx, `
@@ -724,9 +782,9 @@ func (s *Service) ChangeMemberRole(
 		return ErrForbidden
 	}
 	if _, err := s.exec(ctx, tx, `
-		UPDATE workspace_members SET role = ?
+		UPDATE workspace_members SET role = ?, management_role_revision = management_role_revision + CASE WHEN role <> ? THEN 1 ELSE 0 END
 		WHERE workspace_id = ? AND user_id = ?
-	`, role, actor.WorkspaceID, userID); err != nil {
+	`, role, role, actor.WorkspaceID, userID); err != nil {
 		return err
 	}
 	if err := s.ensureSCIMMembership(ctx, tx, actor.WorkspaceID, userID, role, true, timestamp(now)); err != nil {
@@ -879,6 +937,12 @@ func (s *Service) removeWorkspaceMembershipTx(ctx context.Context, tx *sql.Tx, a
 	if _, err := s.exec(ctx, tx, `INSERT INTO workspace_role_revisions (workspace_id, revision) VALUES (?, 1) ON CONFLICT(workspace_id) DO UPDATE SET revision = workspace_role_revisions.revision + 1`, actor.WorkspaceID); err != nil {
 		return err
 	}
+	if _, err := s.exec(ctx, tx, `UPDATE managed_workspace_grant_proposals SET proposer_role_revision = -1 WHERE managing_workspace_id = ? AND proposed_by_user_id = ? AND resolved_at IS NULL`, actor.WorkspaceID, userID); err != nil {
+		return err
+	}
+	if _, err := s.exec(ctx, tx, `DELETE FROM managed_workspace_grant_reviews WHERE managing_workspace_id = ? AND actor_user_id = ?`, actor.WorkspaceID, userID); err != nil {
+		return err
+	}
 	if _, err := s.exec(ctx, tx, `DELETE FROM workspace_members WHERE workspace_id = ? AND user_id = ?`, actor.WorkspaceID, userID); err != nil {
 		return err
 	}
@@ -912,10 +976,12 @@ func normalizeEmail(raw string) (string, error) {
 	return value, nil
 }
 
+var ErrInvalidWorkspaceName = errors.New("workspace name must be 1 to 120 characters")
+
 func validateWorkspaceName(raw string) (string, error) {
 	name := strings.TrimSpace(raw)
 	if name == "" || len(name) > 120 {
-		return "", errors.New("workspace name must be 1 to 120 characters")
+		return "", ErrInvalidWorkspaceName
 	}
 	return name, nil
 }

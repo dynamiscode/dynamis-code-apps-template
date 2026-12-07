@@ -3,6 +3,7 @@ package identity
 import (
 	"context"
 	"database/sql"
+	"strings"
 
 	"example.com/dynamis-code/apps-template/internal/platform/id"
 )
@@ -53,16 +54,49 @@ func (s *Service) PlanResourceAccessInTx(ctx context.Context, tx *sql.Tx, actor 
 	return s.planResourceAccess(ctx, tx, actor, workspaceID, permission)
 }
 
+// PlanOwnerRecoveryAccessInTx is only for owner export and permanent deletion.
+// It retains current membership, permission, and token scope checks.
+func (s *Service) PlanOwnerRecoveryAccessInTx(ctx context.Context, tx *sql.Tx, actor Principal, workspaceID WorkspaceID, permission Permission) (ResourceAccessPlan, error) {
+	return s.planOwnerRecoveryAccess(ctx, tx, actor, workspaceID, permission)
+}
+
+func (s *Service) PlanOwnerRecoveryAccess(ctx context.Context, actor Principal, workspaceID WorkspaceID, permission Permission) (ResourceAccessPlan, error) {
+	return s.planOwnerRecoveryAccess(ctx, s.db, actor, workspaceID, permission)
+}
+
+func (s *Service) planOwnerRecoveryAccess(ctx context.Context, q rowQueryer, actor Principal, workspaceID WorkspaceID, permission Permission) (ResourceAccessPlan, error) {
+	if !strings.HasSuffix(string(permission), ":read") && !strings.HasSuffix(string(permission), ":delete") {
+		return ResourceAccessPlan{}, ErrForbidden
+	}
+	return s.resourceAccess(ctx, q, actor, workspaceID, permission, true)
+}
+
 func (s *Service) planResourceAccess(ctx context.Context, q rowQueryer, actor Principal, workspaceID WorkspaceID, permission Permission) (ResourceAccessPlan, error) {
+	return s.resourceAccess(ctx, q, actor, workspaceID, permission, false)
+}
+
+func (s *Service) resourceAccess(ctx context.Context, q rowQueryer, actor Principal, workspaceID WorkspaceID, permission Permission, ownerRecovery bool) (ResourceAccessPlan, error) {
 	if actor.WorkspaceID != workspaceID || actor.UserID == 0 || permission == "" {
 		return ResourceAccessPlan{}, ErrForbidden
 	}
 	if !s.credentialAllows(ctx, q, actor, permission) {
 		return ResourceAccessPlan{}, ErrForbidden
 	}
+	if feature := featureForPermission(permission); feature != "" && !ownerRecovery {
+		allowed, err := s.featureAvailable(ctx, q, workspaceID, feature)
+		if err != nil {
+			return ResourceAccessPlan{}, err
+		}
+		if !allowed {
+			return ResourceAccessPlan{}, ErrForbidden
+		}
+	}
 	var memberID MemberID
 	var role Role
-	if err := s.queryRow(ctx, q, `SELECT id, role FROM workspace_members WHERE workspace_id = ? AND user_id = ?`, workspaceID, actor.UserID).Scan(&memberID, &role); err != nil {
+	if err := s.queryRow(ctx, q, `SELECT m.id, m.role FROM workspace_members m WHERE m.workspace_id = ? AND m.user_id = ? AND NOT EXISTS (SELECT 1 FROM managed_workspace_deletions d WHERE d.workspace_id = m.workspace_id)`, workspaceID, actor.UserID).Scan(&memberID, &role); err != nil {
+		return ResourceAccessPlan{}, ErrForbidden
+	}
+	if ownerRecovery && role != Owner {
 		return ResourceAccessPlan{}, ErrForbidden
 	}
 	plan := ResourceAccessPlan{UserID: actor.UserID}

@@ -205,6 +205,8 @@ func (h *Handler) oidcCallback(request *http.Request) (result authPageOutput) {
 		returnTo := "/"
 		if h.invitationReturnActive(request) {
 			returnTo = invitationContinuePath
+		} else if h.managedInvitationActive(request) {
+			returnTo = managedInvitationContinuePath
 		}
 		result.kind, result.challenge, result.target = authPageOIDCMFA, challenge, returnTo
 		return
@@ -217,6 +219,8 @@ func (h *Handler) oidcCallback(request *http.Request) (result authPageOutput) {
 	result.kind, result.session, result.target = authPageOIDCSignedIn, session, "/"
 	if h.invitationReturnActive(request) {
 		result.target = invitationContinuePath
+	} else if h.managedInvitationActive(request) {
+		result.target = managedInvitationContinuePath
 	}
 	return
 }

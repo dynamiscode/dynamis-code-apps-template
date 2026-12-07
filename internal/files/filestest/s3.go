@@ -34,7 +34,7 @@ func S3Endpoint(t testing.TB) string {
 	t.Setenv("AWS_SHARED_CREDENTIALS_FILE", filepath.Join(t.TempDir(), "credentials"))
 	t.Setenv("AWS_EC2_METADATA_DISABLED", "true")
 
-	server := httptest.NewServer(&fakeS3{objects: map[string][]byte{}, types: map[string]string{}})
+	server := httptest.NewServer(&fakeS3{objects: map[string][]fakeS3Version{}})
 	t.Cleanup(server.Close)
 	return server.URL
 }
@@ -42,8 +42,14 @@ func S3Endpoint(t testing.TB) string {
 // fakeS3 is a minimal path-style S3 endpoint.
 type fakeS3 struct {
 	mu      sync.Mutex
-	objects map[string][]byte
-	types   map[string]string
+	objects map[string][]fakeS3Version
+	nextID  uint64
+}
+
+type fakeS3Version struct {
+	id          string
+	body        []byte
+	contentType string
 }
 
 func (f *fakeS3) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -83,25 +89,38 @@ func (f *fakeS3) put(w http.ResponseWriter, r *http.Request) {
 		writeFakeS3Error(w, http.StatusPreconditionFailed, "PreconditionFailed", "object exists")
 		return
 	}
-	f.objects[r.URL.Path] = body
-	f.types[r.URL.Path] = r.Header.Get("Content-Type")
+	f.nextID++
+	version := fakeS3Version{id: strconv.FormatUint(f.nextID, 10), body: body, contentType: r.Header.Get("Content-Type")}
+	f.objects[r.URL.Path] = append(f.objects[r.URL.Path], version)
+	w.Header().Set("x-amz-version-id", version.id)
 	w.WriteHeader(http.StatusOK)
 }
 
 func (f *fakeS3) get(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	body, exists := f.objects[r.URL.Path]
-	if !exists {
+	versions := f.objects[r.URL.Path]
+	if len(versions) == 0 {
 		writeFakeS3Error(w, http.StatusNotFound, "NoSuchKey", "The specified key does not exist.")
 		return
 	}
-	w.Header().Set("Content-Type", f.types[r.URL.Path])
-	w.Header().Set("Content-Length", strconv.Itoa(len(body)))
-	w.WriteHeader(http.StatusOK)
-	if r.Method == http.MethodGet {
-		_, _ = w.Write(body)
+	version := versions[len(versions)-1]
+	if id := r.URL.Query().Get("versionId"); id != "" {
+		found := false
+		for _, candidate := range versions {
+			if candidate.id == id {
+				version, found = candidate, true
+				break
+			}
+		}
+		if !found {
+			writeFakeS3Error(w, http.StatusNotFound, "NoSuchVersion", "The specified version does not exist.")
+			return
+		}
 	}
+	w.Header().Set("Content-Type", version.contentType)
+	w.Header().Set("x-amz-version-id", version.id)
+	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(version.body))
 }
 
 func isFakeS3Signed(r *http.Request) bool {

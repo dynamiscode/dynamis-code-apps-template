@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"net/http"
+	"strings"
 	"testing"
 
 	"example.com/dynamis-code/apps-template/internal/engagement"
@@ -10,6 +11,7 @@ import (
 	"example.com/dynamis-code/apps-template/internal/intake"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 	"example.com/dynamis-code/apps-template/internal/platform/secretbox"
+	"example.com/dynamis-code/apps-template/internal/platform/testdb"
 )
 
 func TestPublicIntakeSubmission(t *testing.T) {
@@ -41,6 +43,30 @@ func TestPublicIntakeSubmission(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /api/v1/intake/{token}", h.submitPublicIntake)
 	path := "/api/v1/intake/" + token
+	if _, err := db.Exec(`INSERT INTO managed_workspace_limits (workspace_id, client_limit) VALUES (?, 0)`, workspace); err != nil {
+		t.Fatal(err)
+	}
+	blocked := serve(mux, http.MethodPost, path, `{"name":"Visitor","email":"visitor@example.com","consent":true}`, "application/json")
+	if blocked.Code != http.StatusServiceUnavailable || !strings.Contains(blocked.Body.String(), `"code":"intake-unavailable"`) {
+		t.Fatalf("quota rejection: %d %s", blocked.Code, blocked.Body.String())
+	}
+	if _, err := db.Exec(`DELETE FROM managed_workspace_capacity_revision WHERE id = 1`); err != nil {
+		t.Fatal(err)
+	}
+	uncertain := serve(mux, http.MethodPost, path, `{"name":"Visitor","email":"visitor@example.com","consent":true}`, "application/json")
+	var audits int
+	if uncertain.Code != http.StatusServiceUnavailable {
+		t.Fatalf("uncertain capacity: %d %s", uncertain.Code, uncertain.Body.String())
+	}
+	if err := db.QueryRow(`SELECT COUNT(*) FROM audit_events WHERE event_type = 'workspace.capacity.uncertain' AND workspace_id = ?`, workspace).Scan(&audits); err != nil || audits != 1 {
+		t.Fatalf("uncertainty audit: %d %v", audits, err)
+	}
+	if _, err := db.Exec(`INSERT INTO managed_workspace_capacity_revision (id, revision) VALUES (1, 0)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`UPDATE managed_workspace_limits SET client_limit = NULL WHERE workspace_id = ?`, workspace); err != nil {
+		t.Fatal(err)
+	}
 	response := serve(mux, http.MethodPost, path, `{"name":"Visitor","email":"visitor@example.com","consent":true}`, "application/json")
 	if response.Code != http.StatusNoContent || response.Body.Len() != 0 {
 		t.Fatalf("submit: %d %s", response.Code, response.Body.String())
@@ -57,5 +83,50 @@ func TestPublicIntakeSubmission(t *testing.T) {
 	response = serve(mux, http.MethodPost, "/api/v1/intake/unknown", `{}`, "application/json")
 	if response.Code != http.StatusNotFound {
 		t.Fatalf("unknown: %d", response.Code)
+	}
+}
+
+func TestPostgresPublicIntakeQuotaRecovery(t *testing.T) {
+	ctx := context.Background()
+	db := testdb.Postgres(t)
+	auth, err := identity.NewService(db, config.Postgres)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, err := auth.BootstrapFirstOwner(ctx, identity.BootstrapInput{Email: "owner@example.com", Password: "long-enough-password", WorkspaceName: "Owner"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	actor, err := auth.Authorize(ctx, owner.UserID, owner.WorkspaceID, identity.WorkspaceUpdate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := engagement.NewService(db, config.Postgres, auth).CreateStage(ctx, actor, owner.WorkspaceID, engagement.StageInput{Name: "New", Kind: "open"}, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	svc := intake.NewService(db, config.Postgres, auth)
+	svc.ConfigureEncryption(secretbox.New(map[int][]byte{1: []byte("01234567890123456789012345678901")}, 1))
+	token, err := svc.Create(ctx, actor, owner.WorkspaceID, "Consent", identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	h := &handler{intake: svc}
+	mux.HandleFunc("POST /api/v1/intake/{token}", h.submitPublicIntake)
+	if _, err := db.Exec(`INSERT INTO managed_workspace_limits (workspace_id, client_limit) VALUES ($1, 0)`, owner.WorkspaceID); err != nil {
+		t.Fatal(err)
+	}
+	path := "/api/v1/intake/" + token
+	body := `{"name":"Visitor","email":"visitor@example.com","consent":true}`
+	blocked := serve(mux, http.MethodPost, path, body, "application/json")
+	if blocked.Code != http.StatusServiceUnavailable || !strings.Contains(blocked.Body.String(), `"code":"intake-unavailable"`) {
+		t.Fatalf("quota rejection: %d %s", blocked.Code, blocked.Body.String())
+	}
+	if _, err := db.Exec(`UPDATE managed_workspace_limits SET client_limit = NULL WHERE workspace_id = $1`, owner.WorkspaceID); err != nil {
+		t.Fatal(err)
+	}
+	result := serve(mux, http.MethodPost, path, body, "application/json")
+	if result.Code != http.StatusNoContent {
+		t.Fatalf("submit after limit removal: %d %s", result.Code, result.Body.String())
 	}
 }

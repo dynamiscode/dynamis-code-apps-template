@@ -2056,20 +2056,21 @@ func loginWorkspaceUser(t *testing.T, handler http.Handler, email, password stri
 	return []*http.Cookie{responseCookie(loggedIn, "session"), csrf}, csrf.Value
 }
 
-func TestWebRootLandsInOldestWorkspaceInSingleMode(t *testing.T) {
-	handler, auth, workspaceID, owner := testWebConfigured(t, 10, false, func(h *Handler) {
-		h.SetWorkspaceMode(config.WorkspaceModeSingle)
-	})
-	cookies, _ := loginWorkspaceUser(t, handler, "owner@example.com", "long-enough-password")
-	// Browser creation is closed in single mode; add the newer membership through the service.
-	if _, err := auth.CreateWorkspace(context.Background(), identity.Principal{
+func TestWebRootListsMultipleWorkspacesInSingleMode(t *testing.T) {
+	webHandler, auth, workspaceID, owner := testWebRaw(t, 10)
+	// A workspace created in multi mode remains accessible after switching modes.
+	second, err := auth.CreateWorkspace(context.Background(), identity.Principal{
 		UserID: owner.UserID, AuthMethod: "local", AuthLevel: identity.AuthLevelPassword,
-	}, identity.WorkspaceCreateInput{Name: "Newer"}, identity.AuditContext{}); err != nil {
+	}, identity.WorkspaceCreateInput{Name: "Newer"}, identity.AuditContext{})
+	if err != nil {
 		t.Fatal(err)
 	}
+	webHandler.SetWorkspaceMode(config.WorkspaceModeSingle)
+	handler := webHandler.Routes()
+	cookies, _ := loginWorkspaceUser(t, handler, "owner@example.com", "long-enough-password")
 	root := request(handler, http.MethodGet, "/", nil, cookies, nil)
-	if root.Code != http.StatusFound || root.Header().Get("Location") != "/workspaces/"+workspaceID.String() {
-		t.Fatalf("single-mode root = %d, Location %q; want 302 to oldest workspace", root.Code, root.Header().Get("Location"))
+	if root.Code != http.StatusOK || !strings.Contains(root.Body.String(), workspaceID.String()) || !strings.Contains(root.Body.String(), second.String()) {
+		t.Fatalf("single-mode root = %d, %s; want both memberships", root.Code, root.Body.String())
 	}
 }
 

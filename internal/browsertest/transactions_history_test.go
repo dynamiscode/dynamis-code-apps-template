@@ -15,11 +15,7 @@ import (
 func TestTransactionsFiltersClientHistoryViewerSpanishKeyboard(t *testing.T) {
 	owner := newTab(t, 1280, 900, "")
 	signIn(t, owner)
-	if eval[bool](t, owner, `location.pathname === "/"`) {
-		click(t, owner, ".cards a")
-	}
-	waitVisible(t, owner, "[data-workspace-home]")
-	workspace := eval[string](t, owner, `location.pathname`)
+	workspace := openWorkspaceSettings(t, owner, "/transactions")
 	clientName := fmt.Sprintf("Transactions history %d", time.Now().UnixNano())
 	navigate(t, owner, workspace+"/clients/new")
 	fillByLabel(t, owner, "Display name", clientName)

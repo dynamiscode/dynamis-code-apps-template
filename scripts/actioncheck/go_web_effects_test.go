@@ -39,14 +39,16 @@ func TestWebRawEffectInventory(t *testing.T) {
 	}
 	// Fixed producers only. Files and client stream code are profile-prunable.
 	want := map[string]map[string]int{
-		"files.go:fileDownload":                      {"io.Copy": 1},
-		"engagement_notes.go:previewEngagementNotes": {"writer.Write": 1}, // Goldmark renders HTML without raw HTML or unsafe links.
-		"management.go:exportWorkspace":              {"writer.Write": 1},
-		"handler.go:serveChangeStream":               {"fmt.Fprint": 2, "encoding/json.NewEncoder": 1},
-		"transactions.go:transactionsClientOptions":  {"encoding/json.NewEncoder": 1}, // Authenticated client search returns JSON, not HTML.
-		"notifications.go:notificationEvents":        {"fmt.Fprint": 3},
-		"notifications.go:sendNotifications":         {"fmt.Fprint": 1, "fmt.Fprintf": 2},
-		"clients_events.go:sendClientChanges":        {"fmt.Fprint": 1, "fmt.Fprintf": 2},
+		"files.go:fileDownload":                         {"io.Copy": 1},
+		"files_operations.go:browserFileOperation":      {"encoding/json.NewEncoder": 4},
+		"files_operations.go:browserFileOperationError": {"encoding/json.NewEncoder": 1},
+		"engagement_notes.go:previewEngagementNotes":    {"writer.Write": 1}, // Goldmark renders HTML without raw HTML or unsafe links.
+		"management.go:exportWorkspace":                 {"writer.Write": 1},
+		"handler.go:serveChangeStream":                  {"fmt.Fprint": 2, "encoding/json.NewEncoder": 1},
+		"transactions.go:transactionsClientOptions":     {"encoding/json.NewEncoder": 1}, // Authenticated client search returns JSON, not HTML.
+		"notifications.go:notificationEvents":           {"fmt.Fprint": 3},
+		"notifications.go:sendNotifications":            {"fmt.Fprint": 1, "fmt.Fprintf": 2},
+		"clients_events.go:sendClientChanges":           {"fmt.Fprint": 1, "fmt.Fprintf": 2},
 	}
 	const closeFrame = "event: close\ndata: {\"reason\":\"lifetime\"}\n\n"
 	const heartbeatFrame = ": heartbeat\n\n"
@@ -95,7 +97,8 @@ func TestWebRawEffectInventory(t *testing.T) {
 						t.Errorf("unreviewed stream header capability use in %s at %s", key, web.Fset.Position(call.Pos()))
 					}
 				}
-				if key == "handler.go:serveChangeStream" || key == "transactions.go:transactionsClientOptions" {
+				if key == "handler.go:serveChangeStream" || key == "transactions.go:transactionsClientOptions" ||
+					key == "files_operations.go:browserFileOperation" || key == "files_operations.go:browserFileOperationError" {
 					selector, _ := ast.Unparen(call.Fun).(*ast.SelectorExpr)
 					if method := index.resolve(call.Fun); selector != nil && method != nil && method.FullName() == "(*encoding/json.Encoder).Encode" {
 						if encoder, ok := ast.Unparen(selector.X).(*ast.CallExpr); ok &&
@@ -103,7 +106,8 @@ func TestWebRawEffectInventory(t *testing.T) {
 							(key == "handler.go:serveChangeStream" && matchesFixedWireJSON(call.Args[0], web.TypesInfo, map[string]string{
 								"type": `"urn:dynamis-code:problem:stream-limit"`, "title": `"Too Many Requests"`,
 								"status": "429", "detail": `"The realtime connection limit was reached."`, "code": `"stream-limit"`,
-							}) || key == "transactions.go:transactionsClientOptions" && matchesClientOptionsJSON(call.Args[0], web.TypesInfo)) {
+							}) || key == "transactions.go:transactionsClientOptions" && matchesClientOptionsJSON(call.Args[0], web.TypesInfo) ||
+								matchesBrowserFileJSON(key, call.Args[0], web.TypesInfo, strings.TrimSuffix(web.PkgPath, "/web")+"/files")) {
 							knownEncoders[encoder] = true
 						}
 					}
@@ -158,6 +162,50 @@ func TestWebRawEffectInventory(t *testing.T) {
 			}
 		}
 	}
+}
+
+// matchesBrowserFileJSON permits only the reviewed browser upload response shapes.
+func matchesBrowserFileJSON(key string, expr ast.Expr, info *types.Info, filesPath string) bool {
+	literal, ok := ast.Unparen(expr).(*ast.CompositeLit)
+	if !ok {
+		return false
+	}
+	if len(literal.Elts) == 1 {
+		entry, ok := literal.Elts[0].(*ast.KeyValueExpr)
+		if !ok {
+			return false
+		}
+		switch {
+		case key == "files_operations.go:browserFileOperation" &&
+			types.Identical(info.TypeOf(literal), types.NewMap(types.Typ[types.String], types.Universe.Lookup("any").Type())):
+			value, ok := ast.Unparen(entry.Value).(*ast.Ident)
+			return matchesWireLiteral(entry.Key, info, "id") && ok && info.Uses[value] == types.Universe.Lookup("nil")
+		case key == "files_operations.go:browserFileOperation" &&
+			types.Identical(info.TypeOf(literal), types.NewMap(types.Typ[types.String], types.Typ[types.Bool])):
+			value := info.Types[entry.Value].Value
+			return matchesWireLiteral(entry.Key, info, "acknowledged") && value != nil && value.Kind() == constant.Bool && constant.BoolVal(value)
+		case key == "files_operations.go:browserFileOperationError" &&
+			types.Identical(info.TypeOf(literal), types.NewMap(types.Typ[types.String], types.Typ[types.String])):
+			return matchesWireLiteral(entry.Key, info, "error") && types.Identical(info.TypeOf(entry.Value), types.Typ[types.String])
+		}
+		return false
+	}
+	if key != "files_operations.go:browserFileOperation" || len(literal.Elts) != 2 {
+		return false
+	}
+	response, ok := info.TypeOf(literal).(*types.Struct)
+	if !ok || response.NumFields() != 2 ||
+		response.Field(0).Name() != "ID" || response.Tag(0) != `json:"id"` ||
+		!namedTypeIs(response.Field(0).Type(), filesPath, "FileID") ||
+		response.Field(1).Name() != "UploadStatus" || !response.Field(1).Embedded() || response.Tag(1) != "" ||
+		!namedTypeIs(response.Field(1).Type(), filesPath, "UploadStatus") {
+		return false
+	}
+	status := types.Unalias(response.Field(1).Type()).(*types.Named)
+	fields, ok := status.Underlying().(*types.Struct)
+	return status.NumMethods() == 0 && ok && fields.NumFields() == 2 &&
+		fields.Field(0).Name() == "State" && fields.Tag(0) == `json:"state"` && types.Identical(fields.Field(0).Type(), types.Typ[types.String]) &&
+		fields.Field(1).Name() == "CleanupPending" && fields.Tag(1) == `json:"cleanupPending"` && types.Identical(fields.Field(1).Type(), types.Typ[types.Bool])
 }
 
 // matchesClientOptionsJSON confines the reviewed endpoint to its plain JSON response shape.

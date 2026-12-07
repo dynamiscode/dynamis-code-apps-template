@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"log/slog"
 	"strings"
 	"testing"
 
@@ -60,13 +61,44 @@ func testService(t *testing.T, fallback appmail.Sender) (*Service, *sql.DB, iden
 		t.Fatal(err)
 	}
 	keys := secretbox.New(map[int][]byte{config.GeneralKeyVersion: []byte("01234567890123456789012345678901")}, config.GeneralKeyVersion)
-	service := NewService(db, config.SQLite, auth, keys, fallback)
+	service := NewService(db, config.SQLite, auth, keys, fallback, slog.Default())
 	seen := new(string)
 	service.login = func(_ context.Context, cfg config.Mail, _ string) error {
 		*seen = cfg.Password
 		return nil
 	}
 	return service, db, owner, seen
+}
+
+func TestUnauthenticatedSMTPCanBeSavedAndResolved(t *testing.T) {
+	ctx := context.Background()
+	service, _, owner, seen := testService(t, nil)
+	first := validInput("")
+	first.Username = ""
+	if err := service.Save(ctx, owner, owner.WorkspaceID, first, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.Save(ctx, owner, owner.WorkspaceID, validInput("replacement-password"), identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	input := validInput("")
+	input.Username = ""
+	if err := service.Save(ctx, owner, owner.WorkspaceID, input, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	if *seen != "" {
+		t.Fatal("unauthenticated SMTP supplied a password")
+	}
+	settings, err := service.Get(ctx, owner, owner.WorkspaceID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !settings.Configured || settings.PasswordSet {
+		t.Fatalf("unexpected settings: %+v", settings)
+	}
+	if _, err := service.SenderFor(ctx, owner.WorkspaceID.String()); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestSaveSealsPasswordAfterSuccessfulLoginTest(t *testing.T) {
@@ -186,7 +218,6 @@ func TestNormalizeRejectsUnsafeInput(t *testing.T) {
 		{SenderAddress: "not-an-address", Host: "smtp.example.com", Port: 587, Username: "u"},
 		{SenderAddress: "mailer@example.com", Host: "smtp.example.com/x", Port: 587, Username: "u"},
 		{SenderAddress: "mailer@example.com", Host: "smtp.example.com", Port: 70000, Username: "u"},
-		{SenderAddress: "mailer@example.com", Host: "smtp.example.com", Port: 587},
 	}
 	for _, input := range bad {
 		if _, err := normalize(input); !errors.Is(err, ErrInvalidInput) {

@@ -1,0 +1,1 @@
+ALTER TABLE files ADD COLUMN expected_sha256 TEXT;
