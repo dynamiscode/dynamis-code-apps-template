@@ -1,0 +1,151 @@
+package identity
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+)
+
+func TestWorkspaceDeletionPromotesWithoutGrantExpansion(t *testing.T) {
+	s, db := newTestService(t)
+	ctx := context.Background()
+	root := bootstrapOwner(t, s)
+	middle := insertWorkspace(t, s, db, "Middle")
+	child := insertWorkspace(t, s, db, "Child")
+	insertMembership(t, s, db, middle, root.UserID, Owner)
+	insertMembership(t, s, db, child, root.UserID, Owner)
+	parentGrants := ManagementGrants{Limits: ManagementRight{Exercise: true}, Features: ManagementRight{Exercise: true, Delegate: true}}
+	childGrants := unrestrictedManagementGrants()
+	for _, edge := range []struct {
+		child, parent WorkspaceID
+		grants        ManagementGrants
+	}{{middle, root.WorkspaceID, parentGrants}, {child, middle, childGrants}} {
+		if _, err := db.Exec(`INSERT INTO managed_workspace_relationships (workspace_id, managing_workspace_id, created_at, grants) VALUES (?, ?, ?, ?)`, edge.child, edge.parent, timestamp(s.now()), encodeManagementGrants(edge.grants)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	actor := mustAuthorize(t, s, root.UserID, middle, WorkspaceDelete)
+	preview, err := s.PreviewWorkspaceDeletion(ctx, actor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(preview.DirectChildren) != 1 || preview.DirectChildren[0].ID != child {
+		t.Fatalf("preview: %+v", preview)
+	}
+	if err := s.DeleteWorkspace(ctx, actor, preview.ConsequenceToken, AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	var parent WorkspaceID
+	var encoded string
+	if err := db.QueryRow(`SELECT managing_workspace_id, grants FROM managed_workspace_relationships WHERE workspace_id = ?`, child).Scan(&parent, &encoded); err != nil {
+		t.Fatal(err)
+	}
+	grants, err := decodeManagementGrants(encoded)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := ManagementGrants{Features: ManagementRight{Exercise: true, Delegate: true}}
+	if parent != root.WorkspaceID || grants != want {
+		t.Fatalf("promotion parent=%v grants=%+v", parent, grants)
+	}
+	if _, err := s.Authorize(ctx, root.UserID, middle, WorkspaceRead); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("deleted workspace remained accessible: %v", err)
+	}
+}
+
+func TestWorkspaceDeletionRejectsStalePreviewAndNonOwner(t *testing.T) {
+	s, db := newTestService(t)
+	ctx := context.Background()
+	root := bootstrapOwner(t, s)
+	middle := insertWorkspace(t, s, db, "Middle")
+	insertMembership(t, s, db, middle, root.UserID, Owner)
+	if _, err := db.Exec(`INSERT INTO managed_workspace_relationships (workspace_id, managing_workspace_id, created_at, grants) VALUES (?, ?, ?, ?)`, middle, root.WorkspaceID, timestamp(s.now()), encodeManagementGrants(unrestrictedManagementGrants())); err != nil {
+		t.Fatal(err)
+	}
+	admin := insertUser(t, s, db, "admin@example.com")
+	insertMembership(t, s, db, middle, admin, Admin)
+	adminActor := mustAuthorize(t, s, admin, middle, WorkspaceRead)
+	if _, err := s.PreviewWorkspaceDeletion(ctx, adminActor); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("admin preview: %v", err)
+	}
+	actor := mustAuthorize(t, s, root.UserID, middle, WorkspaceDelete)
+	preview, err := s.PreviewWorkspaceDeletion(ctx, actor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	child := insertWorkspace(t, s, db, "New child")
+	if _, err := db.Exec(`INSERT INTO managed_workspace_relationships (workspace_id, managing_workspace_id, created_at, grants) VALUES (?, ?, ?, ?)`, child, middle, timestamp(s.now()), encodeManagementGrants(ManagementGrants{})); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteWorkspace(ctx, actor, preview.ConsequenceToken, AuditContext{}); !errors.Is(err, ErrWorkspaceDeletionChanged) {
+		t.Fatalf("stale preview: %v", err)
+	}
+	rootActor := mustAuthorize(t, s, root.UserID, root.WorkspaceID, WorkspaceDelete)
+	if _, err := s.PreviewWorkspaceDeletion(ctx, rootActor); !errors.Is(err, ErrWorkspaceDeletionRoot) {
+		t.Fatalf("root protection: %v", err)
+	}
+}
+
+func TestUnmanagedRootDeletionIsAlwaysRejected(t *testing.T) {
+	s, db := newTestService(t)
+	ctx := context.Background()
+	root := bootstrapOwner(t, s)
+	actor := mustAuthorize(t, s, root.UserID, root.WorkspaceID, WorkspaceDelete)
+	if _, err := s.PreviewWorkspaceDeletion(ctx, actor); !errors.Is(err, ErrWorkspaceDeletionRoot) {
+		t.Fatalf("root preview: %v", err)
+	}
+	if err := s.DeleteWorkspace(ctx, actor, "", AuditContext{}); !errors.Is(err, ErrWorkspaceDeletionRoot) {
+		t.Fatalf("root deletion: %v", err)
+	}
+	if err := s.ScheduleWorkspaceDeletion(ctx, actor, s.now().Add(time.Hour), "", AuditContext{}); !errors.Is(err, ErrWorkspaceDeletionRoot) {
+		t.Fatalf("root scheduling: %v", err)
+	}
+	if _, err := db.Exec(`INSERT INTO managed_workspace_deletion_schedules (workspace_id, requested_by_user_id, scheduled_at) VALUES (?, ?, ?)`, root.WorkspaceID, root.UserID, timestamp(s.now().Add(-time.Second))); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ProcessScheduledWorkspaceDeletions(ctx); !errors.Is(err, ErrWorkspaceDeletionRoot) {
+		t.Fatalf("scheduled root deletion: %v", err)
+	}
+	var deleted int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM managed_workspace_deletions WHERE workspace_id = ?`, root.WorkspaceID).Scan(&deleted); err != nil || deleted != 0 {
+		t.Fatalf("root deleted=%d err=%v", deleted, err)
+	}
+}
+
+func TestScheduledWorkspaceDeletionRechecksOwner(t *testing.T) {
+	s, db := newTestService(t)
+	ctx := context.Background()
+	root := bootstrapOwner(t, s)
+	workspace := insertWorkspace(t, s, db, "Managed")
+	insertMembership(t, s, db, workspace, root.UserID, Owner)
+	next := insertUser(t, s, db, "next@example.com")
+	insertMembership(t, s, db, workspace, next, Owner)
+	if _, err := db.Exec(`INSERT INTO managed_workspace_relationships (workspace_id, managing_workspace_id, created_at, grants) VALUES (?, ?, ?, ?)`, workspace, root.WorkspaceID, timestamp(s.now()), encodeManagementGrants(ManagementGrants{})); err != nil {
+		t.Fatal(err)
+	}
+	actor := mustAuthorize(t, s, root.UserID, workspace, WorkspaceDelete)
+	preview, err := s.PreviewWorkspaceDeletion(ctx, actor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ScheduleWorkspaceDeletion(ctx, actor, s.now().Add(time.Hour), preview.ConsequenceToken, AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`UPDATE workspace_members SET role = ? WHERE workspace_id = ? AND user_id = ?`, Admin, workspace, root.UserID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`UPDATE managed_workspace_deletion_schedules SET scheduled_at = ? WHERE workspace_id = ?`, timestamp(s.now().Add(-time.Second)), workspace); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ProcessScheduledWorkspaceDeletions(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var scheduled, deleted, notified int
+	if err := db.QueryRow(`SELECT (SELECT COUNT(*) FROM managed_workspace_deletion_schedules WHERE workspace_id = ?), (SELECT COUNT(*) FROM managed_workspace_deletions WHERE workspace_id = ?), (SELECT COUNT(*) FROM notifications WHERE user_id = ? AND workspace_id = ? AND title = ?)`, workspace, workspace, next, workspace, "Scheduled deletion canceled").Scan(&scheduled, &deleted, &notified); err != nil {
+		t.Fatal(err)
+	}
+	if scheduled != 0 || deleted != 0 || notified != 1 {
+		t.Fatalf("scheduled=%d deleted=%d notified=%d", scheduled, deleted, notified)
+	}
+}
