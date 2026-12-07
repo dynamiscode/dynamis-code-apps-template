@@ -10,6 +10,7 @@ import (
 
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
+	"example.com/dynamis-code/apps-template/internal/platform/testdb"
 )
 
 func TestDeletedWorkspaceRetainsFileReservationsSQLite(t *testing.T) {
@@ -23,6 +24,19 @@ func TestDeletedWorkspaceRetainsFileReservationsSQLite(t *testing.T) {
 		t.Fatal(err)
 	}
 	testDeletedWorkspaceRetainsFileReservations(t, db, config.SQLite, auth, owner.UserID)
+}
+
+func TestDeletedWorkspaceRetainsFileReservationsPostgres(t *testing.T) {
+	db := testdb.Postgres(t)
+	auth, err := identity.NewService(db, config.Postgres)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, err := auth.BootstrapFirstOwner(context.Background(), identity.BootstrapInput{Email: "retained@example.com", Password: "long-enough-password", WorkspaceName: "Root"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	testDeletedWorkspaceRetainsFileReservations(t, db, config.Postgres, auth, owner.UserID)
 }
 
 func testDeletedWorkspaceRetainsFileReservations(t *testing.T, db *sql.DB, driver config.DatabaseDriver, auth *identity.Service, user identity.UserID) {

@@ -587,7 +587,6 @@ func TestPostgresFileStateTransitions(t *testing.T) {
 	if _, err := db.ExecContext(ctx, `DELETE FROM workspaces WHERE id = $1`, owner.WorkspaceID); err == nil {
 		t.Fatal("Postgres workspace deletion discarded retained file records")
 	}
-	testDeletedWorkspaceRetainsFileReservations(t, db, config.Postgres, auth, owner.UserID)
 }
 
 func TestPostgresSnapshotResumeAndScheduledCleanup(t *testing.T) {
