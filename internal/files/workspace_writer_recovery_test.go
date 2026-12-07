@@ -203,6 +203,7 @@ func testWorkspaceWriterRecovery(t *testing.T, db *sql.DB, driver config.Databas
 	if err := db.QueryRowContext(ctx, `SELECT SUM(size) FROM files WHERE workspace_id = $1`, workspace).Scan(&bytes); err != nil || bytes != 17 {
 		t.Fatalf("retried retained bytes = %d, %v; want 17", bytes, err)
 	}
+	testWorkspaceFileFinalization(t, db, auth, service, store, owner.WorkspaceID, owner.UserID)
 }
 
 type interruptedWorkspaceReader struct {
@@ -219,4 +220,70 @@ func (r *interruptedWorkspaceReader) Read(p []byte) (int, error) {
 	close(r.ready)
 	<-r.resume
 	return 0, io.ErrUnexpectedEOF
+}
+
+func testWorkspaceFileFinalization(t *testing.T, db *sql.DB, auth *identity.Service, service *Service, store ObjectStore, manager identity.WorkspaceID, user identity.UserID) {
+	t.Helper()
+	ctx := context.Background()
+	now := time.Now().UTC()
+	var workspace identity.WorkspaceID
+	if err := db.QueryRowContext(ctx, `INSERT INTO workspaces (name, created_at) VALUES ($1, $2) RETURNING id`, "Cleanup", now.Format(time.RFC3339Nano)).Scan(&workspace); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO workspace_members (workspace_id, user_id, role, created_at) VALUES ($1, $2, 'owner', $3)`, workspace, user, now.Format(time.RFC3339Nano)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO managed_workspace_relationships (workspace_id, managing_workspace_id, created_at) VALUES ($1, $2, $3)`, workspace, manager, now.Format(time.RFC3339Nano)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, `UPDATE managed_workspace_limits SET retained_file_bytes_limit = 100 WHERE workspace_id = $1`, manager); err != nil {
+		t.Fatal(err)
+	}
+	actor, err := auth.Authorize(ctx, user, workspace, identity.ResourcesWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	deleteActor, err := auth.Authorize(ctx, user, workspace, identity.WorkspaceDelete)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ready, err := service.Upload(ctx, actor, workspace, "ready.txt", strings.NewReader("hello"), identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.Initiate(ctx, actor, workspace, InitiateInput{OriginalName: "pending.txt", Size: 3}, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	preview, err := auth.PreviewWorkspaceDeletion(ctx, deleteActor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := auth.DeleteWorkspace(ctx, deleteActor, preview.ConsequenceToken, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, `UPDATE managed_workspace_deletions SET recovery_deadline = $1 WHERE workspace_id = $2`, now.Add(-time.Hour).Format(time.RFC3339Nano), workspace); err != nil {
+		t.Fatal(err)
+	}
+	if err := auth.BeginExpiredWorkspaceCleanup(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := auth.FinalizeExpiredWorkspaceCleanup(ctx); !errors.Is(err, identity.ErrWorkspaceCleanupPending) {
+		t.Fatalf("finalization before file removal: %v", err)
+	}
+	var count int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM workspaces WHERE id = $1`, workspace).Scan(&count); err != nil || count != 1 {
+		t.Fatalf("workspace finalized before file removal: %d, %v", count, err)
+	}
+	if err := service.CleanupExpiredWorkspaces(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := auth.FinalizeExpiredWorkspaceCleanup(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM workspaces WHERE id = $1`, workspace).Scan(&count); err != nil || count != 0 {
+		t.Fatalf("workspace not finalized after file removal: %d, %v", count, err)
+	}
+	if _, err := store.Head(ctx, service.storedObjectKey(ready)); !errors.Is(err, ErrObjectNotFound) {
+		t.Fatalf("finalized workspace retained object: %v", err)
+	}
 }
