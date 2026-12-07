@@ -163,6 +163,43 @@ test("reports a failed job before its workflow completes", () => check((f) => {
   assert.doesNotMatch(result.stderr, /Timed out/);
 }));
 
+test("waits for a replacement after startup failure and follows the latest workflow", () => check((f) => {
+  const key = "repos/acme/app/actions/runs?head_sha=head&per_page=100";
+  const failed = { ...workflow, conclusion: "startup_failure" };
+  const replacement = { ...workflow, id: 2, status: "in_progress", conclusion: null };
+  f.data[key] = { sequence: [
+    [{ workflow_runs: [failed] }],
+    [{ workflow_runs: [failed, replacement] }],
+    [{ workflow_runs: [failed, { ...replacement, status: "completed", conclusion: "success" }] }],
+  ] };
+  f.data["repos/acme/app/actions/runs/2/attempts/1/jobs?per_page=100"] = [{ jobs: [] }];
+  const result = f.invoke();
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /waiting for replacement workflow runs after startup failure/);
+  assert.match(result.stdout, /workflow CI \(run 2, attempt 1\): in_progress/);
+  assert.match(result.stdout, /CI complete for current head/);
+}));
+
+test("times out with a diagnostic for persistent startup failure", () => check((f) => {
+  f.data["repos/acme/app/actions/runs?head_sha=head&per_page=100"] = [{ workflow_runs: [{ ...workflow, conclusion: "startup_failure" }] }];
+  const result = f.invoke();
+  assert.equal(result.status, 3);
+  assert.match(result.stderr, /Timed out waiting for replacement after startup failure: CI \(run 1, attempt 1\)/);
+  assert.doesNotMatch(result.stdout, /CI complete/);
+}));
+
+test("reports failed jobs even when another workflow has a startup failure", () => check((f) => {
+  f.data["repos/acme/app/actions/runs?head_sha=head&per_page=100"] = [{ workflow_runs: [
+    { ...workflow, conclusion: "startup_failure" },
+    { ...workflow, id: 2, workflow_id: 20, name: "Other", status: "in_progress", conclusion: null },
+  ] }];
+  f.data["repos/acme/app/actions/runs/2/attempts/1/jobs?per_page=100"] = [{ jobs: [{ name: "tests", status: "completed", conclusion: "failure" }] }];
+  const result = f.invoke();
+  assert.equal(result.status, 1);
+  assert.match(result.stdout, /job Other \/ tests: failure/);
+  assert.match(result.stderr, /CI failed/);
+}));
+
 test("distinguishes missing workflow timeout from failure", () => check((f) => {
   f.data["repos/acme/app/actions/runs?head_sha=head&per_page=100"] = [{ workflow_runs: [] }];
   const result = f.invoke();
