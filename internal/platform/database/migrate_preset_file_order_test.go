@@ -96,6 +96,11 @@ func testPresetFileMigrationOrdering(t *testing.T, db *sql.DB, driver config.Dat
 	if _, err := db.ExecContext(ctx, Rebind(driver, `INSERT INTO files (workspace_id, object_key, original_name, size, status, created_at, updated_at) VALUES (?, 'legacy-key', 'file.txt', 5, 'ready', '2026', '2026')`), workspace); err != nil {
 		t.Fatal(err)
 	}
+	for _, status := range []string{"pending", "failed"} {
+		if _, err := db.ExecContext(ctx, Rebind(driver, `INSERT INTO files (workspace_id, object_key, original_name, size, status, created_at, updated_at) VALUES (?, ?, 'legacy-upload', 9, ?, '2026', '2026')`), workspace, "legacy-"+status, status); err != nil {
+			t.Fatal(err)
+		}
+	}
 	var user, child, member, invitation, proposal int64
 	if err := db.QueryRowContext(ctx, `INSERT INTO users (email, created_at) VALUES ('upgrade@example.com', '2026') RETURNING id`).Scan(&user); err != nil {
 		t.Fatal(err)
@@ -150,7 +155,7 @@ func testPresetFileMigrationOrdering(t *testing.T, db *sql.DB, driver config.Dat
 		t.Fatalf("preserved limits: %d %+v %v", membership, retained, err)
 	}
 	var uncertain int
-	if err := db.QueryRowContext(ctx, `SELECT accounting_uncertain FROM files WHERE object_key = 'legacy-key'`).Scan(&uncertain); err != nil || uncertain != 1 {
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM files WHERE object_key IN ('legacy-key', 'legacy-pending', 'legacy-failed') AND accounting_uncertain = 1`).Scan(&uncertain); err != nil || uncertain != 3 {
 		t.Fatalf("legacy file quarantine: %d %v", uncertain, err)
 	}
 	var revision int
