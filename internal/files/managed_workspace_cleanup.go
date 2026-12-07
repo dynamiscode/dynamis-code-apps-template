@@ -60,6 +60,16 @@ func (s *Service) cleanupDeletedFile(ctx context.Context, workspace identity.Wor
 	if err != nil {
 		return err
 	}
+	if _, err := tx.ExecContext(ctx, database.Rebind(s.driver, `UPDATE files SET status = 'failed', outcome = COALESCE(outcome, 'failed') WHERE id = ? AND workspace_id = ? AND status = 'pending'`), fileID, workspace); err != nil {
+		return err
+	}
+	released, err := s.releaseUnpublishedReservation(ctx, tx, fileID)
+	if err != nil {
+		return err
+	}
+	if released {
+		return tx.Commit()
+	}
 	if !tracked {
 		return errors.Join(identity.ErrManagedWorkspaceCapacityUncertain, ErrNotSupported)
 	}
