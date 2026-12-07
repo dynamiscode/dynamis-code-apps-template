@@ -41,13 +41,13 @@ func testRemoveItemsUpgrade(t *testing.T, cfg config.Database) {
 			t.Fatal("upgrade test requires an empty database")
 		}
 	}
-	legacy := fstest.MapFS{}
+	legacy := fstest.MapFS{"migration_reviews.json": &fstest.MapFile{Data: []byte(`{"reviews":[]}`)}}
 	entries, err := fs.ReadDir(migrationFiles, "migrations")
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, entry := range entries {
-		if strings.HasPrefix(entry.Name(), "000030_") {
+		if entry.Name() >= "template_20200101000030" {
 			continue
 		}
 		name := "migrations/" + entry.Name()

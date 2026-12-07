@@ -240,10 +240,10 @@ func TestGenerateWithoutFilesPrunesFilesTemplAndBuilds(t *testing.T) {
 	}
 	for _, path := range []string{
 		"internal/web/files.templ", "internal/web/files_templ.go", "internal/web/templates/files.html", "docs/files-417-evidence.md", "internal/browsertest/files_test.go",
-		"internal/platform/database/migrations/000014_files.sql", "internal/platform/database/migrations/000020_file_short_ids.sql",
-		"internal/platform/database/migrations/000086_file_operation_outcomes.sql", "internal/platform/database/migrations/000087_file_operation_identity.sql",
-		"internal/platform/database/migrations/000088_file_copy_digest.sql", "internal/platform/database/migrations/000089_file_lineage.sql",
-		"internal/platform/database/migrations/000094_file_accounting_evidence.sql", "internal/platform/database/migrations/000095_file_reconciliation_cursor.sql", "internal/platform/database/migrations/000097_workspace_writer_fence.sql",
+		"internal/platform/database/migrations/template_20200101000014_14a7899d-32f3-4281-b572-b8b1f4040613_files.sql", "internal/platform/database/migrations/template_20200101000020_7017e6e0-1c12-4869-b1bf-b87fc9224029_file_short_ids.sql",
+		"internal/platform/database/migrations/template_20200101000126_28b43d8b-9bcd-47f9-b3b3-d91861047fc6_file_operation_outcomes.sql", "internal/platform/database/migrations/template_20200101000127_731abc74-1ed6-404d-8482-16cdf0c35155_file_operation_identity.sql",
+		"internal/platform/database/migrations/template_20200101000128_ca6dc7e6-b5c2-425d-9f1c-1ed63653d94b_file_copy_digest.sql", "internal/platform/database/migrations/template_20200101000129_01f58361-75c9-473d-9fa1-d6f87eeda6da_file_lineage.sql",
+		"internal/platform/database/migrations/template_20200101000134_27b97298-1f9e-4dd1-84f1-5e78fc83ac14_file_accounting_evidence.sql", "internal/platform/database/migrations/template_20200101000135_e60ef807-40d6-4781-b0ca-2cd4d7f73ea7_file_reconciliation_cursor.sql", "internal/platform/database/migrations/template_20200101000137_8fcabd7b-b5ac-4b19-bbaa-ed6c8506ccd3_workspace_writer_fence.sql",
 	} {
 		if _, err := os.Stat(filepath.Join(output, path)); !os.IsNotExist(err) {
 			t.Errorf("generated application without Files still has %s: %v", path, err)
@@ -531,7 +531,7 @@ func TestGenerateWithClientsProfileRecordsLockAndBuilds(t *testing.T) {
 	}
 	for _, path := range []string{
 		"internal/files", "internal/web/files.go", "internal/web/files.templ", "internal/web/files_templ.go",
-		"internal/web/templates/files.html", "internal/platform/database/migrations/000014_files.sql", "internal/web/agreement_files_test.go",
+		"internal/web/templates/files.html", "internal/platform/database/migrations/template_20200101000014_14a7899d-32f3-4281-b572-b8b1f4040613_files.sql", "internal/web/agreement_files_test.go",
 	} {
 		if _, err := os.Stat(filepath.Join(output, path)); !os.IsNotExist(err) {
 			t.Errorf("generated Clients-only application still has Files path %s: %v", path, err)
@@ -586,7 +586,7 @@ func TestGenerateWithoutClientsPrunesClientsSurfaceAndBuilds(t *testing.T) {
 		"internal/intake", "internal/httpapi/intake.go", "internal/httpapi/intake_test.go",
 		"internal/web/intake.go", "internal/web/intake.templ", "internal/web/intake_templ.go", "internal/web/intake_test.go",
 		"internal/web/public_intake.go", "internal/web/public_intake.templ", "internal/web/public_intake_templ.go",
-		"internal/platform/database/migrations/000042_public_intake.sql", "internal/platform/database/migrations/000055_public_intake_encrypted_token.sql",
+		"internal/platform/database/migrations/template_20200101000042_c98e956a-3a25-4d1c-8b17-2d4a78200bc7_public_intake.sql", "internal/platform/database/migrations/template_20200101000055_66c62e7b-57d2-4736-812d-480534f0384e_public_intake_encrypted_token.sql",
 		"internal/web/clients_intake_menu_test.go",
 		"internal/engagement/engagement.go", "internal/engagement/assignee.go", "internal/engagement/next_action.go", "internal/engagement/quote.go",
 		"internal/engagement/list.go", "internal/engagement/list_test.go", "internal/engagement/dashboard.go",
@@ -600,15 +600,15 @@ func TestGenerateWithoutClientsPrunesClientsSurfaceAndBuilds(t *testing.T) {
 		"internal/web/client_details.templ", "internal/web/client_details_templ.go",
 		"internal/web/client_fields.templ", "internal/web/client_fields_templ.go",
 		"internal/web/templates/clients.html", "internal/web/templates/client.html",
-		"internal/platform/database/migrations/000022_clients.sql",
-		"internal/platform/database/migrations/000043_client_intake_consent.sql",
-		"internal/platform/database/migrations/000044_client_possible_duplicate.sql",
-		"internal/platform/database/migrations/000024_client_events.sql",
-		"internal/platform/database/migrations/000070_client_event_creator.sql",
-		"internal/platform/database/migrations/000031_client_timeline.sql",
-		"internal/platform/database/migrations/000033_engagements.sql", "internal/platform/database/migrations/000034_engagement_next_action.sql", "internal/platform/database/migrations/000035_engagement_quote.sql", "internal/platform/database/migrations/000036_engagement_assignee.sql",
-		"internal/platform/database/migrations/000051_engagement_names.sql", "internal/platform/database/migrations/000052_engagement_action_history.sql", "internal/platform/database/migrate_engagement_names_test.go",
-		"internal/platform/database/migrate_engagement_names_postgres_test.go", "internal/platform/database/migrations/000053_engagement_action_completion.sql", "internal/platform/database/migrations/000054_engagement_action_version.sql", "internal/platform/database/migrate_engagement_action_test.go",
+		"internal/platform/database/migrations/template_20200101000022_7d1ad34f-e1f3-47a1-8e7a-5df7ff3d41a2_clients.sql",
+		"internal/platform/database/migrations/template_20200101000043_508de9f9-fccb-4912-953a-eec9bbea3671_client_intake_consent.sql",
+		"internal/platform/database/migrations/template_20200101000044_3d976532-5c29-42c5-91b2-d9cf3f458080_client_possible_duplicate.sql",
+		"internal/platform/database/migrations/template_20200101000024_b238c449-e451-4c97-80d7-d3be3742327e_client_events.sql",
+		"internal/platform/database/migrations/template_20200101000110_598b050e-1f63-459e-8735-3966d8438350_client_event_creator.sql",
+		"internal/platform/database/migrations/template_20200101000031_77d68b4e-d486-41e9-a387-6689ac79d5aa_client_timeline.sql",
+		"internal/platform/database/migrations/template_20200101000033_ef7c24bb-2bad-424a-9f67-5b378fc2b5f8_engagements.sql", "internal/platform/database/migrations/template_20200101000034_2ac2e3b0-d7a4-4829-8282-f49b3f718d60_engagement_next_action.sql", "internal/platform/database/migrations/template_20200101000035_10daec56-aa37-4132-a841-37688e3e644f_engagement_quote.sql", "internal/platform/database/migrations/template_20200101000036_97292086-17a6-4a55-8a8b-e320225c0c0f_engagement_assignee.sql",
+		"internal/platform/database/migrations/template_20200101000051_fe3aa7cf-8c2e-4c3a-a717-71ca34327861_engagement_names.sql", "internal/platform/database/migrations/template_20200101000052_3ed87ff6-a8a6-4416-b020-f3fb5eb1b794_engagement_action_history.sql", "internal/platform/database/migrate_engagement_names_test.go",
+		"internal/platform/database/migrate_engagement_names_postgres_test.go", "internal/platform/database/migrations/template_20200101000053_16bfff8b-cbc3-45f2-9358-80d6b911f700_engagement_action_completion.sql", "internal/platform/database/migrations/template_20200101000054_c5ba5563-63bc-4c83-9c8e-3da1d44947af_engagement_action_version.sql", "internal/platform/database/migrate_engagement_action_test.go",
 		"internal/web/clients_events.go", "internal/web/clients_no_javascript_test.go",
 		"internal/mcpserver/clients.go", "internal/mcpserver/clients_test.go",
 		"internal/appctl/clients_test.go",
@@ -637,7 +637,7 @@ func TestGenerateWithoutClientsPrunesClientsSurfaceAndBuilds(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(output, "internal/appctl")); !os.IsNotExist(err) {
 		t.Fatalf("generated application without Clients retains appctl: %v", err)
 	}
-	migrationPath := filepath.Join(output, "internal/platform/database/migrations/000042_application.sql")
+	migrationPath := filepath.Join(output, "internal/platform/database/migrations/company_20250101000000_11111111-1111-4111-8111-111111111111_application.sql")
 	if err := os.WriteFile(migrationPath, []byte("CREATE TABLE application_feature (id INTEGER PRIMARY KEY);\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -660,7 +660,7 @@ func TestApplicationMigration42(t *testing.T) {
  }
  var count int
  if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM application_feature").Scan(&count); err != nil { t.Fatal(err) }
- if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM schema_migrations WHERE version = 42").Scan(&count); err != nil || count != 1 { t.Fatalf("migration record count = %d, error = %v", count, err) }
+ if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM schema_migrations_streamed WHERE stream = 'company' AND migration_id = '11111111-1111-4111-8111-111111111111'").Scan(&count); err != nil || count != 1 { t.Fatalf("migration record count = %d, error = %v", count, err) }
 }
 `
 	if err := os.WriteFile(filepath.Join(output, "internal/platform/database/application_migration_test.go"), []byte(regression), 0o600); err != nil {
@@ -668,6 +668,12 @@ func TestApplicationMigration42(t *testing.T) {
 	}
 	if err := runCommand(output, "go", "test", "./internal/platform/database", "-run", "^TestApplicationMigration42$"); err != nil {
 		t.Fatalf("generated application migration 42: %v", err)
+	}
+	if err := os.Remove(migrationPath); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(output, "internal/platform/database/application_migration_test.go")); err != nil {
+		t.Fatal(err)
 	}
 	for _, path := range []string{"internal/bootstrap/agent.go", "internal/mcpserver/server_test.go"} {
 		content, err := os.ReadFile(filepath.Join(output, path))

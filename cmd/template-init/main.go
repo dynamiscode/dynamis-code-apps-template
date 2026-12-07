@@ -495,14 +495,14 @@ func transactionsPath(relative string) bool {
 		strings.HasPrefix(relative, "internal/appctl/transactions") ||
 		relative == "internal/portability/transactions_test.go" ||
 		relative == "internal/platform/database/transactions_migrate_test.go" ||
-		relative == "internal/platform/database/migrations/000057_transactions.sql" ||
-		relative == "internal/platform/database/migrations/000058_transactions_client_erasure.sql" ||
-		relative == "internal/platform/database/migrations/000059_transactions_corrections.sql" ||
-		relative == "internal/platform/database/migrations/000060_transactions_method_names.sql" ||
-		relative == "internal/platform/database/migrations/000061_transactions_categories.sql" ||
-		relative == "internal/platform/database/migrations/000062_transaction_description.sql" ||
-		relative == "internal/platform/database/migrations/000064_transactions_revision.sql" ||
-		relative == "internal/platform/database/migrations/000065_transactions_client_revision.sql"
+		relative == "internal/platform/database/migrations/template_20200101000057_cb3f0c0c-154c-45a7-8e85-ba634ef71ba9_transactions.sql" ||
+		relative == "internal/platform/database/migrations/template_20200101000058_82436e24-5333-403b-9b86-dbf9456630c5_transactions_client_erasure.sql" ||
+		relative == "internal/platform/database/migrations/template_20200101000059_21224dd5-dacc-4e4d-96c4-099132ae2f75_transactions_corrections.sql" ||
+		relative == "internal/platform/database/migrations/template_20200101000100_12ee5478-28c4-4795-826c-e2df6db345c8_transactions_method_names.sql" ||
+		relative == "internal/platform/database/migrations/template_20200101000101_538c01e6-16bf-47e2-8269-5ac94a72731c_transactions_categories.sql" ||
+		relative == "internal/platform/database/migrations/template_20200101000102_b12886ac-9145-43f3-9b75-35689bb931ec_transaction_description.sql" ||
+		relative == "internal/platform/database/migrations/template_20200101000104_df5d035d-91f7-4017-ab36-8c78b6383a13_transactions_revision.sql" ||
+		relative == "internal/platform/database/migrations/template_20200101000105_37cc4a83-776a-4c67-bc89-069bda35e08e_transactions_client_revision.sql"
 }
 
 func disableCurrencyOAuthSource(relative string, raw []byte) []byte {
@@ -660,12 +660,12 @@ func catalogPath(relative string) bool {
 		relative == "internal/platform/database/migrate_workspace_currencies_postgres_test.go" ||
 		relative == "internal/platform/database/migrate_catalog_currencies_test.go" ||
 		relative == "internal/web/catalog.templ" || relative == "internal/web/catalog_templ.go" ||
-		relative == "internal/scheduling/booking.go" || relative == "internal/scheduling/move.go" || relative == "internal/scheduling/hours_bounds_test.go" || relative == "internal/scheduling/feature_admission_test.go" || relative == "internal/platform/database/migrations/000048_scheduling_bookings.sql" ||
-		relative == "internal/platform/database/migrations/000049_scheduling_engagement.sql" || relative == "internal/platform/database/migrations/000050_scheduling_booking_moves.sql" ||
-		relative == "internal/platform/database/migrations/000040_catalog.sql" ||
-		relative == "internal/platform/database/migrations/000041_catalog_prices.sql" ||
-		relative == "internal/platform/database/migrations/000056_catalog_entry_revision.sql" ||
-		relative == "internal/platform/database/migrations/000045_catalog_currencies.sql"
+		relative == "internal/scheduling/booking.go" || relative == "internal/scheduling/move.go" || relative == "internal/scheduling/hours_bounds_test.go" || relative == "internal/scheduling/feature_admission_test.go" || relative == "internal/platform/database/migrations/template_20200101000048_f5a88447-4fb1-44b4-8382-1b0387e42a0c_scheduling_bookings.sql" ||
+		relative == "internal/platform/database/migrations/template_20200101000049_81721c80-1b3b-4ad3-82cf-48e987085853_scheduling_engagement.sql" || relative == "internal/platform/database/migrations/template_20200101000050_a14703fe-ec4a-4072-b164-e150e0b76382_scheduling_booking_moves.sql" ||
+		relative == "internal/platform/database/migrations/template_20200101000040_90700a5c-1541-42b5-b18d-7be054e90bb7_catalog.sql" ||
+		relative == "internal/platform/database/migrations/template_20200101000041_608ac69e-f9a0-446b-aac7-2fc74c1046da_catalog_prices.sql" ||
+		relative == "internal/platform/database/migrations/template_20200101000056_5ef4e57c-16d3-4739-bd9e-0e31875af506_catalog_entry_revision.sql" ||
+		relative == "internal/platform/database/migrations/template_20200101000045_ded896e0-c942-47e7-86aa-8bf25cf8dce0_catalog_currencies.sql"
 }
 
 func disableCatalogSource(relative string, raw []byte) []byte {
@@ -770,8 +770,8 @@ func disableCatalogSource(relative string, raw []byte) []byte {
 	case "internal/web/engagement.templ":
 		value = removeText(value, "\n\t\t\t\tif len(data.EngagementBookings[item.ID]) > 0 {", "\n\t\t\t</section>")
 	case "docs/capabilities.md":
-		value = removeLinesContaining(value, "000049_scheduling_engagement.sql")
-		value = removeLinesContaining(value, "000050_scheduling_booking_moves.sql")
+		value = removeLinesContaining(value, "template_20200101000049_81721c80-1b3b-4ad3-82cf-48e987085853_scheduling_engagement.sql")
+		value = removeLinesContaining(value, "template_20200101000050_a14703fe-ec4a-4072-b164-e150e0b76382_scheduling_booking_moves.sql")
 		value = removeLineStarting(value, "| Catalog |")
 		value = removeText(value, "## Catalog authorization and isolation (#597)", "\n## ")
 		value = removeText(value, "## Scheduling bookings (#588)", "## Engagement stages")
@@ -823,15 +823,15 @@ func filesPath(relative string) bool {
 		relative == "internal/bootstrap/file_cleanup.go" ||
 		relative == "internal/browsertest/managed_workspace_limits_test.go" ||
 		relative == "internal/browsertest/managed_workspace_features_test.go" ||
-		relative == "internal/platform/database/migrations/000014_files.sql" ||
-		relative == "internal/platform/database/migrations/000020_file_short_ids.sql" ||
-		relative == "internal/platform/database/migrations/000086_file_operation_outcomes.sql" ||
-		relative == "internal/platform/database/migrations/000087_file_operation_identity.sql" ||
-		relative == "internal/platform/database/migrations/000088_file_copy_digest.sql" ||
-		relative == "internal/platform/database/migrations/000089_file_lineage.sql" ||
-		relative == "internal/platform/database/migrations/000094_file_accounting_evidence.sql" ||
-		relative == "internal/platform/database/migrations/000095_file_reconciliation_cursor.sql" ||
-		relative == "internal/platform/database/migrations/000097_workspace_writer_fence.sql" ||
+		relative == "internal/platform/database/migrations/template_20200101000014_14a7899d-32f3-4281-b572-b8b1f4040613_files.sql" ||
+		relative == "internal/platform/database/migrations/template_20200101000020_7017e6e0-1c12-4869-b1bf-b87fc9224029_file_short_ids.sql" ||
+		relative == "internal/platform/database/migrations/template_20200101000126_28b43d8b-9bcd-47f9-b3b3-d91861047fc6_file_operation_outcomes.sql" ||
+		relative == "internal/platform/database/migrations/template_20200101000127_731abc74-1ed6-404d-8482-16cdf0c35155_file_operation_identity.sql" ||
+		relative == "internal/platform/database/migrations/template_20200101000128_ca6dc7e6-b5c2-425d-9f1c-1ed63653d94b_file_copy_digest.sql" ||
+		relative == "internal/platform/database/migrations/template_20200101000129_01f58361-75c9-473d-9fa1-d6f87eeda6da_file_lineage.sql" ||
+		relative == "internal/platform/database/migrations/template_20200101000134_27b97298-1f9e-4dd1-84f1-5e78fc83ac14_file_accounting_evidence.sql" ||
+		relative == "internal/platform/database/migrations/template_20200101000135_e60ef807-40d6-4781-b0ca-2cd4d7f73ea7_file_reconciliation_cursor.sql" ||
+		relative == "internal/platform/database/migrations/template_20200101000137_8fcabd7b-b5ac-4b19-bbaa-ed6c8506ccd3_workspace_writer_fence.sql" ||
 		relative == "internal/platform/database/migrate_preset_file_order_test.go" ||
 		relative == "internal/platform/database/migrate_file_accounting_test.go" ||
 		relative == "internal/identity/management_preset_retained_test.go" ||
@@ -846,13 +846,13 @@ func filesPath(relative string) bool {
 func clientsPath(relative string) bool {
 	relative = filepath.ToSlash(relative)
 	return relative == "internal/clients" || strings.HasPrefix(relative, "internal/clients/") ||
-		relative == "internal/platform/database/migrations/000049_scheduling_engagement.sql" ||
+		relative == "internal/platform/database/migrations/template_20200101000049_81721c80-1b3b-4ad3-82cf-48e987085853_scheduling_engagement.sql" ||
 		relative == "internal/intake" || strings.HasPrefix(relative, "internal/intake/") ||
 		relative == "internal/httpapi/intake.go" || relative == "internal/httpapi/intake_test.go" ||
 		relative == "internal/web/intake.go" || relative == "internal/web/intake_test.go" || relative == "internal/web/intake.templ" || relative == "internal/web/intake_templ.go" ||
 		strings.HasPrefix(relative, "internal/web/integration_authority") ||
 		relative == "internal/web/public_intake.go" || relative == "internal/web/public_intake.templ" || relative == "internal/web/public_intake_templ.go" ||
-		relative == "internal/platform/database/migrations/000042_public_intake.sql" || relative == "internal/platform/database/migrations/000055_public_intake_encrypted_token.sql" ||
+		relative == "internal/platform/database/migrations/template_20200101000042_c98e956a-3a25-4d1c-8b17-2d4a78200bc7_public_intake.sql" || relative == "internal/platform/database/migrations/template_20200101000055_66c62e7b-57d2-4736-812d-480534f0384e_public_intake_encrypted_token.sql" ||
 		relative == "internal/webhooks/client_events_test.go" || relative == "internal/webhooks/service_ids_test.go" ||
 		relative == "internal/identity/engagement_membership_test.go" ||
 		relative == "internal/bootstrap/managed_workspace_surfaces_test.go" ||
@@ -874,17 +874,17 @@ func clientsPath(relative string) bool {
 		relative == "internal/web/agreement_files_test.go" ||
 		relative == "internal/engagement/assignee.go" || relative == "internal/engagement/next_action.go" || relative == "internal/engagement/quote.go" ||
 		relative == "internal/engagement/stage_move_test.go" ||
-		relative == "internal/platform/database/migrations/000033_engagements.sql" ||
-		relative == "internal/platform/database/migrations/000039_engagement_agreement.sql" ||
-		relative == "internal/platform/database/migrations/000051_engagement_names.sql" ||
-		relative == "internal/platform/database/migrations/000052_engagement_action_history.sql" ||
-		relative == "internal/platform/database/migrations/000053_engagement_action_completion.sql" ||
-		relative == "internal/platform/database/migrations/000054_engagement_action_version.sql" ||
+		relative == "internal/platform/database/migrations/template_20200101000033_ef7c24bb-2bad-424a-9f67-5b378fc2b5f8_engagements.sql" ||
+		relative == "internal/platform/database/migrations/template_20200101000039_941c1dd0-eae6-46ba-9450-83350a8f69d6_engagement_agreement.sql" ||
+		relative == "internal/platform/database/migrations/template_20200101000051_fe3aa7cf-8c2e-4c3a-a717-71ca34327861_engagement_names.sql" ||
+		relative == "internal/platform/database/migrations/template_20200101000052_3ed87ff6-a8a6-4416-b020-f3fb5eb1b794_engagement_action_history.sql" ||
+		relative == "internal/platform/database/migrations/template_20200101000053_16bfff8b-cbc3-45f2-9358-80d6b911f700_engagement_action_completion.sql" ||
+		relative == "internal/platform/database/migrations/template_20200101000054_c5ba5563-63bc-4c83-9c8e-3da1d44947af_engagement_action_version.sql" ||
 		relative == "internal/platform/database/migrate_engagement_action_test.go" ||
 		relative == "internal/platform/database/migrate_engagement_names_test.go" ||
 		relative == "internal/platform/database/migrate_engagement_names_postgres_test.go" ||
-		relative == "internal/platform/database/migrations/000034_engagement_next_action.sql" || relative == "internal/platform/database/migrations/000035_engagement_quote.sql" || relative == "internal/platform/database/migrations/000036_engagement_assignee.sql" ||
-		relative == "internal/platform/database/migrations/000038_engagement_stage_history.sql" ||
+		relative == "internal/platform/database/migrations/template_20200101000034_2ac2e3b0-d7a4-4829-8282-f49b3f718d60_engagement_next_action.sql" || relative == "internal/platform/database/migrations/template_20200101000035_10daec56-aa37-4132-a841-37688e3e644f_engagement_quote.sql" || relative == "internal/platform/database/migrations/template_20200101000036_97292086-17a6-4a55-8a8b-e320225c0c0f_engagement_assignee.sql" ||
+		relative == "internal/platform/database/migrations/template_20200101000038_c3055996-64e8-495a-b37e-3f96d654c855_engagement_stage_history.sql" ||
 		relative == "cmd/demo/clients.go" || relative == "cmd/demo/clients_test.go" ||
 		relative == "cmd/appctl" || strings.HasPrefix(relative, "cmd/appctl/") ||
 		relative == "internal/appctl" || strings.HasPrefix(relative, "internal/appctl/") ||
@@ -913,13 +913,13 @@ func clientsPath(relative string) bool {
 		relative == "internal/web/client_details.templ" || relative == "internal/web/client_details_templ.go" ||
 		relative == "internal/web/client_fields.templ" || relative == "internal/web/client_fields_templ.go" ||
 		relative == "internal/web/templates/clients.html" || relative == "internal/web/templates/client.html" ||
-		relative == "internal/platform/database/migrations/000022_clients.sql" ||
-		relative == "internal/platform/database/migrations/000043_client_intake_consent.sql" ||
-		relative == "internal/platform/database/migrations/000044_client_possible_duplicate.sql" ||
-		relative == "internal/platform/database/migrations/000023_client_fields.sql" ||
-		relative == "internal/platform/database/migrations/000024_client_events.sql" ||
-		relative == "internal/platform/database/migrations/000070_client_event_creator.sql" ||
-		relative == "internal/platform/database/migrations/000031_client_timeline.sql" ||
+		relative == "internal/platform/database/migrations/template_20200101000022_7d1ad34f-e1f3-47a1-8e7a-5df7ff3d41a2_clients.sql" ||
+		relative == "internal/platform/database/migrations/template_20200101000043_508de9f9-fccb-4912-953a-eec9bbea3671_client_intake_consent.sql" ||
+		relative == "internal/platform/database/migrations/template_20200101000044_3d976532-5c29-42c5-91b2-d9cf3f458080_client_possible_duplicate.sql" ||
+		relative == "internal/platform/database/migrations/template_20200101000023_dc13cdae-382e-4acd-9732-474fae873c74_client_fields.sql" ||
+		relative == "internal/platform/database/migrations/template_20200101000024_b238c449-e451-4c97-80d7-d3be3742327e_client_events.sql" ||
+		relative == "internal/platform/database/migrations/template_20200101000110_598b050e-1f63-459e-8735-3966d8438350_client_event_creator.sql" ||
+		relative == "internal/platform/database/migrations/template_20200101000031_77d68b4e-d486-41e9-a387-6689ac79d5aa_client_timeline.sql" ||
 		relative == "internal/web/clients_events.go" || relative == "internal/web/clients_events_test.go" ||
 		relative == "internal/web/client_bulk.go" || relative == "internal/web/client_bulk_test.go" ||
 		relative == "internal/platform/database/client_slot_indexes_test.go" ||
@@ -928,7 +928,7 @@ func clientsPath(relative string) bool {
 		relative == "internal/web/client_fields.go" || relative == "internal/web/client_fields_test.go" ||
 		relative == "internal/httpapi/client_values.go" || relative == "internal/httpapi/client_values_test.go" ||
 		relative == "internal/web/client_values_test.go" ||
-		relative == "internal/platform/database/migrations/000025_client_field_options.sql" ||
+		relative == "internal/platform/database/migrations/template_20200101000025_78e9b8e1-eec7-4683-9761-1ef3d88e856f_client_field_options.sql" ||
 		relative == "internal/httpapi/client_options.go" || relative == "internal/httpapi/client_options_test.go" ||
 		relative == "internal/web/client_options.go" || relative == "internal/web/client_options_test.go" ||
 		relative == "internal/web/templates/client-fields.html" ||
@@ -1054,7 +1054,7 @@ func disableClientsSource(relative string, raw []byte) []byte {
 		}
 	case "internal/platform/database/migrate.go":
 		value = removeLinesContaining(value, `/internal/platform/id"`)
-		value = removeText(value, "\t\tif migration.version == 51 {", "\t\tif migration.version == 63 {")
+		value = strings.ReplaceAll(value, "\t\tif migration.id == \"fe3aa7cf-8c2e-4c3a-a717-71ca34327861\" {\n\t\t\tif err := backfillEngagementNames(ctx, tx, driver); err != nil {\n\t\t\t\treturn fmt.Errorf(\"backfill engagement names: %w\", err)\n\t\t\t}\n\t\t}\n", "")
 		value = removeText(value, "func backfillEngagementNames(", "// renderMigration")
 	case "internal/identity/account.go":
 		value = removeText(value, "\tif _, err := s.exec(ctx, tx, \"UPDATE engagements SET action_version", "\tresult, err := s.exec(ctx, tx, \"DELETE FROM users WHERE id = ?\", userID)")
@@ -1366,7 +1366,7 @@ func disableClientsSource(relative string, raw []byte) []byte {
 	case "docs/mcp.md":
 		value = removeText(value, "\n## Clients tools (Clients profile)", "\n## Prompts\n")
 	case "docs/capabilities.md":
-		value = removeLinesContaining(value, "000049_scheduling_engagement.sql")
+		value = removeLinesContaining(value, "template_20200101000049_81721c80-1b3b-4ad3-82cf-48e987085853_scheduling_engagement.sql")
 		value = strings.ReplaceAll(value, "[web](../internal/web/engagement_test.go)", "web")
 		value = removeText(value, " Writers can create engagements", "\nOwners and admins can set or reset")
 		value = removeText(value, "\nNext actions have text", "\n\n## Client timeline REST")
@@ -1478,9 +1478,9 @@ func disableFilesSource(relative string, raw []byte) []byte {
 		value = removeText(value, "\tassertRetained()\n\texec(`UPDATE files", "\texec(`INSERT INTO managed_workspace_relationships")
 		value = removeText(value, "\tvar foreignFile int64\n", "\tvar wg sync.WaitGroup")
 		value = removeText(value, "\tif err := s.queryRow(ctx, s.db, `SELECT id FROM files WHERE id = ?`", "}\n\nfunc TestWorkspaceCleanupEmptyWorkspace")
-	case "internal/platform/database/migrations/000085_file_staging.sql":
+	case "internal/platform/database/migrations/template_20200101000125_896d2498-a9d9-4c8d-a7cf-b2381d4ce21a_file_staging.sql":
 		value = removeLinesContaining(value, "ALTER TABLE files ")
-	case "internal/platform/database/migrations/000039_engagement_agreement.sql":
+	case "internal/platform/database/migrations/template_20200101000039_941c1dd0-eae6-46ba-9450-83350a8f69d6_engagement_agreement.sql":
 		value = removeLineStarting(value, "ALTER TABLE engagements ADD COLUMN agreement_file_id")
 	case "internal/portability/engagement.go":
 		value = strings.ReplaceAll(value, "agreement_recorded, agreement_file_id FROM engagements", "agreement_recorded, NULL FROM engagements")

@@ -17,13 +17,13 @@ func TestWorkspaceCurrenciesMigrationPreservesCatalog(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	legacy := fstest.MapFS{}
+	legacy := fstest.MapFS{"migration_reviews.json": &fstest.MapFile{Data: []byte(`{"reviews":[]}`)}}
 	names, err := fs.Glob(migrationFiles, "migrations/*.sql")
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range names {
-		if name >= "migrations/000063" {
+		if name >= "migrations/template_20200101000103" {
 			continue
 		}
 		data, err := fs.ReadFile(migrationFiles, name)
@@ -65,13 +65,13 @@ func TestWorkspaceCurrenciesMigrationWithoutCatalog(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	data, err := fs.ReadFile(migrationFiles, "migrations/000063_workspace_currencies.sql")
+	data, err := fs.ReadFile(migrationFiles, "migrations/template_20200101000103_2a1c66a9-5f36-442c-8849-387cf5ca964b_workspace_currencies.sql")
 	if err != nil {
 		t.Fatal(err)
 	}
-	source := fstest.MapFS{
-		"migrations/000001_workspaces.sql":           &fstest.MapFile{Data: []byte(`CREATE TABLE workspaces (id BIGINT PRIMARY KEY); INSERT INTO workspaces (id) VALUES (1);`)},
-		"migrations/000063_workspace_currencies.sql": &fstest.MapFile{Data: data},
+	source := fstest.MapFS{"migration_reviews.json": &fstest.MapFile{Data: []byte(`{"reviews":[]}`)},
+		streamFile("template", "20200101000001", identityA, "workspaces"):                                  &fstest.MapFile{Data: []byte(`CREATE TABLE workspaces (id BIGINT PRIMARY KEY); INSERT INTO workspaces (id) VALUES (1);`)},
+		"migrations/template_20200101000103_2a1c66a9-5f36-442c-8849-387cf5ca964b_workspace_currencies.sql": &fstest.MapFile{Data: data},
 	}
 	if err := migrateFS(ctx, db, config.SQLite, source); err != nil {
 		t.Fatal(err)

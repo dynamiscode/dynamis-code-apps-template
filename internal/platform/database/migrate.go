@@ -6,10 +6,7 @@ import (
 	"embed"
 	"fmt"
 	"io/fs"
-	"path"
 	"regexp"
-	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -17,14 +14,8 @@ import (
 	"example.com/dynamis-code/apps-template/internal/platform/id"
 )
 
-//go:embed migrations/*.sql
+//go:embed migrations/*.sql migration_reviews.json
 var migrationFiles embed.FS
-
-type migration struct {
-	version int64
-	name    string
-	sql     string
-}
 
 func Migrate(
 	ctx context.Context,
@@ -40,7 +31,12 @@ func migrateFS(
 	driver config.DatabaseDriver,
 	source fs.FS,
 ) error {
-	migrations, err := loadMigrations(source)
+	identified, err := loadIdentifiedMigrations(source)
+	if err != nil {
+		return err
+	}
+
+	reviews, err := loadMigrationReviews(source, identified)
 	if err != nil {
 		return err
 	}
@@ -60,58 +56,60 @@ func migrateFS(
 		}
 	}
 
-	if _, err := tx.ExecContext(ctx, `
-		CREATE TABLE IF NOT EXISTS schema_migrations (
-			version BIGINT PRIMARY KEY,
-			applied_at TEXT NOT NULL
-		)
-	`); err != nil {
-		return fmt.Errorf("create migration history: %w", err)
+	exists, err := migrationTableExists(ctx, tx, driver, "schema_migrations")
+	if err != nil {
+		return fmt.Errorf("check numeric migration history: %w", err)
 	}
-
-	applied, err := appliedVersions(ctx, tx)
+	if exists {
+		var hasRows bool
+		if err := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM schema_migrations)").Scan(&hasRows); err != nil {
+			return fmt.Errorf("read numeric migration history: %w", err)
+		}
+		if hasRows {
+			return fmt.Errorf("numeric schema_migrations contains history: inventory the original migration files and perform a reviewed deployment-specific conversion; do not erase the database")
+		}
+	}
+	pending, _, err := preflightIdentifiedMigrations(ctx, tx, driver, identified, reviews)
 	if err != nil {
 		return err
 	}
 
-	for _, migration := range migrations {
-		if applied[migration.version] {
-			continue
-		}
-		if migration.version == 15 {
-			mfaApplied, err := mfaMigrationAlreadyApplied(ctx, tx, driver)
+	for _, migration := range pending {
+		skipSQL := false
+		if migration.id == "f261a48f-78bd-449b-921a-5588ee0a4ecc" {
+			skipSQL, err = mfaMigrationAlreadyApplied(ctx, tx, driver)
 			if err != nil {
 				return fmt.Errorf("check MFA migration compatibility: %w", err)
 			}
-			if mfaApplied {
-				if err := recordMigration(ctx, tx, driver, migration.version); err != nil {
-					return fmt.Errorf("record migration %s: %w", migration.name, err)
-				}
-				continue
+		}
+		if !skipSQL {
+			if _, err := tx.ExecContext(ctx, renderMigration(migration.sql, driver)); err != nil {
+				return fmt.Errorf("apply migration %s: %w", migration.name, err)
 			}
 		}
-		if _, err := tx.ExecContext(ctx, renderMigration(migration.sql, driver)); err != nil {
-			return fmt.Errorf("apply migration %s: %w", migration.name, err)
-		}
-		if migration.version == 51 {
+		if migration.id == "fe3aa7cf-8c2e-4c3a-a717-71ca34327861" {
 			if err := backfillEngagementNames(ctx, tx, driver); err != nil {
 				return fmt.Errorf("backfill engagement names: %w", err)
 			}
 		}
-		if migration.version == 63 {
-			if err := backfillWorkspaceCurrencies(ctx, tx, applied); err != nil {
+		if migration.id == "2a1c66a9-5f36-442c-8849-387cf5ca964b" {
+			hasCatalogCurrencies, err := migrationTableExists(ctx, tx, driver, "catalog_currencies")
+			if err != nil {
+				return fmt.Errorf("check catalog currencies: %w", err)
+			}
+			if err := backfillWorkspaceCurrencies(ctx, tx, hasCatalogCurrencies); err != nil {
 				return fmt.Errorf("backfill workspace currencies: %w", err)
 			}
 		}
-		if migration.version == 92 {
+		if migration.id == "c3589860-2255-4320-95c4-2b5e55435596" {
 			if err := backfillPresetProposalExpiry(ctx, tx, driver); err != nil {
 				return fmt.Errorf("backfill preset proposal expiry: %w", err)
 			}
 		}
-		if err := recordMigration(ctx, tx, driver, migration.version); err != nil {
+		query := Rebind(driver, "INSERT INTO schema_migrations_streamed (stream, migration_id, checksum, position, applied_at) VALUES (?, ?, ?, ?, ?)")
+		if _, err := tx.ExecContext(ctx, query, migration.stream, migration.id, migration.checksum, migration.position, time.Now().UTC().Format(time.RFC3339Nano)); err != nil {
 			return fmt.Errorf("record migration %s: %w", migration.name, err)
 		}
-		applied[migration.version] = true
 	}
 
 	if err := tx.Commit(); err != nil {
@@ -120,8 +118,8 @@ func migrateFS(
 	return nil
 }
 
-func backfillWorkspaceCurrencies(ctx context.Context, tx *sql.Tx, applied map[int64]bool) error {
-	if applied[45] {
+func backfillWorkspaceCurrencies(ctx context.Context, tx *sql.Tx, hasCatalogCurrencies bool) error {
+	if hasCatalogCurrencies {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO workspace_currencies (workspace_id, code, decimals, is_default)
 			SELECT workspace_id, code, decimals, is_default FROM catalog_currencies`); err != nil {
 			return err
@@ -276,77 +274,12 @@ func mfaMigrationAlreadyApplied(
 	return count > 0, nil
 }
 
-func loadMigrations(source fs.FS) ([]migration, error) {
-	names, err := fs.Glob(source, "migrations/*.sql")
-	if err != nil {
-		return nil, fmt.Errorf("list migrations: %w", err)
-	}
-	slices.Sort(names)
-
-	migrations := make([]migration, 0, len(names))
-	var previous int64
-	for _, name := range names {
-		prefix, _, ok := strings.Cut(path.Base(name), "_")
-		if !ok {
-			return nil, fmt.Errorf("migration %q must use VERSION_NAME.sql", name)
-		}
-		version, err := strconv.ParseInt(prefix, 10, 64)
-		if err != nil || version <= previous {
-			return nil, fmt.Errorf("migration %q has invalid version", name)
-		}
-		contents, err := fs.ReadFile(source, name)
-		if err != nil {
-			return nil, fmt.Errorf("read migration %q: %w", name, err)
-		}
-		migrations = append(migrations, migration{
-			version: version,
-			name:    name,
-			sql:     string(contents),
-		})
-		previous = version
-	}
-	return migrations, nil
-}
-
-func appliedVersions(
-	ctx context.Context,
-	tx *sql.Tx,
-) (map[int64]bool, error) {
-	rows, err := tx.QueryContext(ctx, "SELECT version FROM schema_migrations")
-	if err != nil {
-		return nil, fmt.Errorf("read migration history: %w", err)
-	}
-	defer rows.Close()
-
-	versions := make(map[int64]bool)
-	for rows.Next() {
-		var version int64
-		if err := rows.Scan(&version); err != nil {
-			return nil, fmt.Errorf("scan migration history: %w", err)
-		}
-		versions[version] = true
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate migration history: %w", err)
-	}
-	return versions, nil
-}
-
-func recordMigration(
-	ctx context.Context,
-	tx *sql.Tx,
-	driver config.DatabaseDriver,
-	version int64,
-) error {
-	query := "INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)"
+func migrationTableExists(ctx context.Context, tx *sql.Tx, driver config.DatabaseDriver, name string) (bool, error) {
+	query := `SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?)`
 	if driver == config.Postgres {
-		query = "INSERT INTO schema_migrations (version, applied_at) VALUES ($1, $2)"
+		query = `SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_class WHERE oid = to_regclass(?) AND relkind IN ('r', 'p'))`
 	}
-	_, err := tx.ExecContext(
-		ctx,
-		query,
-		version,
-		time.Now().UTC().Format(time.RFC3339Nano),
-	)
-	return err
+	var exists bool
+	err := tx.QueryRowContext(ctx, Rebind(driver, query), name).Scan(&exists)
+	return exists, err
 }

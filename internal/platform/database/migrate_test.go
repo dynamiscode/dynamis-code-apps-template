@@ -2,7 +2,6 @@ package database
 
 import (
 	"context"
-	"database/sql"
 	"io/fs"
 	"path/filepath"
 	"strconv"
@@ -51,21 +50,14 @@ func TestSQLiteConfigurationAndMigrations(t *testing.T) {
 		t.Fatalf("journal_mode = %q, want wal", journalMode)
 	}
 
-	assertMigrationVersion(t, db, 1)
-	assertMigrationVersion(t, db, 2)
-	assertMigrationVersion(t, db, 3)
-	assertMigrationVersion(t, db, 4)
-	assertMigrationVersion(t, db, 5)
-	assertMigrationVersion(t, db, 6)
-	assertMigrationVersion(t, db, 7)
-	assertMigrationVersion(t, db, 8)
-	assertMigrationVersion(t, db, 9)
-	assertMigrationVersion(t, db, 10)
-	assertMigrationVersion(t, db, 11)
-	assertMigrationVersion(t, db, 12)
-	assertMigrationVersion(t, db, 13)
-	assertMigrationVersion(t, db, 15)
-	assertMigrationVersion(t, db, 30)
+	migrations, err := loadIdentifiedMigrations(migrationFiles)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var count int
+	if err := db.QueryRow("SELECT COUNT(*) FROM schema_migrations_streamed").Scan(&count); err != nil || count != len(migrations) {
+		t.Fatalf("applied migrations = %d, want %d: %v", count, len(migrations), err)
+	}
 }
 
 func TestSQLiteBackgroundJobsMigrationBackfillsPendingWebhook(t *testing.T) {
@@ -80,13 +72,13 @@ func TestSQLiteBackgroundJobsMigrationBackfillsPendingWebhook(t *testing.T) {
 	}
 	t.Cleanup(func() { db.Close() })
 
-	legacy := fstest.MapFS{}
+	legacy := fstest.MapFS{"migration_reviews.json": &fstest.MapFile{Data: []byte(`{"reviews":[]}`)}}
 	for _, name := range []string{
-		"migrations/000001_foundation.sql", "migrations/000002_identity.sql",
-		"migrations/000003_items_http.sql", "migrations/000004_item_events.sql",
-		"migrations/000005_oidc_flow.sql", "migrations/000006_localization.sql",
-		"migrations/000007_account_notifications.sql", "migrations/000008_webhooks.sql",
-		"migrations/000009_nullable_item_creator.sql",
+		"migrations/template_20200101000001_88b68a73-fa0c-4a31-bbb5-fff5b05284b5_foundation.sql", "migrations/template_20200101000002_05f71cc6-db77-4e11-ba44-be76b202d9a5_identity.sql",
+		"migrations/template_20200101000003_2d1747ea-cc9a-4827-9954-6ba087ca2f11_items_http.sql", "migrations/template_20200101000004_d5694132-8ab0-411e-935a-9865de186cba_item_events.sql",
+		"migrations/template_20200101000005_e7417ac7-d5d8-4d12-a9e7-5df5cca8bbdc_oidc_flow.sql", "migrations/template_20200101000006_3fd3d661-30cc-4e6c-b212-63fecef09ef2_localization.sql",
+		"migrations/template_20200101000007_14eb9899-550b-494a-b78f-8a75ef3bd059_account_notifications.sql", "migrations/template_20200101000008_a2d18f72-2409-4be8-a6a6-f2ce6a255369_webhooks.sql",
+		"migrations/template_20200101000009_4e9361e2-19f8-41f8-83ed-557b9b4ffdbc_nullable_item_creator.sql",
 	} {
 		data, err := fs.ReadFile(migrationFiles, name)
 		if err != nil {
@@ -94,11 +86,6 @@ func TestSQLiteBackgroundJobsMigrationBackfillsPendingWebhook(t *testing.T) {
 		}
 		legacy[name] = &fstest.MapFile{Data: data}
 	}
-	scim, err := fs.ReadFile(migrationFiles, "migrations/000012_scim.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	legacy["migrations/000010_scim.sql"] = &fstest.MapFile{Data: scim}
 	ctx := context.Background()
 	if err := migrateFS(ctx, db, config.SQLite, legacy); err != nil {
 		t.Fatal(err)
@@ -153,15 +140,15 @@ func TestSQLiteBackgroundJobsMigrationBackfillsPendingWebhook(t *testing.T) {
 	}
 }
 
-func TestLoadMigrationsRejectsDuplicateVersion(t *testing.T) {
+func TestLoadMigrationsRejectsDuplicateID(t *testing.T) {
 	t.Parallel()
 
-	_, err := loadMigrations(fstest.MapFS{
-		"migrations/000001_first.sql":  {Data: []byte("SELECT 1")},
-		"migrations/000001_second.sql": {Data: []byte("SELECT 2")},
+	_, err := loadIdentifiedMigrations(fstest.MapFS{
+		streamFile("template", "20240101000000", identityA, "first"): migrationSQL("SELECT 1"),
+		streamFile("company", "20240102000000", identityA, "second"): migrationSQL("SELECT 2"),
 	})
 	if err == nil {
-		t.Fatal("loadMigrations() error = nil, want duplicate version error")
+		t.Fatal("loadIdentifiedMigrations() accepted duplicate ID")
 	}
 }
 
@@ -177,8 +164,8 @@ func TestSQLiteMigrationFailureRollsBack(t *testing.T) {
 	}
 	t.Cleanup(func() { db.Close() })
 
-	err = migrateFS(context.Background(), db, config.SQLite, fstest.MapFS{
-		"migrations/000001_interrupted.sql": {Data: []byte(
+	err = migrateFS(context.Background(), db, config.SQLite, fstest.MapFS{"migration_reviews.json": &fstest.MapFile{Data: []byte(`{"reviews":[]}`)},
+		"migrations/template_20260101000000_11111111-1111-4111-8111-111111111111_interrupted.sql": {Data: []byte(
 			"CREATE TABLE interrupted (id TEXT); INSERT INTO missing_table VALUES (1);",
 		)},
 	})
@@ -211,22 +198,5 @@ func TestOpenRejectsPostgresURLWithoutLeakingSecret(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), secret) {
 		t.Fatalf("Open() error leaked DATABASE_URL secret: %v", err)
-	}
-}
-
-func assertMigrationVersion(t *testing.T, queryer interface {
-	QueryRow(string, ...any) *sql.Row
-}, version int64) {
-	t.Helper()
-
-	var count int
-	if err := queryer.QueryRow(
-		"SELECT COUNT(*) FROM schema_migrations WHERE version = ?",
-		version,
-	).Scan(&count); err != nil {
-		t.Fatalf("query migration version: %v", err)
-	}
-	if count != 1 {
-		t.Fatalf("migration version %d count = %d, want 1", version, count)
 	}
 }

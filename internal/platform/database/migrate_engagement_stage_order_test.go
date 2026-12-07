@@ -17,13 +17,13 @@ func TestSQLiteStageGroupOrderMigration(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	before := fstest.MapFS{}
+	before := fstest.MapFS{"migration_reviews.json": &fstest.MapFile{Data: []byte(`{"reviews":[]}`)}}
 	entries, err := fs.ReadDir(migrationFiles, "migrations")
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, entry := range entries {
-		if entry.Name() >= "000066" {
+		if entry.Name() >= "template_20200101000106" {
 			continue
 		}
 		path := "migrations/" + entry.Name()

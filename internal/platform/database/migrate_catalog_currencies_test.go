@@ -17,13 +17,13 @@ func TestCatalogCurrencyMigrationPreservesPrices(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	legacy := fstest.MapFS{}
+	legacy := fstest.MapFS{"migration_reviews.json": &fstest.MapFile{Data: []byte(`{"reviews":[]}`)}}
 	names, err := fs.Glob(migrationFiles, "migrations/*.sql")
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range names {
-		if name >= "migrations/000045" {
+		if name >= "migrations/template_20200101000045" {
 			continue
 		}
 		data, err := fs.ReadFile(migrationFiles, name)
@@ -62,13 +62,13 @@ func TestCatalogRevisionMigrationPreservesEntries(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	legacy := fstest.MapFS{}
+	legacy := fstest.MapFS{"migration_reviews.json": &fstest.MapFile{Data: []byte(`{"reviews":[]}`)}}
 	names, err := fs.Glob(migrationFiles, "migrations/*.sql")
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range names {
-		if name >= "migrations/000056" {
+		if name >= "migrations/template_20200101000056" {
 			continue
 		}
 		data, err := fs.ReadFile(migrationFiles, name)

@@ -25,7 +25,22 @@ jq -n -e '
   ["TestEngagementActionCompletionUpgrade/postgres",
    "TestPostgresEngagementNameUpgrade",
    "TestPostgresWorkspaceCurrenciesUpgrade",
-   "TestPostgresRemoveItemsUpgrade"] as $required |
+   "TestPostgresRemoveItemsUpgrade",
+   "TestPostgresIdentifiedMigrationsApplyInOrderAndResume",
+   "TestPostgresIdentifiedMigrationDivergenceLeavesDatabaseUnchanged",
+   "TestPostgresIdentifiedMigrationDivergenceLeavesDatabaseUnchanged/template",
+   "TestPostgresIdentifiedMigrationDivergenceLeavesDatabaseUnchanged/company",
+   "TestPostgresIdentifiedMigrationFailureRollsBack",
+   "TestPostgresIdentifiedMigrationDraftHistory",
+   "TestPostgresIdentifiedMigrationDraftHistory/populated=false",
+   "TestPostgresIdentifiedMigrationDraftHistory/populated=true",
+   "TestPostgresIdentifiedMigrationReviewedCompanyFirst",
+   "TestPostgresIdentifiedMigrationCompatibleInstallOrders",
+   "TestPostgresIdentifiedMigrationCompatibleInstallOrders/fresh",
+   "TestPostgresIdentifiedMigrationCompatibleInstallOrders/template-first",
+   "TestPostgresIdentifiedMigrationCompatibleInstallOrders/company-first",
+   "TestPostgresIdentifiedMigrationReviewedFailureRollsBack",
+   "TestPostgresIdentifiedMigrationAdvisoryLock"] as $required |
   reduce inputs as $event ({};
     if $event.Package == "example.com/dynamis-code/apps-template/internal/platform/database"
        and ($event.Test | IN($required[]))

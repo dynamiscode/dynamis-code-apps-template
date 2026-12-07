@@ -34,87 +34,21 @@ func TestPostgresMigrations(t *testing.T) {
 		t.Fatalf("second Migrate() error = %v", err)
 	}
 
+	migrations, err := loadIdentifiedMigrations(migrationFiles)
+	if err != nil {
+		t.Fatal(err)
+	}
 	var count int
-	if err := db.QueryRow(
-		"SELECT COUNT(*) FROM schema_migrations WHERE version = $1",
-		1,
-	).Scan(&count); err != nil {
-		t.Fatalf("query migration version: %v", err)
-	}
-	if count != 1 {
-		t.Fatalf("migration version count = %d, want 1", count)
-	}
-	if err := db.QueryRow(
-		"SELECT COUNT(*) FROM schema_migrations WHERE version = $1",
-		2,
-	).Scan(&count); err != nil {
-		t.Fatalf("query identity migration version: %v", err)
-	}
-	if count != 1 {
-		t.Fatalf("identity migration version count = %d, want 1", count)
-	}
-	if err := db.QueryRow(
-		"SELECT COUNT(*) FROM schema_migrations WHERE version = $1",
-		3,
-	).Scan(&count); err != nil {
-		t.Fatalf("query HTTP migration version: %v", err)
-	}
-	if count != 1 {
-		t.Fatalf("HTTP migration version count = %d, want 1", count)
-	}
-	if err := db.QueryRow(
-		"SELECT COUNT(*) FROM schema_migrations WHERE version = $1",
-		4,
-	).Scan(&count); err != nil {
-		t.Fatalf("query web migration version: %v", err)
-	}
-	if count != 1 {
-		t.Fatalf("web migration version count = %d, want 1", count)
-	}
-	if err := db.QueryRow(
-		"SELECT COUNT(*) FROM schema_migrations WHERE version = $1",
-		10,
-	).Scan(&count); err != nil {
-		t.Fatalf("query background jobs migration version: %v", err)
-	}
-	if count != 1 {
-		t.Fatalf("background jobs migration version count = %d, want 1", count)
-	}
-	if err := db.QueryRow(
-		"SELECT COUNT(*) FROM schema_migrations WHERE version = $1",
-		12,
-	).Scan(&count); err != nil {
-		t.Fatalf("query SCIM migration version: %v", err)
-	}
-	if count != 1 {
-		t.Fatalf("SCIM migration version count = %d, want 1", count)
-	}
-	if err := db.QueryRow(
-		"SELECT COUNT(*) FROM schema_migrations WHERE version = $1",
-		13,
-	).Scan(&count); err != nil {
-		t.Fatalf("query migration compatibility version: %v", err)
-	}
-	if count != 1 {
-		t.Fatalf("migration compatibility version count = %d, want 1", count)
+	if err := db.QueryRow("SELECT COUNT(*) FROM schema_migrations_streamed").Scan(&count); err != nil || count != len(migrations) {
+		t.Fatalf("applied migrations = %d, want %d: %v", count, len(migrations), err)
 	}
 }
 
 func TestPostgresMigrationFailureRollsBack(t *testing.T) {
-	url := os.Getenv("POSTGRES_TEST_URL")
-	if url == "" {
-		t.Skip("POSTGRES_TEST_URL is not set")
-	}
-	db, err := Open(context.Background(), config.Database{
-		Driver: config.Postgres, URL: url, MaxOpenConns: 1, MaxIdleConns: 1,
-	})
-	if err != nil {
-		t.Fatalf("Open() error = %v", err)
-	}
-	t.Cleanup(func() { db.Close() })
+	db := identityPostgresDB(t)
 
-	err = migrateFS(context.Background(), db, config.Postgres, fstest.MapFS{
-		"migrations/999999_interrupted.sql": {Data: []byte(
+	err := migrateFS(context.Background(), db, config.Postgres, fstest.MapFS{"migration_reviews.json": &fstest.MapFile{Data: []byte(`{"reviews":[]}`)},
+		"migrations/template_20260101000000_11111111-1111-4111-8111-111111111111_interrupted.sql": {Data: []byte(
 			"CREATE TABLE interrupted (id TEXT); INSERT INTO interrupted (missing_column) VALUES (1);",
 		)},
 	})

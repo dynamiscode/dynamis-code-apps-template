@@ -13,7 +13,7 @@ means the complete encrypted database backup described in
 
 | Owner / table | Fields and class | Purpose | Retention, export, correction, deletion |
 |---|---|---|---|
-| database / `schema_migrations` | `version`, `applied_at` (internal) | Applied schema history | Installation lifetime; backup only; changed only by migrations. |
+| database / `schema_migrations_streamed` | `stream`, `migration_id`, `checksum`, `position`, `applied_at` (internal) | Applied schema history | Installation lifetime; backup only; changed only by migrations. |
 | identity / `users` | `id`, `created_at` (internal); `email`, `display_name`, nullable `locale`, `timezone`, `theme`, nullable `email_verified_at` (personal); `password_hash` (secret) | Account, local login, profile, and preferences | Account lifetime; workspace exports include member email but not profile or password data; authenticated profile correction is available; deletion removes the account after ownership transfer. Automatic locale is stored as NULL. |
 | identity / `external_identities` | `id`, `user_id`, `provider_id`, `created_at` (internal); `issuer`, `subject`, `email` (personal) | Stable OIDC account binding | Account lifetime; excluded from export; linking is explicit. |
 | identity / `instance_admins` | `user_id`, `created_at` (internal) | Separate installation administration | Assignment lifetime; excluded from workspace export; bootstrap-managed. |
@@ -67,7 +67,7 @@ Other fields include before and after values where policy permits; currency
 changes also record before and after amounts for exact rescaling. Audit history
 cannot reconstruct omitted sensitive values.
 
-Migration `000062_transaction_description.sql` adds a description; existing
+Migration `template_20200101000102_b12886ac-9145-43f3-9b75-35689bb931ec_transaction_description.sql` adds a description; existing
 entries receive an empty value.
 
 The approved stage-settings change uses migration `000066` to normalize stage

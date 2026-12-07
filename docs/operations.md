@@ -144,9 +144,11 @@ those credentials.
 
 The Transactions branch rewrites unreleased migrations under the
 [approved exception](decisions/exceptions/2026-11-26-transactions-migration-rewrite.md).
-Stop the application and recreate disposable databases that applied earlier
-branch migrations. Recreation deletes all data; do not use it for databases that
-must be retained or for production.
+The current runner refuses databases with numeric migration history. Before
+rebuilding a development database, stop writers, take a consistent backup, and
+verify that it can be restored. Rebuilding deletes data; preserve any required
+data through a separately reviewed export or conversion. See the
+[migration lifecycle](template-lifecycle.md#recover-from-incompatible-sql-or-divergent-histories).
 
 Migration 000060 adds payment-method display names while retaining existing
 method keys and entry links. Use the stop-the-world procedure below; older
@@ -174,10 +176,10 @@ which also discards changes made since that backup.
 
 Workspace, member, invitation, API token, item, webhook, background job, sharing, SCIM,
 and MCP OAuth short IDs, the notification key, the MFA passkey key, and the audit event key changed the schema in place. Do not run this version against a
-database that applied migrations 000002 through 000016 and 000018 from an earlier build:
-those versions are already recorded, so the new schema is not applied and the application
-fails against the old text keys. Create a new database and migrate it, or reset local
-development databases. Drain pending webhook deliveries and jobs before the reset, because
+database that applied numbered migrations from an earlier build. The runner
+refuses numeric history. Follow the backup and rebuild procedure above, or use a
+reviewed conversion if data must be retained. Drain pending webhook deliveries
+and jobs before rebuilding, because
 they are not carried over. See the [workspace exception](decisions/exceptions/2026-11-11-workspace-short-id-migration-rewrite.md),
 the [webhook and job exception](decisions/exceptions/2026-11-11-webhook-job-short-id-migration-rewrite.md),
 and the [sharing, SCIM, and MCP OAuth exception](decisions/exceptions/2026-11-11-sharing-scim-oauth-short-id-migration-rewrite.md),

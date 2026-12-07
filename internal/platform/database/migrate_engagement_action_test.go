@@ -38,13 +38,13 @@ func TestEngagementActionCompletionUpgrade(t *testing.T) {
 					t.Fatal("upgrade test requires an empty database")
 				}
 			}
-			before := fstest.MapFS{}
+			before := fstest.MapFS{"migration_reviews.json": &fstest.MapFile{Data: []byte(`{"reviews":[]}`)}}
 			entries, err := fs.ReadDir(migrationFiles, "migrations")
 			if err != nil {
 				t.Fatal(err)
 			}
 			for _, entry := range entries {
-				if entry.Name() >= "000053" {
+				if entry.Name() >= "template_20200101000053" {
 					continue
 				}
 				path := "migrations/" + entry.Name()
@@ -77,9 +77,9 @@ func TestEngagementActionCompletionUpgrade(t *testing.T) {
 			if err := db.QueryRow(q(`INSERT INTO engagement_action_history (workspace_id, engagement_id, action_text, due_date, outcome, created_at) VALUES (?, ?, 'Previous', '2026-01-01', 'replaced', 'stamp') RETURNING id`), workspace, engagement).Scan(&history); err != nil {
 				t.Fatal(err)
 			}
-			preVersion := fstest.MapFS{}
+			preVersion := fstest.MapFS{"migration_reviews.json": &fstest.MapFile{Data: []byte(`{"reviews":[]}`)}}
 			for _, entry := range entries {
-				if entry.Name() >= "000054" {
+				if entry.Name() >= "template_20200101000054" {
 					continue
 				}
 				path := "migrations/" + entry.Name()

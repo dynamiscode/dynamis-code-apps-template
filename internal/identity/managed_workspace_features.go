@@ -4,7 +4,16 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+
+	"example.com/dynamis-code/apps-template/internal/platform/database"
 )
+
+var managedFeatureMigrationIDs = map[string]string{
+	"clients":      database.MigrationClientsID,
+	"catalog":      database.MigrationCatalogID,
+	"transactions": database.MigrationTransactionsID,
+	"files":        database.MigrationFilesID,
+}
 
 // FeatureRestriction identifies an ancestor's restriction without exposing workspace data.
 type FeatureRestriction struct {
@@ -121,24 +130,15 @@ func (s *Service) SetManagedFeatureRestriction(ctx context.Context, actor Princi
 }
 
 func (s *Service) setManagedFeatureRestrictionInTx(ctx context.Context, tx *sql.Tx, actor Principal, target WorkspaceID, feature string, restricted bool, audit AuditContext) error {
-	var version int
-	switch feature {
-	case "clients":
-		version = 22
-	case "catalog":
-		version = 40
-	case "transactions":
-		version = 57
-	case "files":
-		version = 14
-	default:
+	id, ok := managedFeatureMigrationIDs[feature]
+	if !ok {
 		return ErrForbidden
 	}
 	if err := s.AuthorizeManagedWorkspaceInTx(ctx, tx, actor, target, ManagementFeatures); err != nil {
 		return err
 	}
 	var installed int
-	if err := s.queryRow(ctx, tx, `SELECT COUNT(*) FROM schema_migrations WHERE version = ?`, version).Scan(&installed); err != nil {
+	if err := s.queryRow(ctx, tx, `SELECT COUNT(*) FROM schema_migrations_streamed WHERE stream = 'template' AND migration_id = ?`, id).Scan(&installed); err != nil {
 		return err
 	}
 	if installed == 0 {
@@ -193,16 +193,13 @@ func featureForPermission(permission Permission) string {
 // InstalledManagedFeatures reports profiles whose migrations are present.
 func (s *Service) InstalledManagedFeatures(ctx context.Context) ([]string, error) {
 	var features []string
-	for _, profile := range []struct {
-		name    string
-		version int
-	}{{"clients", 22}, {"catalog", 40}, {"transactions", 57}, {"files", 14}} {
+	for _, feature := range []string{"clients", "catalog", "transactions", "files"} {
 		var count int
-		if err := s.queryRow(ctx, s.db, `SELECT COUNT(*) FROM schema_migrations WHERE version = ?`, profile.version).Scan(&count); err != nil {
+		if err := s.queryRow(ctx, s.db, `SELECT COUNT(*) FROM schema_migrations_streamed WHERE stream = 'template' AND migration_id = ?`, managedFeatureMigrationIDs[feature]).Scan(&count); err != nil {
 			return nil, err
 		}
 		if count != 0 {
-			features = append(features, profile.name)
+			features = append(features, feature)
 		}
 	}
 	return features, nil

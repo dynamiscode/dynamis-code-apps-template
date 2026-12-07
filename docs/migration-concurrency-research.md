@@ -4,7 +4,7 @@ Research date: 2026-12-07. This assesses the template at commit `8a1374e535c0f3a
 
 ## Findings
 
-The current runner embeds SQL files, sorts their names, parses their numeric prefixes, and identifies applied migrations only by numeric version in `schema_migrations`. It rejects duplicate versions in the files. It applies any missing version, even if a higher version was already applied. PostgreSQL uses a transaction-scoped advisory lock. See `internal/platform/database/migrate.go`.
+At the researched commit, the runner embedded SQL files, sorted their names, parsed their numeric prefixes, and identified applied migrations only by numeric version in `schema_migrations`. It rejected duplicate versions in the files and applied missing versions even if a higher version was already applied. PostgreSQL used a transaction-scoped advisory lock. For the current implementation, see [migration lifecycle](template-lifecycle.md#reconcile-application-and-template-migrations).
 
 Consequently, two migrations with the same number cannot coexist. More seriously, a database that already recorded a company migration under a number later used by an upstream migration cannot distinguish them: the upstream migration may be skipped. A unique timestamp reduces collisions but does not prevent an older upstream migration from running after a newer company migration. A fresh database could run those same migrations in the opposite order. Those paths need not produce the same schema or data.
 

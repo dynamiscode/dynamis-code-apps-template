@@ -7,7 +7,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"strconv"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -64,24 +63,20 @@ func testPresetFileMigrationOrdering(t *testing.T, db *sql.DB, driver config.Dat
 	if err != nil {
 		t.Fatal(err)
 	}
-	base, first := fstest.MapFS{}, fstest.MapFS{}
+	base, first := fstest.MapFS{"migration_reviews.json": &fstest.MapFile{Data: []byte(`{"reviews":[]}`)}}, fstest.MapFS{"migration_reviews.json": &fstest.MapFile{Data: []byte(`{"reviews":[]}`)}}
 	for _, entry := range entries {
-		version, err := strconv.Atoi(entry.Name()[:6])
-		if err != nil {
-			t.Fatal(err)
-		}
-		if presetsFirst && (version >= 85 && version <= 89 || version >= 94 && version <= 95) || !presetsFirst && version >= 90 && version <= 93 {
-			continue
-		}
+		name := entry.Name()
 		path := "migrations/" + entry.Name()
 		data, err := fs.ReadFile(migrationFiles, path)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if version < 85 {
+		if name < "template_20200101000125" {
 			base[path] = &fstest.MapFile{Data: data}
 		}
-		first[path] = &fstest.MapFile{Data: data}
+		if presetsFirst && name < "template_20200101000134" || !presetsFirst && name < "template_20200101000130" {
+			first[path] = &fstest.MapFile{Data: data}
+		}
 	}
 	if err := migrateFS(ctx, db, driver, base); err != nil {
 		t.Fatal(err)
@@ -141,10 +136,7 @@ func testPresetFileMigrationOrdering(t *testing.T, db *sql.DB, driver config.Dat
 	if err := Migrate(ctx, db, driver); err != nil {
 		t.Fatal(err)
 	}
-	var versions, files int
-	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_migrations WHERE version BETWEEN 85 AND 95`).Scan(&versions); err != nil || versions != 11 {
-		t.Fatalf("applied migration versions: %d %v", versions, err)
-	}
+	var files int
 	if err := db.QueryRowContext(ctx, Rebind(driver, `SELECT COUNT(*) FROM files WHERE workspace_id = ? AND object_key = 'legacy-key' AND original_name = 'file.txt' AND status = 'ready' AND size = 5`), workspace).Scan(&files); err != nil || files != 1 {
 		t.Fatalf("preserved file: %d %v", files, err)
 	}

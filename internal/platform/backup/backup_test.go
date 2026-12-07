@@ -91,6 +91,59 @@ func TestSQLiteBackupRestoreAndEvidence(t *testing.T) {
 	}
 }
 
+func TestSQLiteRestoreRejectsMissingFoundationHistory(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		stream string
+		id     string
+		table  bool
+	}{
+		{name: "missing table"},
+		{name: "empty history", table: true},
+		{name: "wrong stream", table: true, stream: "company", id: "88b68a73-fa0c-4a31-bbb5-fff5b05284b5"},
+		{name: "wrong migration", table: true, stream: "template", id: "05f71cc6-db77-4e11-ba44-be76b202d9a5"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			dir := t.TempDir()
+			cfg := config.Database{
+				Driver: config.SQLite, SQLitePath: filepath.Join(dir, "source.db"),
+				MaxOpenConns: 1, MaxIdleConns: 1,
+			}
+			db, err := database.Open(ctx, cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer db.Close()
+			if _, err := db.Exec("CREATE TABLE schema_migrations (version INTEGER); INSERT INTO schema_migrations VALUES (1)"); err != nil {
+				t.Fatal(err)
+			}
+			if tc.table {
+				if _, err := db.Exec("CREATE TABLE schema_migrations_streamed (stream TEXT, migration_id TEXT)"); err != nil {
+					t.Fatal(err)
+				}
+				if tc.stream != "" {
+					if _, err := db.Exec("INSERT INTO schema_migrations_streamed VALUES (?, ?)", tc.stream, tc.id); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			now := time.Now()
+			backupPath := filepath.Join(dir, "backup.db")
+			if _, err := Create(ctx, db, cfg, backupPath, now); err != nil {
+				t.Fatal(err)
+			}
+			target := filepath.Join(dir, "restored.db")
+			if err := Restore(ctx, cfg, backupPath, target, now, time.Hour); err == nil {
+				t.Fatal("Restore() accepted invalid migration history")
+			}
+			if _, err := os.Stat(target); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("invalid restore target still exists: %v", err)
+			}
+		})
+	}
+}
+
 func TestPostgresBackupRestoreAndEvidence(t *testing.T) {
 	rawURL := os.Getenv("POSTGRES_TEST_URL")
 	if rawURL == "" {

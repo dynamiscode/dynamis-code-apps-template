@@ -276,8 +276,8 @@ func postgresDatabase(rawURL string) string {
 
 func verifyMigrations(ctx context.Context, db *sql.DB, driver config.DatabaseDriver) error {
 	var count int
-	query := database.Rebind(driver, "SELECT COUNT(*) FROM schema_migrations WHERE version = ?")
-	if err := db.QueryRowContext(ctx, query, 1).Scan(&count); err != nil || count != 1 {
+	query := database.Rebind(driver, "SELECT COUNT(*) FROM schema_migrations_streamed WHERE stream = ? AND migration_id = ?")
+	if err := db.QueryRowContext(ctx, query, "template", database.MigrationFoundationID).Scan(&count); err != nil || count != 1 {
 		return errors.New("restored database has no valid migration history")
 	}
 	return nil

@@ -19,13 +19,13 @@ func TestSQLiteEngagementNameMigrationPreservesSnapshot(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	before := fstest.MapFS{}
+	before := fstest.MapFS{"migration_reviews.json": &fstest.MapFile{Data: []byte(`{"reviews":[]}`)}}
 	entries, err := fs.ReadDir(migrationFiles, "migrations")
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, entry := range entries {
-		if entry.Name() >= "000042" {
+		if entry.Name() >= "template_20200101000042" {
 			continue
 		}
 		path := "migrations/" + entry.Name()

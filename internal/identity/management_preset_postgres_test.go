@@ -26,7 +26,7 @@ func TestPostgresManagementPresetApproval(t *testing.T) {
 	}
 	manager := mustAuthorize(t, service, root.UserID, root.WorkspaceID, InvitationsManage)
 	var filesInstalled bool
-	if err := db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE version = 14)`).Scan(&filesInstalled); err != nil {
+	if err := db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM schema_migrations_streamed WHERE stream = 'template' AND migration_id = '14a7899d-32f3-4281-b572-b8b1f4040613')`).Scan(&filesInstalled); err != nil {
 		t.Fatal(err)
 	}
 	inviteGrants := ManagementGrants{Limits: ManagementRight{Exercise: true}}

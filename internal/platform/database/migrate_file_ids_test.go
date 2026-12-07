@@ -24,13 +24,13 @@ func TestSQLiteFileShortIDMigrationPreservesRowsAndProtectsKeys(t *testing.T) {
 	}
 	t.Cleanup(func() { db.Close() })
 
-	before := fstest.MapFS{}
+	before := fstest.MapFS{"migration_reviews.json": &fstest.MapFile{Data: []byte(`{"reviews":[]}`)}}
 	entries, err := fs.ReadDir(migrationFiles, "migrations")
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, entry := range entries {
-		if entry.Name() >= "000020" {
+		if entry.Name() >= "template_20200101000020" {
 			continue
 		}
 		data, err := fs.ReadFile(migrationFiles, "migrations/"+entry.Name())

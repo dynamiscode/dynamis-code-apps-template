@@ -28,13 +28,13 @@ func TestPostgresWorkspaceCurrenciesUpgrade(t *testing.T) {
 	if tables != 0 {
 		t.Fatal("upgrade test requires an empty database")
 	}
-	before := fstest.MapFS{}
+	before := fstest.MapFS{"migration_reviews.json": &fstest.MapFile{Data: []byte(`{"reviews":[]}`)}}
 	names, err := fs.Glob(migrationFiles, "migrations/*.sql")
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range names {
-		if name >= "migrations/000063" {
+		if name >= "migrations/template_20200101000103" {
 			continue
 		}
 		data, err := fs.ReadFile(migrationFiles, name)
