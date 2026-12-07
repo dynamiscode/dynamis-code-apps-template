@@ -36,7 +36,7 @@ func presetFormValues(p identity.ManagementPreset) url.Values {
 			}
 		}
 	}
-	for name, limit := range map[string]*identity.PresetLimit{"descendants": p.Controls.Descendants, "memberships": p.Controls.Memberships, "clients": p.Controls.Clients} {
+	for name, limit := range map[string]*identity.PresetLimit{"descendants": p.Controls.Descendants, "memberships": p.Controls.Memberships, "clients": p.Controls.Clients, "file_bytes": p.Controls.RetainedBytes} {
 		if limit != nil {
 			v.Set(name+"_action", string(limit.Action))
 			v.Set(name+"_value", strconv.FormatInt(limit.Value, 10))
@@ -59,8 +59,8 @@ func presetControlsFromForm(r *http.Request, features []string) (identity.Manage
 	default:
 		return controls, false
 	}
-	limits := []*identity.PresetLimit{nil, nil, nil}
-	for i, name := range []string{"descendants", "memberships", "clients"} {
+	limits := []*identity.PresetLimit{nil, nil, nil, nil}
+	for i, name := range []string{"descendants", "memberships", "clients", "file_bytes"} {
 		action := identity.PresetAction(r.FormValue(name + "_action"))
 		switch action {
 		case "":
@@ -76,7 +76,7 @@ func presetControlsFromForm(r *http.Request, features []string) (identity.Manage
 			return controls, false
 		}
 	}
-	controls.Descendants, controls.Memberships, controls.Clients = limits[0], limits[1], limits[2]
+	controls.Descendants, controls.Memberships, controls.Clients, controls.RetainedBytes = limits[0], limits[1], limits[2], limits[3]
 	controls.Features = make(map[string]identity.PresetAction)
 	for _, feature := range features {
 		action := identity.PresetAction(r.FormValue("feature_" + feature))

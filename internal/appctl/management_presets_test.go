@@ -22,9 +22,13 @@ func TestManagementPresetCommands(t *testing.T) {
 					Action string `json:"action"`
 					Value  int    `json:"value"`
 				} `json:"descendants"`
+				RetainedBytes struct {
+					Action string `json:"action"`
+					Value  int    `json:"value"`
+				} `json:"retainedBytes"`
 			} `json:"controls"`
 		}
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Name != "Small" || body.Controls.Descendants.Action != "set" || body.Controls.Descendants.Value != 0 {
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Name != "Small" || body.Controls.Descendants.Action != "set" || body.Controls.Descendants.Value != 0 || body.Controls.RetainedBytes.Action != "set" || body.Controls.RetainedBytes.Value != 0 {
 			t.Errorf("incorrect preset snapshot: %+v, %v", body, err)
 		}
 		w.WriteHeader(http.StatusCreated)
@@ -41,7 +45,7 @@ func TestManagementPresetCommands(t *testing.T) {
 		return ""
 	}
 	var out, stderr bytes.Buffer
-	args := []string{"management", "presets-save", "--workspace", "2345", "--snapshot", `{"name":"Small","controls":{"descendants":{"action":"set","value":0}}}`}
+	args := []string{"management", "presets-save", "--workspace", "2345", "--snapshot", `{"name":"Small","controls":{"descendants":{"action":"set","value":0},"retainedBytes":{"action":"set","value":0}}}`}
 	if code := Run(args, env, &out, &stderr); code == 0 || calls != 0 {
 		t.Fatal("unconfirmed preset was sent")
 	}

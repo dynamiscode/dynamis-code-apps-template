@@ -50,7 +50,7 @@ func TestManagementPresetRESTReview(t *testing.T) {
 		return response.Body.Bytes()
 	}
 	base := "/api/v1/workspaces/" + root + "/management/presets"
-	created := call(http.MethodPost, base, `{"name":"Small","controls":{"memberships":{"action":"set","value":3}}}`, managerToken, http.StatusCreated)
+	created := call(http.MethodPost, base, `{"name":"Small","controls":{"memberships":{"action":"set","value":3},"retainedBytes":{"action":"set","value":1024}}}`, managerToken, http.StatusCreated)
 	var preset struct {
 		ID string `json:"id"`
 	}
@@ -60,7 +60,7 @@ func TestManagementPresetRESTReview(t *testing.T) {
 	if result := string(call(http.MethodGet, base, "", managerToken, http.StatusOK)); !strings.Contains(result, `"name":"Small"`) {
 		t.Fatalf("list: %s", result)
 	}
-	controls := `{"preset_id":"` + preset.ID + `","grants":{"limits":{"exercise":true,"delegate":false},"features":{"exercise":false,"delegate":false},"connections":{"exercise":false,"delegate":false}},"memberships":{"action":"set","value":3}}`
+	controls := `{"preset_id":"` + preset.ID + `","grants":{"limits":{"exercise":true,"delegate":false},"features":{"exercise":false,"delegate":false},"connections":{"exercise":false,"delegate":false}},"memberships":{"action":"set","value":3},"retainedBytes":{"action":"set","value":1024}}`
 	path := "/api/v1/workspaces/" + root + "/managed-workspaces/" + child.String() + "/preset/"
 	preview := call(http.MethodPost, path+"preview", `{"controls":`+controls+`}`, managerToken, http.StatusOK)
 	var review struct {
@@ -75,7 +75,7 @@ func TestManagementPresetRESTReview(t *testing.T) {
 		t.Fatalf("apply: %s", result)
 	}
 	ownerView := call(http.MethodGet, "/api/v1/workspaces/"+child.String()+"/management/grants", "", ownerToken.Secret, http.StatusOK)
-	if !strings.Contains(string(ownerView), `"memberships":{"action":"set","value":3}`) {
+	if !strings.Contains(string(ownerView), `"memberships":{"action":"set","value":3}`) || !strings.Contains(string(ownerView), `"retainedBytes":{"action":"set","value":1024}`) {
 		t.Fatalf("pending controls missing: %s", ownerView)
 	}
 	call(http.MethodPost, path+"apply", `{"controls":`+controls+`,"reviewToken":"`+review.Token+`"}`, managerToken, http.StatusConflict)

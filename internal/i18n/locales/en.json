@@ -37,6 +37,7 @@
   "preset.descendants": "Managed workspaces",
   "preset.memberships": "Memberships",
   "preset.clients": "Clients",
+  "preset.file_bytes": "Retained file storage (bytes)",
   "preset.value": "Limit value",
   "preset.connection_help": "Set uses your workspace connection without exposing credentials.",
   "preset.save": "Save preset",

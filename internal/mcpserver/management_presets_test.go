@@ -11,7 +11,7 @@ func TestManagementPresetMCP(t *testing.T) {
 	state.handler = NewHandler(state.auth, config.MCP{}, nil, WithManagement())
 	manager := connectClient(t, state.handler, state.token.Secret, true)
 	declining := connectClient(t, state.handler, state.token.Secret, false)
-	input := map[string]any{"workspaceId": state.workspaceID, "name": "Small", "controls": map[string]any{"memberships": map[string]any{"action": "set", "value": 0}}}
+	input := map[string]any{"workspaceId": state.workspaceID, "name": "Small", "controls": map[string]any{"memberships": map[string]any{"action": "set", "value": 0}, "retainedBytes": map[string]any{"action": "reset"}}}
 	if result := callTool(t, declining, "management_presets_save_v1", input); !result.IsError {
 		t.Fatal("unconfirmed save succeeded")
 	}
@@ -20,7 +20,7 @@ func TestManagementPresetMCP(t *testing.T) {
 		t.Fatalf("save: %s", contentText(result))
 	}
 	saved := decodeOutput[managementPresetOutput](t, result)
-	if saved.ID == "" || saved.Controls.Memberships == nil || saved.Controls.Memberships.Value != 0 {
+	if saved.ID == "" || saved.Controls.Memberships == nil || saved.Controls.Memberships.Value != 0 || saved.Controls.RetainedBytes == nil || saved.Controls.RetainedBytes.Action != "reset" {
 		t.Fatalf("saved preset: %+v", saved)
 	}
 	result = callTool(t, manager, "management_presets_list_v1", map[string]any{"workspaceId": state.workspaceID})

@@ -24,6 +24,7 @@ templ managementPresetSummary(page viewmodel.PageData, controls identity.Managem
 			@presetLimitSummary(page, page.T("preset.descendants"), controls.Descendants)
 			@presetLimitSummary(page, page.T("preset.memberships"), controls.Memberships)
 			@presetLimitSummary(page, page.T("preset.clients"), controls.Clients)
+			@presetLimitSummary(page, page.T("preset.file_bytes"), controls.RetainedBytes)
 		</ul>
 		<h3>{ page.T("managed.features_title") }</h3>
 		<p>{ page.T("preset.other_unchanged") }</p>
