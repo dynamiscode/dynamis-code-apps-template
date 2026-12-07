@@ -511,16 +511,16 @@ func (s *Service) claimWriter(ctx context.Context, fileID FileID) (string, error
 		return "", err
 	}
 	var key string
-	var fenced, started, removed, writeStarted, tracked, uncertain bool
+	var fenced, started, removed, writeStarted, confirmed, tracked, uncertain bool
 	var size int64
-	err = tx.QueryRowContext(ctx, database.Rebind(s.driver, `SELECT object_key, writer_fenced, writer_started, staging_removed, object_write_started, tracked_staging, accounting_uncertain, size FROM files WHERE id = ? AND status = ? AND NOT EXISTS (SELECT 1 FROM managed_workspace_deletions d WHERE d.workspace_id = files.workspace_id)`), fileID, Pending).Scan(&key, &fenced, &started, &removed, &writeStarted, &tracked, &uncertain, &size)
+	err = tx.QueryRowContext(ctx, database.Rebind(s.driver, `SELECT object_key, writer_fenced, writer_started, staging_removed, object_write_started, storage_write_confirmed, tracked_staging, accounting_uncertain, size FROM files WHERE id = ? AND status = ? AND NOT EXISTS (SELECT 1 FROM managed_workspace_deletions d WHERE d.workspace_id = files.workspace_id)`), fileID, Pending).Scan(&key, &fenced, &started, &removed, &writeStarted, &confirmed, &tracked, &uncertain, &size)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", ErrNotReady
 	}
 	if err != nil {
 		return "", err
 	}
-	if fenced && started && !removed && !writeStarted && tracked && !uncertain {
+	if fenced && started && (!removed || writeStarted) && !confirmed && tracked && !uncertain {
 		store, ok := s.store.(*localStore)
 		if !ok {
 			return "", ErrNotReady
@@ -539,7 +539,7 @@ func (s *Service) claimWriter(ctx context.Context, fileID FileID) (string, error
 			return "", errors.Join(identity.ErrManagedWorkspaceCapacityUncertain, err)
 		}
 		defer release()
-		if _, err := tx.ExecContext(ctx, database.Rebind(s.driver, `UPDATE files SET staging_removed = 1 WHERE id = ? AND status = ? AND writer_fenced = 1 AND writer_started = 1 AND object_write_started = 0`), fileID, Pending); err != nil {
+		if _, err := tx.ExecContext(ctx, database.Rebind(s.driver, `UPDATE files SET staging_removed = 1, object_write_started = 0 WHERE id = ? AND status = ? AND writer_fenced = 1 AND writer_started = 1 AND storage_write_confirmed = 0`), fileID, Pending); err != nil {
 			return "", err
 		}
 	}

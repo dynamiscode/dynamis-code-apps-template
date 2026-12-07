@@ -129,6 +129,33 @@ func testWorkspaceWriterRecovery(t *testing.T, db *sql.DB, driver config.Databas
 		return file
 	}
 	crashed := abandon("crashed.txt", "data", 4)
+	markedCrash := abandon("marked-crash.txt", "data", 4)
+	var markedToken string
+	if err := db.QueryRowContext(ctx, `SELECT writer_token FROM files WHERE id = $1`, markedCrash.ID).Scan(&markedToken); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.markObjectWriteStarted(ctx, markedCrash.ID, markedToken); err != nil {
+		t.Fatal(err)
+	}
+	markedClean, err := service.Initiate(ctx, actor, workspace, InitiateInput{OriginalName: "marked-clean.txt", Size: 4}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cleanToken, err := service.claimWriter(ctx, markedClean.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cleanStage, closeClean, err := store.Stage(ctx, service.storedObjectKey(markedClean))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cleanStage.WriteString("data"); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.markObjectWriteStarted(ctx, markedClean.ID, cleanToken); err != nil {
+		t.Fatal(err)
+	}
+	service.finishStage(ctx, markedClean.ID, cleanToken, closeClean)
 	oversized := abandon("oversized.txt", "big", 2)
 	s3Store, err := newS3Store(ctx, s3TestStorage(filestest.S3Endpoint(t)))
 	if err != nil {
@@ -139,7 +166,11 @@ func testWorkspaceWriterRecovery(t *testing.T, db *sql.DB, driver config.Databas
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s3Service.claimWriter(ctx, s3Pending.ID); err != nil {
+	s3Token, err := s3Service.claimWriter(ctx, s3Pending.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s3Service.markObjectWriteStarted(ctx, s3Pending.ID, s3Token); err != nil {
 		t.Fatal(err)
 	}
 	ambiguous, err := service.Initiate(ctx, actor, workspace, InitiateInput{OriginalName: "ambiguous.txt", Size: 2}, identity.AuditContext{})
@@ -147,6 +178,9 @@ func testWorkspaceWriterRecovery(t *testing.T, db *sql.DB, driver config.Databas
 		t.Fatal(err)
 	}
 	if _, err := db.ExecContext(ctx, `UPDATE files SET writer_started = 1, writer_token = 'old', object_write_started = 1, staging_removed = 1 WHERE id = $1`, ambiguous.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Put(ctx, service.storedObjectKey(ambiguous), strings.NewReader("hi"), 2, "text/plain"); err != nil {
 		t.Fatal(err)
 	}
 	reader := &eofSignalReader{reader: strings.NewReader("hello"), done: make(chan struct{})}
@@ -195,18 +229,21 @@ func testWorkspaceWriterRecovery(t *testing.T, db *sql.DB, driver config.Databas
 	if _, err := service.PutContent(ctx, actor, workspace, crashed.ID, strings.NewReader("data"), identity.AuditContext{}); err != nil {
 		t.Fatalf("crashed local writer did not resume: %v", err)
 	}
+	if _, err := service.PutContent(ctx, actor, workspace, markedCrash.ID, strings.NewReader("data"), identity.AuditContext{}); err != nil {
+		t.Fatalf("marked crashed writer did not resume: %v", err)
+	}
+	if _, err := service.PutContent(ctx, actor, workspace, markedClean.ID, strings.NewReader("data"), identity.AuditContext{}); err != nil {
+		t.Fatalf("marked writer with removed stage did not resume: %v", err)
+	}
 	if _, err := s3Service.PutContent(ctx, actor, workspace, s3Pending.ID, strings.NewReader("s3!"), identity.AuditContext{}); !errors.Is(err, ErrNotReady) {
 		t.Fatalf("unproven S3 writer resumed: %v", err)
 	}
 	if _, err := service.UploadIdentified(ctx, actor, workspace, "stream.txt", strings.NewReader("hello"), "resume-stream", testFileDigest("hello"), identity.AuditContext{}); err != nil {
 		t.Fatalf("fenced stream did not resume its reservation: %v", err)
 	}
-	if _, err := service.PutContent(ctx, actor, workspace, ambiguous.ID, strings.NewReader("hi"), identity.AuditContext{}); !errors.Is(err, ErrNotReady) {
-		t.Fatalf("ambiguous prior PUT was retried: %v", err)
-	}
 	var bytes int64
-	if err := db.QueryRowContext(ctx, `SELECT SUM(size) FROM files WHERE workspace_id = $1`, workspace).Scan(&bytes); err != nil || bytes != 21 {
-		t.Fatalf("retained bytes = %d, %v; want 21", bytes, err)
+	if err := db.QueryRowContext(ctx, `SELECT SUM(size) FROM files WHERE workspace_id = $1`, workspace).Scan(&bytes); err != nil || bytes != 29 {
+		t.Fatalf("retained bytes = %d, %v; want 29", bytes, err)
 	}
 	if _, err := db.ExecContext(ctx, `UPDATE managed_workspace_limits SET retained_file_bytes_limit = 100 WHERE workspace_id = $1`, owner.WorkspaceID); err != nil {
 		t.Fatal(err)
@@ -241,8 +278,8 @@ func testWorkspaceWriterRecovery(t *testing.T, db *sql.DB, driver config.Databas
 	if _, err := service.UploadIdentified(ctx, actor, workspace, "interrupted.txt", strings.NewReader("hello"), "resume-interrupted", testFileDigest("hello"), identity.AuditContext{}); err != nil {
 		t.Fatalf("old writer failure invalidated restored reservation: %v", err)
 	}
-	if err := db.QueryRowContext(ctx, `SELECT SUM(size) FROM files WHERE workspace_id = $1`, workspace).Scan(&bytes); err != nil || bytes != 26 {
-		t.Fatalf("retried retained bytes = %d, %v; want 26", bytes, err)
+	if err := db.QueryRowContext(ctx, `SELECT SUM(size) FROM files WHERE workspace_id = $1`, workspace).Scan(&bytes); err != nil || bytes != 34 {
+		t.Fatalf("retried retained bytes = %d, %v; want 34", bytes, err)
 	}
 	if _, err := db.ExecContext(ctx, `UPDATE managed_workspace_limits SET retained_file_bytes_limit = 100 WHERE workspace_id = $1`, owner.WorkspaceID); err != nil {
 		t.Fatal(err)
@@ -265,6 +302,15 @@ func testWorkspaceWriterRecovery(t *testing.T, db *sql.DB, driver config.Databas
 		t.Fatalf("contended reservation did not retry: %v", err)
 	}
 	testWorkspaceFileFinalization(t, db, auth, service, store, owner.WorkspaceID, owner.UserID)
+	if driver == config.Postgres {
+		testPutMarkerLosesDeletionRace(t, db, auth, service, store, recovery, owner.WorkspaceID, owner.UserID)
+	}
+	if _, err := service.PutContent(ctx, actor, workspace, ambiguous.ID, strings.NewReader("hi"), identity.AuditContext{}); !errors.Is(err, identity.ErrManagedWorkspaceCapacityUncertain) {
+		t.Fatalf("ambiguous local object was retried: %v", err)
+	}
+	if _, err := store.Head(ctx, service.storedObjectKey(ambiguous)); err != nil {
+		t.Fatalf("ambiguous local object was removed: %v", err)
+	}
 	if _, err := service.PutContent(ctx, actor, workspace, oversized.ID, strings.NewReader("ok"), identity.AuditContext{}); !errors.Is(err, identity.ErrManagedWorkspaceCapacityUncertain) {
 		t.Fatalf("oversized abandoned stage = %v", err)
 	}
@@ -447,4 +493,105 @@ func TestAbandonedWorkspaceStageProcess(t *testing.T) {
 		t.Fatal(err)
 	}
 	os.Exit(0)
+}
+
+func testPutMarkerLosesDeletionRace(t *testing.T, db *sql.DB, auth *identity.Service, service *Service, store *localStore, recovery identity.Principal, manager identity.WorkspaceID, user identity.UserID) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	now := time.Now().UTC()
+	var workspace identity.WorkspaceID
+	if err := db.QueryRowContext(ctx, `INSERT INTO workspaces (name, created_at) VALUES ($1, $2) RETURNING id`, "Marker race", now.Format(time.RFC3339Nano)).Scan(&workspace); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO workspace_members (workspace_id, user_id, role, created_at) VALUES ($1, $2, 'owner', $3)`, workspace, user, now.Format(time.RFC3339Nano)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO managed_workspace_relationships (workspace_id, managing_workspace_id, created_at) VALUES ($1, $2, $3)`, workspace, manager, now.Format(time.RFC3339Nano)); err != nil {
+		t.Fatal(err)
+	}
+	actor, err := auth.Authorize(ctx, user, workspace, identity.ResourcesWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reader := &eofSignalReader{reader: strings.NewReader("hello"), done: make(chan struct{})}
+	result := make(chan error, 1)
+	service.finalizationMu.Lock()
+	locked := true
+	defer func() {
+		if locked {
+			service.finalizationMu.Unlock()
+		}
+	}()
+	go func() {
+		_, err := service.UploadIdentified(ctx, actor, workspace, "marker-race.txt", reader, "marker-race", testFileDigest("hello"), identity.AuditContext{})
+		result <- err
+	}()
+	<-reader.done
+	var file FileID
+	var key, oldToken string
+	if err := db.QueryRowContext(ctx, `SELECT id, object_key, writer_token FROM files WHERE workspace_id = $1`, workspace).Scan(&file, &key, &oldToken); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	if err := auth.LockManagedWorkspaceGraphInTx(ctx, tx); err != nil {
+		t.Fatal(err)
+	}
+	service.finalizationMu.Unlock()
+	locked = false
+	for {
+		var marked, waiting bool
+		if err := db.QueryRowContext(ctx, `SELECT object_write_started FROM files WHERE id = $1`, file).Scan(&marked); err != nil {
+			t.Fatal(err)
+		}
+		if err := db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid() AND wait_event_type = 'Lock' AND query LIKE '%managed_workspace_capacity_revision%')`).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+		if marked && waiting {
+			break
+		}
+		select {
+		case err := <-result:
+			t.Fatalf("writer did not wait after marking PUT: %v", err)
+		case <-ctx.Done():
+			t.Fatal("writer did not reach the marked-PUT interleaving")
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO managed_workspace_deletions (workspace_id, original_manager_id, original_grants, deleted_at, recovery_deadline) VALUES ($1, $2, '{}', $3, $4)`, workspace, manager, now.Format(time.RFC3339Nano), now.Add(time.Hour).Format(time.RFC3339Nano)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO managed_workspace_deletion_owners (workspace_id, user_id) VALUES ($1, $2)`, workspace, user); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE files SET writer_fenced = 1 WHERE workspace_id = $1 AND status = 'pending'`, workspace); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-result; err == nil {
+		t.Fatal("writer published after deletion won the graph lock")
+	}
+	if _, err := store.Head(ctx, key); !errors.Is(err, ErrObjectNotFound) {
+		t.Fatalf("old writer published an object: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `UPDATE managed_workspace_limits SET retained_file_bytes_limit = 1 WHERE workspace_id = $1`, manager); err != nil {
+		t.Fatal(err)
+	}
+	if err := auth.RestoreWorkspace(ctx, recovery, workspace, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	restored, err := service.UploadIdentified(ctx, actor, workspace, "marker-race.txt", strings.NewReader("hello"), "marker-race", testFileDigest("hello"), identity.AuditContext{})
+	if err != nil {
+		t.Fatalf("marked reservation did not resume: %v", err)
+	}
+	var newToken string
+	if err := db.QueryRowContext(ctx, `SELECT writer_token FROM files WHERE id = $1`, file).Scan(&newToken); err != nil || restored.ID != file || newToken == oldToken {
+		t.Fatalf("restored identity id=%v token changed=%t err=%v", restored.ID, newToken != oldToken, err)
+	}
 }

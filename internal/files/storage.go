@@ -165,6 +165,22 @@ func (s *localStore) recoverStage(key string, reserved int64) (release func(), e
 			unlockLocalObject(lock)
 		}
 	}()
+	objectLock, err := lockLocalObject(target)
+	if err != nil {
+		return nil, err
+	}
+	defer func() {
+		if err != nil {
+			unlockLocalObject(objectLock)
+		}
+	}()
+	objectInfo, err := objectLock.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if objectInfo.Size() != 0 {
+		return nil, ErrNotReady
+	}
 	info, err := lock.Stat()
 	if err != nil {
 		return nil, err
@@ -198,7 +214,10 @@ func (s *localStore) recoverStage(key string, reserved int64) (release func(), e
 	if err := errors.Join(dir.Sync(), dir.Close()); err != nil {
 		return nil, err
 	}
-	return func() { unlockLocalObject(lock) }, nil
+	return func() {
+		unlockLocalObject(objectLock)
+		unlockLocalObject(lock)
+	}, nil
 }
 
 func (s *localStore) InspectStage(_ context.Context, key string) (int64, func(), error) {
