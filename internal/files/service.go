@@ -1278,6 +1278,10 @@ func (s *Service) contentTx(ctx context.Context, actor identity.Principal, works
 	if err != nil {
 		return nil, err
 	}
+	if err := s.auth.LockManagedWorkspaceGraphInTx(ctx, tx); err != nil {
+		tx.Rollback()
+		return nil, err
+	}
 	if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, "files:create"); err != nil {
 		tx.Rollback()
 		return nil, identity.ErrForbidden
@@ -1479,7 +1483,7 @@ func (s *Service) cleanupStaleFiles(ctx context.Context, cutoff time.Time, sched
 		tracked   bool
 	}
 	load := func(after FileID) ([]staleFile, error) {
-		rows, err := s.db.QueryContext(ctx, database.Rebind(s.driver, `SELECT id, workspace_id, object_key, size, tracked_staging FROM files WHERE cleaned_at IS NULL AND ((status = ? AND updated_at <= ?) OR status = ?) AND id > ? ORDER BY id LIMIT 16`), Pending, stamp(cutoff), Failed, after)
+		rows, err := s.db.QueryContext(ctx, database.Rebind(s.driver, `SELECT id, workspace_id, object_key, size, tracked_staging FROM files WHERE cleaned_at IS NULL AND ((status = ? AND updated_at <= ?) OR status = ?) AND NOT EXISTS (SELECT 1 FROM managed_workspace_deletions d WHERE d.workspace_id = files.workspace_id) AND id > ? ORDER BY id LIMIT 16`), Pending, stamp(cutoff), Failed, after)
 		if err != nil {
 			return nil, err
 		}
@@ -1510,31 +1514,56 @@ func (s *Service) cleanupStaleFiles(ctx context.Context, cutoff time.Time, sched
 		if err := s.advanceReconciliationCursor(ctx, token, "cleanup_after", file.id); err != nil {
 			return cleaned, errors.Join(cleanupErr, err)
 		}
-		_, err := s.db.ExecContext(ctx, database.Rebind(s.driver, `
-			UPDATE files SET status = ?, outcome = COALESCE(outcome, 'failed') WHERE id = ? AND status = ? AND updated_at <= ?
-		`), Failed, file.id, Pending, stamp(cutoff))
-		if err == nil {
+		err := func() error {
+			tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
+			if err != nil {
+				return err
+			}
+			defer tx.Rollback()
+			if err := s.auth.LockManagedWorkspaceGraphInTx(ctx, tx); err != nil {
+				return err
+			}
+			var deleted bool
+			if err := tx.QueryRowContext(ctx, database.Rebind(s.driver, `SELECT EXISTS (SELECT 1 FROM managed_workspace_deletions WHERE workspace_id = ?)`), file.workspace).Scan(&deleted); err != nil {
+				return err
+			}
+			if deleted {
+				return nil
+			}
+			if _, err := tx.ExecContext(ctx, database.Rebind(s.driver, `
+				UPDATE files SET status = ?, outcome = COALESCE(outcome, 'failed') WHERE id = ? AND status = ? AND updated_at <= ?
+			`), Failed, file.id, Pending, stamp(cutoff)); err != nil {
+				return err
+			}
 			var status FileStatus
-			err = s.db.QueryRowContext(ctx, database.Rebind(s.driver, `SELECT status FROM files WHERE id = ?`), file.id).Scan(&status)
-			if errors.Is(err, sql.ErrNoRows) || err == nil && status != Failed {
-				continue
+			if err := tx.QueryRowContext(ctx, database.Rebind(s.driver, `SELECT status FROM files WHERE id = ?`), file.id).Scan(&status); errors.Is(err, sql.ErrNoRows) {
+				return nil
+			} else if err != nil {
+				return err
 			}
-		}
-		if err == nil && !file.tracked {
-			err = ErrNotSupported
-		}
-		if err == nil {
-			err = s.store.FenceAndDelete(ctx, file.key)
-		}
-		if err == nil {
-			var result sql.Result
-			result, err = s.db.ExecContext(ctx, database.Rebind(s.driver, `UPDATE files SET size = 0, cleaned_at = ?, accounting_uncertain = 0 WHERE id = ? AND status = ? AND cleaned_at IS NULL`), stamp(s.now()), file.id, Failed)
-			if err == nil {
-				var count int64
-				count, err = result.RowsAffected()
-				cleaned += count
+			if status != Failed {
+				return nil
 			}
-		}
+			if !file.tracked {
+				return errors.Join(ErrNotSupported, tx.Commit())
+			}
+			if err := s.store.FenceAndDelete(ctx, file.key); err != nil {
+				return errors.Join(err, tx.Commit())
+			}
+			result, err := tx.ExecContext(ctx, database.Rebind(s.driver, `UPDATE files SET size = 0, cleaned_at = ?, accounting_uncertain = 0 WHERE id = ? AND status = ? AND cleaned_at IS NULL`), stamp(s.now()), file.id, Failed)
+			if err != nil {
+				return err
+			}
+			count, err := result.RowsAffected()
+			if err != nil {
+				return err
+			}
+			if err := tx.Commit(); err != nil {
+				return err
+			}
+			cleaned += count
+			return nil
+		}()
 		if err != nil {
 			s.logger.ErrorContext(ctx, "file cleanup unresolved; reservation retained and retry scheduled", "workspace_id", file.workspace.String(), "file_id", file.id.String(), "retained_bytes", file.size, "tracked_staging", file.tracked, "fencing_unsupported", errors.Is(err, ErrNotSupported), "operator_action", "Keep the reservation until writer quiescence and object removal are independently proven.", "error", err)
 			cleanupErr = errors.Join(cleanupErr, err)
