@@ -227,6 +227,50 @@ func (s *Service) deletionConsequences(ctx context.Context, tx *sql.Tx, actor Pr
 			affected[connection.Target] = true
 		}
 	}
+	for _, child := range snapshot.Children {
+		if child.Deleted || !affected[child.ID] {
+			continue
+		}
+		visible := false
+		for _, control := range snapshot.Controls {
+			if control.Target == child.ID && control.Kind == "authority" && control.Resource == "connections" {
+				visible = control.Visible
+				break
+			}
+		}
+		var selected *deletionConnectionState
+		for current := child.ID; ; {
+			var parent WorkspaceID
+			err := s.queryRow(ctx, tx, `SELECT managing_workspace_id FROM managed_workspace_relationships WHERE workspace_id = ?`, current).Scan(&parent)
+			if errors.Is(err, sql.ErrNoRows) {
+				break
+			}
+			if err != nil {
+				return err
+			}
+			for i := range snapshot.Connections {
+				connection := &snapshot.Connections[i]
+				if connection.Target == child.ID && connection.Manager == parent && !connection.Removed {
+					selected = connection
+				}
+			}
+			current = parent
+		}
+		if selected == nil {
+			for i := range snapshot.Connections {
+				connection := &snapshot.Connections[i]
+				if connection.Target == child.ID && connection.Manager == 0 {
+					selected = connection
+					break
+				}
+			}
+		}
+		detail := WorkspaceDeletionControl{WorkspaceName: child.Name, Kind: "connections", Resource: "instance_default", Effect: "fallback"}
+		if selected != nil {
+			detail.Resource, detail.Value, detail.Source, detail.Effect = selected.Provider, selected.Sender, selected.Source, "retained"
+		}
+		snapshot.Controls = append(snapshot.Controls, deletionControlState{WorkspaceDeletionControl: detail, Target: child.ID, Visible: visible})
+	}
 	kept := snapshot.Connections[:0]
 	for _, connection := range snapshot.Connections {
 		if connection.Target != actor.WorkspaceID && !affected[connection.Target] {
