@@ -477,7 +477,7 @@
   "workspace.notification_workspace": "Workspace",
   "workspace.notification_system": "System",
   "workspace.settings_description": "Manage members, invitations, tokens, webhooks, SCIM provisioning, export, and audit history.",
-  "workspace.no_memberships": "No workspace memberships.",
+  "workspace.no_memberships": "No workspace memberships. Ask a workspace owner to invite you.",
   "scim.title": "SCIM provisioning",
   "scim.description": "Connect your identity provider to provision users and role groups in this workspace.",
   "scim.endpoint": "SCIM endpoint",

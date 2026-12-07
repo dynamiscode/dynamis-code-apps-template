@@ -477,7 +477,7 @@
   "workspace.notification_workspace": "Espacio de trabajo",
   "workspace.notification_system": "Sistema",
   "workspace.settings_description": "Administra miembros, invitaciones, tokens, webhooks, aprovisionamiento SCIM, exportaciones e historial de auditoría.",
-  "workspace.no_memberships": "No tienes membresías en espacios de trabajo.",
+  "workspace.no_memberships": "No tienes membresías en espacios de trabajo. Pide a un propietario que te invite.",
   "scim.title": "Aprovisionamiento SCIM",
   "scim.description": "Conecta tu proveedor de identidad para aprovisionar usuarios y grupos de roles en este espacio de trabajo.",
   "scim.endpoint": "Punto final SCIM",

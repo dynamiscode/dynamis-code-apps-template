@@ -572,31 +572,25 @@ func (h *Handler) home(writer http.ResponseWriter, request *http.Request) {
 		h.renderError(writer, http.StatusInternalServerError)
 		return
 	}
-	// Only an explicit single mode lands users in a workspace; the zero value
-	// keeps the multi-workspace list.
-	if h.workspaceMode == config.WorkspaceModeSingle && request.URL.Query().Get("workspaces") != "1" && request.URL.Query().Get("notification") != "failed" && request.URL.Query().Get("ownership") != "accepted" && request.URL.Query().Get("membership") != "left" && request.URL.Query().Get("member_action") != "processed" {
-		workspaceID, found, err := h.identity.DefaultWorkspaceID(request.Context(), session.UserID)
-		if err != nil {
-			h.renderError(writer, http.StatusInternalServerError)
-			return
-		}
-		if found {
-			for _, transfer := range transfers {
-				if transfer.WorkspaceID == workspaceID && transfer.TargetUserID == session.UserID {
-					http.Redirect(writer, request, ownershipPath(workspaceID), http.StatusFound)
-					return
-				}
-			}
-			if _, err := h.identity.AuthenticateSessionForWorkspace(request.Context(), cookieValue(request, "session"), workspaceID, identity.WorkspaceRead); err == nil {
-				http.Redirect(writer, request, "/workspaces/"+workspaceID.String(), http.StatusFound)
-				return
-			}
-		}
-	}
 	workspaces, err := h.identity.ListWorkspaces(request.Context(), session.UserID)
 	if err != nil {
 		h.renderError(writer, http.StatusInternalServerError)
 		return
+	}
+	// Only an explicit single mode lands users in a workspace; the zero value
+	// keeps the multi-workspace list.
+	if h.workspaceMode == config.WorkspaceModeSingle && len(workspaces) == 1 && request.URL.Query().Get("workspaces") != "1" && request.URL.Query().Get("notification") != "failed" && request.URL.Query().Get("ownership") != "accepted" && request.URL.Query().Get("membership") != "left" && request.URL.Query().Get("member_action") != "processed" {
+		workspaceID := workspaces[0].ID
+		for _, transfer := range transfers {
+			if transfer.WorkspaceID == workspaceID && transfer.TargetUserID == session.UserID {
+				http.Redirect(writer, request, ownershipPath(workspaceID), http.StatusFound)
+				return
+			}
+		}
+		if _, err := h.identity.AuthenticateSessionForWorkspace(request.Context(), cookieValue(request, "session"), workspaceID, identity.WorkspaceRead); err == nil {
+			http.Redirect(writer, request, "/workspaces/"+workspaceID.String(), http.StatusFound)
+			return
+		}
 	}
 	paths := make(map[identity.WorkspaceID]string, len(workspaces))
 	for _, workspace := range workspaces {

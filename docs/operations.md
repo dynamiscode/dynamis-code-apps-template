@@ -203,6 +203,25 @@ instance or all PostgreSQL application instances, start one new version to run
 forward-only migrations, then check readiness and smoke paths before restoring
 traffic. PostgreSQL migrations take a transaction advisory lock. All migration
 steps and history writes share one transaction; interruption rolls them back.
+
+For managed workspace upgrades, stop every application instance and background
+worker before taking the backup and keep traffic blocked until every serving
+binary supports managed workspace enforcement. Verify the database backup by
+restoring it to an isolated environment with the intended rollback binary, and
+preserve a matching object-store backup and encryption keys. Record the backup
+time and deployed binary versions. Start one new binary to migrate, verify
+readiness and existing workspace access and controls, then start only compatible
+instances before restoring traffic. Never point an older binary at the upgraded
+managed database: it can ignore management and lifecycle restrictions.
+
+To roll back, stop all instances and workers and block traffic. Restore the
+verified pre-upgrade database and matching object-store backup, then start only
+the compatible older binary and verify access before reopening traffic. This
+discards later writes and cannot undo external effects such as sent email.
+Restoring an older snapshot can revive invitations, sessions, API tokens, and
+other credentials that were later revoked or expired; assess and revoke or
+rotate affected access before reopening traffic. Do not use a database-only
+rollback with mismatched object storage or keys.
 Migration 000094 marks existing retained files and unverifiable staging as
 accounting-uncertain until reconciliation establishes their usage. Stop all old
 file writers as part of the upgrade; older binaries do not enforce this flag.
