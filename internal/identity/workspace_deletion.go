@@ -317,9 +317,40 @@ func (s *Service) deleteWorkspaceInTx(ctx context.Context, tx *sql.Tx, actor Pri
 		return err
 	}
 	if needsCheck {
-		s.managedEmailFallbackNoticeInTx(ctx, tx, actor.UserID, 0, true)
+		s.deletionFallbackNotice(ctx, tx, snapshot.ManagerID)
 	}
 	return s.deletionAudit(ctx, tx, actor, "workspace.deleted", audit)
+}
+
+func (s *Service) deletionFallbackNotice(ctx context.Context, tx *sql.Tx, manager WorkspaceID) {
+	if _, err := tx.ExecContext(ctx, `SAVEPOINT deletion_fallback_notice`); err != nil {
+		return
+	}
+	rows, err := tx.QueryContext(ctx, s.bind(`SELECT user_id FROM workspace_members WHERE workspace_id = ? AND role = ?`), manager, Owner)
+	var owners []UserID
+	if err == nil {
+		for rows.Next() {
+			var owner UserID
+			if err = rows.Scan(&owner); err != nil {
+				break
+			}
+			owners = append(owners, owner)
+		}
+		if err == nil {
+			err = rows.Err()
+		}
+		if closeErr := rows.Close(); err == nil {
+			err = closeErr
+		}
+	}
+	if err != nil {
+		_, _ = tx.ExecContext(ctx, `ROLLBACK TO SAVEPOINT deletion_fallback_notice`)
+	} else {
+		for _, owner := range owners {
+			s.managedEmailFallbackNoticeInTx(ctx, tx, owner, manager, true)
+		}
+	}
+	_, _ = tx.ExecContext(ctx, `RELEASE SAVEPOINT deletion_fallback_notice`)
 }
 
 func (s *Service) deletionNotifyOwners(ctx context.Context, tx *sql.Tx, workspace WorkspaceID, accountNotification bool, title, body string) error {

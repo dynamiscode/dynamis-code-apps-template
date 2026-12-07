@@ -13,7 +13,8 @@ func TestWorkspaceDeletionPromotesWithoutGrantExpansion(t *testing.T) {
 	root := bootstrapOwner(t, s)
 	middle := insertWorkspace(t, s, db, "Middle")
 	child := insertWorkspace(t, s, db, "Child")
-	insertMembership(t, s, db, middle, root.UserID, Owner)
+	middleOwner := insertUser(t, s, db, "middle-owner@example.com")
+	insertMembership(t, s, db, middle, middleOwner, Owner)
 	insertMembership(t, s, db, child, root.UserID, Owner)
 	parentGrants := ManagementGrants{Limits: ManagementRight{Exercise: true}, Features: ManagementRight{Exercise: true, Delegate: true}}
 	childGrants := unrestrictedManagementGrants()
@@ -25,7 +26,10 @@ func TestWorkspaceDeletionPromotesWithoutGrantExpansion(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	actor := mustAuthorize(t, s, root.UserID, middle, WorkspaceDelete)
+	if _, err := db.Exec(`INSERT INTO managed_email_connections (workspace_id, managing_workspace_id, provider, sender_address, sender_name, host, port, username, encrypted_password, secret_key_version, encrypted_account_token, account_secret_key_version, sender_domain_status, source_updated_at, updated_at) VALUES (?, ?, 'smtp', 'sender@example.com', '', 'localhost', 25, '', '', 0, '', 0, '', ?, ?)`, child, middle, timestamp(s.now()), timestamp(s.now())); err != nil {
+		t.Fatal(err)
+	}
+	actor := mustAuthorize(t, s, middleOwner, middle, WorkspaceDelete)
 	preview, err := s.PreviewWorkspaceDeletion(ctx, actor)
 	if err != nil {
 		t.Fatal(err)
@@ -49,7 +53,14 @@ func TestWorkspaceDeletionPromotesWithoutGrantExpansion(t *testing.T) {
 	if parent != root.WorkspaceID || grants != want {
 		t.Fatalf("promotion parent=%v grants=%+v", parent, grants)
 	}
-	if _, err := s.Authorize(ctx, root.UserID, middle, WorkspaceRead); !errors.Is(err, ErrForbidden) {
+	var managerWarnings, actorWarnings int
+	if err := db.QueryRow(`SELECT (SELECT COUNT(*) FROM notifications WHERE user_id = ? AND workspace_id = ? AND notification_type = 'managed_email'), (SELECT COUNT(*) FROM notifications WHERE user_id = ? AND notification_type = 'managed_email')`, root.UserID, root.WorkspaceID, middleOwner).Scan(&managerWarnings, &actorWarnings); err != nil {
+		t.Fatal(err)
+	}
+	if managerWarnings != 1 || actorWarnings != 0 {
+		t.Fatalf("manager warnings=%d deleted owner warnings=%d", managerWarnings, actorWarnings)
+	}
+	if _, err := s.Authorize(ctx, middleOwner, middle, WorkspaceRead); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("deleted workspace remained accessible: %v", err)
 	}
 }
