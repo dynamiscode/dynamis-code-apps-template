@@ -16,7 +16,7 @@ const (
 
 type PresetLimit struct {
 	Action PresetAction `json:"action"`
-	Value  int64        `json:"value,omitempty"`
+	Value  int64        `json:"value"`
 }
 
 type ManagementPresetControls struct {
