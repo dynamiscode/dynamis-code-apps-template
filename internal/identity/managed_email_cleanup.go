@@ -10,7 +10,7 @@ import (
 // graph lock. The result means a workspace needs its instance fallback checked.
 // It never discloses affected workspace identities or counts.
 func (s *Service) RemoveUnauthorizedManagedEmailInTx(ctx context.Context, tx *sql.Tx) (bool, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT workspace_id, managing_workspace_id FROM managed_email_connections`)
+	rows, err := tx.QueryContext(ctx, `SELECT c.workspace_id, c.managing_workspace_id FROM managed_email_connections c WHERE NOT EXISTS (SELECT 1 FROM managed_workspace_deletions d WHERE d.workspace_id = c.workspace_id)`)
 	if err != nil {
 		return false, err
 	}
