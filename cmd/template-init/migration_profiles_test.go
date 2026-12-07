@@ -18,11 +18,11 @@ func TestGeneratedMigrationStreams(t *testing.T) {
 		database + "migrate.go",
 		database + "migration_identity.go",
 		database + "migration_reviews.json",
-		database + "migrations/000063_workspace_currencies.sql",
-		database + "migrations/000022_clients.sql",
-		database + "migrations/000014_files.sql",
-		database + "migrations/000040_catalog.sql",
-		database + "migrations/000057_transactions.sql",
+		database + "migrations/template_20200101000103_2a1c66a9-5f36-442c-8849-387cf5ca964b_workspace_currencies.sql",
+		database + "migrations/template_20200101000022_7d1ad34f-e1f3-47a1-8e7a-5df7ff3d41a2_clients.sql",
+		database + "migrations/template_20200101000014_14a7899d-32f3-4281-b572-b8b1f4040613_files.sql",
+		database + "migrations/template_20200101000040_90700a5c-1541-42b5-b18d-7be054e90bb7_catalog.sql",
+		database + "migrations/template_20200101000057_cb3f0c0c-154c-45a7-8e85-ba634ef71ba9_transactions.sql",
 	}
 	for _, path := range files {
 		content, err := os.ReadFile(filepath.Join(repo, path))
@@ -57,7 +57,7 @@ func TestGeneratedMigrationStreams(t *testing.T) {
 			if err := copyTemplate(source, output, nil, "apps-template", "generated", true, enabled, enabled, enabled, enabled); err != nil {
 				t.Fatal(err)
 			}
-			for _, path := range []string{database + "migration_identity.go", database + "migration_reviews.json", database + "migrations/000063_workspace_currencies.sql"} {
+			for _, path := range []string{database + "migration_identity.go", database + "migration_reviews.json", database + "migrations/template_20200101000103_2a1c66a9-5f36-442c-8849-387cf5ca964b_workspace_currencies.sql"} {
 				want, err := os.ReadFile(filepath.Join(source, path))
 				if err != nil {
 					t.Fatal(err)
@@ -83,12 +83,12 @@ func TestGeneratedMigrationStreams(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			for _, required := range []string{"//go:embed migrations/*.sql migration_reviews.json", "migration.version == 63", "backfillWorkspaceCurrencies(ctx, tx, applied)", "SELECT id, 'USD', 2, TRUE FROM workspaces"} {
+			for _, required := range []string{"//go:embed migrations/*.sql migration_reviews.json", "2a1c66a9-5f36-442c-8849-387cf5ca964b", "backfillWorkspaceCurrencies(ctx, tx,", "SELECT id, 'USD', 2, TRUE FROM workspaces"} {
 				if !strings.Contains(string(runner), required) {
 					t.Errorf("generated runner missing %q", required)
 				}
 			}
-			if strings.Contains(string(runner), "migration.version == 51") != enabled {
+			if strings.Contains(string(runner), "fe3aa7cf-8c2e-4c3a-a717-71ca34327861") != enabled {
 				t.Errorf("client migration hook: enabled=%v", enabled)
 			}
 		})

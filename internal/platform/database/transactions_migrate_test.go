@@ -24,7 +24,7 @@ func TestTransactionsClientErasureMigrationPreservesEntries(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, file := range files {
-		if file.Name() >= "000058" {
+		if file.Name() >= "template_20200101000058" {
 			continue
 		}
 		path := "migrations/" + file.Name()

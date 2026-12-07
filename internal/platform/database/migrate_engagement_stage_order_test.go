@@ -23,7 +23,7 @@ func TestSQLiteStageGroupOrderMigration(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, entry := range entries {
-		if entry.Name() >= "000066" {
+		if entry.Name() >= "template_20200101000106" {
 			continue
 		}
 		path := "migrations/" + entry.Name()

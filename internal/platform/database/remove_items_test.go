@@ -47,7 +47,7 @@ func testRemoveItemsUpgrade(t *testing.T, cfg config.Database) {
 		t.Fatal(err)
 	}
 	for _, entry := range entries {
-		if strings.HasPrefix(entry.Name(), "000030_") {
+		if entry.Name() >= "template_20200101000030" {
 			continue
 		}
 		name := "migrations/" + entry.Name()

@@ -47,7 +47,7 @@ func testFileAccountingUpgrade(t *testing.T, db *sql.DB, driver config.DatabaseD
 		t.Fatal(err)
 	}
 	for _, entry := range entries {
-		if entry.Name() >= "000094" {
+		if entry.Name() >= "template_20200101000134" {
 			continue
 		}
 		path := "migrations/" + entry.Name()
@@ -77,16 +77,6 @@ func testFileAccountingUpgrade(t *testing.T, db *sql.DB, driver config.DatabaseD
 	}
 	if err := Migrate(ctx, db, driver); err != nil {
 		t.Fatal(err)
-	}
-	var presetVersion int
-	if err := db.QueryRow(`SELECT COUNT(*) FROM schema_migrations WHERE version = 93`).Scan(&presetVersion); err != nil {
-		t.Fatal(err)
-	}
-	if presetVersion == 0 {
-		gap := fstest.MapFS{"migration_reviews.json": &fstest.MapFile{Data: []byte(`{"reviews":[]}`)}, "migrations/000093_preset_gap_test.sql": &fstest.MapFile{Data: []byte(`CREATE TABLE file_upgrade_preset_gap (id INTEGER);`)}}
-		if err := migrateFS(ctx, db, driver, gap); err != nil {
-			t.Fatalf("apply earlier preset-version gap after 94: %v", err)
-		}
 	}
 	var flagged int
 	if err := db.QueryRow(`SELECT COUNT(*) FROM files WHERE object_key IN ('ready-object', 'legacy-staging') AND size = 5 AND accounting_uncertain = 1`).Scan(&flagged); err != nil || flagged != 2 {
@@ -147,7 +137,7 @@ func testShippedFileUpgrade(t *testing.T, db *sql.DB, driver config.DatabaseDriv
 		t.Fatal(err)
 	}
 	for _, entry := range entries {
-		if entry.Name() >= "000075" {
+		if entry.Name() >= "template_20200101000115" {
 			continue
 		}
 		path := "migrations/" + entry.Name()
@@ -184,9 +174,8 @@ func testShippedFileUpgrade(t *testing.T, db *sql.DB, driver config.DatabaseDriv
 			t.Fatal(err)
 		}
 	}
-	if err := migrateFS(ctx, db, driver, fstest.MapFS{"migration_reviews.json": &fstest.MapFile{Data: []byte(`{"reviews":[]}`)},
-		"migrations/11111111-1111-4111-8111-111111111111_interrupted.sql": {Data: []byte("-- migration: 11111111-1111-4111-8111-111111111111\n-- parent: legacy\nUPDATE workspace_members SET role = 'viewer'; INSERT INTO missing_table VALUES (1);")},
-	}); err == nil {
+	before[streamFile("template", "20210101000000", "11111111-1111-4111-8111-111111111111", "interrupted")] = migrationSQL("UPDATE workspace_members SET role = 'viewer'; INSERT INTO missing_table VALUES (1);")
+	if err := migrateFS(ctx, db, driver, before); err == nil {
 		t.Fatal("interrupted upgrade unexpectedly succeeded")
 	}
 	var preserved int

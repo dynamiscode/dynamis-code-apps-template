@@ -17,7 +17,7 @@ func TestClientsOmissionPreservesWorkspaceCurrencyBackfill(t *testing.T) {
 		t.Fatal(err)
 	}
 	pruned := string(disableClientsSource("internal/platform/database/migrate.go", raw))
-	if strings.Contains(pruned, "migration.version == 51") || !strings.Contains(pruned, "migration.version == 63") || !strings.Contains(pruned, "backfillWorkspaceCurrencies(ctx, tx, applied)") || !strings.Contains(pruned, "SELECT id, 'USD', 2, TRUE FROM workspaces") {
+	if strings.Contains(pruned, "fe3aa7cf-8c2e-4c3a-a717-71ca34327861") || !strings.Contains(pruned, "2a1c66a9-5f36-442c-8849-387cf5ca964b") || !strings.Contains(pruned, "backfillWorkspaceCurrencies(ctx, tx,") || !strings.Contains(pruned, "SELECT id, 'USD', 2, TRUE FROM workspaces") {
 		t.Fatal("Clients omission must retain workspace currency migration and USD backfill")
 	}
 }
@@ -157,7 +157,7 @@ func TestGenerateWithClientsAndFilesProfilesBuilds(t *testing.T) {
 	}
 	for _, path := range []string{
 		"internal/files", "internal/web/files.go",
-		"internal/platform/database/migrations/000014_files.sql",
+		"internal/platform/database/migrations/template_20200101000014_14a7899d-32f3-4281-b572-b8b1f4040613_files.sql",
 	} {
 		if _, err := os.Stat(filepath.Join(output, path)); err != nil {
 			t.Errorf("generated Clients+Files application is missing %s: %v", path, err)

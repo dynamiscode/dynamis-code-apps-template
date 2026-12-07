@@ -30,7 +30,7 @@ func TestSQLiteFileShortIDMigrationPreservesRowsAndProtectsKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, entry := range entries {
-		if entry.Name() >= "000020" {
+		if entry.Name() >= "template_20200101000020" {
 			continue
 		}
 		data, err := fs.ReadFile(migrationFiles, "migrations/"+entry.Name())

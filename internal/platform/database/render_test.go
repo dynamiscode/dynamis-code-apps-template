@@ -33,7 +33,7 @@ func TestRenderMigrationChoosesItemPrimaryKeyPerDriver(t *testing.T) {
 
 func TestEmbeddedMigrationsUseIntegerWorkspaceKeys(t *testing.T) {
 	for _, driver := range []config.DatabaseDriver{config.SQLite, config.Postgres} {
-		entries, err := loadMigrations(migrationFiles)
+		entries, err := loadIdentifiedMigrations(migrationFiles)
 		if err != nil {
 			t.Fatal(err)
 		}

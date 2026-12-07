@@ -51,7 +51,7 @@ covered the period flow. Screen-reader and contrast review remain unverified.
 Workspace owners and admins create, rename and archive categories; no default
 categories are seeded. Staff may select an active category for money out only.
 History displays the current category name after rename and archive. Category
-mutations are audited. [Migration 000061](../internal/platform/database/migrations/000061_transactions_categories.sql)
+mutations are audited. [Migration 000061](../internal/platform/database/migrations/template_20200101000101_538c01e6-16bf-47e2-8269-5ac94a72731c_transactions_categories.sql)
 stores category records and entry links. Evidence: [service](../internal/transactions/service_test.go),
 [PostgreSQL concurrency](../internal/transactions/postgres_test.go),
 [REST](../internal/httpapi/transactions_test.go), [MCP](../internal/mcpserver/transactions_test.go),
@@ -70,16 +70,16 @@ methods; viewers have no transactions access. Method keys remain stable across r
 Disabled methods remain on historical entries, and a workspace cannot disable
 its final enabled method. The shared service serializes method writes per
 workspace and records audit events. Migration
-[000060](../internal/platform/database/migrations/000060_transactions_method_names.sql)
+[000060](../internal/platform/database/migrations/template_20200101000100_12ee5478-28c4-4795-826c-e2df6db345c8_transactions_method_names.sql)
 adds display names. Evidence is in the transactions, REST, MCP, CLI, and web tests.
 
 ## Scheduling resources (#579)
 
-Booking engagement links (#598) use [migration 000049](../internal/platform/database/migrations/000049_scheduling_engagement.sql). Writers may set or clear a same-workspace engagement on creation or later; readers see links and engagement bookings. Evidence: [service](../internal/scheduling/service_test.go), [REST](../internal/httpapi/scheduling_test.go), and [web](../internal/web/scheduling_test.go). MCP, CLI, and WebMCP remain deferred until scheduling agent workflows are defined.
+Booking engagement links (#598) use [migration 000049](../internal/platform/database/migrations/template_20200101000049_81721c80-1b3b-4ad3-82cf-48e987085853_scheduling_engagement.sql). Writers may set or clear a same-workspace engagement on creation or later; readers see links and engagement bookings. Evidence: [service](../internal/scheduling/service_test.go), [REST](../internal/httpapi/scheduling_test.go), and [web](../internal/web/scheduling_test.go). MCP, CLI, and WebMCP remain deferred until scheduling agent workflows are defined.
 
 Owners and admins can create and edit workspace resources and set the IANA time
 zone; members and viewers can list resources. A resource may link to a current
-workspace member. [Migration 000046](../internal/platform/database/migrations/000046_scheduling_resources.sql)
+workspace member. [Migration 000046](../internal/platform/database/migrations/template_20200101000046_825e65d9-6939-43f5-b011-70a04d365885_scheduling_resources.sql)
 defaults existing workspaces to UTC. Evidence: [service](../internal/scheduling/service_test.go),
 [REST](../internal/httpapi/scheduling_test.go), and [web](../internal/web/scheduling_test.go).
 The workspace export does not include these fields. MCP, CLI and WebMCP are
@@ -89,7 +89,7 @@ for these ordinary configuration forms.
 Owners and admins can replace weekly working hours per resource; readers can see
 them in the workspace time zone. Ranges use weekday 0 for Sunday through 6 for
 Saturday, and non-overlapping local 24-hour times. An empty list means no hours.
-[Migration 000047](../internal/platform/database/migrations/000047_scheduling_working_hours.sql)
+[Migration 000047](../internal/platform/database/migrations/template_20200101000047_f0aa8d03-3401-4879-8a79-b300fee0ead8_scheduling_working_hours.sql)
 stores the ranges. Evidence: [service](../internal/scheduling/service_test.go),
 [REST](../internal/httpapi/scheduling_test.go), and [web](../internal/web/scheduling_test.go).
 The workspace export does not include these ranges; MCP, CLI and WebMCP remain
@@ -108,7 +108,7 @@ commit; journey, interaction, and accessibility passes were not independent.
 With Catalog enabled, resource writers can book an active catalog entry for its
 duration within working hours; resource readers can view the schedule. The
 service rejects missing durations, overlaps, and out-of-hours bookings with
-distinct errors. [Migration 000048](../internal/platform/database/migrations/000048_scheduling_bookings.sql)
+distinct errors. [Migration 000048](../internal/platform/database/migrations/template_20200101000048_f5a88447-4fb1-44b4-8382-1b0387e42a0c_scheduling_bookings.sql)
 stores UTC instants and booked status. A booked entry cannot be deleted; it can
 be archived. Evidence: [service and permissions](../internal/scheduling/service_test.go),
 [PostgreSQL concurrency](../internal/scheduling/postgres_test.go),
@@ -141,7 +141,7 @@ MCP, CLI, and WebMCP remain deferred until scheduling agent workflows are define
 Resource writers can move bookings in place while preserving their duration,
 resource, and catalog entry. The service applies working hours and overlap
 rules and records each successful move in
-[migration 000050](../internal/platform/database/migrations/000050_scheduling_booking_moves.sql).
+[migration 000050](../internal/platform/database/migrations/template_20200101000050_a14703fe-ec4a-4072-b164-e150e0b76382_scheduling_booking_moves.sql).
 Readers can view the history; cancelled and no-show bookings cannot be moved.
 Evidence: [service and permissions](../internal/scheduling/service_test.go),
 [REST](../internal/httpapi/scheduling_test.go), and [web](../internal/web/scheduling_test.go).
@@ -169,7 +169,7 @@ Workspace export includes archived stages in all profiles and engagement records
 when Clients is enabled. [SQLite and PostgreSQL export tests](../internal/clients/engagement_export_test.go)
 cover scoped records, action and stage history, actor IDs, and limits.
 Owners and admins can set or reset the workspace work item label. The shared
-service audits changes and [migration 000037](../internal/platform/database/migrations/000037_engagement_label.sql)
+service audits changes and [migration 000037](../internal/platform/database/migrations/template_20200101000037_48a29868-f7b0-4839-a1a9-2a8138938cde_engagement_label.sql)
 stores it per workspace. Evidence: [service](../internal/engagement/label_test.go),
 [REST](../internal/httpapi/engagement_test.go), and [web](../internal/web/engagement_test.go)
 tests. The label is deleted with its workspace and is not included in export.
@@ -177,20 +177,20 @@ Next actions have text, an optional date, and an optional workspace-member owner
 Writers can change, complete, reschedule, and reopen actions; readers can view
 active actions and the action queue. Dates use UTC for queue boundaries. Active
 actions and action history are included in workspace export. Migration
-[000053](../internal/platform/database/migrations/000053_engagement_action_completion.sql)
-stores history outcomes; [000054](../internal/platform/database/migrations/000054_engagement_action_version.sql)
+[000053](../internal/platform/database/migrations/template_20200101000053_16bfff8b-cbc3-45f2-9358-80d6b911f700_engagement_action_completion.sql)
+stores history outcomes; [000054](../internal/platform/database/migrations/template_20200101000054_c5ba5563-63bc-4c83-9c8e-3da1d44947af_engagement_action_version.sql)
 retains a monotonic active-action version across replacement, clearing, and owner
 removal. Completion, rescheduling, and reopening check the observed version;
 ordinary action edits do not yet enforce it. See [queue tests](../internal/engagement/action_queue_test.go).
 Quote status, optional amount and sent date are stored on the engagement by
-[migration 000035](../internal/platform/database/migrations/000035_engagement_quote.sql).
+[migration 000035](../internal/platform/database/migrations/template_20200101000035_10daec56-aa37-4132-a841-37688e3e644f_engagement_quote.sql).
 The linked service, REST and web tests cover writes and read-only access. Quote
 data follows engagement retention and is included in workspace export.
 Writers can assign or clear a workspace member on an engagement; readers can see
-the assignment. [Migration 000036](../internal/platform/database/migrations/000036_engagement_assignee.sql)
+the assignment. [Migration 000036](../internal/platform/database/migrations/template_20200101000036_97292086-17a6-4a55-8a8b-e320225c0c0f_engagement_assignee.sql)
 stores the reference. The service, REST, and web tests above cover assignment.
 Writers can record a signed agreement and optionally reference a workspace file;
-readers see its short ID. [Migration 000039](../internal/platform/database/migrations/000039_engagement_agreement.sql)
+readers see its short ID. [Migration 000039](../internal/platform/database/migrations/template_20200101000039_941c1dd0-eae6-46ba-9450-83350a8f69d6_engagement_agreement.sql)
 stores the internal file key, and the [service test](../internal/engagement/agreement_test.go)
 and REST and web tests above cover the behavior. Agreement data follows engagement retention.
 
@@ -403,7 +403,7 @@ reconciliation](web.md#browser-journey-coverage-reconciliation).
 | Agent | conforming | [Phase 05 evidence](#phase-05-evidence) |
 | Files | conforming | [Files evidence](#files-evidence) |
 | Catalog | partial | Create, edit, list, archive, unarchive, and delete unused entries, and add, edit, and remove fixed and manual prices via [service](../internal/catalog/service_test.go), [PostgreSQL](../internal/catalog/postgres_test.go), [REST](../internal/httpapi/catalog_test.go), and [web](../internal/web/catalog_test.go); include/omit generation covered by `cmd/template-init/catalog_profiles_test.go`. Sale usage linkage and agent surfaces remain future work. |
-| Transactions | partial | Workspace entries, owner/admin revision-checked edits with atomic per-field audit, voids, linked replacements and capped refunds use the [shared service](../internal/transactions/service.go), with [REST](../internal/httpapi/transactions.go), [web](../internal/web/transactions.go), [MCP](../internal/mcpserver/transactions.go), and [CLI](../internal/appctl/transactions.go) adapters. Edits preserve creation metadata and refund links and enforce refund integrity. [Migration 000059](../internal/platform/database/migrations/000059_transactions_corrections.sql) adds correction history; [profile generation tests](../cmd/template-init/transactions_profiles_test.go) cover inclusion and omission. Browser accessibility review and PostgreSQL compatibility verification remain pending. |
+| Transactions | partial | Workspace entries, owner/admin revision-checked edits with atomic per-field audit, voids, linked replacements and capped refunds use the [shared service](../internal/transactions/service.go), with [REST](../internal/httpapi/transactions.go), [web](../internal/web/transactions.go), [MCP](../internal/mcpserver/transactions.go), and [CLI](../internal/appctl/transactions.go) adapters. Edits preserve creation metadata and refund links and enforce refund integrity. [Migration 000059](../internal/platform/database/migrations/template_20200101000059_21224dd5-dacc-4e4d-96c4-099132ae2f75_transactions_corrections.sql) adds correction history; [profile generation tests](../cmd/template-init/transactions_profiles_test.go) cover inclusion and omission. Browser accessibility review and PostgreSQL compatibility verification remain pending. |
 | Clients | partial | Create and edit clients over REST and web: [service tests](../internal/clients/service_test.go), [PostgreSQL lifecycle](../internal/clients/postgres_test.go), [REST tests](../internal/httpapi/clients_test.go), [web tests](../internal/web/clients_test.go), template-init generation tests (`cmd/template-init`). Client list, detail, and custom-field management pages use templ and shared form components; detail and field lifecycle route checks are in [client web tests](../internal/web/clients_test.go), [field tests](../internal/web/client_fields_test.go), [option tests](../internal/web/client_options_test.go), and [field-delete tests](../internal/web/client_field_delete_test.go). The list uses `clients.templ`, loads local HTMX and the shared `alpine-components.js`, and refreshes its list fragment from the `client.changed` and `resync` SSE events under `ResourcesRead`; it defers replacement while forms are focused, dirty, or submitting: [#415 evidence](clients-list-evidence-415.md), [browser coverage](../internal/browsertest/clients_list_test.go), [listener tests](../internal/web/assets/realtime-lists.test.mjs). Define, archive, and restore text, number, date, and yes/no custom fields over REST and web: [field service tests](../internal/clients/fields_test.go), [REST tests](../internal/httpapi/client_fields_test.go), [slot-index tests](../internal/platform/database/client_slot_indexes_test.go). Set and clear text, number, date, and yes/no values with the field type lock: [value service tests](../internal/clients/values_test.go), [typed value tests](../internal/clients/typed_values_test.go), [PostgreSQL values](../internal/clients/postgres_test.go), [REST tests](../internal/httpapi/client_values_test.go), [web tests](../internal/web/client_values_test.go). Client changes have a workspace SSE feed and list fragment: [change feed tests](../internal/clients/events_test.go), [PostgreSQL feed check](../internal/clients/postgres_test.go), [stream and fragment tests](../internal/web/clients_events_test.go), [listener unit tests](../internal/web/assets/realtime-lists.test.mjs). Single-choice fields with up to 100 options per field over REST and web, with option deletion clearing values: [option service tests](../internal/clients/options_test.go), [option ID tests](../internal/clients/option_id_test.go), [PostgreSQL options](../internal/clients/postgres_test.go), [REST tests](../internal/httpapi/client_options_test.go). Permanent deletion of an archived custom field over REST and web, clearing its values and choice options in one transaction: [field delete service tests](../internal/clients/field_delete_test.go), [REST tests](../internal/httpapi/client_field_delete_test.go), [PostgreSQL lifecycle](../internal/clients/postgres_test.go). Client archive, unarchive, and permanent client delete over REST and web, with the archived list selector: [lifecycle service tests](../internal/clients/lifecycle_test.go), [PostgreSQL archive and delete](../internal/clients/postgres_test.go), [REST tests](../internal/httpapi/client_lifecycle_test.go), [web tests](../internal/web/client_lifecycle_test.go). Client webhook events `client.created`, `client.updated`, `client.archived`, and `client.deleted` through the existing outbox, written in the change's transaction, with custom value set and clear emitting `client.updated`: [SQLite and PostgreSQL outbox tests](../internal/clients/webhook_events_test.go), [subscription test](../internal/webhooks/client_events_test.go). Client export, MCP, and `appctl` for archive and delete not implemented |
 | Client timeline service | partial | Append-only manual entries, same-client corrections, read/write authorization, audit and client change events: [SQLite and PostgreSQL service tests](../internal/clients/timeline_test.go). Timeline entries are exposed through web, REST, and MCP; workspace export remains separate. |
 | Clients shared list view | partial | Per-user columns and custom Client values, responsive table/card markup, sort/filter/pagination URL state, explicit-empty and typed timestamp filters, filter chips, reset actions, and viewer isolation: [web behavior tests](../internal/web/clients_test.go), [typed query tests](../internal/clients/query_test.go), [REST compatibility tests](../internal/httpapi/clients_test.go), [preference service tests](../internal/listprefs/service_test.go), and generated-profile checks (`cmd/template-init`). Required 1,000/10,000-row latency benchmarks and VoiceOver walkthrough remain pending. |
@@ -430,7 +430,7 @@ durable production data and records its deployment-specific evidence.
 | Permissions, roles, workspaces, invitations, sessions, tokens, SCIM provisioning, account lifecycle, preferences, and notifications service | bootstrap, recurring | 02, 09 | conforming | [Authorization and lifecycle tests](../internal/identity/service_test.go), [SCIM lifecycle tests](../internal/identity/scim_test.go), [account and notification tests](../internal/identity/account_notification_test.go), [PostgreSQL identity test](../internal/identity/postgres_test.go) |
 | SQLite, PostgreSQL, migrations, and rolling compatibility | bootstrap, recurring | 01, 06 | conforming | [Database tests](../internal/platform/database/migrate_test.go), [PostgreSQL tests](../internal/platform/database/postgres_test.go), [upgrade procedure](operations.md#upgrades-and-alerts) |
 | Data governance and workspace export | bootstrap, operational | 06, 07 | partial | [Data lifecycle](data-lifecycle.md), [export tests](../internal/portability/service_test.go), [account tests](../internal/identity/account_notification_test.go) |
-| Per-user workspace list-column visibility preferences | triggered, recurring | 04 | partial | [Preference service tests](../internal/listprefs/service_test.go), [migration](../internal/platform/database/migrations/000026_list_column_preferences.sql); list-specific defaults and UI integration are delivered with each list migration. |
+| Per-user workspace list-column visibility preferences | triggered, recurring | 04 | partial | [Preference service tests](../internal/listprefs/service_test.go), [migration](../internal/platform/database/migrations/template_20200101000026_3bd20fbd-ca6b-4114-9ff1-59801326fae6_list_column_preferences.sql); list-specific defaults and UI integration are delivered with each list migration. |
 | Configuration and secrets | bootstrap, recurring | 01 | conforming | [Configuration](configuration.md), [validation tests](../internal/platform/config/config_test.go), safe `.env.example` |
 | HTTP limits, request IDs, timeouts, headers, and abuse controls | bootstrap, recurring | 03 | conforming | [HTTP component tests](../internal/httpapi/handler_test.go), [configuration](configuration.md) |
 | Traces, metrics, logs, health, shutdown, and operational targets | bootstrap, operational | 06 | conforming | [Telemetry tests](../internal/platform/telemetry/telemetry_test.go), [operations and measurements](operations.md) |
@@ -441,7 +441,7 @@ durable production data and records its deployment-specific evidence.
 | Quotas and resource limits | bootstrap, operational | 06 | conforming | [Limit tests](../internal/httpapi/handler_test.go), [session tests](../internal/identity/service_test.go), [resource limits](operations.md#health-telemetry-and-limits) |
 | Audit events | bootstrap, recurring | 02, 04, 06 | conforming | [Identity audit tests](../internal/identity/audit_test.go), [browser audit tests](../internal/web/handler_test.go), [retention tests](../internal/platform/maintenance/maintenance_test.go), [access/deletion rules](data-lifecycle.md), [decision](decisions/0006-workspace-audit-history.md) |
 | Workspace webhooks | triggered, recurring | 08-09 | conforming | [Decision](decisions/0004-webhooks.md), [REST contract](api.md#webhooks), [browser contract](web.md), [service tests](../internal/webhooks/service_test.go), [handler lifecycle and delivery-redaction tests](../internal/web/webhooks_test.go), [no-key browser guard](../internal/browsertest/admin_test.go), [operations](operations.md#webhook-delivery) |
-| Background jobs | triggered, recurring | 09 | conforming | [Decision](decisions/0005-background-jobs.md), [queue tests](../internal/jobs/queue_test.go), [migration](../internal/platform/database/migrations/000010_background_jobs.sql), [operations](operations.md#health-telemetry-and-limits) |
+| Background jobs | triggered, recurring | 09 | conforming | [Decision](decisions/0005-background-jobs.md), [queue tests](../internal/jobs/queue_test.go), [migration](../internal/platform/database/migrations/template_20200101000010_bda2894a-9683-4334-8589-98c081b54c59_background_jobs.sql), [operations](operations.md#health-telemetry-and-limits) |
 | Backup, restore, upgrades, RPO, and RTO | operational | 06 | conforming | [SQLite/PostgreSQL restore tests](../internal/platform/backup/backup_test.go), [operator procedures](operations.md#backup-and-restore) |
 | WCAG 2.2 AA accessibility | bootstrap, recurring | 04, 07 | conforming | [Automated runner](../cmd/browsersmoke/accessibility.go), [dated automated and manual evidence](accessibility.md), including workspace admin and data routes |
 | Containers and deployment | bootstrap, operational | 07 | conforming | Pinned [image](../Dockerfile), [SQLite Compose](../compose.yaml), [PostgreSQL overlay](../compose.postgres.yaml), [smoke](../scripts/docker-smoke.sh), and [deployment contract](deployment.md) |

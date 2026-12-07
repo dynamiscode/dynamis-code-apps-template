@@ -23,19 +23,10 @@ const migrationUUID = `[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 var identifiedName = regexp.MustCompile(`^(template|company)_([0-9]{14})_(` + migrationUUID + `)_([a-z0-9_]+)\.sql$`)
 var migrationID = regexp.MustCompile(`^` + migrationUUID + `$`)
 var migrationHash = regexp.MustCompile(`^[0-9a-f]{64}$`)
-var legacyName = regexp.MustCompile(`^[0-9]+_`)
 
 type identifiedMigration struct {
 	stream, id, timestamp, name, sql, checksum string
 	position                                   int
-}
-
-func knownLegacyVersion(version int64) bool {
-	return version >= 1 && version <= 99 && (version <= 71 || version >= 75 && version <= 80 || version >= 82)
-}
-
-func identifiedFilename(name string) bool {
-	return identifiedName.MatchString(name)
 }
 
 func loadIdentifiedMigrations(source fs.FS) ([]identifiedMigration, error) {
@@ -47,9 +38,6 @@ func loadIdentifiedMigrations(source fs.FS) ([]identifiedMigration, error) {
 	migrations := make([]identifiedMigration, 0, len(names))
 	for _, name := range names {
 		base := path.Base(name)
-		if legacyName.MatchString(base) {
-			continue
-		}
 		match := identifiedName.FindStringSubmatch(base)
 		if match == nil {
 			return nil, fmt.Errorf("migration %q must use <template|company>_<UTC timestamp>_<uuid>_<description>.sql", name)

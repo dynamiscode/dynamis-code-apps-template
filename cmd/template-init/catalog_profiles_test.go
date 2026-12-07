@@ -396,7 +396,7 @@ func TestGenerateCatalogProfile(t *testing.T) {
 					t.Errorf("%s, selected=%v, err=%v", path, selected, err)
 				}
 			}
-			for _, path := range []string{"internal/currency/currency.go", "internal/platform/database/migrations/000063_workspace_currencies.sql", "internal/web/currency_settings.go"} {
+			for _, path := range []string{"internal/currency/currency.go", "internal/platform/database/migrations/template_20200101000103_2a1c66a9-5f36-442c-8849-387cf5ca964b_workspace_currencies.sql", "internal/web/currency_settings.go"} {
 				if _, err := os.Stat(filepath.Join(output, path)); err != nil {
 					t.Errorf("shared currency source missing %s: %v", path, err)
 				}
@@ -422,13 +422,13 @@ func TestGenerateCatalogProfile(t *testing.T) {
 			if strings.Contains(string(raw), "/scheduling/bookings/{bookingId}/engagement") != (selected && tc.clients) {
 				t.Fatalf("engagement route mismatch: catalog=%v clients=%v", selected, tc.clients)
 			}
-			for _, path := range []string{"internal/scheduling/move.go", "internal/platform/database/migrations/000048_scheduling_bookings.sql", "internal/platform/database/migrations/000050_scheduling_booking_moves.sql", "internal/platform/database/migrations/000056_catalog_entry_revision.sql"} {
+			for _, path := range []string{"internal/scheduling/move.go", "internal/platform/database/migrations/template_20200101000048_f5a88447-4fb1-44b4-8382-1b0387e42a0c_scheduling_bookings.sql", "internal/platform/database/migrations/template_20200101000050_a14703fe-ec4a-4072-b164-e150e0b76382_scheduling_booking_moves.sql", "internal/platform/database/migrations/template_20200101000056_5ef4e57c-16d3-4739-bd9e-0e31875af506_catalog_entry_revision.sql"} {
 				_, err = os.Stat(filepath.Join(output, path))
 				if selected && err != nil || !selected && !os.IsNotExist(err) {
 					t.Fatalf("%s, selected=%v err=%v", path, selected, err)
 				}
 			}
-			if _, err = os.Stat(filepath.Join(output, "internal/platform/database/migrations/000049_scheduling_engagement.sql")); selected && tc.clients && err != nil || !(selected && tc.clients) && !os.IsNotExist(err) {
+			if _, err = os.Stat(filepath.Join(output, "internal/platform/database/migrations/template_20200101000049_81721c80-1b3b-4ad3-82cf-48e987085853_scheduling_engagement.sql")); selected && tc.clients && err != nil || !(selected && tc.clients) && !os.IsNotExist(err) {
 				t.Fatalf("engagement migration, catalog=%v clients=%v: %v", selected, tc.clients, err)
 			}
 			if _, err = os.Stat(filepath.Join(output, "internal/scheduling/reminder.go")); selected && tc.clients && err != nil || !(selected && tc.clients) && !os.IsNotExist(err) {

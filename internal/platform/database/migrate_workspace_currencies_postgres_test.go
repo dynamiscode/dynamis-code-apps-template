@@ -34,7 +34,7 @@ func TestPostgresWorkspaceCurrenciesUpgrade(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, name := range names {
-		if name >= "migrations/000063" {
+		if name >= "migrations/template_20200101000103" {
 			continue
 		}
 		data, err := fs.ReadFile(migrationFiles, name)

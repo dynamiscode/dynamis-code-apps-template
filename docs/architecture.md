@@ -51,14 +51,19 @@ migrations. Its pool defaults to four open and two idle connections.
 PostgreSQL migrations take a transaction-scoped advisory lock. PostgreSQL is
 required before multiple application instances.
 
-Migrations are forward-only and run in one transaction. Applied versions and
-UTC timestamps live in `schema_migrations`. Integer primary keys are the main
+Migrations are forward-only and run in one transaction. Applied stream, UUID,
+checksum, position, and UTC timestamp live in `schema_migrations_streamed`.
+See [migration lifecycle](template-lifecycle.md#reconcile-application-and-template-migrations)
+for ordering and review requirements. Integer primary keys are the main
 dialect-specific fragment: the runner renders `{{integer_pk}}` per driver. The
 only other one is `{{json_text_expr:COLUMN:KEY}}`, which renders a top-level
 JSON text value as a `json_extract` (SQLite) or `::jsonb ->>` (PostgreSQL)
 expression. Client custom-field slot indexes use it (ADR 0012). Migration
 000044 also renders PostgreSQL identity override and sequence-reset fragments
 when rebuilding action history; SQLite needs neither.
+The following migration numbers refer to filenames before their conversion to
+the template UUID stream. They document historical rewrites, not current filenames.
+
 Migrations 000002 through 000016 and 000018 were rewritten in place for workspace,
 member, invitation, API token, item, webhook, and job short IDs under recorded
 exceptions: [workspaces, members, invitations, API tokens, and items](decisions/exceptions/2026-11-11-workspace-short-id-migration-rewrite.md)

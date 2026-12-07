@@ -31,14 +31,14 @@ func TestTransactionsPathsIncludeBrowserAndMigrations(t *testing.T) {
 		"internal/web/transaction_create_fields_test.go",
 		"internal/portability/transactions_test.go",
 		"internal/platform/database/transactions_migrate_test.go",
-		"internal/platform/database/migrations/000057_transactions.sql",
-		"internal/platform/database/migrations/000058_transactions_client_erasure.sql",
-		"internal/platform/database/migrations/000059_transactions_corrections.sql",
-		"internal/platform/database/migrations/000060_transactions_method_names.sql",
-		"internal/platform/database/migrations/000061_transactions_categories.sql",
-		"internal/platform/database/migrations/000062_transaction_description.sql",
-		"internal/platform/database/migrations/000064_transactions_revision.sql",
-		"internal/platform/database/migrations/000065_transactions_client_revision.sql",
+		"internal/platform/database/migrations/template_20200101000057_cb3f0c0c-154c-45a7-8e85-ba634ef71ba9_transactions.sql",
+		"internal/platform/database/migrations/template_20200101000058_82436e24-5333-403b-9b86-dbf9456630c5_transactions_client_erasure.sql",
+		"internal/platform/database/migrations/template_20200101000059_21224dd5-dacc-4e4d-96c4-099132ae2f75_transactions_corrections.sql",
+		"internal/platform/database/migrations/template_20200101000100_12ee5478-28c4-4795-826c-e2df6db345c8_transactions_method_names.sql",
+		"internal/platform/database/migrations/template_20200101000101_538c01e6-16bf-47e2-8269-5ac94a72731c_transactions_categories.sql",
+		"internal/platform/database/migrations/template_20200101000102_b12886ac-9145-43f3-9b75-35689bb931ec_transaction_description.sql",
+		"internal/platform/database/migrations/template_20200101000104_df5d035d-91f7-4017-ab36-8c78b6383a13_transactions_revision.sql",
+		"internal/platform/database/migrations/template_20200101000105_37cc4a83-776a-4c67-bc89-069bda35e08e_transactions_client_revision.sql",
 	} {
 		if !transactionsPath(path) {
 			t.Errorf("%s must be omitted when Transactions is disabled", path)
@@ -118,7 +118,7 @@ func TestTransactionsProfileGeneration(t *testing.T) {
 			if err != nil || strings.Contains(string(lock), `"Transactions"`) != enabled {
 				t.Fatalf("template.lock transactions selection: %s, %v", lock, err)
 			}
-			for _, path := range []string{"internal/transactions", "internal/httpapi/transactions.go", "internal/web/transactions.go", "internal/mcpserver/transactions.go", "internal/appctl/transactions.go", "internal/browsertest/transactions_test.go", "internal/platform/database/transactions_migrate_test.go", "internal/platform/database/migrations/000057_transactions.sql", "internal/platform/database/migrations/000058_transactions_client_erasure.sql", "internal/platform/database/migrations/000059_transactions_corrections.sql", "internal/platform/database/migrations/000060_transactions_method_names.sql", "internal/platform/database/migrations/000061_transactions_categories.sql", "internal/platform/database/migrations/000062_transaction_description.sql", "internal/platform/database/migrations/000064_transactions_revision.sql", "internal/platform/database/migrations/000065_transactions_client_revision.sql"} {
+			for _, path := range []string{"internal/transactions", "internal/httpapi/transactions.go", "internal/web/transactions.go", "internal/mcpserver/transactions.go", "internal/appctl/transactions.go", "internal/browsertest/transactions_test.go", "internal/platform/database/transactions_migrate_test.go", "internal/platform/database/migrations/template_20200101000057_cb3f0c0c-154c-45a7-8e85-ba634ef71ba9_transactions.sql", "internal/platform/database/migrations/template_20200101000058_82436e24-5333-403b-9b86-dbf9456630c5_transactions_client_erasure.sql", "internal/platform/database/migrations/template_20200101000059_21224dd5-dacc-4e4d-96c4-099132ae2f75_transactions_corrections.sql", "internal/platform/database/migrations/template_20200101000100_12ee5478-28c4-4795-826c-e2df6db345c8_transactions_method_names.sql", "internal/platform/database/migrations/template_20200101000101_538c01e6-16bf-47e2-8269-5ac94a72731c_transactions_categories.sql", "internal/platform/database/migrations/template_20200101000102_b12886ac-9145-43f3-9b75-35689bb931ec_transaction_description.sql", "internal/platform/database/migrations/template_20200101000104_df5d035d-91f7-4017-ab36-8c78b6383a13_transactions_revision.sql", "internal/platform/database/migrations/template_20200101000105_37cc4a83-776a-4c67-bc89-069bda35e08e_transactions_client_revision.sql"} {
 				_, err := os.Stat(filepath.Join(output, path))
 				if enabled && err != nil || !enabled && !os.IsNotExist(err) {
 					t.Errorf("%s: enabled=%v, error=%v", path, enabled, err)

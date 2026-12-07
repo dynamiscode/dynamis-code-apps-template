@@ -116,6 +116,21 @@ for file in "$existing" "$company_existing"; do
 	fi
 done
 
+git -C "$repo" checkout -q "$base" --detach
+printf 'new\n' > "$dir/$second"
+git -C "$repo" add .
+git -C "$repo" commit -qm 'add stream migration'
+printf 'tampered\n' > "$dir/$second"
+git -C "$repo" add .
+git -C "$repo" commit -qm 'tamper with new migration'
+printf 'new\n' > "$dir/$second"
+git -C "$repo" add .
+git -C "$repo" commit -qm 'restore new migration'
+if (cd "$repo" && sh "$script" "$base" HEAD >/dev/null 2>&1); then
+	echo 'expected restored modification of new migration to fail' >&2
+	exit 1
+fi
+
 # The exception pins a real commit and blob, so simulate Git's responses to
 # exercise each condition without rewriting that commit in the test repository.
 mkdir "$repo/bin"
@@ -124,23 +139,41 @@ cat > "$repo/bin/git" <<'EOF'
 commit=4c58ed48f3318aa378dfd43362fcd3044c8f42ea
 path=internal/platform/database/migrations
 blob=180440452d6560b7a80f6ba318f243c633b0d973
+original=2f1f2cc0be0d44576b02b3ad31eed3e65044799e
+converted=81b81a1346ff732ad2e3051a71bea4e793762e57
 case "$1" in
 	merge-base) echo base ;;
 	rev-list)
-		if [ "$scenario" = other-commit ]; then echo other; else echo "$commit"; fi ;;
+		case "$scenario" in
+			conversion-*) echo conversion ;;
+			after-*) printf 'conversion\nlater\n' ;;
+			other-commit) echo other ;;
+			*) echo "$commit" ;;
+		esac ;;
 	diff-tree)
-		if [ "$scenario" = other-deletion ]; then
-			echo "$path/000050_other.sql"
-		else
-			echo "$path/000051_public_intake_encrypted_token.sql"
-		fi ;;
-	cat-file) [ "$scenario" = base-present ] ;;
+		case "$*" in
+			*--diff-filter=D*)
+				case "$scenario:$*" in
+					after-delete:*later*) echo "$path/template_deleted.sql" ;;
+					after-*:*) : ;;
+					other-deletion:*) echo "$path/000050_other.sql" ;;
+					*) echo "$path/000051_public_intake_encrypted_token.sql" ;;
+				esac ;;
+			*--diff-filter=M*)
+				case "$scenario:$*" in after-modify:*later*) echo "$path/template_changed.sql" ;; esac ;;
+			*--diff-filter=A*)
+				case "$scenario:$*" in after-numeric:*later*) echo "$path/000001_first.sql" ;; esac ;;
+		esac ;;
+	cat-file) [ "$scenario" = base-present ] || [ "$scenario" = after-numeric ] ;;
 	rev-parse)
 		case "$scenario:$2" in
+			conversion-wrong-original:conversion^:$path) echo changed ;;
+			conversion-wrong-mapping:conversion:$path|conversion-changed-bytes:conversion:$path) echo changed ;;
+			conversion-*:conversion^:$path|after-*:conversion^:$path) echo "$original" ;;
+			conversion-*:conversion:$path|after-*:conversion:$path) echo "$converted" ;;
 			old-hash:*^:*|new-hash:*:*/000055_*) echo changed ;;
 			*) echo "$blob" ;;
 		esac ;;
-	diff) : ;;
 	*) exit 2 ;;
 esac
 EOF
@@ -149,6 +182,13 @@ PATH="$repo/bin:$PATH" scenario=allowed sh "$script" base head
 for scenario in base-present old-hash new-hash other-deletion other-commit; do
 	if PATH="$repo/bin:$PATH" scenario="$scenario" sh "$script" base head >/dev/null 2>&1; then
 		echo "expected migration exception to reject $scenario" >&2
+		exit 1
+	fi
+done
+PATH="$repo/bin:$PATH" scenario=conversion-exact sh "$script" base head
+for scenario in conversion-wrong-original conversion-wrong-mapping conversion-changed-bytes after-delete after-modify after-numeric; do
+	if PATH="$repo/bin:$PATH" scenario="$scenario" sh "$script" base head >/dev/null 2>&1; then
+		echo "expected conversion guard to reject $scenario" >&2
 		exit 1
 	fi
 done

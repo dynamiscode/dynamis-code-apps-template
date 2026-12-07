@@ -49,10 +49,9 @@ func TestIdentifiedMigrationStreams(t *testing.T) {
 	companyC := streamFile("company", "20230101000000", identityC, "insert")
 	db := identitySQLiteDB(t)
 	files := migrationSource(fstest.MapFS{
-		"migrations/000001_first.sql": migrationSQL("CREATE TABLE result (value TEXT); INSERT INTO result VALUES ('legacy');"),
-		templateA:                     migrationSQL("INSERT INTO result VALUES ('template a');"),
-		templateB:                     migrationSQL("INSERT INTO result VALUES ('template b');"),
-		companyC:                      migrationSQL("INSERT INTO result VALUES ('company');"),
+		templateA: migrationSQL("CREATE TABLE result (value TEXT); INSERT INTO result VALUES ('template a');"),
+		templateB: migrationSQL("INSERT INTO result VALUES ('template b');"),
+		companyC:  migrationSQL("INSERT INTO result VALUES ('company');"),
 	})
 	for range 2 {
 		if err := migrateFS(ctx, db, config.SQLite, files); err != nil {
@@ -64,7 +63,7 @@ func TestIdentifiedMigrationStreams(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer rows.Close()
-	for _, want := range []string{"legacy", "template a", "template b", "company"} {
+	for _, want := range []string{"template a", "template b", "company"} {
 		var got string
 		if !rows.Next() {
 			t.Fatalf("missing %q: %v", want, rows.Err())
@@ -85,6 +84,37 @@ func TestIdentifiedMigrationStreams(t *testing.T) {
 		if err := db.QueryRow("SELECT COUNT(*) FROM schema_migrations_streamed WHERE stream = ? AND migration_id = ? AND position = ?", tc.stream, tc.id, tc.position).Scan(&count); err != nil || count != 1 {
 			t.Fatalf("history %s/%s at %d: count %d: %v", tc.stream, tc.id, tc.position, count, err)
 		}
+	}
+}
+
+func TestIdentifiedMigrationProfilePrunedPrefix(t *testing.T) {
+	ctx := context.Background()
+	db := identitySQLiteDB(t)
+	base := streamFile("template", "20240101000000", identityA, "base")
+	optional := streamFile("template", "20240102000000", identityB, "optional")
+	shared := streamFile("template", "20240103000000", identityC, "shared")
+	next := streamFile("template", "20240104000000", "44444444-4444-4444-8444-444444444444", "next")
+	files := migrationSource(fstest.MapFS{
+		base:   migrationSQL("CREATE TABLE result (value TEXT);"),
+		shared: migrationSQL("INSERT INTO result VALUES ('shared');"),
+	})
+	if err := migrateFS(ctx, db, config.SQLite, files); err != nil {
+		t.Fatal(err)
+	}
+	files[next] = migrationSQL("INSERT INTO result VALUES ('next');")
+	if err := migrateFS(ctx, db, config.SQLite, files); err != nil {
+		t.Fatal(err)
+	}
+	files[optional] = migrationSQL("INSERT INTO result VALUES ('optional');")
+	if err := migrateFS(ctx, db, config.SQLite, files); err == nil {
+		t.Fatal("changing the applied profile must be refused")
+	}
+	var count int
+	if err := db.QueryRow("SELECT COUNT(*) FROM result WHERE value IN ('shared', 'next')").Scan(&count); err != nil || count != 2 {
+		t.Fatalf("preserved rows = %d: %v", count, err)
+	}
+	if err := db.QueryRow("SELECT COUNT(*) FROM schema_migrations_streamed").Scan(&count); err != nil || count != 3 {
+		t.Fatalf("preserved history = %d: %v", count, err)
 	}
 }
 
@@ -109,7 +139,7 @@ func TestIdentifiedMigrationPreflight(t *testing.T) {
 				{"earlier file", fstest.MapFS{a: original, earlier: migrationSQL("INSERT INTO result VALUES ('unexpected');")}},
 			} {
 				t.Run(tc.name, func(t *testing.T) {
-					tc.files["migrations/000001_pending.sql"] = migrationSQL("CREATE TABLE should_not_exist (id TEXT);")
+					tc.files[streamFile("template", "20250101000000", "44444444-4444-4444-8444-444444444444", "pending")] = migrationSQL("CREATE TABLE should_not_exist (id TEXT);")
 					if err := migrateFS(ctx, db, config.SQLite, migrationSource(tc.files)); err == nil {
 						t.Fatal("expected preflight error")
 					}
@@ -149,7 +179,7 @@ func TestIdentifiedMigrationInvalidSource(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			db := identitySQLiteDB(t)
-			tc.files["migrations/000002_pending.sql"] = migrationSQL("CREATE TABLE should_not_exist (id TEXT);")
+			tc.files[streamFile("template", "20250101000000", "44444444-4444-4444-8444-444444444444", "pending")] = migrationSQL("CREATE TABLE should_not_exist (id TEXT);")
 			if err := migrateFS(context.Background(), db, config.SQLite, migrationSource(tc.files)); err == nil {
 				t.Fatal("expected invalid source error")
 			}
@@ -170,7 +200,7 @@ func TestIdentifiedMigrationLegacyHistory(t *testing.T) {
 			t.Fatal(err)
 		}
 		err := migrateFS(ctx, db, config.SQLite, migrationSource(fstest.MapFS{file: migrationSQL("CREATE TABLE should_not_exist (id TEXT);")}))
-		if err == nil || !strings.Contains(err.Error(), "100") {
+		if err == nil {
 			t.Fatalf("error = %v", err)
 		}
 		var count int
@@ -178,13 +208,13 @@ func TestIdentifiedMigrationLegacyHistory(t *testing.T) {
 			t.Fatalf("SQL effects %d: %v", count, err)
 		}
 	})
-	t.Run("known numeric history survives profile omission", func(t *testing.T) {
+	t.Run("known numeric history is refused without changes", func(t *testing.T) {
 		db := identitySQLiteDB(t)
 		if _, err := db.Exec("CREATE TABLE schema_migrations (version BIGINT PRIMARY KEY, applied_at TEXT NOT NULL); INSERT INTO schema_migrations VALUES (1, 'then'), (75, 'earlier')"); err != nil {
 			t.Fatal(err)
 		}
-		if err := migrateFS(ctx, db, config.SQLite, migrationSource(fstest.MapFS{file: migrationSQL("CREATE TABLE result (id TEXT);")})); err != nil {
-			t.Fatal(err)
+		if err := migrateFS(ctx, db, config.SQLite, migrationSource(fstest.MapFS{file: migrationSQL("CREATE TABLE result (id TEXT);")})); err == nil {
+			t.Fatal("expected numeric history refusal")
 		}
 		var count int
 		if err := db.QueryRow("SELECT COUNT(*) FROM schema_migrations WHERE (version = 1 AND applied_at = 'then') OR (version = 75 AND applied_at = 'earlier')").Scan(&count); err != nil || count != 2 {
@@ -241,7 +271,7 @@ func TestIdentifiedMigrationInvalidStoredHistory(t *testing.T) {
 			if _, err := db.Exec(tc.mutation); err != nil {
 				t.Fatal(err)
 			}
-			files["migrations/000001_pending.sql"] = migrationSQL("CREATE TABLE should_not_exist (id TEXT);")
+			files[streamFile("template", "20250101000000", identityC, "pending")] = migrationSQL("CREATE TABLE should_not_exist (id TEXT);")
 			if err := migrateFS(ctx, db, config.SQLite, files); err == nil {
 				t.Fatal("expected invalid history error")
 			}
@@ -413,7 +443,7 @@ func TestIdentifiedMigrationReviewedIncompatibleSQLRollsBack(t *testing.T) {
 
 func TestIdentifiedMigrationCompatibleInstallOrders(t *testing.T) {
 	ctx := context.Background()
-	legacy := "migrations/000001_base.sql"
+	legacy := streamFile("template", "20230101000000", identityC, "base")
 	template := streamFile("template", "20240101000000", identityA, "add_column")
 	company := streamFile("company", "20240101000000", identityB, "insert")
 	legacySQL := "CREATE TABLE result (name TEXT); INSERT INTO result VALUES ('base');"

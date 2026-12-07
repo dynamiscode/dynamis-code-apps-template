@@ -20,8 +20,8 @@ application. Selecting Agent additionally composes the MCP server and
 MCP bootstrap route. REST-only `appctl` commands are included when Clients is selected;
 omitting Agent or Files removes their respective code. Files requires Identity. Clients
 requires Identity and Agent; generation refuses it otherwise. Selecting Clients
-adds the client module, its REST and web surfaces, and migration 000022; omitting
-it removes those files and their wiring. Catalog requires Identity and adds an initially empty active catalog list through web and REST; omitting it removes the module and its routes. Transactions requires Identity and Clients (and therefore Agent, which Clients requires). It records workspace money-in and money-out entries with audited corrections; omitting Transactions removes its module, surfaces, migrations 000057–000062, and wiring. No other profile content is currently defined, including CompanySite and Integrations.
+adds the client module, its REST and web surfaces, and its migrations; omitting
+it removes those files and their wiring. Catalog requires Identity and adds an initially empty active catalog list through web and REST; omitting it removes the module and its routes. Transactions requires Identity and Clients (and therefore Agent, which Clients requires). It records workspace money-in and money-out entries with audited corrections; omitting Transactions removes its module, surfaces, migrations, and wiring. No other profile content is currently defined, including CompanySite and Integrations.
 The generated application receives repository-specific README, support and
 security links, CODEOWNERS, image, telemetry, package, and runtime-branding
 values. It copies
@@ -78,9 +78,9 @@ removing `template.lock`; no automatic merge path is implied.
 
 ## Reconcile application and template migrations
 
-Keep existing numbered migrations unchanged. Do not add numbered migrations,
-including in gaps in the existing sequence. Add new SQL files under
-`internal/platform/database/migrations/` using this filename format:
+The template's former numbered migrations were converted to immutable template
+stream files before production deployment. Do not add numbered migrations.
+Add new SQL files under `internal/platform/database/migrations/` using this filename format:
 
 ```text
 <stream>_<UTC timestamp>_<uuid>_<description>.sql
@@ -113,9 +113,8 @@ in a stream fail preflight. Profile omissions are valid only when the selected
 source and applied history do not depend on the omitted files. A profile change
 that causes a history mismatch requires a reviewed conversion.
 
-After preflight, the runner applies pending numbered migrations, then template
-migrations, then company migrations, in one transaction. Existing numbered
-history remains in `schema_migrations`; stream history is recorded in
+After preflight, the runner applies pending template migrations, then company
+migrations, in one transaction. Stream history is recorded in
 `schema_migrations_streamed`. PostgreSQL migration runs also take an advisory
 transaction lock.
 
@@ -169,13 +168,18 @@ transformations, history treatment, domain invariants, and rollback plan. Do not
 renumber applied migrations, guess a mapping, or mark SQL as applied to bypass
 preflight.
 
-Legacy history records only version numbers, not filenames or checksums. Before
-adopting this runner, inventory and verify the old template and company
-migration files and any historical rewrites for each deployment. A reused
-number within the known legacy range cannot be detected from the history alone.
-Unknown numeric history, duplicate numeric versions in the combined source, or
-missing or ambiguous provenance requires the same reviewed, deployment-specific
-conversion. A universal conversion cannot be derived from numeric rows alone.
+No production database used the former numbered migrations. The runner refuses
+development databases with numeric migration history rather than interpreting or
+erasing their data. Before rebuilding a development database, stop writers, take
+a consistent backup, and verify that it can be restored. Preserve any data you
+need through a separately reviewed export or conversion. Rebuild only after the
+database owner accepts the data loss and the backup is safe.
+
+Numeric history records only version numbers, not filenames or checksums. If a
+database contains data that must be retained, inventory its exact migration files
+and historical rewrites. A database owner must produce a deployment-specific
+conversion and an independent reviewer must verify it on restored copies. A
+universal conversion cannot be derived from numeric rows alone.
 
 If a deployment fails, keep writers stopped. Account for writes since the
 backup, then restore the verified backup using the database's restore procedure.

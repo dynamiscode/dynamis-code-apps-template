@@ -100,7 +100,7 @@ func TestPostgresIdentifiedMigrationDivergenceLeavesDatabaseUnchanged(t *testing
 				{"missing applied", fstest.MapFS{b: migrationSQL("INSERT INTO migration_result VALUES ('unexpected');")}},
 			} {
 				t.Run(tc.name, func(t *testing.T) {
-					tc.files["migrations/000001_pending.sql"] = migrationSQL("CREATE TABLE should_not_exist (id TEXT);")
+					tc.files[streamFile("template", "20250101000000", "44444444-4444-4444-8444-444444444444", "pending")] = migrationSQL("CREATE TABLE should_not_exist (id TEXT);")
 					if err := migrateFS(ctx, db, config.Postgres, migrationSource(tc.files)); err == nil {
 						t.Fatal("expected preflight error")
 					}
@@ -200,7 +200,7 @@ func TestPostgresIdentifiedMigrationReviewedCompanyFirst(t *testing.T) {
 
 func TestPostgresIdentifiedMigrationCompatibleInstallOrders(t *testing.T) {
 	ctx := context.Background()
-	legacy := "migrations/000001_base.sql"
+	legacy := streamFile("template", "20230101000000", identityC, "base")
 	template := streamFile("template", "20240101000000", identityA, "add_column")
 	company := streamFile("company", "20240101000000", identityB, "insert")
 	legacySQL := "CREATE TABLE migration_result (name TEXT); INSERT INTO migration_result VALUES ('base');"

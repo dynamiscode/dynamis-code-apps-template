@@ -25,7 +25,7 @@ func TestSQLiteEngagementNameMigrationPreservesSnapshot(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, entry := range entries {
-		if entry.Name() >= "000042" {
+		if entry.Name() >= "template_20200101000042" {
 			continue
 		}
 		path := "migrations/" + entry.Name()

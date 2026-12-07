@@ -44,7 +44,7 @@ func TestEngagementActionCompletionUpgrade(t *testing.T) {
 				t.Fatal(err)
 			}
 			for _, entry := range entries {
-				if entry.Name() >= "000053" {
+				if entry.Name() >= "template_20200101000053" {
 					continue
 				}
 				path := "migrations/" + entry.Name()
@@ -79,7 +79,7 @@ func TestEngagementActionCompletionUpgrade(t *testing.T) {
 			}
 			preVersion := fstest.MapFS{"migration_reviews.json": &fstest.MapFile{Data: []byte(`{"reviews":[]}`)}}
 			for _, entry := range entries {
-				if entry.Name() >= "000054" {
+				if entry.Name() >= "template_20200101000054" {
 					continue
 				}
 				path := "migrations/" + entry.Name()

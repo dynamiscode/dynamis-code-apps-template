@@ -30,7 +30,7 @@ func testCreatorBackfillUpgrade(t *testing.T, db *sql.DB, driver config.Database
 		t.Fatal(err)
 	}
 	for _, entry := range entries {
-		if entry.Name() >= "000076" {
+		if entry.Name() >= "template_20200101000116" {
 			continue
 		}
 		path := "migrations/" + entry.Name()
@@ -66,7 +66,7 @@ func testCreatorBackfillUpgrade(t *testing.T, db *sql.DB, driver config.Database
 	}
 	after := fstest.MapFS{"migration_reviews.json": &fstest.MapFile{Data: []byte(`{"reviews":[]}`)}}
 	for _, entry := range entries {
-		if entry.Name() >= "000090" || entry.Name() >= "000078" && entry.Name() < "000079" {
+		if entry.Name() >= "template_20200101000130" {
 			continue
 		}
 		path := "migrations/" + entry.Name()
@@ -87,45 +87,7 @@ func testCreatorBackfillUpgrade(t *testing.T, db *sql.DB, driver config.Database
 	if err := db.QueryRow(Rebind(driver, `SELECT COUNT(*) FROM workspace_creator_attributions WHERE workspace_id IN (?, ?)`), ambiguous, missing).Scan(&count); err != nil || count != 0 {
 		t.Fatalf("unverified attribution count=%d: %v", count, err)
 	}
-	gap := fstest.MapFS{"migration_reviews.json": &fstest.MapFile{Data: []byte(`{"reviews":[]}`)}, "migrations/000078_late.sql": &fstest.MapFile{Data: []byte(`CREATE TABLE creator_upgrade_gap_test (id INTEGER);`)}}
-	for _, entry := range entries {
-		if entry.Name() >= "000078" && entry.Name() < "000079" {
-			path := "migrations/" + entry.Name()
-			data, err := fs.ReadFile(migrationFiles, path)
-			if err != nil {
-				t.Fatal(err)
-			}
-			gap = fstest.MapFS{"migration_reviews.json": &fstest.MapFile{Data: []byte(`{"reviews":[]}`)}, path: &fstest.MapFile{Data: data}}
-		}
-	}
-	if err := migrateFS(ctx, db, driver, gap); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.QueryRow(`SELECT COUNT(*) FROM schema_migrations WHERE version IN (78, 79)`).Scan(&count); err != nil || count != 2 {
-		t.Fatalf("out-of-order versions=%d: %v", count, err)
-	}
 	if err := Migrate(ctx, db, driver); err != nil {
 		t.Fatal(err)
-	}
-}
-
-func TestMigrationVersionGapIsAppliedLater(t *testing.T) {
-	ctx := context.Background()
-	db, err := Open(ctx, config.Database{Driver: config.SQLite, SQLitePath: filepath.Join(t.TempDir(), "gap.db"), MaxOpenConns: 1, MaxIdleConns: 1})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	later := fstest.MapFS{"migration_reviews.json": &fstest.MapFile{Data: []byte(`{"reviews":[]}`)}, "migrations/000079_later.sql": &fstest.MapFile{Data: []byte(`CREATE TABLE later_version (id INTEGER);`)}}
-	if err := migrateFS(ctx, db, config.SQLite, later); err != nil {
-		t.Fatal(err)
-	}
-	later["migrations/000078_earlier.sql"] = &fstest.MapFile{Data: []byte(`CREATE TABLE earlier_version (id INTEGER);`)}
-	if err := migrateFS(ctx, db, config.SQLite, later); err != nil {
-		t.Fatal(err)
-	}
-	var count int
-	if err := db.QueryRow(`SELECT COUNT(*) FROM schema_migrations WHERE version IN (78, 79)`).Scan(&count); err != nil || count != 2 {
-		t.Fatalf("applied versions=%d: %v", count, err)
 	}
 }
