@@ -5,6 +5,7 @@ import molecules "example.com/dynamis-code/apps-template/internal/web/components
 import templates "example.com/dynamis-code/apps-template/internal/web/components/templates"
 import "example.com/dynamis-code/apps-template/internal/web/viewmodel"
 import "time"
+import "strings"
 
 type workspaceDeletionData struct {
 	Page viewmodel.PageData
@@ -41,6 +42,36 @@ templ workspaceDeletionView(data workspaceDeletionData) {
 							<li>{ data.Page.T("lifecycle.control_" + control) }</li>
 						}
 					</ul>
+					if len(data.Preview.ControlDetails) > 0 {
+						<ul class="settings-records grid list-none gap-4 p-0" aria-label={ data.Page.T("lifecycle.control_details") }>
+							for _, detail := range data.Preview.ControlDetails {
+								<li class="settings-record card card-compact min-w-0 bg-base-200 px-4 py-3">
+									<h4>{ data.Page.T("lifecycle.control_" + detail.Kind) }</h4>
+									<dl>
+										<dt>{ data.Page.T("lifecycle.affected_workspace") }</dt><dd class="break-words">{ detail.WorkspaceName }</dd>
+										<dt>{ data.Page.T("lifecycle.resource") }</dt>
+										if detail.Kind == "authority" {
+											<dd>{ data.Page.T("lifecycle.control_" + detail.Resource) }</dd>
+										} else {
+											<dd class="break-words">{ detail.Resource }</dd>
+										}
+										if detail.Value != "" {
+											<dt>{ data.Page.T("lifecycle.value") }</dt>
+											if detail.Kind == "authority" {
+												<dd>{ data.Page.T("lifecycle.right_" + strings.ReplaceAll(detail.Value, ", ", "_")) }</dd>
+											} else {
+												<dd class="break-words">{ detail.Value }</dd>
+											}
+										}
+										if detail.Source != "" {
+											<dt>{ data.Page.T("lifecycle.source") }</dt><dd class="break-words">{ detail.Source }</dd>
+										}
+										<dt>{ data.Page.T("lifecycle.effect") }</dt><dd>{ data.Page.T("lifecycle.effect_" + detail.Effect) }</dd>
+									</dl>
+								</li>
+							}
+						</ul>
+					}
 					<p>{ data.Page.T("lifecycle.deadline") }: <time datetime={ data.Preview.RecoveryDeadline.Format(time.RFC3339) }>{ data.Preview.RecoveryDeadline.UTC().Format("2006-01-02 15:04 UTC") }</time></p>
 					<p>{ data.Page.T("lifecycle.deadline_note") }</p>
 					<p>{ data.Page.T("lifecycle.promotion") }</p>

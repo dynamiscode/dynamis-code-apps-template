@@ -56,9 +56,50 @@ func TestWorkspaceDeletionRESTRequiresDeleteScope(t *testing.T) {
 	preview := serveAuthorized(handler, http.MethodGet, path, "", allowed, nil)
 	var response struct {
 		ConsequenceToken string `json:"consequenceToken"`
+		DirectChildren   []struct {
+			ID   string `json:"id"`
+			Name string `json:"name"`
+		} `json:"directChildren"`
+		ControlDetails []struct {
+			WorkspaceName string `json:"workspaceName"`
+			Kind          string `json:"kind"`
+			Resource      string `json:"resource"`
+			Source        string `json:"source"`
+			Effect        string `json:"effect"`
+		} `json:"controlDetails"`
 	}
 	if preview.Code != http.StatusOK || json.Unmarshal(preview.Body.Bytes(), &response) != nil || response.ConsequenceToken == "" {
 		t.Fatalf("preview: %d %s", preview.Code, preview.Body.String())
+	}
+	if len(response.DirectChildren) != 0 || response.ControlDetails == nil {
+		t.Fatalf("empty child preview: %s", preview.Body.String())
+	}
+	foundAuthority := false
+	for _, detail := range response.ControlDetails {
+		if detail.WorkspaceName == "Managed" && detail.Kind == "authority" && detail.Resource == "limits" && detail.Source != "" && detail.Effect == "unavailable" {
+			foundAuthority = true
+		}
+	}
+	if !foundAuthority {
+		t.Fatalf("missing authority consequence: %s", preview.Body.String())
+	}
+	var grandchild identity.WorkspaceID
+	if err := db.QueryRow(`INSERT INTO workspaces (name, created_at) VALUES (?, ?) RETURNING id`, "Promoted", now).Scan(&grandchild); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO workspace_members (workspace_id, user_id, role, created_at) VALUES (?, ?, 'owner', ?)`, grandchild, user, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO managed_workspace_relationships (workspace_id, managing_workspace_id, created_at) VALUES (?, ?, ?)`, grandchild, child, now); err != nil {
+		t.Fatal(err)
+	}
+	stale := serveAuthorized(handler, http.MethodPost, path, fmt.Sprintf(`{"consequenceToken":%q}`, response.ConsequenceToken), allowed, nil)
+	if stale.Code != http.StatusConflict {
+		t.Fatalf("stale preview: %d %s", stale.Code, stale.Body.String())
+	}
+	preview = serveAuthorized(handler, http.MethodGet, path, "", allowed, nil)
+	if preview.Code != http.StatusOK || json.Unmarshal(preview.Body.Bytes(), &response) != nil || len(response.DirectChildren) != 1 || response.DirectChildren[0].Name != "Promoted" {
+		t.Fatalf("updated preview: %d %s", preview.Code, preview.Body.String())
 	}
 	at := time.Now().UTC().Add(time.Hour).Format(time.RFC3339)
 	if r := serveAuthorized(handler, http.MethodPut, path, fmt.Sprintf(`{"at":%q,"consequenceToken":%q}`, at, response.ConsequenceToken), allowed, nil); r.Code != http.StatusNoContent {
@@ -66,6 +107,10 @@ func TestWorkspaceDeletionRESTRequiresDeleteScope(t *testing.T) {
 	}
 	if r := serveAuthorized(handler, http.MethodDelete, path, "", allowed, nil); r.Code != http.StatusNoContent {
 		t.Fatalf("cancel: %d %s", r.Code, r.Body.String())
+	}
+	preview = serveAuthorized(handler, http.MethodGet, path, "", allowed, nil)
+	if preview.Code != http.StatusOK || json.Unmarshal(preview.Body.Bytes(), &response) != nil || response.ConsequenceToken == "" {
+		t.Fatalf("preview after cancel: %d %s", preview.Code, preview.Body.String())
 	}
 	if r := serveAuthorized(handler, http.MethodPost, path, fmt.Sprintf(`{"consequenceToken":%q}`, response.ConsequenceToken), allowed, nil); r.Code != http.StatusNoContent {
 		t.Fatalf("delete: %d %s", r.Code, r.Body.String())
