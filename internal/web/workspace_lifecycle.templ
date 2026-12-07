@@ -5,6 +5,7 @@ import molecules "example.com/dynamis-code/apps-template/internal/web/components
 import templates "example.com/dynamis-code/apps-template/internal/web/components/templates"
 import "example.com/dynamis-code/apps-template/internal/web/viewmodel"
 import "time"
+import "strings"
 
 type workspaceDeletionData struct {
 	Page viewmodel.PageData
@@ -48,9 +49,19 @@ templ workspaceDeletionView(data workspaceDeletionData) {
 									<h4>{ data.Page.T("lifecycle.control_" + detail.Kind) }</h4>
 									<dl>
 										<dt>{ data.Page.T("lifecycle.affected_workspace") }</dt><dd class="break-words">{ detail.WorkspaceName }</dd>
-										<dt>{ data.Page.T("lifecycle.resource") }</dt><dd class="break-words">{ detail.Resource }</dd>
+										<dt>{ data.Page.T("lifecycle.resource") }</dt>
+										if detail.Kind == "authority" {
+											<dd>{ data.Page.T("lifecycle.control_" + detail.Resource) }</dd>
+										} else {
+											<dd class="break-words">{ detail.Resource }</dd>
+										}
 										if detail.Value != "" {
-											<dt>{ data.Page.T("lifecycle.value") }</dt><dd class="break-words">{ detail.Value }</dd>
+											<dt>{ data.Page.T("lifecycle.value") }</dt>
+											if detail.Kind == "authority" {
+												<dd>{ data.Page.T("lifecycle.right_" + strings.ReplaceAll(detail.Value, ", ", "_")) }</dd>
+											} else {
+												<dd class="break-words">{ detail.Value }</dd>
+											}
 										}
 										if detail.Source != "" {
 											<dt>{ data.Page.T("lifecycle.source") }</dt><dd class="break-words">{ detail.Source }</dd>

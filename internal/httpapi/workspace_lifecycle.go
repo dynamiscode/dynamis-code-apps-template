@@ -13,15 +13,16 @@ type lifecycleChild struct {
 	Name string               `json:"name"`
 }
 type deletionPreview struct {
-	WorkspaceID      identity.WorkspaceID `json:"workspaceId"`
-	WorkspaceName    string               `json:"workspaceName"`
-	ManagerID        identity.WorkspaceID `json:"managerId"`
-	ManagerName      string               `json:"managerName"`
-	DirectChildren   []lifecycleChild     `json:"directChildren"`
-	RecoveryDeadline time.Time            `json:"recoveryDeadline"`
-	ScheduledAt      *time.Time           `json:"scheduledAt"`
-	ConsequenceToken string               `json:"consequenceToken"`
-	AffectedControls []string             `json:"affectedControls"`
+	WorkspaceID      identity.WorkspaceID                `json:"workspaceId"`
+	WorkspaceName    string                              `json:"workspaceName"`
+	ManagerID        identity.WorkspaceID                `json:"managerId"`
+	ManagerName      string                              `json:"managerName"`
+	DirectChildren   []lifecycleChild                    `json:"directChildren"`
+	RecoveryDeadline time.Time                           `json:"recoveryDeadline"`
+	ScheduledAt      *time.Time                          `json:"scheduledAt"`
+	ConsequenceToken string                              `json:"consequenceToken"`
+	AffectedControls []string                            `json:"affectedControls"`
+	ControlDetails   []identity.WorkspaceDeletionControl `json:"controlDetails"`
 }
 type recoverableWorkspace struct {
 	WorkspaceID       identity.WorkspaceID `json:"workspaceId"`
@@ -54,7 +55,16 @@ func (h *handler) workspaceDeletion(w http.ResponseWriter, r *http.Request) {
 		if v.AffectedControls == nil {
 			v.AffectedControls = []string{}
 		}
-		writeJSON(w, http.StatusOK, deletionPreview{v.WorkspaceID, v.WorkspaceName, v.ManagerID, v.ManagerName, children, v.RecoveryDeadline, v.ScheduledAt, v.ConsequenceToken, v.AffectedControls})
+		if v.ControlDetails == nil {
+			v.ControlDetails = []identity.WorkspaceDeletionControl{}
+		}
+		writeJSON(w, http.StatusOK, deletionPreview{
+			WorkspaceID: v.WorkspaceID, WorkspaceName: v.WorkspaceName,
+			ManagerID: v.ManagerID, ManagerName: v.ManagerName, DirectChildren: children,
+			RecoveryDeadline: v.RecoveryDeadline, ScheduledAt: v.ScheduledAt,
+			ConsequenceToken: v.ConsequenceToken, AffectedControls: v.AffectedControls,
+			ControlDetails: v.ControlDetails,
+		})
 		return
 	}
 	var err error
