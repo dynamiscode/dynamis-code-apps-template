@@ -78,75 +78,104 @@ removing `template.lock`; no automatic merge path is implied.
 
 ## Reconcile application and template migrations
 
-Keep the existing numbered migrations unchanged. New migrations use a UUID
-filename and declare their identity and parent in the first two lines:
+Keep existing numbered migrations unchanged. Do not add numbered migrations,
+including in gaps in the existing sequence. Add new SQL files under
+`internal/platform/database/migrations/` using this filename format:
 
-```sql
--- migration: 11111111-1111-4111-8111-111111111111
--- parent: legacy
-CREATE TABLE example (id INTEGER PRIMARY KEY);
+```text
+<stream>_<UTC timestamp>_<uuid>_<description>.sql
 ```
 
-Name this file `11111111-1111-4111-8111-111111111111_example.sql`. Use a new
-UUID for each migration. The first new migration names `legacy` as its parent;
-each later migration names its immediate predecessor's UUID. Do not edit a
-released migration, including its parent. The runner records a checksum of
-the file and rejects changed files and divergent histories.
-Do not put transaction-control statements in migration SQL. The runner owns
-the transaction.
+The stream is `template` or `company`. Template releases add only `template`
+migrations. Applications add company migrations only to the `company` stream.
+This ownership rule is enforced by review, not database permissions.
 
-When upstream and application migrations have the same parent, the runner
-rejects the source before it executes SQL. It also requires every database's
-identified history to be an exact prefix of the source chain, including each
-file's SHA-256 checksum and position. Adding a migration after the two branches
-does not merge them.
+The timestamp is a valid UTC date and time in `YYYYMMDDHHMMSS` format, with
+exactly 14 ASCII digits. Generate a random UUID for each migration and write it
+as lowercase canonical hexadecimal. The description is nonempty and contains
+only lowercase ASCII letters, digits, and underscores. For example:
 
-### Recover from divergent deployed histories
+```text
+company_20261207103000_11111111-1111-4111-8111-111111111111_add_invoice.sql
+```
+
+The runner orders each stream independently by timestamp, then UUID, both
+lexicographically. Timestamps are ordering labels, not proof of causality.
+UUIDs must be unique across both streams. Migration files contain ordinary SQL,
+without identity or parent headers. Do not edit, delete, or rename a released
+migration. Do not put transaction-control statements in migration SQL. The
+runner owns the transaction.
+
+The runner checks each applied stream against an exact prefix of its source:
+UUID, SHA-256 checksum of the exact file bytes, and position must match. Missing
+or changed applied files, unknown history, and a newly introduced earlier file
+in a stream fail preflight. Profile omissions are valid only when the selected
+source and applied history do not depend on the omitted files. A profile change
+that causes a history mismatch requires a reviewed conversion.
+
+After preflight, the runner applies pending numbered migrations, then template
+migrations, then company migrations, in one transaction. Existing numbered
+history remains in `schema_migrations`; stream history is recorded in
+`schema_migrations_streamed`. PostgreSQL migration runs also take an advisory
+transaction lock.
+
+### Review a late template migration
+
+When a database already has an applied company migration, each pending template
+migration needs a review against the company head applied at the start of the
+transaction. Pending company migrations do not change that head for preflight.
+A fresh database with no company head needs no such review. A later company
+head requires a new review for a template migration that is still pending.
+
+Store reviews in `internal/platform/database/migration_reviews.json`. The file
+starts as `{"reviews":[]}` and must be present even when no review is needed.
+Each entry in `reviews` has exactly these four string fields:
+
+- `template_id` and `template_sha256`: the template migration UUID and the
+  SHA-256 hash of its exact file bytes.
+- `company_head_id` and `company_head_sha256`: the applied company head UUID and
+  the SHA-256 hash of its exact file bytes.
+
+Use lowercase canonical UUIDs and 64-character lowercase hexadecimal hashes.
+The runner rejects unknown fields, duplicate entries, malformed values, missing
+files, wrong-stream IDs, and hashes that do not match the files. A review is an
+attestation of the tests and judgment below, not proof that SQL operations
+commute.
 
 1. Stop deployments, migration runners, and writers for every affected
-   database. Keep the last working release and its migration files available.
-   Take a consistent backup of each database and verify that it can be restored
-   to an isolated environment. Include both migration history tables and the
-   application data.
-2. For each database, record its release and query its history:
+   database. Take a consistent backup of each database and restore-test it in
+   isolation. Keep each deployed release and its exact migration files.
+2. Inspect `schema_migrations` and `schema_migrations_streamed` for each
+   database. If the earlier draft's `schema_migrations_identified` table exists,
+   inspect it too. A nonempty draft table requires a reviewed deployment-specific
+   conversion; the runner does not reinterpret or rewrite its rows.
+3. Compare the recorded stream IDs, positions, and checksums with the exact
+   files. Identify every deployed company head and its file hash.
+4. Apply the proposed template migration to restored copies representing each
+   deployed company head. Test a fresh installation as well. Compare the
+   resulting schema and required application data, and verify domain invariants.
+   A schema diff alone does not prove data equivalence.
+5. Only when the results and domain invariants are accepted, add the exact
+   template ID and hash and the exact company head ID and hash for each
+   reviewed combination. Review the manifest change as source code.
 
-   ```sql
-   SELECT version, applied_at FROM schema_migrations ORDER BY version;
-   SELECT migration_id, checksum, position, applied_at
-   FROM schema_migrations_identified ORDER BY position;
-   ```
+### Recover from incompatible SQL or divergent histories
 
-   If the identified table does not exist, record that fact rather than creating
-   it. Preserve the exact migration files used by each release, including their
-   headers. Compare their complete-file SHA-256 checksums with the recorded
-   checksums, and compare the actual schema and data with the expected effects
-   of each branch. Legacy version numbers alone cannot prove file contents.
-3. If only one branch has ever been deployed, retain its entire chain unchanged.
-   If the other branch was never released or applied anywhere, replace its
-   migration with a newly identified migration after the deployed chain's tip.
-   Review and adapt its SQL for that schema and data. Apply it with the normal
-   runner to restored copies of each affected database and to a fresh database.
-   Verify the resulting schema, data, and history before deploying the same
-   reviewed release. If any branch's deployment status or effects are unknown,
-   stop and investigate instead.
-4. If both branches have been deployed, stop. No single linear source chain can
-   preserve both sibling histories as prefixes, and this runner has no merge or
-   history-reconciliation operation. A new migration cannot run until preflight
-   accepts the history. Reverting a parent or marking a sibling as applied
-   would change or misrepresent history, and may skip SQL that never ran.
-   Keep each database on its matching release while the database owner designs
-   and reviews a deployment-specific conversion, including verified schema and
-   data transformations, history treatment, and a rollback plan. Do not change
-   history or deploy a common release until that conversion has been proven on
-   restored copies for every deployed history and on a fresh installation.
-
-If a tested recovery fails during deployment, keep writers stopped and restore
-the verified backup using the database's restore procedure. A restore discards
-changes made after the backup, so account for those changes before restarting
-writers. Never edit migration history solely to bypass a preflight error.
+If SQL is incompatible, or history diverges within a stream, stop. Keep each
+deployment on its matching release. A database owner must produce a
+deployment-specific forward conversion and an independent reviewer must verify
+it on restored copies before release. Include the required schema and data
+transformations, history treatment, domain invariants, and rollback plan. Do not
+renumber applied migrations, guess a mapping, or mark SQL as applied to bypass
+preflight.
 
 Legacy history records only version numbers, not filenames or checksums. Before
-adopting this runner, compare deployed application migration files and schema
-with the intended legacy history. A reused legacy number or a historical
-rewrite cannot be detected from the database history alone. Resolve any
-ambiguity before applying further migrations.
+adopting this runner, inventory and verify the old template and company
+migration files and any historical rewrites for each deployment. A reused
+number within the known legacy range cannot be detected from the history alone.
+Unknown numeric history, duplicate numeric versions in the combined source, or
+missing or ambiguous provenance requires the same reviewed, deployment-specific
+conversion. A universal conversion cannot be derived from numeric rows alone.
+
+If a deployment fails, keep writers stopped. Account for writes since the
+backup, then restore the verified backup using the database's restore procedure.

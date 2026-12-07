@@ -24,7 +24,7 @@ func TestCreatorBackfillUsesOnlyUnambiguousCreationAudit(t *testing.T) {
 func testCreatorBackfillUpgrade(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 	t.Helper()
 	ctx := context.Background()
-	before := fstest.MapFS{}
+	before := fstest.MapFS{"migration_reviews.json": &fstest.MapFile{Data: []byte(`{"reviews":[]}`)}}
 	entries, err := fs.ReadDir(migrationFiles, "migrations")
 	if err != nil {
 		t.Fatal(err)
@@ -64,7 +64,7 @@ func testCreatorBackfillUpgrade(t *testing.T, db *sql.DB, driver config.Database
 			t.Fatal(err)
 		}
 	}
-	after := fstest.MapFS{}
+	after := fstest.MapFS{"migration_reviews.json": &fstest.MapFile{Data: []byte(`{"reviews":[]}`)}}
 	for _, entry := range entries {
 		if entry.Name() >= "000090" || entry.Name() >= "000078" && entry.Name() < "000079" {
 			continue
@@ -87,7 +87,7 @@ func testCreatorBackfillUpgrade(t *testing.T, db *sql.DB, driver config.Database
 	if err := db.QueryRow(Rebind(driver, `SELECT COUNT(*) FROM workspace_creator_attributions WHERE workspace_id IN (?, ?)`), ambiguous, missing).Scan(&count); err != nil || count != 0 {
 		t.Fatalf("unverified attribution count=%d: %v", count, err)
 	}
-	gap := fstest.MapFS{"migrations/000078_late.sql": &fstest.MapFile{Data: []byte(`CREATE TABLE creator_upgrade_gap_test (id INTEGER);`)}}
+	gap := fstest.MapFS{"migration_reviews.json": &fstest.MapFile{Data: []byte(`{"reviews":[]}`)}, "migrations/000078_late.sql": &fstest.MapFile{Data: []byte(`CREATE TABLE creator_upgrade_gap_test (id INTEGER);`)}}
 	for _, entry := range entries {
 		if entry.Name() >= "000078" && entry.Name() < "000079" {
 			path := "migrations/" + entry.Name()
@@ -95,7 +95,7 @@ func testCreatorBackfillUpgrade(t *testing.T, db *sql.DB, driver config.Database
 			if err != nil {
 				t.Fatal(err)
 			}
-			gap = fstest.MapFS{path: &fstest.MapFile{Data: data}}
+			gap = fstest.MapFS{"migration_reviews.json": &fstest.MapFile{Data: []byte(`{"reviews":[]}`)}, path: &fstest.MapFile{Data: data}}
 		}
 	}
 	if err := migrateFS(ctx, db, driver, gap); err != nil {
@@ -116,7 +116,7 @@ func TestMigrationVersionGapIsAppliedLater(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	later := fstest.MapFS{"migrations/000079_later.sql": &fstest.MapFile{Data: []byte(`CREATE TABLE later_version (id INTEGER);`)}}
+	later := fstest.MapFS{"migration_reviews.json": &fstest.MapFile{Data: []byte(`{"reviews":[]}`)}, "migrations/000079_later.sql": &fstest.MapFile{Data: []byte(`CREATE TABLE later_version (id INTEGER);`)}}
 	if err := migrateFS(ctx, db, config.SQLite, later); err != nil {
 		t.Fatal(err)
 	}

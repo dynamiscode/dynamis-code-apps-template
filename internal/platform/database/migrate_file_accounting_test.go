@@ -41,7 +41,7 @@ func TestPostgresFileAccountingMigrationPreservesReservations(t *testing.T) {
 func testFileAccountingUpgrade(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 	t.Helper()
 	ctx := context.Background()
-	before := fstest.MapFS{}
+	before := fstest.MapFS{"migration_reviews.json": &fstest.MapFile{Data: []byte(`{"reviews":[]}`)}}
 	entries, err := fs.ReadDir(migrationFiles, "migrations")
 	if err != nil {
 		t.Fatal(err)
@@ -83,7 +83,7 @@ func testFileAccountingUpgrade(t *testing.T, db *sql.DB, driver config.DatabaseD
 		t.Fatal(err)
 	}
 	if presetVersion == 0 {
-		gap := fstest.MapFS{"migrations/000093_preset_gap_test.sql": &fstest.MapFile{Data: []byte(`CREATE TABLE file_upgrade_preset_gap (id INTEGER);`)}}
+		gap := fstest.MapFS{"migration_reviews.json": &fstest.MapFile{Data: []byte(`{"reviews":[]}`)}, "migrations/000093_preset_gap_test.sql": &fstest.MapFile{Data: []byte(`CREATE TABLE file_upgrade_preset_gap (id INTEGER);`)}}
 		if err := migrateFS(ctx, db, driver, gap); err != nil {
 			t.Fatalf("apply earlier preset-version gap after 94: %v", err)
 		}
@@ -141,7 +141,7 @@ func TestPostgresShippedFileUpgradePreservesData(t *testing.T) {
 func testShippedFileUpgrade(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 	t.Helper()
 	ctx := context.Background()
-	before := fstest.MapFS{}
+	before := fstest.MapFS{"migration_reviews.json": &fstest.MapFile{Data: []byte(`{"reviews":[]}`)}}
 	entries, err := fs.ReadDir(migrationFiles, "migrations")
 	if err != nil {
 		t.Fatal(err)
@@ -184,7 +184,7 @@ func testShippedFileUpgrade(t *testing.T, db *sql.DB, driver config.DatabaseDriv
 			t.Fatal(err)
 		}
 	}
-	if err := migrateFS(ctx, db, driver, fstest.MapFS{
+	if err := migrateFS(ctx, db, driver, fstest.MapFS{"migration_reviews.json": &fstest.MapFile{Data: []byte(`{"reviews":[]}`)},
 		"migrations/11111111-1111-4111-8111-111111111111_interrupted.sql": {Data: []byte("-- migration: 11111111-1111-4111-8111-111111111111\n-- parent: legacy\nUPDATE workspace_members SET role = 'viewer'; INSERT INTO missing_table VALUES (1);")},
 	}); err == nil {
 		t.Fatal("interrupted upgrade unexpectedly succeeded")

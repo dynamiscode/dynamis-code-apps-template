@@ -17,7 +17,7 @@ func TestWorkspaceCurrenciesMigrationPreservesCatalog(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	legacy := fstest.MapFS{}
+	legacy := fstest.MapFS{"migration_reviews.json": &fstest.MapFile{Data: []byte(`{"reviews":[]}`)}}
 	names, err := fs.Glob(migrationFiles, "migrations/*.sql")
 	if err != nil {
 		t.Fatal(err)
@@ -69,7 +69,7 @@ func TestWorkspaceCurrenciesMigrationWithoutCatalog(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	source := fstest.MapFS{
+	source := fstest.MapFS{"migration_reviews.json": &fstest.MapFile{Data: []byte(`{"reviews":[]}`)},
 		"migrations/000001_workspaces.sql":           &fstest.MapFile{Data: []byte(`CREATE TABLE workspaces (id BIGINT PRIMARY KEY); INSERT INTO workspaces (id) VALUES (1);`)},
 		"migrations/000063_workspace_currencies.sql": &fstest.MapFile{Data: data},
 	}

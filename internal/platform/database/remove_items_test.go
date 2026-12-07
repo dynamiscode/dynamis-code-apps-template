@@ -41,7 +41,7 @@ func testRemoveItemsUpgrade(t *testing.T, cfg config.Database) {
 			t.Fatal("upgrade test requires an empty database")
 		}
 	}
-	legacy := fstest.MapFS{}
+	legacy := fstest.MapFS{"migration_reviews.json": &fstest.MapFile{Data: []byte(`{"reviews":[]}`)}}
 	entries, err := fs.ReadDir(migrationFiles, "migrations")
 	if err != nil {
 		t.Fatal(err)

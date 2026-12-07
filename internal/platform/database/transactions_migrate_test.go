@@ -18,7 +18,7 @@ func TestTransactionsClientErasureMigrationPreservesEntries(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	legacy := fstest.MapFS{}
+	legacy := fstest.MapFS{"migration_reviews.json": &fstest.MapFile{Data: []byte(`{"reviews":[]}`)}}
 	files, err := fs.ReadDir(migrationFiles, "migrations")
 	if err != nil {
 		t.Fatal(err)

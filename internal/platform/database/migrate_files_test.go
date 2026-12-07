@@ -22,7 +22,7 @@ func TestSQLiteMergeMigrationPreservesFilesBranch(t *testing.T) {
 	}
 	t.Cleanup(func() { db.Close() })
 
-	legacy := fstest.MapFS{}
+	legacy := fstest.MapFS{"migration_reviews.json": &fstest.MapFile{Data: []byte(`{"reviews":[]}`)}}
 	for _, name := range []string{
 		"migrations/000001_foundation.sql", "migrations/000002_identity.sql",
 		"migrations/000003_items_http.sql", "migrations/000004_item_events.sql",
@@ -73,7 +73,7 @@ func TestSQLiteMergeMigrationPreservesMFABranch(t *testing.T) {
 	}
 	t.Cleanup(func() { db.Close() })
 
-	legacy := fstest.MapFS{}
+	legacy := fstest.MapFS{"migration_reviews.json": &fstest.MapFile{Data: []byte(`{"reviews":[]}`)}}
 	for _, name := range []string{
 		"migrations/000001_foundation.sql", "migrations/000002_identity.sql",
 		"migrations/000003_items_http.sql", "migrations/000004_item_events.sql",

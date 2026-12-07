@@ -13,7 +13,7 @@ path=internal/platform/database/migrations
 # Include each retained commit so a rename made during development
 # cannot disappear from the final tree comparison.
 for commit in $(git rev-list "$base..$head"); do
-	deleted=$(git diff-tree --no-commit-id --diff-filter=D --name-only -r "$commit^" "$commit" -- "$path")
+	deleted=$(git diff-tree --no-renames --no-commit-id --diff-filter=D --name-only -r "$commit^" "$commit" -- "$path")
 	# This branch-only migration was renumbered during the main merge after
 	# its number collided. It was applied only to disposable databases.
 	if [ "$commit" = 4c58ed48f3318aa378dfd43362fcd3044c8f42ea ] &&
@@ -27,7 +27,7 @@ for commit in $(git rev-list "$base..$head"); do
 		printf 'Migration removed or renamed in commit %s:\n%s\n' "$commit" "$deleted" >&2
 		exit 1
 	fi
-	added=$(git diff-tree --no-commit-id --diff-filter=A --name-only -r "$commit^" "$commit" -- "$path")
+	added=$(git diff-tree --no-renames --no-commit-id --diff-filter=A --name-only -r "$commit^" "$commit" -- "$path")
 	while IFS= read -r file; do
 		name=${file##*/}
 		case "$name" in
@@ -49,7 +49,7 @@ $added
 EOF
 done
 
-changed=$(git diff --name-only --diff-filter=M "$base" "$head" -- "$path")
+changed=$(git diff --no-renames --name-only --diff-filter=M "$base" "$head" -- "$path")
 if [ -n "$changed" ]; then
 	printf 'Existing migrations changed:\n%s\n' "$changed" >&2
 	exit 1

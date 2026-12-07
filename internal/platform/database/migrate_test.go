@@ -80,7 +80,7 @@ func TestSQLiteBackgroundJobsMigrationBackfillsPendingWebhook(t *testing.T) {
 	}
 	t.Cleanup(func() { db.Close() })
 
-	legacy := fstest.MapFS{}
+	legacy := fstest.MapFS{"migration_reviews.json": &fstest.MapFile{Data: []byte(`{"reviews":[]}`)}}
 	for _, name := range []string{
 		"migrations/000001_foundation.sql", "migrations/000002_identity.sql",
 		"migrations/000003_items_http.sql", "migrations/000004_item_events.sql",
@@ -156,7 +156,7 @@ func TestSQLiteBackgroundJobsMigrationBackfillsPendingWebhook(t *testing.T) {
 func TestLoadMigrationsRejectsDuplicateVersion(t *testing.T) {
 	t.Parallel()
 
-	_, err := loadMigrations(fstest.MapFS{
+	_, err := loadMigrations(fstest.MapFS{"migration_reviews.json": &fstest.MapFile{Data: []byte(`{"reviews":[]}`)},
 		"migrations/000001_first.sql":  {Data: []byte("SELECT 1")},
 		"migrations/000001_second.sql": {Data: []byte("SELECT 2")},
 	})
@@ -177,7 +177,7 @@ func TestSQLiteMigrationFailureRollsBack(t *testing.T) {
 	}
 	t.Cleanup(func() { db.Close() })
 
-	err = migrateFS(context.Background(), db, config.SQLite, fstest.MapFS{
+	err = migrateFS(context.Background(), db, config.SQLite, fstest.MapFS{"migration_reviews.json": &fstest.MapFile{Data: []byte(`{"reviews":[]}`)},
 		"migrations/000001_interrupted.sql": {Data: []byte(
 			"CREATE TABLE interrupted (id TEXT); INSERT INTO missing_table VALUES (1);",
 		)},

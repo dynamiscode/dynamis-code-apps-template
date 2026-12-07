@@ -64,7 +64,7 @@ func testPresetFileMigrationOrdering(t *testing.T, db *sql.DB, driver config.Dat
 	if err != nil {
 		t.Fatal(err)
 	}
-	base, first := fstest.MapFS{}, fstest.MapFS{}
+	base, first := fstest.MapFS{"migration_reviews.json": &fstest.MapFile{Data: []byte(`{"reviews":[]}`)}}, fstest.MapFS{"migration_reviews.json": &fstest.MapFile{Data: []byte(`{"reviews":[]}`)}}
 	for _, entry := range entries {
 		version, err := strconv.Atoi(entry.Name()[:6])
 		if err != nil {

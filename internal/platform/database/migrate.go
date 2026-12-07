@@ -17,7 +17,7 @@ import (
 	"example.com/dynamis-code/apps-template/internal/platform/id"
 )
 
-//go:embed migrations/*.sql
+//go:embed migrations/*.sql migration_reviews.json
 var migrationFiles embed.FS
 
 type migration struct {
@@ -46,6 +46,11 @@ func migrateFS(
 	}
 
 	identified, err := loadIdentifiedMigrations(source)
+	if err != nil {
+		return err
+	}
+
+	reviews, err := loadMigrationReviews(source, identified)
 	if err != nil {
 		return err
 	}
@@ -84,7 +89,7 @@ func migrateFS(
 			return fmt.Errorf("unknown legacy migration version %d: manual reconciliation required", version)
 		}
 	}
-	pending, hasHistory, err := preflightIdentifiedMigrations(ctx, tx, identified)
+	pending, hasHistory, err := preflightIdentifiedMigrations(ctx, tx, driver, identified, reviews)
 	if err != nil {
 		return err
 	}
@@ -140,8 +145,8 @@ func migrateFS(
 		if _, err := tx.ExecContext(ctx, renderMigration(migration.sql, driver)); err != nil {
 			return fmt.Errorf("apply migration %s: %w", migration.name, err)
 		}
-		query := Rebind(driver, "INSERT INTO schema_migrations_identified (migration_id, checksum, position, applied_at) VALUES (?, ?, ?, ?)")
-		if _, err := tx.ExecContext(ctx, query, migration.id, migration.checksum, migration.position, time.Now().UTC().Format(time.RFC3339Nano)); err != nil {
+		query := Rebind(driver, "INSERT INTO schema_migrations_streamed (stream, migration_id, checksum, position, applied_at) VALUES (?, ?, ?, ?, ?)")
+		if _, err := tx.ExecContext(ctx, query, migration.stream, migration.id, migration.checksum, migration.position, time.Now().UTC().Format(time.RFC3339Nano)); err != nil {
 			return fmt.Errorf("record migration %s: %w", migration.name, err)
 		}
 	}
