@@ -16,7 +16,18 @@ const (
 
 type PresetLimit struct {
 	Action PresetAction `json:"action"`
-	Value  int64        `json:"value"`
+	Value  int64        `json:"value,omitempty"`
+}
+
+func (limit PresetLimit) MarshalJSON() ([]byte, error) {
+	value := (*int64)(nil)
+	if limit.Action == PresetSet {
+		value = &limit.Value
+	}
+	return json.Marshal(struct {
+		Action PresetAction `json:"action"`
+		Value  *int64       `json:"value,omitempty"`
+	}{Action: limit.Action, Value: value})
 }
 
 type ManagementPresetControls struct {
