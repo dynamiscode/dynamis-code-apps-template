@@ -160,3 +160,35 @@ func TestScheduledWorkspaceDeletionRechecksOwner(t *testing.T) {
 		t.Fatalf("scheduled=%d deleted=%d notified=%d", scheduled, deleted, notified)
 	}
 }
+
+func TestWorkspaceDeletionReviewExpiresAndCannotBeReplayed(t *testing.T) {
+	s, db := newTestService(t)
+	ctx := context.Background()
+	root := bootstrapOwner(t, s)
+	workspace := insertWorkspace(t, s, db, "Managed")
+	insertMembership(t, s, db, workspace, root.UserID, Owner)
+	if _, err := db.Exec(`INSERT INTO managed_workspace_relationships (workspace_id, managing_workspace_id, created_at, grants) VALUES (?, ?, ?, ?)`, workspace, root.WorkspaceID, timestamp(s.now()), encodeManagementGrants(ManagementGrants{})); err != nil {
+		t.Fatal(err)
+	}
+	actor := mustAuthorize(t, s, root.UserID, workspace, WorkspaceDelete)
+	preview, err := s.PreviewWorkspaceDeletion(ctx, actor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ScheduleWorkspaceDeletion(ctx, actor, s.now().Add(time.Hour), preview.ConsequenceToken, AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ScheduleWorkspaceDeletion(ctx, actor, s.now().Add(time.Hour), preview.ConsequenceToken, AuditContext{}); !errors.Is(err, ErrWorkspaceDeletionChanged) {
+		t.Fatalf("replayed review: %v", err)
+	}
+	preview, err = s.PreviewWorkspaceDeletion(ctx, actor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`UPDATE workspace_deletion_reviews SET expires_at = ? WHERE secret_hash = ?`, timestamp(s.now().Add(-time.Second)), hashSecret(preview.ConsequenceToken)); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteWorkspace(ctx, actor, preview.ConsequenceToken, AuditContext{}); !errors.Is(err, ErrWorkspaceDeletionChanged) {
+		t.Fatalf("expired review: %v", err)
+	}
+}

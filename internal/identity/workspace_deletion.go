@@ -135,7 +135,10 @@ func (s *Service) PreviewWorkspaceDeletion(ctx context.Context, actor Principal)
 	}
 	preview.WorkspaceID, preview.WorkspaceName, preview.ManagerID, preview.ManagerName = snapshot.WorkspaceID, snapshot.WorkspaceName, snapshot.ManagerID, snapshot.ManagerName
 	preview.RecoveryDeadline = s.now().UTC().Add(30 * 24 * time.Hour)
-	preview.ConsequenceToken = deletionToken(snapshot)
+	preview.ConsequenceToken, err = s.createDeletionReview(ctx, tx, actor, snapshot)
+	if err != nil {
+		return preview, err
+	}
 	for _, child := range snapshot.Children {
 		if !child.Deleted {
 			preview.DirectChildren = append(preview.DirectChildren, child.WorkspaceSummary)
@@ -181,8 +184,8 @@ func (s *Service) ScheduleWorkspaceDeletion(ctx context.Context, actor Principal
 	if err != nil {
 		return err
 	}
-	if deletionToken(snapshot) != consequenceToken {
-		return ErrWorkspaceDeletionChanged
+	if err := s.checkDeletionReview(ctx, tx, actor, consequenceToken, snapshot); err != nil {
+		return err
 	}
 	if _, err = s.exec(ctx, tx, `INSERT INTO managed_workspace_deletion_schedules (workspace_id, requested_by_user_id, scheduled_at) VALUES (?, ?, ?) ON CONFLICT(workspace_id) DO UPDATE SET requested_by_user_id = excluded.requested_by_user_id, scheduled_at = excluded.scheduled_at`, actor.WorkspaceID, actor.UserID, timestamp(at)); err != nil {
 		return err
@@ -230,8 +233,8 @@ func (s *Service) DeleteWorkspace(ctx context.Context, actor Principal, conseque
 	if err != nil {
 		return err
 	}
-	if deletionToken(snapshot) != consequenceToken {
-		return ErrWorkspaceDeletionChanged
+	if err := s.checkDeletionReview(ctx, tx, actor, consequenceToken, snapshot); err != nil {
+		return err
 	}
 	if err = s.deleteWorkspaceInTx(ctx, tx, actor, snapshot, audit); err != nil {
 		return err
