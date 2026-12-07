@@ -210,6 +210,11 @@ Do not restore traffic until the new version is running and reconciliation
 alerts have been reviewed. Unknown staging or an S3-compatible backend without
 provable writer quiescence can keep capacity blocked; do not clear its charge
 without independently verified cleanup.
+Migration 000095 coordinates retained-object checks across instances. Each
+scheduled pass checks at most four objects, targeting 16 MiB per flagged and
+routine category. Larger objects are checked individually. Verification has a
+25-second deadline; objects that cannot be read and hashed in that time remain
+uncertain and block growth until storage access is restored and verified.
 
 Migration 000003 declares the nullable item creator that deleting an account
 relies on; migration 000009 is an empty placeholder kept for history. Migration 000013 preserves upgrades from

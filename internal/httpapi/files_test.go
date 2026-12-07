@@ -155,6 +155,43 @@ func TestMultipartLimitRetryAndBodyConflict(t *testing.T) {
 	assertProblem(t, post("654321"), http.StatusConflict, "operation-conflict")
 }
 
+func TestMultipartOversizedBodyDoesNotDrainOnRejection(t *testing.T) {
+	handler, _, workspaceID, token := testHandlerWithStorage(t, func(storage *config.Storage) {
+		storage.MaxObjectBytes = 5
+		storage.MaxWorkspaceBytes = 100
+	})
+	var body bytes.Buffer
+	form := multipart.NewWriter(&body)
+	part, err := form.CreateFormFile("file", "large.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := part.Write(bytes.Repeat([]byte("a"), 1<<20)); err != nil {
+		t.Fatal(err)
+	}
+	if err := form.Close(); err != nil {
+		t.Fatal(err)
+	}
+	payload := body.Bytes()
+	for index, problem := range []string{"file-too-large", "file-not-ready"} {
+		reader := bytes.NewReader(payload)
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/workspaces/"+workspaceID+"/files", reader)
+		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("Content-Type", form.FormDataContentType())
+		req.Header.Set("Idempotency-Key", "oversized-retry")
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, req)
+		status := http.StatusRequestEntityTooLarge
+		if index != 0 {
+			status = http.StatusConflict
+		}
+		assertProblem(t, response, status, problem)
+		if len(payload)-reader.Len() > 32<<10 {
+			t.Fatalf("rejection consumed %d bytes", len(payload)-reader.Len())
+		}
+	}
+}
+
 func TestMultipartRequiresOneValidIdentityBeforeWriting(t *testing.T) {
 	handler, db, workspaceID, token := testHandler(t)
 	var body bytes.Buffer

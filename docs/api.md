@@ -136,9 +136,12 @@ record exists or changed.
   Multipart `POST /files` requires one nonblank `Idempotency-Key` header of at
   most 128 bytes. This is a breaking change for existing multipart clients.
   Generate a new unpredictable key for each upload and reuse it with the same
-  filename and bytes when retrying; a mismatched reuse returns `409`. Results remain
-  recoverable for at least 24 hours. Missing or invalid keys return `400` before
+  filename and bytes when retrying; a mismatched reuse returns `409`. Identifiable
+  results remain recoverable for at least 24 hours. Missing or invalid keys return `400` before
   any file is written. JSON upload initiation does not require this header.
+  If an oversized or over-quota stream is rejected before its complete body can
+  be identified, retrying that key returns `409` `file-not-ready` rather than
+  accepting an unverified match or repeating the original limit error.
 - SCIM: create/revoke the dedicated credential with
   `POST/DELETE /api/v1/workspaces/{workspaceId}/scim-token`, then use
   `GET/POST /scim/v2/{workspaceId}/Users`, `GET/PATCH/DELETE

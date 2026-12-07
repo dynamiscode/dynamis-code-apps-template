@@ -390,11 +390,19 @@ func TestPostgresFileStateTransitions(t *testing.T) {
 	if _, err := db.ExecContext(ctx, `UPDATE files SET size = 1 WHERE id = $1`, native.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := service.CleanupStaleFiles(ctx, time.Time{}); err != nil {
-		t.Fatalf("Postgres positive drift repair = %v", err)
+	for range 8 {
+		if _, err := service.CleanupStaleFiles(ctx, time.Time{}); err != nil {
+			t.Fatalf("Postgres positive drift repair = %v", err)
+		}
+		if err := db.QueryRowContext(ctx, `SELECT size FROM files WHERE id = $1`, native.ID).Scan(&reconciled); err != nil {
+			t.Fatal(err)
+		}
+		if reconciled == 5 {
+			break
+		}
 	}
-	if err := db.QueryRowContext(ctx, `SELECT size FROM files WHERE id = $1`, native.ID).Scan(&reconciled); err != nil || reconciled != 5 {
-		t.Fatalf("Postgres positive drift size = %d, %v", reconciled, err)
+	if reconciled != 5 {
+		t.Fatalf("Postgres positive drift size = %d", reconciled)
 	}
 	service.store = &getFailureStore{ObjectStore: store}
 	if _, err := service.CleanupStaleFiles(ctx, time.Time{}); err == nil {
@@ -404,9 +412,49 @@ func TestPostgresFileStateTransitions(t *testing.T) {
 		t.Fatalf("Postgres admission during storage outage = %v", err)
 	}
 	service.store = store
-	if _, err := service.CleanupStaleFiles(ctx, time.Time{}); err != nil {
-		t.Fatalf("Postgres verified outage recovery = %v", err)
+	var uncertain int
+	for range 8 {
+		if _, err := service.CleanupStaleFiles(ctx, time.Time{}); err != nil {
+			t.Fatalf("Postgres verified outage recovery = %v", err)
+		}
+		if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM files WHERE status = 'ready' AND accounting_uncertain = 1`).Scan(&uncertain); err != nil {
+			t.Fatal(err)
+		}
+		if uncertain == 0 {
+			break
+		}
 	}
+	if uncertain != 0 {
+		t.Fatalf("Postgres unresolved ready files after recovery = %d", uncertain)
+	}
+	gated := &gatedReadStore{ObjectStore: store, started: make(chan struct{}), release: make(chan struct{})}
+	service.store, service2.store = gated, gated
+	scanResult := make(chan error, 1)
+	go func() {
+		_, err := service.CleanupScheduledFiles(ctx, time.Time{})
+		scanResult <- err
+	}()
+	<-gated.started
+	if _, err := service2.CleanupScheduledFiles(ctx, time.Time{}); err != nil {
+		close(gated.release)
+		<-scanResult
+		t.Fatal(err)
+	}
+	close(gated.release)
+	if err := <-scanResult; err != nil {
+		t.Fatal(err)
+	}
+	firstReads := gated.reads.Load()
+	if firstReads == 0 || firstReads > 4 {
+		t.Fatalf("Postgres scheduled scan read %d files", firstReads)
+	}
+	if _, err := service2.CleanupScheduledFiles(ctx, time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	if gated.reads.Load() != firstReads {
+		t.Fatal("Postgres peer repeated scan during cooldown")
+	}
+	service.store, service2.store = store, store
 	concurrentStart := make(chan struct{})
 	concurrentResults := make(chan error, 2)
 	for _, operation := range []string{"postgres-native-race-a", "postgres-native-race-b"} {

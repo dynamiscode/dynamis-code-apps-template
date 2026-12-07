@@ -8,17 +8,46 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"time"
 
 	"golang.org/x/sys/unix"
 
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/database"
+	"example.com/dynamis-code/apps-template/internal/platform/id"
 )
 
 // reconcileReadyAccounting verifies immutable objects before trusting recorded usage.
-func (s *Service) reconcileReadyAccounting(ctx context.Context) error {
-	var after FileID
+func (s *Service) reconcileReadyAccounting(ctx context.Context, scheduled bool) error {
+	scanCtx, cancel := context.WithTimeout(ctx, 25*time.Second)
+	defer cancel()
+	token, err := id.New()
+	if err != nil {
+		return err
+	}
+	now := time.Now().UTC()
+	scheduleFlag := 0
+	if scheduled {
+		scheduleFlag = 1
+	}
+	lease, err := s.db.ExecContext(ctx, database.Rebind(s.driver, `UPDATE file_reconciliation_state SET lease_token = ?, lease_until = ?, next_phase = 1 - next_phase, next_scan_at = CASE WHEN ? = 1 THEN ? ELSE next_scan_at END WHERE id = 1 AND (lease_until IS NULL OR lease_until <= ?) AND (? = 0 OR next_scan_at IS NULL OR next_scan_at <= ?)`), token, stamp(now.Add(2*time.Minute)), scheduleFlag, stamp(now.Add(time.Minute)), stamp(now), scheduleFlag, stamp(now))
+	if err != nil {
+		return err
+	}
+	if count, err := lease.RowsAffected(); err != nil || count == 0 {
+		return err
+	}
+	defer func() {
+		releaseCtx, releaseCancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+		defer releaseCancel()
+		_, _ = s.db.ExecContext(releaseCtx, database.Rebind(s.driver, `UPDATE file_reconciliation_state SET lease_token = NULL, lease_until = NULL WHERE id = 1 AND lease_token = ?`), token)
+	}()
+	var readyAfter, flaggedAfter FileID
+	var nextPhase int
+	if err := s.db.QueryRowContext(ctx, database.Rebind(s.driver, `SELECT ready_after, flagged_after, next_phase FROM file_reconciliation_state WHERE id = 1 AND lease_token = ?`), token).Scan(&readyAfter, &flaggedAfter, &nextPhase); err != nil {
+		return err
+	}
 	var unresolved error
 	type candidate struct {
 		id        FileID
@@ -28,53 +57,132 @@ func (s *Service) reconcileReadyAccounting(ctx context.Context) error {
 		size      int64
 		uncertain bool
 	}
-	for {
-		rows, err := s.db.QueryContext(ctx, database.Rebind(s.driver, `SELECT id, workspace_id, object_key, sha256, size, accounting_uncertain FROM files WHERE status = 'ready' AND id > ? ORDER BY id LIMIT 64`), after)
+	const scanBytes int64 = 16 << 20
+	processed := 0
+	seen := make(map[FileID]struct{}, 4)
+	phases := []struct {
+		flagged bool
+		after   FileID
+		limit   int
+	}{{true, flaggedAfter, 2}, {false, readyAfter, 4}}
+	if nextPhase == 0 {
+		phases[0], phases[1] = phases[1], phases[0]
+	}
+	for _, phase := range phases {
+		remaining := 4 - processed
+		if remaining <= 0 {
+			break
+		}
+		if remaining < phase.limit {
+			phase.limit = remaining
+		}
+		query := `SELECT id, workspace_id, object_key, sha256, size, accounting_uncertain FROM files WHERE status = 'ready' AND accounting_uncertain = ? AND id > ? ORDER BY id LIMIT ?`
+		flagValue := 0
+		if phase.flagged {
+			flagValue = 1
+		}
+		load := func(after FileID) ([]candidate, error) {
+			rows, err := s.db.QueryContext(ctx, database.Rebind(s.driver, query), flagValue, after, phase.limit)
+			if err != nil {
+				return nil, err
+			}
+			defer rows.Close()
+			var candidates []candidate
+			for rows.Next() {
+				var file candidate
+				if err := rows.Scan(&file.id, &file.workspace, &file.key, &file.digest, &file.size, &file.uncertain); err != nil {
+					return nil, err
+				}
+				candidates = append(candidates, file)
+			}
+			return candidates, rows.Err()
+		}
+		candidates, err := load(phase.after)
 		if err != nil {
 			return errors.Join(unresolved, err)
 		}
-		var candidates []candidate
-		for rows.Next() {
-			var file candidate
-			if err := rows.Scan(&file.id, &file.workspace, &file.key, &file.digest, &file.size, &file.uncertain); err != nil {
-				rows.Close()
+		if len(candidates) == 0 && phase.after != 0 {
+			candidates, err = load(0)
+			if err != nil {
 				return errors.Join(unresolved, err)
 			}
-			candidates = append(candidates, file)
 		}
-		err = rows.Err()
-		rows.Close()
-		if err != nil {
-			return errors.Join(unresolved, err)
-		}
-		if len(candidates) == 0 {
-			return unresolved
-		}
-		after = candidates[len(candidates)-1].id
-		for _, file := range candidates {
+		var estimated int64
+		for index, file := range candidates {
+			if err := scanCtx.Err(); err != nil {
+				return errors.Join(unresolved, err)
+			}
+			if index > 0 && file.size > 0 && (estimated >= scanBytes || file.size > scanBytes-estimated) {
+				break
+			}
+			if file.size > 0 {
+				estimated += file.size
+			}
+			processed++
+			column := "ready_after"
+			if phase.flagged {
+				column = "flagged_after"
+			}
+			advance := func() error {
+				result, err := s.db.ExecContext(ctx, database.Rebind(s.driver, `UPDATE file_reconciliation_state SET `+column+` = ? WHERE id = 1 AND lease_token = ? AND lease_until > ?`), file.id, token, stamp(time.Now().UTC()))
+				if err != nil {
+					return err
+				}
+				count, err := result.RowsAffected()
+				if err != nil {
+					return err
+				}
+				if count != 1 {
+					return ErrNotReady
+				}
+				return nil
+			}
+			if _, ok := seen[file.id]; ok {
+				processed--
+				if err := advance(); err != nil {
+					return errors.Join(unresolved, err)
+				}
+				continue
+			}
+			seen[file.id] = struct{}{}
 			var revision int64
 			if err := s.db.QueryRowContext(ctx, `SELECT revision FROM managed_workspace_capacity_revision WHERE id = 1`).Scan(&revision); err != nil {
 				return errors.Join(unresolved, err)
 			}
-			var size int64
+			size := file.size
 			var verifyErr error
 			if !file.digest.Valid || file.digest.String == "" {
 				verifyErr = identity.ErrManagedWorkspaceCapacityUncertain
 			} else {
-				reader, err := s.store.Get(ctx, file.key)
+				reader, err := s.store.Get(scanCtx, file.key)
 				if err != nil {
 					verifyErr = err
 				} else {
 					hash := sha256.New()
+					maximum := scanBytes
+					if file.size > scanBytes {
+						if file.size >= math.MaxInt64/2 {
+							maximum = math.MaxInt64 - 1
+						} else {
+							maximum = file.size * 2
+						}
+					}
+					maximum++
 					var readErr error
-					size, readErr = io.Copy(hash, reader)
+					size, readErr = io.Copy(hash, io.LimitReader(contextReader{ctx: scanCtx, reader: reader}, maximum))
 					verifyErr = errors.Join(readErr, reader.Close())
-					if verifyErr == nil && hex.EncodeToString(hash.Sum(nil)) != file.digest.String {
+					if size > file.size && file.size >= 0 {
+						estimated += size - file.size
+					}
+					if verifyErr == nil && (size == maximum || hex.EncodeToString(hash.Sum(nil)) != file.digest.String) {
 						verifyErr = identity.ErrManagedWorkspaceCapacityUncertain
 					}
 				}
 			}
 			if verifyErr == nil && size == file.size && !file.uncertain {
+				if err := advance(); err != nil {
+					return errors.Join(unresolved, err)
+				}
 				continue
 			}
 			err := func() error {
@@ -83,6 +191,13 @@ func (s *Service) reconcileReadyAccounting(ctx context.Context) error {
 					return err
 				}
 				defer tx.Rollback()
+				lease, err := tx.ExecContext(ctx, database.Rebind(s.driver, `UPDATE file_reconciliation_state SET lease_until = lease_until WHERE id = 1 AND lease_token = ? AND lease_until > ?`), token, stamp(time.Now().UTC()))
+				if err != nil {
+					return err
+				}
+				if count, err := lease.RowsAffected(); err != nil || count != 1 {
+					return errors.Join(ErrNotReady, err)
+				}
 				var lock sql.Result
 				if verifyErr == nil {
 					lock, err = tx.ExecContext(ctx, database.Rebind(s.driver, `UPDATE managed_workspace_capacity_revision SET revision = revision + 1 WHERE id = 1 AND revision = ?`), revision)
@@ -109,7 +224,7 @@ func (s *Service) reconcileReadyAccounting(ctx context.Context) error {
 				}
 				var result sql.Result
 				if verifyErr != nil {
-					result, err = tx.ExecContext(ctx, database.Rebind(s.driver, `UPDATE files SET accounting_uncertain = 1 WHERE id = ? AND workspace_id = ? AND object_key = ? AND status = 'ready' AND accounting_uncertain = 0`), file.id, file.workspace, file.key)
+					result, err = tx.ExecContext(ctx, database.Rebind(s.driver, `UPDATE files SET accounting_uncertain = 1, size = CASE WHEN size < ? THEN ? ELSE size END WHERE id = ? AND workspace_id = ? AND object_key = ? AND status = 'ready' AND (accounting_uncertain = 0 OR size < ?)`), size, size, file.id, file.workspace, file.key, size)
 				} else {
 					result, err = tx.ExecContext(ctx, database.Rebind(s.driver, `UPDATE files SET size = ?, accounting_uncertain = 0 WHERE id = ? AND workspace_id = ? AND object_key = ? AND sha256 = ? AND size = ? AND status = 'ready'`), size, file.id, file.workspace, file.key, file.digest.String, file.size)
 				}
@@ -147,8 +262,12 @@ func (s *Service) reconcileReadyAccounting(ctx context.Context) error {
 				s.logger.ErrorContext(ctx, "file accounting reconciliation unresolved", "workspace_id", file.workspace.String(), "file_id", file.id.String(), "error", cause)
 				unresolved = errors.Join(unresolved, fmt.Errorf("file %s accounting unresolved: %w", file.id.String(), cause))
 			}
+			if err := advance(); err != nil {
+				return errors.Join(unresolved, err)
+			}
 		}
 	}
+	return unresolved
 }
 
 func (s *Service) reconcileUncertainReservations(ctx context.Context) error {
@@ -268,4 +387,16 @@ func (s *Service) needsUncertaintyAudit(ctx context.Context, tx *sql.Tx, fileID 
 	var count int
 	err := tx.QueryRowContext(ctx, database.Rebind(s.driver, `SELECT COUNT(*) FROM files f WHERE f.id = ? AND f.workspace_id = ? AND f.accounting_uncertain = 1 AND NOT EXISTS (SELECT 1 FROM audit_events a WHERE a.workspace_id = f.workspace_id AND a.target_type = 'file' AND a.target_key = f.id AND a.event_type = 'workspace.capacity.uncertain')`), fileID, workspace).Scan(&count)
 	return count != 0, err
+}
+
+type contextReader struct {
+	ctx    context.Context
+	reader io.Reader
+}
+
+func (r contextReader) Read(p []byte) (int, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return r.reader.Read(p)
 }

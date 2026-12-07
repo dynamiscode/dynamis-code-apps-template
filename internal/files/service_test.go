@@ -10,6 +10,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/iotest"
 	"time"
@@ -358,8 +360,14 @@ func TestReconciliationDetectsPositiveDriftAndOutage(t *testing.T) {
 	if err := store.Put(ctx, service.storedObjectKey(file), strings.NewReader("wrong"), 5, "text/plain"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := service.CleanupStaleFiles(ctx, time.Time{}); !errors.Is(err, identity.ErrManagedWorkspaceCapacityUncertain) {
-		t.Fatalf("same-size corruption = %v", err)
+	var scanErr error
+	for range 2 {
+		if _, scanErr = service.CleanupStaleFiles(ctx, time.Time{}); scanErr != nil {
+			break
+		}
+	}
+	if !errors.Is(scanErr, identity.ErrManagedWorkspaceCapacityUncertain) {
+		t.Fatalf("same-size corruption = %v", scanErr)
 	}
 	if _, err := service.Upload(ctx, actor, owner.WorkspaceID, "blocked-again.txt", strings.NewReader("x"), identity.AuditContext{}); !errors.Is(err, identity.ErrManagedWorkspaceCapacityUncertain) {
 		t.Fatalf("growth during same-size corruption = %v", err)
@@ -438,6 +446,8 @@ func TestConcurrentAdmissionDoesNotClearUnverifiedDrift(t *testing.T) {
 type gatedReadStore struct {
 	ObjectStore
 	started, release chan struct{}
+	once             sync.Once
+	reads            atomic.Int64
 }
 
 func (s *gatedReadStore) Get(ctx context.Context, key string) (io.ReadCloser, error) {
@@ -445,8 +455,11 @@ func (s *gatedReadStore) Get(ctx context.Context, key string) (io.ReadCloser, er
 	if err != nil {
 		return nil, err
 	}
-	close(s.started)
-	<-s.release
+	s.reads.Add(1)
+	s.once.Do(func() {
+		close(s.started)
+		<-s.release
+	})
 	return reader, nil
 }
 
@@ -454,6 +467,261 @@ type getFailureStore struct{ ObjectStore }
 
 func (*getFailureStore) Get(context.Context, string) (io.ReadCloser, error) {
 	return nil, errors.New("storage unavailable")
+}
+
+type countingReadStore struct {
+	ObjectStore
+	reads map[string]int
+	fail  map[string]bool
+}
+
+func (s *countingReadStore) Get(ctx context.Context, key string) (io.ReadCloser, error) {
+	s.reads[key]++
+	if s.fail[key] {
+		return nil, errors.New("storage unavailable")
+	}
+	return s.ObjectStore.Get(ctx, key)
+}
+
+func TestReadyReconciliationIsBoundedAndResumesAfterRestart(t *testing.T) {
+	ctx := context.Background()
+	db := openTestDB(t)
+	auth, err := identity.NewService(db, config.SQLite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, err := auth.BootstrapFirstOwner(ctx, identity.BootstrapInput{Email: "scan@example.com", Password: "long-enough-password", WorkspaceName: "Scan"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := newLocalStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := NewService(db, config.SQLite, auth, store, 20, 100, 0, "")
+	actor, err := auth.Authorize(ctx, owner.UserID, owner.WorkspaceID, identity.ResourcesWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var last File
+	for range 7 {
+		last, err = service.Upload(ctx, actor, owner.WorkspaceID, "one.txt", strings.NewReader("hello"), identity.AuditContext{})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := db.Exec(`UPDATE files SET accounting_uncertain = 1 WHERE id = ?`, last.ID); err != nil {
+		t.Fatal(err)
+	}
+	counting := &countingReadStore{ObjectStore: store, reads: map[string]int{}}
+	service.store = counting
+	if _, err := service.CleanupStaleFiles(ctx, time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	if len(counting.reads) > 4 {
+		t.Fatalf("first pass read %d objects, want at most 4", len(counting.reads))
+	}
+	if counting.reads[service.storedObjectKey(last)] != 1 {
+		t.Fatal("flagged file was not prioritized")
+	}
+	restarted := NewService(db, config.SQLite, auth, counting, 20, 100, 0, "")
+	if _, err := restarted.CleanupStaleFiles(ctx, time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	if len(counting.reads) != 7 {
+		t.Fatalf("scan after restart visited %d of 7 objects", len(counting.reads))
+	}
+}
+
+func TestReadyReconciliationBoundsBytesPerPhase(t *testing.T) {
+	ctx := context.Background()
+	db := openTestDB(t)
+	auth, err := identity.NewService(db, config.SQLite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, err := auth.BootstrapFirstOwner(ctx, identity.BootstrapInput{Email: "scan-bytes@example.com", Password: "long-enough-password", WorkspaceName: "Bytes"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := newLocalStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := NewService(db, config.SQLite, auth, store, 10<<20, 40<<20, 0, "")
+	actor, err := auth.Authorize(ctx, owner.UserID, owner.WorkspaceID, identity.ResourcesWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := strings.Repeat("a", 8<<20)
+	for range 3 {
+		if _, err := service.Upload(ctx, actor, owner.WorkspaceID, "one.txt", strings.NewReader(body), identity.AuditContext{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	counting := &countingReadStore{ObjectStore: store, reads: map[string]int{}}
+	service.store = counting
+	if _, err := service.CleanupStaleFiles(ctx, time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	if len(counting.reads) != 2 {
+		t.Fatalf("16 MiB phase read %d eight-MiB objects", len(counting.reads))
+	}
+	if _, err := service.CleanupStaleFiles(ctx, time.Time{}); err != nil || len(counting.reads) != 3 {
+		t.Fatalf("next phase visited %d objects: %v", len(counting.reads), err)
+	}
+}
+
+func TestReadyReconciliationHoldsLargeUndercountUntilVerified(t *testing.T) {
+	ctx := context.Background()
+	db := openTestDB(t)
+	auth, err := identity.NewService(db, config.SQLite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, err := auth.BootstrapFirstOwner(ctx, identity.BootstrapInput{Email: "scan-large@example.com", Password: "long-enough-password", WorkspaceName: "Large"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := newLocalStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := NewService(db, config.SQLite, auth, store, 20<<20, 40<<20, 0, "")
+	actor, err := auth.Authorize(ctx, owner.UserID, owner.WorkspaceID, identity.ResourcesWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, err := service.Upload(ctx, actor, owner.WorkspaceID, "one.txt", strings.NewReader(strings.Repeat("a", 18<<20)), identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`UPDATE files SET size = 1 WHERE id = ?`, file.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.CleanupStaleFiles(ctx, time.Time{}); !errors.Is(err, identity.ErrManagedWorkspaceCapacityUncertain) {
+		t.Fatalf("bounded partial verification = %v", err)
+	}
+	var size int64
+	var uncertain int
+	if err := db.QueryRow(`SELECT size, accounting_uncertain FROM files WHERE id = ?`, file.ID).Scan(&size, &uncertain); err != nil || size < 16<<20 || uncertain != 1 {
+		t.Fatalf("observed lower bound = %d, uncertain = %d: %v", size, uncertain, err)
+	}
+	if _, err := service.CleanupStaleFiles(ctx, time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.QueryRow(`SELECT size, accounting_uncertain FROM files WHERE id = ?`, file.ID).Scan(&size, &uncertain); err != nil || size != 18<<20 || uncertain != 0 {
+		t.Fatalf("verified size = %d, uncertain = %d: %v", size, uncertain, err)
+	}
+}
+
+func TestReadyReconciliationDoesNotStarveFlaggedOrRoutineFiles(t *testing.T) {
+	ctx := context.Background()
+	db := openTestDB(t)
+	auth, err := identity.NewService(db, config.SQLite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, err := auth.BootstrapFirstOwner(ctx, identity.BootstrapInput{Email: "scan-fair@example.com", Password: "long-enough-password", WorkspaceName: "Fair"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := newLocalStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := NewService(db, config.SQLite, auth, store, 20, 100, 0, "")
+	actor, err := auth.Authorize(ctx, owner.UserID, owner.WorkspaceID, identity.ResourcesWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	counting := &countingReadStore{ObjectStore: store, reads: map[string]int{}, fail: map[string]bool{}}
+	var flagged []FileID
+	for index := range 7 {
+		file, err := service.Upload(ctx, actor, owner.WorkspaceID, "one.txt", strings.NewReader("hello"), identity.AuditContext{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if index < 3 {
+			counting.fail[service.storedObjectKey(file)] = true
+			flagged = append(flagged, file.ID)
+		}
+	}
+	for _, fileID := range flagged {
+		if _, err := db.Exec(`UPDATE files SET accounting_uncertain = 1 WHERE id = ?`, fileID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	service.store = counting
+	for range 3 {
+		if _, err := service.CleanupStaleFiles(ctx, time.Time{}); err == nil {
+			t.Fatal("unavailable flagged objects were accepted")
+		}
+	}
+	if len(counting.reads) != 7 {
+		t.Fatalf("visited %d of 7 flagged and routine files", len(counting.reads))
+	}
+	var uncertain int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM files WHERE accounting_uncertain = 1`).Scan(&uncertain); err != nil || uncertain != 3 {
+		t.Fatalf("unavailable files retained %d uncertainty flags: %v", uncertain, err)
+	}
+}
+
+func TestScheduledReconciliationLeaseCoordinatesInstances(t *testing.T) {
+	ctx := context.Background()
+	db := openTestDB(t)
+	auth, err := identity.NewService(db, config.SQLite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, err := auth.BootstrapFirstOwner(ctx, identity.BootstrapInput{Email: "scan-lease@example.com", Password: "long-enough-password", WorkspaceName: "Lease"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := newLocalStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := NewService(db, config.SQLite, auth, store, 20, 100, 0, "")
+	actor, err := auth.Authorize(ctx, owner.UserID, owner.WorkspaceID, identity.ResourcesWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.Upload(ctx, actor, owner.WorkspaceID, "one.txt", strings.NewReader("hello"), identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	gated := &gatedReadStore{ObjectStore: store, started: make(chan struct{}), release: make(chan struct{})}
+	service.store = gated
+	peer := NewService(db, config.SQLite, auth, gated, 20, 100, 0, "")
+	result := make(chan error, 1)
+	go func() {
+		_, err := service.CleanupScheduledFiles(ctx, time.Time{})
+		result <- err
+	}()
+	<-gated.started
+	if _, err := peer.CleanupScheduledFiles(ctx, time.Time{}); err != nil {
+		close(gated.release)
+		<-result
+		t.Fatal(err)
+	}
+	close(gated.release)
+	if err := <-result; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := peer.CleanupScheduledFiles(ctx, time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	if gated.reads.Load() != 1 {
+		t.Fatalf("scheduled scans read %d times before cooldown expired", gated.reads.Load())
+	}
+	if _, err := db.Exec(`UPDATE file_reconciliation_state SET lease_token = 'crashed', lease_until = ?, next_scan_at = ? WHERE id = 1`, stamp(time.Now().Add(-time.Second)), stamp(time.Now().Add(-time.Second))); err != nil {
+		t.Fatal(err)
+	}
+	counting := &countingReadStore{ObjectStore: store, reads: map[string]int{}}
+	restarted := NewService(db, config.SQLite, auth, counting, 20, 100, 0, "")
+	if _, err := restarted.CleanupScheduledFiles(ctx, time.Time{}); err != nil || len(counting.reads) != 1 {
+		t.Fatalf("scan after expired lease = %d reads, %v", len(counting.reads), err)
+	}
 }
 
 func TestRetainedVersionsChargeAndStayReadable(t *testing.T) {
@@ -1254,6 +1522,84 @@ func TestStreamTerminalOutcomesPersistAndReplay(t *testing.T) {
 		if err := db.QueryRow(`SELECT status FROM files WHERE original_name = ?`, tc.name).Scan(&status); err != nil || status != "failed" {
 			t.Fatalf("%s terminal status = %s, %v", tc.key, status, err)
 		}
+	}
+}
+
+func TestReplayRejectsLongChangedBodyWithoutDrainingIt(t *testing.T) {
+	ctx := context.Background()
+	db := openTestDB(t)
+	auth, err := identity.NewService(db, config.SQLite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, err := auth.BootstrapFirstOwner(ctx, identity.BootstrapInput{Email: "bounded-replay@example.com", Password: "long-enough-password", WorkspaceName: "Replay"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := newLocalStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := NewService(db, config.SQLite, auth, store, 5, 100, 0, "")
+	actor, err := auth.Authorize(ctx, owner.UserID, owner.WorkspaceID, identity.ResourcesWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.UploadIdentified(ctx, actor, owner.WorkspaceID, "one.txt", strings.NewReader("123456"), "bounded-replay", identity.AuditContext{}); !errors.Is(err, ErrObjectLimit) {
+		t.Fatalf("original rejection = %v", err)
+	}
+	body := strings.NewReader(strings.Repeat("x", 1000))
+	if _, err := service.UploadIdentified(ctx, actor, owner.WorkspaceID, "one.txt", body, "bounded-replay", identity.AuditContext{}); !errors.Is(err, ErrOperationConflict) {
+		t.Fatalf("changed long replay = %v", err)
+	}
+	if consumed := 1000 - body.Len(); consumed > 12 {
+		t.Fatalf("replay consumed %d bytes, want at most 12", consumed)
+	}
+}
+
+func TestOversizedTerminalRetryWithoutCompleteDigestFailsClosed(t *testing.T) {
+	for _, tc := range []struct {
+		name           string
+		maximum, quota int64
+		want           error
+	}{
+		{"object", 5, 100, ErrObjectLimit},
+		{"quota", 20, 5, ErrLimit},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			db := openTestDB(t)
+			auth, err := identity.NewService(db, config.SQLite)
+			if err != nil {
+				t.Fatal(err)
+			}
+			owner, err := auth.BootstrapFirstOwner(ctx, identity.BootstrapInput{Email: "long-" + tc.name + "@example.com", Password: "long-enough-password", WorkspaceName: "Long"}, identity.AuditContext{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			store, err := newLocalStore(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			service := NewService(db, config.SQLite, auth, store, tc.maximum, tc.quota, 0, "")
+			actor, err := auth.Authorize(ctx, owner.UserID, owner.WorkspaceID, identity.ResourcesWrite)
+			if err != nil {
+				t.Fatal(err)
+			}
+			original := strings.Repeat("a", 100)
+			if _, err := service.UploadIdentified(ctx, actor, owner.WorkspaceID, "one.txt", iotest.OneByteReader(strings.NewReader(original)), "long-retry", identity.AuditContext{}); !errors.Is(err, tc.want) {
+				t.Fatalf("initial rejection = %v, want %v", err, tc.want)
+			}
+			for _, body := range []string{original, original[:99] + "b"} {
+				reader := strings.NewReader(body)
+				if _, err := service.UploadIdentified(ctx, actor, owner.WorkspaceID, "one.txt", reader, "long-retry", identity.AuditContext{}); !errors.Is(err, ErrNotReady) {
+					t.Fatalf("unverifiable retry = %v, want not ready", err)
+				}
+				if reader.Len() != len(body) {
+					t.Fatal("unverifiable retry consumed input")
+				}
+			}
+		})
 	}
 }
 

@@ -106,7 +106,6 @@ func (h *handler) createFile(writer http.ResponseWriter, request *http.Request) 
 			h.fileProblem(writer, request, appfiles.ErrInvalidInput)
 			return
 		}
-		defer part.Close()
 		file, err = h.files.UploadIdentified(request.Context(), principal, workspaceID, part.FileName(), part, keys[0], h.auditContext(request))
 		if err == nil && file.Status != appfiles.Ready {
 			err = appfiles.ErrNotReady

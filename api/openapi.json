@@ -167,7 +167,7 @@
       },
       "post": {
         "operationId": "createFile", "security": [{"bearerAuth": []}],
-        "parameters": [{"$ref": "#/components/parameters/WorkspaceId"}, {"name": "Idempotency-Key", "in": "header", "description": "Required for multipart uploads; not used for JSON initiation. Send one nonblank key of at most 128 bytes, and reuse it with the identical file name and bytes when retrying.", "required": false, "schema": {"type": "string", "minLength": 1, "maxLength": 128}}],
+        "parameters": [{"$ref": "#/components/parameters/WorkspaceId"}, {"name": "Idempotency-Key", "in": "header", "description": "Required for multipart uploads; not used for JSON initiation. Send one nonblank key of at most 128 bytes, and reuse it with the identical file name and bytes when retrying. If a rejected oversized or over-quota body was not read completely, a retry returns 409 file-not-ready because its identity cannot be verified.", "required": false, "schema": {"type": "string", "minLength": 1, "maxLength": 128}}],
         "requestBody": {"required": true, "content": {"multipart/form-data": {"schema": {"$ref": "#/components/schemas/UploadFileRequest"}}, "application/json": {"schema": {"$ref": "#/components/schemas/InitiateFileRequest"}}}},
         "responses": {"201": {"description": "File uploaded or upload initiated", "headers": {"Location": {"schema": {"type": "string"}}}, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/FileResponse"}}}}, "400": {"$ref": "#/components/responses/Problem"}, "401": {"$ref": "#/components/responses/Problem"}, "403": {"$ref": "#/components/responses/Problem"}, "409": {"$ref": "#/components/responses/Problem"}, "413": {"$ref": "#/components/responses/Problem"}}
       }

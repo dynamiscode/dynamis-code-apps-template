@@ -24,6 +24,7 @@ import (
 	"hash"
 	"io"
 	"log/slog"
+	"math"
 	"mime"
 	"net/http"
 	"path/filepath"
@@ -420,8 +421,16 @@ func (s *Service) uploadStream(ctx context.Context, actor identity.Principal, wo
 func (s *Service) replayStream(file File, source io.Reader, err error) (File, error) {
 	if file.requestDigest != nil {
 		hash := sha256.New()
-		if _, readErr := io.Copy(hash, source); readErr != nil {
+		maximum := int64(math.MaxInt64)
+		if s.maxObjectBytes <= (math.MaxInt64-2)/2 {
+			maximum = s.maxObjectBytes*2 + 2
+		}
+		n, readErr := io.Copy(hash, io.LimitReader(source, maximum))
+		if readErr != nil {
 			return File{}, readErr
+		}
+		if n == maximum {
+			return File{}, ErrOperationConflict
 		}
 		if hex.EncodeToString(hash.Sum(nil)) != *file.requestDigest {
 			return File{}, ErrOperationConflict
@@ -439,6 +448,9 @@ func (s *Service) replayStream(file File, source io.Reader, err error) (File, er
 	}
 	size, _, digest, err := inspect(source, io.Discard, s.maxObjectBytes, nil)
 	if err != nil {
+		if errors.Is(err, ErrObjectLimit) {
+			return File{}, ErrOperationConflict
+		}
 		return File{}, err
 	}
 	if size != file.Size || file.SHA256 == nil || hex.EncodeToString(digest[:]) != *file.SHA256 {
@@ -1388,6 +1400,15 @@ func (s *Service) markFailedOutcome(ctx context.Context, fileID FileID, outcome 
 
 // CleanupStaleFiles fences tracked staging and objects before releasing reservations.
 func (s *Service) CleanupStaleFiles(ctx context.Context, cutoff time.Time) (int64, error) {
+	return s.cleanupStaleFiles(ctx, cutoff, false)
+}
+
+// CleanupScheduledFiles shares the background scan budget across application instances.
+func (s *Service) CleanupScheduledFiles(ctx context.Context, cutoff time.Time) (int64, error) {
+	return s.cleanupStaleFiles(ctx, cutoff, true)
+}
+
+func (s *Service) cleanupStaleFiles(ctx context.Context, cutoff time.Time, scheduled bool) (int64, error) {
 	rows, err := s.db.QueryContext(ctx, database.Rebind(s.driver, `
 		SELECT id, workspace_id, object_key, size, tracked_staging FROM files WHERE cleaned_at IS NULL AND ((status = ? AND updated_at <= ?) OR status = ?)
 	`), Pending, stamp(cutoff), Failed)
@@ -1448,7 +1469,7 @@ func (s *Service) CleanupStaleFiles(ctx context.Context, cutoff time.Time) (int6
 			cleanupErr = errors.Join(cleanupErr, err)
 		}
 	}
-	return cleaned, errors.Join(cleanupErr, s.reconcileUncertainReservations(ctx), s.reconcileReadyAccounting(ctx))
+	return cleaned, errors.Join(cleanupErr, s.reconcileUncertainReservations(ctx), s.reconcileReadyAccounting(ctx, scheduled))
 }
 
 // CleanupStale is an alias for CleanupStaleFiles.

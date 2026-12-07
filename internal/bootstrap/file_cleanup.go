@@ -16,7 +16,7 @@ func startFileCleanup(parent context.Context, service *appfiles.Service) func() 
 		ticker := time.NewTicker(time.Minute)
 		defer ticker.Stop()
 		for {
-			if _, err := service.CleanupStaleFiles(ctx, time.Now().Add(-appfiles.UploadLeaseDuration)); err != nil && ctx.Err() == nil {
+			if _, err := service.CleanupScheduledFiles(ctx, time.Now().Add(-appfiles.UploadLeaseDuration)); err != nil && ctx.Err() == nil {
 				slog.ErrorContext(ctx, "clean interrupted file uploads", "error", err)
 			}
 			select {
