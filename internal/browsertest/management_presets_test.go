@@ -91,8 +91,10 @@ func TestManagementPresetKeyboardAndResponsive(t *testing.T) {
 	if got := eval[string](t, tab, `new FormData(document.querySelector('input[name="features_exercise"]').form).get("features_exercise") || ""`); got != "yes" {
 		t.Fatalf("submitted feature grant = %q", got)
 	}
+	click(t, tab, "form details:nth-of-type(2) summary")
+	run(t, tab, chromedp.Focus("#memberships_action"), chromedp.KeyEvent("s"))
+	fill(t, tab, "#memberships_value", "0")
 	if filesInstalled {
-		click(t, tab, "form details:nth-of-type(2) summary")
 		run(t, tab, chromedp.Focus("#file_bytes_action"), chromedp.KeyEvent("r"))
 		if got := eval[string](t, tab, `document.querySelector("#file_bytes_action").value`); got != "reset" {
 			t.Fatalf("file limit selection = %q", got)
@@ -104,6 +106,9 @@ func TestManagementPresetKeyboardAndResponsive(t *testing.T) {
 	eventually(t, tab, `document.body.textContent.includes("sent for owner approval")`, "approval was not requested")
 	navigate(t, tab, childPath+"/settings/management")
 	waitVisible(t, tab, `button[value="reject"]`)
+	if !eval[bool](t, tab, `document.body.textContent.includes("Memberships") && document.body.textContent.includes("Set 0")`) {
+		t.Fatal("owner review omitted zero membership limit")
+	}
 	if filesInstalled && !eval[bool](t, tab, `document.body.textContent.includes("Retained file storage (bytes)") && document.body.textContent.includes("Reset my control")`) {
 		t.Fatal("owner review omitted file-byte reset")
 	}

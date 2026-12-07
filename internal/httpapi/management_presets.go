@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"example.com/dynamis-code/apps-template/internal/identity"
+	"example.com/dynamis-code/apps-template/internal/managementinput"
 	"example.com/dynamis-code/apps-template/internal/platform/id"
 )
 
@@ -15,9 +16,9 @@ type managementPresetResponse struct {
 }
 
 type managementPresetRequest struct {
-	Name        string                            `json:"name"`
-	Description string                            `json:"description"`
-	Controls    identity.ManagementPresetControls `json:"controls"`
+	Name        string                   `json:"name"`
+	Description string                   `json:"description"`
+	Controls    managementinput.Controls `json:"controls"`
 }
 
 func managementPresetDTO(p identity.ManagementPreset) managementPresetResponse {
@@ -70,7 +71,12 @@ func (h *handler) saveManagementPreset(w http.ResponseWriter, r *http.Request) {
 		h.badJSON(w, r, err)
 		return
 	}
-	preset, err := h.identity.SaveManagementPreset(r.Context(), actor, identity.ManagementPreset{ID: key, Name: input.Name, Description: input.Description, Controls: input.Controls}, h.auditContext(r))
+	controls, valid := input.Controls.Snapshot()
+	if !valid {
+		h.invalidRequest(w, r, "Grants must be complete and set limits require a value.")
+		return
+	}
+	preset, err := h.identity.SaveManagementPreset(r.Context(), actor, identity.ManagementPreset{ID: key, Name: input.Name, Description: input.Description, Controls: controls}, h.auditContext(r))
 	if err != nil {
 		h.identityProblem(w, r, err)
 		return
@@ -112,13 +118,18 @@ func (h *handler) previewManagementPreset(w http.ResponseWriter, r *http.Request
 		return
 	}
 	var input struct {
-		Controls identity.ManagementPresetControls `json:"controls"`
+		Controls managementinput.Controls `json:"controls"`
 	}
 	if err := decodeJSON(r, &input); err != nil {
 		h.badJSON(w, r, err)
 		return
 	}
-	preview, err := h.identity.PreviewManagementPreset(r.Context(), actor, target, input.Controls)
+	controls, valid := input.Controls.Snapshot()
+	if !valid {
+		h.invalidRequest(w, r, "Grants must be complete and set limits require a value.")
+		return
+	}
+	preview, err := h.identity.PreviewManagementPreset(r.Context(), actor, target, controls)
 	if err != nil {
 		h.managedGrantProblem(w, r, err)
 		return
@@ -138,8 +149,8 @@ func (h *handler) applyManagementPreset(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	var input struct {
-		Controls    identity.ManagementPresetControls `json:"controls"`
-		ReviewToken string                            `json:"reviewToken"`
+		Controls    managementinput.Controls `json:"controls"`
+		ReviewToken string                   `json:"reviewToken"`
 	}
 	if err := decodeJSON(r, &input); err != nil {
 		h.badJSON(w, r, err)
@@ -149,7 +160,12 @@ func (h *handler) applyManagementPreset(w http.ResponseWriter, r *http.Request) 
 		h.invalidRequest(w, r, "A valid review token is required.")
 		return
 	}
-	proposal, err := h.identity.ApplyManagementPreset(r.Context(), actor, target, input.Controls, input.ReviewToken, h.auditContext(r))
+	controls, valid := input.Controls.Snapshot()
+	if !valid {
+		h.invalidRequest(w, r, "Grants must be complete and set limits require a value.")
+		return
+	}
+	proposal, err := h.identity.ApplyManagementPreset(r.Context(), actor, target, controls, input.ReviewToken, h.auditContext(r))
 	if err != nil {
 		h.managedGrantProblem(w, r, err)
 		return

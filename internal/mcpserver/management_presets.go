@@ -6,16 +6,17 @@ import (
 	"fmt"
 
 	"example.com/dynamis-code/apps-template/internal/identity"
+	"example.com/dynamis-code/apps-template/internal/managementinput"
 	"example.com/dynamis-code/apps-template/internal/platform/id"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 type managementPresetInput struct {
-	WorkspaceID workspaceShortID                  `json:"workspaceId"`
-	PresetID    string                            `json:"presetId,omitempty"`
-	Name        string                            `json:"name"`
-	Description string                            `json:"description,omitempty"`
-	Controls    identity.ManagementPresetControls `json:"controls"`
+	WorkspaceID workspaceShortID         `json:"workspaceId"`
+	PresetID    string                   `json:"presetId,omitempty"`
+	Name        string                   `json:"name"`
+	Description string                   `json:"description,omitempty"`
+	Controls    managementinput.Controls `json:"controls"`
 }
 
 type managementPresetDeleteInput struct {
@@ -24,16 +25,16 @@ type managementPresetDeleteInput struct {
 }
 
 type managementPresetReviewInput struct {
-	WorkspaceID workspaceShortID                  `json:"workspaceId"`
-	TargetID    workspaceShortID                  `json:"targetId"`
-	Controls    identity.ManagementPresetControls `json:"controls"`
+	WorkspaceID workspaceShortID         `json:"workspaceId"`
+	TargetID    workspaceShortID         `json:"targetId"`
+	Controls    managementinput.Controls `json:"controls"`
 }
 
 type managementPresetApplyInput struct {
-	WorkspaceID workspaceShortID                  `json:"workspaceId"`
-	TargetID    workspaceShortID                  `json:"targetId"`
-	Controls    identity.ManagementPresetControls `json:"controls"`
-	ReviewToken string                            `json:"reviewToken"`
+	WorkspaceID workspaceShortID         `json:"workspaceId"`
+	TargetID    workspaceShortID         `json:"targetId"`
+	Controls    managementinput.Controls `json:"controls"`
+	ReviewToken string                   `json:"reviewToken"`
 }
 
 type managementPresetReviewOutput struct {
@@ -95,6 +96,11 @@ func registerManagementPresetTools(h *handler, server *mcp.Server) {
 				return managementPresetOutput{}, run
 			}
 		}
+		controls, valid := input.Controls.Snapshot()
+		if !valid {
+			run.err = invalidParameters()
+			return managementPresetOutput{}, run
+		}
 		snapshot, _ := json.Marshal(input.Controls)
 		pending, err := approvalGate(req, "management_presets_save_v1", input, fmt.Sprintf("Save preset %q with controls %s? Existing targets, proposals and invitations will not change.", input.Name, snapshot))
 		if err != nil {
@@ -105,7 +111,7 @@ func registerManagementPresetTools(h *handler, server *mcp.Server) {
 			run.pending = pending
 			return managementPresetOutput{}, run
 		}
-		preset, err := h.identity.SaveManagementPreset(ctx, actor, identity.ManagementPreset{ID: key, Name: input.Name, Description: input.Description, Controls: input.Controls}, auditContext(req))
+		preset, err := h.identity.SaveManagementPreset(ctx, actor, identity.ManagementPreset{ID: key, Name: input.Name, Description: input.Description, Controls: controls}, auditContext(req))
 		run.err = managementToolError(err)
 		return managementPresetToolOutput(preset), run
 	})
@@ -139,7 +145,12 @@ func registerManagementPresetTools(h *handler, server *mcp.Server) {
 			run.err = publicError(identity.ErrForbidden)
 			return managementPresetReviewOutput{}, run
 		}
-		preview, err := h.identity.PreviewManagementPreset(ctx, actor, target, input.Controls)
+		controls, valid := input.Controls.Snapshot()
+		if !valid {
+			run.err = invalidParameters()
+			return managementPresetReviewOutput{}, run
+		}
+		preview, err := h.identity.PreviewManagementPreset(ctx, actor, target, controls)
 		run.err = managementToolError(err)
 		return managementPresetReviewOutput{ReviewToken: preview.Token, Revision: preview.Revision, Controls: preview.Controls, Connection: preview.Connection, RequiresApproval: preview.RequiresApproval}, run
 	})
@@ -149,6 +160,11 @@ func registerManagementPresetTools(h *handler, server *mcp.Server) {
 		target := identity.ParseWorkspaceIDOrZero(string(input.TargetID))
 		run := toolRun{workspaceID: workspace}
 		if workspace == 0 || target == 0 || actor.WorkspaceID != workspace || input.ReviewToken == "" || len(input.ReviewToken) > 4096 {
+			run.err = invalidParameters()
+			return managedGrantMutationOutput{}, run
+		}
+		controls, valid := input.Controls.Snapshot()
+		if !valid {
 			run.err = invalidParameters()
 			return managedGrantMutationOutput{}, run
 		}
@@ -162,7 +178,7 @@ func registerManagementPresetTools(h *handler, server *mcp.Server) {
 			run.pending = pending
 			return managedGrantMutationOutput{}, run
 		}
-		proposal, err := h.identity.ApplyManagementPreset(ctx, actor, target, input.Controls, input.ReviewToken, auditContext(req))
+		proposal, err := h.identity.ApplyManagementPreset(ctx, actor, target, controls, input.ReviewToken, auditContext(req))
 		run.err = managementToolError(err)
 		status := "updated"
 		if proposal != nil {
