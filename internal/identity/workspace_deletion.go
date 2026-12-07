@@ -306,7 +306,7 @@ func (s *Service) deleteWorkspaceInTx(ctx context.Context, tx *sql.Tx, actor Pri
 			return err
 		}
 	}
-	if _, err := s.exec(ctx, tx, `UPDATE files SET status = 'failed', outcome = COALESCE(outcome, 'failed') WHERE workspace_id = ? AND status = 'pending'`, actor.WorkspaceID); err != nil {
+	if _, err := s.exec(ctx, tx, `UPDATE files SET writer_fenced = 1 WHERE workspace_id = ? AND status = 'pending'`, actor.WorkspaceID); err != nil {
 		return err
 	}
 	if _, err := s.exec(ctx, tx, `UPDATE public_intake_links SET token_hash = NULL, encrypted_token = NULL, token_key_version = NULL WHERE workspace_id = ?`, actor.WorkspaceID); err != nil {

@@ -351,19 +351,22 @@ func (s *Service) uploadStream(ctx context.Context, actor identity.Principal, wo
 	}
 	stage, closeStage, err := s.store.Stage(ctx, s.storedObjectKey(file))
 	if err != nil {
-		s.markFailed(ctx, file.ID)
+		s.markFailedOutcome(ctx, file.ID, writerToken, "failed", nil)
 		return File{}, err
 	}
 	defer func() { s.finishStage(ctx, file.ID, writerToken, closeStage) }()
-	var reserved int64
+	var consumed int64
+	reserved := file.Size
 	target := reservationWriter{Writer: stage, reserve: func(n int64) error {
-		if n > s.maxObjectBytes-reserved {
+		if n > s.maxObjectBytes-consumed {
 			return ErrObjectLimit
 		}
-		if err := s.reserveChunk(ctx, actor, file, n); err != nil {
+		growth := max(int64(0), consumed+n-reserved)
+		if err := s.reserveChunk(ctx, actor, file, writerToken, growth); err != nil {
 			return s.auth.ReportManagedCapacityUncertainty(ctx, actor, workspaceID, audit, err)
 		}
-		reserved += n
+		reserved += growth
+		consumed += n
 		return nil
 	}}
 	var contentHash hash.Hash
@@ -388,19 +391,19 @@ func (s *Service) uploadStream(ctx context.Context, actor identity.Principal, wo
 				requestDigest = &value
 			}
 		}
-		s.markFailedOutcome(ctx, file.ID, outcome, requestDigest)
+		s.markFailedOutcome(ctx, file.ID, writerToken, outcome, requestDigest)
 		if err != nil {
 			return File{}, err
 		}
 		return File{}, ErrInvalidInput
 	}
 	if declared != nil && digest != *declared {
-		s.markFailedOutcome(ctx, file.ID, "invalid", nil)
+		s.markFailedOutcome(ctx, file.ID, writerToken, "invalid", nil)
 		return File{}, ErrInvalidInput
 	}
 	if _, err := stage.Seek(0, io.SeekStart); err != nil {
 		value := hex.EncodeToString(digest[:])
-		s.markFailedOutcome(ctx, file.ID, "failed", &value)
+		s.markFailedOutcome(ctx, file.ID, writerToken, "failed", &value)
 		return File{}, err
 	}
 	s.finalizationMu.Lock()
@@ -419,7 +422,7 @@ func (s *Service) uploadStream(ctx context.Context, actor identity.Principal, wo
 	if err := s.store.Put(ctx, s.storedObjectKey(file), stage, size, detected); err != nil {
 		tx.Rollback()
 		value := hex.EncodeToString(digest[:])
-		s.markFailedOutcome(ctx, file.ID, "failed", &value)
+		s.markFailedOutcome(ctx, file.ID, writerToken, "failed", &value)
 		return File{}, err
 	}
 	if err := s.confirmStorageWrite(ctx, tx, file, writerToken); err != nil {
@@ -428,7 +431,7 @@ func (s *Service) uploadStream(ctx context.Context, actor identity.Principal, wo
 	if err := closeStage(); err != nil {
 		tx.Rollback()
 		value := hex.EncodeToString(digest[:])
-		s.markFailedOutcome(ctx, file.ID, "failed", &value)
+		s.markFailedOutcome(ctx, file.ID, writerToken, "failed", &value)
 		return File{}, err
 	}
 	closeStage = func() error { return nil }
@@ -495,7 +498,7 @@ func (s *Service) claimWriter(ctx context.Context, fileID FileID) (string, error
 		return "", err
 	}
 	now := s.now()
-	result, err := s.db.ExecContext(ctx, database.Rebind(s.driver, `UPDATE files SET writer_started = 1, writer_token = ?, updated_at = ? WHERE id = ? AND status = ? AND writer_started = 0 AND accounting_uncertain = 0 AND updated_at > ?`), token, stamp(now), fileID, Pending, stamp(now.Add(-UploadLeaseDuration)))
+	result, err := s.db.ExecContext(ctx, database.Rebind(s.driver, `UPDATE files SET writer_started = 1, writer_token = ?, writer_fenced = 0, staging_removed = 0, updated_at = ? WHERE id = ? AND status = ? AND accounting_uncertain = 0 AND updated_at > ? AND NOT EXISTS (SELECT 1 FROM managed_workspace_deletions d WHERE d.workspace_id = files.workspace_id) AND (writer_started = 0 OR (writer_fenced = 1 AND staging_removed = 1 AND object_write_started = 0))`), token, stamp(now), fileID, Pending, stamp(now.Add(-UploadLeaseDuration)))
 	if err != nil {
 		return "", err
 	}
@@ -511,7 +514,7 @@ func (s *Service) claimWriter(ctx context.Context, fileID FileID) (string, error
 
 func (s *Service) markObjectWriteStarted(ctx context.Context, fileID FileID, token string) error {
 	now := s.now()
-	result, err := s.db.ExecContext(ctx, database.Rebind(s.driver, `UPDATE files SET object_write_started = 1 WHERE id = ? AND status = ? AND writer_token = ? AND writer_started = 1 AND object_write_started = 0 AND updated_at > ?`), fileID, Pending, token, stamp(now.Add(-UploadLeaseDuration)))
+	result, err := s.db.ExecContext(ctx, database.Rebind(s.driver, `UPDATE files SET object_write_started = 1 WHERE id = ? AND status = ? AND writer_token = ? AND writer_started = 1 AND writer_fenced = 0 AND object_write_started = 0 AND updated_at > ?`), fileID, Pending, token, stamp(now.Add(-UploadLeaseDuration)))
 	if err != nil {
 		return err
 	}
@@ -527,7 +530,7 @@ func (s *Service) markObjectWriteStarted(ctx context.Context, fileID FileID, tok
 
 func (s *Service) checkWriter(ctx context.Context, tx *sql.Tx, file File, token string) error {
 	var active bool
-	err := tx.QueryRowContext(ctx, database.Rebind(s.driver, `SELECT EXISTS (SELECT 1 FROM files WHERE id = ? AND workspace_id = ? AND object_key = ? AND writer_token = ? AND writer_started = 1 AND status = ? AND accounting_uncertain = 0 AND updated_at > ?)`), file.ID, file.WorkspaceID, file.storageKey, token, Pending, stamp(s.now().Add(-UploadLeaseDuration))).Scan(&active)
+	err := tx.QueryRowContext(ctx, database.Rebind(s.driver, `SELECT EXISTS (SELECT 1 FROM files WHERE id = ? AND workspace_id = ? AND object_key = ? AND writer_token = ? AND writer_started = 1 AND writer_fenced = 0 AND status = ? AND accounting_uncertain = 0 AND updated_at > ?)`), file.ID, file.WorkspaceID, file.storageKey, token, Pending, stamp(s.now().Add(-UploadLeaseDuration))).Scan(&active)
 	if err != nil {
 		return err
 	}
@@ -587,7 +590,7 @@ func (s *Service) putContent(ctx context.Context, actor identity.Principal, work
 		if n > remaining {
 			return ErrInvalidInput
 		}
-		if err := s.renewWriter(ctx, actor, file); err != nil {
+		if err := s.renewWriter(ctx, actor, file, writerToken); err != nil {
 			return err
 		}
 		remaining -= n
@@ -595,14 +598,14 @@ func (s *Service) putContent(ctx context.Context, actor identity.Principal, work
 	}}
 	size, detected, digest, err := inspect(source, &target, s.maxObjectBytes, nil)
 	if err != nil || size != file.Size || !validContent(file.OriginalName, detected) {
-		s.markFailed(ctx, file.ID)
+		s.markFailedOutcome(ctx, file.ID, writerToken, "failed", nil)
 		if err != nil {
 			return File{}, err
 		}
 		return File{}, ErrInvalidInput
 	}
 	if expectedDigest != nil && hex.EncodeToString(digest[:]) != *expectedDigest {
-		s.markFailed(ctx, file.ID)
+		s.markFailedOutcome(ctx, file.ID, writerToken, "failed", nil)
 		return File{}, ErrNotReady
 	}
 	s.finalizationMu.Lock()
@@ -612,7 +615,7 @@ func (s *Service) putContent(ctx context.Context, actor identity.Principal, work
 		return File{}, err
 	}
 	if file.Size != size || !validContent(file.OriginalName, detected) {
-		s.markFailed(ctx, file.ID)
+		s.markFailedOutcome(ctx, file.ID, writerToken, "failed", nil)
 		return File{}, ErrInvalidInput
 	}
 	if _, err := stage.Seek(0, io.SeekStart); err != nil {
@@ -631,7 +634,7 @@ func (s *Service) putContent(ctx context.Context, actor identity.Principal, work
 	}
 	if err := s.store.Put(ctx, s.storedObjectKey(file), stage, size, detected); err != nil {
 		tx.Rollback()
-		s.markFailed(ctx, file.ID)
+		s.markFailedOutcome(ctx, file.ID, writerToken, "failed", nil)
 		return File{}, err
 	}
 	if err := s.confirmStorageWrite(ctx, tx, file, writerToken); err != nil {
@@ -639,7 +642,7 @@ func (s *Service) putContent(ctx context.Context, actor identity.Principal, work
 	}
 	if err := closeStage(); err != nil {
 		tx.Rollback()
-		s.markFailed(ctx, file.ID)
+		s.markFailedOutcome(ctx, file.ID, writerToken, "failed", nil)
 		return File{}, err
 	}
 	closeStage = func() error { return nil }
@@ -1270,7 +1273,7 @@ func (w *reservationWriter) Write(p []byte) (int, error) {
 	return w.Writer.Write(p)
 }
 
-func (s *Service) reserveChunk(ctx context.Context, actor identity.Principal, file File, size int64) error {
+func (s *Service) reserveChunk(ctx context.Context, actor identity.Principal, file File, token string, size int64) error {
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {
 		return err
@@ -1286,11 +1289,16 @@ func (s *Service) reserveChunk(ctx context.Context, actor identity.Principal, fi
 	if !available {
 		return identity.ErrForbidden
 	}
-	if err := s.checkGrowth(ctx, tx, file.WorkspaceID, size); err != nil {
+	if size == 0 {
+		err = s.auth.LockManagedWorkspaceGraphInTx(ctx, tx)
+	} else {
+		err = s.checkGrowth(ctx, tx, file.WorkspaceID, size)
+	}
+	if err != nil {
 		return err
 	}
 	now := s.now()
-	result, err := tx.ExecContext(ctx, database.Rebind(s.driver, `UPDATE files SET size = size + ?, updated_at = ? WHERE id = ? AND status = ? AND writer_started = 1 AND updated_at > ?`), size, stamp(now), file.ID, Pending, stamp(now.Add(-UploadLeaseDuration)))
+	result, err := tx.ExecContext(ctx, database.Rebind(s.driver, `UPDATE files SET size = size + ?, updated_at = ? WHERE id = ? AND status = ? AND writer_started = 1 AND writer_token = ? AND writer_fenced = 0 AND updated_at > ?`), size, stamp(now), file.ID, Pending, token, stamp(now.Add(-UploadLeaseDuration)))
 	if err != nil {
 		return err
 	}
@@ -1304,14 +1312,14 @@ func (s *Service) reserveChunk(ctx context.Context, actor identity.Principal, fi
 	return tx.Commit()
 }
 
-func (s *Service) renewWriter(ctx context.Context, actor identity.Principal, file File) error {
+func (s *Service) renewWriter(ctx context.Context, actor identity.Principal, file File, token string) error {
 	tx, err := s.contentTx(ctx, actor, file.WorkspaceID)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
 	now := s.now()
-	result, err := tx.ExecContext(ctx, database.Rebind(s.driver, `UPDATE files SET updated_at = ? WHERE id = ? AND status = ? AND writer_started = 1 AND accounting_uncertain = 0 AND updated_at > ?`), stamp(now), file.ID, Pending, stamp(now.Add(-UploadLeaseDuration)))
+	result, err := tx.ExecContext(ctx, database.Rebind(s.driver, `UPDATE files SET updated_at = ? WHERE id = ? AND status = ? AND writer_started = 1 AND writer_token = ? AND writer_fenced = 0 AND accounting_uncertain = 0 AND updated_at > ?`), stamp(now), file.ID, Pending, token, stamp(now.Add(-UploadLeaseDuration)))
 	if err != nil {
 		return err
 	}
@@ -1477,7 +1485,15 @@ func (s *Service) transitionFile(ctx context.Context, db dbExecutor, fileID File
 }
 
 func (s *Service) markFailed(ctx context.Context, fileID FileID) {
-	if err := s.transitionFile(ctx, nil, fileID, Pending, Failed); err != nil {
+	result, err := s.db.ExecContext(ctx, database.Rebind(s.driver, `UPDATE files SET status = ?, updated_at = ?, outcome = COALESCE(outcome, 'failed') WHERE id = ? AND status = ? AND writer_fenced = 0`), Failed, stamp(s.now().UTC()), fileID, Pending)
+	if err == nil {
+		var count int64
+		count, err = result.RowsAffected()
+		if err == nil && count == 0 {
+			err = ErrNotFound
+		}
+	}
+	if err != nil {
 		s.logger.ErrorContext(ctx, "mark file failed", "file_id", fileID.String(), "error", err)
 	}
 }
@@ -1495,13 +1511,13 @@ func fileOutcomeError(outcome string) error {
 	}
 }
 
-func (s *Service) markFailedOutcome(ctx context.Context, fileID FileID, outcome string, requestDigest *string) {
+func (s *Service) markFailedOutcome(ctx context.Context, fileID FileID, token, outcome string, requestDigest *string) {
 	var terminalError any
 	if outcome == "object_limit" || outcome == "invalid" {
 		terminalError = outcome
 		outcome = "failed"
 	}
-	_, err := s.db.ExecContext(ctx, database.Rebind(s.driver, `UPDATE files SET status = ?, updated_at = ?, outcome = ?, terminal_error = ?, expected_sha256 = ? WHERE id = ? AND status = ?`), Failed, stamp(s.now().UTC()), outcome, terminalError, requestDigest, fileID, Pending)
+	_, err := s.db.ExecContext(ctx, database.Rebind(s.driver, `UPDATE files SET status = ?, updated_at = ?, outcome = ?, terminal_error = ?, expected_sha256 = ? WHERE id = ? AND status = ? AND writer_token = ? AND writer_fenced = 0`), Failed, stamp(s.now().UTC()), outcome, terminalError, requestDigest, fileID, Pending, token)
 	if err != nil {
 		s.logger.ErrorContext(ctx, "mark file failed", "file_id", fileID.String(), "error", err)
 	}
