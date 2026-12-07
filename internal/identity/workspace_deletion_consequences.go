@@ -29,11 +29,12 @@ type deletionControlRevision struct {
 }
 
 type deletionConnectionState struct {
-	Target, Manager                        WorkspaceID
-	Provider, Sender, Source, Updated      string
-	Host, Username, Password, AccountToken string
-	Port, PasswordVersion, AccountVersion  int64
-	Removed                                bool
+	Target, Manager                         WorkspaceID
+	Provider, Sender, Source, Updated       string
+	Host, Username, Password, AccountToken  string
+	SenderName, DomainStatus, SourceUpdated string
+	Port, PasswordVersion, AccountVersion   int64
+	Removed                                 bool
 }
 
 func deletionRight(right ManagementRight) string {
@@ -157,14 +158,14 @@ func (s *Service) deletionConsequences(ctx context.Context, tx *sql.Tx, actor Pr
 			current = parent
 		}
 	}
-	rows, err := tx.QueryContext(ctx, s.bind(`WITH RECURSIVE descendants(id) AS (SELECT CAST(? AS BIGINT) UNION ALL SELECT r.workspace_id FROM managed_workspace_relationships r JOIN descendants d ON r.managing_workspace_id = d.id) SELECT c.workspace_id, c.managing_workspace_id, c.provider, c.sender_address, w.name, c.updated_at, c.host, c.username, c.encrypted_password, c.encrypted_account_token, c.port, c.secret_key_version, c.account_secret_key_version FROM managed_email_connections c JOIN descendants d ON d.id = c.workspace_id JOIN workspaces w ON w.id = c.managing_workspace_id ORDER BY c.workspace_id, c.managing_workspace_id`), actor.WorkspaceID)
+	rows, err := tx.QueryContext(ctx, s.bind(`WITH RECURSIVE descendants(id) AS (SELECT CAST(? AS BIGINT) UNION ALL SELECT r.workspace_id FROM managed_workspace_relationships r JOIN descendants d ON r.managing_workspace_id = d.id) SELECT c.workspace_id, c.managing_workspace_id, c.provider, c.sender_address, w.name, c.updated_at, c.host, c.username, c.encrypted_password, c.encrypted_account_token, c.port, c.secret_key_version, c.account_secret_key_version, c.sender_name, c.sender_domain_status, c.source_updated_at FROM managed_email_connections c JOIN descendants d ON d.id = c.workspace_id JOIN workspaces w ON w.id = c.managing_workspace_id ORDER BY c.workspace_id, c.managing_workspace_id`), actor.WorkspaceID)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var connection deletionConnectionState
-		if err := rows.Scan(&connection.Target, &connection.Manager, &connection.Provider, &connection.Sender, &connection.Source, &connection.Updated, &connection.Host, &connection.Username, &connection.Password, &connection.AccountToken, &connection.Port, &connection.PasswordVersion, &connection.AccountVersion); err != nil {
+		if err := rows.Scan(&connection.Target, &connection.Manager, &connection.Provider, &connection.Sender, &connection.Source, &connection.Updated, &connection.Host, &connection.Username, &connection.Password, &connection.AccountToken, &connection.Port, &connection.PasswordVersion, &connection.AccountVersion, &connection.SenderName, &connection.DomainStatus, &connection.SourceUpdated); err != nil {
 			return err
 		}
 		snapshot.Connections = append(snapshot.Connections, connection)
@@ -175,13 +176,13 @@ func (s *Service) deletionConsequences(ctx context.Context, tx *sql.Tx, actor Pr
 	if err := rows.Close(); err != nil {
 		return err
 	}
-	rows, err = tx.QueryContext(ctx, s.bind(`WITH RECURSIVE descendants(id) AS (SELECT CAST(? AS BIGINT) UNION ALL SELECT r.workspace_id FROM managed_workspace_relationships r JOIN descendants d ON r.managing_workspace_id = d.id) SELECT e.workspace_id, w.name, e.provider, e.sender_address, e.updated_at, e.host, e.username, e.encrypted_password, e.encrypted_account_token, e.port, e.secret_key_version, e.account_secret_key_version FROM workspace_email_settings e JOIN descendants d ON d.id = e.workspace_id JOIN workspaces w ON w.id = e.workspace_id WHERE e.workspace_id = ? OR EXISTS (SELECT 1 FROM managed_email_connections c WHERE c.workspace_id = e.workspace_id) ORDER BY e.workspace_id`), actor.WorkspaceID, actor.WorkspaceID)
+	rows, err = tx.QueryContext(ctx, s.bind(`WITH RECURSIVE descendants(id) AS (SELECT CAST(? AS BIGINT) UNION ALL SELECT r.workspace_id FROM managed_workspace_relationships r JOIN descendants d ON r.managing_workspace_id = d.id) SELECT e.workspace_id, w.name, e.provider, e.sender_address, e.updated_at, e.host, e.username, e.encrypted_password, e.encrypted_account_token, e.port, e.secret_key_version, e.account_secret_key_version, e.sender_name, e.sender_domain_status FROM workspace_email_settings e JOIN descendants d ON d.id = e.workspace_id JOIN workspaces w ON w.id = e.workspace_id WHERE e.workspace_id = ? OR EXISTS (SELECT 1 FROM managed_email_connections c WHERE c.workspace_id = e.workspace_id) ORDER BY e.workspace_id`), actor.WorkspaceID, actor.WorkspaceID)
 	if err != nil {
 		return err
 	}
 	for rows.Next() {
 		var local deletionConnectionState
-		if err := rows.Scan(&local.Target, &local.Source, &local.Provider, &local.Sender, &local.Updated, &local.Host, &local.Username, &local.Password, &local.AccountToken, &local.Port, &local.PasswordVersion, &local.AccountVersion); err != nil {
+		if err := rows.Scan(&local.Target, &local.Source, &local.Provider, &local.Sender, &local.Updated, &local.Host, &local.Username, &local.Password, &local.AccountToken, &local.Port, &local.PasswordVersion, &local.AccountVersion, &local.SenderName, &local.DomainStatus); err != nil {
 			rows.Close()
 			return err
 		}
@@ -279,6 +280,22 @@ func (s *Service) deletionConsequences(ctx context.Context, tx *sql.Tx, actor Pr
 		kept = append(kept, connection)
 	}
 	snapshot.Connections = kept
+	sources := make(map[WorkspaceID]bool)
+	for _, connection := range snapshot.Connections {
+		if connection.Manager == 0 || sources[connection.Manager] {
+			continue
+		}
+		sources[connection.Manager] = true
+		var source deletionConnectionState
+		source.Target = connection.Manager
+		err := s.queryRow(ctx, tx, `SELECT provider, sender_address, updated_at, host, username, encrypted_password, encrypted_account_token, port, secret_key_version, account_secret_key_version, sender_name, sender_domain_status FROM workspace_email_settings WHERE workspace_id = ?`, connection.Manager).Scan(&source.Provider, &source.Sender, &source.Updated, &source.Host, &source.Username, &source.Password, &source.AccountToken, &source.Port, &source.PasswordVersion, &source.AccountVersion, &source.SenderName, &source.DomainStatus)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		if err == nil {
+			snapshot.SourceSettings = append(snapshot.SourceSettings, source)
+		}
+	}
 	if _, err := tx.ExecContext(ctx, `ROLLBACK TO SAVEPOINT deletion_consequence_review`); err != nil {
 		return err
 	}

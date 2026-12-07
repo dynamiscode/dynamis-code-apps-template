@@ -47,6 +47,7 @@ type deletionSnapshot struct {
 	Children          []deletionChild
 	Controls          []deletionControlState
 	Connections       []deletionConnectionState
+	SourceSettings    []deletionConnectionState
 	ControlRevisions  []deletionControlRevision
 }
 
