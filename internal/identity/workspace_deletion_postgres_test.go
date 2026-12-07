@@ -345,6 +345,9 @@ func testScheduledDeletionNotifiesCurrentOutcomes(t *testing.T, s *Service, db *
 	if _, err := s.exec(ctx, db, `INSERT INTO managed_feature_restrictions (workspace_id, feature) VALUES (?, 'private-feature')`, child); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := s.exec(ctx, db, `INSERT INTO managed_email_connections (workspace_id, managing_workspace_id, provider, sender_address, sender_name, host, port, username, encrypted_password, secret_key_version, encrypted_account_token, account_secret_key_version, sender_domain_status, source_updated_at, updated_at) VALUES (?, ?, 'smtp', 'sender@example.com', '', 'localhost', 25, '', 'secret-ciphertext', 1, '', 0, '', ?, ?)`, child, manager, timestamp(s.now()), timestamp(s.now())); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := s.exec(ctx, db, `UPDATE managed_workspace_deletion_schedules SET scheduled_at = ? WHERE workspace_id = ?`, timestamp(s.now().Add(-time.Second)), manager); err != nil {
 		t.Fatal(err)
 	}
@@ -358,7 +361,7 @@ func testScheduledDeletionNotifiesCurrentOutcomes(t *testing.T, s *Service, db *
 	if err := s.queryRow(ctx, db, `SELECT body FROM notifications WHERE user_id = ? AND title = 'Workspace deleted'`, root.UserID).Scan(&ownerBody); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(childBody, "limits: exercise") || !strings.Contains(childBody, "features: none") || !strings.Contains(childBody, "connections: none") || !strings.Contains(childBody, "feature restrictions") {
+	if !strings.Contains(childBody, "limits: exercise") || !strings.Contains(childBody, "features: none") || !strings.Contains(childBody, "connections: none") || !strings.Contains(childBody, "feature restrictions") || !strings.Contains(childBody, "review the effective email sender") || strings.Contains(childBody, "secret-ciphertext") {
 		t.Fatalf("missing current child outcome: %s", childBody)
 	}
 	if !strings.Contains(ownerBody, "Direct children") || strings.Contains(ownerBody, "private-feature") || strings.Contains(ownerBody, "Child") {

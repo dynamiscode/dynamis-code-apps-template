@@ -333,7 +333,7 @@ func (s *Service) deleteWorkspaceInTx(ctx context.Context, tx *sql.Tx, actor Pri
 				body += " Existing feature restrictions transferred to the new manager."
 			}
 			if connectionsRemoved {
-				body += " Unauthorized managed connections were removed."
+				body += " Unauthorized managed connections were removed; review the effective email sender."
 			}
 			body += " Review your workspace management settings."
 			if err := s.deletionNotifyOwners(ctx, tx, child.ID, false, "Management relationship changed", body); err != nil {
