@@ -359,3 +359,55 @@ func TestWorkspaceDeletionReviewWithoutChildrenIncludesOwnControls(t *testing.T)
 		t.Fatalf("changed feature restriction: %v", err)
 	}
 }
+
+func TestWorkspaceDeletionReviewShowsResultingChildSender(t *testing.T) {
+	s, db := newTestService(t)
+	ctx := context.Background()
+	root := bootstrapOwner(t, s)
+	workspace := insertWorkspace(t, s, db, "Managed")
+	child := insertWorkspace(t, s, db, "Child")
+	insertMembership(t, s, db, workspace, root.UserID, Owner)
+	for _, edge := range [][2]WorkspaceID{{workspace, root.WorkspaceID}, {child, workspace}} {
+		if _, err := db.Exec(`INSERT INTO managed_workspace_relationships (workspace_id, managing_workspace_id, created_at, grants) VALUES (?, ?, ?, ?)`, edge[0], edge[1], timestamp(s.now()), encodeManagementGrants(unrestrictedManagementGrants())); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, connection := range []struct {
+		manager WorkspaceID
+		sender  string
+	}{{workspace, "removed@example.com"}, {root.WorkspaceID, "inherited@example.com"}} {
+		if _, err := db.Exec(`INSERT INTO managed_email_connections (workspace_id, managing_workspace_id, provider, sender_address, sender_name, host, port, username, encrypted_password, secret_key_version, encrypted_account_token, account_secret_key_version, sender_domain_status, source_updated_at, updated_at) VALUES (?, ?, 'smtp', ?, '', 'localhost', 25, '', '', 0, '', 0, '', ?, ?)`, child, connection.manager, connection.sender, timestamp(s.now()), timestamp(s.now())); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := db.Exec(`INSERT INTO workspace_email_settings (workspace_id, sender_address, sender_name, host, port, username, encrypted_password, secret_key_version, created_at, updated_at) VALUES (?, 'local@example.com', '', 'localhost', 25, '', '', 0, ?, ?)`, child, timestamp(s.now()), timestamp(s.now())); err != nil {
+		t.Fatal(err)
+	}
+	actor := mustAuthorize(t, s, root.UserID, workspace, WorkspaceDelete)
+	check := func(resource, value, source, effect string) WorkspaceDeletionPreview {
+		t.Helper()
+		preview, err := s.PreviewWorkspaceDeletion(ctx, actor)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, control := range preview.ControlDetails {
+			if control.WorkspaceName == "Child" && control.Kind == "connections" && control.Resource == resource && control.Value == value && control.Source == source && control.Effect == effect {
+				return preview
+			}
+		}
+		t.Fatalf("missing resulting sender: %+v", preview.ControlDetails)
+		return WorkspaceDeletionPreview{}
+	}
+	preview := check("smtp", "inherited@example.com", "Workspace", "retained")
+	if _, err := db.Exec(`DELETE FROM managed_email_connections WHERE workspace_id = ? AND managing_workspace_id = ?`, child, root.WorkspaceID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteWorkspace(ctx, actor, preview.ConsequenceToken, AuditContext{}); !errors.Is(err, ErrWorkspaceDeletionChanged) {
+		t.Fatalf("changed inherited sender: %v", err)
+	}
+	check("smtp", "local@example.com", "Child", "retained")
+	if _, err := db.Exec(`DELETE FROM workspace_email_settings WHERE workspace_id = ?`, child); err != nil {
+		t.Fatal(err)
+	}
+	check("instance_default", "", "", "fallback")
+}
