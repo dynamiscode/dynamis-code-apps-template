@@ -25,6 +25,7 @@ type WorkspaceDeletionPreview struct {
 	ScheduledAt      *time.Time
 	ConsequenceToken string
 	AffectedControls []string
+	ControlDetails   []WorkspaceDeletionControl
 }
 
 type deletionChild struct {
@@ -34,14 +35,19 @@ type deletionChild struct {
 }
 
 type deletionSnapshot struct {
-	Actor         UserID
-	WorkspaceID   WorkspaceID
-	WorkspaceName string
-	ManagerID     WorkspaceID
-	ManagerName   string
-	Grants        string
-	Allowed       ManagementGrants
-	Children      []deletionChild
+	Actor             UserID
+	ActorMemberID     MemberID
+	ActorRoleRevision int64
+	WorkspaceID       WorkspaceID
+	WorkspaceName     string
+	ManagerID         WorkspaceID
+	ManagerName       string
+	Grants            string
+	Allowed           ManagementGrants
+	Children          []deletionChild
+	Controls          []deletionControlState
+	Connections       []deletionConnectionState
+	ControlRevisions  []deletionControlRevision
 }
 
 func (s *Service) deletionOwner(ctx context.Context, tx *sql.Tx, actor Principal) error {
@@ -64,6 +70,9 @@ func (s *Service) deletionLock(ctx context.Context, tx *sql.Tx, workspace Worksp
 
 func (s *Service) deletionSnapshot(ctx context.Context, tx *sql.Tx, actor Principal) (deletionSnapshot, error) {
 	v := deletionSnapshot{Actor: actor.UserID, WorkspaceID: actor.WorkspaceID}
+	if err := s.queryRow(ctx, tx, `SELECT id, management_role_revision FROM workspace_members WHERE workspace_id = ? AND user_id = ?`, actor.WorkspaceID, actor.UserID).Scan(&v.ActorMemberID, &v.ActorRoleRevision); err != nil {
+		return v, err
+	}
 	if err := s.queryRow(ctx, tx, `SELECT name FROM workspaces WHERE id = ?`, actor.WorkspaceID).Scan(&v.WorkspaceName); err != nil {
 		return v, err
 	}
@@ -104,8 +113,14 @@ func (s *Service) deletionSnapshot(ctx context.Context, tx *sql.Tx, actor Princi
 	if err := rows.Err(); err != nil {
 		return v, err
 	}
+	if err := rows.Close(); err != nil {
+		return v, err
+	}
 	if v.ManagerID == 0 {
 		return v, ErrWorkspaceDeletionRoot
+	}
+	if err := s.deletionConsequences(ctx, tx, actor, &v); err != nil {
+		return v, err
 	}
 	return v, nil
 }
@@ -144,8 +159,14 @@ func (s *Service) PreviewWorkspaceDeletion(ctx context.Context, actor Principal)
 			preview.DirectChildren = append(preview.DirectChildren, child.WorkspaceSummary)
 		}
 	}
-	if len(snapshot.Children) > 0 {
-		preview.AffectedControls = []string{"limits", "features", "connections"}
+	preview.ControlDetails = visibleDeletionControls(snapshot)
+	for _, kind := range []string{"limits", "features", "connections", "authority"} {
+		for _, control := range preview.ControlDetails {
+			if control.Kind == kind {
+				preview.AffectedControls = append(preview.AffectedControls, kind)
+				break
+			}
+		}
 	}
 	var scheduled string
 	err = s.queryRow(ctx, tx, `SELECT scheduled_at FROM managed_workspace_deletion_schedules WHERE workspace_id = ?`, actor.WorkspaceID).Scan(&scheduled)
