@@ -2,6 +2,7 @@ package files
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"strings"
 	"testing"
@@ -9,12 +10,22 @@ import (
 
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
+	"example.com/dynamis-code/apps-template/internal/platform/database"
+	"example.com/dynamis-code/apps-template/internal/platform/testdb"
 )
 
 func TestManagementPresetRetainedBytesEnforcesUploads(t *testing.T) {
+	testManagementPresetRetainedBytesEnforcesUploads(t, openTestDB(t), config.SQLite)
+}
+
+func TestPostgresManagementPresetRetainedBytesEnforcesUploads(t *testing.T) {
+	testManagementPresetRetainedBytesEnforcesUploads(t, testdb.Postgres(t), config.Postgres)
+}
+
+func testManagementPresetRetainedBytesEnforcesUploads(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
+	t.Helper()
 	ctx := context.Background()
-	db := openTestDB(t)
-	auth, err := identity.NewService(db, config.SQLite)
+	auth, err := identity.NewService(db, driver)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -24,13 +35,13 @@ func TestManagementPresetRetainedBytesEnforcesUploads(t *testing.T) {
 	}
 	now := time.Now().UTC().Format(time.RFC3339Nano)
 	var target identity.WorkspaceID
-	if err := db.QueryRow(`INSERT INTO workspaces (name, created_at) VALUES ('Child', ?) RETURNING id`, now).Scan(&target); err != nil {
+	if err := db.QueryRow(database.Rebind(driver, `INSERT INTO workspaces (name, created_at) VALUES ('Child', ?) RETURNING id`), now).Scan(&target); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(`INSERT INTO workspace_members (workspace_id, user_id, role, created_at) VALUES (?, ?, ?, ?)`, target, root.UserID, identity.Owner, now); err != nil {
+	if _, err := db.Exec(database.Rebind(driver, `INSERT INTO workspace_members (workspace_id, user_id, role, created_at) VALUES (?, ?, ?, ?)`), target, root.UserID, identity.Owner, now); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(`INSERT INTO managed_workspace_relationships (workspace_id, managing_workspace_id, created_at, grants) VALUES (?, ?, ?, ?)`, target, root.WorkspaceID, now, `{"limits":{"exercise":true,"delegate":true}}`); err != nil {
+	if _, err := db.Exec(database.Rebind(driver, `INSERT INTO managed_workspace_relationships (workspace_id, managing_workspace_id, created_at, grants) VALUES (?, ?, ?, ?)`), target, root.WorkspaceID, now, `{"limits":{"exercise":true,"delegate":true}}`); err != nil {
 		t.Fatal(err)
 	}
 	manager, err := auth.Authorize(ctx, root.UserID, root.WorkspaceID, identity.WorkspaceUpdate)
@@ -57,7 +68,7 @@ func TestManagementPresetRetainedBytesEnforcesUploads(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	service := NewService(db, config.SQLite, auth, store, 20, 20, 0, "")
+	service := NewService(db, driver, auth, store, 20, 20, 0, "")
 	if _, err := service.Upload(ctx, owner, target, "within.txt", strings.NewReader("four"), identity.AuditContext{}); err != nil {
 		t.Fatal(err)
 	}
