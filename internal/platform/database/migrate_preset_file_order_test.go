@@ -137,8 +137,12 @@ func testPresetFileMigrationOrdering(t *testing.T, db *sql.DB, driver config.Dat
 	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_migrations WHERE version BETWEEN 85 AND 95`).Scan(&versions); err != nil || versions != 11 {
 		t.Fatalf("applied migration versions: %d %v", versions, err)
 	}
-	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM files WHERE object_key = 'legacy-key' AND size = 5`).Scan(&files); err != nil || files != 1 {
+	if err := db.QueryRowContext(ctx, Rebind(driver, `SELECT COUNT(*) FROM files WHERE workspace_id = ? AND object_key = 'legacy-key' AND original_name = 'file.txt' AND status = 'ready' AND size = 5`), workspace).Scan(&files); err != nil || files != 1 {
 		t.Fatalf("preserved file: %d %v", files, err)
+	}
+	var owners int
+	if err := db.QueryRowContext(ctx, Rebind(driver, `SELECT COUNT(*) FROM workspace_members m JOIN users u ON u.id = m.user_id WHERE m.id = ? AND m.workspace_id = ? AND m.role = 'owner' AND u.email = 'upgrade@example.com'`), member, workspace).Scan(&owners); err != nil || owners != 1 {
+		t.Fatalf("legacy owner: %d %v", owners, err)
 	}
 	var membership int64
 	var retained sql.NullInt64
