@@ -77,7 +77,7 @@ templ presetControlsEditor(data managementPresetsPageData) {
 					<summary>{ data.Page.T("preset.limits") }</summary>
 					for _, name := range []string{"descendants", "memberships", "clients", "file_bytes"} {
 						@presetAction(data.Page, name + "_action", data.Page.T("preset." + name), data.Values.Get(name + "_action"), data.Page.T("preset.set"))
-						<label for={ name + "_value" }>{ data.Page.T("preset.value") }</label>
+						<label for={ name + "_value" }>{ data.Page.T("preset.value", map[string]any{"limit": data.Page.T("preset." + name)}) }</label>
 						<input class="input" type="number" min="0" step="1" id={ name + "_value" } name={ name + "_value" } value={ data.Values.Get(name + "_value") }/>
 					}
 				</details>

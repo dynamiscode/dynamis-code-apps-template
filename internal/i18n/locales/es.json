@@ -38,7 +38,7 @@
   "preset.memberships": "Membresías",
   "preset.clients": "Clientes",
   "preset.file_bytes": "Almacenamiento de archivos retenidos (bytes)",
-  "preset.value": "Valor del límite",
+  "preset.value": "Valor del límite para {{.limit}}",
   "preset.connection_help": "Establecer usa la conexión de tu espacio sin mostrar credenciales.",
   "preset.save": "Guardar preajuste",
   "preset.delete": "Eliminar preajuste",
