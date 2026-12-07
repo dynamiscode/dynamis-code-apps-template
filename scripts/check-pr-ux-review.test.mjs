@@ -39,6 +39,8 @@ test("accepts a complete review or an explained non-visual exemption", () => {
 
 test("rejects incomplete, blocked, and ambiguous records", () => {
   assert.match(check("## Browser UX review\n<!-- - Status: reviewed -->\n"), /status/i);
+  assert.match(check("<!--\n## Browser UX review\n- Status: exempt\n- Reason: hidden\n"), /status/i);
+  assert.match(check("## Browser UX review\n<!<!-- hidden -->--\n- Status: exempt\n- Reason: hidden\n-->\n"), /status/i);
   assert.match(check(reviewed.replace("- Role: owner", "- Role: ")), /role/i);
   assert.match(check(reviewed.replace("https://github.com/example/repo/pull/1#issuecomment-1", "screenshot attached")), /HTTPS link/);
   assert.match(check(reviewed.replace("https://github.com/example/repo/pull/1#issuecomment-1", "https://[")), /HTTPS link/);

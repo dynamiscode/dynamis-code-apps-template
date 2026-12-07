@@ -62,8 +62,13 @@ function nonvisualUpdate(reviewed, head) {
 }
 
 export function checkReview(body, head, resolveRevision = (revision) => git(["rev-parse", "--verify", `${revision}^{commit}`]), describeChanges = changedPaths) {
-  const section = (body ?? "").match(/^## Browser UX review\s*$([\s\S]*?)(?=^## |$(?![\s\S]))/m)?.[1]
-    ?.replace(/<!--[\s\S]*?-->/g, "") ?? "";
+  let visible = body ?? "";
+  let previous;
+  do {
+    previous = visible;
+    visible = visible.replace(/<!--(?:[\s\S]*?-->|[\s\S]*$)/g, "");
+  } while (visible !== previous);
+  const section = visible.match(/^## Browser UX review\s*$([\s\S]*?)(?=^## |$(?![\s\S]))/m)?.[1] ?? "";
   const fields = new Map();
   const journeys = [];
   let orphanState = false;
