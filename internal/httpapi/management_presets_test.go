@@ -19,7 +19,7 @@ import (
 func TestManagementPresetRESTReview(t *testing.T) {
 	handler, db, root, managerToken := testHandler(t)
 	var filesInstalled bool
-	if err := db.QueryRow(`SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE version = 14)`).Scan(&filesInstalled); err != nil {
+	if err := db.QueryRow(`SELECT EXISTS (SELECT 1 FROM schema_migrations_streamed WHERE stream = 'template' AND migration_id = '14a7899d-32f3-4281-b572-b8b1f4040613')`).Scan(&filesInstalled); err != nil {
 		t.Fatal(err)
 	}
 	fileControl := ""
@@ -113,7 +113,7 @@ func TestManagementPresetRESTUnavailableControl(t *testing.T) {
 	if _, err := db.Exec(`INSERT INTO managed_workspace_relationships (workspace_id, managing_workspace_id, created_at) VALUES (?, ?, ?)`, child, rootID, now); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(`DELETE FROM schema_migrations WHERE version = 40`); err != nil {
+	if _, err := db.Exec(`DELETE FROM schema_migrations_streamed WHERE stream = 'template' AND migration_id = '90700a5c-1541-42b5-b18d-7be054e90bb7'`); err != nil {
 		t.Fatal(err)
 	}
 	path := "/api/v1/workspaces/" + root + "/managed-workspaces/" + child.String() + "/preset/preview"

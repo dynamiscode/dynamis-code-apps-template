@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"example.com/dynamis-code/apps-template/internal/identity"
+	"example.com/dynamis-code/apps-template/internal/platform/database"
 	cldr "golang.org/x/text/currency"
 )
 
@@ -173,7 +174,7 @@ func (s *Service) setCurrencies(ctx context.Context, actor identity.Principal, w
 		return ErrInvalidInput
 	}
 	var hasCatalog bool
-	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE version = 45)`).Scan(&hasCatalog); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM schema_migrations_streamed WHERE stream = 'template' AND migration_id = $1)`, database.MigrationCatalogCurrenciesID).Scan(&hasCatalog); err != nil {
 		return err
 	}
 	if hasCatalog {

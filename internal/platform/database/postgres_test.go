@@ -45,19 +45,9 @@ func TestPostgresMigrations(t *testing.T) {
 }
 
 func TestPostgresMigrationFailureRollsBack(t *testing.T) {
-	url := os.Getenv("POSTGRES_TEST_URL")
-	if url == "" {
-		t.Skip("POSTGRES_TEST_URL is not set")
-	}
-	db, err := Open(context.Background(), config.Database{
-		Driver: config.Postgres, URL: url, MaxOpenConns: 1, MaxIdleConns: 1,
-	})
-	if err != nil {
-		t.Fatalf("Open() error = %v", err)
-	}
-	t.Cleanup(func() { db.Close() })
+	db := identityPostgresDB(t)
 
-	err = migrateFS(context.Background(), db, config.Postgres, fstest.MapFS{"migration_reviews.json": &fstest.MapFile{Data: []byte(`{"reviews":[]}`)},
+	err := migrateFS(context.Background(), db, config.Postgres, fstest.MapFS{"migration_reviews.json": &fstest.MapFile{Data: []byte(`{"reviews":[]}`)},
 		"migrations/template_20260101000000_11111111-1111-4111-8111-111111111111_interrupted.sql": {Data: []byte(
 			"CREATE TABLE interrupted (id TEXT); INSERT INTO interrupted (missing_column) VALUES (1);",
 		)},

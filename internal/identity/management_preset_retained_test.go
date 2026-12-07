@@ -148,7 +148,7 @@ func TestManagementPresetRetainedBytesInvitationAndConsent(t *testing.T) {
 	if _, err := service.PreviewManagementPresetInvitation(ctx, manager, "other@example.com", ManagementPresetControls{RetainedBytes: &PresetLimit{Action: PresetSet, Value: 1}}); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("retained-byte control without grant accepted: %v", err)
 	}
-	if _, err := db.Exec(`DELETE FROM schema_migrations WHERE version = 14`); err != nil {
+	if _, err := db.Exec(`DELETE FROM schema_migrations_streamed WHERE stream = 'template' AND migration_id = '14a7899d-32f3-4281-b572-b8b1f4040613'`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := service.PreviewManagementPreset(ctx, manager, target, ManagementPresetControls{RetainedBytes: &PresetLimit{Action: PresetSet, Value: 1}}); !errors.Is(err, ErrManagementPresetUnavailable) {

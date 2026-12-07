@@ -69,7 +69,7 @@ func TestPresetInvitationRejectsUnavailableMetric(t *testing.T) {
 	ctx := context.Background()
 	root := bootstrapOwner(t, service)
 	actor := mustAuthorize(t, service, root.UserID, root.WorkspaceID, WorkspaceUpdate)
-	if _, err := db.Exec(`DELETE FROM schema_migrations WHERE version = 22`); err != nil {
+	if _, err := db.Exec(`DELETE FROM schema_migrations_streamed WHERE stream = 'template' AND migration_id = '7d1ad34f-e1f3-47a1-8e7a-5df7ff3d41a2'`); err != nil {
 		t.Fatal(err)
 	}
 	grants := ManagementGrants{Limits: ManagementRight{Exercise: true}}

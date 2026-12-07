@@ -209,7 +209,7 @@ func TestManagementPresetLeavesAndResetsOnlySelectedLimits(t *testing.T) {
 		t.Fatal(err)
 	}
 	var clientsInstalled bool
-	if err := db.QueryRow(`SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE version = 22)`).Scan(&clientsInstalled); err != nil {
+	if err := db.QueryRow(`SELECT EXISTS (SELECT 1 FROM schema_migrations_streamed WHERE stream = 'template' AND migration_id = '7d1ad34f-e1f3-47a1-8e7a-5df7ff3d41a2')`).Scan(&clientsInstalled); err != nil {
 		t.Fatal(err)
 	}
 	set := &PresetLimit{Action: PresetSet, Value: 4}
@@ -238,7 +238,7 @@ func TestManagementPresetLeavesAndResetsOnlySelectedLimits(t *testing.T) {
 		!clientsInstalled && (*view.Direct.Descendants != 4 || *view.Direct.Clients != 9) {
 		t.Fatalf("unexpected limits: %+v %v", view.Direct, err)
 	}
-	if _, err := db.Exec(`DELETE FROM schema_migrations WHERE version = 40`); err != nil {
+	if _, err := db.Exec(`DELETE FROM schema_migrations_streamed WHERE stream = 'template' AND migration_id = '90700a5c-1541-42b5-b18d-7be054e90bb7'`); err != nil {
 		t.Fatal(err)
 	}
 	controls = ManagementPresetControls{Memberships: &PresetLimit{Action: PresetSet, Value: 1}, Features: map[string]PresetAction{"catalog": PresetSet}}
