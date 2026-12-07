@@ -64,11 +64,11 @@ func TestManagedWorkspaceGrantJourney(t *testing.T) {
 	eventually(t, tab, `document.body.textContent.includes("delegation allowed")`, "offer review omitted selected grants")
 	click(t, tab, `button[value="send"]`)
 	waitVisible(t, tab, "#managed-invitation-link")
-	if !eval[bool](t, tab, `(() => { const region = document.querySelector('[role="region"][aria-labelledby="managed-invitations-title"]'); return region && region.scrollWidth > region.clientWidth && document.documentElement.scrollWidth <= innerWidth; })()`) {
+	if !eval[bool](t, tab, `(() => { const region = document.querySelector('[role="region"][aria-label="Workspace creation invitations table"]'); return region && region.scrollWidth > region.clientWidth && document.documentElement.scrollWidth <= innerWidth; })()`) {
 		t.Fatal("invitation table is not contained in a horizontal scroll region at 320px")
 	}
-	run(t, tab, chromedp.Focus(`[role="region"][aria-labelledby="managed-invitations-title"]`), chromedp.KeyEvent(kb.ArrowRight))
-	eventually(t, tab, `document.querySelector('[role="region"][aria-labelledby="managed-invitations-title"]').scrollLeft > 0`, "invitation table could not be scrolled by keyboard")
+	run(t, tab, chromedp.Focus(`[role="region"][aria-label="Workspace creation invitations table"]`), chromedp.KeyEvent(kb.ArrowRight))
+	eventually(t, tab, `document.querySelector('[role="region"][aria-label="Workspace creation invitations table"]').scrollLeft > 0`, "invitation table could not be scrolled by keyboard")
 	link := eval[string](t, tab, `document.querySelector('#managed-invitation-link').value`)
 	navigate(t, tab, link)
 	waitVisible(t, tab, "#managed-name")
