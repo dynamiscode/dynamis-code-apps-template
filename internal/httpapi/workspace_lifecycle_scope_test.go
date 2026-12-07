@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -30,7 +31,8 @@ func TestWorkspaceDeletionRESTRequiresDeleteScope(t *testing.T) {
 	if _, err := db.Exec(`INSERT INTO workspace_members (workspace_id, user_id, role, created_at) VALUES (?, ?, 'owner', ?)`, child, user, now); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(`INSERT INTO managed_workspace_relationships (workspace_id, managing_workspace_id, created_at) VALUES (?, ?, ?)`, child, root, now); err != nil {
+	grants := `{"limits":{"exercise":true,"delegate":true},"features":{"exercise":true,"delegate":true},"connections":{"exercise":true,"delegate":true}}`
+	if _, err := db.Exec(`INSERT INTO managed_workspace_relationships (workspace_id, managing_workspace_id, created_at, grants) VALUES (?, ?, ?, ?)`, child, root, now, grants); err != nil {
 		t.Fatal(err)
 	}
 	actor, err := service.Authorize(context.Background(), user, child, identity.WorkspaceDelete)
@@ -64,6 +66,7 @@ func TestWorkspaceDeletionRESTRequiresDeleteScope(t *testing.T) {
 			WorkspaceName string `json:"workspaceName"`
 			Kind          string `json:"kind"`
 			Resource      string `json:"resource"`
+			Value         string `json:"value"`
 			Source        string `json:"source"`
 			Effect        string `json:"effect"`
 		} `json:"controlDetails"`
@@ -90,7 +93,10 @@ func TestWorkspaceDeletionRESTRequiresDeleteScope(t *testing.T) {
 	if _, err := db.Exec(`INSERT INTO workspace_members (workspace_id, user_id, role, created_at) VALUES (?, ?, 'owner', ?)`, grandchild, user, now); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(`INSERT INTO managed_workspace_relationships (workspace_id, managing_workspace_id, created_at) VALUES (?, ?, ?)`, grandchild, child, now); err != nil {
+	if _, err := db.Exec(`INSERT INTO managed_workspace_relationships (workspace_id, managing_workspace_id, created_at, grants) VALUES (?, ?, ?, ?)`, grandchild, child, now, grants); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO managed_email_connections (workspace_id, managing_workspace_id, provider, sender_address, sender_name, host, port, username, encrypted_password, secret_key_version, encrypted_account_token, account_secret_key_version, sender_domain_status, source_updated_at, updated_at) VALUES (?, ?, 'smtp', 'sender@example.com', '', 'localhost', 25, '', 'secret-ciphertext', 1, '', 0, '', ?, ?)`, grandchild, child, now, now); err != nil {
 		t.Fatal(err)
 	}
 	stale := serveAuthorized(handler, http.MethodPost, path, fmt.Sprintf(`{"consequenceToken":%q}`, response.ConsequenceToken), allowed, nil)
@@ -100,6 +106,18 @@ func TestWorkspaceDeletionRESTRequiresDeleteScope(t *testing.T) {
 	preview = serveAuthorized(handler, http.MethodGet, path, "", allowed, nil)
 	if preview.Code != http.StatusOK || json.Unmarshal(preview.Body.Bytes(), &response) != nil || len(response.DirectChildren) != 1 || response.DirectChildren[0].Name != "Promoted" {
 		t.Fatalf("updated preview: %d %s", preview.Code, preview.Body.String())
+	}
+	foundFallback, foundRemoved := false, false
+	for _, detail := range response.ControlDetails {
+		if detail.WorkspaceName == "Promoted" && detail.Kind == "connections" && detail.Resource == "instance_default" && detail.Effect == "fallback" && detail.Value == "" {
+			foundFallback = true
+		}
+		if detail.WorkspaceName == "Promoted" && detail.Kind == "connections" && detail.Resource == "smtp" && detail.Effect == "removed" && detail.Value == "sender@example.com" {
+			foundRemoved = true
+		}
+	}
+	if !foundFallback || !foundRemoved || strings.Contains(preview.Body.String(), "secret-ciphertext") {
+		t.Fatalf("connection fallback disclosure: %s", preview.Body.String())
 	}
 	at := time.Now().UTC().Add(time.Hour).Format(time.RFC3339)
 	if r := serveAuthorized(handler, http.MethodPut, path, fmt.Sprintf(`{"at":%q,"consequenceToken":%q}`, at, response.ConsequenceToken), allowed, nil); r.Code != http.StatusNoContent {
