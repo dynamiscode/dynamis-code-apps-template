@@ -150,6 +150,7 @@ func (s *Service) reconcileReadyAccounting(ctx context.Context, scheduled bool) 
 				return errors.Join(unresolved, err)
 			}
 			size := file.size
+			minimumSize := file.size
 			var verifyErr error
 			if !file.digest.Valid || file.digest.String == "" {
 				verifyErr = identity.ErrManagedWorkspaceCapacityUncertain
@@ -173,6 +174,9 @@ func (s *Service) reconcileReadyAccounting(ctx context.Context, scheduled bool) 
 					verifyErr = errors.Join(readErr, reader.Close())
 					if size > file.size && file.size >= 0 {
 						estimated += size - file.size
+					}
+					if verifyErr == nil && size == maximum && file.size >= 0 {
+						minimumSize = size
 					}
 					if verifyErr == nil && (size == maximum || hex.EncodeToString(hash.Sum(nil)) != file.digest.String) {
 						verifyErr = identity.ErrManagedWorkspaceCapacityUncertain
@@ -224,7 +228,7 @@ func (s *Service) reconcileReadyAccounting(ctx context.Context, scheduled bool) 
 				}
 				var result sql.Result
 				if verifyErr != nil {
-					result, err = tx.ExecContext(ctx, database.Rebind(s.driver, `UPDATE files SET accounting_uncertain = 1, size = CASE WHEN size < ? THEN ? ELSE size END WHERE id = ? AND workspace_id = ? AND object_key = ? AND status = 'ready' AND (accounting_uncertain = 0 OR size < ?)`), size, size, file.id, file.workspace, file.key, size)
+					result, err = tx.ExecContext(ctx, database.Rebind(s.driver, `UPDATE files SET accounting_uncertain = 1, size = CASE WHEN size < ? THEN ? ELSE size END WHERE id = ? AND workspace_id = ? AND object_key = ? AND status = 'ready' AND (accounting_uncertain = 0 OR size < ?)`), minimumSize, minimumSize, file.id, file.workspace, file.key, minimumSize)
 				} else {
 					result, err = tx.ExecContext(ctx, database.Rebind(s.driver, `UPDATE files SET size = ?, accounting_uncertain = 0 WHERE id = ? AND workspace_id = ? AND object_key = ? AND sha256 = ? AND size = ? AND status = 'ready'`), size, file.id, file.workspace, file.key, file.digest.String, file.size)
 				}
