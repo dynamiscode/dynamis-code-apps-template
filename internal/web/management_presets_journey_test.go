@@ -158,3 +158,22 @@ func TestManagementPresetInvitationJourney(t *testing.T) {
 		t.Fatalf("expired review = %d: %s", expired.Code, expired.Body.String())
 	}
 }
+
+func TestManagementPresetUnavailableFileLimitPreservesInvitation(t *testing.T) {
+	webHandler, auth, workspace, owner, db := testWebWithMFARawDB(t, 10, false)
+	if _, err := db.Exec(`DELETE FROM schema_migrations WHERE version = 14`); err != nil {
+		t.Fatal(err)
+	}
+	session, err := auth.CreateSession(context.Background(), owner.UserID, "local", "", time.Hour, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cookies := []*http.Cookie{{Name: "session", Value: session.Secret}, {Name: "csrf", Value: session.CSRFSecret}}
+	path := "/workspaces/" + workspace.String() + "/settings/managed-workspaces/presets/invite"
+	values := url.Values{"csrf": {session.CSRFSecret}, "action": {"review"}, "email": {"owner@example.com"}, "grants_action": {"set"}, "limits_exercise": {"yes"}, "file_bytes_action": {"set"}, "file_bytes_value": {"0"}}
+	response := request(webHandler.Routes(), http.MethodPost, path, values, cookies, nil)
+	body := response.Body.String()
+	if response.Code != http.StatusOK || !strings.Contains(body, "Files control is unavailable") || !strings.Contains(body, `value="owner@example.com"`) || !strings.Contains(body, `name="file_bytes_value" value="0"`) {
+		t.Fatalf("unavailable file limit = %d: %s", response.Code, body)
+	}
+}
