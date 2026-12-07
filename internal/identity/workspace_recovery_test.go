@@ -5,11 +5,14 @@ import (
 	"errors"
 	"testing"
 	"time"
+
+	"example.com/dynamis-code/apps-template/internal/platform/config"
 )
 
 func TestWorkspaceRecoveryRequiresFormerOwnerAndRestoresAccess(t *testing.T) {
 	service, db := newTestService(t)
 	ctx := context.Background()
+	service.SetWorkspaceMode(config.WorkspaceModeSingle)
 	owner := bootstrapOwner(t, service)
 	workspace := insertWorkspace(t, service, db, "Recoverable")
 	former := insertUser(t, service, db, "former@example.com")

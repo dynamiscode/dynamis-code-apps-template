@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"example.com/dynamis-code/apps-template/internal/identity"
+	"example.com/dynamis-code/apps-template/internal/platform/config"
 )
 
 func TestClientRestrictionOldTokensAcrossSurfaces(t *testing.T) {
@@ -49,6 +50,7 @@ func TestClientRestrictionOldTokensAcrossSurfaces(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	f.app.Identity.SetWorkspaceMode(config.WorkspaceModeSingle)
 	if err := f.app.Identity.SetManagedFeatureRestriction(ctx, manager, f.a.id, "clients", true, audit); err != nil {
 		t.Fatal(err)
 	}

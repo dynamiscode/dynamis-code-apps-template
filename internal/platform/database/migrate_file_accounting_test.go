@@ -170,6 +170,9 @@ func testShippedFileUpgrade(t *testing.T, db *sql.DB, driver config.DatabaseDriv
 	if _, err := db.Exec(Rebind(driver, `INSERT INTO workspace_members (workspace_id, user_id, role, created_at) VALUES (?, ?, 'owner', '2026')`), workspace, user); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := db.Exec(Rebind(driver, `INSERT INTO api_tokens (user_id, workspace_id, name, secret_hash, scopes, created_at) VALUES (?, ?, 'existing', 'existing-token-hash', '[]', '2026')`), user, workspace); err != nil {
+		t.Fatal(err)
+	}
 	objectDir := t.TempDir()
 	object := filepath.Join(objectDir, "object")
 	if err := os.WriteFile(object, []byte("hello"), 0o600); err != nil {
@@ -180,6 +183,15 @@ func testShippedFileUpgrade(t *testing.T, db *sql.DB, driver config.DatabaseDriv
 		if err != nil {
 			t.Fatal(err)
 		}
+	}
+	if err := migrateFS(ctx, db, driver, fstest.MapFS{
+		"migrations/999999_interrupted.sql": {Data: []byte(`UPDATE workspace_members SET role = 'viewer'; INSERT INTO missing_table VALUES (1);`)},
+	}); err == nil {
+		t.Fatal("interrupted upgrade unexpectedly succeeded")
+	}
+	var preserved int
+	if err := db.QueryRow(Rebind(driver, `SELECT COUNT(*) FROM workspace_members m JOIN api_tokens t ON t.user_id = m.user_id AND t.workspace_id = m.workspace_id WHERE m.workspace_id = ? AND m.user_id = ? AND m.role = 'owner' AND t.secret_hash = 'existing-token-hash'`), workspace, user).Scan(&preserved); err != nil || preserved != 1 {
+		t.Fatalf("interrupted upgrade changed membership or token: %d, %v", preserved, err)
 	}
 	if err := Migrate(ctx, db, driver); err != nil {
 		t.Fatal(err)
@@ -197,6 +209,11 @@ func testShippedFileUpgrade(t *testing.T, db *sql.DB, driver config.DatabaseDriv
 	var members int
 	if err := db.QueryRow(Rebind(driver, `SELECT COUNT(*) FROM workspace_members WHERE workspace_id = ? AND user_id = ? AND role = 'owner'`), workspace, user).Scan(&members); err != nil || members != 1 {
 		t.Fatalf("shipped membership preserved = %d: %v", members, err)
+	}
+	var tokens, relationships, limits int
+	err = db.QueryRow(Rebind(driver, `SELECT (SELECT COUNT(*) FROM api_tokens WHERE user_id = ? AND workspace_id = ? AND secret_hash = 'existing-token-hash' AND revoked_at IS NULL), (SELECT COUNT(*) FROM managed_workspace_relationships WHERE workspace_id = ?), (SELECT COUNT(*) FROM managed_workspace_limits WHERE workspace_id = ?)`), user, workspace, workspace, workspace).Scan(&tokens, &relationships, &limits)
+	if err != nil || tokens != 1 || relationships != 0 || limits != 0 {
+		t.Fatalf("shipped token and unmanaged workspace: tokens=%d relationships=%d limits=%d: %v", tokens, relationships, limits, err)
 	}
 	content, err := os.ReadFile(object)
 	if err != nil || string(content) != "hello" {
