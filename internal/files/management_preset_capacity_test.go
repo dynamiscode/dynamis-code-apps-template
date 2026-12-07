@@ -75,7 +75,16 @@ func testManagementPresetRetainedBytesEnforcesUploads(t *testing.T, db *sql.DB, 
 	if _, err := service.Upload(ctx, owner, target, "blocked.txt", strings.NewReader("x"), identity.AuditContext{}); !errors.Is(err, ErrLimit) {
 		t.Fatalf("upload beyond preset limit: %v", err)
 	}
+	if _, err := db.Exec(database.Rebind(driver, `INSERT INTO managed_workspace_limits (workspace_id, retained_file_bytes_limit) VALUES (?, 4)`), root.WorkspaceID); err != nil {
+		t.Fatal(err)
+	}
 	apply(identity.ManagementPresetControls{RetainedBytes: &identity.PresetLimit{Action: identity.PresetReset}})
+	if _, err := service.Upload(ctx, owner, target, "ancestor-blocked.txt", strings.NewReader("x"), identity.AuditContext{}); !errors.Is(err, ErrLimit) {
+		t.Fatalf("reset bypassed ancestor ceiling: %v", err)
+	}
+	if _, err := db.Exec(database.Rebind(driver, `DELETE FROM managed_workspace_limits WHERE workspace_id = ?`), root.WorkspaceID); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := service.Upload(ctx, owner, target, "after-reset.txt", strings.NewReader("x"), identity.AuditContext{}); err != nil {
 		t.Fatalf("upload after reset: %v", err)
 	}
