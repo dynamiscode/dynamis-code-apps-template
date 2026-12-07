@@ -11,6 +11,7 @@ import "strconv"
 templ workspaceSelection(data viewmodel.PageData) {
 	@templates.DashboardShell(data, templates.DashboardStandalone) {
 		@molecules.PageHeading(data.T("workspace.workspaces"), "")
+		<a class="btn btn-outline" href="/recoverable-workspaces">{ data.T("lifecycle.recovery_title") }</a>
 		if data.IsInstanceAdmin {
 			<a class="btn btn-outline" href="/instance/workspace-allowances">{ data.T("creator_admin.title") }</a>
 		}

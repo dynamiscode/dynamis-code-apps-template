@@ -221,6 +221,10 @@ func (h *Handler) Routes() http.Handler {
 	if h.workspaceCreationEnabled() {
 		mux.HandleFunc("POST /workspaces", h.createWorkspace)
 	}
+	mux.HandleFunc("GET /recoverable-workspaces", h.recoverableWorkspaces)
+	mux.HandleFunc("POST /recoverable-workspaces/{workspaceId}", h.recoverableWorkspaces)
+	mux.HandleFunc("GET /workspaces/{workspaceId}/settings/deletion", h.workspaceDeletion)
+	mux.HandleFunc("POST /workspaces/{workspaceId}/settings/deletion", h.workspaceDeletion)
 	mux.HandleFunc("GET /workspaces/{workspaceId}/settings/managed-workspaces", h.managedWorkspacePage)
 	mux.HandleFunc("POST /workspaces/{workspaceId}/settings/managed-workspaces", h.managedWorkspacePage)
 	mux.HandleFunc("GET /workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/grants", h.managedGrantPage)

@@ -1,0 +1,101 @@
+package web
+
+import "example.com/dynamis-code/apps-template/internal/identity"
+import molecules "example.com/dynamis-code/apps-template/internal/web/components/molecules"
+import templates "example.com/dynamis-code/apps-template/internal/web/components/templates"
+import "example.com/dynamis-code/apps-template/internal/web/viewmodel"
+import "time"
+
+type workspaceDeletionData struct {
+	Page viewmodel.PageData
+	Preview identity.WorkspaceDeletionPreview
+	ErrorKey string
+	Blocked bool
+	Date string
+}
+
+templ workspaceDeletionView(data workspaceDeletionData) {
+	@templates.DashboardShell(data.Page, templates.DashboardSettings) {
+		<div class="settings-page">
+			<h1 tabindex="-1" if data.ErrorKey == "" { autofocus }>{ data.Page.T("lifecycle.delete_title") }</h1>
+			if data.ErrorKey != "" {
+				<div tabindex="-1" autofocus>@molecules.ErrorAlert(data.Page.T(data.ErrorKey))</div>
+			}
+			if !data.Blocked {
+				<section class="settings-panel card min-w-0 p-5" aria-labelledby="deletion-preview">
+					<h2 id="deletion-preview">{ data.Page.T("lifecycle.preview") }: { data.Preview.WorkspaceName }</h2>
+					<p>{ data.Page.T("lifecycle.manager") }: { data.Preview.ManagerName }</p>
+					<h3>{ data.Page.T("lifecycle.children") }</h3>
+					if len(data.Preview.DirectChildren) == 0 {
+						<p>{ data.Page.T("lifecycle.no_children") }</p>
+					} else {
+						<ul>
+							for _, child := range data.Preview.DirectChildren {
+								<li>{ child.Name }</li>
+							}
+						</ul>
+					}
+					<h3>{ data.Page.T("lifecycle.controls") }</h3>
+					<ul>
+						for _, control := range data.Preview.AffectedControls {
+							<li>{ data.Page.T("lifecycle.control_" + control) }</li>
+						}
+					</ul>
+					<p>{ data.Page.T("lifecycle.deadline") }: <time datetime={ data.Preview.RecoveryDeadline.Format(time.RFC3339) }>{ data.Preview.RecoveryDeadline.UTC().Format("2006-01-02 15:04 UTC") }</time></p>
+					<p>{ data.Page.T("lifecycle.deadline_note") }</p>
+					<p>{ data.Page.T("lifecycle.promotion") }</p>
+					<p>{ data.Page.T("lifecycle.schedule_note") }</p>
+					if data.Preview.ScheduledAt != nil {
+						<p>{ data.Page.T("lifecycle.scheduled") }: <time datetime={ data.Preview.ScheduledAt.Format(time.RFC3339) }>{ data.Preview.ScheduledAt.UTC().Format("2006-01-02 15:04 UTC") }</time></p>
+						<form method="post">
+							<input type="hidden" name="csrf" value={ data.Page.CSRF }/>
+							<button class="btn btn-outline" name="action" value="cancel">{ data.Page.T("lifecycle.cancel") }</button>
+						</form>
+					}
+					<form method="post">
+						<input type="hidden" name="csrf" value={ data.Page.CSRF }/>
+						<input type="hidden" name="consequence_token" value={ data.Preview.ConsequenceToken }/>
+						<label><input type="checkbox" name="confirm" value="yes" required/> { data.Page.T("lifecycle.confirm") }</label>
+						<div><button class="btn btn-error" name="action" value="delete">{ data.Page.T("lifecycle.delete_now") }</button></div>
+						<label for="deletion-date">{ data.Page.T("lifecycle.date") }</label>
+						<input class="input input-bordered max-w-full" id="deletion-date" type="datetime-local" name="date" value={ data.Date }/>
+						<div><button class="btn btn-outline" name="action" value="schedule">{ data.Page.T("lifecycle.schedule") }</button></div>
+					</form>
+				</section>
+			}
+		</div>
+	}
+}
+
+templ recoverableWorkspacesView(page viewmodel.PageData, workspaces []identity.RecoverableWorkspace, errorKey string) {
+	@templates.DashboardShell(page, templates.DashboardStandalone) {
+		<div class="settings-page">
+			<h1 tabindex="-1" if errorKey == "" { autofocus }>{ page.T("lifecycle.recovery_title") }</h1>
+			if errorKey != "" {
+				<div tabindex="-1" autofocus>@molecules.ErrorAlert(page.T(errorKey))</div>
+			}
+			if len(workspaces) == 0 {
+				<p>{ page.T("lifecycle.empty") }</p>
+			}
+			<p>{ page.T("lifecycle.recovery_note") }</p>
+			for _, workspace := range workspaces {
+				<section class="settings-panel card min-w-0 p-5" aria-label={ workspace.WorkspaceName }>
+					<h2>{ workspace.WorkspaceName }</h2>
+					<p>{ page.T("lifecycle.manager") }: { workspace.ManagerName }</p>
+					<p>{ page.T("lifecycle.deadline") }: <time datetime={ workspace.RecoveryDeadline.Format(time.RFC3339) }>{ workspace.RecoveryDeadline.UTC().Format("2006-01-02 15:04 UTC") }</time></p>
+					if workspace.UnavailableReason == "" {
+						<form method="post" action={ "/recoverable-workspaces/" + workspace.WorkspaceID.String() }>
+							<input type="hidden" name="csrf" value={ page.CSRF }/>
+							<button class="btn btn-primary">{ page.T("lifecycle.restore") }</button>
+						</form>
+					} else {
+						<p>{ page.T("lifecycle." + workspace.UnavailableReason) }</p>
+						if workspace.UnavailableReason == "manager_unavailable" {
+							<a href="/recoverable-workspaces">{ page.T("lifecycle.retry") }</a>
+						}
+					}
+				</section>
+			}
+		</div>
+	}
+}
