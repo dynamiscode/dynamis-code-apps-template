@@ -36,7 +36,7 @@ func (h *Handler) mfaCancel(request *http.Request) authPageOutput {
 	if err := h.identity.CancelMFALogin(request.Context(), cookieValue(request, "mfa_challenge")); err != nil {
 		return authPageOutput{status: http.StatusInternalServerError}
 	}
-	return authPageOutput{kind: authPageMFAExpired}
+	return authPageOutput{kind: authPageMFACanceled}
 }
 
 func (h *Handler) mfaTOTP(request *http.Request) authPageOutput {

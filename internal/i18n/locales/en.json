@@ -1204,6 +1204,7 @@
   "setup.confirm_password": "Confirm password",
   "setup.create_owner": "Create owner account",
   "errors.oidc_signin": "The identity provider sign-in could not be completed.",
+  "errors.mfa_ended": "The verification attempt ended. It may have expired or had too many failed attempts. Sign in again to retry.",
   "errors.mfa_verification": "The verification code is invalid.",
   "errors.mfa_recovery": "The recovery code is invalid.",
   "errors.mfa_passkey": "The passkey verification failed.",

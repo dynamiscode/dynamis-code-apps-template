@@ -1,7 +1,7 @@
 {
   "alpine-components.js": {
-    "bytes": 148246,
-    "sha256": "5e7b67339b01b397d6d1f16c47ac3ed491e5e5fff1737dc828e5dfd3858c5fac",
+    "bytes": 148520,
+    "sha256": "eda88ecde4cbd5d06d616db2717b001b7a3f4f52235786a188efb5bd87a1541b",
     "reason": "App-owned forms, dialogs, live updates, notification rollback, guarded HTMX swaps, and draft recovery; actions remain server-authorized."
   },
   "dashboard-navigation.js": {

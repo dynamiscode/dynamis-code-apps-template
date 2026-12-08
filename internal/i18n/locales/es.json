@@ -1204,6 +1204,7 @@
   "setup.confirm_password": "Confirmar contraseña",
   "setup.create_owner": "Crear cuenta propietaria",
   "errors.oidc_signin": "No se pudo completar el inicio de sesión con el proveedor de identidad.",
+  "errors.mfa_ended": "El intento de verificación terminó. Puede haber caducado o haber tenido demasiados intentos fallidos. Inicia sesión de nuevo para volver a intentarlo.",
   "errors.mfa_verification": "El código de verificación no es válido.",
   "errors.mfa_recovery": "El código de recuperación no es válido.",
   "errors.mfa_passkey": "La verificación de la llave de acceso falló.",

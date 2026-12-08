@@ -50,6 +50,10 @@ func TestMFACancelRevokesOnlyCurrentChallenge(t *testing.T) {
 	if cancel.Code != http.StatusSeeOther || cancel.Header().Get("Location") != "/login" {
 		t.Fatalf("cancel status = %d, location = %q", cancel.Code, cancel.Header().Get("Location"))
 	}
+	login := request(handler, http.MethodGet, cancel.Header().Get("Location"), nil, nil, nil)
+	if login.Code != http.StatusOK || strings.Contains(login.Body.String(), "The verification attempt ended.") {
+		t.Fatal("cancel did not return to login without an expiration notice")
+	}
 	for _, name := range []string{"mfa_challenge", "mfa_csrf", "mfa_return_to"} {
 		if cookie := responseCookie(cancel, name); cookie.MaxAge != -1 {
 			t.Errorf("%s cookie was not cleared", name)
@@ -61,7 +65,7 @@ func TestMFACancelRevokesOnlyCurrentChallenge(t *testing.T) {
 	replay := request(handler, http.MethodPost, "/mfa/totp", url.Values{
 		"csrf": {csrf.Value}, "code": {webTOTPCode(enrollment.Secret, time.Now())},
 	}, cookies, nil)
-	if replay.Code != http.StatusSeeOther || replay.Header().Get("Location") != "/login" || responseCookie(replay, "session").Value != "" {
+	if replay.Code != http.StatusSeeOther || replay.Header().Get("Location") != "/login?mfa=ended" || responseCookie(replay, "session").Value != "" {
 		t.Fatalf("canceled challenge replay status = %d, location = %q", replay.Code, replay.Header().Get("Location"))
 	}
 	if _, err := auth.MFALoginOptions(ctx, other.Token); err != nil {

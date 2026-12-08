@@ -174,7 +174,14 @@
 				const credential = await navigator.credentials.get({ publicKey: options.publicKey });
 				const response = { id: credential.id, rawId: encodeCredential(credential.rawId), type: credential.type, response: { clientDataJSON: encodeCredential(credential.response.clientDataJSON), authenticatorData: encodeCredential(credential.response.authenticatorData), signature: encodeCredential(credential.response.signature), userHandle: credential.response.userHandle ? encodeCredential(credential.response.userHandle) : null } };
 				const result = await fetch("/mfa/passkey", { method: "POST", headers: { "Content-Type": "application/json", "X-MFA-CSRF": button.dataset.csrf }, body: JSON.stringify(response) });
-				if (result.ok) {
+				if (result.redirected) {
+					const target = new URL(result.url, window.location.href);
+					if (target.origin === window.location.origin && target.pathname === "/login") {
+						window.location = target.href;
+					} else {
+						window.location.reload();
+					}
+				} else if (result.ok) {
 					window.location = result.headers.get("X-MFA-Return-To") || "/";
 				} else {
 					window.location.reload();

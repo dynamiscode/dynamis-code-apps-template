@@ -22,6 +22,7 @@ const (
 	authPagePasswordReset
 	authPageMFAView
 	authPageMFAExpired
+	authPageMFACanceled
 	authPageMFAVerified
 	authPagePasskeyVerified
 	authPageVerification
@@ -136,9 +137,13 @@ func (h *Handler) serveAuthPage(view func(*http.Request) authPageOutput) http.Ha
 				h.setMFAFormCookie(writer, result.data.CSRF, result.expires)
 			}
 			h.render(writer, result.status, "mfa.html", result.data)
-		case authPageMFAExpired:
+		case authPageMFAExpired, authPageMFACanceled:
 			h.clearMFAChallengeCookies(writer)
-			h.redirect(writer, request, "/login")
+			if result.kind == authPageMFAExpired {
+				h.redirect(writer, request, "/login?mfa=ended")
+			} else {
+				h.redirect(writer, request, "/login")
+			}
 		case authPageMFAVerified:
 			h.redirect(writer, request, h.completeMFASession(writer, request, result.session))
 		case authPagePasskeyVerified:
@@ -245,10 +250,14 @@ func (h *Handler) loginView(request *http.Request) authPageOutput {
 	if err != nil {
 		return authPageOutput{status: http.StatusInternalServerError}
 	}
-	return authPageOutput{kind: authPageLogin, status: http.StatusOK, data: viewmodel.PageData{
+	data := viewmodel.PageData{
 		Title: "Sign in", CSRF: token, OIDCProviders: h.providers(),
 		ReturnTo: h.invitationLoginReturnTo(request, request.URL.Query().Get("return_to")),
-	}}
+	}
+	if request.URL.Query().Get("mfa") == "ended" {
+		data.Error = h.catalog.Translate(h.resolvePageLocale(request.Context(), data), "errors.mfa_ended", nil)
+	}
+	return authPageOutput{kind: authPageLogin, status: http.StatusOK, data: data}
 }
 
 func (h *Handler) setupView(request *http.Request) authPageOutput {

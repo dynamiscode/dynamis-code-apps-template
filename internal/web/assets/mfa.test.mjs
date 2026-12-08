@@ -84,7 +84,7 @@ function load({ login = false, enroll = false, supported = true, credentialsGet,
   };
   const window = {
     PublicKeyCredential: supported ? function PublicKeyCredential() {} : undefined,
-    location: { reloads: 0, reload() { this.reloads++; } }
+    location: { href: "https://example.test/mfa", origin: "https://example.test", reloads: 0, reload() { this.reloads++; } }
   };
   const navigator = { credentials: { get: credentialsGet, create: credentialsCreate || (async () => {}) } };
   const fetch = fetchImpl || (async () => { throw new TypeError("no fetch stub"); });
@@ -130,6 +130,32 @@ test("login: other errors reload the page", async () => {
   await env.loginButton.listeners.click();
   assert.equal(env.window.location.reloads, 1);
   assert.equal(env.notice.current, null);
+});
+
+test("login: expired passkey challenge follows the explained login redirect", async () => {
+  const credential = { id: "id", rawId: new Uint8Array([1]), type: "public-key", response: {
+    clientDataJSON: new Uint8Array([1]), authenticatorData: new Uint8Array([1]), signature: new Uint8Array([1])
+  } };
+  const env = load({
+    login: true,
+    credentialsGet: async () => credential,
+    fetchImpl: async () => ({ ok: true, redirected: true, url: "https://example.test/login?mfa=ended" })
+  });
+  await env.loginButton.listeners.click();
+  assert.equal(env.window.location, "https://example.test/login?mfa=ended");
+});
+
+test("login: unexpected passkey redirect reloads instead of navigating away", async () => {
+  const credential = { id: "id", rawId: new Uint8Array([1]), type: "public-key", response: {
+    clientDataJSON: new Uint8Array([1]), authenticatorData: new Uint8Array([1]), signature: new Uint8Array([1])
+  } };
+  const env = load({
+    login: true,
+    credentialsGet: async () => credential,
+    fetchImpl: async () => ({ ok: true, redirected: true, url: "https://other.example/login?mfa=ended" })
+  });
+  await env.loginButton.listeners.click();
+  assert.equal(env.window.location.reloads, 1);
 });
 
 test("enrollment: server error detail is shown and buttons re-enable without reload", async () => {
