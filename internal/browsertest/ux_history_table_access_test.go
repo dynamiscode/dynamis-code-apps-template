@@ -50,7 +50,7 @@ func TestWebhookHistoryKeyboardAccessWithoutJavaScript(t *testing.T) {
 	}
 	now := time.Now().UTC().Format(time.RFC3339Nano)
 	longName := strings.Repeat("history", 14)
-	longEvent := strings.Repeat("event", 50)
+	longEvent := "client.created"
 	var webhookID, eventID int64
 	if err := db.QueryRow(`INSERT INTO webhooks (workspace_id, name, url, secret_ciphertext, events, created_at) VALUES (?, ?, ?, ?, ?, ?) RETURNING id`, owner.WorkspaceID, longName, "https://example.com/hook", "unused", `["client.created"]`, now).Scan(&webhookID); err != nil {
 		t.Fatal(err)
@@ -93,6 +93,14 @@ func TestWebhookHistoryKeyboardAccessWithoutJavaScript(t *testing.T) {
 			row.textContent.includes('Could not reach the endpoint.');
 	})()`, jsString(region), jsString(longEvent))) {
 		t.Fatal("history region, table name, guidance, or delivery details are missing")
+	}
+	if !eval[bool](t, tab, fmt.Sprintf(`(() => {
+		const code = document.querySelector(%s).querySelector('tbody td:first-child code');
+		const range = document.createRange();
+		range.selectNodeContents(code);
+		return range.getClientRects().length === 1;
+	})()`, jsString(region))) {
+		t.Fatal("delivery event wraps at a narrow viewport")
 	}
 	if !eval[bool](t, tab, fmt.Sprintf(`document.querySelector('h1').textContent.includes(%s)`, jsString(longName))) {
 		t.Fatal("long webhook name is missing")

@@ -196,7 +196,7 @@ func TestSecurityPageUsesTemplAndPreservesFactorForms(t *testing.T) {
 		"csrf": {session.CSRFSecret}, "password": {"wrong-password"},
 	}, cookies, nil)
 	if start.Code != http.StatusUnauthorized || !strings.Contains(start.Body.String(), `tabindex="-1"`) ||
-		!strings.Contains(start.Body.String(), "Fresh authentication failed.") {
+		!strings.Contains(start.Body.String(), "Check your current password or sign in again") {
 		t.Fatalf("invalid TOTP enrollment status = %d; missing accessible failure feedback", start.Code)
 	}
 	if !strings.Contains(start.Body.String(), `action="/security/totp/start"`) || !strings.Contains(start.Body.String(), `id="passkey-enroll"`) {

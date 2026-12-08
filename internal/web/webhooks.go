@@ -94,6 +94,14 @@ func (h *Handler) renderWebhooksPageForPrincipalWithStatus(
 		CanRotateWebhook: principal.Permissions["webhooks:rotate"], WebhookSecretKeyConfigured: h.webhooks.SecretKeyConfigured(),
 		CanReadWebhook: principal.Permissions[identity.WebhooksRead],
 	}
+	if status != http.StatusOK && request.Method == http.MethodPost && request.PostForm.Get("action") == "create" && data.CanCreateWebhook {
+		data.WebhookDraftName = request.PostForm.Get("name")
+		data.WebhookDraftURL = request.PostForm.Get("url")
+		data.WebhookDraftEvents = make(map[string]bool, len(request.PostForm["events"]))
+		for _, event := range request.PostForm["events"] {
+			data.WebhookDraftEvents[event] = true
+		}
+	}
 	if h.webhooks.SecretKeyConfigured() {
 		var err error
 		if data.CanCreateWebhook {

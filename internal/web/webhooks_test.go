@@ -278,6 +278,72 @@ func TestWebhookSecretSurvivesReadbackFailure(t *testing.T) {
 	}
 }
 
+func TestWebhookCreateFailureRetainsNonSecretDraft(t *testing.T) {
+	handler, _, auth, service, workspaceID, owner, raw := webhookWebTest(t)
+	ctx := context.Background()
+	principal := mustPrincipal(t, auth, owner.UserID, workspaceID, identity.WebhooksRead)
+	token, err := auth.CreateAPIToken(ctx, principal, "authority", []identity.Permission{"clients:read"}, nil, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := auth.CreateSession(ctx, owner.UserID, "local", "", time.Hour, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cookies := []*http.Cookie{{Name: "session", Value: session.Secret}, {Name: "csrf", Value: session.CSRFSecret}}
+	base := "/workspaces/" + workspaceID.String() + "/settings/webhooks"
+	for _, tc := range []struct {
+		name    string
+		failure error
+		message string
+	}{
+		{"invalid endpoint", nil, "The webhook input is invalid."},
+		{"operational failure", errors.New("private failure detail"), "The webhook could not be created."},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			raw.webhooks = webhookActionFailure{webhookManager: service, action: "create", err: tc.failure}
+			if tc.failure == nil {
+				raw.webhooks = service
+			}
+			page := request(handler, http.MethodGet, base, nil, cookies, nil)
+			response := request(handler, http.MethodPost, base, url.Values{
+				"action": {"create"}, "csrf": {session.CSRFSecret}, "form_nonce": {webhookFormNonce(t, page.Body.String(), base)},
+				"name": {"Draft & name"}, "url": {"http://hooks.example.test/events"}, "events": {"client.created", "client.deleted"},
+				"token_id": {token.ID.String()}, "secret": {"submitted-secret"}, "token": {"submitted-token"},
+			}, cookies, nil)
+			body := response.Body.String()
+			if response.Code != http.StatusUnprocessableEntity || !strings.Contains(body, tc.message) {
+				t.Fatalf("failure status = %d, expected %q", response.Code, tc.message)
+			}
+			for _, field := range []struct{ id, value string }{
+				{"webhook-name", "Draft &amp; name"}, {"webhook-url", "http://hooks.example.test/events"},
+			} {
+				tag := regexp.MustCompile(`<input[^>]*id="` + field.id + `"[^>]*>`).FindString(body)
+				if !strings.Contains(tag, `value="`+field.value+`"`) {
+					t.Errorf("%s did not retain its value: %s", field.id, tag)
+				}
+			}
+			for _, event := range []struct {
+				name    string
+				checked bool
+			}{{"client.created", true}, {"client.updated", false}, {"client.archived", false}, {"client.deleted", true}} {
+				tag := regexp.MustCompile(`<input[^>]*value="` + regexp.QuoteMeta(event.name) + `"[^>]*>`).FindString(body)
+				if tag == "" || strings.Contains(tag, `checked="checked"`) != event.checked {
+					t.Errorf("event %s has wrong selection: %s", event.name, tag)
+				}
+			}
+			option := regexp.MustCompile(`<option[^>]*value="` + regexp.QuoteMeta(token.ID.String()) + `"[^>]*>`).FindString(body)
+			if option == "" || strings.Contains(option, "selected") || strings.Contains(body, token.Secret) || strings.Contains(body, "submitted-secret") || strings.Contains(body, "submitted-token") || strings.Contains(body, "private failure detail") || strings.Contains(body, "Copy this webhook secret now") {
+				t.Fatal("failure retained a token selection or exposed a secret")
+			}
+			registered, err := service.List(ctx, principal, workspaceID)
+			if err != nil || len(registered) != 0 {
+				t.Fatalf("failed create registered a webhook: %v, %v", registered, err)
+			}
+		})
+	}
+}
+
 func TestWebhookSecretKeyErrorIsActionable(t *testing.T) {
 	handler, _, auth, service, workspaceID, owner, rawHandler := webhookWebTest(t)
 	ctx := context.Background()

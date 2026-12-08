@@ -209,6 +209,7 @@ main:has(> .account-page) { width: min(72rem, 100%); padding: 0; }
 .row, .actions { display: flex; gap: .75rem; align-items: end; }
 .row input { flex: 1; }
 .table-scroll { overflow-x: auto; }
+.table-scroll[aria-describedby="webhook-deliveries-scroll-help"] td:first-child { min-width: 12rem; }
 .confirmation { display: flex; gap: .5rem; align-items: flex-start; min-height: 2.75rem; white-space: normal; }
 .confirmation input { margin-top: .35rem; }
 fieldset label:has(> input[type="checkbox"]), fieldset label:has(> input[type="radio"]) { display: flex; align-items: center; gap: .5rem; min-height: 2.75rem; margin-top: 0; }

@@ -277,6 +277,9 @@ type PageData struct {
 	WebhookSecretKeyConfigured       bool
 	WebhookReadbackFailed            bool
 	WebhookCreateNonce               string
+	WebhookDraftName                 string
+	WebhookDraftURL                  string
+	WebhookDraftEvents               map[string]bool
 	WebhookRotateNonce               string
 	WebhookRotateNonces              map[webhooks.WebhookID]string
 }

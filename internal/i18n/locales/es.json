@@ -1213,7 +1213,7 @@
   "errors.mfa_verification": "El código de verificación no es válido.",
   "errors.mfa_recovery": "El código de recuperación no es válido.",
   "errors.mfa_passkey": "La verificación de la llave de acceso falló.",
-  "errors.mfa_fresh": "La autenticación reciente falló.",
+  "errors.mfa_fresh": "No se pudo verificar tu identidad. Comprueba tu contraseña actual o inicia sesión de nuevo y vuelve a intentarlo.",
   "errors.mfa_remove_authenticator": "No se pudo eliminar la aplicación autenticadora.",
   "errors.mfa_remove_passkey": "No se pudo eliminar la llave de acceso.",
   "errors.not_found": "No encontrado",

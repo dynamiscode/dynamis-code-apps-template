@@ -1213,7 +1213,7 @@
   "errors.mfa_verification": "The verification code is invalid.",
   "errors.mfa_recovery": "The recovery code is invalid.",
   "errors.mfa_passkey": "The passkey verification failed.",
-  "errors.mfa_fresh": "Fresh authentication failed.",
+  "errors.mfa_fresh": "Could not verify your identity. Check your current password or sign in again, then retry.",
   "errors.mfa_remove_authenticator": "The authenticator could not be removed.",
   "errors.mfa_remove_passkey": "The passkey could not be removed.",
   "errors.not_found": "Not Found",

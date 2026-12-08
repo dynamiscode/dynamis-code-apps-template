@@ -486,7 +486,7 @@ func webhooksPage(data viewmodel.PageData) templ.Component {
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 38, "\" method=\"post\" data-persist=\"webhook-create\" data-unsaved-warning><input type=\"hidden\" name=\"csrf\" value=\"")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 38, "\" method=\"post\" data-unsaved-warning><input type=\"hidden\" name=\"csrf\" value=\"")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
@@ -516,11 +516,11 @@ func webhooksPage(data viewmodel.PageData) templ.Component {
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					templ_7745c5c3_Err = molecules.TextField("webhook-name", data.T("webhooks.name"), templ.Attributes{"name": "name", "required": true, "maxlength": "100", "data-trim": true}).Render(ctx, templ_7745c5c3_Buffer)
+					templ_7745c5c3_Err = molecules.TextField("webhook-name", data.T("webhooks.name"), templ.Attributes{"name": "name", "value": data.WebhookDraftName, "required": true, "maxlength": "100", "data-trim": true}).Render(ctx, templ_7745c5c3_Buffer)
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					templ_7745c5c3_Err = molecules.TextField("webhook-url", data.T("webhooks.endpoint"), templ.Attributes{"name": "url", "type": "url", "required": true, "maxlength": "2048", "aria-describedby": "webhook-url-help", "data-trim": true}).Render(ctx, templ_7745c5c3_Buffer)
+					templ_7745c5c3_Err = molecules.TextField("webhook-url", data.T("webhooks.endpoint"), templ.Attributes{"name": "url", "value": data.WebhookDraftURL, "type": "url", "required": true, "maxlength": "2048", "aria-describedby": "webhook-url-help", "data-trim": true}).Render(ctx, templ_7745c5c3_Buffer)
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
@@ -655,19 +655,19 @@ func webhooksPage(data viewmodel.PageData) templ.Component {
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					templ_7745c5c3_Err = webhookEventCheckbox("client.created").Render(ctx, templ_7745c5c3_Buffer)
+					templ_7745c5c3_Err = webhookEventCheckbox("client.created", data.WebhookDraftEvents).Render(ctx, templ_7745c5c3_Buffer)
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					templ_7745c5c3_Err = webhookEventCheckbox("client.updated").Render(ctx, templ_7745c5c3_Buffer)
+					templ_7745c5c3_Err = webhookEventCheckbox("client.updated", data.WebhookDraftEvents).Render(ctx, templ_7745c5c3_Buffer)
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					templ_7745c5c3_Err = webhookEventCheckbox("client.archived").Render(ctx, templ_7745c5c3_Buffer)
+					templ_7745c5c3_Err = webhookEventCheckbox("client.archived", data.WebhookDraftEvents).Render(ctx, templ_7745c5c3_Buffer)
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					templ_7745c5c3_Err = webhookEventCheckbox("client.deleted").Render(ctx, templ_7745c5c3_Buffer)
+					templ_7745c5c3_Err = webhookEventCheckbox("client.deleted", data.WebhookDraftEvents).Render(ctx, templ_7745c5c3_Buffer)
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
@@ -1094,7 +1094,7 @@ func webhooksPage(data viewmodel.PageData) templ.Component {
 }
 
 // webhookEventCheckbox renders one event toggle with its code-formatted event name.
-func webhookEventCheckbox(event string) templ.Component {
+func webhookEventCheckbox(event string, selected map[string]bool) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 		if templ_7745c5c3_CtxErr := ctx.Err(); templ_7745c5c3_CtxErr != nil {
@@ -1131,6 +1131,7 @@ func webhookEventCheckbox(event string) templ.Component {
 		})
 		templ_7745c5c3_Err = atoms.CheckboxWithLabel(atoms.CheckboxProps{
 			Name:       "events",
+			Checked:    selected[event],
 			LabelClass: "justify-start",
 			Attrs:      templ.Attributes{"value": event},
 		}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var55), templ_7745c5c3_Buffer)
@@ -1165,7 +1166,7 @@ func webhookEventCode(event string) templ.Component {
 		var templ_7745c5c3_Var57 string
 		templ_7745c5c3_Var57, templ_7745c5c3_Err = templ.JoinStringErrs(event)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `webhooks.templ`, Line: 182, Col: 14}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `webhooks.templ`, Line: 183, Col: 14}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var57))
 		if templ_7745c5c3_Err != nil {

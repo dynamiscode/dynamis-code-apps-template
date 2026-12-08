@@ -733,7 +733,7 @@ func TestSecurityPageUsesTemplAndRetainsCredentialBoundaries(t *testing.T) {
 	badPassword := request(handler, http.MethodPost, "/security/totp/start", url.Values{
 		"csrf": {session.CSRFSecret}, "password": {"wrong-password"},
 	}, cookies, nil)
-	if badPassword.Code != http.StatusUnauthorized || !strings.Contains(badPassword.Body.String(), "Fresh authentication failed.") || !strings.Contains(badPassword.Body.String(), `id="security-heading"`) {
+	if badPassword.Code != http.StatusUnauthorized || !strings.Contains(badPassword.Body.String(), "Check your current password or sign in again") || !strings.Contains(badPassword.Body.String(), `id="security-heading"`) {
 		t.Fatalf("reauthentication failure = %d, %s", badPassword.Code, badPassword.Body.String())
 	}
 
