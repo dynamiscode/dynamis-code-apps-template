@@ -161,6 +161,7 @@ func TestManagedWorkspaceDeletionAndRecoveryJourney(t *testing.T) {
 	run(t, owner, chromedp.Focus(`button[value="schedule"]`), chromedp.KeyEvent("\r"))
 	waitVisible(t, owner, `button[value="cancel"]`)
 	run(t, owner, chromedp.Focus(`button[value="cancel"]`), chromedp.KeyEvent("\r"))
+	eventuallyWithin(t, owner, `document.querySelector('button[value="cancel"]') === null`, "scheduled deletion was not canceled", navigationWait)
 	waitVisible(t, owner, `button[value="delete"]`)
 	run(t, owner, chromedp.Focus(`input[name="confirm"]`), chromedp.KeyEvent(" "))
 	run(t, owner, chromedp.Focus(`button[value="delete"]`), chromedp.KeyEvent("\r"))
