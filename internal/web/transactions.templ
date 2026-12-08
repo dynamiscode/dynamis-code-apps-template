@@ -4,6 +4,7 @@ import "strconv"
 import "net/url"
 import organisms "example.com/dynamis-code/apps-template/internal/web/components/organisms"
 import molecules "example.com/dynamis-code/apps-template/internal/web/components/molecules"
+import atoms "example.com/dynamis-code/apps-template/internal/web/components/atoms"
 import templates "example.com/dynamis-code/apps-template/internal/web/components/templates"
 import "example.com/dynamis-code/apps-template/internal/clients"
 import "example.com/dynamis-code/apps-template/internal/transactions"
@@ -188,7 +189,7 @@ templ transactionsResults(data viewmodel.PageData, rows []transactionsRow, sourc
    <nav class="flex flex-wrap gap-2 sm:hidden" aria-label={ data.T("clients.sort_label") }>
     for _, column := range data.ListColumns {
      if column.Visible && column.SortHref != "" {
-      <a class="btn btn-sm btn-outline" href={ templ.SafeURL(column.SortHref) } { actionattrs.ScalarAttributes(molecules.ListLiveLinkAttributes(data, column.SortHref))... }>{ data.T(column.LabelKey) }</a>
+      @atoms.Anchor(atoms.AnchorProps{Href: column.SortHref, Label: data.T(column.LabelKey), Class: "btn btn-sm btn-outline", Attrs: actionattrs.From(molecules.ListLiveLinkAttributes(data, column.SortHref))})
      }
     }
    </nav>

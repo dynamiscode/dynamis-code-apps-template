@@ -153,8 +153,8 @@ func TestManagedGrantMCPConsent(t *testing.T) {
 	if _, err := files.Upload(ctx, fileActor, child, "within.txt", strings.NewReader("1234567890"), identity.AuditContext{}); err != nil {
 		t.Fatalf("MCP-set retained limit blocked valid upload: %v", err)
 	}
-	limits["expectedRevision"] = refreshRevision()
 	limits["clients"] = 3
+	limits["expectedRevision"] = refreshRevision()
 	if result := callTool(t, manager, "managed_limits_update_v1", limits); result.IsError {
 		t.Fatalf("set client ceiling: %s", contentText(result))
 	}

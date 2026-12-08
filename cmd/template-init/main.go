@@ -455,6 +455,9 @@ func disableReminderSource(relative string, raw []byte) []byte {
 		value = removeLinesContaining(value, "handler.EnableScheduling(")
 		value = strings.ReplaceAll(value, `{"reminder-authority", "workspace_reminder_authority"}, `, "")
 		value = strings.ReplaceAll(value, `"reminder-authority", `, "")
+	case "internal/web/ux_pending_admin_authority_test.go":
+		value = removeLinesContaining(value, `{"reminder-authority", "workspace_reminder_authority"},`)
+		value = strings.ReplaceAll(value, `"reminder-authority", `, "")
 	case "internal/web/settings_pages.templ":
 		value = removeText(value, "\t\t\tif data.CanManage {\n\t\t\t\t<a class=\"btn btn-outline\" href={ \"/workspaces/\" + data.Workspace.ID.String() + \"/settings/reminder-authority\"", "\t\t\tif data.Workspace.Role == identity.Owner {")
 	case "internal/web/settings_pages_templ.go":

@@ -26,6 +26,9 @@ var reviewedTemplateScripts = map[string]map[string]string{
 		"8374d4789b13adab479e10c48e15a1c2b7f79206665d4f9e40ecfb6d8273efe6": "Loads the reviewed notes-editor.js asset; its contents are pinned in scripts/reviewed-browser-scripts.json",
 		"d0891fedd35de3513f48836c56a24ba25eca7423aa6b264d8a180b621d671b2a": "Empty script body carries localized data attributes",
 	},
+	"internal/web/components/templates/workspace.templ": {
+		"39f7617b9e522d9dd2f6019db571437d4a91e2703cd37530b3dab218de3c6ddf": "Loads the reviewed dashboard navigation asset; its contents are pinned in scripts/reviewed-browser-scripts.json",
+	},
 }
 
 // These fixed Alpine bindings only call the reviewed first-party script.
@@ -34,6 +37,8 @@ var reviewedExecutableAttributes = map[string]map[string]int{
 	"internal/web/catalog.templ":                               {`x-data="listScreen"`: 1},
 	"internal/web/clients_list.templ":                          {`x-data="listScreen"`: 1},
 	"internal/web/engagement_list.templ":                       {`x-data="listScreen"`: 1},
+	"internal/web/intake.templ":                                {`x-bind:hidden="false"`: 1},
+	"internal/web/members.templ":                               {`x-data="listScreen"`: 1},
 	"internal/web/public_intake.templ":                         {`x-data="pageBehaviors"`: 1},
 	"internal/web/transactions.templ":                          {`x-data="listScreen"`: 1},
 	"internal/web/engagement_new.templ":                        {`x-data="engagementClientPicker"`: 1, `x-data="engagementNotesEditor"`: 1},
