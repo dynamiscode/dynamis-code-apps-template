@@ -51,6 +51,14 @@ func TestManagedGrantRESTConsent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	manager, err := service.Authorize(ctx, user, rootID, "invitations:create")
+	if err != nil {
+		t.Fatal(err)
+	}
+	createOnlyToken, err := service.CreateAPIToken(ctx, manager, "limits writer", []identity.Permission{"invitations:create", identity.WorkspaceUpdate}, nil, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
 	managerPath := "/api/v1/workspaces/" + root + "/managed-workspaces/" + child.String() + "/grants"
 	ownerPath := "/api/v1/workspaces/" + child.String() + "/management/grants"
 	call := func(method, path, body, token string, expected int) []byte {
@@ -89,15 +97,53 @@ func TestManagedGrantRESTConsent(t *testing.T) {
 		t.Fatalf("approved grants: %+v %v", view, err)
 	}
 	limitsPath := "/api/v1/workspaces/" + root + "/managed-workspaces/" + child.String() + "/limits"
-	call(http.MethodPut, limitsPath, `{"descendants":0}`, managerToken, http.StatusBadRequest)
-	call(http.MethodPut, limitsPath, `{"descendants":0,"memberships":null,"clients":3,"retainedBytes":10}`, managerToken, http.StatusNoContent)
-	call(http.MethodPut, limitsPath, `{"descendants":1,"memberships":2}`, managerToken, http.StatusNoContent)
+	limitRevision := func() int64 {
+		t.Helper()
+		var result struct {
+			Revision *int64 `json:"revision"`
+		}
+		if err := json.Unmarshal(call(http.MethodGet, limitsPath, "", managerToken, http.StatusOK), &result); err != nil || result.Revision == nil {
+			t.Fatalf("limits revision missing: %+v, %v", result, err)
+		}
+		return *result.Revision
+	}
+	if revision := limitRevision(); revision != 0 {
+		t.Fatalf("initial limits revision = %d, want 0", revision)
+	}
+	revisionPath := limitsPath + "/revision"
+	call(http.MethodGet, limitsPath, "", createOnlyToken.Secret, http.StatusForbidden)
+	if result := string(call(http.MethodGet, revisionPath, "", createOnlyToken.Secret, http.StatusOK)); strings.TrimSpace(result) != `{"revision":0}` {
+		t.Fatalf("write-only revision response = %s", result)
+	}
+	for _, revision := range []string{"", `"expectedRevision":null,`, `"expectedRevision":-1,`, `"expectedRevision":1.5,`, `"expectedRevision":"0",`, `"expectedRevision":9223372036854775808,`} {
+		response := serveAuthorized(handler, http.MethodPut, limitsPath, `{`+revision+`"descendants":0,"memberships":null}`, managerToken, nil)
+		assertProblem(t, response, http.StatusBadRequest, "invalid-request")
+	}
+	call(http.MethodPut, limitsPath, `{"expectedRevision":0,"descendants":0}`, managerToken, http.StatusBadRequest)
+	call(http.MethodPut, limitsPath, `{"expectedRevision":0,"descendants":0,"memberships":null,"clients":3,"retainedBytes":10}`, createOnlyToken.Secret, http.StatusNoContent)
+	firstRevision := limitRevision()
+	call(http.MethodPut, limitsPath, `{"expectedRevision":`+strconv.FormatInt(firstRevision, 10)+`,"descendants":1,"memberships":2}`, managerToken, http.StatusNoContent)
 	if result := string(call(http.MethodGet, limitsPath, "", managerToken, http.StatusOK)); !strings.Contains(result, `"clients":3`) || !strings.Contains(result, `"memberships":2`) || !strings.Contains(result, `"retainedBytes":10`) {
 		t.Fatalf("legacy limit update did not preserve ceilings: %s", result)
 	}
-	call(http.MethodPut, limitsPath, `{"descendants":0,"memberships":null,"clients":null,"retainedBytes":10}`, managerToken, http.StatusNoContent)
+	secondRevision := limitRevision()
+	call(http.MethodPut, limitsPath, `{"expectedRevision":`+strconv.FormatInt(secondRevision, 10)+`,"descendants":0,"memberships":null,"clients":3,"retainedBytes":10}`, managerToken, http.StatusNoContent)
+	thirdRevision := limitRevision()
+	if firstRevision == secondRevision || secondRevision == thirdRevision || firstRevision == thirdRevision {
+		t.Fatalf("limits revisions did not advance across ABA: %d, %d, %d", firstRevision, secondRevision, thirdRevision)
+	}
+	stale := serveAuthorized(handler, http.MethodPut, limitsPath, `{"expectedRevision":`+strconv.FormatInt(firstRevision, 10)+`,"descendants":9,"memberships":null}`, managerToken, nil)
+	assertProblem(t, stale, http.StatusConflict, "managed-limits-stale")
+	if result := string(call(http.MethodGet, limitsPath, "", managerToken, http.StatusOK)); !strings.Contains(result, `"descendants":0`) || !strings.Contains(result, `"clients":3`) || !strings.Contains(result, `"retainedBytes":10`) {
+		t.Fatalf("stale update changed limits: %s", result)
+	}
+	call(http.MethodPut, limitsPath, `{"expectedRevision":`+strconv.FormatInt(thirdRevision, 10)+`,"descendants":0,"memberships":null,"clients":null,"retainedBytes":10}`, managerToken, http.StatusNoContent)
 	if result := string(call(http.MethodGet, limitsPath, "", managerToken, http.StatusOK)); !strings.Contains(result, `"descendants":0`) || !strings.Contains(result, `"memberships":null`) || !strings.Contains(result, `"retainedBytes":10`) {
 		t.Fatalf("limits view: %s", result)
+	}
+	currentRevision := limitRevision()
+	if result := strings.TrimSpace(string(call(http.MethodGet, revisionPath, "", createOnlyToken.Secret, http.StatusOK))); result != `{"revision":`+strconv.FormatInt(currentRevision, 10)+`}` {
+		t.Fatalf("write-only revision response = %s", result)
 	}
 	call(http.MethodGet, "/api/v1/workspaces/"+child.String()+"/management/limits", "", ownerToken.Secret, http.StatusOK)
 	call(http.MethodGet, "/api/v1/workspaces/"+child.String()+"/clients", "", managerToken, http.StatusNotFound)
@@ -113,11 +159,24 @@ func TestManagedGrantRESTConsent(t *testing.T) {
 		return ""
 	}
 	var stdout, stderr bytes.Buffer
-	if code := appctl.Run([]string{"management", "limits-set", "--workspace", root, "--target", child.String(), "--limits", `{"descendants":null,"memberships":2,"clients":null,"retainedBytes":10}`, "--confirm"}, env, &stdout, &stderr); code != 0 {
+	if code := appctl.Run([]string{"management", "limits-set", "--workspace", root, "--target", child.String(), "--expected-revision", strconv.FormatInt(currentRevision, 10), "--limits", `{"descendants":null,"memberships":2,"clients":null,"retainedBytes":10}`, "--confirm"}, env, &stdout, &stderr); code != 0 {
 		t.Fatalf("CLI limits update: %d %s", code, stderr.String())
 	}
 	if result := string(call(http.MethodGet, limitsPath, "", managerToken, http.StatusOK)); !strings.Contains(result, `"memberships":2`) {
 		t.Fatalf("CLI limits did not apply: %s", result)
+	}
+	var grandchild identity.WorkspaceID
+	if err := db.QueryRow(`INSERT INTO workspaces (name, created_at) VALUES (?, ?) RETURNING id`, "Grandchild", now).Scan(&grandchild); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO managed_workspace_relationships (workspace_id, managing_workspace_id, created_at) VALUES (?, ?, ?)`, grandchild, child, now); err != nil {
+		t.Fatal(err)
+	}
+	nonDirectPath := "/api/v1/workspaces/" + root + "/managed-workspaces/" + grandchild.String() + "/limits/revision"
+	nonDirect := serveAuthorized(handler, http.MethodGet, nonDirectPath, "", createOnlyToken.Secret, nil)
+	assertProblem(t, nonDirect, http.StatusForbidden, "forbidden")
+	if strings.Contains(nonDirect.Body.String(), `"revision"`) {
+		t.Fatalf("non-direct response exposed revision: %s", nonDirect.Body.String())
 	}
 	stdout.Reset()
 	stderr.Reset()
@@ -140,6 +199,16 @@ func TestManagedGrantRESTConsent(t *testing.T) {
 	if err := json.Unmarshal(call(http.MethodGet, ownerPath, "", ownerToken.Secret, http.StatusOK), &view); err != nil || view.Direct.Limits.Exercise {
 		t.Fatalf("CLI revocation did not apply: %+v %v", view, err)
 	}
-	call(http.MethodGet, limitsPath, "", managerToken, http.StatusForbidden)
-	call(http.MethodPut, limitsPath, `{"descendants":null,"memberships":null,"clients":null,"retainedBytes":null}`, managerToken, http.StatusForbidden)
+	forbidden := serveAuthorized(handler, http.MethodGet, limitsPath, "", managerToken, nil)
+	assertProblem(t, forbidden, http.StatusForbidden, "forbidden")
+	if strings.Contains(forbidden.Body.String(), `"revision"`) {
+		t.Fatalf("forbidden limits response exposed revision: %s", forbidden.Body.String())
+	}
+	forbidden = serveAuthorized(handler, http.MethodGet, revisionPath, "", createOnlyToken.Secret, nil)
+	assertProblem(t, forbidden, http.StatusForbidden, "forbidden")
+	if strings.Contains(forbidden.Body.String(), `"revision"`) {
+		t.Fatalf("forbidden revision response exposed revision: %s", forbidden.Body.String())
+	}
+	forbidden = serveAuthorized(handler, http.MethodPut, limitsPath, `{"expectedRevision":0,"descendants":null,"memberships":null,"clients":null,"retainedBytes":null}`, managerToken, nil)
+	assertProblem(t, forbidden, http.StatusForbidden, "forbidden")
 }

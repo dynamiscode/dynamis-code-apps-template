@@ -20,7 +20,11 @@ templ ownershipPage(data ownershipPageData) {
 				<p>{ data.Page.T("ownership.propose_explanation", map[string]any{"email": data.TargetEmail}) }</p>
 				@ownershipConfirmation(data, "propose")
 			case "pending":
-				<p>{ data.Page.T("ownership.pending_owner", map[string]any{"email": data.TargetEmail}) }</p>
+				if data.TargetEmail == "" {
+					<p>{ data.Page.T("ownership.unavailable") }</p>
+				} else {
+					<p>{ data.Page.T("ownership.pending_owner", map[string]any{"email": data.TargetEmail}) }</p>
+				}
 				<p>{ data.Page.T("ownership.expires", map[string]any{"time": data.Pending.ExpiresAt.UTC().Format(time.RFC3339)}) }</p>
 				<form action={ ownershipPath(data.Workspace.ID) } method="post">
 					<input type="hidden" name="csrf" value={ data.Page.CSRF }/>

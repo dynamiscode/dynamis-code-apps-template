@@ -65,6 +65,7 @@ type authPageOutput struct {
 	expires               time.Time
 	oidcBrowser           string
 	clearOIDC             bool
+	loginCSRF             bool
 	clearOwnershipContext bool
 	ownershipProof        string
 	oidcTransaction       identity.OIDCTransaction
@@ -97,7 +98,7 @@ func (h *Handler) serveAuthPage(view func(*http.Request) authPageOutput) http.Ha
 		}
 		switch result.kind {
 		case authPageLogin:
-			if result.status == http.StatusOK {
+			if result.status == http.StatusOK || result.loginCSRF {
 				h.setCookie(writer, "login_csrf", result.data.CSRF, time.Now().Add(10*time.Minute), true)
 			}
 			h.render(writer, result.status, "login.html", result.data)

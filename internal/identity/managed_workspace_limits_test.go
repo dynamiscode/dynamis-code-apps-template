@@ -16,9 +16,24 @@ func TestManagedLimitsControlGrowthAndCurrentAuthority(t *testing.T) {
 		t.Fatal(err)
 	}
 	actor := mustAuthorize(t, s, owner.UserID, owner.WorkspaceID, WorkspaceUpdate)
+	revision, err := s.ManagedLimitsRevisionForWrite(ctx, actor, child)
+	if err != nil || revision != 0 {
+		t.Fatalf("initial revision = %d, want 0: %v", revision, err)
+	}
+	if _, err := s.ManagedLimitsRevisionForWrite(ctx, actor, owner.WorkspaceID); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("own workspace revision: %v", err)
+	}
+	unrelated := insertWorkspace(t, s, db, "Unrelated")
+	if _, err := s.ManagedLimitsRevisionForWrite(ctx, actor, unrelated); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("unrelated workspace revision: %v", err)
+	}
 	zero := int64(0)
 	if err := s.SetManagedLimits(ctx, actor, child, ManagedWorkspaceLimits{Memberships: &zero}, AuditContext{}); err != nil {
 		t.Fatal(err)
+	}
+	nextRevision, err := s.ManagedLimitsRevisionForWrite(ctx, actor, child)
+	if err != nil || nextRevision <= revision {
+		t.Fatalf("updated revision = %d, want greater than %d: %v", nextRevision, revision, err)
 	}
 	view, err := s.ManagedLimits(ctx, actor, child)
 	if err != nil || !view.Editable || view.Direct.Memberships == nil || *view.Direct.Memberships != 0 || view.Direct.Descendants != nil {
@@ -38,6 +53,9 @@ func TestManagedLimitsControlGrowthAndCurrentAuthority(t *testing.T) {
 	}
 	if _, err := db.Exec(`UPDATE managed_workspace_relationships SET grants = ? WHERE workspace_id = ?`, encodeManagementGrants(ManagementGrants{}), child); err != nil {
 		t.Fatal(err)
+	}
+	if _, err := s.ManagedLimitsRevisionForWrite(ctx, actor, child); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("revoked revision authority: %v", err)
 	}
 	if err := s.SetManagedLimits(ctx, actor, child, ManagedWorkspaceLimits{Memberships: &zero}, AuditContext{}); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("revoked authority: %v", err)

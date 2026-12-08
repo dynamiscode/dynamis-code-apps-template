@@ -7,6 +7,7 @@ import (
 	"example.com/dynamis-code/apps-template/internal/platform/id"
 	"example.com/dynamis-code/apps-template/internal/web/viewmodel"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 )
@@ -85,6 +86,22 @@ func (h *Handler) oidcLogin(request *http.Request) (result authPageOutput) {
 }
 
 func (h *Handler) oidcCallback(request *http.Request) (result authPageOutput) {
+	defer func() {
+		if result.kind != authPageLogin || result.status != http.StatusUnauthorized {
+			return
+		}
+		token, err := id.New()
+		if err != nil {
+			result = authPageOutput{status: http.StatusInternalServerError}
+			return
+		}
+		result.data.CSRF, result.loginCSRF = token, true
+		if h.invitationReturnActive(request) {
+			result.data.ReturnTo = invitationContinuePath
+		} else if h.managedInvitationActive(request) {
+			result.data.ReturnTo = managedInvitationContinuePath
+		}
+	}()
 	if h.oidc == nil {
 		result.status = http.StatusNotFound
 		return
@@ -103,19 +120,25 @@ func (h *Handler) oidcCallback(request *http.Request) (result authPageOutput) {
 			return
 		}
 	}
+	query, queryErr := url.ParseQuery(request.URL.RawQuery)
+	if queryErr != nil || len(query["state"]) > 1 || len(query["code"]) > 1 ||
+		len(query["error"]) > 1 || (len(query["code"]) > 0 && len(query["error"]) > 0) {
+		result.kind, result.status, result.data = authPageLogin, http.StatusUnauthorized, h.oidcErrorData()
+		return
+	}
 	params := OIDCCallbackParams{
 		Flow:           flow,
 		BrowserSession: browserSession,
 		StateCookie:    cookieValue(request, "oidc_state"),
-		StateQuery:     request.URL.Query().Get("state"),
-		State:          request.URL.Query().Get("state"),
+		StateQuery:     query.Get("state"),
+		State:          query.Get("state"),
 		Verifier:       cookieValue(request, "oidc_verifier"),
 		PKCEVerifier:   cookieValue(request, "oidc_verifier"),
 		Nonce:          cookieValue(request, "oidc_nonce"),
-		Code:           request.URL.Query().Get("code"),
+		Code:           query.Get("code"),
 	}
 	validationErr := validateOIDCCallbackParams(params)
-	denied := flow == "ownership" && errors.Is(validationErr, ErrMissingAuthCode) && request.URL.Query().Get("error") == "access_denied"
+	denied := flow == "ownership" && errors.Is(validationErr, ErrMissingAuthCode) && query.Get("error") == "access_denied"
 	if validationErr != nil && !denied {
 		h.logger.WarnContext(request.Context(), "oidc callback validation failed", "error", validationErr)
 		result.kind, result.status, result.data = authPageLogin, http.StatusUnauthorized, h.oidcErrorData()
@@ -162,8 +185,7 @@ func (h *Handler) oidcCallback(request *http.Request) (result authPageOutput) {
 	}
 	completion, err := h.oidc.CompleteFlow(
 		request.Context(), h.identity, request.PathValue("providerId"), browserSession,
-		request.URL.Query().Get("state"), cookieValue(request, "oidc_verifier"),
-		cookieValue(request, "oidc_nonce"), redirectURI, request.URL.Query().Get("code"),
+		params.StateQuery, params.PKCEVerifier, params.Nonce, redirectURI, params.Code,
 	)
 	if err != nil {
 		result.clearOIDC = true

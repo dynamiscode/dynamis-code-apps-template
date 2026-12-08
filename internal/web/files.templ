@@ -38,7 +38,9 @@ templ filesPage(data viewmodel.PageData, canUpload, uploaded bool, upload browse
 				</section>
 			}
 		</div>
-		<script defer src="/assets/htmx.min.js"></script>
+		if !data.ListLive && data.NavPage != "clients" && data.NavPage != "catalog" {
+			<script defer src="/assets/htmx.min.js"></script>
+		}
 		if canUpload {
 			}
 	}
@@ -50,7 +52,7 @@ templ fileListView(data viewmodel.PageData, canUpload bool) {
 			@molecules.ListSearch(data, "files.search", data.ListSearch)
 		}
 		if data.ListHasContent() || len(data.ListViews) > 0 {
-			@organisms.ListViewSwitcher(data)
+			@organisms.ListViewSwitcher(data, false)
 		}
 		if data.ListHasContent() {
 			@organisms.ListAddFilter(data)

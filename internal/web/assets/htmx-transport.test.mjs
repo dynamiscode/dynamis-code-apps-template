@@ -41,3 +41,21 @@ test("HTMX rejects unknown, non-HTML and attachment response bodies before parsi
     assert.equal(cancelled, denied, `${status} ${type} ${disposition ?? ""}`);
   }
 });
+
+test("HTMX keeps failed responses out of the page unless validation explicitly opts in", () => {
+  const listeners = new Map();
+  const document = { addEventListener: (name, listener) => listeners.set(name, listener) };
+  new Function("window", "document", "location", code)({}, document, { origin: "https://app.example" });
+  const beforeSwap = listeners.get("htmx:before:swap");
+  for (const [status, validationOptIn, prevented] of [
+    [200, false, false], [400, false, true], [403, false, true],
+    [422, false, true], [422, true, false], [429, true, true],
+  ]) {
+    let cancelled = false;
+    beforeSwap({
+      detail: { ctx: { response: { status }, sourceElement: { hasAttribute: () => validationOptIn } } },
+      preventDefault() { cancelled = true; },
+    });
+    assert.equal(cancelled, prevented, `${status}, opt-in ${validationOptIn}`);
+  }
+});

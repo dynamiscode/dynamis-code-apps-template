@@ -62,8 +62,23 @@ func (h *Handler) accountProfileMutation(request *http.Request) authPageOutput {
 		if !loaded {
 			return authPageOutput{status: http.StatusInternalServerError}
 		}
-		data.Error = "The account settings are invalid."
-		return authPageOutput{kind: authPageAccount, status: http.StatusUnprocessableEntity, data: data}
+		data.CurrentAuthMethod = session.AuthMethod
+		data.Profile.DisplayName = request.FormValue("display_name")
+		data.Profile.Timezone = request.FormValue("timezone")
+		switch locale := request.FormValue("locale"); locale {
+		case "", "en", "es":
+			data.Profile.Locale = locale
+		}
+		switch theme := request.FormValue("theme"); theme {
+		case "system", "light", "dark":
+			data.Profile.Theme = theme
+		}
+		if errors.Is(err, identity.ErrInvalidProfile) || errors.Is(err, identity.ErrInvalidLocale) {
+			data.Error = "The account settings are invalid."
+			return authPageOutput{kind: authPageAccount, status: http.StatusUnprocessableEntity, data: data}
+		}
+		data.ErrorKey = "lifecycle.failure"
+		return authPageOutput{kind: authPageAccount, status: http.StatusInternalServerError, data: data}
 	}
 	return authPageOutput{kind: authPageThemeChanged, theme: strings.TrimSpace(request.FormValue("theme")), target: "/account?saved=1"}
 }
@@ -74,15 +89,28 @@ func (h *Handler) accountNotificationMutation(request *http.Request) authPageOut
 		return authSessionFailure(status)
 	}
 	csrf := cookieValue(request, "csrf")
-	if err := h.identity.SetNotificationPreference(request.Context(), session.UserID,
-		request.FormValue("notification_type"), request.FormValue("enabled") == "true", auditContext(request)); err != nil {
+	notificationType, enabled := request.FormValue("notification_type"), request.FormValue("enabled")
+	var err error
+	if (notificationType != "security" && notificationType != "workspace" && notificationType != "system") ||
+		(enabled != "true" && enabled != "false") {
+		err = identity.ErrInvalidProfile
+	} else {
+		err = h.identity.SetNotificationPreference(request.Context(), session.UserID, notificationType, enabled == "true", auditContext(request))
+	}
+	if err != nil {
 		data, loaded := h.accountData(request, session.UserID, csrf)
 		if !loaded {
 			return authPageOutput{status: http.StatusInternalServerError}
 		}
 		data.CurrentAuthMethod = session.AuthMethod
-		data.Error = "The notification preference is invalid."
-		return authPageOutput{kind: authPageAccount, status: http.StatusUnprocessableEntity, data: data}
+		data.AccountNotificationDraft.Type = notificationType
+		data.AccountNotificationDraft.Enabled = enabled
+		if errors.Is(err, identity.ErrInvalidProfile) {
+			data.Error = "The notification preference is invalid."
+			return authPageOutput{kind: authPageAccount, status: http.StatusUnprocessableEntity, data: data}
+		}
+		data.ErrorKey = "lifecycle.failure"
+		return authPageOutput{kind: authPageAccount, status: http.StatusInternalServerError, data: data}
 	}
 	return authPageOutput{kind: authPageRedirect, target: "/account?saved=1"}
 }
@@ -96,6 +124,9 @@ func (h *Handler) accountPasswordMutation(request *http.Request) authPageOutput 
 		return authSessionFailure(http.StatusSeeOther)
 	}
 	if !h.identity.VerifyCSRF(request.Context(), session.ID, request.FormValue("csrf")) {
+		return authPageOutput{status: http.StatusForbidden}
+	}
+	if session.AuthMethod != "local" {
 		return authPageOutput{status: http.StatusForbidden}
 	}
 	if request.FormValue("new_password") != request.FormValue("password_confirmation") {
@@ -114,8 +145,12 @@ func (h *Handler) accountPasswordMutation(request *http.Request) authPageOutput 
 			return authPageOutput{status: http.StatusInternalServerError}
 		}
 		data.CurrentAuthMethod = session.AuthMethod
-		data.ErrorKey = "account.password_invalid"
-		return authPageOutput{kind: authPageAccount, status: http.StatusUnprocessableEntity, data: data}
+		if errors.Is(err, identity.ErrInvalidPassword) || errors.Is(err, identity.ErrInvalidCredentials) {
+			data.ErrorKey = "account.password_invalid"
+			return authPageOutput{kind: authPageAccount, status: http.StatusUnprocessableEntity, data: data}
+		}
+		data.ErrorKey = "lifecycle.failure"
+		return authPageOutput{kind: authPageAccount, status: http.StatusInternalServerError, data: data}
 	}
 	if enrolled, err := h.identity.MFAEnrolled(request.Context(), session.UserID); err != nil {
 		return authPageOutput{status: http.StatusInternalServerError}
@@ -159,8 +194,11 @@ func (h *Handler) accountDeleteMutation(request *http.Request) authPageOutput {
 		data.CurrentAuthMethod = session.AuthMethod
 		if errors.Is(err, identity.ErrOwnedWorkspace) {
 			data.ErrorKey = "account.transfer_ownership_required"
-		} else {
+		} else if errors.Is(err, identity.ErrInvalidCredentials) || errors.Is(err, identity.ErrInvalidPassword) {
 			data.ErrorKey = "account.delete_password_required"
+		} else {
+			data.ErrorKey = "lifecycle.failure"
+			return authPageOutput{kind: authPageAccount, status: http.StatusInternalServerError, data: data}
 		}
 		return authPageOutput{kind: authPageAccount, status: http.StatusUnprocessableEntity, data: data}
 	}

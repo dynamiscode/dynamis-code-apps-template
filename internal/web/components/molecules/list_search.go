@@ -14,11 +14,12 @@ func ListSearchLive(data viewmodel.PageData) templ.Attributes {
 		return nil
 	}
 	return templ.Attributes{
-		"hx-get":      data.CurrentPath + "?part=results",
-		"hx-trigger":  "submit, input changed delay:300ms from:#list-search",
-		"hx-target":   "#list-results",
-		"hx-swap":     "outerHTML",
-		"hx-sync":     "this:replace",
-		"hx-push-url": "true",
+		"hx-get":       data.CurrentPath + "?part=results",
+		"hx-trigger":   "submit, input changed delay:300ms from:#list-search",
+		"hx-target":    "#list-results",
+		"hx-swap":      "outerHTML",
+		"hx-sync":      "#main:replace",
+		"hx-indicator": "#list-search-loading",
+		"hx-push-url":  "true",
 	}
 }

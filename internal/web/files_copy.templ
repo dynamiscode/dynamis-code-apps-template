@@ -8,6 +8,7 @@ type fileCopyPageData struct {
 	Page viewmodel.PageData
 	Name string
 	Path string
+	ReturnPath string
 	OperationID string
 	Error string
 	Pending bool
@@ -23,6 +24,7 @@ templ fileCopyPage(data fileCopyPageData) {
 			}
 			<p>{ data.Name }</p>
 			<p>{ data.Page.T("files.copy_help") }</p>
+			<a class="btn" href={ data.ReturnPath }>{ data.Page.T("common.cancel") }</a>
 			if data.Pending {
 				<p role="status">{ data.Page.T("files.copy_pending") }</p>
 			}

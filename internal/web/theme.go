@@ -22,7 +22,7 @@ func (h *Handler) pageTheme(writer http.ResponseWriter) string {
 	}
 	values, _ := state.context.Value(localeContextKey{}).(localeState)
 	if validTheme(values.userTheme) {
-		if values.cookieTheme != values.userTheme {
+		if !state.suppressThemeCookie && values.cookieTheme != values.userTheme {
 			h.setCookie(writer, themeCookie, values.userTheme, time.Now().Add(themeCookieTTL), true)
 		}
 		return values.userTheme

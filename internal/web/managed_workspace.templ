@@ -15,6 +15,7 @@ type managedWorkspaceViewData struct {
 	Email string
 	Grants identity.ManagementGrants
 	Link string
+	Notice string
 	Warning string
 	Step string
 	ModeEnabled bool
@@ -30,6 +31,9 @@ templ managedWorkspaceManagement(data managedWorkspaceViewData) {
 			}
 			if data.Warning != "" {
 				<div tabindex="-1" autofocus>@molecules.ErrorAlert(data.Warning)</div>
+			}
+			if data.Notice != "" {
+				<p role="status" class="alert alert-success">{ data.Notice }</p>
 			}
 			if data.Link != "" {
 				<p role="status">{ data.Page.T("managed.link_ready") }</p>
@@ -73,7 +77,9 @@ templ managedWorkspaceManagement(data managedWorkspaceViewData) {
 								<th scope="row">{ inv.Email }</th>
 								<td>
 									{ data.Page.T("managed.status_" + inv.Status) }
-									if inv.DeliveryFailed && inv.Status == "pending" {
+									if inv.DeliveryUnknown && inv.Status == "pending" {
+										<p>{ data.Page.T("managed.delivery_unknown_status") }</p>
+									} else if inv.DeliveryFailed && inv.Status == "pending" {
 										<p>{ data.Page.T("managed.delivery_failed_status") }</p>
 									}
 								</td>
@@ -82,6 +88,9 @@ templ managedWorkspaceManagement(data managedWorkspaceViewData) {
 									if inv.Status == "pending" {
 										<form method="post" action={ "/workspaces/" + data.Page.Workspace.ID.String() + "/settings/managed-workspaces" }>
 											<input type="hidden" name="csrf" value={ data.Page.CSRF }/><input type="hidden" name="invitation_id" value={ id.EncodeKey(id.TypeManagedWorkspaceInvitation, inv.ID) }/>
+											if inv.DeliveryUnknown || inv.DeliveryFailed {
+												<button class="btn btn-outline" type="submit" name="action" value="check_delivery">{ data.Page.T("managed.check_delivery") }</button>
+											}
 											<button class="btn btn-outline" type="submit" name="action" value="resend" disabled?={ !data.ModeEnabled }>{ data.Page.T("invitations.resend") }</button>
 											<label><input type="checkbox" name="confirm_revoke" value="yes"/> { data.Page.T("managed.revoke_confirm") }</label>
 											<button class="btn btn-outline" type="submit" name="action" value="revoke">{ data.Page.T("invitations.revoke") }</button>

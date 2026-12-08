@@ -550,9 +550,9 @@ func accountPageView(data viewmodel.PageData) templ.Component {
 				ID: "notification-type", Name: "notification_type", Label: data.T("account.notification_type"),
 				Attrs: templ.Attributes{"name": "notification_type"},
 				Options: []atoms.SelectOption{
-					{Label: data.T("workspace.notification_security"), Value: "security"},
-					{Label: data.T("workspace.notification_workspace"), Value: "workspace"},
-					{Label: data.T("workspace.notification_system"), Value: "system"},
+					{Label: data.T("workspace.notification_security"), Value: "security", Selected: data.AccountNotificationDraft.Type == "security"},
+					{Label: data.T("workspace.notification_workspace"), Value: "workspace", Selected: data.AccountNotificationDraft.Type == "workspace"},
+					{Label: data.T("workspace.notification_system"), Value: "system", Selected: data.AccountNotificationDraft.Type == "system"},
 				},
 			}).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
@@ -562,8 +562,8 @@ func accountPageView(data viewmodel.PageData) templ.Component {
 				ID: "notification-enabled", Name: "enabled", Label: data.T("account.notification_delivery"),
 				Attrs: templ.Attributes{"name": "enabled"},
 				Options: []atoms.SelectOption{
-					{Label: data.T("account.enabled"), Value: "true"},
-					{Label: data.T("account.disabled"), Value: "false"},
+					{Label: data.T("account.enabled"), Value: "true", Selected: data.AccountNotificationDraft.Enabled == "true"},
+					{Label: data.T("account.disabled"), Value: "false", Selected: data.AccountNotificationDraft.Enabled == "false"},
 				},
 			}).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {

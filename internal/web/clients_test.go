@@ -181,6 +181,10 @@ func TestClientCreateOnlyDoesNotRevealCreatedClient(t *testing.T) {
 	if created.Code != http.StatusSeeOther || created.Header().Get("Location") != env.listPath()+"/result" {
 		t.Fatalf("write-only create = %d, location %q", created.Code, created.Header().Get("Location"))
 	}
+	result := request(env.routes, http.MethodGet, created.Header().Get("Location"), nil, cookies, nil)
+	if result.Code != http.StatusOK || strings.Contains(result.Body.String(), "Hidden client") || !strings.Contains(result.Body.String(), `href="/"`) {
+		t.Fatalf("write-only result = %d: %s", result.Code, result.Body.String())
+	}
 	fields := request(env.routes, http.MethodGet, "/workspaces/"+env.workspaceID.String()+"/client-fields", nil, cookies, nil)
 	if fields.Code != http.StatusOK || !strings.Contains(fields.Body.String(), `name="label"`) || strings.Contains(fields.Body.String(), "No custom fields") {
 		t.Fatalf("create-only fields = %d", fields.Code)
@@ -464,6 +468,43 @@ func TestClientCreateRedirectsToShortIDDetailAndShowsValues(t *testing.T) {
 	}
 	if strings.Contains(detail.Body.String(), `name="display_name"`) {
 		t.Fatal("viewer detail renders an edit form")
+	}
+}
+
+func TestClientIntakeDuplicateShowsWarningOnDetail(t *testing.T) {
+	env := newClientsTestEnv(t)
+	first := request(env.routes, http.MethodPost, env.listPath(), url.Values{
+		"csrf": {env.csrf}, "display_name": {"First"}, "email": {"ada@example.com"},
+	}, env.cookies, nil)
+	if first.Code != http.StatusSeeOther {
+		t.Fatalf("create = %d: %s", first.Code, first.Body.String())
+	}
+	owner, err := env.auth.Authorize(context.Background(), env.ownerID, env.workspaceID, identity.WorkspaceUpdate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := engagement.NewService(env.db, config.SQLite, env.auth).CreateStage(context.Background(), owner, env.workspaceID, engagement.StageInput{Name: "New", Kind: "open"}, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	svc := intake.NewService(env.db, config.SQLite, env.auth)
+	svc.ConfigureEncryption(secretbox.New(map[int][]byte{1: []byte("01234567890123456789012345678901")}, 1))
+	token, err := svc.Create(context.Background(), owner, env.workspaceID, "Consent", identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	submitted := request(env.routes, http.MethodPost, "/intake/"+token, url.Values{
+		"name": {"Second"}, "email": {"ADA@example.com"}, "consent": {"on"},
+	}, nil, nil)
+	if submitted.Code != http.StatusOK {
+		t.Fatalf("intake = %d: %s", submitted.Code, submitted.Body.String())
+	}
+	var clientID clients.ClientID
+	if err := env.db.QueryRow(`SELECT id FROM clients WHERE display_name = ?`, "Second").Scan(&clientID); err != nil {
+		t.Fatal(err)
+	}
+	detail := request(env.routes, http.MethodGet, env.listPath()+"/"+clientID.String(), nil, env.cookies, nil)
+	if detail.Code != http.StatusOK || !strings.Contains(detail.Body.String(), "Possible duplicate client.") {
+		t.Fatalf("duplicate detail lacks warning: %d %s", detail.Code, detail.Body.String())
 	}
 }
 

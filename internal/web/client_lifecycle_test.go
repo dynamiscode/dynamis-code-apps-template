@@ -4,6 +4,7 @@ import (
 	"context"
 	"example.com/dynamis-code/apps-template/internal/clients"
 	"example.com/dynamis-code/apps-template/internal/identity"
+	"html"
 	"net/http"
 	"net/url"
 	"strings"
@@ -134,5 +135,47 @@ func TestClientArchiveUnarchiveAndDeleteThroughForms(t *testing.T) {
 	}
 	if gone := request(env.routes, http.MethodGet, detailPath, nil, env.cookies, nil); gone.Code != http.StatusNotFound {
 		t.Fatalf("detail after delete = %d, want 404", gone.Code)
+	}
+}
+
+func TestClientDeletePreservesValidatedReturnThroughConfirmation(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		returnQuery string
+		valid       bool
+	}{
+		{"list filters", "q=Ada&sort=displayName", true},
+		{"external URL", "https://example.com", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := newClientsTestEnv(t)
+			created := request(env.routes, http.MethodPost, env.listPath(), url.Values{"csrf": {env.csrf}, "display_name": {"Ada"}}, env.cookies, nil)
+			detail := created.Header().Get("Location")
+			if created.Code != http.StatusSeeOther {
+				t.Fatalf("create = %d: %s", created.Code, created.Body.String())
+			}
+			deletePath := detail + "/delete"
+			target := deletePath + "?return=" + url.QueryEscape(tc.returnQuery)
+			confirmation := request(env.routes, http.MethodPost, target, url.Values{"csrf": {env.csrf}}, env.cookies, nil)
+			action, back := deletePath, detail
+			if tc.valid {
+				action += "?return=" + url.QueryEscape(tc.returnQuery)
+				back += "?return=" + url.QueryEscape(tc.returnQuery)
+			}
+			if confirmation.Code != http.StatusOK || !strings.Contains(confirmation.Body.String(), `action="`+html.EscapeString(action)+`"`) || !strings.Contains(confirmation.Body.String(), `href="`+html.EscapeString(back)+`"`) {
+				t.Fatalf("confirmation lost safe action or cancel: %d %s", confirmation.Code, confirmation.Body.String())
+			}
+			deleted := request(env.routes, http.MethodPost, action, url.Values{"csrf": {env.csrf}, "confirm_delete": {"yes"}}, env.cookies, nil)
+			location, err := url.Parse(deleted.Header().Get("Location"))
+			if err != nil || deleted.Code != http.StatusSeeOther || location.Path != env.listPath() {
+				t.Fatalf("delete = %d location %q", deleted.Code, deleted.Header().Get("Location"))
+			}
+			if tc.valid && (location.Query().Get("q") != "Ada" || location.Query().Get("sort") != "displayName") {
+				t.Fatalf("delete lost list filters: %q", location.String())
+			}
+			if !tc.valid && location.RawQuery != "" {
+				t.Fatalf("delete accepted unsafe return: %q", location.String())
+			}
+		})
 	}
 }

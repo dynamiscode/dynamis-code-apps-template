@@ -73,7 +73,7 @@ func TestCatalogWebWorkspaceIsolation(t *testing.T) {
 	localEntry := strings.TrimSuffix(localMatch[1], "/field")
 	foreignPriceOnLocal := localEntry + strings.TrimPrefix(foreignPrice, foreign)
 	invalidEntry := url.Values{"csrf": {session.CSRFSecret}, "version": {"1"}, "name": {"Rejected foreign draft"}, "duration_minutes": {"-3"}}
-	invalidPrice := url.Values{"csrf": {session.CSRFSecret}, "mode": {"fixed"}, "amount": {"-1"}, "currency": {"DRAFT"}, "variant": {"Rejected foreign draft"}}
+	invalidPrice := url.Values{"csrf": {session.CSRFSecret}, "version": {"1"}, "mode": {"fixed"}, "amount": {"-1"}, "currency": {"DRAFT"}, "variant": {"Rejected foreign draft"}}
 	for _, op := range []struct {
 		name, target string
 		values       url.Values

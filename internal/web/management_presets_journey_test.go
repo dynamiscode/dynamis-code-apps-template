@@ -213,3 +213,85 @@ func TestManagementPresetUnavailableFileLimitPreservesInvitation(t *testing.T) {
 		t.Fatalf("unavailable file limit = %d: %s", response.Code, body)
 	}
 }
+
+func TestManagementPresetDraftRecoveryAndAccess(t *testing.T) {
+	webHandler, auth, workspace, owner, db := testWebWithMFARawDB(t, 10, false)
+	session, err := auth.CreateSession(context.Background(), owner.UserID, "local", "", time.Hour, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := webHandler.Routes()
+	cookies := []*http.Cookie{{Name: "session", Value: session.Secret}, {Name: "csrf", Value: session.CSRFSecret}}
+	base := "/workspaces/" + workspace.String() + "/settings/managed-workspaces/presets"
+	draft := url.Values{"csrf": {session.CSRFSecret}, "action": {"save"}, "name": {"Draft"}, "description": {"Keep this description"}, "memberships_action": {"set"}, "memberships_value": {"-1"}}
+	failed := request(handler, http.MethodPost, base, draft, cookies, nil)
+	if failed.Code != http.StatusOK || !strings.Contains(failed.Body.String(), `value="Draft"`) || !strings.Contains(failed.Body.String(), "Keep this description") || !strings.Contains(failed.Body.String(), `name="memberships_value" value="-1"`) {
+		t.Fatalf("invalid save lost draft: %d: %s", failed.Code, failed.Body.String())
+	}
+	draft.Set("memberships_value", "3")
+	saved := request(handler, http.MethodPost, base, draft, cookies, nil)
+	match := regexp.MustCompile(`\?preset=([a-z0-9]+)`).FindStringSubmatch(saved.Body.String())
+	if saved.Code != http.StatusOK || len(match) != 2 {
+		t.Fatalf("corrected save failed: %d: %s", saved.Code, saved.Body.String())
+	}
+	values := url.Values{"csrf": {session.CSRFSecret}, "action": {"review"}, "preset_id": {match[1]}, "email": {"owner@example.com"}, "grants_action": {"set"}, "limits_exercise": {"yes"}, "memberships_action": {"set"}, "memberships_value": {"3"}}
+	reviewed := request(handler, http.MethodPost, base+"/invite", values, cookies, nil)
+	token := regexp.MustCompile(`name="review_token" value="([^"]+)"`).FindStringSubmatch(reviewed.Body.String())
+	if reviewed.Code != http.StatusOK || len(token) != 2 {
+		t.Fatalf("review before delete failed: %d: %s", reviewed.Code, reviewed.Body.String())
+	}
+	deleted := request(handler, http.MethodPost, base, url.Values{"csrf": {session.CSRFSecret}, "action": {"delete"}, "preset_id": {match[1]}, "confirm_delete": {"yes"}}, cookies, nil)
+	if deleted.Code != http.StatusOK || strings.Contains(deleted.Body.String(), "?preset="+match[1]) {
+		t.Fatalf("delete failed: %d: %s", deleted.Code, deleted.Body.String())
+	}
+	stale := request(handler, http.MethodPost, base+"/invite", url.Values{"csrf": {session.CSRFSecret}, "action": {"load"}, "selected_preset": {match[1]}, "confirm_replace": {"yes"}, "email": {"owner@example.com"}, "memberships_value": {"7"}}, cookies, nil)
+	if stale.Code != http.StatusOK || !strings.Contains(stale.Body.String(), `value="owner@example.com"`) || !strings.Contains(stale.Body.String(), `name="memberships_value" value="7"`) || strings.Contains(stale.Body.String(), `name="review_token"`) {
+		t.Fatalf("stale selection lost draft: %d: %s", stale.Code, stale.Body.String())
+	}
+	failedReview := request(handler, http.MethodPost, base+"/invite", values, cookies, nil)
+	if failedReview.Code != http.StatusOK || strings.Contains(failedReview.Body.String(), `name="review_token"`) || !strings.Contains(failedReview.Body.String(), `value="detach"`) || !strings.Contains(failedReview.Body.String(), `name="memberships_value" value="3"`) {
+		t.Fatalf("deleted preset review lost draft or recovery: %d: %s", failedReview.Code, failedReview.Body.String())
+	}
+	values.Set("action", "detach")
+	detached := request(handler, http.MethodPost, base+"/invite", values, cookies, nil)
+	if detached.Code != http.StatusOK || !strings.Contains(detached.Body.String(), `name="preset_id" value=""`) || !strings.Contains(detached.Body.String(), `value="owner@example.com"`) || !strings.Contains(detached.Body.String(), `name="memberships_value" value="3"`) {
+		t.Fatalf("detach lost draft: %d: %s", detached.Code, detached.Body.String())
+	}
+	values.Del("preset_id")
+	values.Set("action", "send")
+	values.Set("review_token", token[1])
+	refused := request(handler, http.MethodPost, base+"/invite", values, cookies, nil)
+	if refused.Code != http.StatusOK || strings.Contains(refused.Body.String(), "/managed-invitations/") {
+		t.Fatalf("old review authorized detached draft: %d: %s", refused.Code, refused.Body.String())
+	}
+	values.Set("action", "review")
+	values.Del("review_token")
+	recovered := request(handler, http.MethodPost, base+"/invite", values, cookies, nil)
+	newToken := regexp.MustCompile(`name="review_token" value="([^"]+)"`).FindStringSubmatch(recovered.Body.String())
+	if recovered.Code != http.StatusOK || len(newToken) != 2 || !strings.Contains(recovered.Body.String(), "Set 3") {
+		t.Fatalf("detached draft could not be reviewed: %d: %s", recovered.Code, recovered.Body.String())
+	}
+	values.Set("action", "send")
+	values.Set("review_token", newToken[1])
+	sent := request(handler, http.MethodPost, base+"/invite", values, cookies, nil)
+	if sent.Code != http.StatusOK || !strings.Contains(sent.Body.String(), "/managed-invitations/") {
+		t.Fatalf("detached draft could not be sent: %d: %s", sent.Code, sent.Body.String())
+	}
+	if got := request(handler, http.MethodGet, base+"?preset="+match[1], nil, cookies, nil); got.Code != http.StatusNotFound {
+		t.Fatalf("deleted preset = %d", got.Code)
+	}
+	if got := request(handler, http.MethodGet, base+"/apply/invalid", nil, cookies, nil); got.Code != http.StatusBadRequest {
+		t.Fatalf("invalid target = %d", got.Code)
+	}
+	if got := request(handler, http.MethodGet, base+"/apply/"+workspace.String(), nil, cookies, nil); got.Code != http.StatusForbidden {
+		t.Fatalf("unmanaged target = %d", got.Code)
+	}
+	if _, err := db.Exec(`UPDATE workspace_members SET role = ? WHERE workspace_id = ? AND user_id = ?`, identity.Viewer, workspace, owner.UserID); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{base, base + "/invite", base + "/apply/" + workspace.String()} {
+		if got := request(handler, http.MethodGet, path, nil, cookies, nil); got.Code != http.StatusForbidden {
+			t.Fatalf("viewer access to %s = %d", path, got.Code)
+		}
+	}
+}

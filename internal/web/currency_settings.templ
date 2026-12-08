@@ -5,7 +5,7 @@ import molecules "example.com/dynamis-code/apps-template/internal/web/components
 import templates "example.com/dynamis-code/apps-template/internal/web/components/templates"
 import "example.com/dynamis-code/apps-template/internal/web/viewmodel"
 
-templ currencySettingsView(data viewmodel.PageData, rows []currencySettingsRow, choices []currency.Currency, newCode, query, message string, newDefault, canWrite, canReadWorkspace bool) {
+templ currencySettingsView(data viewmodel.PageData, rows []currencySettingsRow, choices []currency.Currency, newCode, query, message, revisionValue string, newDefault, canWrite, canReadWorkspace bool) {
 	@templates.DashboardShell(data, templates.DashboardSettings) {
 		<div class="settings-page">
 			if canReadWorkspace {
@@ -20,17 +20,25 @@ templ currencySettingsView(data viewmodel.PageData, rows []currencySettingsRow, 
 				@molecules.ErrorAlert(data.T(message))
 			}
 			if canWrite {
-				<form class="settings-panel card min-w-0 p-5 space-y-4" method="get" action={ "/workspaces/" + data.Workspace.ID.String() + "/settings/currencies" }>
+				<form class="settings-panel card min-w-0 p-5 space-y-4" method="get" action={ "/workspaces/" + data.Workspace.ID.String() + "/settings/currencies" } hx-get={ "/workspaces/" + data.Workspace.ID.String() + "/settings/currencies" } hx-target="#currency-choice" hx-select="#currency-choice" hx-swap="outerHTML" hx-include="#currency-choice" hx-sync="this:replace" hx-disable="#currency-choice" hx-indicator="#currency-search-loading" hx-status:4xx="swap:none" hx-status:5xx="swap:none" data-currency-search>
 					<label class="flex flex-col gap-1"><span class="label-text">{ data.T("currency.search") }</span><input class="input input-bordered w-full" type="search" name="q" value={ query }/></label>
-					<p>{ data.T("currency.search_help") }</p>
+					<noscript><p>{ data.T("currency.search_help") }</p></noscript>
 					<button class="btn btn-outline" type="submit">{ data.T("currency.search_button") }</button>
+					<span id="currency-search-loading" class="htmx-indicator" role="status">{ data.T("ui.loading") }</span>
+					<p id="currency-search-error" role="status" hidden>{ data.T("ui.search_failed") }</p>
 				</form>
 			}
-			<form class="settings-panel card min-w-0 p-5 space-y-4" method="post" action={ "/workspaces/" + data.Workspace.ID.String() + "/settings/currencies" }>
+			<form class="settings-panel card min-w-0 p-5 space-y-4" method="post" action={ "/workspaces/" + data.Workspace.ID.String() + "/settings/currencies" } data-persist="currency-settings" data-unsaved-warning>
 				<input type="hidden" name="csrf" value={ data.CSRF }/>
-				<input type="hidden" name="q" value={ query }/>
+				if revisionValue != "" {
+					<input type="hidden" name="revision" value={ revisionValue }/>
+				}
+				<input id="currency-search-query" type="hidden" name="q" value={ query } hx-swap-oob="outerHTML"/>
 				<p>{ data.T("currency.default_help") }</p>
 				for _, row := range rows {
+					if canWrite {
+						<input type="hidden" name="snapshot" value={ row.Snapshot }/>
+					}
 					<fieldset class="rounded-box border border-base-300 p-4 space-y-3">
 						<legend class="font-semibold">{ row.Code }</legend>
 						<p>{ data.T("currency.decimals") }: { row.Decimals }</p>
@@ -47,7 +55,7 @@ templ currencySettingsView(data viewmodel.PageData, rows []currencySettingsRow, 
 					<fieldset class="rounded-box border border-base-300 p-4 space-y-3">
 						<legend class="font-semibold">{ data.T("currency.add") }</legend>
 						<label class="flex flex-col gap-1"><span class="label-text">{ data.T("currency.select") }</span>
-							<select class="select select-bordered w-full" name="new_code">
+							<select id="currency-choice" class="select select-bordered w-full" name="new_code" data-draft-allow-missing>
 								<option value="">{ data.T("currency.none") }</option>
 								for _, choice := range choices {
 									<option value={ choice.Code } selected?={ choice.Code == newCode }>{ choice.Code }</option>
@@ -60,5 +68,6 @@ templ currencySettingsView(data viewmodel.PageData, rows []currencySettingsRow, 
 				}
 			</form>
 		</div>
+		<script defer src="/assets/htmx.min.js"></script>
 	}
 }

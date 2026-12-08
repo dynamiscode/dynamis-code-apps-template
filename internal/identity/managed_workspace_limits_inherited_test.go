@@ -29,4 +29,7 @@ func TestManagedLimitsInheritedAreReadOnly(t *testing.T) {
 	if err := s.SetManagedLimits(ctx, actor, leaf, ManagedWorkspaceLimits{}, AuditContext{}); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("indirect edit: %v", err)
 	}
+	if _, err := s.ManagedLimitsRevisionForWrite(ctx, actor, leaf); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("indirect revision: %v", err)
+	}
 }

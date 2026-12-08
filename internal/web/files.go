@@ -246,7 +246,7 @@ func (h *Handler) renderFilesTempl(writer http.ResponseWriter, request *http.Req
 
 func fileClearFiltersPath(path string, query url.Values) string {
 	values := cloneClientQuery(query)
-	for _, key := range []string{"search", "mime", "min_size", "max_size", "page"} {
+	for _, key := range []string{"q", "search", "filter", "filter_field", "filter_op", "filter_value", "filter_value_to", "mime", "min_size", "max_size", "page"} {
 		values.Del(key)
 	}
 	if encoded := values.Encode(); encoded != "" {

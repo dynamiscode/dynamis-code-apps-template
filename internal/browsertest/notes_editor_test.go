@@ -10,6 +10,24 @@ import (
 	"github.com/chromedp/chromedp"
 )
 
+func TestNotesEditorAssetsOnlyOnClientPages(t *testing.T) {
+	fixture := newFixture(t)
+	tab := fixture.newTab(t, 1280, 900, "")
+	navigate(t, tab, "/login")
+	waitVisible(t, tab, "#password")
+	assertNoNotesAssets := func() {
+		t.Helper()
+		if eval[bool](t, tab, `performance.getEntriesByType('resource').some(entry => /\/assets\/notes-editor\.(js|css)(?:\?|$)/.test(entry.name))`) {
+			t.Fatal("page without a notes editor requested notes editor assets")
+		}
+	}
+	assertNoNotesAssets()
+	signIn(t, tab)
+	navigate(t, tab, "/account")
+	waitVisible(t, tab, "main")
+	assertNoNotesAssets()
+}
+
 func TestNotesEditorMarkdownCSP(t *testing.T) {
 	fixture := newFixture(t)
 	tab := fixture.newTab(t, 1280, 900, "")

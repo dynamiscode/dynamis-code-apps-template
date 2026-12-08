@@ -7,12 +7,13 @@ import (
 )
 
 type ManagedWorkspaceInvitationSummary struct {
-	ID             int64
-	Email          string
-	CreatedAt      time.Time
-	ExpiresAt      time.Time
-	Status         string
-	DeliveryFailed bool
+	ID              int64
+	Email           string
+	CreatedAt       time.Time
+	ExpiresAt       time.Time
+	Status          string
+	DeliveryFailed  bool
+	DeliveryUnknown bool
 }
 
 // Management writes lock the manager workspace before the target and graph.
@@ -44,7 +45,7 @@ func (s *Service) ResendManagedWorkspaceInvitation(ctx context.Context, actor Pr
 		return "", ErrWorkspaceCreationDisabled
 	}
 	now := s.now().UTC()
-	result, err := s.exec(ctx, tx, `UPDATE managed_workspace_invitations SET secret_hash = ?, invited_by_user_id = ? WHERE id = ? AND managing_workspace_id = ? AND accepted_at IS NULL AND declined_at IS NULL AND revoked_at IS NULL AND expires_at > ?`, hashSecret(secret), actor.UserID, id, actor.WorkspaceID, timestamp(now))
+	result, err := s.exec(ctx, tx, `UPDATE managed_workspace_invitations SET secret_hash = ?, invited_by_user_id = ?, delivery_status = 'unknown' WHERE id = ? AND managing_workspace_id = ? AND accepted_at IS NULL AND declined_at IS NULL AND revoked_at IS NULL AND expires_at > ?`, hashSecret(secret), actor.UserID, id, actor.WorkspaceID, timestamp(now))
 	if err != nil {
 		return "", err
 	}
@@ -146,7 +147,7 @@ func (s *Service) ListManagedWorkspaceInvitations(ctx context.Context, actor Pri
 		return nil, err
 	}
 	now := s.now().UTC()
-	rows, err := tx.QueryContext(ctx, s.bind(`SELECT id, email, created_at, expires_at, accepted_at, declined_at, revoked_at, delivery_failed_at FROM managed_workspace_invitations WHERE managing_workspace_id = ? ORDER BY created_at DESC, id DESC`), actor.WorkspaceID)
+	rows, err := tx.QueryContext(ctx, s.bind(`SELECT id, email, created_at, expires_at, accepted_at, declined_at, revoked_at, delivery_failed_at, delivery_status FROM managed_workspace_invitations WHERE managing_workspace_id = ? ORDER BY created_at DESC, id DESC`), actor.WorkspaceID)
 	if err != nil {
 		return nil, err
 	}
@@ -155,11 +156,12 @@ func (s *Service) ListManagedWorkspaceInvitations(ctx context.Context, actor Pri
 	for rows.Next() {
 		var inv ManagedWorkspaceInvitationSummary
 		var createdAt, expiresAt string
-		var acceptedAt, declinedAt, revokedAt, deliveryFailedAt sql.NullString
-		if err := rows.Scan(&inv.ID, &inv.Email, &createdAt, &expiresAt, &acceptedAt, &declinedAt, &revokedAt, &deliveryFailedAt); err != nil {
+		var acceptedAt, declinedAt, revokedAt, deliveryFailedAt, deliveryStatus sql.NullString
+		if err := rows.Scan(&inv.ID, &inv.Email, &createdAt, &expiresAt, &acceptedAt, &declinedAt, &revokedAt, &deliveryFailedAt, &deliveryStatus); err != nil {
 			return nil, err
 		}
-		inv.DeliveryFailed = deliveryFailedAt.Valid
+		inv.DeliveryFailed = deliveryFailedAt.Valid && (!deliveryStatus.Valid || deliveryStatus.String == "failed")
+		inv.DeliveryUnknown = !deliveryStatus.Valid || deliveryStatus.String == "unknown"
 		if inv.CreatedAt, err = parseTimestamp(createdAt); err != nil {
 			return nil, err
 		}

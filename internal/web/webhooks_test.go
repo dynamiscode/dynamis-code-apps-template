@@ -151,11 +151,28 @@ func TestWebhooksBrowserLifecycleAndRedaction(t *testing.T) {
 	if !strings.Contains(spanishHistory.Body.String(), "No se pudo conectar con el endpoint.") {
 		t.Fatalf("Spanish delivery history = %d, %s", spanishHistory.Code, spanishHistory.Body.String())
 	}
-	if _, err := db.Exec(`UPDATE webhook_deliveries SET last_error = ? WHERE webhook_id = ?`, "hidden-internal-detail", registered[0].ID); err != nil {
+	longError := strings.Repeat("hidden-internal-detail", 1000)
+	if _, err := db.Exec(`UPDATE webhook_deliveries SET last_error = ? WHERE webhook_id = ?`, longError, registered[0].ID); err != nil {
 		t.Fatal(err)
 	}
-	if response := request(handler, http.MethodGet, base+"/"+webhookID+"/deliveries", nil, cookies, nil); strings.Contains(response.Body.String(), "hidden-internal-detail") {
-		t.Fatalf("delivery history exposed internal detail: %s", response.Body.String())
+	if response := request(handler, http.MethodGet, base+"/"+webhookID+"/deliveries", nil, cookies, nil); response.Code != http.StatusOK || strings.Contains(response.Body.String(), "hidden-internal-detail") || !strings.Contains(response.Body.String(), "Delivery failed. Check the endpoint and delivery settings.") {
+		t.Fatalf("delivery history did not redact an unknown error: status %d", response.Code)
+	}
+	for _, state := range []struct {
+		status, label string
+		attempts      int
+	}{
+		{"pending", "Pending", 1},
+		{"delivered", "Delivered", 2},
+		{"failed", "Failed", 5},
+	} {
+		if _, err := db.Exec(`UPDATE webhook_deliveries SET status = ?, attempt_count = ? WHERE webhook_id = ?`, state.status, state.attempts, registered[0].ID); err != nil {
+			t.Fatal(err)
+		}
+		response := request(handler, http.MethodGet, base+"/"+webhookID+"/deliveries", nil, cookies, nil)
+		if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), ">"+state.label+"<") || strings.Contains(response.Body.String(), "hidden-internal-detail") {
+			t.Fatalf("delivery %s history status = %d or missing label or redaction", state.status, response.Code)
+		}
 	}
 	if err := auth.RevokeAPIToken(ctx, mustPrincipal(t, auth, owner.UserID, workspaceID, "clients:read"), token.ID, identity.AuditContext{}); err != nil {
 		t.Fatal(err)
@@ -287,6 +304,95 @@ func TestWebhookSecretKeyErrorIsActionable(t *testing.T) {
 	if strings.Contains(response.Body.String(), "<h1>Request failed</h1>") || !strings.Contains(response.Body.String(), "<h1>Webhooks</h1>") {
 		t.Fatalf("webhook secret key error left the settings page: %s", response.Body.String())
 	}
+}
+
+func TestWebhookDeniedAndFailedActions(t *testing.T) {
+	handler, _, auth, service, workspaceID, owner, raw := webhookWebTest(t)
+	ctx := context.Background()
+	principal := mustPrincipal(t, auth, owner.UserID, workspaceID, identity.WebhooksRead)
+	token, err := auth.CreateAPIToken(ctx, principal, "authority", []identity.Permission{"clients:read"}, nil, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	created, err := service.Create(ctx, principal, workspaceID, webhooks.CreateInput{
+		Name: "history", URL: "https://hooks.example.test", Events: []string{"client.created"}, TokenID: token.ID,
+	}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := auth.CreateSession(ctx, owner.UserID, "local", "", time.Hour, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cookies := []*http.Cookie{{Name: "session", Value: session.Secret}, {Name: "csrf", Value: session.CSRFSecret}}
+	base := "/workspaces/" + workspaceID.String() + "/settings/webhooks"
+	target := base + "/" + created.ID.String()
+	for _, tc := range []struct {
+		name, path, action string
+		err                error
+		status             int
+		message            string
+	}{
+		{"create denied", base, "create", identity.ErrForbidden, http.StatusForbidden, ""},
+		{"create key failure", base, "create", webhooks.ErrSecretKey, http.StatusUnprocessableEntity, "Check the encryption key configuration."},
+		{"rotate denied", target, "rotate", identity.ErrForbidden, http.StatusForbidden, ""},
+		{"rotate key failure", target, "rotate", webhooks.ErrSecretKey, http.StatusUnprocessableEntity, "Check the encryption key configuration."},
+		{"delete denied", target, "delete", identity.ErrForbidden, http.StatusForbidden, ""},
+		{"delete failure", target, "delete", errors.New("private failure detail"), http.StatusUnprocessableEntity, "The webhook could not be deleted."},
+		{"history denied", target + "/deliveries", "history", identity.ErrForbidden, http.StatusForbidden, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			raw.webhooks = webhookActionFailure{webhookManager: service, action: tc.action, err: tc.err}
+			method := http.MethodPost
+			if tc.action == "history" {
+				method = http.MethodGet
+			}
+			response := request(handler, method, tc.path, url.Values{
+				"csrf": {session.CSRFSecret}, "action": {tc.action}, "confirm_delete": {"yes"},
+			}, cookies, nil)
+			body := response.Body.String()
+			if response.Code != tc.status || (tc.message != "" && !strings.Contains(body, tc.message)) {
+				t.Fatalf("status = %d, want %d; expected message %q", response.Code, tc.status, tc.message)
+			}
+			if strings.Contains(body, "private failure detail") || strings.Contains(body, token.Secret) || strings.Contains(body, created.Secret) {
+				t.Fatal("failure response exposed private data")
+			}
+		})
+	}
+}
+
+type webhookActionFailure struct {
+	webhookManager
+	action string
+	err    error
+}
+
+func (f webhookActionFailure) Create(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, input webhooks.CreateInput, audit identity.AuditContext) (webhooks.NewWebhook, error) {
+	if f.action == "create" {
+		return webhooks.NewWebhook{}, f.err
+	}
+	return f.webhookManager.Create(ctx, actor, workspaceID, input, audit)
+}
+
+func (f webhookActionFailure) RotateSecretFromBrowser(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, webhookID webhooks.WebhookID, audit identity.AuditContext, browser webhooks.BrowserMutation) (string, error) {
+	if f.action == "rotate" {
+		return "", f.err
+	}
+	return f.webhookManager.RotateSecretFromBrowser(ctx, actor, workspaceID, webhookID, audit, browser)
+}
+
+func (f webhookActionFailure) Delete(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, webhookID webhooks.WebhookID, audit identity.AuditContext) error {
+	if f.action == "delete" {
+		return f.err
+	}
+	return f.webhookManager.Delete(ctx, actor, workspaceID, webhookID, audit)
+}
+
+func (f webhookActionFailure) ListDeliveries(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, webhookID webhooks.WebhookID) ([]webhooks.Delivery, error) {
+	if f.action == "history" {
+		return nil, f.err
+	}
+	return f.webhookManager.ListDeliveries(ctx, actor, workspaceID, webhookID)
 }
 
 type failingWebhookManager struct {

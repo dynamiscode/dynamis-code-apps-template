@@ -109,9 +109,17 @@ type ListCondition struct {
 type Service struct {
 	db   *sql.DB
 	auth *identity.Service
+	now  func() time.Time
 }
 
-func NewService(db *sql.DB, auth *identity.Service) *Service { return &Service{db: db, auth: auth} }
+func NewService(db *sql.DB, auth *identity.Service) *Service {
+	return NewServiceWithClock(db, auth, time.Now)
+}
+
+// NewServiceWithClock uses now for workspace-local reporting. now must not be nil.
+func NewServiceWithClock(db *sql.DB, auth *identity.Service, now func() time.Time) *Service {
+	return &Service{db: db, auth: auth, now: now}
+}
 
 func retrySerialization[T any](ctx context.Context, operation func() (T, error)) (T, error) {
 	for attempt := 0; ; attempt++ {

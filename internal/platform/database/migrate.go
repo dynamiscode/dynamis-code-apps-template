@@ -226,6 +226,10 @@ func renderMigration(sql string, driver config.DatabaseDriver) string {
 		FOR EACH ROW EXECUTE FUNCTION workspace_file_delete_guard_fn();`
 	}
 	sql = strings.ReplaceAll(sql, "{{workspace_file_delete_guard}}", workspaceFileDeleteGuard)
+	sql = strings.ReplaceAll(sql, "{{workspace_currencies_revision_triggers}}", workspaceCurrenciesRevisionTriggers(driver))
+	sql = strings.ReplaceAll(sql, "{{managed_limits_revision_triggers}}", managedLimitsRevisionTriggers(driver))
+	sql = strings.ReplaceAll(sql, "{{managed_feature_revision_triggers}}", managedFeatureRevisionTriggers(driver))
+	sql = strings.ReplaceAll(sql, "{{catalog_price_revision_triggers}}", catalogPriceRevisionTriggers(driver))
 	return renderJSONTextExpr(sql, driver)
 }
 

@@ -3,12 +3,14 @@ package mail
 import (
 	"bytes"
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/mail"
+	"net/url"
 	"strings"
 	"time"
 )
@@ -58,12 +60,36 @@ func (p *Postmark) fromHeader() string {
 
 // Send posts one message. Response bodies are never echoed into errors.
 func (p *Postmark) Send(ctx context.Context, recipient, subject, body string) error {
+	return p.send(ctx, recipient, subject, body, "")
+}
+
+// SendTracked attaches an opaque reference to the submitted message.
+func (p *Postmark) SendTracked(ctx context.Context, recipient, subject, body, reference string) error {
+	if !validSubmissionReference(reference) {
+		return errors.New("invalid Postmark submission reference")
+	}
+	return p.send(ctx, recipient, subject, body, reference)
+}
+
+func validSubmissionReference(reference string) bool {
+	if len(reference) != 64 || strings.ToLower(reference) != reference {
+		return false
+	}
+	_, err := hex.DecodeString(reference)
+	return err == nil
+}
+
+func (p *Postmark) send(ctx context.Context, recipient, subject, body, reference string) error {
 	if strings.ContainsAny(recipient+subject, "\r\n") {
 		return errors.New("mail header contains invalid characters")
 	}
-	payload, err := json.Marshal(map[string]any{
+	message := map[string]any{
 		"From": p.fromHeader(), "To": recipient, "Subject": subject, "TextBody": body,
-	})
+	}
+	if reference != "" {
+		message["Metadata"] = map[string]string{"invite_ref": reference}
+	}
+	payload, err := json.Marshal(message)
 	if err != nil {
 		return errors.New("Postmark message encoding failed")
 	}
@@ -88,6 +114,48 @@ func (p *Postmark) Send(ctx context.Context, recipient, subject, body string) er
 		return errors.New("Postmark rejected the message")
 	}
 	return nil
+}
+
+// SubmissionAccepted confirms only that Postmark has a matching submission.
+func (p *Postmark) SubmissionAccepted(ctx context.Context, recipient, reference string) (bool, error) {
+	if !validSubmissionReference(reference) || recipient == "" {
+		return false, errors.New("invalid Postmark submission lookup")
+	}
+	query := url.Values{"count": {"1"}, "offset": {"0"}, "metadata_invite_ref": {reference}, "recipient": {recipient}}
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, p.baseURL+"/messages/outbound?"+query.Encode(), nil)
+	if err != nil {
+		return false, errors.New("Postmark lookup failed")
+	}
+	request.Header.Set("X-Postmark-Server-Token", p.token)
+	request.Header.Set("Accept", "application/json")
+	response, err := postmarkClient.Do(request)
+	if err != nil {
+		return false, errors.New("Postmark lookup failed")
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return false, errors.New("Postmark lookup failed")
+	}
+	var result struct {
+		TotalCount *int `json:"TotalCount"`
+		Messages   []struct {
+			Recipients []string          `json:"Recipients"`
+			Metadata   map[string]string `json:"Metadata"`
+		} `json:"Messages"`
+	}
+	data, err := io.ReadAll(io.LimitReader(response.Body, (64<<10)+1))
+	if err != nil || len(data) > 64<<10 || json.Unmarshal(data, &result) != nil || result.TotalCount == nil || result.Messages == nil {
+		return false, errors.New("Postmark lookup returned an invalid response")
+	}
+	if *result.TotalCount != 1 || len(result.Messages) != 1 || result.Messages[0].Metadata["invite_ref"] != reference {
+		return false, nil
+	}
+	for _, address := range result.Messages[0].Recipients {
+		if address == recipient {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // PostmarkServerCheck reads the server the token belongs to. It sends nothing.

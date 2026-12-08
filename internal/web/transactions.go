@@ -120,7 +120,7 @@ type transactionsRow struct {
 	entry                                          transactions.Entry
 	clientName, authorName, methodName, voiderName string
 	refundCount                                    int
-	canUpdate, canVoid                             bool
+	canUpdate, canVoid, detailOnly                 bool
 }
 
 type transactionsPicker struct {
@@ -376,22 +376,36 @@ func (h *Handler) transactionsCreate(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		query, _, filterInput, conditions, valid := transactionsFilterQuery(r.URL.Query(), categories, methods)
+		query, _, _, _, valid := transactionsFilterQuery(r.URL.Query(), categories, methods)
 		filter, err := transactionsFilter(query)
 		if !valid || err != nil || filter.Page != page {
 			h.renderError(w, http.StatusBadRequest)
 			return
 		}
-		filter.Conditions, filter.Match = conditions, filterInput.Match
-		filter.Search, filter.Sort, filter.Order = strings.TrimSpace(query.Get("q")), query.Get("sort"), query.Get("order")
-		entries, err := h.transactions.List(r.Context(), principal, workspace, filter)
+		entryID, parseErr := transactions.ParseEntryID(key)
+		if parseErr != nil {
+			h.renderError(w, http.StatusBadRequest)
+			return
+		}
+		entries, err := h.transactions.EntriesByID(r.Context(), principal, workspace, []transactions.EntryID{entryID})
 		if err != nil {
 			h.transactionsError(w, err)
 			return
 		}
-		for _, entry := range entries {
-			if entry.ID.String() != key {
-				continue
+		if entry, found := entries[entryID]; found {
+			if kind == "refund" || (kind == "replace" && entry.RefundOfEntryID != 0) {
+				plan, planErr := h.identity.PlanResourceAccess(r.Context(), principal, workspace, "transactions:read")
+				if planErr != nil || !plan.Allows(identity.ResourceAttributes{}) {
+					h.renderError(w, http.StatusForbidden)
+					return
+				}
+			}
+			if kind == "replace" {
+				plan, planErr := h.identity.PlanResourceAccess(r.Context(), principal, workspace, "transactions:void")
+				if planErr != nil || !plan.Allows(identity.ResourceAttributes{CreatedBy: entry.CreatedBy}) {
+					h.renderError(w, http.StatusForbidden)
+					return
+				}
 			}
 			if kind == "refund" && entry.Direction == "in" && entry.VoidedAt == "" {
 				draft.direction, draft.currency, draft.refundOfID, draft.replacesID = "out", entry.Currency, key, ""
@@ -555,7 +569,9 @@ func (h *Handler) transactionsVoid(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		if errors.Is(err, transactions.ErrInvalidInput) || entryID == 0 {
+		if errors.Is(err, transactions.ErrInvalidInput) && entryID != 0 && principal.Permissions["transactions:read"] {
+			h.renderTransactions(w, r, http.StatusUnprocessableEntity, transactionsDraft{voidID: entryID.String(), voidReason: r.FormValue("reason"), voidError: "transactions.invalid"}, "")
+		} else if errors.Is(err, transactions.ErrInvalidInput) || entryID == 0 {
 			h.renderError(w, http.StatusUnprocessableEntity)
 		} else {
 			h.transactionsError(w, err)
@@ -820,9 +836,12 @@ func (h *Handler) renderTransactions(w http.ResponseWriter, r *http.Request, sta
 		}
 		empty = unfilteredTotal == 0
 	}
+	listCount := len(entries)
 	detailID := query.Get("details")
 	if draft.editID != "" {
 		detailID = draft.editID
+	} else if draft.voidID != "" {
+		detailID = draft.voidID
 	}
 	if detailID != "" {
 		if id, parseErr := transactions.ParseEntryID(detailID); parseErr == nil {
@@ -1012,8 +1031,8 @@ func (h *Handler) renderTransactions(w http.ResponseWriter, r *http.Request, sta
 			return
 		}
 	}
-	for _, entry := range entries {
-		row := transactionsRow{entry: entry, authorName: memberNames[entry.CreatedBy], methodName: entry.PaymentMethodName, voiderName: memberNames[entry.VoidedBy], refundCount: refundCounts[entry.ID]}
+	for i, entry := range entries {
+		row := transactionsRow{entry: entry, authorName: memberNames[entry.CreatedBy], methodName: entry.PaymentMethodName, voiderName: memberNames[entry.VoidedBy], refundCount: refundCounts[entry.ID], detailOnly: i >= listCount}
 		attributes := identity.ResourceAttributes{CreatedBy: entry.CreatedBy}
 		row.canUpdate, row.canVoid = updatePlan.Allows(attributes), voidPlan.Allows(attributes)
 		if row.authorName != "" && !resolvedMembers[entry.CreatedBy] {
@@ -1081,6 +1100,7 @@ func (h *Handler) renderTransactions(w http.ResponseWriter, r *http.Request, sta
 	data.ClientQuery.Limit = filter.Limit
 	data.Filter, data.ListPreservedQuery = filterView, filterView.Preserved
 	data.ListSearch, data.HasClientFilters = filter.Search, len(filterInput.Filters) > 0
+	data.ListLive = true
 	data.ListFragment = listResultsFragment(r)
 	data.ClientQuerySuffix = clientQuerySuffix(stableQuery)
 	data.ListViews, data.ListViewQuery, data.ListViewBase, data.ListViewRoute = view.Views, view.Query, view.Base, view.Route
@@ -1127,11 +1147,12 @@ func (h *Handler) renderTransactions(w http.ResponseWriter, r *http.Request, sta
 	if errorKey == "transactions.refund_limit" {
 		errorMessage = fmt.Sprintf(errorMessage, draft.refundRemaining)
 	}
+	filterPicker := transactionsPicker{choices: filterClients.Clients, selected: filterClient, search: strings.TrimSpace(r.URL.Query().Get("filter_search")), page: filterPage, total: filterClients.Total, focus: r.URL.Query().Get("filter_picker_action") == "search" || r.URL.Query().Get("filter_client_page") != "", dateError: dateError}
 	if data.ListFragment {
-		_ = transactionsResults(data, rows, sources, clientNames, draft, errorMessage, false, false, page, principal.Permissions["transactions:create"], principal.Permissions["transactions:void"], stableQuery, transactionsPicker{dateError: dateError}, empty).Render(r.Context(), w)
+		_ = transactionsResults(data, rows, sources, clientNames, draft, errorMessage, false, false, page, principal.Permissions["transactions:create"], principal.Permissions["transactions:void"], stableQuery, filterPicker, empty).Render(r.Context(), w)
 		return
 	}
-	_ = transactionsPage(data, rows, sources, clientNames, methods, filterMethods, categories, principal.Permissions["payment_methods:read"] || principal.Permissions["payment_methods:create"], principal.Permissions["expense_categories:read"] || principal.Permissions["expense_categories:create"], picker, draft, errorKey, errorMessage, methodError, r.FormValue("id"), r.FormValue("name"), r.URL.Query().Get("saved") == "1", r.URL.Query().Get("method_saved") == "1", r.URL.Query().Get("category_saved") == "1", r.URL.Query().Get("voided") == "1", page, principal.Permissions["transactions:create"], principal.Permissions["transactions:void"], h.listPreferences != nil, principal.Permissions["transaction_totals:read"], stableQuery, transactionsPicker{choices: filterClients.Clients, selected: filterClient, search: strings.TrimSpace(r.URL.Query().Get("filter_search")), page: filterPage, total: filterClients.Total, focus: r.URL.Query().Get("filter_picker_action") == "search" || r.URL.Query().Get("filter_client_page") != "", dateError: dateError}, empty).Render(r.Context(), w)
+	_ = transactionsPage(data, rows, sources, clientNames, methods, filterMethods, categories, principal.Permissions["payment_methods:read"] || principal.Permissions["payment_methods:create"], principal.Permissions["expense_categories:read"] || principal.Permissions["expense_categories:create"], picker, draft, errorKey, errorMessage, methodError, r.FormValue("id"), r.FormValue("name"), r.URL.Query().Get("saved") == "1", r.URL.Query().Get("method_saved") == "1", r.URL.Query().Get("category_saved") == "1", r.URL.Query().Get("voided") == "1", page, principal.Permissions["transactions:create"], principal.Permissions["transactions:void"], h.listPreferences != nil, principal.Permissions["transaction_totals:read"], stableQuery, filterPicker, empty).Render(r.Context(), w)
 }
 
 func transactionsCorrectionKind(entry transactions.Entry) string {

@@ -319,7 +319,7 @@ func (h *Handler) renderCatalog(writer http.ResponseWriter, request *http.Reques
 		amount := request.FormValue("amount")
 		form.price = catalog.PriceOption{Mode: request.FormValue("mode"), Amount: &amount, Currency: request.FormValue("currency"), Variant: request.FormValue("variant"), Eligibility: request.FormValue("eligibility")}
 	}
-	inUse := status == http.StatusConflict && form.kind != "inline" && form.kind != "edit-entry"
+	inUse := status == http.StatusConflict && form.kind != "inline" && form.kind != "edit-entry" && form.kind != "edit-price"
 	access := catalogAccess{
 		read:        canRead,
 		created:     request.URL.Query().Get("created") == "1",
@@ -438,12 +438,21 @@ func (h *Handler) catalogChangePrice(writer http.ResponseWriter, request *http.R
 	if remove {
 		err = h.catalogService.DeletePrice(request.Context(), principal, workspaceID, entryID, priceID)
 	} else {
+		revision, parseErr := strconv.ParseInt(request.FormValue("version"), 10, 64)
+		if parseErr != nil || revision <= 0 {
+			h.renderError(writer, http.StatusBadRequest)
+			return
+		}
 		var amount *string
 		if value := request.FormValue("amount"); value != "" {
 			amount = &value
 		}
 		option := catalog.PriceOption{Mode: request.FormValue("mode"), Amount: amount, Currency: request.FormValue("currency"), Variant: request.FormValue("variant"), Eligibility: request.FormValue("eligibility")}
-		err = h.catalogService.UpdatePrice(request.Context(), principal, workspaceID, entryID, priceID, option)
+		err = h.catalogService.UpdatePriceAtRevision(request.Context(), principal, workspaceID, entryID, priceID, option, revision)
+		if errors.Is(err, catalog.ErrConflict) {
+			h.renderCatalog(writer, request, http.StatusConflict, false)
+			return
+		}
 	}
 	h.catalogEditResult(writer, request, principal, workspaceID, err)
 }

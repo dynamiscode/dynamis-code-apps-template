@@ -1,6 +1,7 @@
 package web
 
 import "example.com/dynamis-code/apps-template/internal/identity"
+import "strconv"
 import molecules "example.com/dynamis-code/apps-template/internal/web/components/molecules"
 import templates "example.com/dynamis-code/apps-template/internal/web/components/templates"
 import "example.com/dynamis-code/apps-template/internal/web/viewmodel"
@@ -8,6 +9,7 @@ import "example.com/dynamis-code/apps-template/internal/web/viewmodel"
 type managedLimitsPageData struct {
 	Page viewmodel.PageData
 	View identity.ManagedLimitView
+	SnapshotRevision int64
 	Path string
 	Descendants string
 	Memberships string
@@ -18,6 +20,7 @@ type managedLimitsPageData struct {
 	Error string
 	Notice string
 	Review bool
+	Stale bool
 }
 
 templ managedLimitValue(page viewmodel.PageData, value *int64) {
@@ -41,19 +44,31 @@ templ managedLimitsPage(data managedLimitsPageData) {
 			if data.Notice != "" {
 				<p role="status">{ data.Page.T(data.Notice) }</p>
 			}
+			if data.Stale {
+				<h2>{ data.Page.T("managed.limits_direct") }</h2>
+				<p>{ data.Page.T("managed.limits_descendants") }: @managedLimitValue(data.Page, data.View.Direct.Descendants)</p>
+				<p>{ data.Page.T("managed.limits_memberships") }: @managedLimitValue(data.Page, data.View.Direct.Memberships)</p>
+				if data.FilesEnabled {
+					<p>{ data.Page.T("managed.limits_retained_bytes") }: @managedLimitValue(data.Page, data.View.Direct.RetainedBytes)</p>
+				}
+				if data.ClientsEnabled {
+					<p>{ data.Page.T("managed.limits_clients") }: @managedLimitValue(data.Page, data.View.Direct.Clients)</p>
+				}
+			}
 			<h2>{ data.Page.T("managed.limits_direct") }</h2>
 			if data.View.Editable {
-				<form class="grid gap-4" method="post" action={ data.Path } data-unsaved-warning if data.Review { data-dirty-on-load }>
+				<form class="grid gap-4" method="post" action={ data.Path } data-unsaved-warning data-dirty-on-load?={ data.Review || data.Error != "" }>
 					<input type="hidden" name="csrf" value={ data.Page.CSRF }/>
+					<input type="hidden" name="snapshotRevision" value={ strconv.FormatInt(data.SnapshotRevision, 10) }/>
 					<p>{ data.Page.T("managed.limits_help") }</p>
-					@molecules.TextField("descendants", data.Page.T("managed.limits_descendants"), templ.Attributes{"name": "descendants", "type": "number", "min": "0", "step": "1", "value": data.Descendants})
-					@molecules.TextField("memberships", data.Page.T("managed.limits_memberships"), templ.Attributes{"name": "memberships", "type": "number", "min": "0", "step": "1", "value": data.Memberships})
+					@molecules.TextField("descendants", data.Page.T("managed.limits_descendants"), templ.Attributes{"name": "descendants", "type": "text", "inputmode": "numeric", "pattern": "[0-9]*", "value": data.Descendants})
+					@molecules.TextField("memberships", data.Page.T("managed.limits_memberships"), templ.Attributes{"name": "memberships", "type": "text", "inputmode": "numeric", "pattern": "[0-9]*", "value": data.Memberships})
 					if data.FilesEnabled {
-						@molecules.TextField("retainedBytes", data.Page.T("managed.limits_retained_bytes"), templ.Attributes{"name": "retainedBytes", "type": "number", "min": "0", "step": "1", "value": data.RetainedBytes})
+						@molecules.TextField("retainedBytes", data.Page.T("managed.limits_retained_bytes"), templ.Attributes{"name": "retainedBytes", "type": "text", "inputmode": "numeric", "pattern": "[0-9]*", "value": data.RetainedBytes})
 						<p>{ data.Page.T("managed.limits_retained_help") }</p>
 					}
 					if data.ClientsEnabled {
-						@molecules.TextField("clients", data.Page.T("managed.limits_clients"), templ.Attributes{"name": "clients", "type": "number", "min": "0", "step": "1", "value": data.Clients})
+						@molecules.TextField("clients", data.Page.T("managed.limits_clients"), templ.Attributes{"name": "clients", "type": "text", "inputmode": "numeric", "pattern": "[0-9]*", "value": data.Clients})
 					}
 					if data.Review {
 						<p role="alert">{ data.Page.T("managed.limits_warning") }</p>

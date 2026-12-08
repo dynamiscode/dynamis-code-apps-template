@@ -9,7 +9,7 @@ type Operation struct {
 }
 
 const OpenAPIVersion = "3.1.0"
-const OpenAPISHA256 = "3f2f19c5aabf3473ba2b23638437efaacc7097a4638f141f82f2d392a92ff2a1"
+const OpenAPISHA256 = "261e6e6873974e44c2f552f0a0522fabbcc330576a9385f9668a4ee336d9ff29"
 
 var Operations = []Operation{
 	{Method: "GET", Path: "/api/openapi.json", ID: "getOpenAPI"},
@@ -103,6 +103,7 @@ var Operations = []Operation{
 	{Method: "PUT", Path: "/api/v1/workspaces/{workspaceId}/managed-workspaces/{targetId}/grants", ID: "updateManagedGrants"},
 	{Method: "GET", Path: "/api/v1/workspaces/{workspaceId}/managed-workspaces/{targetId}/limits", ID: "getManagedLimits"},
 	{Method: "PUT", Path: "/api/v1/workspaces/{workspaceId}/managed-workspaces/{targetId}/limits", ID: "updateManagedLimits"},
+	{Method: "GET", Path: "/api/v1/workspaces/{workspaceId}/managed-workspaces/{targetId}/limits/revision", ID: "getManagedLimitsRevision"},
 	{Method: "POST", Path: "/api/v1/workspaces/{workspaceId}/managed-workspaces/{targetId}/preset/apply", ID: "applyManagementPreset"},
 	{Method: "POST", Path: "/api/v1/workspaces/{workspaceId}/managed-workspaces/{targetId}/preset/preview", ID: "previewManagementPreset"},
 	{Method: "GET", Path: "/api/v1/workspaces/{workspaceId}/management/grants", ID: "getOwnManagementGrants"},

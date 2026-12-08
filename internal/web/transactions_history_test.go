@@ -162,3 +162,157 @@ func TestTransactionsFiltersAndClientHistory(t *testing.T) {
 		}
 	}
 }
+
+func TestTransactionsHistoryCorrectionAccessAndNavigation(t *testing.T) {
+	ctx := context.Background()
+	h, auth, workspace, owner, db := testWebWithMFARawDB(t, 2, false)
+	h.EnableClients(clients.NewService(db, config.SQLite, auth, 10), nil)
+	service := transactions.NewService(db, auth)
+	h.EnableTransactions(service)
+	actor, err := auth.Authorize(ctx, owner.UserID, workspace, identity.ResourcesWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry, err := service.Create(ctx, actor, workspace, transactions.Input{Description: "History receipt", Direction: "in", AmountMinor: 500, Currency: "USD", PaymentMethod: "cash", OccurredOn: "2026-01-02"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := auth.CreateSession(ctx, owner.UserID, "local", "", time.Hour, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cookies := []*http.Cookie{{Name: "session", Value: session.Secret}, {Name: "csrf", Value: session.CSRFSecret}}
+	path := "/workspaces/" + workspace.String() + "/transactions"
+	routes := h.Routes()
+	query := "?direction=out&page=2"
+	details := request(routes, http.MethodGet, path+query+"&details="+entry.ID.String(), nil, cookies, nil)
+	if details.Code != http.StatusOK || !strings.Contains(details.Body.String(), "History receipt") || !strings.Contains(details.Body.String(), `value="refund:`+entry.ID.String()+`"`) {
+		t.Fatalf("filtered off-page details: %d %s", details.Code, details.Body)
+	}
+	form := url.Values{"csrf": {session.CSRFSecret}, "entry_page": {"2"}, "correction_action": {"refund:" + entry.ID.String()}}
+	selected := request(routes, http.MethodPost, path+query, form, cookies, nil)
+	if selected.Code != http.StatusOK || !strings.Contains(selected.Body.String(), `name="refund_of_entry_id" value="`+entry.ID.String()+`"`) || !strings.Contains(selected.Body.String(), url.QueryEscape("direction:equals:out")) || !strings.Contains(selected.Body.String(), "page=2") {
+		t.Fatalf("off-page refund selection: %d %s", selected.Code, selected.Body)
+	}
+	if _, err := service.Void(ctx, actor, workspace, entry.ID, "Correction", "non_refund"); err != nil {
+		t.Fatal(err)
+	}
+	form.Set("correction_action", "replace:"+entry.ID.String())
+	selected = request(routes, http.MethodPost, path+query, form, cookies, nil)
+	if selected.Code != http.StatusOK || !strings.Contains(selected.Body.String(), `name="replaces_entry_id" value="`+entry.ID.String()+`"`) {
+		t.Fatalf("off-page replacement selection: %d %s", selected.Code, selected.Body)
+	}
+	inviter, err := auth.Authorize(ctx, owner.UserID, workspace, identity.InvitationsManage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	user := fixtureInvitedUser(t, auth, inviter, "history-create@example.com", identity.Member, identity.WorkspaceRead, "transactions:read", "transactions:create", "currencies:read", "payment_methods:read", "expense_categories:read")
+	memberSession, err := auth.CreateSession(ctx, user, "local", "", time.Hour, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	memberCookies := []*http.Cookie{{Name: "session", Value: memberSession.Secret}, {Name: "csrf", Value: memberSession.CSRFSecret}}
+	form.Set("csrf", memberSession.CSRFSecret)
+	denied := request(routes, http.MethodPost, path+query, form, memberCookies, nil)
+	if denied.Code != http.StatusForbidden {
+		t.Fatalf("replacement without void permission: %d %s", denied.Code, denied.Body)
+	}
+	form.Set("csrf", "invalid")
+	denied = request(routes, http.MethodPost, path+query, form, memberCookies, nil)
+	if denied.Code != http.StatusForbidden {
+		t.Fatalf("replacement without CSRF: %d %s", denied.Code, denied.Body)
+	}
+	viewer := fixtureInvitedUser(t, auth, inviter, "history-reader@example.com", identity.Viewer, identity.WorkspaceRead, "transactions:read")
+	viewerSession, err := auth.CreateSession(ctx, viewer, "local", "", time.Hour, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	viewerCookies := []*http.Cookie{{Name: "session", Value: viewerSession.Secret}, {Name: "csrf", Value: viewerSession.CSRFSecret}}
+	readOnly := request(routes, http.MethodGet, path+query+"&details="+entry.ID.String(), nil, viewerCookies, nil)
+	if readOnly.Code != http.StatusOK || !strings.Contains(readOnly.Body.String(), "History receipt") || strings.Contains(readOnly.Body.String(), `name="correction_action"`) || strings.Contains(readOnly.Body.String(), `transaction-inline-description`) {
+		t.Fatalf("read-only history: %d %s", readOnly.Code, readOnly.Body)
+	}
+	form.Set("csrf", viewerSession.CSRFSecret)
+	if denied := request(routes, http.MethodPost, path+query, form, viewerCookies, nil); denied.Code != http.StatusForbidden {
+		t.Fatalf("read-only replacement: %d %s", denied.Code, denied.Body)
+	}
+}
+
+func TestTransactionsRefundRequiresUnrestrictedRead(t *testing.T) {
+	ctx := context.Background()
+	h, auth, workspace, owner, db := testWebWithMFARawDB(t, 2, false)
+	h.EnableClients(clients.NewService(db, config.SQLite, auth, 10), nil)
+	service := transactions.NewService(db, auth)
+	h.EnableTransactions(service)
+	ownerActor, err := auth.Authorize(ctx, owner.UserID, workspace, identity.RolesCreate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	user := fixtureInvitedUser(t, auth, ownerActor, "scoped-refunds@example.com", identity.Member, identity.WorkspaceRead)
+	change := identity.RoleChange{Kind: identity.RoleChangeCreate, Draft: identity.WorkspaceRoleDraft{Name: "Own transaction reader", Grants: []identity.RoleGrant{
+		{Permission: identity.WorkspaceRead},
+		{Permission: "transactions:read", Conditions: []identity.RoleCondition{identity.RoleConditionCreatedByCurrentMember}},
+		{Permission: "transactions:create"},
+		{Permission: "currencies:read"},
+		{Permission: "payment_methods:read"},
+	}}}
+	preview, err := auth.PreviewWorkspaceRoleChange(ctx, ownerActor, change, identity.RoleImpactQuery{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := auth.ApplyWorkspaceRoleChange(ctx, ownerActor, change, preview.PreviewToken, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	roles, err := auth.ListWorkspaceRoles(ctx, ownerActor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var roleID identity.WorkspaceRoleID
+	for _, role := range roles {
+		if role.Name == change.Draft.Name {
+			roleID = role.ID
+		}
+	}
+	if roleID == "" {
+		t.Fatal("scoped role not found")
+	}
+	var memberID identity.MemberID
+	if err := db.QueryRowContext(ctx, `SELECT id FROM workspace_members WHERE workspace_id = ? AND user_id = ?`, workspace, user).Scan(&memberID); err != nil {
+		t.Fatal(err)
+	}
+	if err := auth.SetMemberWorkspaceRoles(ctx, ownerActor, memberID, []identity.WorkspaceRoleID{roleID}, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	actor, err := auth.Authorize(ctx, user, workspace, "transactions:create")
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry, err := service.Create(ctx, actor, workspace, transactions.Input{Description: "Own receipt", Direction: "in", AmountMinor: 500, Currency: "USD", PaymentMethod: "cash", OccurredOn: "2026-01-02"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := auth.CreateSession(ctx, user, "local", "", time.Hour, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cookies := []*http.Cookie{{Name: "session", Value: session.Secret}, {Name: "csrf", Value: session.CSRFSecret}}
+	path := "/workspaces/" + workspace.String() + "/transactions"
+	routes := h.Routes()
+	page := request(routes, http.MethodGet, path+"?details="+entry.ID.String(), nil, cookies, nil)
+	if page.Code != http.StatusOK || strings.Contains(page.Body.String(), "Own receipt") || strings.Contains(page.Body.String(), `value="refund:`+entry.ID.String()+`"`) || !strings.Contains(page.Body.String(), `id="transactions-create-form"`) || strings.Contains(page.Body.String(), `id="list-results"`) {
+		t.Fatalf("scoped reader must see only create form: status=%d receipt=%t refund=%t", page.Code, strings.Contains(page.Body.String(), "Own receipt"), strings.Contains(page.Body.String(), `value="refund:`+entry.ID.String()+`"`))
+	}
+	form := url.Values{"csrf": {session.CSRFSecret}, "entry_page": {"1"}, "correction_action": {"refund:" + entry.ID.String()}}
+	if result := request(routes, http.MethodPost, path+"?page=1", form, cookies, nil); result.Code != http.StatusForbidden {
+		t.Fatalf("scoped refund selection: status=%d", result.Code)
+	}
+	ownerSession, err := auth.CreateSession(ctx, owner.UserID, "local", "", time.Hour, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ownerCookies := []*http.Cookie{{Name: "session", Value: ownerSession.Secret}, {Name: "csrf", Value: ownerSession.CSRFSecret}}
+	page = request(routes, http.MethodGet, path+"?details="+entry.ID.String(), nil, ownerCookies, nil)
+	if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), `value="refund:`+entry.ID.String()+`"`) {
+		t.Fatalf("unrestricted refund controls: status=%d refund=%t", page.Code, strings.Contains(page.Body.String(), `value="refund:`+entry.ID.String()+`"`))
+	}
+}

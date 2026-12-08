@@ -1,6 +1,7 @@
 package web
 
 import "example.com/dynamis-code/apps-template/internal/identity"
+import "strconv"
 import molecules "example.com/dynamis-code/apps-template/internal/web/components/molecules"
 import templates "example.com/dynamis-code/apps-template/internal/web/components/templates"
 import "example.com/dynamis-code/apps-template/internal/web/viewmodel"
@@ -12,9 +13,11 @@ type managedFeaturePageData struct {
 	Manager bool
 	Owner bool
 	Error bool
+	Stale bool
 	Saved bool
 	Features []string
 	Restrictions []identity.FeatureRestriction
+	Revisions map[string]int64
 }
 
 func directFeatureRestriction(data managedFeaturePageData, feature string) bool {
@@ -39,7 +42,13 @@ templ managedFeaturePage(data managedFeaturePageData) {
 				<p>{ data.Page.T("managed.grants_workspace", map[string]any{"workspace": data.WorkspaceName}) }</p>
 			}
 			if data.Error {
-				<div tabindex="-1" autofocus>@molecules.ErrorAlert(data.Page.T("managed.features_failed"))</div>
+				<div tabindex="-1" autofocus>
+					if data.Stale {
+						@molecules.ErrorAlert(data.Page.T("preset.review_stale"))
+					} else {
+						@molecules.ErrorAlert(data.Page.T("managed.features_failed"))
+					}
+				</div>
 			}
 			if data.Saved {
 				<p role="status">{ data.Page.T("managed.features_saved") }</p>
@@ -74,6 +83,7 @@ templ managedFeaturePage(data managedFeaturePageData) {
 						<form method="post" action={ data.Path }>
 							<input type="hidden" name="csrf" value={ data.Page.CSRF }/>
 							<input type="hidden" name="feature" value={ feature }/>
+							<input type="hidden" name="revision" value={ strconv.FormatInt(data.Revisions[feature], 10) }/>
 							if directFeatureRestriction(data, feature) {
 								<button class="btn btn-outline" name="action" value="allow">{ data.Page.T("managed.features_remove") } { data.Page.T("managed.feature_" + feature) }</button>
 							} else {

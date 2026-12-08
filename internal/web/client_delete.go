@@ -70,7 +70,11 @@ func (h *Handler) renderClientDeleteConfirmation(writer http.ResponseWriter, req
 		CSRF: csrf, Workspace: workspaceByID(workspaces, workspaceID), Workspaces: workspaces,
 		CurrentPath: h.clientsPath(workspaceID), NavPage: "clients", NavSection: "clients",
 	}
+	action := request.URL.Path
+	if !bulk {
+		action = clientContextURL(action, request.URL.Query().Get("return"))
+	}
 	h.renderClientPage(writer, request, http.StatusOK, func(data viewmodel.PageData) templ.Component {
-		return clientDeletePage(data, request.URL.Path, back, selected, bulk)
+		return clientDeletePage(data, action, back, selected, bulk)
 	}, data)
 }

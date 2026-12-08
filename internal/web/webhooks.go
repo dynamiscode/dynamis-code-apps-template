@@ -191,6 +191,10 @@ func (h *Handler) renderWebhooksPageForPrincipalWithStatus(
 				h.renderError(writer, http.StatusNotFound)
 				return
 			}
+			if errors.Is(err, identity.ErrForbidden) {
+				h.renderError(writer, http.StatusForbidden)
+				return
+			}
 			h.renderError(writer, http.StatusInternalServerError)
 			return
 		}
@@ -248,7 +252,7 @@ func (h *Handler) webhookMutation(writer http.ResponseWriter, request *http.Requ
 			case errors.Is(err, webhooks.ErrLimit):
 				h.renderWebhookMutationError(writer, request, workspaceID, principal, session, csrf, "The workspace webhook limit was reached. Delete one before retrying.")
 			case errors.Is(err, webhooks.ErrSecretKey):
-				h.renderWebhookMutationError(writer, request, workspaceID, principal, session, csrf, "")
+				h.renderWebhookMutationError(writer, request, workspaceID, principal, session, csrf, "The webhook secret could not be encrypted. Check the encryption key configuration.")
 			default:
 				h.renderWebhookMutationError(writer, request, workspaceID, principal, session, csrf, "The webhook could not be created.")
 			}
@@ -281,7 +285,7 @@ func (h *Handler) webhookMutation(writer http.ResponseWriter, request *http.Requ
 			case errors.Is(err, webhooks.ErrNotFound):
 				h.renderWebhookMutationError(writer, request, workspaceID, principal, session, csrf, "The webhook could not be found.")
 			case errors.Is(err, webhooks.ErrSecretKey):
-				h.renderWebhookMutationError(writer, request, workspaceID, principal, session, csrf, "")
+				h.renderWebhookMutationError(writer, request, workspaceID, principal, session, csrf, "The webhook secret could not be encrypted. Check the encryption key configuration.")
 			default:
 				h.renderWebhookMutationError(writer, request, workspaceID, principal, session, csrf, "The webhook could not be rotated.")
 			}

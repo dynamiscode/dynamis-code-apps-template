@@ -306,7 +306,7 @@ templ clientTimeline(data viewmodel.PageData) {
 							}
 							<time class="text-sm" datetime={ entry.CreatedAt.Format("2006-01-02T15:04:05Z07:00") }>{ entry.CreatedAt.Format("2006-01-02 15:04:05 UTC") }</time>
 						</div>
-						<p class="my-2 whitespace-pre-wrap">{ entry.Text }</p>
+						<p class="my-2 whitespace-pre-wrap break-words">{ entry.Text }</p>
 						if entry.CorrectsID != nil {
 							<p class="text-sm">{ data.T("clients.timeline_corrects") }:
 								if timelineContains(data.ClientTimeline, *entry.CorrectsID) {
@@ -394,6 +394,10 @@ templ clientTimeline(data viewmodel.PageData) {
 
 templ clientValues(data viewmodel.PageData) {
 	<div id="client-values">
+		if data.ErrorKey == "clients.error_field_archived" && data.ClientValueDraftField != "" {
+			<p>{ data.T("ui.unsaved") }</p>
+			<pre class="break-words whitespace-pre-wrap">{ data.ClientValueDraft }</pre>
+		}
 		if len(data.ClientValues) > 0 {
 			<dl class="detail-values mt-6 grid grid-cols-1 gap-y-1">
 				for _, value := range data.ClientValues {

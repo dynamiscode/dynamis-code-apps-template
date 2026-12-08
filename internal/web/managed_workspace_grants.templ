@@ -93,7 +93,7 @@ templ managedGrantPage(data managedGrantPageData) {
 				</section>
 			}
 			if data.Manager {
-				<form method="post" action={ data.Path } data-unsaved-warning>
+				<form method="post" action={ data.Path } data-unsaved-warning data-dirty-on-load?={ data.Review || data.Error != "" }>
 					<input type="hidden" name="csrf" value={ data.Page.CSRF }/>
 					<input type="hidden" name="revision" value={ fmt.Sprint(data.View.Revision) }/>
 					if data.Review {

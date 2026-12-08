@@ -41,6 +41,13 @@ func TestMemberDeleteWithoutReadUsesGenericResult(t *testing.T) {
 	if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), `name="member_id"`) || strings.Contains(page.Body.String(), "owner@example.com") {
 		t.Fatalf("blind member page = %d", page.Code)
 	}
+	for _, id := range []string{ownerMemberID.String(), "23456789abcd"} {
+		result := request(handler, http.MethodPost, path, url.Values{"csrf": {session.CSRFSecret}, "action": {"remove"}, "member_id": {id}}, cookies, nil)
+		body := result.Body.String()
+		if result.Code != http.StatusUnprocessableEntity || !strings.Contains(body, `value="`+id+`"`) || !strings.Contains(body, `name="confirm_remove"`) || strings.Contains(body, "owner@example.com") {
+			t.Fatalf("blind unconfirmed removal lost draft or disclosed member: %d %s", result.Code, body)
+		}
+	}
 	for _, id := range []string{ownerMemberID.String(), "23456789abcd", memberID.String()} {
 		result := request(handler, http.MethodPost, path, url.Values{"csrf": {session.CSRFSecret}, "action": {"remove"}, "member_id": {id}, "confirm_remove": {"yes"}}, cookies, nil)
 		if result.Code != http.StatusSeeOther || result.Header().Get("Location") != "/?member_action=processed" {
@@ -134,6 +141,9 @@ func TestMemberRoleFormUpdatesIntendedMember(t *testing.T) {
 	if unconfirmed.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("unconfirmed admin promotion = %d", unconfirmed.Code)
 	}
+	if body := unconfirmed.Body.String(); !strings.Contains(body, target.Email) || !strings.Contains(body, `value="`+target.ID.String()+`"`) || !strings.Contains(body, `selected value="admin"`) || !strings.Contains(body, `name="confirm_role"`) {
+		t.Fatalf("unconfirmed promotion lost draft: %s", body)
+	}
 	form.Set("confirm_role", "yes")
 	response := request(env.routes, http.MethodPost, path, form, env.cookies, nil)
 	if response.Code != http.StatusSeeOther {
@@ -179,6 +189,9 @@ func TestMemberRemovalAndTransferRequireServerConfirmation(t *testing.T) {
 	}, env.cookies, nil)
 	if response.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("unconfirmed removal = %d", response.Code)
+	}
+	if body := response.Body.String(); !strings.Contains(body, target.Email) || !strings.Contains(body, `value="`+target.ID.String()+`"`) || !strings.Contains(body, `name="confirm_remove"`) {
+		t.Fatalf("unconfirmed removal lost context: %s", body)
 	}
 	response = request(env.routes, http.MethodPost, path, url.Values{
 		"csrf": {env.csrf}, "member_id": {target.ID.String()}, "action": {"transfer"},
@@ -294,5 +307,70 @@ func TestMemberOwnershipTransferRequiresOwnerPermissionAndConfirmation(t *testin
 	principal, err = env.auth.Authorize(ctx, target.UserID, env.workspaceID, identity.MembersRead)
 	if err != nil || principal.Role != identity.Admin {
 		t.Fatalf("target status changed before acceptance: %q, %v", principal.Role, err)
+	}
+}
+
+func TestMemberRemovalRedirectsAfterNotificationFailureAndSelfRemoval(t *testing.T) {
+	for _, tc := range []struct {
+		name, grants, location, message string
+		owner, failNotification         bool
+	}{
+		{"self removal", `[{"Permission":"members:read"},{"Permission":"members:delete"}]`, "/?membership=left", "You left the workspace.", false, false},
+		{"self removal notification failure", `[{"Permission":"members:read"},{"Permission":"members:delete"}]`, "/?membership=left&notification=failed", "The change completed, but a notification could not be delivered.", false, true},
+		{"blind self removal notification failure", `[{"Permission":"members:delete"}]`, "/?member_action=processed", "The request was processed.", false, true},
+		{"owner removal notification failure", "", "members-warning", "The change completed, but a notification could not be delivered.", true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			raw, auth, workspaceID, owner, db := testWebWithMFARawDB(t, 10, false)
+			ctx := context.Background()
+			var userID identity.UserID
+			if err := db.QueryRow(`INSERT INTO users (email,created_at) VALUES ('target@example.com','2026-01-01T00:00:00Z') RETURNING id`).Scan(&userID); err != nil {
+				t.Fatal(err)
+			}
+			var memberID identity.MemberID
+			if err := db.QueryRow(`INSERT INTO workspace_members (workspace_id,user_id,role,created_at) VALUES (?,?,'member','2026-01-01T00:00:00Z') RETURNING id`, workspaceID, userID).Scan(&memberID); err != nil {
+				t.Fatal(err)
+			}
+			if !tc.owner {
+				if _, err := db.Exec(`INSERT INTO workspace_roles (workspace_id,id,version,name,parents,grants) VALUES (?, 'deleter', 1, 'Deleter', '[]', ?)`, workspaceID, tc.grants); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := db.Exec(`INSERT INTO workspace_role_assignments (workspace_id,member_id,role_id) VALUES (?,?,'deleter')`, workspaceID, memberID); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				userID = owner.UserID
+			}
+			session, err := auth.CreateSession(ctx, userID, "local", "", time.Hour, identity.AuditContext{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.failNotification {
+				if _, err := db.Exec(`CREATE TRIGGER fail_member_notification BEFORE INSERT ON notifications BEGIN SELECT RAISE(FAIL, 'notification unavailable'); END`); err != nil {
+					t.Fatal(err)
+				}
+			}
+			cookies := []*http.Cookie{{Name: "session", Value: session.Secret}, {Name: "csrf", Value: session.CSRFSecret}}
+			path := "/workspaces/" + workspaceID.String() + "/settings/members"
+			want := tc.location
+			if tc.owner {
+				want = path + "?notification_warning=1"
+			}
+			handler := raw.Routes()
+			response := request(handler, http.MethodPost, path, url.Values{
+				"csrf": {session.CSRFSecret}, "action": {"remove"}, "member_id": {memberID.String()}, "confirm_remove": {"yes"},
+			}, cookies, nil)
+			if response.Code != http.StatusSeeOther || response.Header().Get("Location") != want {
+				t.Fatalf("removal redirect = %d %q, want 303 %q", response.Code, response.Header().Get("Location"), want)
+			}
+			var count int
+			if err := db.QueryRow(`SELECT COUNT(*) FROM workspace_members WHERE workspace_id = ? AND id = ?`, workspaceID, memberID).Scan(&count); err != nil || count != 0 {
+				t.Fatalf("removed member count = %d, error %v", count, err)
+			}
+			page := request(handler, http.MethodGet, want, nil, cookies, nil)
+			if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), tc.message) {
+				t.Fatalf("redirect destination = %d, want message %q: %s", page.Code, tc.message, page.Body.String())
+			}
+		})
 	}
 }

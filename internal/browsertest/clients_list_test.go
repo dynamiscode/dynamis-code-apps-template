@@ -13,6 +13,7 @@ import (
 
 	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/emulation"
+	"github.com/chromedp/cdproto/fetch"
 	"github.com/chromedp/cdproto/input"
 	"github.com/chromedp/cdproto/network"
 	"github.com/chromedp/cdproto/page"
@@ -255,6 +256,237 @@ func TestClientsSortableHeaderCoversCell(t *testing.T) {
 	eventually(t, tab, `document.querySelector('.list-view-table th[data-column="displayName"]').getAttribute('aria-sort') === 'ascending'`, "keyboard sorting did not activate ascending order")
 	run(t, tab, chromedp.Focus(header+` > a`), chromedp.KeyEvent("\r"))
 	eventually(t, tab, `document.querySelector('.list-view-table th[data-column="displayName"]').getAttribute('aria-sort') === 'descending'`, "keyboard sorting did not activate descending order")
+}
+
+func TestClientSearchRefreshesSavedViewContext(t *testing.T) {
+	fixture := newFixture(t)
+	tab := fixture.newTab(t, 1280, 900, "")
+	openClients(t, tab)
+	ensureClient(t, tab)
+	name := fmt.Sprintf("Search context %d", time.Now().UnixNano())
+	click(t, tab, "#list-view-menu > summary")
+	if !eval[bool](t, tab, `document.querySelector(".list-views-save").open`) {
+		click(t, tab, ".list-views-save > summary")
+	}
+	fill(t, tab, "#list-view-save-name", name)
+	click(t, tab, `.list-views-save button[type="submit"]`)
+	eventually(t, tab, fmt.Sprintf(`document.querySelector("#list-view-menu")?.textContent.includes(%s)`, jsString(name)), "saved view did not appear")
+
+	eval[any](t, tab, `window.__searchRequests = 0; document.addEventListener("htmx:before:request", event => {
+		if (event.detail?.ctx?.sourceElement?.matches(".list-search")) window.__searchRequests++;
+	})`)
+	fill(t, tab, "#list-search", "zz-no-client-matches-9841")
+	eventually(t, tab, `document.querySelector("#client-empty-state") !== null`, "search results did not arrive")
+	eventually(t, tab, `document.querySelector(".list-view-apply input[name=q]")?.value === "zz-no-client-matches-9841"`, "saved view did not receive the current search")
+	if got := eval[int](t, tab, `window.__searchRequests`); got != 1 {
+		t.Fatalf("search sent %d requests, want 1", got)
+	}
+	click(t, tab, "#list-view-menu > summary")
+	click(t, tab, ".list-view-apply button")
+	eventually(t, tab, `new URLSearchParams(location.search).get("q") === "zz-no-client-matches-9841"`, "applying saved view lost the search")
+}
+
+func TestClientSearchCanceledSwapKeepsViewDraft(t *testing.T) {
+	fixture := newFixture(t)
+	tab := fixture.newTab(t, 1280, 900, "")
+	openClients(t, tab)
+	ensureClient(t, tab)
+	click(t, tab, "#list-view-menu > summary")
+	if !eval[bool](t, tab, `document.querySelector(".list-views-save").open`) {
+		click(t, tab, ".list-views-save > summary")
+	}
+	fill(t, tab, "#list-view-save-name", "Unfinished view")
+	eval[any](t, tab, `window.__discardPrompted = false; window.confirm = () => { window.__discardPrompted = true; return false; }`)
+	fill(t, tab, "#list-search", "zz-no-client-matches-9841")
+	eventually(t, tab, `window.__discardPrompted`, "search did not warn about the saved view draft")
+	if !eval[bool](t, tab, `document.querySelector("#list-view-save-name")?.value === "Unfinished view" && document.querySelector(".list-view-table tbody tr") !== null`) {
+		t.Fatal("canceling the swap did not preserve the draft and previous results")
+	}
+}
+func TestClientSearchKeepsLiveSort(t *testing.T) {
+	fixture := newFixture(t)
+	tab := fixture.newTab(t, 1280, 900, "")
+	openClients(t, tab)
+	ensureClient(t, tab)
+	click(t, tab, `.list-view-table th[data-column="displayName"] > a`)
+	eventually(t, tab, `new URLSearchParams(location.search).has("sort")`, "sort did not update the URL")
+	sort := eval[string](t, tab, `new URLSearchParams(location.search).get("sort")`)
+	order := eval[string](t, tab, `new URLSearchParams(location.search).get("order") || ""`)
+	fill(t, tab, "#list-search", "zz-no-client-matches-9841")
+	eventually(t, tab, `document.querySelector("#client-empty-state") !== null`, "search results did not arrive")
+	eventually(t, tab, fmt.Sprintf(`new URLSearchParams(location.search).get("q") === "zz-no-client-matches-9841" && new URLSearchParams(location.search).get("sort") === %s && (new URLSearchParams(location.search).get("order") || "") === %s`, jsString(sort), jsString(order)), "search lost the current sort or order")
+}
+
+func TestClientSearchSupersedesPendingSort(t *testing.T) {
+	fixture := newFixture(t)
+	tab := fixture.newTab(t, 1280, 900, "")
+	openClients(t, tab)
+	ensureClient(t, tab)
+	if eval[bool](t, tab, `document.querySelector(".toasts .alert-error") !== null`) {
+		t.Fatal("unexpected failure toast before the race")
+	}
+	eval[any](t, tab, `document.addEventListener("htmx:finally:request", event => {
+		if (event.detail?.ctx?.request?.signal?.aborted) window.__listRequestAborted = true;
+	})`)
+
+	held := make(chan struct{}, 1)
+	release := make(chan struct{})
+	continued := make(chan struct{}, 1)
+	released := false
+	defer func() {
+		if !released {
+			close(release)
+		}
+	}()
+	call(t, tab, fetch.Enable, fetch.EnableParams{Patterns: []*fetch.RequestPattern{{URLPattern: "*part=results*", RequestStage: fetch.RequestStageResponse}}})
+	_ = chromedp.Listen(tab, func(ev any) {
+		paused, ok := ev.(*fetch.EventRequestPaused)
+		if !ok {
+			return
+		}
+		go func() {
+			isSort := strings.Contains(paused.Request.URL, "sort=")
+			if isSort {
+				held <- struct{}{}
+				<-release
+			}
+			_, _ = chromedp.Run[cdp.Empty](tab, func(ctx context.Context, target *chromedp.Target) (cdp.Empty, error) {
+				return cdp.Call(ctx, target, fetch.ContinueRequest, fetch.ContinueRequestParams{RequestID: paused.RequestID})
+			})
+			if isSort {
+				continued <- struct{}{}
+			}
+		}()
+	})
+
+	click(t, tab, `.list-view-table th[data-column="displayName"] > a`)
+	select {
+	case <-held:
+	case <-time.After(actionWait):
+		t.Fatal("sort response was not held")
+	}
+	fill(t, tab, "#list-search", "zz-no-client-matches-9841")
+	eventually(t, tab, `document.querySelector("#client-empty-state") !== null`, "search results did not arrive")
+	close(release)
+	released = true
+	select {
+	case <-continued:
+	case <-time.After(actionWait):
+		t.Fatal("held sort response was not released")
+	}
+	eventually(t, tab, `window.__listRequestAborted === true`, "superseded request did not finish cancellation")
+	if !eval[bool](t, tab, `document.querySelector("#client-empty-state") !== null && document.querySelector(".list-view-table tbody tr") === null`) {
+		t.Fatal("older sort response replaced the newer search results")
+	}
+	if eval[bool](t, tab, `document.querySelector(".toasts .alert-error") !== null`) {
+		t.Fatal("superseded sort showed a failure toast")
+	}
+}
+
+func TestClientSearchFailureKeepsResultsAndRetries(t *testing.T) {
+	fixture := newFixture(t)
+	tab := fixture.newTab(t, 1280, 900, "")
+	openClients(t, tab)
+	ensureClient(t, tab)
+	call(t, tab, fetch.Enable, fetch.EnableParams{Patterns: []*fetch.RequestPattern{{URLPattern: "*part=results*", RequestStage: fetch.RequestStageRequest}}})
+	_ = chromedp.Listen(tab, func(ev any) {
+		paused, ok := ev.(*fetch.EventRequestPaused)
+		if !ok {
+			return
+		}
+		go func() {
+			_, _ = chromedp.Run[cdp.Empty](tab, func(ctx context.Context, target *chromedp.Target) (cdp.Empty, error) {
+				return cdp.Call(ctx, target, fetch.FailRequest, fetch.FailRequestParams{RequestID: paused.RequestID, ErrorReason: network.ErrorReasonFailed})
+			})
+		}()
+	})
+	fill(t, tab, "#list-search", "zz-no-client-matches-9841")
+	eventually(t, tab, `!document.querySelector(".list-search-status").hidden`, "search failure was not shown")
+	if !eval[bool](t, tab, `Boolean(document.querySelector(".list-view-table tbody tr"))`) {
+		t.Fatal("failed search replaced the previous results")
+	}
+	call(t, tab, fetch.Disable, cdp.Empty{})
+	run(t, tab, chromedp.Focus("#list-search"), chromedp.KeyEvent("\r"))
+	eventually(t, tab, `document.querySelector("#client-empty-state") !== null && document.querySelector(".list-search-status").hidden`, "search retry did not update results")
+}
+
+func TestClientCreateFailureKeepsDraft(t *testing.T) {
+	fixture := newFixture(t)
+	for _, failure := range []string{"server", "forbidden", "network"} {
+		t.Run(failure, func(t *testing.T) {
+			tab := fixture.newTab(t, 1280, 900, "")
+			openClients(t, tab)
+			click(t, tab, "[data-client-create]")
+			waitVisible(t, tab, "[data-client-dialog]:modal")
+			fill(t, tab, "#client-display-name", "Preserved client draft")
+			eval[bool](t, tab, `(() => { htmx.config.noSwap = [204, 304]; return true; })()`)
+			call(t, tab, fetch.Enable, fetch.EnableParams{Patterns: []*fetch.RequestPattern{{URLPattern: "*/clients/new", RequestStage: fetch.RequestStageRequest}}})
+			_ = chromedp.Listen(tab, func(ev any) {
+				paused, ok := ev.(*fetch.EventRequestPaused)
+				if !ok {
+					return
+				}
+				go func() {
+					_, _ = chromedp.Run[cdp.Empty](tab, func(ctx context.Context, target *chromedp.Target) (cdp.Empty, error) {
+						if failure == "network" {
+							return cdp.Call(ctx, target, fetch.FailRequest, fetch.FailRequestParams{RequestID: paused.RequestID, ErrorReason: network.ErrorReasonFailed})
+						}
+						status := int64(503)
+						if failure == "forbidden" {
+							status = 403
+						}
+						return cdp.Call(ctx, target, fetch.FulfillRequest, fetch.FulfillRequestParams{
+							RequestID: paused.RequestID, ResponseCode: status,
+							ResponseHeaders: []*fetch.HeaderEntry{{Name: "Content-Type", Value: "text/html"}},
+							Body:            []byte("<p>Server unavailable</p>"),
+						})
+					})
+				}()
+			})
+			click(t, tab, `form.create button[type="submit"]`)
+			eventually(t, tab, `document.querySelector(".toasts .alert-error") !== null`, "request failure was not reported")
+			if !eval[bool](t, tab, `document.querySelector("[data-client-dialog]:modal") !== null && document.querySelector("#client-display-name")?.value === "Preserved client draft" && !document.querySelector('form.create button[type="submit"]').disabled`) {
+				t.Fatal("failed client creation did not preserve an editable draft")
+			}
+		})
+	}
+}
+
+func TestClientCreateValidationKeepsDraft(t *testing.T) {
+	fixture := newFixture(t)
+	for _, realtime := range []bool{true, false} {
+		t.Run(fmt.Sprintf("realtime_%t", realtime), func(t *testing.T) {
+			tab := fixture.newTab(t, 1280, 900, "")
+			if !realtime {
+				call(t, tab, page.AddScriptToEvaluateOnNewDocument, page.AddScriptToEvaluateOnNewDocumentParams{Source: `window.EventSource = undefined`})
+			}
+			openClients(t, tab)
+			click(t, tab, "[data-client-create]")
+			waitVisible(t, tab, "[data-client-dialog]:modal")
+			fill(t, tab, "#client-display-name", "Validation draft")
+			call(t, tab, fetch.Enable, fetch.EnableParams{Patterns: []*fetch.RequestPattern{{URLPattern: "*/clients/new", RequestStage: fetch.RequestStageRequest}}})
+			_ = chromedp.Listen(tab, func(ev any) {
+				paused, ok := ev.(*fetch.EventRequestPaused)
+				if !ok {
+					return
+				}
+				go func() {
+					_, _ = chromedp.Run[cdp.Empty](tab, func(ctx context.Context, target *chromedp.Target) (cdp.Empty, error) {
+						return cdp.Call(ctx, target, fetch.FulfillRequest, fetch.FulfillRequestParams{
+							RequestID: paused.RequestID, ResponseCode: 422,
+							ResponseHeaders: []*fetch.HeaderEntry{{Name: "Content-Type", Value: "text/html"}},
+							Body:            []byte(`<p role="alert">Validation rejected</p><form><input id="client-display-name" value="Validation draft"></form>`),
+						})
+					})
+				}()
+			})
+			click(t, tab, `form.create button[type="submit"]`)
+			eventually(t, tab, `document.querySelector("#client-create-content [role=alert]")?.textContent === "Validation rejected"`, "validation response was not shown")
+			if !eval[bool](t, tab, `document.querySelector("[data-client-dialog]:modal") !== null && document.querySelector("#client-create-content #client-display-name")?.value === "Validation draft"`) {
+				t.Fatal("validation response did not preserve the draft")
+			}
+		})
+	}
 }
 
 func TestClientCreateDialogFocus(t *testing.T) {

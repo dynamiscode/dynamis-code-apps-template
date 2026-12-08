@@ -22,7 +22,8 @@ templ notificationsPage(data viewmodel.PageData) {
 				<p class="notification-live" role="status" aria-live="polite"
 					data-notification-live
 					data-updated={ data.T("notifications.live_updated") }
-					data-disconnected={ data.T("notifications.live_disconnected") }></p>
+					data-disconnected={ data.T("notifications.live_disconnected") }
+					data-unavailable={ data.T("clients.live_unavailable") }></p>
 				<p class="flex flex-wrap gap-3"><a class="btn btn-outline btn-sm" href="/notifications">{ data.T("notifications.refresh") }</a> <a class="btn btn-outline btn-sm" href="/account">{ data.T("notifications.manage_preferences") }</a></p>
 				if len(data.Notifications) > 0 {
 					@atoms.List(atoms.ListProps{Class: "notification-list"}) {
@@ -31,11 +32,13 @@ templ notificationsPage(data viewmodel.PageData) {
 								<div>
 									<div class="notification-card-heading">
 										<h2>{ notification.Title }</h2>
-										if notification.ReadAt != nil {
-											@atoms.Badge(atoms.BadgeProps{Class: "badge badge-ghost badge-sm", Label: data.T("notifications.read")})
-										} else {
-											@atoms.Badge(atoms.BadgeProps{Class: "badge-primary", Label: data.T("notifications.unread_status")})
-										}
+										<span data-notification-status data-read={ data.T("notifications.read") }>
+											if notification.ReadAt != nil {
+												@atoms.Badge(atoms.BadgeProps{Class: "badge badge-ghost badge-sm", Label: data.T("notifications.read")})
+											} else {
+												@atoms.Badge(atoms.BadgeProps{Class: "badge-primary", Label: data.T("notifications.unread_status")})
+											}
+										</span>
 									</div>
 									if notification.NotificationType == "public_intake" {
 										<p><a class="btn btn-outline btn-sm" href={ notification.Body }>{ data.T("intake.view_client") }</a></p>
@@ -45,9 +48,10 @@ templ notificationsPage(data viewmodel.PageData) {
 									<time datetime={ notification.CreatedAt.Format("2006-01-02T15:04:05Z07:00") }>{ data.DateTime(notification.CreatedAt) }</time>
 								</div>
 								if notification.ReadAt == nil {
-									<form class="inline" action={ "/notifications/" + notification.ID.String() } method="post">
+									<form class="inline" action={ "/notifications/" + notification.ID.String() } method="post" data-mark-read>
 										<input type="hidden" name="csrf" value={ data.CSRF }/>
 										@atoms.Button(atoms.ButtonProps{Class: "btn-outline", Label: data.T("notifications.mark_read"), Attrs: templ.Attributes{"type": "submit"}})
+										<span role="alert" data-mark-read-error data-message={ data.T("ui.request_failed") }></span>
 									</form>
 								}
 								}

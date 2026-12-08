@@ -26,7 +26,6 @@ templ Progress(props ProgressProps) {
 		max={ props.max() }
 		aria-label={ props.Label }
 		aria-valuemin="0"
-		aria-valuenow={ props.Value }
 		{ actionattrs.ScalarAttributes(props.Attrs)... }
 	></progress>
 }

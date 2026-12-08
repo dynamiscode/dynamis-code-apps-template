@@ -11,6 +11,8 @@ import (
 	"example.com/dynamis-code/apps-template/internal/platform/id"
 )
 
+var ErrInvalidTokenExpiration = errors.New("token expiration must be in the future")
+
 func (s *Service) CreateAPIToken(
 	ctx context.Context,
 	actor Principal,
@@ -30,7 +32,7 @@ func (s *Service) CreateAPIToken(
 	if expiresAt != nil {
 		value := expiresAt.UTC()
 		if !value.After(now) {
-			return NewAPIToken{}, errors.New("token expiration must be in the future")
+			return NewAPIToken{}, ErrInvalidTokenExpiration
 		}
 		expiresAt = &value
 	}

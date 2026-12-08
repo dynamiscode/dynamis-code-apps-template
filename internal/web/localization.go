@@ -29,6 +29,7 @@ type localeWriter struct {
 	engagementWorkspace identity.WorkspaceID
 	engagementLabel     string
 	engagementLoaded    bool
+	suppressThemeCookie bool
 	principal           identity.Principal
 }
 
@@ -144,7 +145,26 @@ func (h *Handler) workspaceNavigationPaths(ctx context.Context, principal identi
 		return paths
 	}
 	base := "/workspaces/" + workspaceID.String()
+	clientsAvailable, _ := h.identity.FeatureAvailable(ctx, workspaceID, "clients")
+	catalogAvailable := false
+	if h.catalogService != nil || h.scheduling != nil {
+		catalogAvailable, _ = h.identity.FeatureAvailable(ctx, workspaceID, "catalog")
+	}
+	transactionsAvailable := false
+	if h.transactions != nil {
+		transactionsAvailable, _ = h.identity.FeatureAvailable(ctx, workspaceID, "transactions")
+	}
+	filesAvailable := false
+	if h.filesEnabled {
+		filesAvailable, _ = h.identity.FeatureAvailable(ctx, workspaceID, "files")
+	}
 	has := func(permission identity.Permission) bool {
+		switch permission {
+		case "clients:read", "clients:create", "engagements:read", "engagements:create", "engagement_stages:read", "public_intake:manage":
+			if !clientsAvailable {
+				return false
+			}
+		}
 		if principal.Permissions[permission] {
 			return true
 		}
@@ -162,8 +182,10 @@ func (h *Handler) workspaceNavigationPaths(ctx context.Context, principal identi
 		}
 	}
 	add("home", "", has(identity.WorkspaceRead))
-	if path := h.clientNavigationPath(ctx, principal, workspaceID); path != "" {
-		paths["clients"] = path
+	if clientsAvailable {
+		if path := h.clientNavigationPath(ctx, principal, workspaceID); path != "" {
+			paths["clients"] = path
+		}
 	}
 	if h.engagement != nil {
 		add("engagements", "/engagements", has("engagements:read"))
@@ -173,15 +195,15 @@ func (h *Handler) workspaceNavigationPaths(ctx context.Context, principal identi
 		add("engagement_create", "/engagements/new", has("engagements:create") && has("clients:read") && has("engagement_stages:read"))
 		add("stages", "/engagement-stages", has("engagement_stages:read"))
 	}
-	add("catalog", "/catalog", h.catalogService != nil && (has("catalog_entries:read") || (has("catalog_entries:create") && has("prices:create") && has("currencies:read"))))
-	add("scheduling", "/scheduling", h.scheduling != nil && (has("scheduling_resources:read") || has("scheduling_resources:create") || has("working_hours:update") || (has("scheduling_resources:update") && has(identity.MembersRead))))
-	add("transactions", "/transactions", h.transactions != nil && (has("transactions:read") || has("transactions:create")))
-	add("files", "/files", h.filesEnabled && (has("files:read") || has("files:create")))
+	add("catalog", "/catalog", h.catalogService != nil && catalogAvailable && (has("catalog_entries:read") || (has("catalog_entries:create") && has("prices:create") && has("currencies:read"))))
+	add("scheduling", "/scheduling", h.scheduling != nil && catalogAvailable && (has("scheduling_resources:read") || has("scheduling_resources:create") || has("working_hours:update") || (has("scheduling_resources:update") && has(identity.MembersRead))))
+	add("transactions", "/transactions", transactionsAvailable && (has("transactions:read") || has("transactions:create")))
+	add("files", "/files", filesAvailable && (has("files:read") || has("files:create")))
 	add("general", "/settings/general", has(identity.WorkspaceRead) || has(identity.WorkspaceUpdate))
 	add("currencies", "/settings/currencies", has("currencies:read") || has("currencies:update"))
 	add("email", "/settings/email", has("workspace_email:read") || has("workspace_email:update"))
-	add("methods", "/settings/transactions/methods", h.transactions != nil && (has("payment_methods:read") || has("payment_methods:create")))
-	add("categories", "/settings/transactions/categories", h.transactions != nil && (has("expense_categories:read") || has("expense_categories:create")))
+	add("methods", "/settings/transactions/methods", transactionsAvailable && (has("payment_methods:read") || has("payment_methods:create")))
+	add("categories", "/settings/transactions/categories", transactionsAvailable && (has("expense_categories:read") || has("expense_categories:create")))
 	add("intake", "/intake", h.clientsEnabled && has("public_intake:manage"))
 	add("members", "/settings/members", has(identity.MembersRead) || has(identity.MembersDelete))
 	add("invitations", "/settings/invitations", has("invitations:read") || has("invitations:create") || has("invitations:resend") || has("invitations:delete"))
@@ -266,6 +288,9 @@ func localizedLegacy(catalog *i18n.Catalog, locale i18n.Locale, value string) st
 		"The password reset form expired. Reload and try again.":      "errors.password_reset_expired",
 		"Not Found": "errors.not_found", "Unauthorized": "errors.unauthorized",
 		"Forbidden": "errors.forbidden", "Too Many Requests": "errors.too_many_requests",
+		"Bad Request": "errors.bad_request", "Conflict": "errors.conflict",
+		"Unprocessable Entity":  "errors.unprocessable_entity",
+		"Internal Server Error": "errors.internal_server_error", "Service Unavailable": "errors.service_unavailable",
 		"The invitation is invalid or the password could not be accepted.":                         "errors.invitation_password",
 		"This invitation is invalid, expired, revoked, already used, or belongs to another email.": "errors.invalid_invitation_email",
 		"The verification code is invalid.":                                                        "errors.mfa_verification",

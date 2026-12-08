@@ -78,6 +78,10 @@ func TestCatalogWebRoleMatrix(t *testing.T) {
 			if len(version) != 2 {
 				t.Fatal("missing entry revision")
 			}
+			priceVersion := regexp.MustCompile(`(?s)action="` + regexp.QuoteMeta(price[1]) + `"[^>]*>.*?name="version" value="([0-9]+)"`).FindStringSubmatch(ownerPage.Body.String())
+			if len(priceVersion) != 2 {
+				t.Fatal("missing price revision")
+			}
 			page := request(routes, http.MethodGet, detail, nil, cookies, nil)
 			writable := role == identity.Owner || role == identity.Admin
 			if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), "Seed") {
@@ -92,6 +96,9 @@ func TestCatalogWebRoleMatrix(t *testing.T) {
 			}
 			form := url.Values{"csrf": {session.CSRFSecret}, "version": {version[1]}, "name": {"Edited"}, "mode": {"manual"}, "currency": {"USD"}, "variant": {"Visit"}}
 			for _, target := range []string{path, entry + "/edit", entry + "/prices", price[1], strings.TrimSuffix(price[1], "/edit") + "/delete", entry + "/archive", entry + "/unarchive", entry + "/delete"} {
+				if target == price[1] {
+					form.Set("version", priceVersion[1])
+				}
 				result := request(routes, http.MethodPost, target, form, cookies, nil)
 				if result.Code != want {
 					t.Errorf("%s: %d want %d", target, result.Code, want)

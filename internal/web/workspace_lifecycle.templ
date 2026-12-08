@@ -85,7 +85,7 @@ templ workspaceDeletionView(data workspaceDeletionData) {
 							<button class="btn btn-outline" name="action" value="cancel">{ data.Page.T("lifecycle.cancel") }</button>
 						</form>
 					}
-					<form method="post">
+					<form method="post" data-unsaved-warning data-dirty-on-load?={ data.ErrorKey != "" && data.Date != "" }>
 						<input type="hidden" name="csrf" value={ data.Page.CSRF }/>
 						<input type="hidden" name="consequence_token" value={ data.Preview.ConsequenceToken }/>
 						<label><input type="checkbox" name="confirm" value="yes" required/> { data.Page.T("lifecycle.confirm") }</label>
@@ -104,6 +104,7 @@ templ recoverableWorkspacesView(page viewmodel.PageData, workspaces []identity.R
 	@templates.DashboardShell(page, templates.DashboardStandalone) {
 		<div class="settings-page">
 			<h1 tabindex="-1" if errorKey == "" { autofocus }>{ page.T("lifecycle.recovery_title") }</h1>
+			<a class="btn btn-outline" href="/?workspaces=1">{ page.T("workspace.workspaces") }</a>
 			if errorKey != "" {
 				<div tabindex="-1" autofocus>@molecules.ErrorAlert(page.T(errorKey))</div>
 			}

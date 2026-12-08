@@ -59,7 +59,7 @@ func (s *Service) Totals(ctx context.Context, actor identity.Principal, workspac
 	}
 	switch period {
 	case "this_month", "last_month":
-		date, err := today(ctx, s.db, workspace, time.Now())
+		date, err := today(ctx, s.db, workspace, s.now())
 		if err != nil {
 			return Totals{}, err
 		}

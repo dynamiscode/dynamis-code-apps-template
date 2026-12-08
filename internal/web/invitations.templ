@@ -32,9 +32,13 @@ templ invitationManagementView(data viewmodel.PageData) {
 			<section class="settings-panel card min-w-0 p-5" aria-labelledby="invitation-create-title">
 				<h2 id="invitation-create-title">{ data.T("invitations.create") }</h2>
 				if data.ErrorKey != "" {
-					@molecules.ErrorAlert(data.T(data.ErrorKey))
+					if data.Error != "" {
+						@molecules.ErrorAlert(data.Error)
+					} else {
+						@molecules.ErrorAlert(data.T(data.ErrorKey))
+					}
 				}
-				<form action={ "/workspaces/" + data.Workspace.ID.String() + "/settings/invitations" } method="post" data-persist="invitation-create">
+				<form action={ "/workspaces/" + data.Workspace.ID.String() + "/settings/invitations" } method="post" data-persist="invitation-create" data-unsaved-warning data-dirty-on-load?={ data.ErrorKey != "" }>
 					<input type="hidden" name="csrf" value={ data.CSRF }/>
 					@atoms.PlainInput(atoms.InputProps{
 						ID:        "invite-email",
@@ -48,16 +52,16 @@ templ invitationManagementView(data viewmodel.PageData) {
 					})
 					<label for="invite-role">{ data.T("members.membership_status") }</label>
 					<select class="select" id="invite-role" name="role">
-						<option value="member">{ data.T("members.member") }</option>
+						<option value="member" selected?={ data.InvitationDraftRole == identity.Member }>{ data.T("members.member") }</option>
 						if data.InvitationCanAdmin {
-							<option value="admin">{ data.T("members.admin") }</option>
+							<option value="admin" selected?={ data.InvitationDraftRole == identity.Admin }>{ data.T("members.admin") }</option>
 						}
 					</select>
 					<fieldset aria-describedby="invitation-roles-help">
 						<legend>{ data.T("invitations.roles") }</legend>
 						<p id="invitation-roles-help">{ data.T("invitations.roles_help") }</p>
 						for _, role := range data.InvitationRoles {
-							<label><input class="checkbox" type="checkbox" name="role_ids" value={ string(role.ID) }/> { role.Name }</label>
+							<label><input class="checkbox" type="checkbox" name="role_ids" value={ string(role.ID) } checked?={ data.InvitationDraftRoleIDs[role.ID] }/> { role.Name }</label>
 						}
 					</fieldset>
 					if data.InvitationCanRead && data.InvitationCanDelete {
@@ -91,7 +95,13 @@ templ invitationManagementView(data viewmodel.PageData) {
 				if len(data.Invitations) == 0 {
 					@molecules.EmptyState(data.T("invitations.empty"))
 				} else {
-					@organisms.ListTable(data.T("invitations.invitations"), true) {
+					<p id="invitation-table-scroll-help">{ data.T("ui.table_scroll") }</p>
+					@atoms.TableWrap(atoms.TableWrapProps{
+						WrapClass: "table-wrap",
+						Caption: data.T("invitations.invitations"),
+						CaptionHidden: true,
+						Attrs: templ.Attributes{"tabindex": "0", "role": "region", "aria-labelledby": "invitation-list-title", "aria-describedby": "invitation-table-scroll-help"},
+					}) {
 						<thead><tr><th scope="col">@atoms.HeaderText(data.T("common.email"), nil)</th><th scope="col">@atoms.HeaderText(data.T("members.role"), nil)</th><th scope="col">@atoms.HeaderText(data.T("invitations.status"), nil)</th><th scope="col">@atoms.HeaderText(data.T("invitations.expires"), nil)</th><th scope="col">@atoms.HeaderText(data.T("clients.actions"), nil)</th></tr></thead>
 						<tbody>
 							for _, invitation := range data.Invitations {

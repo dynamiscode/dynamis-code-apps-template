@@ -82,6 +82,14 @@ func TestManagedWorkspaceGrantJourney(t *testing.T) {
 	grantKeyboardActivate(t, tab, `a[href$="/grants"]`, kb.Enter)
 	grantKeyboardActivate(t, tab, `input[name="limits_delegate"]`, " ")
 	grantKeyboardActivate(t, tab, `input[name="features_exercise"]`, " ")
+	eval[string](t, tab, `document.querySelector('input[name="revision"]').value = "-1"`)
+	grantKeyboardActivate(t, tab, `button[value="preview"]`, kb.Enter)
+	eventually(t, tab, `document.body.textContent.includes("request or your authority changed") && document.querySelector('input[name="features_exercise"]').checked && !document.querySelector('input[name="limits_delegate"]').checked`, "stale review did not preserve the manager's draft")
+	grantKeyboardActivate(t, tab, `button[value="preview"]`, kb.Enter)
+	eventually(t, tab, `!!document.querySelector('input[name="review_token"]')`, "corrected review did not open")
+	eval[string](t, tab, `document.querySelector('input[name="review_token"]').value = "invalid"`)
+	grantKeyboardActivate(t, tab, `button[value="apply"]`, kb.Enter)
+	eventually(t, tab, `document.body.textContent.includes("request or your authority changed") && document.querySelector('input[name="features_exercise"]').checked && !document.querySelector('input[name="limits_delegate"]').checked`, "failed confirmation lost the manager's draft")
 	grantKeyboardActivate(t, tab, `button[value="preview"]`, kb.Enter)
 	eventually(t, tab, `document.body.textContent.includes("Workspace: Managed child.") && document.body.textContent.includes("Managed by Manager.") && document.querySelector('button[value="edit"]')?.textContent.trim() === "Edit grants"`, "grant review did not identify the target, manager, and edit action")
 	eventually(t, tab, `document.body.textContent.includes("Nothing changes until the owner approves the entire request")`, "mixed request did not explain atomic approval")
@@ -119,6 +127,14 @@ func TestManagedWorkspaceGrantJourney(t *testing.T) {
 	run(t, tab, chromedp.Focus("h1"), chromedp.KeyEvent(kb.Tab))
 	if !eval[bool](t, tab, `document.activeElement && document.activeElement !== document.body`) {
 		t.Fatal("keyboard focus did not reach a control")
+	}
+	if _, err := db.Exec(`CREATE TRIGGER fail_grant_approval BEFORE UPDATE ON managed_workspace_relationships BEGIN SELECT RAISE(ABORT, 'save failed'); END`); err != nil {
+		t.Fatal(err)
+	}
+	click(t, tab, `button[value="approve"]`)
+	eventually(t, tab, `document.body.textContent.includes("The change could not be made") && !!document.querySelector('button[value="approve"]')`, "failed approval did not report the save failure and retain the request")
+	if _, err := db.Exec(`DROP TRIGGER fail_grant_approval`); err != nil {
+		t.Fatal(err)
 	}
 	click(t, tab, `button[value="approve"]`)
 	eventually(t, tab, `document.body.textContent.includes("requested grants were approved")`, "approval outcome was not shown")

@@ -714,3 +714,24 @@ wire bytes; complete SSE transfer bytes while streams remain open; Item
 offline-recovery status after Playwright's offline toggle; and exact identity
 of the repeated GET candidates because URLs remain intentionally redacted.
 These limits delimit evidence only. Budgets are not set.
+
+## Client search sample, 2026-12-07
+
+Command: `go test -tags='browser uimeasure' ./internal/browsertest -run '^TestMeasureClientSearch$' -v -count=1 -timeout 3m`.
+The implementation worktree had uncommitted changes based on `b33a22f8`. The
+isolated browser fixture created one synthetic client. Five searches ran in
+one warm headless Chrome 158 session at 1280 × 900, on loopback, with Go
+1.27.4 on Darwin arm64. Each search returned HTTP 200, made one request, and
+showed the expected client.
+
+| Interval | Median | Range |
+|---|---:|---:|
+| Last input event to request | 304.2 ms | 302.0–305.5 ms |
+| Request to response headers | 7.0 ms | 5.5–7.8 ms |
+| Response headers to swap | 8.5 ms | 6.9–15.9 ms |
+
+The input interval includes the configured 300 ms debounce. This is one
+synthetic session, not field INP, a production baseline, or a before/after
+comparison. The host's one-minute load was 71.93 on 10 logical CPUs; CPU
+contention and the limiting resource were not profiled. These samples do not
+justify speculative preloading or a performance claim.

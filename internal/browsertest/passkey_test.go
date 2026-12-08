@@ -97,6 +97,14 @@ func TestPasskeyEnrollmentAndLogin(t *testing.T) {
 	click(t, tab, `form[action='/login'] button[type='submit']`)
 	eventually(t, tab, `location.pathname === "/mfa"`, "login did not reach MFA")
 	waitVisible(t, tab, "#passkey-login")
+	csrf := attribute(t, tab, "#passkey-login", "data-csrf")
+	bogusSignature := true
+	call(t, tab, webauthn.SetResponseOverrideBits, webauthn.SetResponseOverrideBitsParams{
+		AuthenticatorID: authenticator.AuthenticatorID, IsBogusSignature: &bogusSignature,
+	})
+	click(t, tab, "#passkey-login")
+	eventually(t, tab, fmt.Sprintf(`location.pathname === "/mfa" && document.querySelector("#passkey-login")?.dataset.csrf !== %s && !document.querySelector("#passkey-login").disabled`, jsString(csrf)), "invalid passkey assertion did not return to MFA")
+	call(t, tab, webauthn.SetResponseOverrideBits, webauthn.SetResponseOverrideBitsParams{AuthenticatorID: authenticator.AuthenticatorID})
 	click(t, tab, "#passkey-login")
 	eventually(t, tab, `location.pathname !== "/mfa"`, "passkey login did not finish")
 	run(t, tab, chromedp.Navigate(base+"/security"))

@@ -44,7 +44,7 @@ const deferred = () => {
 const cancelError = () => Object.assign(new Error("user dismissed"), { name: "NotAllowedError" });
 
 // Load the registered passkey components against minimal DOM stubs.
-function load({ login = false, enroll = false, credentialsGet, credentialsCreate, fetchImpl } = {}) {
+function load({ login = false, enroll = false, supported = true, credentialsGet, credentialsCreate, fetchImpl } = {}) {
   const main = element();
   const loginButton = element({ dataset: { csrf: "test-csrf" } });
   const loginSubmit = element();
@@ -58,6 +58,7 @@ function load({ login = false, enroll = false, credentialsGet, credentialsCreate
   const enrollForm = element({
     action: "/api/v1/auth/mfa/passkeys/options",
     parentElement: enrollParent,
+    dataset: { passkeyUnavailable: "Passkeys require JavaScript and a supported browser." },
     hidden: false,
     querySelectorAll: () => enrollButtons,
     querySelector: sel => (sel === "[name=csrf]" ? csrfInput : sel === "[name=password]" ? passwordInput : null)
@@ -82,10 +83,10 @@ function load({ login = false, enroll = false, credentialsGet, credentialsCreate
     body: element()
   };
   const window = {
-    PublicKeyCredential: function PublicKeyCredential() {},
+    PublicKeyCredential: supported ? function PublicKeyCredential() {} : undefined,
     location: { reloads: 0, reload() { this.reloads++; } }
   };
-  const navigator = { credentials: { get: credentialsGet, create: credentialsCreate } };
+  const navigator = { credentials: { get: credentialsGet, create: credentialsCreate || (async () => {}) } };
   const fetch = fetchImpl || (async () => { throw new TypeError("no fetch stub"); });
   const exportStyle = { module: true, exports: {} };
   new Function("module", "window", "document", "navigator", "fetch", "atob", componentsCode)(
@@ -95,6 +96,13 @@ function load({ login = false, enroll = false, credentialsGet, credentialsCreate
   exportStyle.exports.passkeyEnroll().init();
   return { window, loginButton, loginSubmit, enrollForm, enrollButtons, enrollParent, notice, output, values };
 }
+
+test("enrollment: unsupported browsers explain why passkeys are unavailable", () => {
+  const env = load({ enroll: true, supported: false });
+  assert.equal(env.enrollButtons.every(button => button.disabled), true);
+  assert.equal(env.notice.current.textContent, "Passkeys require JavaScript and a supported browser.");
+  assert.equal(env.enrollForm.listeners.submit, undefined);
+});
 
 test("login: buttons stay busy during the prompt and re-enable with a notice on cancel", async () => {
   const prompt = deferred();

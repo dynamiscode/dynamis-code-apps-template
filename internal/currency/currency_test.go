@@ -41,6 +41,20 @@ func TestCurrencyConfiguration(t *testing.T) {
 	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM workspace_currencies WHERE workspace_id = $1`, owner.WorkspaceID).Scan(&count); err != nil || count != 0 {
 		t.Fatalf("new workspace rows=%d err=%v", count, err)
 	}
+	snapshot, revision, err := s.ListCurrenciesSnapshot(ctx, actor, owner.WorkspaceID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetCurrenciesAtRevision(ctx, actor, owner.WorkspaceID, initial, snapshot, revision); err != nil {
+		t.Fatalf("saving implicit USD: %v", err)
+	}
+	snapshot, revision, err = s.ListCurrenciesSnapshot(ctx, actor, owner.WorkspaceID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetCurrenciesAtRevision(ctx, actor, owner.WorkspaceID, initial, snapshot, revision); err != nil {
+		t.Fatalf("saving unchanged explicit USD: %v", err)
+	}
 	for _, invalid := range [][]Currency{
 		{},
 		{{Code: "ZZZ", Decimals: 2, Default: true}},

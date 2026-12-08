@@ -22,6 +22,9 @@ templ integrationAuthorityView(data viewmodel.PageData, page integrationAuthorit
 			if page.Invalid {
 				@molecules.ErrorAlert(data.T(page.Prefix + ".invalid"))
 			}
+			if page.SaveFailed {
+				@molecules.ErrorAlert(data.T("errors.generic"))
+			}
 			if page.Retried {
 				@molecules.SuccessAlert(data.T("intake_authority.retried"))
 			}
@@ -39,26 +42,21 @@ templ integrationAuthorityView(data viewmodel.PageData, page integrationAuthorit
 				</section>
 			}
 			<section class="settings-panel card min-w-0 p-5">
-				<form method="post" action={ page.Path }>
+				<form method="post" action={ page.Path } data-unsaved-warning data-dirty-on-load?={ page.SelectedToken != "" }>
 					<input type="hidden" name="csrf" value={ data.CSRF }/>
 					<label for="authority-token">{ data.T("reminder_authority.token") }</label>
 					<select id="authority-token" class="select" name="token_id" required>
-						<option value="">{ data.T("reminder_authority.choose") }</option>
+						if page.StaleToken != nil {
+							<option value="" selected disabled>{ page.StaleToken.Name } ({ page.StaleToken.ID.String() })</option>
+						} else {
+							<option value="">{ data.T("reminder_authority.choose") }</option>
+						}
 						for _, token := range page.Tokens {
-							<option value={ token.ID.String() }>{ token.Name } ({ token.ID.String() })</option>
+							<option value={ token.ID.String() } selected?={ page.SelectedToken == token.ID.String() }>{ token.Name } ({ token.ID.String() })</option>
 						}
 					</select>
 					@atoms.Button(atoms.ButtonProps{Label: data.T("common.save"), Attrs: templ.Attributes{"type": "submit", "name": "action", "value": "save"}})
 				</form>
-				if page.CanManageOthers {
-					<form method="post" action={ page.Path }>
-						<h2>{ data.T("reminder_authority.other_title") }</h2>
-						<input type="hidden" name="csrf" value={ data.CSRF }/>
-						@molecules.TextField("authority-user-id", data.T("reminder_authority.user_id"), templ.Attributes{"name": "user_id", "required": true})
-						@molecules.TextField("authority-token-id", data.T("reminder_authority.token_id"), templ.Attributes{"name": "token_id", "required": true})
-						@atoms.Button(atoms.ButtonProps{Label: data.T("common.save"), Attrs: templ.Attributes{"type": "submit", "name": "action", "value": "save_other"}})
-					</form>
-				}
 				<form method="post" action={ page.Path }>
 					<input type="hidden" name="csrf" value={ data.CSRF }/>
 					@atoms.Button(atoms.ButtonProps{Label: data.T(page.Prefix + ".clear"), Attrs: templ.Attributes{"type": "submit", "name": "action", "value": "clear"}})

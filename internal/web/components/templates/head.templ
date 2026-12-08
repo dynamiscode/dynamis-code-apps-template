@@ -6,12 +6,15 @@ import "example.com/dynamis-code/apps-template/internal/web/viewmodel"
 templ PageHead(data viewmodel.PageData, title string) {
 	<meta charset="utf-8"/>
 	<meta name="viewport" content="width=device-width,initial-scale=1"/>
+	<meta name="htmx-config" content={ `{"includeIndicatorCSS":false,"noSwap":[204,304,"5xx"]}` }/>
 	<title>{ title } · { data.T("common.product_name") }</title>
 	<link rel="stylesheet" href="/assets/tokens.css"/>
 	<link rel="stylesheet" href="/assets/components.css"/>
 	<link rel="stylesheet" href="/assets/app.css"/>
-	<link rel="stylesheet" href="/assets/notes-editor.css"/>
-	<script defer src="/assets/notes-editor.js"></script>
+	if data.NavPage == "clients" {
+		<link rel="stylesheet" href="/assets/notes-editor.css"/>
+		<script defer src="/assets/notes-editor.js"></script>
+	}
 	@UiHead(data)
 }
 

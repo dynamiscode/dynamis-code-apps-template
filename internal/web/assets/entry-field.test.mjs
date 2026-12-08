@@ -64,7 +64,8 @@ test("remote picker blocks stale choices, preserves reset value, and mirrors acc
 	const label = new Element("label");
 	label.htmlFor = "client";
 	label.textContent = "Client";
-	const fallback = { hidden: false };
+	const fallbackSearch = new Element("input");
+	const fallback = { hidden: false, querySelector: () => fallbackSearch };
 	const field = new Element("div");
 	field.ownerDocument = doc;
 	field.dataset = { entrySearchLabel: "Search clients" };
@@ -135,8 +136,10 @@ test("remote picker blocks stale choices, preserves reset value, and mirrors acc
 		const paging = panel.children.find((node) => node.children.some((child) => child.textContent === "Next"));
 		const next = paging.children.find((node) => node.textContent === "Next");
 		assert.equal(next.disabled, false);
+		search.value = "retry query";
 		next.dispatchEvent(new Event("click"));
 		assert.equal(new URL(requests[4].url).searchParams.get("page"), "2");
+		assert.equal(new URL(requests[4].url).searchParams.get("q"), "retry query");
 		await new Promise((resolve) => setTimeout(resolve, 275));
 		assert.equal(requests.length, 5, "closed search must not restart page 1");
 		requests[4].resolve({ ok: false });
@@ -144,6 +147,7 @@ test("remote picker blocks stale choices, preserves reset value, and mirrors acc
 		assert.equal(control.getAttribute("aria-hidden"), null);
 		assert.equal(trigger.hidden, true);
 		assert.equal(fallback.hidden, false);
+		assert.equal(fallbackSearch.value, "retry query");
 	} finally {
 		globalThis.fetch = oldFetch;
 		globalThis.MutationObserver = oldObserver;

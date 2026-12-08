@@ -71,6 +71,12 @@ func TestTransactionsWebCreateAndValidation(t *testing.T) {
 	if filteredEmpty.Code != http.StatusOK || !strings.Contains(filteredEmpty.Body.String(), `class="list-toolbar"`) || strings.Contains(filteredEmpty.Body.String(), "No entries yet.") || strings.Contains(filteredEmpty.Body.String(), "Walk-in payment") {
 		t.Fatalf("filtered transactions must retain controls: %d %s", filteredEmpty.Code, filteredEmpty.Body)
 	}
+	fragment := request(h.Routes(), http.MethodGet, path+"?part=results&q=Walk&sort=date&filter=direction%3Aequals%3Ain", nil, cookies, map[string]string{"HX-Request": "true"})
+	for _, value := range []string{`id="list-results"`, `id="list-filter-bar"`, `id="list-filter-add"`, `id="transactions-filter-override"`, `id="transactions-create-link"`, `name="q" value="Walk"`, "Marina Ortega", "sort=date", "Walk-in payment"} {
+		if fragment.Code != http.StatusOK || !strings.Contains(fragment.Body.String(), value) {
+			t.Fatalf("live transactions fragment missing %q: %d %s", value, fragment.Code, fragment.Body)
+		}
+	}
 	summaryStart := strings.Index(page.Body.String(), `class="list-row`)
 	if summaryStart < 0 {
 		t.Fatal("transactions list row missing")
@@ -646,6 +652,69 @@ func TestTransactionsInlineEditAndConflict(t *testing.T) {
 	member := request(h.Routes(), http.MethodGet, path+"?details="+entry.ID.String(), nil, cookies, nil)
 	if strings.Contains(member.Body.String(), `transaction-inline-description`) {
 		t.Fatal("members must not see transaction editors")
+	}
+}
+
+func TestTransactionsVoidDraftOutsideCurrentPage(t *testing.T) {
+	ctx := context.Background()
+	h, auth, workspace, owner, db := testWebWithMFARawDB(t, 2, false)
+	h.EnableTransactions(transactions.NewService(db, auth))
+	h.clients = clients.NewService(db, config.SQLite, auth, 10)
+	actor, err := auth.Authorize(ctx, owner.UserID, workspace, identity.ResourcesWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry, err := h.transactions.Create(ctx, actor, workspace, transactions.Input{Description: "Original", Direction: "out", AmountMinor: 125, Currency: "USD", PaymentMethod: "cash", OccurredOn: "2026-01-02"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := auth.CreateSession(ctx, owner.UserID, "local", "", time.Hour, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cookies := []*http.Cookie{{Name: "session", Value: session.Secret}, {Name: "csrf", Value: session.CSRFSecret}}
+	listPath := "/workspaces/" + workspace.String() + "/transactions"
+	details := request(h.Routes(), http.MethodGet, listPath+"?page=2&details="+entry.ID.String(), nil, cookies, nil)
+	if details.Code != http.StatusOK || !strings.Contains(details.Body.String(), `id="transactions-entry-details"`) || !strings.Contains(details.Body.String(), "<dd>"+entry.ID.String()+"</dd>") || strings.Contains(details.Body.String(), `data-column="description"`) {
+		t.Fatalf("off-page details must not add a list row: %d %s", details.Code, details.Body)
+	}
+	path := "/workspaces/" + workspace.String() + "/transactions/entries/" + entry.ID.String() + "/void?page=2"
+	form := url.Values{"csrf": {session.CSRFSecret}, "reason": {"Keep my reason"}, "kind": {"non_refund"}}
+	unconfirmed := request(h.Routes(), http.MethodPost, path, form, cookies, nil)
+	if unconfirmed.Code != http.StatusUnprocessableEntity || !strings.Contains(unconfirmed.Body.String(), "Confirm that you want to void") || !strings.Contains(unconfirmed.Body.String(), `value="Keep my reason"`) || !strings.Contains(unconfirmed.Body.String(), `id="transactions-entry-details"`) || strings.Contains(unconfirmed.Body.String(), `data-column="description"`) {
+		t.Fatalf("unconfirmed void outside current page: %d %s", unconfirmed.Code, unconfirmed.Body)
+	}
+	reason := strings.Repeat("x", 1001)
+	form.Set("reason", reason)
+	form.Set("confirm_void", "yes")
+	invalid := request(h.Routes(), http.MethodPost, path, form, cookies, nil)
+	if invalid.Code != http.StatusUnprocessableEntity || !strings.Contains(invalid.Body.String(), `value="`+reason+`"`) || !strings.Contains(invalid.Body.String(), "Check the entry details and try again.") || !strings.Contains(invalid.Body.String(), `aria-describedby="transactions-void-error-`+entry.ID.String()+`-dialog"`) {
+		t.Fatalf("invalid void outside current page: %d %s", invalid.Code, invalid.Body)
+	}
+	entries, err := h.transactions.List(ctx, actor, workspace, transactions.ListFilter{Page: 1})
+	if err != nil || len(entries) != 1 || entries[0].VoidedAt != "" {
+		t.Fatalf("rejected void changed entry: %+v %v", entries, err)
+	}
+	form.Set("reason", "Corrected reason")
+	retry := request(h.Routes(), http.MethodPost, path, form, cookies, nil)
+	if retry.Code != http.StatusSeeOther || !strings.Contains(retry.Header().Get("Location"), "page=2&voided=1") {
+		t.Fatalf("void retry lost list context: %d %s", retry.Code, retry.Header().Get("Location"))
+	}
+	other, err := h.transactions.Create(ctx, actor, workspace, transactions.Input{Description: "Other entry", Direction: "out", AmountMinor: 250, Currency: "USD", PaymentMethod: "cash", OccurredOn: "2026-01-03"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, _, err := h.transactions.ListPage(ctx, actor, workspace, transactions.ListFilter{Page: 1, Limit: 1})
+	if err != nil || len(first) != 1 {
+		t.Fatalf("first page: %+v %v", first, err)
+	}
+	target := entry.ID
+	if first[0].ID == target {
+		target = other.ID
+	}
+	populated := request(h.Routes(), http.MethodGet, listPath+"?page=1&limit=1&details="+target.String(), nil, cookies, nil)
+	if populated.Code != http.StatusOK || !strings.Contains(populated.Body.String(), "<dd>"+target.String()+"</dd>") || strings.Count(populated.Body.String(), `<dd data-column="description">`) != 1 {
+		t.Fatalf("off-page details changed populated list: %d %s", populated.Code, populated.Body)
 	}
 }
 

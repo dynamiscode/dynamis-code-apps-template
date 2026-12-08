@@ -288,7 +288,10 @@ func (s *Service) RevokeSession(
 		SELECT auth_method, oidc_provider_id FROM sessions
 		WHERE id = ? AND user_id = ? AND revoked_at IS NULL
 	`, sessionID, userID).Scan(&authMethod, &oidcProviderID); err != nil {
-		return "", ErrInvalidSession
+		if err == sql.ErrNoRows {
+			return "", ErrInvalidSession
+		}
+		return "", err
 	}
 	result, err := s.exec(ctx, tx, `
 		UPDATE sessions SET revoked_at = ?

@@ -47,18 +47,41 @@ func (h *Handler) managedWorkspacePage(w http.ResponseWriter, r *http.Request) {
 				data.Step = "review"
 			} else {
 				data.Link = accountURL(h.publicURL, "/managed-invitations/", inv.Secret)
-				data.Warning = h.deliverManagedWorkspaceInvitation(r, workspaceID, inv.Email, data.Link)
+				data.Warning = h.deliverManagedWorkspaceInvitation(r, workspaceID, inv.Email, data.Link, inv.Secret)
 				if err := h.identity.RecordManagedWorkspaceInvitationDelivery(r.Context(), principal, inv.ID, inv.Secret, data.Warning != "", auditContext(r)); err != nil {
 					h.logger.ErrorContext(r.Context(), "record managed invitation delivery", "error", err)
 				}
 				data.Email = ""
 				data.Grants = identity.ManagementGrants{}
 			}
-		case "resend", "revoke":
+		case "resend", "revoke", "check_delivery":
 			invitationID, err := id.DecodeKey(id.TypeManagedWorkspaceInvitation, r.FormValue("invitation_id"))
 			if err != nil {
 				h.renderError(w, http.StatusBadRequest)
 				return
+			}
+			if r.FormValue("action") == "check_delivery" {
+				reference, email, err := h.identity.ManagedInvitationDeliveryLookup(r.Context(), principal, invitationID)
+				if err != nil {
+					data.Warning = h.catalog.Translate(h.pageLocale(w, viewmodel.PageData{}), "managed.action_failed", nil)
+					break
+				}
+				tracker, supported, err := appmail.ResolveSubmissionTracker(r.Context(), h.mailer, workspaceID.String())
+				if err != nil || !supported {
+					data.Warning = h.catalog.Translate(h.pageLocale(w, viewmodel.PageData{}), "managed.delivery_unconfirmed", nil)
+					break
+				}
+				accepted, err := tracker.SubmissionAccepted(r.Context(), email, reference)
+				if err != nil || !accepted {
+					data.Warning = h.catalog.Translate(h.pageLocale(w, viewmodel.PageData{}), "managed.delivery_unconfirmed", nil)
+					break
+				}
+				if err := h.identity.ConfirmManagedInvitationSubmitted(r.Context(), principal, invitationID, reference, auditContext(r)); err != nil {
+					data.Warning = h.catalog.Translate(h.pageLocale(w, viewmodel.PageData{}), "managed.action_failed", nil)
+				} else {
+					data.Notice = h.catalog.Translate(h.pageLocale(w, viewmodel.PageData{}), "managed.delivery_confirmed", nil)
+				}
+				break
 			}
 			if r.FormValue("action") == "revoke" {
 				if r.FormValue("confirm_revoke") != "yes" {
@@ -83,7 +106,7 @@ func (h *Handler) managedWorkspacePage(w http.ResponseWriter, r *http.Request) {
 						data.Warning = h.catalog.Translate(h.pageLocale(w, viewmodel.PageData{}), "managed.action_failed", nil)
 					} else {
 						data.Link = accountURL(h.publicURL, "/managed-invitations/", secret)
-						data.Warning = h.deliverManagedWorkspaceInvitation(r, workspaceID, email, data.Link)
+						data.Warning = h.deliverManagedWorkspaceInvitation(r, workspaceID, email, data.Link, secret)
 						if err := h.identity.RecordManagedWorkspaceInvitationDelivery(r.Context(), principal, invitationID, secret, data.Warning != "", auditContext(r)); err != nil {
 							h.logger.ErrorContext(r.Context(), "record managed invitation delivery", "error", err)
 						}
@@ -131,7 +154,7 @@ func managedGrantsFromForm(r *http.Request) identity.ManagementGrants {
 	}
 }
 
-func (h *Handler) deliverManagedWorkspaceInvitation(r *http.Request, workspaceID identity.WorkspaceID, recipient, link string) string {
+func (h *Handler) deliverManagedWorkspaceInvitation(r *http.Request, workspaceID identity.WorkspaceID, recipient, link, secret string) string {
 	workspaceLocale, _ := h.identity.GetWorkspaceLocale(r.Context(), workspaceID)
 	locale, ok := i18n.ParseLocale(workspaceLocale)
 	if !ok {
@@ -142,7 +165,13 @@ func (h *Handler) deliverManagedWorkspaceInvitation(r *http.Request, workspaceID
 	}
 	subject := h.catalog.Translate(locale, "managed.email_subject", nil)
 	body := h.catalog.Translate(locale, "managed.email_body", map[string]any{"link": link})
-	if err := appmail.SendFor(r.Context(), h.mailer, workspaceID.String(), recipient, subject, body); err != nil {
+	tracker, supported, err := appmail.ResolveSubmissionTracker(r.Context(), h.mailer, workspaceID.String())
+	if err == nil && supported {
+		err = tracker.SendTracked(r.Context(), recipient, subject, body, identity.ManagedInvitationDeliveryReference(secret))
+	} else if err == nil {
+		err = appmail.SendFor(r.Context(), h.mailer, workspaceID.String(), recipient, subject, body)
+	}
+	if err != nil {
 		return h.catalog.Translate(locale, "managed.delivery_failed", nil)
 	}
 	return ""
@@ -303,16 +332,18 @@ func (h *Handler) managedInvitationVerification(w http.ResponseWriter, r *http.R
 		}
 		userID, handoff, err := h.identity.RegisterManagedWorkspaceInvitee(r.Context(), proof, r.FormValue("password"))
 		if err == nil {
+			h.setCookie(w, "managed_invitation_handoff", handoff.Token, handoff.ExpiresAt, true)
+			h.setCookie(w, "managed_invitation_binding", handoff.Binding, handoff.ExpiresAt, true)
+			h.clearCookie(w, "managed_registration_csrf")
 			session, sessionErr := h.identity.CreateSession(r.Context(), userID, "local", "", 0, auditContext(r))
 			if sessionErr == nil {
 				h.setCookie(w, "session", session.Secret, session.ExpiresAt, true)
 				h.setCookie(w, "csrf", session.CSRFSecret, session.ExpiresAt, true)
-				h.setCookie(w, "managed_invitation_handoff", handoff.Token, handoff.ExpiresAt, true)
-				h.setCookie(w, "managed_invitation_binding", handoff.Binding, handoff.ExpiresAt, true)
-				h.clearCookie(w, "managed_registration_csrf")
 				h.redirect(w, r, managedInvitationContinuePath)
 				return
 			}
+			h.redirect(w, r, "/login?return_to=%2Fmanaged-invitations%2Fcontinue")
+			return
 		}
 		page.Error = h.catalog.Translate(h.pageLocale(w, page), "managed.registration_failed", nil)
 	}

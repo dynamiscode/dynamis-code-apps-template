@@ -126,6 +126,15 @@ func TestEngagementListRoute(t *testing.T) {
 			t.Fatalf("bulk scope missing %q", want)
 		}
 	}
+	for _, headers := range []map[string]string{nil, {"HX-Request": "true"}} {
+		response := request(env.routes, http.MethodGet, path+"?q=List+engagement&page=2", nil, env.cookies, headers)
+		body := response.Body.String()
+		if response.Code != http.StatusOK || !strings.Contains(body, "This page is empty. 1 rows match in total.") ||
+			!strings.Contains(body, `rel="prev"`) || !strings.Contains(body, `page=1&amp;q=List+engagement`) ||
+			strings.Contains(body, "No engagements yet") {
+			t.Fatalf("past-end filtered page: status %d, body %s", response.Code, body)
+		}
+	}
 	for _, query := range []string{"?q=missing", "?q=missing&view=board"} {
 		response := request(env.routes, http.MethodGet, path+query, nil, env.cookies, nil)
 		if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `id="engagement-search"`) ||
@@ -133,14 +142,28 @@ func TestEngagementListRoute(t *testing.T) {
 			t.Fatalf("filtered engagement view %q: status %d", query, response.Code)
 		}
 	}
+	recoveryQuery := url.Values{"q": {"missing"}, "stage": {stage.ID.String()}, "assignee": {"unassigned"}, "sort": {"name"}, "direction": {"asc"}, "view": {"list"}}
+	for _, headers := range []map[string]string{nil, {"HX-Request": "true"}} {
+		response := request(env.routes, http.MethodGet, path+"?"+recoveryQuery.Encode(), nil, env.cookies, headers)
+		body := response.Body.String()
+		if response.Code != http.StatusOK || !strings.Contains(body, "No engagements match these filters.") ||
+			!strings.Contains(body, `href="`+path+`?direction=asc&amp;sort=name&amp;view=list"`) ||
+			!strings.Contains(body, `id="engagement-search"`) {
+			t.Fatalf("failed search recovery: status %d, body %s", response.Code, body)
+		}
+	}
+	recovered := request(env.routes, http.MethodGet, path+"?direction=asc&sort=name&view=list", nil, env.cookies, nil)
+	if recovered.Code != http.StatusOK || !strings.Contains(recovered.Body.String(), "List engagement</a>") {
+		t.Fatalf("cleared search: status %d", recovered.Code)
+	}
 	for _, headers := range []map[string]string{nil, {"HX-Request": "true"}} {
 		response := request(env.routes, http.MethodGet, path+"?q=List+engagement&view=board&stage="+stage.ID.String()+"&assignee=unassigned&sort=name&direction=asc", nil, env.viewerCookies, headers)
 		body := response.Body.String()
 		for _, want := range []string{
 			`method="get" action="` + path + `"`,
 			`hx-trigger="submit, input changed delay:300ms from:#engagement-search"`,
-			`hx-target="#engagement-view"`, `hx-sync="this:replace"`,
-			`<noscript><button class="btn btn-outline btn-sm" type="submit">Search</button></noscript>`,
+			`hx-target="#engagement-view"`,
+			`<button class="btn btn-outline btn-sm" type="submit">Search</button>`,
 			`name="view" value="board"`, `name="sort" value="name"`, `name="direction" value="asc"`,
 			`value="` + stage.ID.String() + `" selected`, `value="unassigned" selected`,
 			`List engagement</a>`,

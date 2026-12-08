@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"html"
 	"net/http"
 	"net/url"
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"example.com/dynamis-code/apps-template/internal/clients"
 	"example.com/dynamis-code/apps-template/internal/engagement"
@@ -199,6 +201,10 @@ func TestRescheduleRecovery(t *testing.T) {
 			t.Errorf("stale recovery missing %q (status %d)", want, stale.Code)
 		}
 	}
+	current, err := svc.Get(ctx, actor, env.workspaceID, item.ID)
+	if err != nil || current.NextAction.Text != "Replacement action" || current.NextAction.DueDate != "2030-01-01" {
+		t.Fatalf("stale reschedule changed the current action: %+v %v", current.NextAction, err)
+	}
 	form.Set("version", "2")
 	retry := request(env.routes, http.MethodPost, path, form, env.cookies, nil)
 	if retry.Code != http.StatusSeeOther {
@@ -249,11 +255,14 @@ func TestActionQueueWeb(t *testing.T) {
 		}
 	}
 	path := "/workspaces/" + env.workspaceID.String() + "/engagements/due"
-	first := request(env.routes, http.MethodGet, path+"?owner="+env.ownerID.String(), nil, env.viewerCookies, nil)
+	first := request(env.routes, http.MethodGet, path+"?filter=overdue&owner="+env.ownerID.String(), nil, env.viewerCookies, nil)
 	for _, want := range []string{"Action 00", "Queue client", "Case 00", "Open stage", "Action queue", "page=2", "owner=" + env.ownerID.String()} {
 		if first.Code != http.StatusOK || !strings.Contains(first.Body.String(), want) {
 			t.Fatalf("first page missing %q: %d", want, first.Code)
 		}
+	}
+	if !strings.Contains(html.UnescapeString(first.Body.String()), `href="`+path+`?filter=overdue&owner=`+env.ownerID.String()+`&page=2"`) {
+		t.Fatal("next page link lost filter or owner")
 	}
 	if strings.Contains(first.Body.String(), "/action/complete") {
 		t.Fatal("viewer sees completion control")
@@ -306,9 +315,12 @@ func TestActionQueueWeb(t *testing.T) {
 	if strings.Contains(first.Body.String(), "Action 20") {
 		t.Fatal("first page exceeded limit")
 	}
-	second := request(env.routes, http.MethodGet, path+"?owner="+env.ownerID.String()+"&page=2", nil, env.viewerCookies, nil)
+	second := request(env.routes, http.MethodGet, path+"?filter=overdue&owner="+env.ownerID.String()+"&page=2", nil, env.viewerCookies, nil)
 	if second.Code != http.StatusOK || !strings.Contains(second.Body.String(), "Action 20") || !strings.Contains(second.Body.String(), "Previous") {
 		t.Fatalf("second page: %d", second.Code)
+	}
+	if !strings.Contains(html.UnescapeString(second.Body.String()), `href="`+path+`?filter=overdue&owner=`+env.ownerID.String()+`&page=1"`) {
+		t.Fatal("previous page link lost filter or owner")
 	}
 	undated := request(env.routes, http.MethodGet, path+"?filter=undated", nil, env.viewerCookies, nil)
 	if strings.Contains(undated.Body.String(), "Action 21") || strings.Contains(undated.Body.String(), "Action 00") {
@@ -359,6 +371,83 @@ func TestActionQueueWeb(t *testing.T) {
 	spanish := request(env.routes, http.MethodGet, path+"?filter=completed", nil, append(append([]*http.Cookie{}, env.viewerCookies...), &http.Cookie{Name: "locale", Value: "es"}), nil)
 	if !strings.Contains(spanish.Body.String(), "Cola de acciones") || !strings.Contains(spanish.Body.String(), "Completada el") {
 		t.Fatal("Spanish queue")
+	}
+}
+
+func TestActionQueueDueFiltersAndOwner(t *testing.T) {
+	env := newClientsTestEnv(t)
+	ctx := context.Background()
+	actor, err := env.auth.Authorize(ctx, env.ownerID, env.workspaceID, identity.ResourcesWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := engagement.NewService(env.db, config.SQLite, env.auth)
+	stage, err := svc.CreateStage(ctx, actor, env.workspaceID, engagement.StageInput{Name: "Open", Kind: "open"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	client, err := clients.NewService(env.db, config.SQLite, env.auth, 50).Create(ctx, actor, env.workspaceID, clients.Input{DisplayName: "Due client"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	today := time.Now().UTC()
+	actions := []struct {
+		name  string
+		due   string
+		owner identity.UserID
+	}{
+		{"Overdue fixture", today.AddDate(0, 0, -1).Format("2006-01-02"), env.ownerID},
+		{"Today fixture", today.Format("2006-01-02"), env.ownerID},
+		{"Upcoming fixture", today.AddDate(0, 0, 1).Format("2006-01-02"), env.ownerID},
+		{"Undated fixture", "", 0},
+		{"Completed fixture", "", env.ownerID},
+	}
+	for _, action := range actions {
+		item, err := svc.Create(ctx, actor, env.workspaceID, engagement.Input{Name: action.name, ClientID: client.ID, StageID: stage.ID}, identity.AuditContext{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := svc.SetNextAction(ctx, actor, env.workspaceID, item.ID, engagement.NextAction{Text: action.name, DueDate: action.due, OwnerID: action.owner}, identity.AuditContext{}); err != nil {
+			t.Fatal(err)
+		}
+		if action.name == "Completed fixture" {
+			if err := svc.CompleteNextAction(ctx, actor, env.workspaceID, item.ID, 1, identity.AuditContext{}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	path := "/workspaces/" + env.workspaceID.String() + "/engagements/due"
+	for _, tc := range []struct {
+		query string
+		want  []string
+	}{
+		{"", []string{"Overdue fixture", "Today fixture"}},
+		{"?filter=overdue", []string{"Overdue fixture"}},
+		{"?filter=today", []string{"Today fixture"}},
+		{"?filter=upcoming", []string{"Upcoming fixture"}},
+		{"?filter=undated", []string{"Undated fixture"}},
+		{"?filter=completed", []string{"Completed fixture"}},
+		{"?filter=undated&owner=unassigned", []string{"Undated fixture"}},
+		{"?filter=undated&owner=" + env.ownerID.String(), nil},
+	} {
+		t.Run(tc.query, func(t *testing.T) {
+			page := request(env.routes, http.MethodGet, path+tc.query, nil, env.viewerCookies, nil)
+			if time.Now().UTC().Format("2006-01-02") != today.Format("2006-01-02") {
+				t.Skip("UTC date changed while constructing the queue fixture")
+			}
+			if page.Code != http.StatusOK {
+				t.Fatalf("status = %d", page.Code)
+			}
+			for _, action := range actions {
+				want := false
+				for _, name := range tc.want {
+					want = want || name == action.name
+				}
+				if got := strings.Contains(page.Body.String(), action.name); got != want {
+					t.Errorf("%q visible = %t, want %t", action.name, got, want)
+				}
+			}
+		})
 	}
 }
 

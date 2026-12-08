@@ -2,6 +2,10 @@
 
 Catalog revision migration 000056 initializes existing entry revisions to 1 without changing entry data. Follow the stop-the-world upgrade procedure below: old binaries do not increment revisions and must not run alongside the new version. Rolling back to an old binary loses stale-write protection; restore a pre-upgrade backup to remove the schema, losing subsequent writes.
 
+The revision migrations add revisions for currency settings, managed limits, managed features, and catalog prices. Follow the stop-the-world upgrade procedure below. Older application versions can submit unconditional writes and do not protect their own stale forms. Rolling back to an older binary removes that protection; restoring a pre-upgrade backup also loses subsequent writes.
+
+The managed-invitation delivery-status migration records the latest send status. Earlier invitations remain unknown because a recorded failure can belong to an older send attempt. Older application versions cannot maintain the new status; do not run them after the upgrade.
+
 Workspace currency settings are shared by Catalog and Transactions. With no saved settings, USD with two decimal places is the default. Existing currency codes and legacy precision are retained. New transactions require an enabled canonical currency; an edit may keep an unchanged legacy currency, while a currency change requires exact conversion to an enabled canonical destination. Currency settings are included in database backups. Rolling back the schema requires restoring a pre-upgrade backup; restoring loses subsequent writes.
 
 ## Health, telemetry, and limits

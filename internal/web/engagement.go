@@ -214,7 +214,7 @@ func (h *Handler) setEngagementNextAction(w http.ResponseWriter, r *http.Request
 		}
 	}
 	var owner identity.UserID
-	if r.FormValue("owner_id") != "" {
+	if r.FormValue("clear") != "1" && r.FormValue("owner_id") != "" {
 		owner, err = identity.ParseUserID(r.FormValue("owner_id"))
 		if err != nil {
 			key := "engagement.invalid"
@@ -974,6 +974,10 @@ func (h *Handler) archiveEngagementStage(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	err := h.engagement.ArchiveStage(r.Context(), actor, workspace, engagement.ParseStageID(r.PathValue("stageId")), auditContext(r))
+	if errors.Is(err, engagement.ErrInvalidInput) {
+		h.renderEngagementStages(w, r, http.StatusConflict, "engagement.stages_stale")
+		return
+	}
 	h.finishStageMutation(w, r, workspace, err)
 }
 

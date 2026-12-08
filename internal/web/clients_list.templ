@@ -52,7 +52,7 @@ templ clientListView(data viewmodel.PageData) {
 	if !data.ClientListEmpty {
 		<div class="list-toolbar">
 			@molecules.ListSearch(data, "clients.search", data.ListSearch)
-			@organisms.ListViewSwitcher(data)
+			@organisms.ListViewSwitcher(data, false)
 			@organisms.ListAddFilter(data)
 			@clientListTools(data)
 		</div>
@@ -142,7 +142,9 @@ templ clientBody(data viewmodel.PageData) {
 	@molecules.StatusLine(data.T("clients.columns_choose"), nil)
 	}
 	if len(data.ListRows) == 0 {
-		if data.HasClientFilters || data.ListSearch != "" {
+		if data.ListTotal > 0 {
+			@molecules.NoMatchesAlert(molecules.NoMatchesAlertProps{ID: "client-empty-state", Message: data.T("ui.rows_past_end", map[string]any{"total": data.ListTotal}), Href: data.ListPager.Links[0].Href, Label: "1"})
+		} else if data.HasClientFilters || data.ListSearch != "" {
 			@molecules.NoMatchesAlert(molecules.NoMatchesAlertProps{ID: "client-empty-state", Message: data.T("clients.no_matches"), Href: data.ClearClientFiltersPath, Label: data.T("clients.clear_filters")})
 		} else if data.ClientQuery.Archived == "archived" {
 			@molecules.EmptyState(data.T("clients.no_archived"))
@@ -173,10 +175,13 @@ templ clientCreateContent(data viewmodel.PageData, modal bool) {
 		@molecules.ErrorAlert(data.T(data.ErrorKey))
 	}
 	@clientCreateForm(data, data.CurrentPath+"/new", modal)
+	if modal {
+		<p id="client-create-pending" class="htmx-indicator" role="status" aria-live="polite">{ data.T("ui.saving") }</p>
+	}
 }
 
 templ clientCreateForm(data viewmodel.PageData, action string, modal bool) {
-	<form class="create space-y-3" action={ templ.SafeURL(action) } method="post" data-dirty-track data-unsaved-warning data-dirty-on-load?={ clientDraftHasInput(data.ClientDraft) } { templ.Attributes{"hx-post": templ.KV(action, modal), "hx-target": templ.KV("#client-create-content", modal), "hx-swap": templ.KV("innerHTML", modal)}... }>
+	<form class="create space-y-3" action={ templ.SafeURL(action) } method="post" data-dirty-track data-unsaved-warning data-dirty-on-load?={ clientDraftHasInput(data.ClientDraft) } { templ.Attributes{"hx-post": templ.KV(action, modal), "hx-target": templ.KV("#client-create-content", modal), "hx-swap": templ.KV("innerHTML", modal), "hx-indicator": templ.KV("#client-create-pending", modal), "hx-status:422": templ.KV("swap:innerHTML", modal), "hx-status:5xx": templ.KV("swap:none", modal)}... }>
 		<input type="hidden" name="csrf" value={ data.CSRF }/>
 		if modal {
 			<input type="hidden" name="client_modal" value="1"/>

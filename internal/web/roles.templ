@@ -27,7 +27,7 @@ templ roleSettingsPage(d roleSettingsData) {
     </ul>
    } else {
     <a href={ "/workspaces/"+d.Page.Workspace.ID.String()+"/settings/roles" }>{ d.Page.T("roles.back") }</a>
-    <form method="post" data-dirty-track data-unsaved-warning>
+    <form method="post" data-dirty-track data-unsaved-warning data-dirty-on-load?={ d.Impact != nil || d.Message != "" }>
      <input type="hidden" name="csrf" value={ d.Page.CSRF }/>
      <input type="hidden" name="role_id" value={ string(d.Change.RoleID) }/>
      <input type="hidden" name="version" value={ strconv.FormatInt(d.Change.ExpectedVersion, 10) }/>
@@ -79,6 +79,9 @@ templ roleSettingsPage(d roleSettingsData) {
       }
      } else {
       <p>{ d.Page.T("roles.delete_warning") }</p>
+      if d.Impact == nil && d.CanDelete {
+       <button class="btn" type="submit" name="action" value="preview" formnovalidate>{ d.Page.T("roles.preview") }</button>
+      }
      }
      if d.Impact != nil {
       <section aria-labelledby="role-impact-title"><h2 id="role-impact-title" tabindex="-1" autofocus>{ d.Page.T("roles.impact") }</h2>

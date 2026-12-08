@@ -3,6 +3,7 @@ package mcpserver
 import (
 	"context"
 	"encoding/json"
+	"errors"
 
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -13,12 +14,13 @@ type managedLimitsInput struct {
 	TargetID    workspaceShortID `json:"targetId"`
 }
 type managedLimitsUpdateInput struct {
-	WorkspaceID   workspaceShortID `json:"workspaceId"`
-	TargetID      workspaceShortID `json:"targetId"`
-	Descendants   *int64           `json:"descendants"`
-	Memberships   *int64           `json:"memberships"`
-	Clients       *int64           `json:"clients,omitempty"`
-	RetainedBytes *int64           `json:"retainedBytes,omitempty"`
+	WorkspaceID      workspaceShortID `json:"workspaceId"`
+	TargetID         workspaceShortID `json:"targetId"`
+	ExpectedRevision *int64           `json:"expectedRevision"`
+	Descendants      *int64           `json:"descendants"`
+	Memberships      *int64           `json:"memberships"`
+	Clients          *int64           `json:"clients,omitempty"`
+	RetainedBytes    *int64           `json:"retainedBytes,omitempty"`
 }
 type managedLimitsValues struct {
 	Descendants   *int64 `json:"descendants"`
@@ -34,10 +36,14 @@ type managedLimitsOutput struct {
 	Direct    managedLimitsValues   `json:"direct"`
 	Inherited []managedLimitsSource `json:"inherited"`
 	Editable  bool                  `json:"editable"`
+	Revision  int64                 `json:"revision"`
+}
+type managedLimitsRevisionOutput struct {
+	Revision int64 `json:"revision"`
 }
 
 func limitsToolOutput(view identity.ManagedLimitView) managedLimitsOutput {
-	out := managedLimitsOutput{Direct: managedLimitsValues{view.Direct.Descendants, view.Direct.Memberships, view.Direct.Clients, view.Direct.RetainedBytes}, Inherited: make([]managedLimitsSource, 0, len(view.Inherited)), Editable: view.Editable}
+	out := managedLimitsOutput{Direct: managedLimitsValues{view.Direct.Descendants, view.Direct.Memberships, view.Direct.Clients, view.Direct.RetainedBytes}, Inherited: make([]managedLimitsSource, 0, len(view.Inherited)), Editable: view.Editable, Revision: view.Revision}
 	for _, source := range view.Inherited {
 		out.Inherited = append(out.Inherited, managedLimitsSource{source.WorkspaceName, managedLimitsValues{source.Limits.Descendants, source.Limits.Memberships, source.Limits.Clients, source.Limits.RetainedBytes}})
 	}
@@ -59,6 +65,19 @@ func registerManagedLimitTools(h *handler, server *mcp.Server) {
 		run.err = managementToolError(err)
 		return limitsToolOutput(view), run
 	})
+	addTool(server, h, &mcp.Tool{Name: "managed_limits_revision_v1", Description: "Read the revision needed to update an authorized managed workspace's limits.", Annotations: read}, nil, func(ctx context.Context, req *mcp.CallToolRequest, input managedLimitsInput) (managedLimitsRevisionOutput, toolRun) {
+		actor := principal(req)
+		workspace := identity.ParseWorkspaceIDOrZero(string(input.WorkspaceID))
+		target := identity.ParseWorkspaceIDOrZero(string(input.TargetID))
+		run := toolRun{workspaceID: workspace}
+		if workspace == 0 || target == 0 || actor.WorkspaceID != workspace {
+			run.err = publicError(identity.ErrForbidden)
+			return managedLimitsRevisionOutput{}, run
+		}
+		revision, err := h.identity.ManagedLimitsRevisionForWrite(ctx, actor, target)
+		run.err = managementToolError(err)
+		return managedLimitsRevisionOutput{Revision: revision}, run
+	})
 	addTool(server, h, &mcp.Tool{Name: "management_limits_get_v1", Description: "Read the current workspace's direct and inherited limits.", Annotations: read}, nil, func(ctx context.Context, req *mcp.CallToolRequest, input managedGrantOwnerInput) (managedLimitsOutput, toolRun) {
 		actor := principal(req)
 		workspace := identity.ParseWorkspaceIDOrZero(string(input.WorkspaceID))
@@ -76,7 +95,7 @@ func registerManagedLimitTools(h *handler, server *mcp.Server) {
 		workspace := identity.ParseWorkspaceIDOrZero(string(input.WorkspaceID))
 		target := identity.ParseWorkspaceIDOrZero(string(input.TargetID))
 		run := toolRun{workspaceID: workspace}
-		if workspace == 0 || target == 0 || actor.WorkspaceID != workspace || input.Descendants != nil && *input.Descendants < 0 || input.Memberships != nil && *input.Memberships < 0 || input.Clients != nil && *input.Clients < 0 || input.RetainedBytes != nil && *input.RetainedBytes < 0 {
+		if workspace == 0 || target == 0 || actor.WorkspaceID != workspace || input.ExpectedRevision == nil || *input.ExpectedRevision < 0 || input.Descendants != nil && *input.Descendants < 0 || input.Memberships != nil && *input.Memberships < 0 || input.Clients != nil && *input.Clients < 0 || input.RetainedBytes != nil && *input.RetainedBytes < 0 {
 			run.err = invalidParameters()
 			return managedGrantMutationOutput{}, run
 		}
@@ -114,8 +133,12 @@ func registerManagedLimitTools(h *handler, server *mcp.Server) {
 			return managedGrantMutationOutput{}, run
 		}
 		limits := identity.ManagedWorkspaceLimits{Descendants: input.Descendants, Memberships: input.Memberships, Clients: input.Clients, RetainedBytes: input.RetainedBytes}
-		err = h.identity.SetManagedLimitsPreserving(ctx, actor, target, limits, auditContext(req), !clientsSpecified, !retainedSpecified)
-		run.err = managementToolError(err)
+		err = h.identity.SetManagedLimitsIfUnchanged(ctx, actor, target, limits, *input.ExpectedRevision, auditContext(req), !clientsSpecified, !retainedSpecified)
+		if errors.Is(err, identity.ErrManagedLimitsStale) {
+			run.err = &toolError{category: "conflict", message: "the limits changed; review current limits"}
+		} else {
+			run.err = managementToolError(err)
+		}
 		return managedGrantMutationOutput{Status: "updated"}, run
 	})
 }

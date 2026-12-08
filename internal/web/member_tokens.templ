@@ -53,7 +53,7 @@ templ memberTokensView(data viewmodel.PageData, page memberTokenPageData) {
 			if page.FailedAction == "create" {
 				@molecules.ErrorAlert(data.T("member_tokens.create_error"))
 			}
-			<form method="post" action={ "/workspaces/" + data.Workspace.ID.String() + "/settings/member-tokens" }>
+			<form method="post" action={ "/workspaces/" + data.Workspace.ID.String() + "/settings/member-tokens" } data-unsaved-warning data-dirty-on-load?={ page.FailedAction == "create" }>
 				<input type="hidden" name="csrf" value={ data.CSRF }/>
 				@memberTokenTarget(data, page)
 				@molecules.TextField("member-token-name", data.T("member_tokens.name"), templ.Attributes{"name": "name", "value": page.Name, "required": true, "maxlength": "100"})
@@ -67,7 +67,7 @@ templ memberTokensView(data viewmodel.PageData, page memberTokenPageData) {
 			if page.FailedAction == "update" {
 				@molecules.ErrorAlert(data.T("member_tokens.update_error"))
 			}
-			<form method="post" action={ "/workspaces/" + data.Workspace.ID.String() + "/settings/member-tokens" }>
+			<form method="post" action={ "/workspaces/" + data.Workspace.ID.String() + "/settings/member-tokens" } data-unsaved-warning data-dirty-on-load?={ page.FailedAction == "update" }>
 				<input type="hidden" name="csrf" value={ data.CSRF }/>
 				@memberTokenTarget(data, page)
 				@molecules.TextField("member-token-update-id", data.T("member_tokens.token_id"), templ.Attributes{"name": "token_id", "value": page.UpdateTokenID, "required": true})
@@ -80,7 +80,7 @@ templ memberTokensView(data viewmodel.PageData, page memberTokenPageData) {
 			if page.FailedAction == "revoke" {
 				@molecules.ErrorAlert(data.T("member_tokens.revoke_error"))
 			}
-			<form method="post" action={ "/workspaces/" + data.Workspace.ID.String() + "/settings/member-tokens" }>
+			<form method="post" action={ "/workspaces/" + data.Workspace.ID.String() + "/settings/member-tokens" } data-unsaved-warning data-dirty-on-load?={ page.FailedAction == "revoke" }>
 				<input type="hidden" name="csrf" value={ data.CSRF }/>
 				@memberTokenTarget(data, page)
 				@molecules.TextField("member-token-revoke-id", data.T("member_tokens.token_id"), templ.Attributes{"name": "token_id", "value": page.RevokeTokenID, "required": true})

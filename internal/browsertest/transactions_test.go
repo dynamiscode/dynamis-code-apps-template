@@ -9,8 +9,33 @@ import (
 	"testing"
 	"time"
 
+	"github.com/chromedp/cdproto/emulation"
 	"github.com/chromedp/chromedp"
 )
+
+func TestTransactionTotalsCustomPeriodDisclosure(t *testing.T) {
+	fixture := newFixture(t)
+	tab := fixture.newTab(t, 1280, 900, "")
+	signIn(t, tab)
+	if eval[bool](t, tab, `location.pathname === "/"`) {
+		click(t, tab, ".cards a")
+	}
+	waitVisible(t, tab, "[data-workspace-home]")
+	workspace := eval[string](t, tab, `location.pathname`)
+	navigate(t, tab, workspace+"/transactions/totals")
+	eventually(t, tab, `document.querySelector('[data-show-when="transactions-totals-period=custom"]').hidden`, "custom dates visible for a preset")
+	selectByLabelID(t, tab, "transactions-totals-period", "custom")
+	eventually(t, tab, `!document.querySelector('[data-show-when="transactions-totals-period=custom"]').hidden`, "custom dates did not appear")
+	run(t, tab, chromedp.SetValue("#transactions-totals-start", "2025-01-02"))
+	selectByLabelID(t, tab, "transactions-totals-period", "this_month")
+	selectByLabelID(t, tab, "transactions-totals-period", "custom")
+	eventually(t, tab, `document.querySelector('#transactions-totals-start').value === '2025-01-02'`, "custom date draft was lost")
+	call(t, tab, emulation.SetScriptExecutionDisabled, emulation.SetScriptExecutionDisabledParams{Value: true})
+	navigate(t, tab, workspace+"/transactions/totals")
+	if !eval[bool](t, tab, `document.querySelector('#transactions-totals-start').getClientRects().length > 0`) {
+		t.Fatal("custom dates unavailable without JavaScript")
+	}
+}
 
 func TestTransactionsEntryJourney(t *testing.T) {
 	fixture := newFixture(t)
@@ -112,6 +137,40 @@ func TestTransactionsEntryJourney(t *testing.T) {
 			t.Fatalf("entry missing %q: %s", value, row)
 		}
 	}
+	eval[any](t, tab, `window.__transactionLivePage = true; document.querySelector("#transactions-description").value = "unsaved dialog draft"`)
+	fill(t, tab, "#list-search", "Browser cash")
+	eventually(t, tab, `new URL(location.href).searchParams.get("q") === "Browser cash" && document.querySelector("#list-results")?.textContent.includes("Browser cash entry")`, "live transaction search did not update results")
+	eventually(t, tab, `new URL(document.querySelector("[data-transactions-actions] [data-transactions-create]").href).searchParams.get("q") === "Browser cash"`, "create link did not retain live search")
+	click(t, tab, `#list-filter-add summary`)
+	click(t, tab, `[data-filter-field="client_id"]`)
+	eventually(t, tab, `document.querySelector('#list-filter-add select[name="filter_value"]')?.options.length > 1 && document.querySelector('#list-filter-add input[name="q"]')?.value === "Browser cash"`, "client picker did not receive current search and choices")
+	clientChoice := eval[string](t, tab, `document.querySelector('#transactions-filter-client option[value]:not([value=""])').value`)
+	eval[any](t, tab, `document.querySelector("#transactions-filter-search").value = "picker draft"; document.querySelector("#transactions-filter-client").value = `+jsString(clientChoice))
+	eval[any](t, tab, `(() => { const search = document.querySelector("#list-search"); search.value = "Browser cash entry"; search.dispatchEvent(new Event("input", {bubbles:true})); })()`)
+	eventually(t, tab, `document.querySelector('#list-filter-add details')?.open && document.querySelector('#transactions-filter-search')?.value === "picker draft" && document.querySelector('#transactions-filter-client')?.value === `+jsString(clientChoice)+` && [...document.querySelectorAll('#list-filter-add input[name="q"]')].length === 2 && [...document.querySelectorAll('#list-filter-add input[name="q"]')].every(input => input.value === "Browser cash entry")`, "live search lost the open client picker draft or its current query")
+	eventually(t, tab, `window.__transactionLivePage && document.querySelector("#transactions-description").value === "unsaved dialog draft"`, "live search replaced the page or record draft")
+	click(t, tab, "#list-filter-add summary")
+	eventually(t, tab, `!document.querySelector("#list-filter-add details").open`, "client filter did not close")
+	click(t, tab, `.list-view-table th[data-column="date"] a`)
+	eventually(t, tab, `new URL(location.href).searchParams.get("sort") === "date" && new URL(document.querySelector("[data-transactions-actions] [data-transactions-create]").href).searchParams.get("sort") === "date"`, "live sort did not update the create link")
+	fill(t, tab, "#list-search", "Browser cash")
+	eventually(t, tab, `new URL(location.href).searchParams.get("q") === "Browser cash" && new URL(location.href).searchParams.get("sort") === "date"`, "search lost the current sort")
+	click(t, tab, `.list-page-size summary`)
+	click(t, tab, `.list-page-size a[href*="limit=50"]`)
+	eventually(t, tab, `new URL(location.href).searchParams.get("limit") === "50" && new URL(document.querySelector("[data-transactions-actions] [data-transactions-create]").href).searchParams.get("limit") === "50"`, "live page size did not update the create link")
+	if !eval[bool](t, tab, `window.__transactionLivePage && document.querySelector("#transactions-description").value === "unsaved dialog draft"`) {
+		t.Fatal("live sort replaced the page or record draft")
+	}
+	navigate(t, tab, path+"?filter=direction%3Aequals%3Ain&page=2")
+	fill(t, tab, "#list-search", "Browser cash")
+	eventually(t, tab, `(() => { const link = document.querySelector("[data-transactions-actions] [data-transactions-create]"); if (!link) return false; const q = new URL(link.href).searchParams; return q.get("q") === "Browser cash" && q.get("filter") === "direction:equals:in" && q.get("page") === "1"; })()`, "create link lost the current filter, search, or page")
+	navigate(t, tab, path+"?filter_field=client_id&q=Browser")
+	eventually(t, tab, `document.querySelector('#list-filter-add details')?.open && !!document.querySelector('#transactions-filter-client option[value]:not([value=""])')`, "server-rendered client picker did not open")
+	clientChoice = eval[string](t, tab, `document.querySelector('#transactions-filter-client option[value]:not([value=""])').value`)
+	eval[any](t, tab, `document.querySelector("#transactions-filter-search").value = "server picker draft"; document.querySelector("#transactions-filter-client").value = `+jsString(clientChoice))
+	eval[any](t, tab, `(() => { const search = document.querySelector("#list-search"); search.value = "Browser cash"; search.dispatchEvent(new Event("input", {bubbles:true})); })()`)
+	eventually(t, tab, `document.querySelector('#list-filter-add details')?.open && document.querySelector('#transactions-filter-search')?.value === "server picker draft" && document.querySelector('#transactions-filter-client')?.value === `+jsString(clientChoice)+` && [...document.querySelectorAll('#list-filter-add input[name="q"]')].length === 2 && [...document.querySelectorAll('#list-filter-add input[name="q"]')].every(input => input.value === "Browser cash")`, "live search lost the server-rendered client picker draft or its current query")
+	navigate(t, tab, path)
 	click(t, tab, `.list-view-table tbody tr:first-child td[data-column="description"] a`)
 	eventually(t, tab, `document.querySelector("#transactions-entry-details")?.matches(":modal")`, "details must open as a modal")
 	eventually(t, tab, `document.querySelector('#transactions-entry-details .transaction-advanced')?.open === false && !document.querySelector('#transaction-inline-note')?.closest('.transaction-advanced')`, "saved optional values should stay visible while empty values are collapsed")
@@ -147,6 +206,13 @@ func TestTransactionsEntryJourney(t *testing.T) {
 	if text := eval[string](t, tab, `document.querySelector("#transactions-entries-heading").parentElement.textContent`); !strings.Contains(text, "Efectivo") {
 		t.Fatalf("cash method not translated: %s", text)
 	}
+	call(t, tab, emulation.SetScriptExecutionDisabled, emulation.SetScriptExecutionDisabledParams{Value: true})
+	navigate(t, tab, path)
+	fill(t, tab, "#list-search", "Updated cash")
+	click(t, tab, `form.list-search button[type="submit"]`)
+	eventually(t, tab, `new URL(location.href).searchParams.get("q") === "Updated cash" && document.querySelector("#list-results")?.textContent.includes("Updated cash entry")`, "transaction search failed without JavaScript")
+	click(t, tab, `.list-view-table th[data-column="date"] a`)
+	eventually(t, tab, `new URL(location.href).searchParams.get("sort") === "date" && new URL(location.href).searchParams.get("q") === "Updated cash"`, "transaction sort lost search without JavaScript")
 }
 
 func TestTransactionsExpenseCategories(t *testing.T) {

@@ -16,13 +16,14 @@ templ webhooksPage(data viewmodel.PageData) {
 		<p class="eyebrow">{ data.T("navigation.settings_access") }</p>
 		if data.SelectedWebhook.ID != 0 {
 			@molecules.BackLink("/workspaces/" + data.Workspace.ID.String() + "/settings/webhooks", data.T("webhooks.back_to_webhooks"))
-			<h1>{ data.SelectedWebhook.Name }</h1>
+			<h1 class="wrap-anywhere">{ data.SelectedWebhook.Name }</h1>
 			<h2>{ data.T("webhooks.delivery_history") }</h2>
 			if len(data.WebhookDeliveries) > 0 {
+				<p id="webhook-deliveries-scroll-help">{ data.T("ui.table_scroll") }</p>
 				@atoms.TableWrap(atoms.TableWrapProps{
 					WrapClass: "table-scroll",
 					Caption:   data.T("webhooks.delivery_history"),
-					Attrs:     templ.Attributes{"role": "region", "tabindex": "0", "aria-label": data.T("webhooks.delivery_history")},
+					Attrs:     templ.Attributes{"role": "region", "tabindex": "0", "aria-label": data.T("webhooks.delivery_history"), "aria-describedby": "webhook-deliveries-scroll-help"},
 				}) {
 					<thead><tr>
 						<th scope="col">@atoms.HeaderText(data.T("webhooks.event"), nil)</th>
@@ -36,13 +37,13 @@ templ webhooksPage(data viewmodel.PageData) {
 					<tbody>
 						for _, delivery := range data.WebhookDeliveries {
 							<tr>
-								<td><code>{ delivery.EventType }</code></td>
+								<td class="max-w-64 whitespace-normal wrap-anywhere"><code>{ delivery.EventType }</code></td>
 								<td>{ data.T("webhooks.status_" + string(delivery.Status)) }</td>
 								<td class="num">{ fmt.Sprint(delivery.AttemptCount) }</td>
 								<td class="num">{ webhookStatusCode(delivery.LastStatusCode) }</td>
 								<td>{ data.DateTime(delivery.CreatedAt) }</td>
 								<td>{ webhookDeliveredAt(data, delivery.DeliveredAt) }</td>
-								<td>{ webhookLastError(data, delivery.LastError) }</td>
+								<td class="max-w-64 whitespace-normal wrap-anywhere">{ webhookLastError(data, delivery.LastError) }</td>
 							</tr>
 						}
 					</tbody>
@@ -126,12 +127,12 @@ templ webhooksPage(data viewmodel.PageData) {
 					<ul class="webhook-list grid list-none p-0 gap-4 grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))]">
 						for _, webhook := range data.Webhooks {
 							<li class="card webhook-card">
-								<h3>{ webhook.Name }</h3>
+								<h3 class="wrap-anywhere">{ webhook.Name }</h3>
 								<p>{ data.T("webhooks.authority_" + webhook.AuthorityStatus) }</p>
 								<p><strong>{ data.T("webhooks.endpoint") }:</strong> <code class="webhook-endpoint break-words">{ webhook.URL }</code></p>
 								<p><strong>{ data.T("webhooks.events") }:</strong></p><ul>
 									for _, event := range webhook.Events {
-										<li><code>{ event }</code></li>
+										<li class="wrap-anywhere"><code>{ event }</code></li>
 									}
 								</ul>
 								<p><a class="webhook-history-link btn btn-outline btn-sm" href={ "/workspaces/" + data.Workspace.ID.String() + "/settings/webhooks/" + webhook.ID.String() + "/deliveries" }>{ data.T("webhooks.view_deliveries") }</a></p>

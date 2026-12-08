@@ -24,8 +24,7 @@ templ ListAddFilter(data viewmodel.PageData) {
 	</div>
 }
 
-// ListFilterBarOOB refreshes the strip and the add-filter control out of band. A live search sends both with its
-// results, so their field links and the match switch carry the current search.
+// ListFilterBarOOB refreshes the filter controls and saved views alongside live results.
 templ ListFilterBarOOB(data viewmodel.PageData) {
 	<div id="list-filter-bar" hx-swap-oob="true">
 		@ListFilterStrip(data)
@@ -35,6 +34,12 @@ templ ListFilterBarOOB(data viewmodel.PageData) {
 			@ListFilterAddPanel(data)
 		}
 	</div>
+	if data.ListHasContent() {
+		@molecules.ListSearchPreserved(data, true)
+	}
+	if data.ListHasContent() || len(data.ListViews) > 0 {
+		@ListViewSwitcher(data, true)
+	}
 }
 
 templ ListFilterStrip(data viewmodel.PageData) {

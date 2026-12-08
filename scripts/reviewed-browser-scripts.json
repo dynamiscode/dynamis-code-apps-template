@@ -1,8 +1,13 @@
 {
   "alpine-components.js": {
-    "bytes": 136366,
-    "sha256": "ec2341f402084019f8faa6bb8474e39b2ba4db6768892d47e5870c999975634e",
-    "reason": "App-owned forms, dialogs and tracked upload recovery; nonvalidating submitters preserve drafts, with HTMX response guard and server-rendered Markdown preview."
+    "bytes": 148171,
+    "sha256": "831d93dad6b22b33b5466240b35ca1e7a2000b3131f8ef13b117a46380d8259b",
+    "reason": "App-owned forms, dialogs, live updates, notification rollback, guarded HTMX swaps, and draft recovery; actions remain server-authorized."
+  },
+  "dashboard-navigation.js": {
+    "bytes": 2108,
+    "sha256": "704b06ec3aceb0009a2bef11d781ff122a053e38fb00b984554a7c5e384af2df",
+    "reason": "Same-origin dashboard fragment preloading and navigation; invalid responses fall back to native navigation."
   },
   "htmx.min.js": {
     "bytes": 37448,

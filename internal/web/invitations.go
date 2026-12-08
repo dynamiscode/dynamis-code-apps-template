@@ -10,6 +10,7 @@ import (
 	"github.com/a-h/templ"
 	"net/http"
 	"strings"
+	"time"
 )
 
 const (
@@ -36,10 +37,7 @@ func (h *Handler) registerInvitationProofRoutes(mux *http.ServeMux) {
 }
 
 func (h *Handler) invitationReturnActive(request *http.Request) bool {
-	_, err := h.identity.InvitationForReturn(
-		request.Context(), cookieValue(request, "invitation_handoff"),
-		cookieValue(request, "invitation_handoff_binding"),
-	)
+	_, err := h.invitationForContinue(request)
 	return err == nil
 }
 
@@ -100,11 +98,19 @@ func (h *Handler) invitationSignIn(request *http.Request) invitationOutput {
 	return invitationOutput{kind: invitationHandoff, handoff: handoff, clearCSRF: sessionErr != nil}
 }
 
-func (h *Handler) invitationContinuePage(request *http.Request) invitationOutput {
+func (h *Handler) invitationForContinue(request *http.Request) (identity.Invitation, error) {
 	invitation, err := h.identity.InvitationForReturn(
 		request.Context(), cookieValue(request, "invitation_handoff"),
 		cookieValue(request, "invitation_handoff_binding"),
 	)
+	if err != nil || invitation.Status(time.Now()) != identity.InvitationPending {
+		return identity.Invitation{}, identity.ErrInvalidInvitation
+	}
+	return invitation, nil
+}
+
+func (h *Handler) invitationContinuePage(request *http.Request) invitationOutput {
+	invitation, err := h.invitationForContinue(request)
 	if err != nil {
 		return invitationOutput{kind: invitationContinueMarkup, status: http.StatusNotFound, data: viewmodel.PageData{Title: "Workspace invitation", ErrorKey: "invitations.unavailable"}}
 	}
@@ -125,7 +131,7 @@ func (h *Handler) invitationContinuePost(request *http.Request) invitationOutput
 	}
 	token := cookieValue(request, "invitation_handoff")
 	binding := cookieValue(request, "invitation_handoff_binding")
-	invitation, err := h.identity.InvitationForReturn(request.Context(), token, binding)
+	invitation, err := h.invitationForContinue(request)
 	if err != nil {
 		return invitationOutput{kind: invitationContinueMarkup, status: http.StatusNotFound, data: viewmodel.PageData{Title: "Workspace invitation", ErrorKey: "invitations.unavailable"}}
 	}
@@ -143,6 +149,9 @@ func (h *Handler) invitationContinuePost(request *http.Request) invitationOutput
 		return invitationOutput{kind: invitationNotice, target: h.invitationDestination(request.Context(), cookieValue(request, "session"), workspaceID)}
 	}
 	if err != nil {
+		if _, lookupErr := h.invitationForContinue(request); lookupErr != nil {
+			return invitationOutput{kind: invitationContinueMarkup, status: http.StatusNotFound, data: viewmodel.PageData{Title: "Workspace invitation", ErrorKey: "invitations.unavailable"}}
+		}
 		return invitationOutput{kind: invitationContinueMarkup, status: http.StatusUnprocessableEntity, data: viewmodel.PageData{
 			Title: "Workspace invitation", CSRF: cookieValue(request, "csrf"),
 			Invitation: invitation, InvitationAuthenticated: true,

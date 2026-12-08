@@ -1,7 +1,6 @@
 package web
 
 import molecules "example.com/dynamis-code/apps-template/internal/web/components/molecules"
-import organisms "example.com/dynamis-code/apps-template/internal/web/components/organisms"
 import templates "example.com/dynamis-code/apps-template/internal/web/components/templates"
 
 import "example.com/dynamis-code/apps-template/internal/web/viewmodel"
@@ -15,8 +14,8 @@ templ auditHistory(data viewmodel.PageData) {
 		@molecules.PageHeading(data.T("audit.history"), "")
 		<p class="settings-intro">{ data.T("audit.description") }</p>
 		if data.AuditLazy {
-			<div id="audit-table" data-lazy-src={ data.CurrentPath + "?part=table" } aria-busy="true">
-				<p class="loading" role="status">@atoms.Loading(atoms.LoadingProps{}) { data.T("ui.loading") }</p>
+			<div id="audit-table" data-lazy-src={ data.CurrentPath + "?part=table" }>
+				<p class="hidden" role="status">@atoms.Loading(atoms.LoadingProps{}) <span data-lazy-message>{ data.T("ui.loading") }</span></p>
 				<p><a class="btn btn-outline btn-sm" href={ data.CurrentPath + "?all=1" }>{ data.T("audit.show") }</a></p>
 			</div>
 		} else {
@@ -28,7 +27,13 @@ templ auditHistory(data viewmodel.PageData) {
 templ auditTable(data viewmodel.PageData) {
 	<div id="audit-table">
 		if len(data.AuditHistory) > 0 {
-			@organisms.AuditDataTable(data.T("audit.history"), data.T("audit.history")) {
+			<p id="audit-table-scroll-help">{ data.T("ui.table_scroll") }</p>
+			@atoms.TableWrap(atoms.TableWrapProps{
+				WrapClass: "table-wrap",
+				Caption: data.T("audit.history"),
+				CaptionHidden: true,
+				Attrs: templ.Attributes{"tabindex": "0", "role": "region", "aria-label": data.T("audit.history"), "aria-describedby": "audit-table-scroll-help"},
+			}) {
 				<thead><tr>
 					<th scope="col">@atoms.HeaderText(data.T("audit.time"), nil)</th>
 					<th scope="col">@atoms.HeaderText(data.T("audit.event"), nil)</th>
@@ -42,8 +47,8 @@ templ auditTable(data viewmodel.PageData) {
 					for _, event := range data.AuditHistory {
 						<tr>
 							<td>{ data.DateTime(event.CreatedAt) }</td>
-							<td><code>{ event.EventType }</code></td>
-							<td>
+							<td class="max-w-64 whitespace-normal wrap-anywhere"><code>{ event.EventType }</code></td>
+							<td class="max-w-64 whitespace-normal wrap-anywhere">
 								if event.ActorUserID > 0 {
 									if data.AuditActor(event.ActorUserID) != "" {
 										{ data.AuditActor(event.ActorUserID) }
@@ -51,11 +56,11 @@ templ auditTable(data viewmodel.PageData) {
 										<code>{ strconv.FormatInt(int64(event.ActorUserID), 10) }</code>
 									}
 								} else {
-									{ data.T("audit.system") }
+									{ data.T("audit.unknown_actor") }
 								}
 							</td>
-							<td><code>{ event.AuthMethod }</code></td>
-							<td><code>{ event.Action }</code>
+							<td class="max-w-64 whitespace-normal wrap-anywhere"><code>{ event.AuthMethod }</code></td>
+							<td class="max-w-64 whitespace-normal wrap-anywhere"><code>{ event.Action }</code>
 								if event.CategoryName != "" {
 									<p>{ data.T("audit.category_name") }: { event.CategoryName }</p>
 								}
@@ -64,8 +69,8 @@ templ auditTable(data viewmodel.PageData) {
 									<p>{ data.T("audit.category_after") }: { event.CategoryNewName }</p>
 								}
 							</td>
-							<td>{ data.AuditOutcome(event.Outcome) }</td>
-							<td>
+							<td class="max-w-64 whitespace-normal wrap-anywhere">{ data.AuditOutcome(event.Outcome) }</td>
+							<td class="max-w-64 whitespace-normal wrap-anywhere">
 								<code>{ event.TargetType }</code>
 								if event.TargetLabel != "" {
 									<code>{ event.TargetLabel }</code>

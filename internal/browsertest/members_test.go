@@ -9,11 +9,13 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 	"example.com/dynamis-code/apps-template/internal/platform/database"
 
+	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/emulation"
 	"github.com/chromedp/cdproto/page"
 	"github.com/chromedp/chromedp"
@@ -168,6 +170,81 @@ func TestMembersLayouts(t *testing.T) {
 			}
 			expectNoOverflow(t, tab, c.width)
 		})
+	}
+}
+
+func TestMemberLiveSearchKeepsLatestSort(t *testing.T) {
+	fixture := newFixture(t)
+	tab := fixture.newTab(t, 1280, 900, "")
+	signInAs(t, tab, fixtureOwnerEmail, fixturePassword)
+	openWorkspaceSettings(t, tab, "/settings/members")
+	waitVisible(t, tab, "#member-list")
+	eventually(t, tab, fmt.Sprintf(`document.querySelector(".list-view-table tbody")?.textContent.includes(%s) && document.querySelector(".list-view-table tbody")?.textContent.includes(%s)`, jsString(fixtureOwnerEmail), jsString(fixtureMemberEmail)), "seeded members did not appear")
+
+	eval[any](t, tab, `(() => {
+		window.memberSearchRequests = 0;
+		window.memberSearchFinished = 0;
+		document.addEventListener("htmx:before:request", event => {
+			if (event.detail?.ctx?.sourceElement?.matches(".list-search")) window.memberSearchRequests++;
+		});
+		document.addEventListener("htmx:finally:request", event => {
+			if (event.detail?.ctx?.sourceElement?.matches(".list-search")) window.memberSearchFinished++;
+		});
+	})()`)
+	fill(t, tab, "#list-search", fixtureMemberEmail)
+	eventually(t, tab, fmt.Sprintf(`window.memberSearchFinished === 1 && new URLSearchParams(location.search).get("q") === %s && document.querySelector(".list-view-table tbody")?.textContent.includes(%s) && !document.querySelector(".list-view-table tbody")?.textContent.includes(%s)`, jsString(fixtureMemberEmail), jsString(fixtureMemberEmail), jsString(fixtureOwnerEmail)), "live member search did not update results and URL without reloading")
+	if got := eval[int](t, tab, `window.memberSearchRequests`); got != 1 {
+		t.Fatalf("member search sent %d requests, want 1", got)
+	}
+
+	click(t, tab, `.list-view-table th[data-column="email"] > a`)
+	eventually(t, tab, `new URLSearchParams(location.search).get("sort") === "-email" && document.querySelector('.list-view-table th[data-column="email"]')?.getAttribute("aria-sort") === "descending"`, "member sort did not update")
+	fill(t, tab, "#list-search", "playwright")
+	eventually(t, tab, fmt.Sprintf(`window.memberSearchFinished === 2 && new URLSearchParams(location.search).get("q") === "playwright" && new URLSearchParams(location.search).get("sort") === "-email" && (() => {
+		const rows = [...document.querySelectorAll(".list-view-table tbody tr")];
+		return rows.findIndex(row => row.textContent.includes(%s)) >= 0 && rows.findIndex(row => row.textContent.includes(%s)) > rows.findIndex(row => row.textContent.includes(%s));
+	})()`, jsString(fixtureOwnerEmail), jsString(fixtureMemberEmail), jsString(fixtureOwnerEmail)), "member search lost the latest sort or did not update results")
+	if got := eval[int](t, tab, `window.memberSearchRequests`); got != 2 {
+		t.Fatalf("two member searches sent %d requests, want 2", got)
+	}
+}
+
+func TestMemberSearchPreservesUnsubmittedRole(t *testing.T) {
+	fixture := newFixture(t)
+	tab := fixture.newTab(t, 1280, 900, "")
+	signInAs(t, tab, fixtureOwnerEmail, fixturePassword)
+	openWorkspaceSettings(t, tab, "/settings/members")
+	waitVisible(t, tab, "#member-list")
+	roleID := eval[string](t, tab, fmt.Sprintf(`(() => {
+		const row = [...document.querySelectorAll(".list-view-table tbody tr")].find(row => row.textContent.includes(%s));
+		row?.querySelector("details > summary")?.click();
+		return row?.querySelector('form[data-webmcp-actions="member-role-update"] select')?.id || "";
+	})()`, jsString(fixtureMemberEmail)))
+	if roleID == "" {
+		t.Fatal("member role control missing")
+	}
+	selectByLabelID(t, tab, roleID, "admin")
+	eventually(t, tab, fmt.Sprintf(`document.getElementById(%s).form.dataset.dirty === "true"`, jsString(roleID)), "role draft was not tracked")
+	dialogs := make(chan struct{}, 1)
+	_ = chromedp.Listen(tab, func(event any) {
+		if _, ok := event.(*page.EventJavascriptDialogOpening); !ok {
+			return
+		}
+		go func() {
+			_, _ = chromedp.Run[cdp.Empty](tab, func(ctx context.Context, target *chromedp.Target) (cdp.Empty, error) {
+				return cdp.Call(ctx, target, page.HandleJavaScriptDialog, page.HandleJavaScriptDialogParams{Accept: false})
+			})
+			dialogs <- struct{}{}
+		}()
+	})
+	fill(t, tab, "#list-search", "zz-no-member-matches-9841")
+	select {
+	case <-dialogs:
+	case <-time.After(actionWait):
+		t.Fatal("search did not warn about the role draft")
+	}
+	if !eval[bool](t, tab, fmt.Sprintf(`document.getElementById(%s)?.value === "admin" && document.getElementById(%s).form.dataset.dirty === "true" && !new URLSearchParams(location.search).has("q")`, jsString(roleID), jsString(roleID))) {
+		t.Fatal("canceling search lost the role draft or changed the URL")
 	}
 }
 

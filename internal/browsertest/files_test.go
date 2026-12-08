@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -206,6 +207,54 @@ func TestFilesPassAxe(t *testing.T) {
 	tab := fixture.newTab(t, 1280, 900, "")
 	openFiles(t, tab)
 	expectAxeClean(t, tab)
+}
+
+func TestFilesLiveSearchPreservesSelectedUpload(t *testing.T) {
+	fixture := newFixture(t)
+	tab := fixture.newTab(t, 1280, 900, "")
+	workspace := fixture.openIsolatedFiles(t, tab)
+	run(t, tab, chromedp.SetUploadFiles("#file-upload", []string{tempFile(t, "searchable-report.txt", []byte("existing file"))}))
+	click(t, tab, `.file-upload-form button[type="submit"]`)
+	waitVisible(t, tab, "[data-upload-ack]")
+	click(t, tab, "[data-upload-ack]")
+	eventuallyWithin(t, tab, visibleDownloadExpr("searchable-report.txt"), "uploaded file was not listed", 15*time.Second)
+
+	run(t, tab, chromedp.SetUploadFiles("#file-upload", []string{tempFile(t, "pending-upload.txt", []byte("pending file"))}))
+	eval[any](t, tab, `(() => {
+		window.originalFileInput = document.querySelector("#file-upload");
+		window.originalResults = document.querySelector("#list-results");
+		window.searchFinished = 0;
+		document.addEventListener("htmx:finally:request", event => {
+			if (event.detail?.ctx?.sourceElement?.matches(".list-search")) window.searchFinished++;
+		});
+	})()`)
+
+	var requests atomic.Int64
+	call(t, tab, network.Enable, network.EnableParams{})
+	_ = chromedp.Listen(tab, func(ev any) {
+		request, ok := ev.(*network.EventRequestWillBeSent)
+		if !ok || !strings.Contains(request.Request.URL, workspace+"/files?") {
+			return
+		}
+		for name, value := range request.Request.Headers {
+			if strings.EqualFold(name, "HX-Request") && fmt.Sprint(value) == "true" {
+				requests.Add(1)
+				return
+			}
+		}
+	})
+	fill(t, tab, "#list-search", "searchable")
+	eventually(t, tab, `window.searchFinished >= 1 && document.querySelector("#list-results") !== window.originalResults &&
+		new URLSearchParams(location.search).get("q") === "searchable" &&
+		`+visibleDownloadExpr("searchable-report.txt"), "live search did not update results and URL")
+	if !eval[bool](t, tab, `document.querySelector("#file-upload") === window.originalFileInput &&
+		document.querySelector("#file-upload").files.length === 1 &&
+		document.querySelector("#file-upload").files[0].name === "pending-upload.txt"`) {
+		t.Fatal("live search lost the selected upload")
+	}
+	if got := requests.Load(); got != 1 {
+		t.Fatalf("live search sent %d htmx requests, want 1", got)
+	}
 }
 
 // TestFilesUploadProgressRecoversAndRetries verifies progress and safe retry after an unknown response.

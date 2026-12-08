@@ -194,6 +194,7 @@ templ exportSettingsView(data viewmodel.PageData) {
 			@molecules.PageHeading(data.Workspace.Name+" "+data.T("navigation.export"), data.T("navigation.settings_activity"))
 			<p class="settings-intro">{ data.T("export.description") }</p>
 			<section class="settings-panel card min-w-0 p-5" aria-label={ data.T("navigation.export") }>
+				<p>{ data.T("export.slow_guidance") }</p>
 				<a href={ templ.SafeURL("/workspaces/" + data.Workspace.ID.String() + "/settings/export/download") } class="btn btn-primary" data-webmcp-export>{ data.T("export.download") + " " }</a>
 			</section>
 		</div>

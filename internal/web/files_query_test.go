@@ -25,3 +25,18 @@ func TestParseFileListQueryConditions(t *testing.T) {
 		t.Fatalf("legacy links = %+v, %v", legacy, ok)
 	}
 }
+
+func TestFileClearFiltersPreservesListPreferences(t *testing.T) {
+	query := url.Values{
+		"q": {"report"}, "search": {"old"}, "filter": {"size:equals:10"},
+		"filter_field": {"size"}, "filter_op": {"equals"}, "filter_value": {"10"}, "filter_value_to": {"20"},
+		"mime": {"application/pdf"}, "min_size": {"1"}, "max_size": {"100"}, "page": {"2"},
+		"sort": {"original_name"}, "limit": {"20"},
+	}
+	if got := fileClearFiltersPath("/files", query); got != "/files?limit=20&sort=original_name" {
+		t.Fatalf("clear filters path = %q", got)
+	}
+	if query.Get("q") != "report" {
+		t.Fatal("clear filters mutated the original query")
+	}
+}

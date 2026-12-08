@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/url"
 	"strings"
@@ -107,7 +108,7 @@ func TestIntakeDestructiveActionsRequireConfirmation(t *testing.T) {
 	for _, action := range []string{"rotate", "disable"} {
 		values := url.Values{"csrf": {env.csrf}, "action": {action}, "consent": {"Updated & consent"}}
 		page := request(env.routes, http.MethodPost, path, values, env.cookies, nil)
-		for _, want := range []string{"Existing links and QR codes will stop working immediately", `name="confirmed" value="1"`, `name="csrf"`, `name="action" value="` + action + `"`, `href="` + path + `"`, "Cancel"} {
+		for _, want := range []string{"Existing links and QR codes will stop working immediately", `name="confirmed" value="1"`, `name="csrf"`, `name="action" value="` + action + `"`, `name="action" value="cancel"`, "Cancel"} {
 			if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), want) {
 				t.Fatalf("%s confirmation: status %d, missing %q", action, page.Code, want)
 			}
@@ -118,9 +119,20 @@ func TestIntakeDestructiveActionsRequireConfirmation(t *testing.T) {
 		if got, err := svc.GetToken(ctx, owner, env.workspaceID); err != nil || got != token {
 			t.Fatalf("%s before confirmation changed link: %v", action, err)
 		}
-		cancel := request(env.routes, http.MethodGet, path, nil, env.cookies, nil)
-		if cancel.Code != http.StatusOK {
-			t.Fatalf("%s cancel: %d", action, cancel.Code)
+		cancelValues := url.Values{"csrf": {env.csrf}, "action": {"cancel"}, "confirmed": {"1"}}
+		if action == "rotate" {
+			cancelValues.Set("consent", "Updated & consent")
+		}
+		cancel := request(env.routes, http.MethodPost, path, cancelValues, env.cookies, nil)
+		if cancel.Code != http.StatusOK || (action == "rotate" && !strings.Contains(cancel.Body.String(), ">Updated &amp; consent</textarea>")) {
+			t.Fatalf("%s cancel did not retain draft: %d %s", action, cancel.Code, cancel.Body.String())
+		}
+		settings, err := svc.GetSettings(ctx, owner, env.workspaceID)
+		if err != nil || settings.ConsentText != "Original consent" {
+			t.Fatalf("%s cancel saved consent: %+v %v", action, settings, err)
+		}
+		if got, err := svc.GetToken(ctx, owner, env.workspaceID); err != nil || got != token {
+			t.Fatalf("%s cancel changed link: %v", action, err)
 		}
 		spanish := append(append([]*http.Cookie(nil), env.cookies...), &http.Cookie{Name: "locale", Value: "es"})
 		page = request(env.routes, http.MethodPost, path, values, spanish, nil)
@@ -149,6 +161,9 @@ func TestIntakeDestructiveActionsRequireConfirmation(t *testing.T) {
 	if err != nil || settings.ConsentText != "Updated & consent" {
 		t.Fatalf("rotation did not preserve consent: %+v, %v", settings, err)
 	}
+	if _, _, err := svc.Resolve(ctx, token); !errors.Is(err, intake.ErrNotFound) {
+		t.Fatalf("old link remained valid after rotation: %v", err)
+	}
 	disabled := request(env.routes, http.MethodPost, path, url.Values{"csrf": {env.csrf}, "action": {"disable"}, "confirmed": {"1"}}, env.cookies, nil)
 	if disabled.Code != http.StatusSeeOther {
 		t.Fatalf("confirmed disable: %d", disabled.Code)
@@ -156,6 +171,9 @@ func TestIntakeDestructiveActionsRequireConfirmation(t *testing.T) {
 	settings, err = svc.GetSettings(ctx, owner, env.workspaceID)
 	if err != nil || settings.Active {
 		t.Fatalf("confirmed disable did not disable link: %+v, %v", settings, err)
+	}
+	if _, _, err := svc.Resolve(ctx, newToken); !errors.Is(err, intake.ErrNotFound) {
+		t.Fatalf("link remained valid after disable: %v", err)
 	}
 }
 
@@ -245,6 +263,51 @@ func TestIntakeRetrievalFailures(t *testing.T) {
 	response := request(env.routes, http.MethodGet, path, nil, env.cookies, nil)
 	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), "Rotate it to get a shareable link") || strings.Contains(response.Body.String(), "Restore the original encryption key") {
 		t.Fatalf("legacy link: status %d, incorrect recovery guidance", response.Code)
+	}
+}
+
+func TestIntakeSaveFailureRetainsDraftAndExistingLink(t *testing.T) {
+	env := newClientsTestEnv(t)
+	ctx := context.Background()
+	owner, err := env.auth.Authorize(ctx, env.ownerID, env.workspaceID, identity.WorkspaceUpdate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := intake.NewService(env.db, config.SQLite, env.auth)
+	svc.ConfigureEncryption(secretbox.New(map[int][]byte{1: []byte("01234567890123456789012345678901")}, 1))
+	token, err := svc.Create(ctx, owner, env.workspaceID, "Saved consent", identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := env.db.ExecContext(ctx, `CREATE TRIGGER fail_intake_save BEFORE UPDATE ON public_intake_links BEGIN SELECT RAISE(FAIL, 'save failed'); END`); err != nil {
+		t.Fatal(err)
+	}
+	path := "/workspaces/" + env.workspaceID.String() + "/intake"
+	for _, tc := range []struct {
+		action  string
+		consent string
+		want    string
+	}{
+		{"consent", "Unsaved <draft>", "Unsaved &lt;draft&gt;"},
+		{"disable", "", "Saved consent"},
+	} {
+		t.Run(tc.action, func(t *testing.T) {
+			values := url.Values{"csrf": {env.csrf}, "action": {tc.action}, "confirmed": {"1"}}
+			if tc.action == "consent" {
+				values.Set("consent", tc.consent)
+			}
+			response := request(env.routes, http.MethodPost, path, values, env.cookies, nil)
+			if response.Code != http.StatusInternalServerError || !strings.Contains(response.Body.String(), "The request could not be completed.") || !strings.Contains(response.Body.String(), tc.want) {
+				t.Fatalf("failed %s did not retain consent: %d %s", tc.action, response.Code, response.Body.String())
+			}
+			if got, err := svc.GetToken(ctx, owner, env.workspaceID); err != nil || got != token {
+				t.Fatalf("failed %s changed the link: %v", tc.action, err)
+			}
+			settings, err := svc.GetSettings(ctx, owner, env.workspaceID)
+			if err != nil || settings.ConsentText != "Saved consent" {
+				t.Fatalf("failed %s changed saved consent: %+v %v", tc.action, settings, err)
+			}
+		})
 	}
 }
 

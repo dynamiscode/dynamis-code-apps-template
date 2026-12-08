@@ -138,7 +138,11 @@ func (h *Handler) renderMemberTokens(w http.ResponseWriter, r *http.Request, pri
 			page.Tokens, err = h.identity.ListMemberAPITokens(r.Context(), principal, memberID)
 			if err != nil {
 				if secret == "" && status != http.StatusUnprocessableEntity {
-					h.renderError(w, http.StatusNotFound)
+					if errors.Is(err, identity.ErrNotFound) || errors.Is(err, identity.ErrForbidden) {
+						h.renderError(w, http.StatusNotFound)
+					} else {
+						h.renderError(w, http.StatusInternalServerError)
+					}
 					return
 				}
 				if secret != "" {

@@ -133,17 +133,17 @@ templ accountPageView(data viewmodel.PageData) {
 											ID: "notification-type", Name: "notification_type", Label: data.T("account.notification_type"),
 											Attrs: templ.Attributes{"name": "notification_type"},
 											Options: []atoms.SelectOption{
-												{Label: data.T("workspace.notification_security"), Value: "security"},
-												{Label: data.T("workspace.notification_workspace"), Value: "workspace"},
-												{Label: data.T("workspace.notification_system"), Value: "system"},
+												{Label: data.T("workspace.notification_security"), Value: "security", Selected: data.AccountNotificationDraft.Type == "security"},
+												{Label: data.T("workspace.notification_workspace"), Value: "workspace", Selected: data.AccountNotificationDraft.Type == "workspace"},
+												{Label: data.T("workspace.notification_system"), Value: "system", Selected: data.AccountNotificationDraft.Type == "system"},
 											},
 							})
 							@atoms.Select(atoms.SelectProps{
 											ID: "notification-enabled", Name: "enabled", Label: data.T("account.notification_delivery"),
 											Attrs: templ.Attributes{"name": "enabled"},
 											Options: []atoms.SelectOption{
-												{Label: data.T("account.enabled"), Value: "true"},
-												{Label: data.T("account.disabled"), Value: "false"},
+												{Label: data.T("account.enabled"), Value: "true", Selected: data.AccountNotificationDraft.Enabled == "true"},
+												{Label: data.T("account.disabled"), Value: "false", Selected: data.AccountNotificationDraft.Enabled == "false"},
 											},
 							})
 							@molecules.SubmitButton(data.T("common.save"), nil)

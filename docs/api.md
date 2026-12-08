@@ -65,7 +65,19 @@ export TOKEN='<token secret>'
 
 Clients endpoints use operation-specific permissions such as `clients:read`, `clients:create`, and `clients:update`. Tokens must belong to the workspace in the URL. See [Clients endpoints](#endpoints) for supported operations.
 
-Errors use RFC 9457 Problem Details. Missing or invalid credentials return `401`; insufficient scope returns `403`; malformed, unknown, or foreign workspace IDs return `404`. Stale conditional writes return `412`.
+Managed workspace limit reads return the direct limits' `revision`. Send that
+value as `expectedRevision` when updating limits through REST or the
+`managed_limits_update_v1` MCP tool. Direct managers with `invitations:create`
+and `workspace:update` can read only the revision through
+`GET .../managed-workspaces/{targetId}/limits/revision` or
+`managed_limits_revision_v1`. A stale revision is rejected; read the revision
+again before retrying. Existing clients must add this field.
+
+The `appctl management limits-revision` command reads the revision. Pass it to
+`appctl management limits-set --expected-revision`; the command does not retry
+a stale update automatically.
+
+Errors use RFC 9457 Problem Details. Missing or invalid credentials return `401`; insufficient scope returns `403`; malformed, unknown, or foreign workspace IDs return `404`. Stale `If-Match` writes return `412`; stale managed-limit writes return `409`.
 
 Every problem includes `type`, `status`, `detail`, `instance`, `code`, and
 `requestId`. Include `X-Request-ID` on requests when correlating a client log;

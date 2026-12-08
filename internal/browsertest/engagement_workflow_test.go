@@ -11,6 +11,7 @@ import (
 
 	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/emulation"
+	"github.com/chromedp/cdproto/fetch"
 	"github.com/chromedp/cdproto/page"
 	"github.com/chromedp/chromedp"
 	"github.com/chromedp/chromedp/kb"
@@ -65,9 +66,27 @@ func TestEngagementFallbackAndRoles(t *testing.T) {
 	click(t, owner, `[data-inline-title]:has(#engagement-name) button[type=submit]`)
 	eventually(t, owner, fmt.Sprintf(`document.querySelector('h1')?.textContent.includes(%s)`, jsString(updated)), "engagement name was not saved without JavaScript")
 	selectEngagementStage(t, owner, secondStage)
-	eval[any](t, owner, `window.__stageBeforeSubmit = true`)
+	stageLoaded := make(chan struct{}, 1)
+	stageListener, stopStageListener := context.WithCancel(owner)
+	defer stopStageListener()
+	if err := chromedp.Listen(stageListener, func(ev any) {
+		if _, ok := ev.(*page.EventLoadEventFired); ok {
+			select {
+			case stageLoaded <- struct{}{}:
+			default:
+			}
+		}
+	}); err != nil {
+		t.Fatalf("listen for stage navigation: %v", err)
+	}
 	click(t, owner, `form:has(#engagement-stage) [data-confirm-select-fallback] button[type=submit]`)
-	eventually(t, owner, fmt.Sprintf(`window.__stageBeforeSubmit !== true && document.readyState === 'complete' && document.querySelector('#engagement-stage')?.selectedOptions[0].textContent.trim() === %s`, jsString(secondStage)), "stage move was not saved without JavaScript")
+	select {
+	case <-stageLoaded:
+	case <-time.After(actionWait):
+		t.Fatal("stage move navigation did not finish")
+	}
+	stopStageListener()
+	eventually(t, owner, fmt.Sprintf(`document.querySelector('#engagement-stage')?.selectedOptions[0].textContent.trim() === %s`, jsString(secondStage)), "stage move was not saved without JavaScript")
 	navigate(t, owner, detail)
 	eventually(t, owner, fmt.Sprintf(`document.querySelector('h1')?.textContent.includes(%s) && document.querySelector('#engagement-stage')?.selectedOptions[0].textContent.trim() === %s`, jsString(updated), jsString(secondStage)), "name or stage did not persist after reload")
 	click(t, owner, `[data-inline-title]:has(#engagement-name) > summary`)
@@ -96,6 +115,50 @@ func TestEngagementFallbackAndRoles(t *testing.T) {
 	if !eval[bool](t, owner, `Boolean(document.querySelector('.feature-list-heading-actions details > summary'))`) {
 		t.Fatal("owner cannot manage engagement settings")
 	}
+	if eval[bool](t, owner, `getComputedStyle(document.querySelector('#engagement-list-loading')).visibility !== 'hidden'`) {
+		t.Fatal("engagement loading indicator visible at rest")
+	}
+	held := make(chan struct{}, 1)
+	release := make(chan struct{})
+	defer close(release)
+	call(t, owner, fetch.Enable, fetch.EnableParams{Patterns: []*fetch.RequestPattern{{URLPattern: "*/engagements?*", RequestStage: fetch.RequestStageRequest}}})
+	_ = chromedp.Listen(owner, func(ev any) {
+		paused, ok := ev.(*fetch.EventRequestPaused)
+		if !ok {
+			return
+		}
+		go func() {
+			if strings.Contains(paused.Request.URL, "view=board") {
+				held <- struct{}{}
+				select {
+				case <-release:
+				case <-owner.Done():
+					return
+				}
+			}
+			_, _ = chromedp.Run[cdp.Empty](owner, func(ctx context.Context, target *chromedp.Target) (cdp.Empty, error) {
+				return cdp.Call(ctx, target, fetch.ContinueRequest, fetch.ContinueRequestParams{RequestID: paused.RequestID})
+			})
+		}()
+	})
+	eval[any](t, owner, fmt.Sprintf(`(() => {
+		const input = document.querySelector('#engagement-search');
+		input.value = %s;
+		input.dispatchEvent(new Event('input', {bubbles: true}));
+		document.querySelector('a.list-view-option[href*="view=board"]').click();
+	})()`, jsString(updated)))
+	select {
+	case <-held:
+	case <-time.After(actionWait):
+		t.Fatal("board request was not sent")
+	}
+	eventually(t, owner, `getComputedStyle(document.querySelector('#engagement-list-loading')).visibility === 'visible'`, "loading indicator did not appear")
+	if !eval[bool](t, owner, `getComputedStyle(document.querySelector('#engagement-list-loading')).visibility === 'visible'`) {
+		t.Fatal("loading indicator disappeared before the board request completed")
+	}
+	release <- struct{}{}
+	eventually(t, owner, fmt.Sprintf(`new URLSearchParams(location.search).get('view') === 'board' && new URLSearchParams(location.search).get('q') === %s && document.querySelector('#engagement-search')?.value === %s && [...document.querySelectorAll('[aria-labelledby^="stage-"] a')].some(a => a.textContent.trim() === %s) && getComputedStyle(document.querySelector('#engagement-list-loading')).visibility === 'hidden'`, jsString(updated), jsString(updated), jsString(updated)), "board did not retain the current search or settle its loading indicator")
+	call(t, owner, fetch.Disable, cdp.Empty{})
 	viewer := fixture.inviteMember(t, owner, workspace, "engagement-viewer-"+suffix+"@example.com", "viewer")
 	member := fixture.newTab(t, 1280, 900, "")
 	signInAs(t, member, fixtureMemberEmail, fixtureMemberPass)

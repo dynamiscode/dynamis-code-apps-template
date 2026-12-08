@@ -83,8 +83,10 @@ func (h *Handler) managedGrantPage(w http.ResponseWriter, r *http.Request) {
 			}
 			err = h.identity.ResolveManagedWorkspaceGrants(r.Context(), principal, proposalID, r.FormValue("action") == "approve", auditContext(r))
 			if err != nil {
-				data.Error = "managed.grants_stale"
-				if errors.Is(err, identity.ErrManagedGrantExpired) {
+				data.Error = "managed.grants_failed"
+				if errors.Is(err, identity.ErrManagedGrantStale) {
+					data.Error = "managed.grants_stale"
+				} else if errors.Is(err, identity.ErrManagedGrantExpired) {
 					data.Error = "preset.expired"
 				}
 				if errors.Is(err, identity.ErrManagementPresetUnavailable) {

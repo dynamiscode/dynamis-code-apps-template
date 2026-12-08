@@ -69,7 +69,7 @@ func (h *Handler) deleteClient(writer http.ResponseWriter, request *http.Request
 	workspaceID := identity.ParseWorkspaceIDOrZero(request.PathValue("workspaceId"))
 	clientID := clients.ParseClientIDOrZero(request.PathValue("clientId"))
 	if request.FormValue("confirm_delete") != "yes" {
-		h.renderClientDeleteConfirmation(writer, request, []clients.ClientID{clientID}, h.clientsPath(workspaceID)+"/"+clientID.String(), false)
+		h.renderClientDeleteConfirmation(writer, request, []clients.ClientID{clientID}, clientContextURL(h.clientsPath(workspaceID)+"/"+clientID.String(), request.URL.Query().Get("return")), false)
 		return
 	}
 	if err := h.clients.Delete(request.Context(), principal, workspaceID, clientID, auditContext(request)); err != nil {
@@ -83,5 +83,5 @@ func (h *Handler) deleteClient(writer http.ResponseWriter, request *http.Request
 		h.redirect(writer, request, h.clientsPath(workspaceID)+"/result")
 		return
 	}
-	h.redirect(writer, request, h.clientsPath(workspaceID))
+	h.redirect(writer, request, clientReturnHref(h.clientsPath(workspaceID), request.URL.Query().Get("return")))
 }

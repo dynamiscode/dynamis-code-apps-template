@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/chromedp/cdproto/browser"
+	"github.com/chromedp/cdproto/emulation"
 	"github.com/chromedp/chromedp"
 	"github.com/chromedp/chromedp/kb"
 )
@@ -54,7 +55,7 @@ func TestManagedWorkspaceCreationJourney(t *testing.T) {
 	if !strings.Contains(link, "/managed-invitations/") {
 		t.Fatal("copyable invitation link missing")
 	}
-	if !eval[bool](t, tab, `document.body.textContent.includes("could not be delivered")`) {
+	if !eval[bool](t, tab, `document.body.textContent.includes("could not be delivered") || document.body.textContent.includes("Sending the invitation reported an error")`) {
 		t.Fatal("delivery failure was not explained")
 	}
 	if strings.HasPrefix(link, "/") {
@@ -77,6 +78,32 @@ func TestManagedWorkspaceCreationJourney(t *testing.T) {
 	fill(t, tab, "#managed-name", "Browser managed workspace")
 	click(t, tab, `button[value="accept"]`)
 	eventually(t, tab, `document.body.textContent.includes("Browser managed workspace")`, "new workspace was not entered")
+}
+
+func TestManagedWorkspaceUnknownDeliveryWithoutJavaScript(t *testing.T) {
+	fixture := newFixture(t)
+	db, err := sql.Open("sqlite", fixture.appDBFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec(`CREATE TRIGGER browser_reject_managed_delivery BEFORE UPDATE OF delivery_failed_at ON managed_workspace_invitations WHEN NEW.email = 'unknown-delivery-browser@example.com' BEGIN SELECT RAISE(ABORT, 'delivery status unavailable'); END`); err != nil {
+		t.Fatal(err)
+	}
+	defer db.Exec(`DROP TRIGGER browser_reject_managed_delivery`)
+
+	tab := fixture.newTab(t, 320, 800, "")
+	signInAs(t, tab, fixtureOwnerEmail, fixturePassword)
+	workspacePath := openWorkspaceSettings(t, tab, "/settings/general")
+	call(t, tab, emulation.SetScriptExecutionDisabled, emulation.SetScriptExecutionDisabledParams{Value: true})
+	path := workspacePath + "/settings/managed-workspaces"
+	navigate(t, tab, path)
+	fill(t, tab, "#managed-email", "unknown-delivery-browser@example.com")
+	click(t, tab, `button[value="review"]`)
+	click(t, tab, `button[value="send"]`)
+	waitVisible(t, tab, `input[aria-label="Invitation link"]`)
+	navigate(t, tab, path)
+	eventually(t, tab, `Array.from(document.querySelectorAll('tbody tr')).some(row => row.querySelector('th')?.textContent.trim() === 'unknown-delivery-browser@example.com' && Array.from(row.querySelectorAll('p')).some(p => p.getClientRects().length > 0 && p.textContent.includes('Delivery status is unknown. Check with the recipient before resending.')) && !!row.querySelector('button[value="resend"]:not([disabled])'))`, "unknown delivery warning or resend action missing without JavaScript")
 }
 
 func TestManagedWorkspaceInvitationRotationAndRevocation(t *testing.T) {

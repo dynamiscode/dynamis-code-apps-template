@@ -93,7 +93,7 @@ func (h *Handler) renderClientFieldList(
 		CanCreateClientFields:  canCreate,
 		CanArchiveClientFields: h.canAttemptClientAction(request, principal, workspaceID, "client_fields:archive"),
 		CanRestoreClientFields: h.canAttemptClientAction(request, principal, workspaceID, "client_fields:restore"),
-		CanDeleteClientFields:  h.canAttemptClientAction(request, principal, workspaceID, "client_fields:delete"),
+		CanDeleteClientFields:  h.canAttemptClientAction(request, principal, workspaceID, "client_fields:delete") && h.canAttemptClientAction(request, principal, workspaceID, "clients:update"),
 		FieldDraft:             draft,
 		FieldsPath:             h.clientFieldsPath(workspaceID),
 	})
@@ -183,6 +183,16 @@ func (h *Handler) deleteClientField(writer http.ResponseWriter, request *http.Re
 	}
 	workspaceID := identity.ParseWorkspaceIDOrZero(request.PathValue("workspaceId"))
 	fieldID := clients.ParseFieldIDOrZero(request.PathValue("fieldId"))
+	if request.FormValue("confirm_delete") != "yes" {
+		for _, permission := range []identity.Permission{"client_fields:delete", "clients:update"} {
+			if _, err := h.identity.AuthorizePrincipal(request.Context(), principal, workspaceID, permission); err != nil {
+				h.renderError(writer, http.StatusForbidden)
+				return
+			}
+		}
+		h.renderClientFieldList(writer, request, http.StatusUnprocessableEntity, "clients.delete_field_confirm", clients.FieldInput{}, clientOptionError{})
+		return
+	}
 	err := h.clients.DeleteField(request.Context(), principal, workspaceID, fieldID, auditContext(request))
 	if errors.Is(err, clients.ErrFieldNotArchived) {
 		h.renderClientFieldList(writer, request, http.StatusConflict, "clients.error_field_not_archived", clients.FieldInput{}, clientOptionError{})

@@ -35,8 +35,8 @@ func TestMemberStatusRequiresConfirmationAndTransferRedirects(t *testing.T) {
 	}
 	form.Set("confirm_role", "yes")
 	form.Set("role", "viewer")
-	if response := request(handler, http.MethodPost, path, form, cookies, nil); response.Code != http.StatusUnprocessableEntity {
-		t.Fatalf("viewer status: %d", response.Code)
+	if response := request(handler, http.MethodPost, path, form, cookies, nil); response.Code != http.StatusUnprocessableEntity || !strings.Contains(response.Body.String(), "target@example.com") || !strings.Contains(response.Body.String(), `value="`+member.String()+`"`) || strings.Contains(response.Body.String(), `value="viewer"`) {
+		t.Fatalf("invalid status draft: %d %s", response.Code, response.Body.String())
 	}
 	form.Set("role", "admin")
 	if response := request(handler, http.MethodPost, path, form, cookies, nil); response.Code != http.StatusSeeOther {

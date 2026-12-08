@@ -17,6 +17,9 @@ templ securityPage(data viewmodel.PageData) {
 			if data.Error != "" {
 				@molecules.ErrorAlert(data.Error)
 			}
+			if data.ErrorKey != "" {
+				@molecules.ErrorAlert(data.T(data.ErrorKey))
+			}
 			if data.MFAError != "" {
 				@molecules.ErrorAlert(data.MFAError)
 			}
@@ -31,10 +34,11 @@ templ securityPage(data viewmodel.PageData) {
 						{ data.T("security.mfa_not_enabled") }
 					}
 					{ " · " }{ data.T("security.mfa_recovery_remaining") }{ ": " }{ data.MFAStatus.RecoveryRemain }</p>
-					<form id="passkey-enroll" x-data="passkeyEnroll" action="/api/v1/auth/mfa/passkeys/register/options" method="post">
+					<noscript><p>{ data.T("security.mfa_passkey_unavailable") }</p></noscript>
+					<form id="passkey-enroll" x-data="passkeyEnroll" action="/api/v1/auth/mfa/passkeys/register/options" method="post" data-passkey-unavailable={ data.T("security.mfa_passkey_unavailable") }>
 						<input type="hidden" name="csrf" value={ data.CSRF }/>
 						@molecules.TextField("passkey-password", data.T("security.mfa_password_optional"), templ.Attributes{"name": "password", "type": "password", "autocomplete": "current-password"})
-						@molecules.SubmitButton(data.T("security.mfa_add_passkey"), nil)
+						@molecules.SubmitButton(data.T("security.mfa_add_passkey"), templ.Attributes{"disabled": true})
 					</form>
 					if !data.MFAStatus.TOTPEnabled {
 						<form action="/security/totp/start" method="post">
@@ -46,37 +50,40 @@ templ securityPage(data viewmodel.PageData) {
 						<form action="/security/totp/remove" method="post">
 							<input type="hidden" name="csrf" value={ data.CSRF }/>
 							@molecules.TextField("remove-totp-password", data.T("security.mfa_password_optional"), templ.Attributes{"name": "password", "type": "password", "autocomplete": "current-password"})
-							@molecules.ConfirmButton(data.T("security.mfa_remove_authenticator"), data.T("security.mfa_remove_authenticator"), "", nil)
+							@molecules.ConfirmationField("confirm-remove-totp", "confirm_remove", data.T("security.mfa_confirm_remove_authenticator"))
+							@molecules.SubmitButton(data.T("security.mfa_remove_authenticator"), nil)
 						</form>
 					}
 					for _, passkey := range data.Passkeys {
 						if passkey.RevokedAt == nil {
-							<form action={ "/security/passkey/" + passkey.ID } method="post">
+							<form action={ "/security/passkey/" + passkey.ID } method="post" class="break-all">
 								<input type="hidden" name="csrf" value={ data.CSRF }/>
-								@molecules.TextField("remove-"+passkey.ID, data.T("security.mfa_password_optional")+" — "+passkey.Name, templ.Attributes{"name": "password", "type": "password", "autocomplete": "current-password"})
-								@molecules.ConfirmButton(data.T("security.mfa_remove_passkey"), data.T("security.mfa_remove_passkey"), "", nil)
+								<p class="break-all">{ passkey.Name }</p>
+								@molecules.TextField("remove-"+passkey.ID, data.T("security.mfa_password_optional"), templ.Attributes{"name": "password", "type": "password", "autocomplete": "current-password"})
+								@molecules.ConfirmationField("confirm-remove-"+passkey.ID, "confirm_remove", data.T("security.mfa_confirm_remove_passkey")+" — "+passkey.Name)
+								@molecules.SubmitButton(data.T("security.mfa_remove_passkey"), templ.Attributes{"aria-label": data.T("security.mfa_remove_passkey")+" — "+passkey.Name})
 							</form>
 						}
-					}
-					if data.TOTPEnrollment != nil {
-						<p>{ data.T("security.mfa_setup_value") }{ ": " }<code>{ data.TOTPEnrollment.Secret }</code></p>
-						<form action="/security/totp/complete" method="post">
-							<input type="hidden" name="csrf" value={ data.CSRF }/>
-							<input type="hidden" name="challenge" value={ data.TOTPEnrollment.Challenge }/>
-							@molecules.TextField("totp-enrollment-code", data.T("security.mfa_authenticator_code"), templ.Attributes{"name": "code", "inputmode": "numeric", "autocomplete": "one-time-code", "minlength": "6", "maxlength": "9", "required": true, "data-mask": "digits", "data-mask-length": "6"})
-							@molecules.SubmitButton(data.T("security.mfa_confirm_authenticator"), nil)
-						</form>
-					}
-					if len(data.MFARecoveryCodes) > 0 {
-						<h3>{ data.T("security.mfa_recovery_codes") }</h3>
-						<p>{ data.T("security.mfa_store_recovery") }{ " " }{ data.T("security.mfa_each_recovery_once") }</p>
-						@atoms.MockupCode(atoms.MockupCodeProps{Lines: recoveryCodeLines(data.MFARecoveryCodes)})
 					}
 					<div id="mfa-recovery-output" hidden>
 						<h3>{ data.T("security.mfa_recovery_codes") }</h3>
 						<p>{ data.T("security.mfa_store_recovery") }{ " " }{ data.T("security.mfa_each_recovery_once") }</p>
-						<pre id="mfa-recovery-values"></pre>
+						<pre id="mfa-recovery-values" class="max-w-full whitespace-pre-wrap break-all"></pre>
 					</div>
+				}
+				if data.TOTPEnrollment != nil {
+					<p>{ data.T("security.mfa_setup_value") }{ ": " }<code class="break-all">{ data.TOTPEnrollment.Secret }</code></p>
+					<form action="/security/totp/complete" method="post">
+						<input type="hidden" name="csrf" value={ data.CSRF }/>
+						<input type="hidden" name="challenge" value={ data.TOTPEnrollment.Challenge }/>
+						@molecules.TextField("totp-enrollment-code", data.T("security.mfa_authenticator_code"), templ.Attributes{"name": "code", "inputmode": "numeric", "autocomplete": "one-time-code", "minlength": "6", "maxlength": "9", "required": true, "data-mask": "digits", "data-mask-length": "6"})
+						@molecules.SubmitButton(data.T("security.mfa_confirm_authenticator"), nil)
+					</form>
+				}
+				if len(data.MFARecoveryCodes) > 0 {
+					<h3>{ data.T("security.mfa_recovery_codes") }</h3>
+					<p>{ data.T("security.mfa_store_recovery") }{ " " }{ data.T("security.mfa_each_recovery_once") }</p>
+					@atoms.MockupCode(atoms.MockupCodeProps{Lines: recoveryCodeLines(data.MFARecoveryCodes)})
 				}
 			</section>
 			<section class="settings-panel card min-w-0 p-5" aria-labelledby="security-linked-identity-heading">

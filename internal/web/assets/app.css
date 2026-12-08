@@ -46,6 +46,7 @@ body { margin: 0; background: var(--canvas); color: var(--ink); }
 /* Toolbar controls share one shape: Views, Filter, and Columns are the same
    control family, so a height or padding difference reads as a mistake. */
 .list-toolbar > details > summary, .list-toolbar > #list-filter-add > details > summary { margin: 0; height: 2.5rem; min-height: 2.5rem; padding-inline: .75rem; border: 1px solid var(--border-color); border-radius: .375rem; background: var(--surface); font-size: .875rem; font-weight: 600; list-style: none; }
+.list-toolbar .list-search { min-width: 0; max-width: 100%; }
 .list-toolbar .list-search input { height: 2.5rem; min-height: 2.5rem; }
 .list-toolbar .list-search > button[type="submit"], .list-toolbar .list-search > noscript > button[type="submit"] { height: 2.5rem; min-height: 2.5rem; }
 .list-toolbar > details > summary::-webkit-details-marker, .list-toolbar > #list-filter-add > details > summary::-webkit-details-marker { display: none; }
@@ -151,6 +152,7 @@ details.dropdown:not([open]) > .dropdown-content { display: none; }
 .detail-back:hover { text-decoration: underline; }
 .detail-split { display: grid; gap: 1rem; }
 .detail-main { container-type: inline-size; }
+.detail-main:has(> #client-detail) .workspace-heading > div { min-width: 0; overflow-wrap: anywhere; }
 .detail-sidebar { position: relative; }
 .detail-sidebar > [data-detail-range]:not([hidden]) { position: absolute; z-index: 20; top: 0; left: 0; width: min(16rem, 100%); padding: .75rem; border: 1px solid var(--border-strong); border-radius: .25rem; background-color: var(--surface); }
 .detail-sidebar > [data-detail-range][hidden] { display: none; }
@@ -255,8 +257,12 @@ code { overflow-wrap: anywhere; }
   .list-view-cards dl > dt:first-of-type { display: none; }
   .list-view-cards dl > dd:first-of-type { grid-column: 1 / -1; font-size: 1.0625rem; font-weight: 800; }
 }
+@media (prefers-reduced-motion: no-preference) {
+  ::view-transition-group(root), ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 120ms; }
+}
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
+  ::view-transition-group(root), ::view-transition-old(root), ::view-transition-new(root) { animation: none !important; }
 }
 /* forms.js: progressive-enhancement states (see the form-* and async-feedback skills). */
 .skip-link { position: absolute; left: .5rem; top: -3rem; z-index: 10; padding: .5rem .75rem; background: var(--surface); color: var(--ink); border: 2px solid var(--accent); }
@@ -267,6 +273,8 @@ code { overflow-wrap: anywhere; }
 .error-summary p { margin: 0; font-weight: 700; }
 .error-summary a { color: var(--danger); }
 form[aria-busy="true"] button { cursor: progress; }
+.htmx-indicator { visibility: hidden; }
+.htmx-request .htmx-indicator, .htmx-request.htmx-indicator { visibility: visible; }
 li[data-optimistic="hidden"], tr[data-optimistic="hidden"] { display: none; }
 .strength { display: flex; gap: .5rem; align-items: center; margin: .35rem 0 0; color: var(--muted); }
 .strength meter { width: 8rem; }
@@ -452,6 +460,7 @@ li[data-optimistic="hidden"], tr[data-optimistic="hidden"] { display: none; }
 .engagement-markdown ul { list-style: disc; }
 .engagement-markdown ol { list-style: decimal; }
 .engagement-markdown a { text-decoration: underline; }
+.engagement-markdown img { display: block; width: min(100%, 40rem); aspect-ratio: 16 / 9; object-fit: contain; }
 .engagement-markdown blockquote { border-left: .25rem solid var(--border-color); padding-left: .75rem; }
 .engagement-markdown pre { overflow-x: auto; white-space: pre; }
 .engagement-markdown table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; }
