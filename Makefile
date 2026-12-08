@@ -43,6 +43,8 @@ test-unit:
 	node --test scripts/webmcp-smoke.test.mjs
 	node --test scripts/watch-ci.test.mjs scripts/watch-pr-checks.test.mjs scripts/race-shard.test.mjs scripts/pre-pr-check.test.mjs
 	sh scripts/test-postgres-routing.sh
+	sh scripts/test-compare-baselines.sh
+	sh scripts/test-postgres-workflow.sh
 
 test-postgres:
 	sh scripts/test-postgres.sh
@@ -50,7 +52,11 @@ test-postgres:
 test-postgres-routing:
 	sh scripts/test-postgres-routing.sh
 
-lint: fmt-check vet js-check doc-links web-conformance logger-injection commit-msg-hook test-templ-check test-profile-preflight browser-compile-check
+lint: fmt-check vet js-check doc-links web-conformance logger-injection commit-msg-hook test-templ-check test-profile-preflight browser-compile-check migration-history-guard
+
+migration-history-guard:
+	go test ./scripts/check-numeric-history
+	go run ./scripts/check-numeric-history
 
 logger-injection:
 	./scripts/check-logger-injection.sh

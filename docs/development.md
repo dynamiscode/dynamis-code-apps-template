@@ -29,8 +29,34 @@ make test-postgres POSTGRES_PACKAGES='./internal/currency ./internal/catalog/...
 Paths must start with `./`, refer to existing directories, and may end in
 `/...`. The selected packages run serially with caching disabled against the
 disposable container, not an existing `POSTGRES_TEST_URL`. All their tests run,
-including tests that use PostgreSQL. Run `make test-postgres-routing` for the
-offline argument-routing and cleanup self-check.
+including tests that use PostgreSQL.
+
+To run only the migration tests, pass a Go test name pattern:
+
+```sh
+make test-postgres POSTGRES_PACKAGES=./internal/platform/database \
+  POSTGRES_TEST_RUN='Test(IdentifiedMigration|Migration|PostgresIdentifiedMigration)'
+```
+
+`POSTGRES_TEST_RUN` requires `POSTGRES_PACKAGES` and is passed as one `go test
+-run` argument. The script requires Node.js to bound Docker commands. It waits
+up to 60 seconds for readiness, prints container logs on failure, and removes
+only the container it started. Run `make test-postgres-routing` and
+`sh scripts/test-postgres-workflow.sh` for the offline argument-routing, failure,
+and cleanup checks.
+
+If Docker is unavailable, use the pull request's `postgres` CI job. Inspect its
+test results and confirm the required PostgreSQL migration tests ran rather than
+skipped; a skipped test is not a pass.
+
+To compare two baseline snapshots, run:
+
+```sh
+bash scripts/compare-baselines.sh command [args...] -- command [args...]
+```
+
+Both commands must succeed and emit nonempty standard output. The script
+compares their output byte for byte.
 
 For manual Go test commands, set `POSTGRES_TEST_URL` to an isolated PostgreSQL
 database (for example,

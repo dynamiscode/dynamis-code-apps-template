@@ -25,7 +25,9 @@ case "$mode" in
 		fi
 		if [ "$mode" = quick ]; then
 			echo "Profile preflight: checking profile constraints (base: $base)."
-			exec go test -count=1 ./cmd/template-init -run '^(TestCatalogProfileRequiresIdentity|TestParseProfilesClientsRequiresIdentityAndAgent|TestParseProfilesTransactionsRequiresIdentityAndClients)$' </dev/null
+			go test -count=1 ./cmd/template-init -run '^(TestCatalogProfileRequiresIdentity|TestParseProfilesClientsRequiresIdentityAndAgent|TestParseProfilesTransactionsRequiresIdentityAndClients)$' </dev/null
+			go run ./scripts/check-numeric-history </dev/null
+			exec go test -count=1 ./internal/platform/backup -run '^TestMigrationCrossPackageSmoke$' </dev/null
 		fi
 		echo "Profile preflight: shared code changed; testing all profiles (base: $base)."
 		;;
