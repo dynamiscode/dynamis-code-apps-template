@@ -166,6 +166,19 @@ func (h *Handler) currencySettingsSave(writer http.ResponseWriter, request *http
 }
 
 func (h *Handler) renderCurrencySettings(writer http.ResponseWriter, request *http.Request, workspaceID identity.WorkspaceID, principal identity.Principal, session identity.Session, csrf string, rows []currencySettingsRow, newCode, defaultCode, query, message string, status int) {
+	var savedCurrencies []currency.Currency
+	if message == "preset.review_stale" && principal.Permissions["currencies:read"] {
+		var err error
+		savedCurrencies, err = h.currencyService.ListCurrencies(request.Context(), principal, workspaceID)
+		if errors.Is(err, identity.ErrForbidden) {
+			h.renderError(writer, http.StatusForbidden)
+			return
+		}
+		if err != nil {
+			h.renderError(writer, http.StatusInternalServerError)
+			return
+		}
+	}
 	var revisionValue string
 	if principal.Permissions["currencies:update"] && !principal.Permissions["currencies:read"] {
 		if request.Method == http.MethodPost {
@@ -201,6 +214,6 @@ func (h *Handler) renderCurrencySettings(writer http.ResponseWriter, request *ht
 	}
 	data := viewmodel.PageData{Title: "Currencies", NavPage: "currencies", NavSection: "settings", Workspace: workspaceByID(workspaces, workspaceID), Workspaces: workspaces, CSRF: csrf, Saved: request.URL.Query().Get("saved") == "1"}
 	h.renderSettingsPage(writer, request, status, data, func(data viewmodel.PageData) templ.Component {
-		return currencySettingsView(data, rows, choices, newCode, query, message, revisionValue, defaultCode == "__new", principal.Permissions["currencies:update"], principal.Permissions[identity.WorkspaceRead])
+		return currencySettingsView(data, rows, savedCurrencies, choices, newCode, query, message, revisionValue, defaultCode == "__new", principal.Permissions["currencies:update"], principal.Permissions[identity.WorkspaceRead])
 	})
 }

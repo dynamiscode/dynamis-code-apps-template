@@ -48,6 +48,10 @@ func TestCurrencySettingsStaleFormPreservesNewerDefault(t *testing.T) {
 	if response.Code != http.StatusConflict || !strings.Contains(response.Body.String(), `value="GBP" selected`) || !strings.Contains(response.Body.String(), `name="default" value="USD" checked`) {
 		t.Fatalf("stale save did not retain draft: %d %s", response.Code, response.Body.String())
 	}
+	body := response.Body.String()
+	if !strings.Contains(body, "Current saved currencies") || !strings.Contains(body, "EUR — Default currency") || !strings.Contains(body, "Reload currency settings") {
+		t.Fatal("stale save did not show the current default and recovery link")
+	}
 	currencies, err := service.ListCurrencies(ctx, principal, workspaceID)
 	if err != nil {
 		t.Fatal(err)

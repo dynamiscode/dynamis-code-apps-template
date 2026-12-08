@@ -38,7 +38,7 @@ func TestCurrencyNavigationAndViewerPermissions(t *testing.T) {
 	data := viewmodel.PageData{Catalog: catalog, Locale: "en", Workspace: identity.WorkspaceSummary{ID: workspaceID}}
 	for _, canWrite := range []bool{false, true} {
 		var body bytes.Buffer
-		if err := currencySettingsView(data, nil, nil, "", "", "", "", false, canWrite, true).Render(context.Background(), &body); err != nil {
+		if err := currencySettingsView(data, nil, nil, nil, "", "", "", "", false, canWrite, true).Render(context.Background(), &body); err != nil {
 			t.Fatal(err)
 		}
 		page := body.String()

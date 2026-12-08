@@ -109,6 +109,9 @@ func TestCurrencyUpdateOnlyPreservesHiddenConfiguration(t *testing.T) {
 	if stale.Code != http.StatusConflict || !strings.Contains(stale.Body.String(), `value="GBP" selected`) || !strings.Contains(stale.Body.String(), `value="__new" checked`) || strings.Contains(stale.Body.String(), `name="remove_EUR"`) {
 		t.Fatalf("stale write-only draft: %d %s", stale.Code, stale.Body.String())
 	}
+	if strings.Contains(stale.Body.String(), "Current saved currencies") || !strings.Contains(stale.Body.String(), "Reload currency settings") {
+		t.Fatal("write-only conflict exposed saved currencies or omitted recovery")
+	}
 	for _, revision := range []string{"-1", "invalid"} {
 		response := request(h.Routes(), http.MethodPost, path, url.Values{"csrf": {session.CSRFSecret}, "revision": {revision}, "new_code": {"GBP"}}, cookies, nil)
 		if response.Code != http.StatusConflict {
