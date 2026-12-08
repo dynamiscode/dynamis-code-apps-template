@@ -510,7 +510,7 @@ func (h *Handler) provisioningMutation(writer http.ResponseWriter, request *http
 			h.renderProvisioningPage(writer, request, principal, session, csrf, http.StatusUnprocessableEntity, "", "The requested SCIM action is invalid.")
 			return
 		}
-		h.redirect(writer, request, "/workspaces/"+workspaceID.String()+"/settings/provisioning")
+		h.redirect(writer, request, "/workspaces/"+workspaceID.String()+"/settings/provisioning?saved=1")
 	default:
 		h.renderProvisioningPage(writer, request, principal, session, csrf, http.StatusUnprocessableEntity, "", "The requested SCIM action is invalid.")
 	}
@@ -558,7 +558,7 @@ func (h *Handler) renderProvisioningPage(
 		Title: "SCIM provisioning", NavPage: "provisioning", NavSection: "settings", CSRF: csrf,
 		Workspace: workspaceByID(workspaces, workspaceID), Workspaces: workspaces,
 		SCIMEndpoint: scimEndpoint(h.publicURL, h.cfg.Secure, request, workspaceID), SCIMTokenSecret: secret, Error: errorMessage,
-		SCIMDefaultRole: defaultRole, SCIMDefaultRoles: defaultRoles,
+		SCIMDefaultRole: defaultRole, SCIMDefaultRoles: defaultRoles, Saved: request.Method == http.MethodGet && request.URL.Query().Get("saved") == "1",
 	}, scimProvisioningSettingsPage)
 }
 

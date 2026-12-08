@@ -1332,6 +1332,16 @@ func TestWebSCIMProvisioningSettingsLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	roleID := fixtureWorkspaceRole(t, auth, ownerPrincipal, "provisioning:manage")
+	roleSaved := request(handler, http.MethodPost, path, url.Values{
+		"action": {"default_role"}, "csrf": {session.CSRFSecret}, "role_id": {string(roleID)},
+	}, cookies, nil)
+	if roleSaved.Code != http.StatusSeeOther || roleSaved.Header().Get("Location") != path+"?saved=1" {
+		t.Fatalf("SCIM default-role save = %d, %q", roleSaved.Code, roleSaved.Header().Get("Location"))
+	}
+	savedPage := request(handler, http.MethodGet, roleSaved.Header().Get("Location"), nil, cookies, nil)
+	if savedPage.Code != http.StatusOK || !strings.Contains(savedPage.Body.String(), "Workspace settings saved.") {
+		t.Fatalf("SCIM default-role confirmation missing: %d", savedPage.Code)
+	}
 	invitation, err := auth.CreateInvitation(context.Background(), ownerPrincipal, "provisioned@example.com", identity.Member, time.Hour, identity.AuditContext{}, roleID)
 	if err != nil {
 		t.Fatal(err)
