@@ -584,7 +584,8 @@ func eventuallyWithin(t *testing.T, tab context.Context, expr, message string, w
 // waitVisible waits for an element to be visible.
 func waitVisible(t *testing.T, tab context.Context, selector string) {
 	t.Helper()
-	run(t, tab, chromedp.WaitVisible(selector))
+	expr := fmt.Sprintf(`(() => { const node = document.querySelector(%s); return !!node && node.getClientRects().length > 0 && getComputedStyle(node).visibility !== "hidden"; })()`, jsString(selector))
+	eventuallyWithin(t, tab, expr, "element not visible: "+selector, navigationWait)
 }
 
 // fill replaces an input's value and types the new value, as Playwright's fill did.
