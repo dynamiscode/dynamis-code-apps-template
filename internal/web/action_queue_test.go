@@ -74,8 +74,12 @@ func TestActionHistoryVisibleToReaders(t *testing.T) {
 		}
 	}
 	page = request(env.routes, http.MethodGet, path, nil, env.viewerCookies, nil)
-	if !strings.Contains(page.Body.String(), "action_history_page=2") || strings.Contains(page.Body.String(), "History completed") {
-		t.Fatal("history first page not bounded")
+	if !strings.Contains(page.Body.String(), "action_history_page=2") || strings.Contains(page.Body.String(), "History completed") || !strings.Contains(page.Body.String(), "Undated") || strings.Contains(page.Body.String(), "queue.undated") {
+		t.Fatal("history first page not bounded or undated action not localized")
+	}
+	spanish = request(env.routes, http.MethodGet, path, nil, append(append([]*http.Cookie{}, env.viewerCookies...), &http.Cookie{Name: "locale", Value: "es"}), nil)
+	if !strings.Contains(spanish.Body.String(), "Sin fecha") || strings.Contains(spanish.Body.String(), "queue.undated") {
+		t.Fatal("Spanish history did not localize undated actions")
 	}
 	page = request(env.routes, http.MethodGet, path+"?action_history_page=2", nil, env.viewerCookies, nil)
 	if !strings.Contains(page.Body.String(), "History completed") || !strings.Contains(page.Body.String(), "action_history_page=1") {
