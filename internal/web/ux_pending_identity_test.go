@@ -318,17 +318,17 @@ func TestUXIdentityMFALockedChallengeCannotSignIn(t *testing.T) {
 		}
 	}
 	lastAttempt := request(handler, http.MethodPost, "/mfa/totp", url.Values{"csrf": {csrf.Value}, "code": {"invalid"}}, cookies, nil)
-	if lastAttempt.Code != http.StatusSeeOther || lastAttempt.Header().Get("Location") != "/login" || responseCookie(lastAttempt, "session").Value != "" {
+	if lastAttempt.Code != http.StatusSeeOther || lastAttempt.Header().Get("Location") != "/login?mfa=ended" || responseCookie(lastAttempt, "session").Value != "" {
 		t.Fatalf("fifth invalid attempt = %d, %q or issued session", lastAttempt.Code, lastAttempt.Header().Get("Location"))
 	}
 	locked := request(handler, http.MethodPost, "/mfa/totp", url.Values{
 		"csrf": {csrf.Value}, "code": {webTOTPCode(enrollment.Secret, time.Now())},
 	}, cookies, nil)
-	if locked.Code != http.StatusSeeOther || locked.Header().Get("Location") != "/login" || responseCookie(locked, "session").Value != "" {
+	if locked.Code != http.StatusSeeOther || locked.Header().Get("Location") != "/login?mfa=ended" || responseCookie(locked, "session").Value != "" {
 		t.Fatalf("locked challenge = %d, %q or issued session", locked.Code, locked.Header().Get("Location"))
 	}
 	expired := request(handler, http.MethodGet, "/mfa", nil, cookies, nil)
-	if expired.Code != http.StatusSeeOther || expired.Header().Get("Location") != "/login" {
+	if expired.Code != http.StatusSeeOther || expired.Header().Get("Location") != "/login?mfa=ended" {
 		t.Fatalf("locked challenge recovery = %d, %q", expired.Code, expired.Header().Get("Location"))
 	}
 }
