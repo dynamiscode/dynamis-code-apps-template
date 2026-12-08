@@ -16,12 +16,15 @@ templ sessionsPage(data viewmodel.PageData, currentSessionID string, now time.Ti
 				<h1 id="sessions-heading">{ data.T("sessions.sessions") }</h1>
 				<p class="account-intro">{ data.T("sessions.description") }</p>
 			</header>
-			if data.Saved {
+			if data.ErrorKey != "" {
+				@molecules.ErrorAlert(data.T(data.ErrorKey))
+				<a class="btn" href="/sessions">{ data.T("sessions.return_to_sessions") }</a>
+			} else if data.Saved {
 				@molecules.SuccessAlert(data.T("sessions.revoked_feedback"))
 			}
-			if len(data.Sessions) == 0 {
+			if data.ErrorKey == "" && len(data.Sessions) == 0 {
 				@molecules.EmptyState(data.T("sessions.empty"))
-			} else {
+			} else if data.ErrorKey == "" {
 				<ul class="session-list">
 					for _, session := range data.Sessions {
 						<li class="session-card card min-w-0 p-5">

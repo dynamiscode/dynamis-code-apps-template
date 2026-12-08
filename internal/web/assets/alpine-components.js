@@ -1166,7 +1166,7 @@
 			checkMatch(el);
 			if (el.dataset.strength !== undefined) el.setCustomValidity(el.value && !passwordStrength(el.value) ? msg("password-length") : "");
 			const ok = el.checkValidity();
-			setFieldError(el, ok ? "" : el.validationMessage);
+			setFieldError(el, ok ? "" : el.dataset.validationMessage || el.validationMessage);
 			return ok;
 		}
 
@@ -1526,7 +1526,7 @@
 			if (!(el instanceof Element) || !el.form) return;
 			if (el.dataset.mask === "digits") el.value = maskDigits(el.value, Number(el.dataset.maskLength) || 6);
 			if (el.dataset.mask === "upper") el.value = maskUpper(el.value);
-			if (el.getAttribute("aria-invalid") === "true") validateField(el);
+			if (el.hasAttribute("data-live-validation") || el.getAttribute("aria-invalid") === "true") validateField(el);
 			for (const other of el.form.querySelectorAll(`[data-match="${el.id}"]`)) if (other.value) validateField(other);
 			updateDirty(el.form);
 			if (el.form.dataset.persist) writeDraft(el.form, false);

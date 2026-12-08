@@ -178,6 +178,7 @@ templ transactionsClientFilterPanel(data viewmodel.PageData, filterPicker transa
 
 templ transactionsResults(data viewmodel.PageData, rows []transactionsRow, sources map[transactions.EntryID]transactions.Entry, clientNames map[clients.ClientID]string, draft transactionsDraft, errorMessage string, saved, voided bool, page int, canWrite, canVoid bool, query url.Values, filterPicker transactionsPicker, empty bool) {
  {{ listRows := rows; if len(rows) > 0 && rows[len(rows)-1].detailOnly { listRows = rows[:len(rows)-1] }; hasVoidRow := false; for _, row := range rows { if draft.voidID == row.entry.ID.String() { hasVoidRow = true; break } } }}
+ {{ firstVisible := ""; statusVisible := false; for _, column := range data.ListColumns { if column.Visible { if firstVisible == "" { firstVisible = column.Key }; if column.Key == "status" { statusVisible = true } } } }}
  <div id="list-results">
    if filterPicker.dateError {
     <p id="transactions-filter-date-error" role="alert" tabindex="-1" class="text-error">{ data.T("transactions.filter_date_order") }</p>
@@ -226,13 +227,30 @@ templ transactionsResults(data viewmodel.PageData, rows []transactionsRow, sourc
          if column.Visible && column.Key == "description" {
           @organisms.ListLinkedCell(transactionsDetailsURL(query, page, row.entry.ID), templ.Attributes{"data-column": column.Key}) {
            @transactionsCell(data, row, column.Key)
+           if !statusVisible && column.Key == firstVisible && row.entry.VoidedAt != "" {
+            <span class="badge badge-sm ml-2">{ data.T("transactions.status_voided") }</span>
+           }
           }
          } else if column.Visible {
-          <td data-column={ column.Key }>@transactionsCell(data, row, column.Key)</td>
+          <td data-column={ column.Key }>
+           @transactionsCell(data, row, column.Key)
+           if !statusVisible && column.Key == firstVisible && row.entry.VoidedAt != "" {
+            <span class="badge badge-sm ml-2">{ data.T("transactions.status_voided") }</span>
+           }
+          </td>
          }
         }
-        @organisms.ListActionsContentCell(data) {
-         @transactionsRowActions(data, row, canWrite, canVoid, query, page)
+        if firstVisible == "" && row.entry.VoidedAt != "" {
+         <td class="list-actions-cell">
+          <span class="badge badge-sm">{ data.T("transactions.status_voided") }</span>
+          @organisms.ListRowMenuCard(data) {
+           @transactionsRowActions(data, row, canWrite, canVoid, query, page)
+          }
+         </td>
+        } else {
+         @organisms.ListActionsContentCell(data) {
+          @transactionsRowActions(data, row, canWrite, canVoid, query, page)
+         }
         }
        }
       }
@@ -241,6 +259,9 @@ templ transactionsResults(data viewmodel.PageData, rows []transactionsRow, sourc
     @molecules.ListCards() {
      for _, row := range listRows {
       <li class="list-row card relative p-4">
+       if !statusVisible && row.entry.VoidedAt != "" {
+        <span class="badge badge-sm">{ data.T("transactions.status_voided") }</span>
+       }
        <dl>
         for _, column := range data.ListColumns {
          if column.Visible {

@@ -192,7 +192,7 @@ templ clientCreateForm(data viewmodel.PageData, action string, modal bool) {
 		<details data-client-advanced open?={ data.ErrorKey != "" || data.ClientDraft.Email != "" || data.ClientDraft.Phone != "" || data.ClientDraft.Notes != "" }>
 			<summary>{ data.T("ui.advanced") }</summary>
 			@molecules.EntryField(molecules.EntryFieldProps{ID: "client-email", Label: data.T("common.email")+" "+data.T("ui.optional"), Value: data.ClientDraft.Email}) {
-				<input id="client-email" name="email" type="email" maxlength="254" value={ data.ClientDraft.Email }/>
+				<input id="client-email" name="email" type="email" maxlength="254" value={ data.ClientDraft.Email } data-live-validation data-validation-message={ data.T("clients.error_email_invalid") }/>
 			}
 			@molecules.EntryField(molecules.EntryFieldProps{ID: "client-phone", Label: data.T("clients.phone")+" "+data.T("ui.optional"), Value: data.ClientDraft.Phone}) {
 				<input id="client-phone" name="phone" type="tel" maxlength="50" value={ data.ClientDraft.Phone }/>

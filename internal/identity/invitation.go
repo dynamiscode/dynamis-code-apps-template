@@ -233,12 +233,12 @@ func (s *Service) invitationByID(ctx context.Context, queryer rowQueryer, invita
 	var createdAt, expiresAt, roleJSON string
 	var acceptedAt, expiredAt, revokedAt sql.NullString
 	err := s.queryRow(ctx, queryer, `
-		SELECT i.id, i.workspace_id, w.locale, i.email, i.role, i.created_at,
+		SELECT i.id, i.workspace_id, w.name, w.locale, i.email, i.role, i.created_at,
 			i.expires_at, i.accepted_at, i.expired_at, i.revoked_at, i.role_ids
 		FROM invitations i JOIN workspaces w ON w.id = i.workspace_id
 		WHERE i.id = ?
 	`, invitationID).Scan(
-		&invitation.ID, &invitation.WorkspaceID, &invitation.WorkspaceLocale,
+		&invitation.ID, &invitation.WorkspaceID, &invitation.WorkspaceName, &invitation.WorkspaceLocale,
 		&invitation.Email, &invitation.Role, &createdAt, &expiresAt,
 		&acceptedAt, &expiredAt, &revokedAt, &roleJSON,
 	)
@@ -919,12 +919,12 @@ func (s *Service) findInvitation(
 	var createdAt, expiresAt, roleJSON string
 	var acceptedAt, expiredAt, revokedAt sql.NullString
 	err := s.queryRow(ctx, tx, `
-		SELECT i.id, i.workspace_id, w.locale, i.email, i.role, i.created_at, i.expires_at,
+		SELECT i.id, i.workspace_id, w.name, w.locale, i.email, i.role, i.created_at, i.expires_at,
 			accepted_at, expired_at, revoked_at, role_ids
 		FROM invitations i JOIN workspaces w ON w.id = i.workspace_id
 		WHERE i.secret_hash = ?
 	`, hashSecret(secret)).Scan(
-		&invitation.ID, &invitation.WorkspaceID, &invitation.WorkspaceLocale, &invitation.Email,
+		&invitation.ID, &invitation.WorkspaceID, &invitation.WorkspaceName, &invitation.WorkspaceLocale, &invitation.Email,
 		&invitation.Role, &createdAt, &expiresAt,
 		&acceptedAt, &expiredAt, &revokedAt, &roleJSON,
 	)

@@ -1541,9 +1541,9 @@ func catalogContent(data viewmodel.PageData, entries []catalog.Entry, currencies
 											return templ_7745c5c3_Err
 										}
 										var templ_7745c5c3_Var82 string
-										templ_7745c5c3_Var82, templ_7745c5c3_Err = templ.JoinStringErrs(data.T("ui.request_failed"))
+										templ_7745c5c3_Var82, templ_7745c5c3_Err = templ.JoinStringErrs(data.T("catalog.price_conflict"))
 										if templ_7745c5c3_Err != nil {
-											return templ.Error{Err: templ_7745c5c3_Err, FileName: `catalog.templ`, Line: 219, Col: 99}
+											return templ.Error{Err: templ_7745c5c3_Err, FileName: `catalog.templ`, Line: 219, Col: 104}
 										}
 										_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var82))
 										if templ_7745c5c3_Err != nil {

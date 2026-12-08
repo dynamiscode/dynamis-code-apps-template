@@ -100,7 +100,9 @@ test("dirty check: dirty exactly when any field differs from its first value", (
 test("notes show unsaved feedback and warn only when leaving an unsaved form", () => {
   const documentEvents = {}, windowEvents = {};
   const status = { hidden: true };
-  class Element {}
+  class Element {
+    hasAttribute(name) { return this.getAttribute?.(name) != null; }
+  }
   class HTMLSelectElement extends Element {}
   class HTMLFormElement extends Element {
     constructor(rejected = false) {

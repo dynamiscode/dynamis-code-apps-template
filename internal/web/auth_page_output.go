@@ -40,6 +40,7 @@ const (
 	authPageThemeChanged
 	authPageLanguage
 	authPageSessions
+	authPageSessionsConflict
 	authPageSecurity
 	authPageLocaleCleared
 )
@@ -210,6 +211,13 @@ func (h *Handler) serveAuthPage(view func(*http.Request) authPageOutput) http.Ha
 			h.redirect(writer, request, result.target)
 		case authPageSessions:
 			h.render(writer, http.StatusOK, "sessions-page", result.data)
+		case authPageSessionsConflict:
+			h.localizePage(writer, &result.data)
+			result.data.ReturnPath = "/sessions"
+			writer.Header().Set("Content-Type", "text/html; charset=utf-8")
+			writer.Header().Set("Cache-Control", "no-store")
+			writer.WriteHeader(result.status)
+			_ = sessionsPage(result.data, "", time.Now()).Render(request.Context(), writer)
 		case authPageSecurity:
 			h.render(writer, result.status, "security-page", result.data)
 		case authPageError:

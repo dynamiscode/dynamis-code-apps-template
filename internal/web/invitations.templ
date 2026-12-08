@@ -153,7 +153,7 @@ templ invitationView(data viewmodel.PageData) {
 			@molecules.ErrorAlert(data.T(data.ErrorKey))
 		}
 		if data.Invitation.Email != "" {
-			<p>{ data.T("invitations.invited_as", map[string]any{"role": data.Role(data.Invitation.Role), "workspace": data.Invitation.WorkspaceID.String()}) }</p>
+			<p>{ data.T("invitations.invited_as", map[string]any{"role": data.Role(data.Invitation.Role), "workspace": data.Invitation.WorkspaceName}) }</p>
 			<p>{ data.T("invitations.email") }: { data.Invitation.Email }</p>
 			<p class="status-line">{ data.T("invitations.account_match_help") }</p>
 			if data.InvitationAuthenticated {
@@ -202,7 +202,7 @@ templ invitationContinueView(data viewmodel.PageData) {
 			@molecules.ErrorAlert(data.T(data.ErrorKey))
 		}
 		if data.Invitation.Email != "" {
-			<p>{ data.T("invitations.invited_as", map[string]any{"role": data.Role(data.Invitation.Role), "workspace": data.Invitation.WorkspaceID.String()}) }</p>
+			<p>{ data.T("invitations.invited_as", map[string]any{"role": data.Role(data.Invitation.Role), "workspace": data.Invitation.WorkspaceName}) }</p>
 			<p>{ data.T("invitations.email") }: { data.Invitation.Email }</p>
 			<p class="status-line">{ data.T("invitations.account_match_help") }</p>
 			<form action="/invitations/continue" method="post">

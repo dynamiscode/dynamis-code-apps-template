@@ -44,6 +44,47 @@ func TestUXPasswordResetKeyboardValidationAndStatus(t *testing.T) {
 	eventually(t, tab, `(() => { const status = document.querySelector('.success[role="status"]'); return status?.getClientRects().length > 0 && status.textContent.trim().length > 0; })()`, "password reset did not announce its result")
 }
 
+func TestUXClientCreateEmailFeedbackWhileTyping(t *testing.T) {
+	fixture := newFixture(t)
+
+	for _, mode := range []string{"modal", "page"} {
+		t.Run(mode, func(t *testing.T) {
+			tab := fixture.newTab(t, 1280, 900, "")
+			openClients(t, tab)
+			if mode == "modal" {
+				click(t, tab, "[data-client-create]")
+				waitVisible(t, tab, "[data-client-dialog]:modal")
+			} else {
+				navigate(t, tab, eval[string](t, tab, "location.pathname")+"/new")
+			}
+			fill(t, tab, "#client-display-name", "Email feedback")
+			click(t, tab, "[data-client-advanced] summary")
+			fill(t, tab, "#client-email", "invalid")
+			eventually(t, tab, `(() => {
+				const email = document.querySelector('#client-email');
+				const error = document.querySelector('#client-email-error');
+				return document.activeElement === email && email.form.querySelector('[type=submit]').disabled &&
+					email.getAttribute('aria-invalid') === 'true' &&
+					(email.getAttribute('aria-describedby') || '').split(/\s+/).includes(error?.id) &&
+					error?.getClientRects().length > 0 && error.textContent.trim().length > 0;
+			})()`, "invalid email did not immediately explain why create is disabled")
+			fill(t, tab, "#client-email", "person@example.com")
+			eventually(t, tab, `(() => {
+				const email = document.querySelector('#client-email');
+				return !email.form.querySelector('[type=submit]').disabled &&
+					!email.hasAttribute('aria-invalid') && !document.querySelector('#client-email-error') &&
+					!(email.getAttribute('aria-describedby') || '').split(/\s+/).includes('client-email-error');
+			})()`, "valid email did not clear feedback and enable create")
+			eval[any](t, tab, `(() => {
+				const email = document.querySelector('#client-email');
+				email.value = '';
+				email.dispatchEvent(new Event('input', { bubbles: true }));
+			})()`)
+			eventually(t, tab, `!document.querySelector('#client-email').form.querySelector('[type=submit]').disabled && !document.querySelector('#client-email').hasAttribute('aria-invalid')`, "empty optional email did not allow create")
+		})
+	}
+}
+
 func TestUXClientCreatePreventsDuplicateWhilePending(t *testing.T) {
 	fixture := newFixture(t)
 	tab := fixture.newTab(t, 1280, 900, "")

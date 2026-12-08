@@ -9,6 +9,25 @@ import (
 	"github.com/chromedp/chromedp/kb"
 )
 
+func TestUXShellSkipLinkVisibleDesktop(t *testing.T) {
+	fixture := newFixture(t)
+	tab := fixture.newTab(t, 1200, 800, "")
+	signIn(t, tab)
+	openWorkspaceSettings(t, tab, "")
+
+	press(t, tab, kb.Tab)
+	expectFocused(t, tab, ".skip-link")
+	if !eval[bool](t, tab, `(() => {
+		const link = document.querySelector('.skip-link');
+		const rect = link.getBoundingClientRect();
+		return document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2) === link;
+	})()`) {
+		t.Fatal("focused skip link is obscured")
+	}
+	press(t, tab, kb.Enter)
+	eventually(t, tab, `location.hash === '#main'`, "skip link did not navigate to main content")
+}
+
 func TestUXShellAccessibilityMobile(t *testing.T) {
 	fixture := newFixture(t)
 	for _, user := range []struct {

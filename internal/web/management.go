@@ -608,7 +608,7 @@ func (h *Handler) sessionMutation(request *http.Request) authPageOutput {
 	}
 	if _, err := h.identity.RevokeSession(request.Context(), session.UserID, request.PathValue("sessionId"), auditContext(request)); err != nil {
 		if errors.Is(err, identity.ErrInvalidSession) {
-			return authPageOutput{status: http.StatusConflict}
+			return authPageOutput{kind: authPageSessionsConflict, status: http.StatusConflict, data: viewmodel.PageData{Title: "Sessions", NavPage: "sessions", ErrorKey: "sessions.revoke_unavailable"}}
 		}
 		return authPageOutput{status: http.StatusInternalServerError}
 	}

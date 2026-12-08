@@ -16,6 +16,10 @@ func TestInvitationContinuationUnavailableAfterRevocationOrExpiry(t *testing.T) 
 		t.Run(scenario, func(t *testing.T) {
 			web, auth, workspace, owner, db := testWebWithMFARawDB(t, 10, false)
 			ctx := context.Background()
+			const workspaceName = "Private Invitation Workspace"
+			if _, err := db.Exec(`UPDATE workspaces SET name = ? WHERE id = ?`, workspaceName, workspace); err != nil {
+				t.Fatal(err)
+			}
 			actor, err := auth.Authorize(ctx, owner.UserID, workspace, identity.InvitationsManage)
 			if err != nil {
 				t.Fatal(err)
@@ -48,6 +52,12 @@ func TestInvitationContinuationUnavailableAfterRevocationOrExpiry(t *testing.T) 
 			case "wrong binding":
 				handoff.Binding = "incorrect-binding"
 			}
+			if scenario == "revoked" || scenario == "invitation expired" {
+				response := request(web.Routes(), http.MethodGet, "/invitations/"+invitation.Secret, nil, nil, nil)
+				if response.Code != http.StatusNotFound || strings.Contains(response.Body.String(), workspaceName) || strings.Contains(response.Body.String(), "recipient@example.com") {
+					t.Fatalf("unavailable invitation = %d, invitation details leaked", response.Code)
+				}
+			}
 			cookies := []*http.Cookie{
 				{Name: "invitation_handoff", Value: handoff.Token},
 				{Name: "invitation_handoff_binding", Value: handoff.Binding},
@@ -57,8 +67,8 @@ func TestInvitationContinuationUnavailableAfterRevocationOrExpiry(t *testing.T) 
 			for _, method := range []string{http.MethodGet, http.MethodPost} {
 				response := request(web.Routes(), method, invitationContinuePath, url.Values{"csrf": {session.CSRFSecret}}, cookies, nil)
 				body := response.Body.String()
-				if response.Code != http.StatusNotFound || !strings.Contains(body, "This invitation link is unavailable.") || strings.Contains(body, "recipient@example.com") || strings.Contains(body, invitation.Secret) {
-					t.Fatalf("%s unavailable continuation = %d, leaked invitation details=%v", method, response.Code, strings.Contains(body, "recipient@example.com") || strings.Contains(body, invitation.Secret))
+				if response.Code != http.StatusNotFound || !strings.Contains(body, "This invitation link is unavailable.") || strings.Contains(body, "recipient@example.com") || strings.Contains(body, invitation.Secret) || strings.Contains(body, workspaceName) {
+					t.Fatalf("%s unavailable continuation = %d, invitation details leaked", method, response.Code)
 				}
 				if response.Header().Get("Cache-Control") != "private, no-store" || response.Header().Get("Referrer-Policy") != "no-referrer" {
 					t.Fatalf("%s unavailable continuation missing privacy headers", method)

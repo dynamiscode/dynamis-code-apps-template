@@ -38,13 +38,34 @@ func TestSessionsStaleRevocationAndSensitiveValues(t *testing.T) {
 	if first.Code != http.StatusSeeOther {
 		t.Fatalf("first revoke status = %d", first.Code)
 	}
-	for _, id := range []string{other.ID, "missing-session"} {
-		response := request(h, http.MethodPost, "/sessions/"+id, form, cookies, nil)
-		if response.Code != http.StatusConflict {
-			t.Fatalf("stale revoke status = %d, want 409", response.Code)
-		}
-		if strings.Contains(response.Body.String(), current.Secret) || strings.Contains(response.Body.String(), other.Secret) {
-			t.Fatal("stale revoke response exposed a session secret")
+	for _, tc := range []struct {
+		locale  string
+		message string
+		link    string
+	}{
+		{"en", "This session is no longer available.", "Return to sessions"},
+		{"es", "Esta sesión ya no está disponible.", "Volver a sesiones"},
+	} {
+		var firstBody string
+		for _, id := range []string{other.ID, "missing-session"} {
+			localeCookies := append(append([]*http.Cookie(nil), cookies...), &http.Cookie{Name: "locale", Value: tc.locale})
+			response := request(h, http.MethodPost, "/sessions/"+id, form, localeCookies, nil)
+			if response.Code != http.StatusConflict {
+				t.Fatalf("%s stale revoke status = %d, want 409", tc.locale, response.Code)
+			}
+			body := response.Body.String()
+			if !strings.Contains(body, tc.message) || !strings.Contains(body, tc.link) || !strings.Contains(body, `href="/sessions"`) {
+				t.Fatalf("%s stale revoke missing localized recovery", tc.locale)
+			}
+			for _, sensitive := range []string{id, current.ID, current.Secret, current.CSRFSecret, other.Secret, other.CSRFSecret} {
+				if strings.Contains(body, sensitive) {
+					t.Fatal("stale revoke response exposed a session ID or secret")
+				}
+			}
+			if firstBody != "" && body != firstBody {
+				t.Fatal("missing and revoked sessions produced different responses")
+			}
+			firstBody = body
 		}
 	}
 	if _, err := auth.AuthenticateSession(ctx, current.Secret); err != nil {

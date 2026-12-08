@@ -218,12 +218,15 @@ fieldset label:has(> input[type="checkbox"]), fieldset label:has(> input[type="r
 .list-view-table th, .list-view-table td { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .list-view-table td { max-width: 20rem; overflow: hidden; text-overflow: ellipsis; }
 .list-view-table td.num, .list-view-table th.num { text-align: right; }
+#audit-table .table { min-width: 60rem; }
+#audit-table td:nth-child(2) { min-width: 15rem; }
+#audit-table td:nth-child(3) { min-width: 12rem; }
 #realtime-status { margin: .5rem 0 0; color: var(--muted); font-size: .8125rem; flex-basis: 100%; }
 .list-create { position: relative; margin-left: auto; }
 [data-submit-button][hidden] { display: none !important; }
 .list-view-cards { display: none; list-style: none; padding: 0; gap: 1rem; }
-.list-view-cards dl { display: grid; grid-template-columns: minmax(7rem, auto) minmax(0, 1fr); gap: .35rem .75rem; margin: 0 0 .75rem; }
-.list-view-cards dt { font-weight: 700; }
+.list-view-cards dl { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: .35rem .75rem; margin: 0 0 .75rem; }
+.list-view-cards dt { min-width: 0; font-weight: 700; overflow-wrap: anywhere; }
 .list-view-cards dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
 .file-upload-controls { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; }
 .file-upload-controls input { min-width: 0; max-width: 100%; }
@@ -252,7 +255,7 @@ code { overflow-wrap: anywhere; }
   /* A card's row menu is a touch target first: 2.75rem square with a larger glyph, so it is not a 24px
      speck next to the card content. */
   .list-view-cards > li > details.dropdown > summary.list-row-menu-button { width: 2.75rem; height: 2.75rem; min-height: 2.75rem; padding: 0; font-size: 1.375rem; line-height: 1; }
-  .list-view-cards > li:has(> .list-select) > dl { padding-right: 3rem; }
+  .list-view-cards > li:has(> .list-select) > dl > dd:first-of-type { padding-right: 3rem; }
   .list-view-cards .list-initials { display: none; }
   .list-view-cards dl > dt:first-of-type { display: none; }
   .list-view-cards dl > dd:first-of-type { grid-column: 1 / -1; font-size: 1.0625rem; font-weight: 800; }
@@ -265,7 +268,7 @@ code { overflow-wrap: anywhere; }
   ::view-transition-group(root), ::view-transition-old(root), ::view-transition-new(root) { animation: none !important; }
 }
 /* forms.js: progressive-enhancement states (see the form-* and async-feedback skills). */
-.skip-link { position: absolute; left: .5rem; top: -3rem; z-index: 10; padding: .5rem .75rem; background: var(--surface); color: var(--ink); border: 2px solid var(--accent); }
+.skip-link { position: absolute; left: .5rem; top: -3rem; z-index: 50; padding: .5rem .75rem; background: var(--surface); color: var(--ink); border: 2px solid var(--accent); }
 .skip-link:focus { top: .5rem; }
 .field-error { margin: .25rem 0 0; color: var(--danger); font-weight: 700; }
 [aria-invalid="true"] { border-color: var(--danger); }
@@ -406,7 +409,7 @@ li[data-optimistic="hidden"], tr[data-optimistic="hidden"] { display: none; }
 .list-view-cards > li > details.dropdown > .dropdown-content { right: 0; left: auto; }
 .list-view-cards > li > .list-select { position: absolute; top: .95rem; left: .75rem; z-index: 2; width: auto; }
 .list-view-cards > li > .list-select > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.list-view-cards > li:has(> .list-select) > dl { padding-left: 2rem; padding-right: 2.25rem; }
+.list-view-cards > li:has(> .list-select) > dl { padding-left: 2rem; }
 .list-view-cards .list-row-link { overflow-wrap: anywhere; }
 /* The footer's way to the archived clients, and back: a quiet link, so it is easy to find but does not compete. */
 .client-scope-link { font-size: .875rem; font-weight: 600; color: var(--accent); }

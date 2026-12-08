@@ -202,6 +202,9 @@ templ clientDetail(data viewmodel.PageData) {
 			<dt class="text-sm font-semibold">{ data.T("clients.notes") }</dt><dd class="break-words">
 				if data.CanUpdateClients {
 					{{ hasDraft := data.ClientInlineField == "notes"; conflict := hasDraft && data.ErrorKey == "clients.error_changed"; value := data.Client.Notes; version := strconv.FormatInt(data.Client.Version, 10); if hasDraft { value = data.ClientInlineValue; if !conflict { version = data.ClientInlineVersion } } }}
+					if conflict {
+						@clientCurrentValue(data, data.Client.Notes)
+					}
 					@molecules.NotesEditor(molecules.NotesEditorProps{
 						ID: "inline-notes", Name: "value", Label: data.T("clients.notes")+" "+data.T("ui.optional"),
 						EditLabel: data.T("ui.edit"), SaveLabel: data.T("clients.value_save"), CancelLabel: data.T("common.cancel"), RetryLabel: data.T("ui.retry"),
@@ -229,6 +232,16 @@ templ clientDetail(data viewmodel.PageData) {
 						<form action={ templ.SafeURL(clientDetailHref(data, data.Client.ID.String())) } method="post">
 							<input type="hidden" name="csrf" value={ data.CSRF }/>
 							<input type="hidden" name="version" value={ strconv.FormatInt(data.Client.Version, 10) }/>
+							if data.ErrorKey == "clients.error_changed" {
+								<p>{ data.T("clients.display_name") }</p>
+								@clientCurrentValue(data, data.Client.DisplayName)
+								<p>{ data.T("common.email") }</p>
+								@clientCurrentValue(data, data.Client.Email)
+								<p>{ data.T("clients.phone") }</p>
+								@clientCurrentValue(data, data.Client.Phone)
+								<p>{ data.T("clients.notes") }</p>
+								@clientCurrentValue(data, data.Client.Notes)
+							}
 							@molecules.EntryField(molecules.EntryFieldProps{ID: "client-display-name", Label: data.T("clients.display_name"), Value: data.ClientDraft.DisplayName}) {
 								<input id="client-display-name" name="display_name" required maxlength="200" value={ data.ClientDraft.DisplayName } data-trim=""/>
 							}
@@ -266,6 +279,9 @@ templ clientDetail(data viewmodel.PageData) {
 templ clientInlineField(data viewmodel.PageData, field, label, saved, inputType, maxLength string, required bool) {
 	if data.CanUpdateClients {
 		{{ hasDraft := data.ClientInlineField == field; conflict := hasDraft && data.ErrorKey == "clients.error_changed"; value := saved; version := strconv.FormatInt(data.Client.Version, 10); inputLabel := label; if !required { inputLabel += " " + data.T("ui.optional") }; if hasDraft { value = data.ClientInlineValue; if !conflict { version = data.ClientInlineVersion } } }}
+		if conflict {
+			@clientCurrentValue(data, saved)
+		}
 		@molecules.InlineEditor(molecules.InlineEditorProps{
 			Saved: saved, Display: saved, Empty: saved == "", EmptyText: data.T("clients.value_none"), Value: value,
 			Label: label, InputLabel: inputLabel, EditLabel: data.T("ui.edit"), SaveLabel: data.T("clients.value_save"), CancelLabel: data.T("common.cancel"),
@@ -281,6 +297,17 @@ templ clientInlineField(data viewmodel.PageData, field, label, saved, inputType,
 			{ saved }
 		}
 	}
+}
+
+templ clientCurrentValue(data viewmodel.PageData, value string) {
+	<p data-client-current class="mb-2 whitespace-pre-wrap break-words">
+		<strong>{ data.T("lifecycle.value") }:</strong>
+		if value == "" {
+			{ data.T("clients.value_none") }
+		} else {
+			{ value }
+		}
+	</p>
 }
 
 templ clientTimeline(data viewmodel.PageData) {
@@ -430,6 +457,9 @@ templ clientTextValue(data viewmodel.PageData, value viewmodel.ClientValueRow) {
 		if hasDraft {
 			@molecules.ErrorAlert(data.T(data.ErrorKey))
 		}
+		if hasDraft && data.ErrorKey == "clients.error_changed" {
+			@clientCurrentValue(data, clientValueDisplay(data, value))
+		}
 		@molecules.InlineEditor(molecules.InlineEditorProps{
 			Saved: saved, Display: clientValueDisplay(data, value), Empty: value.Value == nil, EmptyText: data.T("clients.value_none"), Value: inputValue,
 			Label: value.Label, InputLabel: value.Label + " " + data.T("ui.optional"), EditLabel: data.T("ui.edit"), SaveLabel: data.T("clients.value_save"), CancelLabel: data.T("common.cancel"),
@@ -445,6 +475,9 @@ templ clientValueEditor(data viewmodel.PageData, value viewmodel.ClientValueRow)
 	{{ hasDraft := data.ClientValueDraftField == value.FieldID.String(); inputValue := clientValueDisplayValue(value.Value); if hasDraft { inputValue = data.ClientValueDraft } }}
 	if hasDraft {
 		@molecules.ErrorAlert(data.T(data.ErrorKey))
+	}
+	if hasDraft && data.ErrorKey == "clients.error_changed" {
+		@clientCurrentValue(data, clientValueDisplay(data, value))
 	}
 	<form action={ templ.SafeURL(clientContextURL(data.CurrentPath + "/" + data.Client.ID.String() + "/values/" + value.FieldID.String(), data.ClientReturnQuery)) } method="post" data-confirm-select?={ value.Type == "yes_no" || value.Type == "single_choice" } data-dirty-track data-unsaved-warning data-dirty-on-load?={ hasDraft }>
 		<input type="hidden" name="csrf" value={ data.CSRF }/>

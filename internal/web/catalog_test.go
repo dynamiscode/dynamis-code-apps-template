@@ -899,7 +899,7 @@ func TestCatalogPriceConflictPreservesDraft(t *testing.T) {
 	}
 	values.Set("variant", "My draft")
 	conflict := request(routes, http.MethodPost, edit[1], values, cookies, nil)
-	if conflict.Code != http.StatusConflict || !strings.Contains(conflict.Body.String(), "Other writer") || !strings.Contains(conflict.Body.String(), `name="variant" value="My draft"`) || !strings.Contains(conflict.Body.String(), `name="version" value="2"`) {
+	if conflict.Code != http.StatusConflict || !strings.Contains(conflict.Body.String(), "This price changed. Review the current value and retry your change.") || !strings.Contains(conflict.Body.String(), "Other writer") || !strings.Contains(conflict.Body.String(), `name="variant" value="My draft"`) || !strings.Contains(conflict.Body.String(), `name="version" value="2"`) {
 		t.Fatalf("conflict: %d %s", conflict.Code, conflict.Body.String())
 	}
 	values.Set("version", "2")
