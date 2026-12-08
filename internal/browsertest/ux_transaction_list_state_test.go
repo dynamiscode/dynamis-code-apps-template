@@ -59,8 +59,10 @@ func TestTransactionListHistoryPreservesClientPickerDraft(t *testing.T) {
 	}
 	assertState("50")
 	eval[any](t, owner, `history.back()`)
+	eventually(t, owner, `new URLSearchParams(location.search).get('limit') === '10'`, "history back did not restore page-size URL")
 	assertState("10")
 	eval[any](t, owner, `history.forward()`)
+	eventually(t, owner, `new URLSearchParams(location.search).get('limit') === '50'`, "history forward did not restore page-size URL")
 	assertState("50")
 
 	outsider := fixture.newTab(t, 1280, 900, "")

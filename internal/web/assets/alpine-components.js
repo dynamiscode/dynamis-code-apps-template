@@ -301,7 +301,39 @@
 				if (input && input.name === "filter_op" && input.form) syncCondition(input.form);
 			});
 
+			// htmx 4 fetches history restores; preserve an active list-filter draft on the same page.
+			let historyRestorePath = "";
+			document.addEventListener("htmx:before:history:restore", (event) => {
+				const path = event.detail?.path;
+				if (!path || new URL(path, location.href).pathname !== location.pathname) {
+					historyRestorePath = "";
+					return;
+				}
+				const step = document.querySelector("#list-filter-add [data-filter-step]");
+				if (!step?.childElementCount) {
+					historyRestorePath = "";
+					return;
+				}
+				step.id = "list-filter-step";
+				historyRestorePath = path;
+			});
+			document.addEventListener("htmx:finally:request", () => {
+				historyRestorePath = "";
+			});
+
 			document.addEventListener("htmx:before:swap", (event) => {
+				const action = event.detail?.ctx?.request?.action;
+				if (historyRestorePath && action && new URL(action, location.href).pathname === new URL(historyRestorePath, location.href).pathname) {
+					const currentStep = document.getElementById("list-filter-step");
+					const restoredStep = (event.detail.tasks || [])
+						.map((task) => task.fragment?.querySelector("#list-filter-add [data-filter-step]"))
+						.find(Boolean);
+					if (!event.defaultPrevented && currentStep?.childElementCount && restoredStep) {
+						restoredStep.id = "list-filter-step";
+						restoredStep.setAttribute("hx-preserve", "true");
+					}
+					historyRestorePath = "";
+				}
 				if (event.defaultPrevented || event.detail?.ctx?.target?.id !== "list-results") return;
 				const tasks = event.detail.tasks || [];
 				const task = tasks.find((item) => item.target?.id === "list-filter-add");
