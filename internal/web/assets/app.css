@@ -208,7 +208,7 @@ main:has(> .account-page) { width: min(72rem, 100%); padding: 0; }
 .notification-card .inline { margin: 0; }
 .row, .actions { display: flex; gap: .75rem; align-items: end; }
 .row input { flex: 1; }
-.table-scroll { overflow-x: auto; }
+.table-scroll { min-width: 0; max-width: 100%; overflow-x: auto; }
 .table-scroll[aria-describedby="webhook-deliveries-scroll-help"] td:first-child { min-width: 12rem; }
 [aria-describedby="managed-invitations-scroll"] table { min-width: 42rem; }
 [aria-describedby="managed-invitations-scroll"] button { height: auto; min-height: 2.75rem; white-space: normal; }
