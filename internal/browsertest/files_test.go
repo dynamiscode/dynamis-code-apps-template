@@ -369,6 +369,8 @@ func TestFileCopyKeyboardJourney(t *testing.T) {
 	expectNoOverflow(t, tab, 320)
 	expectNoCriticalOrSeriousAxe(t, tab)
 	grantKeyboardActivate(t, tab, `button[type="submit"]`, kb.Enter)
+	eventually(t, tab, `document.querySelector('[role="status"]')?.textContent.includes("File copied successfully.") && document.querySelector('a[href$="/content"]')?.textContent.includes("copy-journey.txt")`, "copy success did not show the result download")
+	grantKeyboardActivate(t, tab, `a[href="`+workspace+`/files"]`, kb.Enter)
 	eventually(t, tab, `location.pathname === `+jsString(workspace+`/files`), "copy did not return to the file list")
 	eventually(t, tab, `[...document.querySelectorAll("li.list-row")].filter(x => x.textContent.includes("copy-journey.txt")).length === 2`, "copy was not listed separately")
 }

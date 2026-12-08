@@ -38,6 +38,8 @@ func TestUXPendingFileCopyReturnsFromFilteredList(t *testing.T) {
 	eventually(t, tab, `location.pathname === `+jsString(workspace+"/files")+` && new URLSearchParams(location.search).get('q') === 'copy-context' && `+visibleDownloadExpr("copy-context.txt"), "Back did not restore the filtered list")
 	openCopy()
 	grantKeyboardActivate(t, tab, `button[type="submit"]`, kb.Enter)
+	eventually(t, tab, `document.querySelector('[role="status"]')?.textContent.includes("File copied successfully.") && document.querySelector('a[href$="/content"]')?.textContent.includes("copy-context.txt")`, "copy success did not show the result download")
+	grantKeyboardActivate(t, tab, `a[href="`+workspace+`/files?q=copy-context"]`, kb.Enter)
 	eventually(t, tab, `location.pathname === `+jsString(workspace+"/files")+` && new URLSearchParams(location.search).get('q') === 'copy-context'`, "copy did not return to the filtered list")
 	eventually(t, tab, `[...document.querySelectorAll('li.list-row')].filter(x => x.textContent.includes('copy-context.txt')).length === 2`, "copied file was not listed")
 }
