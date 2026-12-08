@@ -75,7 +75,7 @@ templ webhooksPage(data viewmodel.PageData) {
 			if data.CanCreateWebhook {
 				<section class="card" aria-labelledby="new-webhook-heading">
 					<h2 id="new-webhook-heading">{ data.T("webhooks.new") }</h2>
-					<form action={ "/workspaces/" + data.Workspace.ID.String() + "/settings/webhooks" } method="post" data-persist="webhook-create" data-unsaved-warning>
+					<form action={ "/workspaces/" + data.Workspace.ID.String() + "/settings/webhooks" } method="post" data-unsaved-warning>
 						<input type="hidden" name="csrf" value={ data.CSRF }/>
 						<input type="hidden" name="form_nonce" value={ data.WebhookCreateNonce }/>
 						@molecules.TextField("webhook-name", data.T("webhooks.name"), templ.Attributes{"name": "name", "value": data.WebhookDraftName, "required": true, "maxlength": "100", "data-trim": true})

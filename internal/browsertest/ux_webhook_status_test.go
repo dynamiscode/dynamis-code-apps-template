@@ -93,7 +93,7 @@ func TestUXWebhookStatusAndRecovery(t *testing.T) {
 	fill(t, tab, "#webhook-url", receiver.URL)
 	selectByLabelID(t, tab, "webhook-token", token.ID.String())
 	click(t, tab, `input[name="events"][value="client.created"]`)
-	click(t, tab, `form[data-persist="webhook-create"] button[value="create"]`)
+	click(t, tab, `form:has(#webhook-name) button[name="action"][value="create"]`)
 	waitVisible(t, tab, ".webhook-secret")
 	navigate(t, tab, path)
 	click(t, tab, ".webhook-history-link")

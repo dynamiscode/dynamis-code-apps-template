@@ -63,7 +63,7 @@ func TestUnconfiguredWebhookEncryptionExplainsControls(t *testing.T) {
 
 	navigateTo(t, tab, fixture.membersURL+workspacePath+"/settings/webhooks")
 	expectText(t, tab, "#webhook-secret-key-warning", regexp.MustCompile("ENCRYPTION_KEY"))
-	if !eval[bool](t, tab, `document.querySelector('form[data-persist="webhook-create"] button[value="create"]').disabled`) {
+	if !eval[bool](t, tab, `Boolean(document.querySelector('form:has(#webhook-name) button[name="action"][value="create"]')?.disabled)`) {
 		t.Fatal("webhook create is enabled without encryption")
 	}
 }

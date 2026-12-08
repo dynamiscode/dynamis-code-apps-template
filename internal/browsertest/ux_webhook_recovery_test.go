@@ -65,8 +65,8 @@ func TestUXWebhookCreateShowsPendingUntilResponse(t *testing.T) {
 		}()
 	})
 	eval[any](t, tab, `(() => {
-		const form = document.querySelector('form[data-persist="webhook-create"]');
-		const button = form.querySelector('button[value="create"]');
+		const form = document.querySelector('form:has(#webhook-name)');
+		const button = form.querySelector('button[name="action"][value="create"]');
 		const observer = new MutationObserver(() => {
 			if (form.getAttribute('aria-busy') === 'true' && button.disabled && button.textContent.trim() !== '' && button.textContent.trim() !== 'Create webhook') {
 				observer.disconnect();
@@ -75,7 +75,7 @@ func TestUXWebhookCreateShowsPendingUntilResponse(t *testing.T) {
 		});
 		observer.observe(form, {attributes: true, childList: true, characterData: true, subtree: true});
 	})()`)
-	run(t, tab, chromedp.Click(`form[data-persist="webhook-create"] button[value="create"]`))
+	run(t, tab, chromedp.Click(`form:has(#webhook-name) button[name="action"][value="create"]`))
 	select {
 	case <-paused:
 	case <-time.After(actionWait):
