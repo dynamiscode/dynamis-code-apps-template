@@ -16,6 +16,7 @@ import (
 	"example.com/dynamis-code/apps-template/internal/platform/database"
 	"example.com/dynamis-code/apps-template/internal/web"
 	"github.com/chromedp/cdproto/page"
+	"github.com/chromedp/chromedp"
 )
 
 func TestNotificationsFullOfflineRecovery(t *testing.T) {
@@ -157,6 +158,14 @@ func TestNotificationsFullOfflineRecovery(t *testing.T) {
 			!card.querySelector('button').disabled &&
 			card.querySelector('[role=alert]').textContent.trim().length > 0;
 	})()`, "failed mark-read did not restore unread state")
+	run(t, tab, chromedp.EmulateViewport(320, 800))
+	eventually(t, tab, `(() => {
+		const card = document.querySelector('.notification-list li:last-child');
+		const heading = card.querySelector('h2').getBoundingClientRect();
+		const form = card.querySelector('form').getBoundingClientRect();
+		return heading.width >= 150 && form.top >= heading.bottom;
+	})()`, "notification error controls compressed the title at narrow width")
+	expectNoOverflow(t, tab, 320)
 
 	mu.Lock()
 	markGate = nil

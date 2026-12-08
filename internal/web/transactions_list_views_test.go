@@ -53,7 +53,7 @@ func TestTransactionsViewRoutesDenyViewer(t *testing.T) {
 	}
 }
 
-func TestTransactionsVoidedStatusWithHiddenColumn(t *testing.T) {
+func TestTransactionsVoidedStatusInVisibleRow(t *testing.T) {
 	ctx := context.Background()
 	h, auth, workspace, owner, db := testWebWithMFARawDB(t, 2, false)
 	service := transactions.NewService(db, auth)
@@ -64,11 +64,13 @@ func TestTransactionsVoidedStatusWithHiddenColumn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	ids := make(map[string]string)
 	for _, description := range []string{"Voided receipt", "Active receipt"} {
 		entry, err := service.Create(ctx, actor, workspace, transactions.Input{Description: description, Direction: "in", AmountMinor: 500, Currency: "USD", PaymentMethod: "cash", OccurredOn: "2026-01-02"})
 		if err != nil {
 			t.Fatal(err)
 		}
+		ids[description] = entry.ID.String()
 		if description == "Voided receipt" {
 			if _, err := service.Void(ctx, actor, workspace, entry.ID, "Correction", "non_refund"); err != nil {
 				t.Fatal(err)
@@ -82,35 +84,50 @@ func TestTransactionsVoidedStatusWithHiddenColumn(t *testing.T) {
 	cookies := []*http.Cookie{{Name: "session", Value: session.Secret}, {Name: "csrf", Value: session.CSRFSecret}}
 	path := "/workspaces/" + workspace.String() + "/transactions"
 	routes := h.Routes()
-	hidden := request(routes, http.MethodPost, path+"/preferences/columns/status", url.Values{"csrf": {session.CSRFSecret}, "visible": {"false"}}, cookies, nil)
-	if hidden.Code != http.StatusSeeOther {
-		t.Fatalf("hide status: %d %s", hidden.Code, hidden.Body)
-	}
-	for _, fragment := range []bool{false, true} {
-		target := path
-		headers := map[string]string{}
-		if fragment {
-			target += "?part=results"
-			headers["HX-Request"] = "true"
+	for _, state := range []struct {
+		column, visible, badgeColumn string
+	}{
+		{"", "", "description"},
+		{"status", "false", "description"},
+		{"description", "false", "date"},
+		{"status", "true", "date"},
+	} {
+		if state.column != "" {
+			response := request(routes, http.MethodPost, path+"/preferences/columns/"+state.column, url.Values{"csrf": {session.CSRFSecret}, "visible": {state.visible}}, cookies, nil)
+			if response.Code != http.StatusSeeOther {
+				t.Fatalf("change %s visibility: %d %s", state.column, response.Code, response.Body)
+			}
 		}
-		response := request(routes, http.MethodGet, target, nil, cookies, headers)
-		body := response.Body.String()
-		if response.Code != http.StatusOK || strings.Contains(body, `data-column="status"`) {
-			t.Fatalf("hidden status column, fragment=%t: %d %s", fragment, response.Code, body)
-		}
-		for _, pattern := range []string{`(?s)<tr class="list-row">.*?</tr>`, `(?s)<li class="list-row card relative p-4">.*?</li>`} {
-			rows := regexp.MustCompile(pattern).FindAllString(body, -1)
-			found := 0
-			for _, row := range rows {
-				if strings.Contains(row, "Voided receipt") || strings.Contains(row, "Active receipt") {
-					found++
-					if strings.Contains(row, `>Voided</span>`) != strings.Contains(row, "Voided receipt") {
-						t.Fatalf("incorrect visible void status, fragment=%t: %s", fragment, row)
+		for _, fragment := range []bool{false, true} {
+			target := path
+			headers := map[string]string{}
+			if fragment {
+				target += "?part=results"
+				headers["HX-Request"] = "true"
+			}
+			response := request(routes, http.MethodGet, target, nil, cookies, headers)
+			body := response.Body.String()
+			if response.Code != http.StatusOK {
+				t.Fatalf("transactions, fragment=%t: %d %s", fragment, response.Code, body)
+			}
+			for _, pattern := range []string{`(?s)<tr class="list-row">.*?</tr>`, `(?s)<li class="list-row card relative p-4">.*?</li>`} {
+				rows := regexp.MustCompile(pattern).FindAllString(body, -1)
+				found := 0
+				for _, row := range rows {
+					for description, id := range ids {
+						if !strings.Contains(row, id) {
+							continue
+						}
+						found++
+						cell := regexp.MustCompile(`(?s)<(?:td|dd)\b[^>]*data-column="` + state.badgeColumn + `"[^>]*>.*?</(?:td|dd)>`).FindString(row)
+						if cell == "" || strings.Contains(cell, `>Voided</span>`) != (description == "Voided receipt") {
+							t.Fatalf("incorrect void status in %s, fragment=%t: %s", state.badgeColumn, fragment, row)
+						}
 					}
 				}
-			}
-			if found != 2 {
-				t.Fatalf("expected both receipts in desktop/mobile rows, fragment=%t: %s", fragment, body)
+				if found != 2 {
+					t.Fatalf("expected both receipts in desktop/mobile rows, fragment=%t: %s", fragment, body)
+				}
 			}
 		}
 	}
