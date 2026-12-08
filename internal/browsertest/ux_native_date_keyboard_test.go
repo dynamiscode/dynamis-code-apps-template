@@ -3,8 +3,10 @@
 package browsertest
 
 import (
+	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/chromedp/cdproto/emulation"
 	"github.com/chromedp/chromedp"
@@ -46,24 +48,64 @@ func TestUXNativeDateKeyboardRecovery(t *testing.T) {
 			}
 			run(t, tab, chromedp.Focus(summary), chromedp.KeyEvent(kb.Tab))
 			expectFocused(t, tab, start)
-			// Step from the empty day instead of relying on native numeric type-ahead.
-			run(t, tab, chromedp.KeyEvent(strings.Repeat(kb.ArrowUp, 28)))
-			if got := eval[string](t, tab, `document.querySelector('#transactions-totals-start').value`); got != "2024-02-28" {
-				t.Fatalf("repairing the incomplete date produced %q, want 2024-02-28", got)
+			const original = "2024-02-28"
+			run(t, tab, chromedp.KeyEvent(kb.ArrowUp))
+			first := eval[string](t, tab, `document.querySelector('#transactions-totals-start').value`)
+			firstDate, err := time.Parse(time.DateOnly, first)
+			if err != nil {
+				t.Fatalf("stepping the incomplete date produced %q: %v", first, err)
+			}
+			originalDate, _ := time.Parse(time.DateOnly, original)
+			// If the initial step restored the original value, probe the selected segment.
+			probe := firstDate
+			if first == original {
+				run(t, tab, chromedp.KeyEvent(kb.ArrowUp))
+				value := eval[string](t, tab, `document.querySelector('#transactions-totals-start').value`)
+				probe, err = time.Parse(time.DateOnly, value)
+				if err != nil {
+					t.Fatalf("probing the date segment produced %q: %v", value, err)
+				}
+				run(t, tab, chromedp.KeyEvent(kb.ArrowDown))
+			}
+			var steps int
+			var increased time.Time
+			switch {
+			case probe.Year() != originalDate.Year() && probe.Month() == originalDate.Month() && probe.Day() == originalDate.Day():
+				steps = originalDate.Year() - firstDate.Year()
+				increased = originalDate.AddDate(1, 0, 0)
+			case probe.Year() == originalDate.Year() && probe.Month() != originalDate.Month() && probe.Day() == originalDate.Day():
+				steps = int(originalDate.Month() - firstDate.Month())
+				increased = originalDate.AddDate(0, 1, 0)
+			case probe.Year() == originalDate.Year() && probe.Month() == originalDate.Month() && probe.Day() != originalDate.Day():
+				steps = originalDate.Day() - firstDate.Day()
+				increased = originalDate.AddDate(0, 0, 1)
+			default:
+				t.Fatalf("cannot identify cleared date segment from %q and %q", first, probe.Format(time.DateOnly))
+			}
+			key := kb.ArrowUp
+			if steps < 0 {
+				key = kb.ArrowDown
+				steps = -steps
+			}
+			if steps > 0 {
+				run(t, tab, chromedp.KeyEvent(strings.Repeat(key, steps)))
+			}
+			if got := eval[string](t, tab, `document.querySelector('#transactions-totals-start').value`); got != original {
+				t.Fatalf("repairing the incomplete date produced %q, want %s", got, original)
 			}
 			run(t, tab, chromedp.Focus(summary), chromedp.KeyEvent(kb.Tab))
 			expectFocused(t, tab, start)
 			run(t, tab, chromedp.KeyEvent(kb.ArrowUp))
-			if got := eval[string](t, tab, `document.querySelector('#transactions-totals-start').value`); got != "2024-02-29" {
-				t.Fatalf("editing the day segment produced %q, want 2024-02-29", got)
+			if got := eval[string](t, tab, `document.querySelector('#transactions-totals-start').value`); got != increased.Format(time.DateOnly) {
+				t.Fatalf("editing the date segment produced %q, want %s", got, increased.Format(time.DateOnly))
 			}
 			run(t, tab, chromedp.Focus(submit), chromedp.KeyEvent(kb.Enter))
-			eventually(t, tab, `document.querySelector('[role="alert"]') && document.querySelector('#transactions-totals-start')?.value === '2024-02-29' && document.querySelector('#transactions-totals-end')?.value === '2024-02-28'`, "invalid date range did not retain the keyboard-edited dates")
+			eventually(t, tab, fmt.Sprintf(`document.querySelector('[role="alert"]') && document.querySelector('#transactions-totals-start')?.value === %q && document.querySelector('#transactions-totals-end')?.value === '2024-02-28'`, increased.Format(time.DateOnly)), "invalid date range did not retain the keyboard-edited dates")
 			run(t, tab, chromedp.Focus(summary), chromedp.KeyEvent(kb.Tab))
 			expectFocused(t, tab, start)
 			run(t, tab, chromedp.KeyEvent(kb.ArrowDown))
 			if got := eval[string](t, tab, `document.querySelector('#transactions-totals-start').value`); got != "2024-02-28" {
-				t.Fatalf("correcting the day segment produced %q, want 2024-02-28", got)
+				t.Fatalf("correcting the date segment produced %q, want 2024-02-28", got)
 			}
 			run(t, tab, chromedp.Focus(submit), chromedp.KeyEvent(kb.Enter))
 			eventually(t, tab, `(() => { const section = document.querySelector('section[aria-label="USD"]'); return !document.querySelector('[role="alert"]') && section && section.textContent.includes('USD 1.00') && !section.textContent.includes('USD 2.00') && !section.textContent.includes('USD 4.00'); })()`, "corrected date range did not show February 28 totals")
