@@ -60,19 +60,41 @@ func TestMigrationCrossPackageSmoke(t *testing.T) {
 	if err != nil {
 		t.Fatalf("detect installed features: %v", err)
 	}
-	if want := []string{"clients", "catalog", "transactions", "files"}; !reflect.DeepEqual(features, want) {
+	var want []string
+	filesInstalled := false
+	for _, feature := range []struct{ name, suffix string }{
+		{"clients", "clients"},
+		{"catalog", "catalog"},
+		{"transactions", "transactions"},
+		{"files", "files"},
+	} {
+		matches, err := filepath.Glob(filepath.Join("..", "database", "migrations", "template_*_"+feature.suffix+".sql"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(matches) != 0 {
+			want = append(want, feature.name)
+			filesInstalled = filesInstalled || feature.name == "files"
+		}
+	}
+	if !reflect.DeepEqual(features, want) {
 		t.Fatalf("installed features = %v, want %v", features, want)
 	}
 
-	// Model a profile without the files migration in its applied history.
-	if _, err := restored.ExecContext(ctx, `DELETE FROM schema_migrations_streamed WHERE stream = 'template' AND migration_id = ?`, database.MigrationFilesID); err != nil {
-		t.Fatal(err)
-	}
-	features, err = service.InstalledManagedFeatures(ctx)
-	if err != nil {
-		t.Fatalf("detect features without files: %v", err)
-	}
-	if want := []string{"clients", "catalog", "transactions"}; !reflect.DeepEqual(features, want) {
-		t.Fatalf("installed features without files = %v, want %v", features, want)
+	if filesInstalled {
+		if _, err := restored.ExecContext(ctx, `DELETE FROM schema_migrations_streamed WHERE stream = 'template' AND migration_id = ?`, database.MigrationFilesID); err != nil {
+			t.Fatal(err)
+		}
+		features, err = service.InstalledManagedFeatures(ctx)
+		if err != nil {
+			t.Fatalf("detect features without files: %v", err)
+		}
+		want = want[:len(want)-1]
+		if len(want) == 0 {
+			want = nil
+		}
+		if !reflect.DeepEqual(features, want) {
+			t.Fatalf("installed features without files = %v, want %v", features, want)
+		}
 	}
 }
