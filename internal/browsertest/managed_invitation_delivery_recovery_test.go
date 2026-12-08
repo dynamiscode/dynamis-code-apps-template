@@ -76,6 +76,16 @@ func TestManagedInvitationProviderStatusBrowser(t *testing.T) {
 	signInAs(t, tab, fixtureOwnerEmail, fixturePassword)
 	navigate(t, tab, "/workspaces/"+owner.WorkspaceID.String()+"/settings/managed-workspaces")
 	waitVisible(t, tab, `button[value="check_delivery"]`)
+	if !eval[bool](t, tab, `(() => {
+		const check = document.querySelector('button[value="check_delivery"]');
+		const resend = check?.form.querySelector('button[value="resend"]');
+		if (!check || !resend) return false;
+		const checkBounds = check.getBoundingClientRect();
+		const resendBounds = resend.getBoundingClientRect();
+		return check.scrollHeight <= check.clientHeight && (checkBounds.right <= resendBounds.left + 0.5 || checkBounds.bottom <= resendBounds.top + 0.5);
+	})()`) {
+		t.Fatal("provider status button text overflows or overlaps the resend button")
+	}
 	click(t, tab, `button[value="check_delivery"]`)
 	eventually(t, tab, `document.body.textContent.includes("The provider accepted the invitation email") && !document.querySelector('button[value="check_delivery"]')`, "provider confirmation did not update the invitation")
 }

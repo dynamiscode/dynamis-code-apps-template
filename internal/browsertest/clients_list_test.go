@@ -702,9 +702,9 @@ func TestClientDetailAndFieldsResponsiveLayouts(t *testing.T) {
 	fieldsPath := regexp.MustCompile(`/clients/[^/]+$`).ReplaceAllString(detailPath, "/client-fields")
 	for _, path := range []string{detailPath, fieldsPath} {
 		navigate(t, tab, path)
-		run(t, tab, chromedp.EmulateViewport(390, 900))
+		run(t, tab, chromedp.EmulateViewport(320, 900))
 		if eval[bool](t, tab, `document.documentElement.scrollWidth > document.documentElement.clientWidth`) {
-			t.Fatalf("%s overflows at 390px", path)
+			t.Fatalf("%s overflows at 320px", path)
 		}
 		expectAxeClean(t, tab)
 	}
