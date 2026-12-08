@@ -23,6 +23,9 @@ templ accountPageView(data viewmodel.PageData) {
 				if data.Saved {
 					@molecules.SuccessAlert(data.T("account.saved"))
 				}
+				if data.ToastKey != "" {
+					@molecules.SuccessAlert(data.T(data.ToastKey))
+				}
 				if data.ErrorKey != "" {
 					@molecules.ErrorAlert(data.T(data.ErrorKey))
 				}

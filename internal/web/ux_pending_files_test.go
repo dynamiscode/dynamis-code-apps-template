@@ -216,12 +216,19 @@ func TestUXPendingNativeCopyPreservesValidatedListQuery(t *testing.T) {
 	if review.Code != http.StatusOK || !strings.Contains(review.Body.String(), `action="`+copyPath+`?q=copy-context&amp;sort=original_name"`) || !strings.Contains(review.Body.String(), `href="`+env.filesPath()+`?q=copy-context&amp;sort=original_name"`) {
 		t.Fatalf("copy review lost context: %d", review.Code)
 	}
-	copied := request(env.routes, http.MethodPost, copyPath+query, url.Values{"csrf": {env.csrf}, "operationId": {"copy-context-operation"}}, env.cookies, nil)
-	if copied.Code != http.StatusSeeOther || copied.Header().Get("Location") != env.filesPath()+query {
-		t.Fatalf("copy return = %d %q", copied.Code, copied.Header().Get("Location"))
+	pagedQuery := "?page=3&q=copy-context&sort=original_name"
+	copied := request(env.routes, http.MethodPost, copyPath+pagedQuery, url.Values{"csrf": {env.csrf}, "operationId": {"copy-context-operation"}}, env.cookies, nil)
+	var copiedID appfiles.FileID
+	if err := env.db.QueryRow(`SELECT id FROM files WHERE status = 'ready' AND id != ?`, id).Scan(&copiedID); err != nil {
+		t.Fatal(err)
+	}
+	body := copied.Body.String()
+	if copied.Code != http.StatusOK || !strings.Contains(body, `href="`+env.filesPath()+`?page=3&amp;q=copy-context&amp;sort=original_name"`) ||
+		!strings.Contains(body, `href="`+env.filesPath()+"/"+copiedID.String()+`/content"`) {
+		t.Fatalf("copy return = %d %s", copied.Code, body)
 	}
 	untrusted := request(env.routes, http.MethodPost, copyPath+"?return=https%3A%2F%2Fexample.invalid", url.Values{"csrf": {env.csrf}, "operationId": {"copy-context-second"}}, env.cookies, nil)
-	if untrusted.Code != http.StatusSeeOther || untrusted.Header().Get("Location") != env.filesPath() {
-		t.Fatalf("untrusted return = %d %q", untrusted.Code, untrusted.Header().Get("Location"))
+	if untrusted.Code != http.StatusOK || !strings.Contains(untrusted.Body.String(), `href="`+env.filesPath()+`"`) || strings.Contains(untrusted.Body.String(), "example.invalid") {
+		t.Fatalf("untrusted return = %d %s", untrusted.Code, untrusted.Body.String())
 	}
 }

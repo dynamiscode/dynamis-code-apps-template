@@ -207,6 +207,8 @@ func TestMemberLiveSearchKeepsLatestSort(t *testing.T) {
 	if got := eval[int](t, tab, `window.memberSearchRequests`); got != 2 {
 		t.Fatalf("two member searches sent %d requests, want 2", got)
 	}
+	fill(t, tab, "#list-search", "no-such-member@example.com")
+	eventually(t, tab, `document.querySelector("#member-count")?.textContent.trim() === "0 members" && document.querySelector("#member-results")?.textContent.includes("No members match")`, "live member search left the count stale")
 }
 
 func TestMemberSearchPreservesUnsubmittedRole(t *testing.T) {

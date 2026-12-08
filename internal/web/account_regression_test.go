@@ -16,8 +16,33 @@ func TestAccountProfileFailurePreservesDraft(t *testing.T) {
 	cookies, csrf := noJSSession(t, auth, owner.UserID)
 	form := url.Values{"csrf": {csrf}, "display_name": {"Draft name"}, "timezone": {"Not/A_Timezone"}, "theme": {"dark"}, "locale": {"es"}}
 	invalid := request(raw.Routes(), http.MethodPost, "/account/profile", form, cookies, nil)
-	if invalid.Code != http.StatusUnprocessableEntity || !strings.Contains(invalid.Body.String(), `value="Draft name"`) || !strings.Contains(invalid.Body.String(), `value="Not/A_Timezone"`) {
-		t.Fatalf("invalid profile did not retain draft: status %d", invalid.Code)
+	if invalid.Code != http.StatusUnprocessableEntity || !strings.Contains(invalid.Body.String(), `value="Draft name"`) || !strings.Contains(invalid.Body.String(), `value="Not/A_Timezone"`) || !strings.Contains(invalid.Body.String(), "Enter a valid time zone") {
+		t.Fatalf("invalid profile did not retain draft or explain time zone: status %d", invalid.Code)
+	}
+	invalidSpanish := request(raw.Routes(), http.MethodPost, "/account/profile", form, cookies, map[string]string{"Accept-Language": "es"})
+	if invalidSpanish.Code != http.StatusUnprocessableEntity || !strings.Contains(invalidSpanish.Body.String(), "Ingresa una zona horaria válida") {
+		t.Fatalf("invalid time zone Spanish feedback: status %d", invalidSpanish.Code)
+	}
+	for _, tc := range []struct{ field, value string }{
+		{"theme", "invalid"},
+		{"locale", "invalid"},
+		{"display_name", strings.Repeat("x", 121)},
+	} {
+		other := url.Values{"csrf": {csrf}, "display_name": {"Draft name"}, "timezone": {"UTC"}, "theme": {"dark"}, "locale": {""}}
+		other.Set(tc.field, tc.value)
+		response := request(raw.Routes(), http.MethodPost, "/account/profile", other, cookies, nil)
+		if response.Code != http.StatusUnprocessableEntity || !strings.Contains(response.Body.String(), "The account settings are invalid.") || strings.Contains(response.Body.String(), "Enter a valid time zone") {
+			t.Fatalf("invalid %s feedback: status %d", tc.field, response.Code)
+		}
+	}
+	valid := url.Values{"csrf": {csrf}, "display_name": {"Valid name"}, "timezone": {"America/Bogota"}, "theme": {"dark"}, "locale": {""}}
+	saved := request(raw.Routes(), http.MethodPost, "/account/profile", valid, cookies, nil)
+	if saved.Code != http.StatusSeeOther {
+		t.Fatalf("valid time zone status = %d", saved.Code)
+	}
+	profile, err := auth.GetUserProfile(context.Background(), owner.UserID)
+	if err != nil || profile.Timezone != "America/Bogota" {
+		t.Fatalf("valid time zone not saved: %+v, %v", profile, err)
 	}
 	if _, err := db.Exec(`CREATE TRIGGER account_profile_failure BEFORE UPDATE OF display_name ON users BEGIN SELECT RAISE(ABORT, 'private storage failure'); END`); err != nil {
 		t.Fatal(err)
@@ -28,8 +53,8 @@ func TestAccountProfileFailurePreservesDraft(t *testing.T) {
 	if failed.Code != http.StatusInternalServerError || !strings.Contains(body, `value="Draft name"`) || !strings.Contains(body, `value="America/Bogota"`) || strings.Contains(body, "private storage failure") || strings.Contains(body, "The account settings are invalid.") {
 		t.Fatalf("profile storage failure lost draft or exposed incorrect error: status %d", failed.Code)
 	}
-	profile, err := auth.GetUserProfile(context.Background(), owner.UserID)
-	if err != nil || profile.DisplayName == "Draft name" || profile.Timezone == "America/Bogota" {
+	profile, err = auth.GetUserProfile(context.Background(), owner.UserID)
+	if err != nil || profile.DisplayName == "Draft name" || profile.DisplayName != "Valid name" || profile.Timezone != "America/Bogota" {
 		t.Fatalf("failed profile save changed data: %+v, %v", profile, err)
 	}
 }

@@ -45,19 +45,21 @@ templ membersPage(data viewmodel.PageData) {
 		}
 		<section id="member-list" x-data="listScreen" aria-labelledby="members-heading">
 			<h2 id="members-heading" class="sr-only">{ data.T("members.members") }</h2>
-			<p class="status-line" role="status">
-				if data.MemberTotal == 1 {
-					{ data.T("members.count_one") }
-				} else {
-					{ data.T("members.count_other", map[string]any{"count": data.MemberTotal}) }
-				}
-			</p>
+			<p id="member-count" class="status-line" role="status">@memberCount(data)</p>
 			@memberListView(data)
 								</section>
 		if !data.ListLive && data.NavPage != "clients" && data.NavPage != "catalog" {
 			<script defer src="/assets/htmx.min.js"></script>
 		}
 		}
+}
+
+templ memberCount(data viewmodel.PageData) {
+	if data.MemberTotal == 1 {
+		{ data.T("members.count_one") }
+	} else {
+		{ data.T("members.count_other", map[string]any{"count": data.MemberTotal}) }
+	}
 }
 
 templ memberListView(data viewmodel.PageData) {
@@ -94,6 +96,7 @@ templ memberResults(data viewmodel.PageData) {
 		}
 	</div>
 	if data.ListFragment {
+		<p id="member-count" class="status-line" role="status" hx-swap-oob="true">@memberCount(data)</p>
 		@organisms.ListFilterBarOOB(data)
 		@molecules.ListColumnsBody(data, data.ClientQuerySuffix, true)
 	}

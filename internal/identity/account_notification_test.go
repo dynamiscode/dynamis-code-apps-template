@@ -135,7 +135,7 @@ func TestAccountLifecycleAndDeletionBoundaries(t *testing.T) {
 	if err != nil || profile.DisplayName != "Owner" || profile.Locale != "es" || profile.Timezone != "America/Bogota" || profile.Theme != "dark" {
 		t.Fatalf("updated profile = %+v, %v", profile, err)
 	}
-	if err := service.UpdateUserProfile(ctx, owner.UserID, ProfileUpdateInput{Timezone: "not/a-zone", Theme: "system"}, AuditContext{}); !errors.Is(err, ErrInvalidProfile) {
+	if err := service.UpdateUserProfile(ctx, owner.UserID, ProfileUpdateInput{Timezone: "not/a-zone", Theme: "system"}, AuditContext{}); !errors.Is(err, ErrInvalidProfile) || !errors.Is(err, ErrInvalidTimezone) {
 		t.Fatalf("invalid profile error = %v", err)
 	}
 

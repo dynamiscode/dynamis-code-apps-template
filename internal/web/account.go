@@ -23,6 +23,9 @@ func (h *Handler) accountPage(request *http.Request) authPageOutput {
 	}
 	data.CurrentAuthMethod = session.AuthMethod
 	data.Saved = request.URL.Query().Get("saved") == "1"
+	if request.URL.Query().Get("verification") == "sent" {
+		data.ToastKey = "account.verification_sent"
+	}
 	return authPageOutput{kind: authPageAccount, status: http.StatusOK, data: data}
 }
 
@@ -73,8 +76,12 @@ func (h *Handler) accountProfileMutation(request *http.Request) authPageOutput {
 		case "system", "light", "dark":
 			data.Profile.Theme = theme
 		}
+		if errors.Is(err, identity.ErrInvalidTimezone) {
+			data.ErrorKey = "account.timezone_invalid"
+			return authPageOutput{kind: authPageAccount, status: http.StatusUnprocessableEntity, data: data}
+		}
 		if errors.Is(err, identity.ErrInvalidProfile) || errors.Is(err, identity.ErrInvalidLocale) {
-			data.Error = "The account settings are invalid."
+			data.ErrorKey = "account.profile_invalid"
 			return authPageOutput{kind: authPageAccount, status: http.StatusUnprocessableEntity, data: data}
 		}
 		data.ErrorKey = "lifecycle.failure"
@@ -213,7 +220,7 @@ func (h *Handler) emailVerificationMutation(request *http.Request) authPageOutpu
 	csrf := cookieValue(request, "csrf")
 	verification, err := h.identity.BeginEmailVerification(request.Context(), session.UserID, auditContext(request))
 	if errors.Is(err, identity.ErrEmailAlreadyVerified) {
-		return authPageOutput{kind: authPageRedirect, target: "/account?saved=1"}
+		return authPageOutput{kind: authPageRedirect, target: "/account"}
 	}
 	if err != nil {
 		return authPageOutput{status: http.StatusInternalServerError}
@@ -224,7 +231,8 @@ func (h *Handler) emailVerificationMutation(request *http.Request) authPageOutpu
 		if !loaded {
 			return authPageOutput{status: http.StatusInternalServerError}
 		}
-		data.DeliveryWarning = "Email delivery is not configured."
+		data.CurrentAuthMethod = session.AuthMethod
+		data.ErrorKey = "account.verification_delivery_disabled"
 		return authPageOutput{kind: authPageAccount, status: http.StatusServiceUnavailable, data: data}
 	}
 	locale := h.accountLocale(request, session.UserID)
@@ -235,10 +243,11 @@ func (h *Handler) emailVerificationMutation(request *http.Request) authPageOutpu
 		if !loaded {
 			return authPageOutput{status: http.StatusInternalServerError}
 		}
-		data.DeliveryWarning = "Verification email could not be delivered. Try again later."
+		data.CurrentAuthMethod = session.AuthMethod
+		data.ErrorKey = "account.verification_delivery_failed"
 		return authPageOutput{kind: authPageAccount, status: http.StatusServiceUnavailable, data: data}
 	}
-	return authPageOutput{kind: authPageRedirect, target: "/account?saved=1"}
+	return authPageOutput{kind: authPageRedirect, target: "/account?verification=sent"}
 }
 
 func (h *Handler) emailVerification(request *http.Request) authPageOutput {

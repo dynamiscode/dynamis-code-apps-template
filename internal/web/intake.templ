@@ -21,9 +21,9 @@ templ intakeSettingsPage(data viewmodel.PageData, settings intake.Settings, mess
 					<span>{ data.T("intake.stage_availability_unavailable") }</span>
 				</div>
 			} else if !settings.HasOpenStage {
-				<div class="alert alert-warning" role="status">
+				<div class="alert alert-warning alert-vertical" role="status">
 					<span>{ data.T("intake.no_open_stage") }</span>
-					<a class="btn btn-outline btn-sm" href={ templ.SafeURL(strings.TrimSuffix(data.CurrentPath, "/intake") + "/engagement-stages") }>{ data.T("engagement.stages") }</a>
+					<a class="font-semibold underline" href={ templ.SafeURL(strings.TrimSuffix(data.CurrentPath, "/intake") + "/engagement-stages") }>{ data.T("engagement.stages") }</a>
 				</div>
 			}
 			if message != "" {

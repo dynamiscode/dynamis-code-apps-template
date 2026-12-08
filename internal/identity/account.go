@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -14,6 +15,8 @@ const (
 	accountTokenLifetime = 24 * time.Hour
 	maxDisplayNameLength = 120
 )
+
+var ErrInvalidTimezone = fmt.Errorf("%w: timezone is invalid", ErrInvalidProfile)
 
 func (s *Service) GetUserProfile(ctx context.Context, userID UserID) (UserProfile, error) {
 	var profile UserProfile
@@ -57,7 +60,7 @@ func (s *Service) UpdateUserProfile(
 	}
 	timezone, err := normalizeTimezone(input.Timezone)
 	if err != nil {
-		return ErrInvalidProfile
+		return ErrInvalidTimezone
 	}
 	theme, err := normalizeTheme(input.Theme)
 	if err != nil {
