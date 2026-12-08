@@ -86,7 +86,11 @@ func TestUXCatalogInlineKeyboardAndConflictRecovery(t *testing.T) {
 	}
 
 	run(t, tab, chromedp.KeyEvent(kb.Enter))
+	expectFocused(t, tab, "#catalog-inline-name")
 	fill(t, tab, "#catalog-inline-name", "Recovered draft")
+	if got := inputValue(t, tab, "#catalog-inline-name"); got != "Recovered draft" {
+		t.Fatalf("catalog draft before conflict = %q, want %q", got, "Recovered draft")
+	}
 	if err := service.Update(context.Background(), actor, workspace, entry.ID, "Changed elsewhere", nil, entry.Revision); err != nil {
 		t.Fatal(err)
 	}

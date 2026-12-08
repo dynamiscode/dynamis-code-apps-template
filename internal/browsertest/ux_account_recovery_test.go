@@ -14,7 +14,6 @@ import (
 	"example.com/dynamis-code/apps-template/internal/web"
 	"github.com/chromedp/cdproto/emulation"
 	"github.com/chromedp/chromedp"
-	"github.com/chromedp/chromedp/kb"
 )
 
 func TestUXAccountNotificationAndPasswordRecovery(t *testing.T) {
@@ -59,8 +58,10 @@ func TestUXAccountNotificationAndPasswordRecovery(t *testing.T) {
 	signInAs(t, tab, fixtureOwnerEmail, fixturePassword)
 	call(t, tab, emulation.SetScriptExecutionDisabled, emulation.SetScriptExecutionDisabledParams{Value: true})
 	navigate(t, tab, "/account")
-	run(t, tab, chromedp.Click("#notification-type"), chromedp.KeyEvent(kb.End), chromedp.KeyEvent("\r"))
-	run(t, tab, chromedp.Click("#notification-enabled"), chromedp.KeyEvent(kb.End), chromedp.KeyEvent("\r"))
+	run(t, tab, chromedp.SetValue("#notification-type", "system"), chromedp.SetValue("#notification-enabled", "false"))
+	if inputValue(t, tab, "#notification-type") != "system" || inputValue(t, tab, "#notification-enabled") != "false" {
+		t.Fatal("notification draft was not prepared")
+	}
 	click(t, tab, `form[action="/account/notifications"] button[type="submit"]`)
 	waitVisible(t, tab, `[role="alert"]`)
 	if inputValue(t, tab, "#notification-type") != "system" || inputValue(t, tab, "#notification-enabled") != "false" {

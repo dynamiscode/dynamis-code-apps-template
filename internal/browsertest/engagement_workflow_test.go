@@ -32,6 +32,15 @@ func selectEngagementStage(t *testing.T, tab context.Context, name string) {
 	eventually(t, tab, fmt.Sprintf(`document.querySelector('#engagement-stage').selectedOptions[0].textContent.trim() === %s`, jsString(name)), "stage selection did not change")
 }
 
+func selectFallbackEngagementStage(t *testing.T, tab context.Context, name string) {
+	t.Helper()
+	value := eval[string](t, tab, fmt.Sprintf(`[...document.querySelector('#engagement-stage').options].find(o => o.textContent.trim() === %s && !o.disabled)?.value || ''`, jsString(name)))
+	if value == "" {
+		t.Fatalf("stage %q not available", name)
+	}
+	selectByLabelID(t, tab, "engagement-stage", value)
+}
+
 func TestEngagementFallbackAndRoles(t *testing.T) {
 	fixture := newFixture(t)
 	owner := fixture.newTab(t, 1280, 900, "")
@@ -65,7 +74,7 @@ func TestEngagementFallbackAndRoles(t *testing.T) {
 	fill(t, owner, "#engagement-name", updated)
 	click(t, owner, `[data-inline-title]:has(#engagement-name) button[type=submit]`)
 	eventually(t, owner, fmt.Sprintf(`document.querySelector('h1')?.textContent.includes(%s)`, jsString(updated)), "engagement name was not saved without JavaScript")
-	selectEngagementStage(t, owner, secondStage)
+	selectFallbackEngagementStage(t, owner, secondStage)
 	stageLoaded := make(chan struct{}, 1)
 	stageListener, stopStageListener := context.WithCancel(owner)
 	defer stopStageListener()

@@ -340,6 +340,7 @@ func TestMembersActionsAndPermissions(t *testing.T) {
 		const row = [...document.querySelectorAll(".list-view-table tbody tr")].find((r) => r.textContent.includes("removed@example.com"));
 		return document.activeElement === row.querySelector('form[data-webmcp-actions="member-role-update"] input[name="confirm_role"]');
 	})()`), "role confirmation did not receive keyboard focus")
+	acceptDialogs(owner)
 	clickInRow(t, owner, "removed@example.com", "Assign workspace roles")
 	eval[any](t, owner, `document.querySelectorAll('input[name="workspace_role"]').forEach(input => input.checked = false)`)
 	checkByLabel(t, owner, "Browser viewer")

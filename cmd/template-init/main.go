@@ -315,6 +315,12 @@ func copyTemplate(
 		if !transactions {
 			raw = disableTransactionsSource(filepath.ToSlash(relative), raw)
 		}
+		if !clients || !transactions {
+			switch filepath.ToSlash(relative) {
+			case "internal/browsertest/ux_account_widgets_test.go", "internal/browsertest/ux_credential_fields_test.go", "internal/browsertest/ux_profile_error_feedback_test.go":
+				raw = []byte(strings.ReplaceAll(string(raw), "pendingTransactionBoundaryFixture(t)", "coreWorkspaceFixture(t)"))
+			}
+		}
 		if !catalog && !transactions {
 			raw = disableCurrencyOAuthSource(filepath.ToSlash(relative), raw)
 		}
@@ -495,6 +501,10 @@ func transactionsPath(relative string) bool {
 		strings.HasPrefix(relative, "internal/mcpserver/transactions") ||
 		strings.HasPrefix(relative, "internal/browsertest/transactions") ||
 		relative == "internal/browsertest/ux_pending_transactions_boundary_test.go" || relative == "internal/browsertest/ux_totals_preset_rollover_test.go" ||
+		relative == "internal/browsertest/ux_native_date_keyboard_test.go" || relative == "internal/browsertest/ux_transaction_action_dialogs_test.go" ||
+		relative == "internal/browsertest/ux_edit_transaction_dialogs_test.go" ||
+		relative == "internal/browsertest/ux_transaction_form_widgets_test.go" ||
+		relative == "internal/browsertest/ux_transaction_list_state_test.go" ||
 		relative == "internal/web/ux_pending_clients_test.go" ||
 		strings.HasPrefix(relative, "internal/web/transaction_create_fields") ||
 		strings.HasPrefix(relative, "internal/appctl/transactions") ||
@@ -836,6 +846,10 @@ func filesPath(relative string) bool {
 		relative == "internal/browsertest/managed_workspace_limits_test.go" ||
 		relative == "internal/browsertest/managed_workspace_features_test.go" ||
 		relative == "internal/browsertest/ux_export_interruption_test.go" ||
+		relative == "internal/browsertest/ux_file_search_race_test.go" || relative == "internal/browsertest/ux_history_consumers_test.go" ||
+		relative == "internal/browsertest/ux_pending_files_test.go" || relative == "internal/browsertest/ux_shared_list_controls_test.go" ||
+		relative == "internal/browsertest/ux_transfer_interruption_test.go" ||
+		relative == "internal/browsertest/ux_upload_failure_feedback_test.go" || relative == "internal/browsertest/ux_version_interruption_test.go" ||
 		relative == "internal/web/ux_pending_files_test.go" ||
 		relative == "internal/platform/database/migrations/template_20200101000014_14a7899d-32f3-4281-b572-b8b1f4040613_files.sql" ||
 		relative == "internal/platform/database/migrations/template_20200101000020_7017e6e0-1c12-4869-b1bf-b87fc9224029_file_short_ids.sql" ||
@@ -877,8 +891,20 @@ func clientsPath(relative string) bool {
 		relative == "internal/browsertest/ux_edit_dialogs_test.go" || relative == "internal/browsertest/ux_full_offline_test.go" ||
 		relative == "internal/browsertest/ux_home_cards_test.go" || relative == "internal/browsertest/ux_list_oob_test.go" ||
 		relative == "internal/browsertest/ux_long_localization_test.go" || relative == "internal/browsertest/ux_pending_engagement_test.go" ||
-		relative == "internal/browsertest/ux_pending_transactions_boundary_test.go" || relative == "internal/browsertest/ux_timeline_layout_test.go" ||
+		relative == "internal/browsertest/ux_timeline_layout_test.go" ||
 		relative == "internal/browsertest/ux_totals_preset_rollover_test.go" ||
+		relative == "internal/browsertest/ux_board_selection_history_test.go" || relative == "internal/browsertest/ux_empty_feedback_test.go" ||
+		relative == "internal/browsertest/ux_engagement_actions_test.go" || relative == "internal/browsertest/ux_engagement_history_test.go" ||
+		relative == "internal/browsertest/ux_inline_keyboard_test.go" ||
+		relative == "internal/browsertest/ux_htmx_abort_test.go" || relative == "internal/browsertest/ux_intake_recovery_test.go" ||
+		relative == "internal/browsertest/ux_layout_stability_test.go" || relative == "internal/browsertest/ux_list_controls_test.go" ||
+		relative == "internal/browsertest/ux_list_failure_states_test.go" || relative == "internal/browsertest/ux_list_recovery_test.go" ||
+		relative == "internal/browsertest/ux_local_disclosures_test.go" || relative == "internal/browsertest/ux_menu_clipping_test.go" ||
+		relative == "internal/browsertest/ux_offline_editor_test.go" || relative == "internal/browsertest/ux_offline_submit_test.go" ||
+		relative == "internal/browsertest/ux_pager_accessibility_test.go" || relative == "internal/browsertest/ux_pending_intake_test.go" ||
+		relative == "internal/browsertest/ux_picker_consumers_test.go" || relative == "internal/browsertest/ux_route_failure_recovery_test.go" ||
+		relative == "internal/browsertest/ux_shell_core_assets_test.go" ||
+		relative == "internal/browsertest/ux_transaction_list_state_test.go" ||
 		relative == "internal/web/intake_security_recovery_test.go" || relative == "internal/web/ux_pending_admin_authority_test.go" ||
 		relative == "internal/web/ux_pending_clients_test.go" ||
 		relative == "internal/web/clients_list_test.go" || relative == "internal/web/dashboard_fragment_cache_test.go" ||
@@ -976,6 +1002,9 @@ func disableClientsSource(relative string, raw []byte) []byte {
 		value = strings.ReplaceAll(value, "\tif err := s.admitMutation(ctx, tx, workspaceID); err != nil {\n\t\treturn Stage{}, err\n\t}\n", "")
 	}
 	switch relative {
+	case "internal/browsertest/ux_pending_transactions_boundary_test.go":
+		value = removeLinesContaining(value, `/internal/clients"`)
+		value = removeLinesContaining(value, "handler.EnableClients(")
 	case "internal/web/notification_stream_permissions_test.go":
 		value = removeBlockIncludingEnd(value, "func TestClientStreamMembershipLossAndWorkspaceIsolation(", "\n}\n")
 		value = removeLinesContaining(value, `/internal/clients"`)
@@ -1501,6 +1530,18 @@ func nestedObject(value map[string]any, keys ...string) map[string]any {
 func disableFilesSource(relative string, raw []byte) []byte {
 	value := string(raw)
 	switch relative {
+	case "internal/browsertest/ux_empty_states_test.go":
+		value = removeText(value, "func TestFileEmptyStatesKeyboardRecovery(", "func TestInvitationEmptyStateKeyboardRecovery(")
+		value = strings.ReplaceAll(value, "fixture.openIsolatedFiles(t, tab)", "fixture.openIsolatedWorkspace(t, tab)")
+	case "internal/browsertest/ux_feedback_accessibility_test.go":
+		value, _, _ = strings.Cut(value, "func TestFeedbackUploadProgressAccessibleValue(")
+		value = removeLinesContaining(value, `"strconv"`)
+		value = removeLinesContaining(value, `"strings"`)
+		value = removeLinesContaining(value, `"github.com/chromedp/cdproto/accessibility"`)
+		value = strings.ReplaceAll(value, "fixture.openIsolatedFiles(t, tab)", "fixture.openIsolatedWorkspace(t, tab)")
+	case "internal/browsertest/ux_lazy_history_test.go", "internal/browsertest/ux_local_settings_test.go", "internal/browsertest/ux_theme_preference_test.go",
+		"internal/browsertest/ux_local_disclosures_test.go", "internal/browsertest/ux_menu_clipping_test.go", "internal/browsertest/ux_transaction_list_state_test.go":
+		value = strings.ReplaceAll(value, "fixture.openIsolatedFiles(", "fixture.openIsolatedWorkspace(")
 	case "internal/identity/workspace_deletion.go":
 		value = strings.Replace(value, "\tif _, err := s.exec(ctx, tx, `UPDATE files SET writer_fenced = 1 WHERE workspace_id = ? AND status = 'pending'`, actor.WorkspaceID); err != nil {\n\t\treturn err\n\t}\n", "", 1)
 	case "internal/identity/workspace_recovery.go":

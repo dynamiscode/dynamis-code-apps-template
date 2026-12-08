@@ -3,6 +3,7 @@
 package browsertest
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/chromedp/cdproto/emulation"
@@ -45,7 +46,8 @@ func TestUXNativeDateKeyboardRecovery(t *testing.T) {
 			}
 			run(t, tab, chromedp.Focus(summary), chromedp.KeyEvent(kb.Tab))
 			expectFocused(t, tab, start)
-			run(t, tab, chromedp.KeyEvent("28"))
+			// Step from the empty day instead of relying on native numeric type-ahead.
+			run(t, tab, chromedp.KeyEvent(strings.Repeat(kb.ArrowUp, 28)))
 			if got := eval[string](t, tab, `document.querySelector('#transactions-totals-start').value`); got != "2024-02-28" {
 				t.Fatalf("repairing the incomplete date produced %q, want 2024-02-28", got)
 			}

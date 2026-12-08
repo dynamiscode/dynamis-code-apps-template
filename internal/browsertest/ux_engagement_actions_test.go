@@ -33,7 +33,7 @@ func TestUXEngagementCreateMoveAndQueue(t *testing.T) {
 
 	call(t, tab, emulation.SetScriptExecutionDisabled, emulation.SetScriptExecutionDisabledParams{Value: true})
 	navigate(t, tab, detail)
-	selectEngagementStage(t, tab, "Second")
+	selectFallbackEngagementStage(t, tab, "Second")
 	loaded := make(chan struct{}, 1)
 	listener, stop := context.WithCancel(tab)
 	defer stop()
