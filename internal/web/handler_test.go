@@ -389,7 +389,7 @@ func TestWebAccountNotificationsAndPasswordReset(t *testing.T) {
 		"csrf": {session.CSRFSecret}, "display_name": {"Owner"}, "locale": {"es"},
 		"timezone": {"Not/A_Timezone"}, "theme": {"dark"},
 	}, cookies, nil)
-	if invalidProfile.Code != http.StatusUnprocessableEntity || !strings.Contains(invalidProfile.Body.String(), "La configuración de cuenta no es válida.") {
+	if invalidProfile.Code != http.StatusUnprocessableEntity || !strings.Contains(invalidProfile.Body.String(), "Ingresa una zona horaria válida") {
 		t.Fatalf("invalid profile = %d, %s", invalidProfile.Code, invalidProfile.Body.String())
 	}
 	if profile, err := auth.GetUserProfile(context.Background(), owner.UserID); err != nil || profile.Timezone != "America/Bogota" {

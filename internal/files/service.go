@@ -80,6 +80,7 @@ type File struct {
 	storageKey    string
 	requestDigest *string
 	OriginalName  string     `json:"originalName"`
+	VersionNumber int64      `json:"-"`
 	DetectedMIME  *string    `json:"detectedMime,omitempty"`
 	Size          int64      `json:"size"`
 	SHA256        *string    `json:"sha256,omitempty"`
@@ -907,7 +908,11 @@ func (s *Service) listPage(ctx context.Context, actor identity.Principal, worksp
 		return Page{}, err
 	}
 	args = append(args, input.Limit, (input.Page-1)*input.Limit)
-	query := `SELECT id, workspace_id, owner_user_id, object_key, original_name, detected_mime, size, sha256, status, created_at, updated_at FROM files WHERE ` + where + ` ORDER BY ` + column + order + `, id` + order + ` LIMIT ? OFFSET ?`
+	query := `SELECT id, workspace_id, owner_user_id, object_key, original_name, detected_mime, size, sha256, status, created_at, updated_at`
+	if ownerExport {
+		query += `, COALESCE((SELECT version_number FROM file_version_lineage WHERE file_id = files.id), 1)`
+	}
+	query += ` FROM files WHERE ` + where + ` ORDER BY ` + column + order + `, id` + order + ` LIMIT ? OFFSET ?`
 	rows, err := tx.QueryContext(ctx, database.Rebind(s.driver, query), args...)
 	if err != nil {
 		return Page{}, err
@@ -915,7 +920,13 @@ func (s *Service) listPage(ctx context.Context, actor identity.Principal, worksp
 	defer rows.Close()
 	page := Page{Files: make([]File, 0, input.Limit), Total: total, Page: input.Page}
 	for rows.Next() {
-		file, err := scan(rows)
+		var file File
+		var err error
+		if ownerExport {
+			err = scanRow(rows, &file, &file.VersionNumber)
+		} else {
+			err = scanRow(rows, &file)
+		}
 		if err != nil {
 			return Page{}, err
 		}
@@ -1732,11 +1743,12 @@ type scanner interface {
 	Scan(...any) error
 }
 
-func scanRow(row scanner, file *File) error {
+func scanRow(row scanner, file *File, extra ...any) error {
 	var detected, digest sql.NullString
 	var owner sql.NullInt64
 	var createdAt, updatedAt string
-	if err := row.Scan(&file.ID, &file.WorkspaceID, &owner, &file.storageKey, &file.OriginalName, &detected, &file.Size, &digest, &file.Status, &createdAt, &updatedAt); err != nil {
+	dest := []any{&file.ID, &file.WorkspaceID, &owner, &file.storageKey, &file.OriginalName, &detected, &file.Size, &digest, &file.Status, &createdAt, &updatedAt}
+	if err := row.Scan(append(dest, extra...)...); err != nil {
 		return err
 	}
 	var err error

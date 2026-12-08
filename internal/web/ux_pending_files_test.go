@@ -99,6 +99,52 @@ func TestUXPendingFileExportPermissionsAndDownload(t *testing.T) {
 	}
 }
 
+func TestFileExportLabelsRetainedVersionsAndStandalone(t *testing.T) {
+	env := newFilesTestEnv(t, 1024, 4096)
+	upload := multipartRequest(t, env.routes, env.filesPath(), url.Values{"csrf": {env.csrf}}, "same.txt", "first", env.cookies, nil)
+	if upload.Code != http.StatusSeeOther {
+		t.Fatalf("upload = %d: %s", upload.Code, upload.Body.String())
+	}
+	var first appfiles.FileID
+	if err := env.db.QueryRow(`SELECT id FROM files WHERE original_name = 'same.txt'`).Scan(&first); err != nil {
+		t.Fatal(err)
+	}
+	env.acknowledgeFileUpload(t)
+	version := multipartRequest(t, env.routes, env.filesPath()+"/"+first.String()+"/versions", url.Values{"csrf": {env.csrf}}, "same.txt", "second", env.cookies, nil)
+	if version.Code != http.StatusSeeOther {
+		t.Fatalf("version upload = %d: %s", version.Code, version.Body.String())
+	}
+	var second appfiles.FileID
+	if err := env.db.QueryRow(`SELECT file_id FROM file_version_lineage WHERE root_id = ? AND version_number = 2`, first).Scan(&second); err != nil {
+		t.Fatal(err)
+	}
+	env.acknowledgeFileUpload(t)
+	standalone := multipartRequest(t, env.routes, env.filesPath(), url.Values{"csrf": {env.csrf}}, "standalone.txt", "standalone", env.cookies, nil)
+	if standalone.Code != http.StatusSeeOther {
+		t.Fatalf("standalone upload = %d: %s", standalone.Code, standalone.Body.String())
+	}
+	var standaloneID appfiles.FileID
+	if err := env.db.QueryRow(`SELECT id FROM files WHERE original_name = 'standalone.txt'`).Scan(&standaloneID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := env.db.Exec(`DELETE FROM file_version_lineage WHERE file_id = ?`, standaloneID); err != nil {
+		t.Fatal(err)
+	}
+	page := request(env.routes, http.MethodGet, "/workspaces/"+env.workspaceID.String()+"/settings/management/features/files", nil, env.cookies, nil)
+	if page.Code != http.StatusOK {
+		t.Fatalf("export page = %d: %s", page.Code, page.Body.String())
+	}
+	for _, item := range []struct {
+		id    appfiles.FileID
+		label string
+	}{{first, "same.txt — Version 1"}, {second, "same.txt — Version 2"}, {standaloneID, "standalone.txt — Version 1"}} {
+		link := `href="` + env.filesPath() + `/` + item.id.String() + `/content?export=1">` + item.label + `</a>`
+		if !strings.Contains(page.Body.String(), link) {
+			t.Errorf("export missing %q: %s", link, page.Body.String())
+		}
+	}
+}
+
 func TestUXPendingInterruptedFileOperationCanRecover(t *testing.T) {
 	env := newFilesTestEnv(t, 1024, 4096)
 	call := func(method, path string, body io.Reader) *httptest.ResponseRecorder {
@@ -191,7 +237,7 @@ func TestUXPendingFileExportSurvivesFeatureRestriction(t *testing.T) {
 	pagePath := "/workspaces/" + env.workspaceID.String() + "/settings/management/features/files"
 	page := request(env.routes, http.MethodGet, pagePath, nil, env.cookies, nil)
 	download := request(env.routes, http.MethodGet, env.filesPath()+"/"+id.String()+"/content?export=1", nil, env.cookies, nil)
-	if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), "recovery.txt") || download.Code != http.StatusOK || download.Body.String() != "recoverable fixture" {
+	if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), "recovery.txt — Version 1") || download.Code != http.StatusOK || download.Body.String() != "recoverable fixture" {
 		t.Fatalf("restricted export page = %d, download = %d", page.Code, download.Code)
 	}
 }

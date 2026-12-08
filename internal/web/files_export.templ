@@ -1,6 +1,7 @@
 package web
 
 import "fmt"
+import "strconv"
 import appfiles "example.com/dynamis-code/apps-template/internal/files"
 import templates "example.com/dynamis-code/apps-template/internal/web/components/templates"
 import "example.com/dynamis-code/apps-template/internal/web/viewmodel"
@@ -15,7 +16,7 @@ templ fileExportPage(data viewmodel.PageData, page appfiles.Page) {
 			}
 			<ul>
 				for _, file := range page.Files {
-					<li><a class="link" href={ "/workspaces/" + data.Workspace.ID.String() + "/files/" + file.ID.String() + "/content?export=1" }>{ file.OriginalName }</a></li>
+					<li><a class="link" href={ "/workspaces/" + data.Workspace.ID.String() + "/files/" + file.ID.String() + "/content?export=1" }>{ file.OriginalName + " — " + data.T("files.version") + " " + strconv.FormatInt(file.VersionNumber, 10) }</a></li>
 				}
 			</ul>
 			if page.Page > 1 {
