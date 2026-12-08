@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
@@ -53,6 +54,48 @@ func TestManagedInvitationHandoffExpiryAndBindingRecovery(t *testing.T) {
 	}
 }
 
+func TestExpiredManagedInvitationHasSafeExit(t *testing.T) {
+	web, auth, workspace, owner, db := testWebWithMFARawDB(t, 10, false)
+	ctx := context.Background()
+	actor, err := auth.Authorize(ctx, owner.UserID, workspace, identity.InvitationsManage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	invitation, err := auth.CreateManagedWorkspaceInvitation(ctx, actor, "recipient@example.com", identity.ManagementGrants{}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := web.Routes()
+	path := "/managed-invitations/" + invitation.Secret
+	started := request(handler, http.MethodGet, path, nil, nil, nil)
+	if started.Code != http.StatusSeeOther {
+		t.Fatalf("starting handoff status = %d", started.Code)
+	}
+	cookies := []*http.Cookie{responseCookie(started, "managed_invitation_handoff"), responseCookie(started, "managed_invitation_binding")}
+	if _, err := db.Exec(`UPDATE managed_workspace_invitations SET expires_at = ? WHERE id = ?`, "2000-01-01T00:00:00Z", invitation.ID); err != nil {
+		t.Fatal(err)
+	}
+	for _, target := range []string{path, managedInvitationContinuePath} {
+		response := request(handler, http.MethodGet, target, nil, cookies, nil)
+		assertManagedInvitationUnavailableExit(t, response, invitation.Secret, cookies[0].Value, cookies[1].Value, workspace.String())
+	}
+}
+
+func assertManagedInvitationUnavailableExit(t *testing.T, response *httptest.ResponseRecorder, secrets ...string) {
+	t.Helper()
+	body := response.Body.String()
+	if response.Code != http.StatusNotFound || !strings.Contains(body, "This invitation is unavailable.") ||
+		!strings.Contains(body, `<a class="btn btn-outline btn-sm" href="/">Home</a>`) ||
+		response.Header().Get("Cache-Control") != "private, no-store" || response.Header().Get("Referrer-Policy") != "no-referrer" {
+		t.Fatalf("unavailable invitation status = %d or missing safe exit and privacy headers", response.Code)
+	}
+	for _, secret := range append(secrets, "recipient@example.com", "Invited by Example") {
+		if strings.Contains(body, secret) {
+			t.Fatal("unavailable invitation leaked private details")
+		}
+	}
+}
+
 func TestManagedInvitationWrongAccountCanRetry(t *testing.T) {
 	web, auth, workspace, owner, db := testWebWithMFARawDB(t, 10, false)
 	ctx := context.Background()
@@ -99,8 +142,9 @@ func TestManagedInvitationWrongAccountCanRetry(t *testing.T) {
 	if response.Code != http.StatusSeeOther || !strings.HasPrefix(response.Header().Get("Location"), "/workspaces/") || strings.Contains(response.Header().Get("Location"), invitation.Secret) {
 		t.Fatalf("invited account acceptance status = %d", response.Code)
 	}
-	if response := request(handler, http.MethodGet, managedInvitationContinuePath, nil, cookies(right), nil); response.Code != http.StatusNotFound {
-		t.Fatalf("consumed handoff status = %d", response.Code)
+	for _, target := range []string{"/managed-invitations/" + invitation.Secret, managedInvitationContinuePath} {
+		response := request(handler, http.MethodGet, target, nil, cookies(right), nil)
+		assertManagedInvitationUnavailableExit(t, response, invitation.Secret, handoff.Token, handoff.Binding, right.Secret, workspace.String())
 	}
 }
 

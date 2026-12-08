@@ -263,5 +263,6 @@ templ managedWorkspaceUnavailable(data viewmodel.PageData) {
 	@authLayout(data, data.T("managed.recipient_title")) {
 		<h1>{ data.T("managed.recipient_title") }</h1>
 		<div tabindex="-1" autofocus>@molecules.ErrorAlert(data.Error)</div>
+		<p><a class="btn btn-outline btn-sm" href="/">{ data.T("navigation.home") }</a></p>
 	}
 }

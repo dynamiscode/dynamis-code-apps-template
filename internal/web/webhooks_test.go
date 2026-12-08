@@ -282,7 +282,7 @@ func TestWebhookCreateFailureRetainsNonSecretDraft(t *testing.T) {
 	handler, _, auth, service, workspaceID, owner, raw := webhookWebTest(t)
 	ctx := context.Background()
 	principal := mustPrincipal(t, auth, owner.UserID, workspaceID, identity.WebhooksRead)
-	token, err := auth.CreateAPIToken(ctx, principal, "authority", []identity.Permission{"clients:read"}, nil, identity.AuditContext{})
+	token, err := auth.CreateAPIToken(ctx, principal, "authority", []identity.Permission{identity.WorkspaceRead}, nil, identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
 	}
