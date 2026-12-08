@@ -99,7 +99,12 @@ func TestUXCatalogCurrencyPickerNativeSearchAndSelection(t *testing.T) {
 	run(t, tab, chromedp.Focus(`[data-catalog-dialog] details > summary`), chromedp.KeyEvent(kb.Enter))
 	run(t, tab, chromedp.Focus("#catalog-create-currency-search"), chromedp.KeyEvent(strings.ToLower(currency)), chromedp.KeyEvent(kb.Tab), chromedp.KeyEvent(kb.Enter))
 	eventually(t, tab, fmt.Sprintf(`document.querySelector('#catalog-create-name')?.value === %s && document.querySelector('#catalog-create-amount')?.value === '12' && document.querySelector('#catalog-create-currency-search')?.value === %s && [...document.querySelector('#catalog-create-currency').options].some(o => o.value === %s && !o.hidden)`, jsString(name), jsString(strings.ToLower(currency)), jsString(currency)), "native search lost the draft or matching currency")
-	run(t, tab, chromedp.Focus("#catalog-create-currency"), chromedp.KeyEvent(strings.ToLower(currency[:1])))
+	moveUp := eval[bool](t, tab, fmt.Sprintf(`(() => { const select = document.querySelector('#catalog-create-currency'); return [...select.options].findIndex(option => option.value === %s) < select.selectedIndex; })()`, jsString(currency)))
+	key := kb.ArrowDown
+	if moveUp {
+		key = kb.ArrowUp
+	}
+	run(t, tab, chromedp.Click("#catalog-create-currency"), chromedp.KeyEvent(key), chromedp.KeyEvent(kb.Enter))
 	eventually(t, tab, fmt.Sprintf(`document.querySelector('#catalog-create-currency').value === %s`, jsString(currency)), "native keyboard selection failed")
 	click(t, tab, `[data-catalog-dialog] button[type="submit"]:not([formnovalidate])`)
 	eventually(t, tab, fmt.Sprintf(`document.querySelector('#catalog-view')?.textContent.includes(%s) && !document.querySelector('[data-catalog-dialog][open]')`, jsString(name)), "native picker did not create the catalog entry")
