@@ -257,7 +257,7 @@ code { overflow-wrap: anywhere; }
   /* A card's row menu is a touch target first: 2.75rem square with a larger glyph, so it is not a 24px
      speck next to the card content. */
   .list-view-cards > li > details.dropdown > summary.list-row-menu-button { width: 2.75rem; height: 2.75rem; min-height: 2.75rem; padding: 0; font-size: 1.375rem; line-height: 1; }
-  .list-view-cards > li:has(> .list-select) > dl > dd:first-of-type { padding-right: 3rem; }
+  .list-view-cards > li:has(> details.dropdown) > dl > dd:first-of-type { padding-right: 3rem; }
   .list-view-cards .list-initials { display: none; }
   .list-view-cards dl > dt:first-of-type { display: none; }
   .list-view-cards dl > dd:first-of-type { grid-column: 1 / -1; font-size: 1.0625rem; font-weight: 800; }

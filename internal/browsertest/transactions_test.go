@@ -198,6 +198,16 @@ func TestTransactionsEntryJourney(t *testing.T) {
 	click(t, tab, `#transactions-entry-details input[name="confirm_void"]`)
 	click(t, tab, `#transactions-entry-details form[action*="/void"] button[type="submit"]`)
 	eventually(t, tab, `document.querySelector('#transactions-entries-heading')?.parentElement.textContent.includes("Voided")`, "voided entry not shown")
+	run(t, tab, chromedp.EmulateViewport(320, 800))
+	eventually(t, tab, `(() => {
+		const row = document.querySelector('.list-view-cards li');
+		const badge = row?.querySelector('[data-column="description"] .badge');
+		const menu = row?.querySelector('.list-row-menu-button');
+		if (!badge || !menu) return false;
+		const a = badge.getBoundingClientRect(), b = menu.getBoundingClientRect();
+		return a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom;
+	})()`, "void badge overlaps the row action")
+	run(t, tab, chromedp.EmulateViewport(1280, 900))
 	click(t, tab, `.list-view-table tbody tr:first-child .list-row-menu-button`)
 	click(t, tab, `.list-view-table tbody tr:first-child button[name="correction_action"][value^="replace:"]`)
 	eventually(t, tab, `document.querySelector('input[name="replaces_entry_id"]')?.value !== "" && document.querySelector("#transactions-direction")?.value === "in"`, "replacement selection did not prefill the entry form")
