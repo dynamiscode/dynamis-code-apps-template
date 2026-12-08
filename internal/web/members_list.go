@@ -131,6 +131,10 @@ func (h *Handler) renderMembersList(writer http.ResponseWriter, request *http.Re
 	}
 	clearQuery := cloneClientQuery(clearFilters)
 	clearQuery.Del("q")
+	clearPath := request.URL.Path
+	if encoded := clearQuery.Encode(); encoded != "" {
+		clearPath += "?" + encoded
+	}
 	pager := newListPager(request.URL.Path, request.URL.Query(), page, query.Limit, total)
 	formValues := cloneClientQuery(request.URL.Query())
 	formValues.Del("page")
@@ -157,7 +161,7 @@ func (h *Handler) renderMembersList(writer http.ResponseWriter, request *http.Re
 		CurrentPath: request.URL.Path, MemberTotal: total, ListPager: pager,
 		ListColumns: columns, ListRows: rows, ListTotal: total, ListStart: start, Filter: filterView,
 		HasVisibleClientColumns: hasVisibleClientColumns(visible), HasClientFilters: len(query.Filter.Filters) > 0,
-		ClearClientFiltersPath: clientClearFiltersPath(request.URL.Path, clearQuery), ClientQuerySuffix: querySuffix, IsMembersList: true,
+		ClearClientFiltersPath: clearPath, ClientQuerySuffix: querySuffix, IsMembersList: true,
 		MemberListQuery: query, ListSearch: query.Search, ListPreservedQuery: filterView.Preserved,
 		ListLive: true, ListFragment: listResultsFragment(request), ListViews: view.Views, ListViewQuery: view.Query, ListViewBase: view.Base, ListViewRoute: view.Route, ListViewCanShare: view.CanShare, ListViewSaveReason: view.SaveReason,
 	})
