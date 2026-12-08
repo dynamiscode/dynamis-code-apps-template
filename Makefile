@@ -52,7 +52,7 @@ test-postgres:
 test-postgres-routing:
 	sh scripts/test-postgres-routing.sh
 
-lint: fmt-check vet js-check doc-links web-conformance logger-injection commit-msg-hook test-templ-check test-profile-preflight migration-history-guard
+lint: fmt-check vet js-check doc-links web-conformance logger-injection commit-msg-hook test-templ-check test-profile-preflight browser-compile-check migration-history-guard
 
 migration-history-guard:
 	go test ./scripts/check-numeric-history
