@@ -426,7 +426,7 @@ func TestClientsListKeepsServerDraftDuringRefresh(t *testing.T) {
 	}
 	waitVisible(t, tab, "[role=alert]")
 	expectLabelValue(t, tab, "Email", "Ada <ada@example.com>")
-	expectAttribute(t, tab, "#client-new-page form.create", "data-dirty", "true")
+	eventually(t, tab, `document.querySelector("#client-new-page form.create")?.getAttribute("data-dirty") === "true"`, "rejected draft was not marked dirty")
 	expectLabelValue(t, tab, "Display name", "Server draft survives refresh")
 
 	peer := newPeer(t, tab)
