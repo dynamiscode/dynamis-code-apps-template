@@ -23,8 +23,21 @@ type FeatureRestriction struct {
 	Direct                bool
 }
 
+var ErrManagedFeatureStale = errors.New("managed feature restriction changed")
+
+// ManagedFeatureSnapshot returns restrictions and their direct-control revisions from one snapshot.
+func (s *Service) ManagedFeatureSnapshot(ctx context.Context, actor Principal, target WorkspaceID) ([]FeatureRestriction, map[string]int64, error) {
+	revisions := make(map[string]int64)
+	restrictions, err := s.managedFeatureRestrictions(ctx, actor, target, revisions)
+	return restrictions, revisions, err
+}
+
 // ManagedFeatureRestrictions returns restrictions visible to a manager or workspace member.
 func (s *Service) ManagedFeatureRestrictions(ctx context.Context, actor Principal, target WorkspaceID) ([]FeatureRestriction, error) {
+	return s.managedFeatureRestrictions(ctx, actor, target, nil)
+}
+
+func (s *Service) managedFeatureRestrictions(ctx context.Context, actor Principal, target WorkspaceID, revisions map[string]int64) ([]FeatureRestriction, error) {
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable, ReadOnly: true})
 	if err != nil {
 		return nil, err
@@ -36,6 +49,28 @@ func (s *Service) ManagedFeatureRestrictions(ctx context.Context, actor Principa
 		}
 	} else if err := s.authorizeManagedWorkspace(ctx, tx, actor, target, ManagementFeatures); err != nil {
 		return nil, err
+	}
+	if revisions != nil {
+		rows, err := tx.QueryContext(ctx, s.bind(`SELECT feature, revision FROM managed_feature_revisions WHERE workspace_id = ?`), target)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var feature string
+			var revision int64
+			if err := rows.Scan(&feature, &revision); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			revisions[feature] = revision
+		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		if err := rows.Close(); err != nil {
+			return nil, err
+		}
 	}
 	var result []FeatureRestriction
 	seen := map[WorkspaceID]bool{}
@@ -129,13 +164,47 @@ func (s *Service) SetManagedFeatureRestriction(ctx context.Context, actor Princi
 	return tx.Commit()
 }
 
+// SetManagedFeatureRestrictionIfRevision rejects edits based on an obsolete snapshot.
+func (s *Service) SetManagedFeatureRestrictionIfRevision(ctx context.Context, actor Principal, target WorkspaceID, feature string, restricted bool, revision int64, audit AuditContext) error {
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := s.AuthorizeManagedWorkspaceInTx(ctx, tx, actor, target, ManagementFeatures); err != nil {
+		return err
+	}
+	if _, err := s.exec(ctx, tx, `INSERT INTO managed_feature_revisions (workspace_id, feature, revision) VALUES (?, ?, 0) ON CONFLICT (workspace_id, feature) DO NOTHING`, target, feature); err != nil {
+		return err
+	}
+	result, err := s.exec(ctx, tx, `UPDATE managed_feature_revisions SET revision = revision + 1 WHERE workspace_id = ? AND feature = ? AND revision = ?`, target, feature, revision)
+	if err != nil {
+		return err
+	}
+	count, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if count != 1 {
+		return ErrManagedFeatureStale
+	}
+	if err := s.setManagedFeatureRestrictionAuthorizedInTx(ctx, tx, actor, target, feature, restricted, audit); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
 func (s *Service) setManagedFeatureRestrictionInTx(ctx context.Context, tx *sql.Tx, actor Principal, target WorkspaceID, feature string, restricted bool, audit AuditContext) error {
+	if err := s.AuthorizeManagedWorkspaceInTx(ctx, tx, actor, target, ManagementFeatures); err != nil {
+		return err
+	}
+	return s.setManagedFeatureRestrictionAuthorizedInTx(ctx, tx, actor, target, feature, restricted, audit)
+}
+
+func (s *Service) setManagedFeatureRestrictionAuthorizedInTx(ctx context.Context, tx *sql.Tx, actor Principal, target WorkspaceID, feature string, restricted bool, audit AuditContext) error {
 	id, ok := managedFeatureMigrationIDs[feature]
 	if !ok {
 		return ErrForbidden
-	}
-	if err := s.AuthorizeManagedWorkspaceInTx(ctx, tx, actor, target, ManagementFeatures); err != nil {
-		return err
 	}
 	var installed int
 	if err := s.queryRow(ctx, tx, `SELECT COUNT(*) FROM schema_migrations_streamed WHERE stream = 'template' AND migration_id = ?`, id).Scan(&installed); err != nil {

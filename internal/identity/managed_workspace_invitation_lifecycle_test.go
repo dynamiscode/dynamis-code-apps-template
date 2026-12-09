@@ -53,6 +53,51 @@ func TestManagedWorkspaceInvitationResendInvalidatesHandoffs(t *testing.T) {
 	}
 }
 
+func TestManagedWorkspaceInvitationDeliveryTracksCurrentAttempt(t *testing.T) {
+	service, _ := newTestService(t)
+	ctx := context.Background()
+	owner := bootstrapOwner(t, service)
+	actor := mustAuthorize(t, service, owner.UserID, owner.WorkspaceID, InvitationsManage)
+	invite, err := service.CreateManagedWorkspaceInvitation(ctx, actor, "recipient@example.com", ManagementGrants{}, AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertDelivery := func(unknown, failed bool) {
+		t.Helper()
+		invitations, err := service.ListManagedWorkspaceInvitations(ctx, actor)
+		if err != nil || len(invitations) != 1 || invitations[0].DeliveryUnknown != unknown || invitations[0].DeliveryFailed != failed {
+			t.Fatalf("delivery: invitations=%v error=%v, want unknown=%v failed=%v", invitations, err, unknown, failed)
+		}
+	}
+	assertDelivery(true, false)
+	if err := service.RecordManagedWorkspaceInvitationDelivery(ctx, actor, invite.ID, invite.Secret, false, AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	assertDelivery(false, false)
+	secret, err := service.ResendManagedWorkspaceInvitation(ctx, actor, invite.ID, AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertDelivery(true, false)
+	if err := service.RecordManagedWorkspaceInvitationDelivery(ctx, actor, invite.ID, invite.Secret, false, AuditContext{}); !errors.Is(err, ErrInvalidInvitation) {
+		t.Fatalf("stale delivery result: %v", err)
+	}
+	assertDelivery(true, false)
+	if err := service.RecordManagedWorkspaceInvitationDelivery(ctx, actor, invite.ID, secret, true, AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	assertDelivery(false, true)
+	secret, err = service.ResendManagedWorkspaceInvitation(ctx, actor, invite.ID, AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertDelivery(true, false)
+	if err := service.RecordManagedWorkspaceInvitationDelivery(ctx, actor, invite.ID, secret, false, AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	assertDelivery(false, false)
+}
+
 func TestManagedWorkspaceResendUsesCurrentSenderAuthority(t *testing.T) {
 	service, _ := newTestService(t)
 	testManagedWorkspaceResendUsesCurrentSenderAuthority(t, service)

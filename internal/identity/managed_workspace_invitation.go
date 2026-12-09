@@ -73,7 +73,7 @@ func (s *Service) createManagedWorkspaceInvitation(ctx context.Context, actor Pr
 	}
 	now := s.now().UTC()
 	invitation := ManagedWorkspaceInvitation{ManagingWorkspaceID: actor.WorkspaceID, InvitedBy: actor.UserID, Email: email, Grants: grants, CreatedAt: now, ExpiresAt: now.Add(defaultInvitationLifetime), Secret: secret}
-	if err := s.queryRow(ctx, tx, `INSERT INTO managed_workspace_invitations (managing_workspace_id, invited_by_user_id, email, secret_hash, created_at, expires_at, grants) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id`, actor.WorkspaceID, actor.UserID, email, hashSecret(secret), timestamp(now), timestamp(invitation.ExpiresAt), encodeManagementGrants(grants)).Scan(&invitation.ID); err != nil {
+	if err := s.queryRow(ctx, tx, `INSERT INTO managed_workspace_invitations (managing_workspace_id, invited_by_user_id, email, secret_hash, created_at, expires_at, grants, delivery_status) VALUES (?, ?, ?, ?, ?, ?, ?, 'unknown') RETURNING id`, actor.WorkspaceID, actor.UserID, email, hashSecret(secret), timestamp(now), timestamp(invitation.ExpiresAt), encodeManagementGrants(grants)).Scan(&invitation.ID); err != nil {
 		return ManagedWorkspaceInvitation{}, err
 	}
 	if controls != nil {

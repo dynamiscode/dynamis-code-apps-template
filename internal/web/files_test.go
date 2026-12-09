@@ -373,10 +373,19 @@ func TestFileCopyReviewAndRetry(t *testing.T) {
 		t.Fatalf("viewer copy review = %d", viewer.Code)
 	}
 	values := url.Values{"csrf": {env.csrf}, "operationId": {"same-copy-operation"}}
-	for range 2 {
+	var resultID appfiles.FileID
+	for attempt := range 2 {
 		response := request(env.routes, http.MethodPost, path, values, env.cookies, nil)
-		if response.Code != http.StatusSeeOther {
-			t.Fatalf("copy = %d: %s", response.Code, response.Body.String())
+		if attempt == 0 {
+			if err := env.db.QueryRow(`SELECT id FROM files WHERE status = 'ready' AND id != ?`, source).Scan(&resultID); err != nil {
+				t.Fatal(err)
+			}
+		}
+		body := response.Body.String()
+		if response.Code != http.StatusOK || !strings.Contains(body, `role="status">File copied successfully.`) ||
+			!strings.Contains(body, `href="`+env.filesPath()+"/"+resultID.String()+`/content"`) ||
+			!strings.Contains(body, "notes.txt</a>") || strings.Contains(body, `name="operationId"`) {
+			t.Fatalf("copy = %d: %s", response.Code, body)
 		}
 	}
 	var count int
@@ -391,7 +400,7 @@ func TestFileCopyReviewAndRetry(t *testing.T) {
 		t.Fatal(err)
 	}
 	replayed := request(env.routes, http.MethodPost, path, values, env.cookies, nil)
-	if replayed.Code != http.StatusSeeOther {
+	if replayed.Code != http.StatusOK || !strings.Contains(replayed.Body.String(), `href="`+env.filesPath()+"/"+resultID.String()+`/content"`) {
 		t.Fatalf("copy replay after source unavailable = %d: %s", replayed.Code, replayed.Body.String())
 	}
 }

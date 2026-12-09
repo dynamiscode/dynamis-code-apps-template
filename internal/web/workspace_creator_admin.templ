@@ -5,7 +5,7 @@ import "example.com/dynamis-code/apps-template/internal/identity"
 import templates "example.com/dynamis-code/apps-template/internal/web/components/templates"
 import "example.com/dynamis-code/apps-template/internal/web/viewmodel"
 
-templ workspaceCreatorAdministrationView(page viewmodel.PageData, accounts []identity.WorkspaceCreatorAccount, message, workspaceID, creatorID, reference string, incomplete bool, review *creatorAllowanceReview) {
+templ workspaceCreatorAdministrationView(page viewmodel.PageData, accounts []identity.WorkspaceCreatorAccount, message, workspaceID, creatorID, reference string, incomplete bool, review *creatorAllowanceReview, draft *creatorAllowanceDraft) {
 	@templates.DashboardShell(page, templates.DashboardStandalone) {
 		<h1>{ page.T("creator_admin.title") }</h1>
 		<p>{ page.T("creator_admin.description") }</p>
@@ -35,6 +35,7 @@ templ workspaceCreatorAdministrationView(page viewmodel.PageData, accounts []ide
 			</section>
 		} else {
 		for _, account := range accounts {
+			{{ hasDraft := draft != nil && draft.UserID == account.UserID; value := creatorAllowanceValue(account.Limit); if hasDraft { value = draft.Limit } }}
 			<section class="border-b border-base-300 py-4">
 				<h2>{ account.Email }</h2>
 				if incomplete {
@@ -45,11 +46,11 @@ templ workspaceCreatorAdministrationView(page viewmodel.PageData, accounts []ide
 				if account.Limit != nil && account.Count > *account.Limit {
 					<p>{ page.T("creator_admin.over") }</p>
 				}
-				<form method="post" action="/instance/workspace-allowances">
+				<form method="post" action="/instance/workspace-allowances" data-unsaved-warning data-dirty-on-load?={ hasDraft }>
 					<input type="hidden" name="csrf" value={ page.CSRF }/>
 					<input type="hidden" name="user_id" value={ account.UserID.String() }/>
 					<label for={ "limit-" + account.UserID.String() }>{ page.T("creator_admin.label", map[string]any{"email": account.Email}) }</label>
-					<input class="input" id={ "limit-" + account.UserID.String() } name="limit" type="number" min="0" step="1" value={ creatorAllowanceValue(account.Limit) }/>
+					<input class="input" id={ "limit-" + account.UserID.String() } name="limit" type="number" min="0" step="1" value={ value }/>
 					<button class="btn" type="submit">{ page.T("creator_admin.save") }</button>
 				</form>
 			</section>
@@ -58,7 +59,7 @@ templ workspaceCreatorAdministrationView(page viewmodel.PageData, accounts []ide
 		<section class="border-b border-base-300 py-4" aria-labelledby="creator-evidence-heading">
 			<h2 id="creator-evidence-heading">{ page.T("creator_admin.evidence_heading") }</h2>
 			<p>{ page.T("creator_admin.evidence_description") }</p>
-			<form method="post" action="/instance/workspace-allowances">
+			<form method="post" action="/instance/workspace-allowances" data-unsaved-warning data-dirty-on-load?={ workspaceID != "" || creatorID != "" || reference != "" }>
 				<input type="hidden" name="csrf" value={ page.CSRF }/>
 				<input type="hidden" name="action" value="attest"/>
 				<label for="evidence-workspace">{ page.T("creator_admin.evidence_workspace") }</label>

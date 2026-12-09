@@ -165,3 +165,16 @@ func TestMembersListUsesSharedPresentationAndOptInPagination(t *testing.T) {
 		t.Fatalf("saved member column visibility = %d: %s", hidden.Code, hidden.Body.String())
 	}
 }
+
+func TestMembersEmptySearchCanClearAllFilters(t *testing.T) {
+	env := newMembersListTestEnv(t)
+	path := "/workspaces/" + env.workspaceID.String() + "/settings/members"
+	response := request(env.routes, http.MethodGet, path+"?all=1&sort=email&q=absent&role=member", nil, env.cookies, nil)
+	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `href="`+path+`?sort=email">Clear filters</a>`) {
+		t.Fatalf("empty member search did not offer a clear link: %d", response.Code)
+	}
+	cleared := request(env.routes, http.MethodGet, path+"?sort=email", nil, env.cookies, nil)
+	if cleared.Code != http.StatusOK || !strings.Contains(cleared.Body.String(), "owner@example.com") || !strings.Contains(cleared.Body.String(), "participant@example.com") {
+		t.Fatalf("cleared member search did not restore results: %d", cleared.Code)
+	}
+}

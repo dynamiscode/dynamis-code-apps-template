@@ -43,19 +43,23 @@ templ membersPage(data viewmodel.PageData) {
 				<p role="status"><a href={ ownershipPath(data.Workspace.ID) }>{ data.T("ownership.review") }</a></p>
 			}
 		}
-		<section id="member-list" aria-labelledby="members-heading">
+		<section id="member-list" x-data="listScreen" aria-labelledby="members-heading">
 			<h2 id="members-heading" class="sr-only">{ data.T("members.members") }</h2>
-			<p class="status-line" role="status">
-				if data.MemberTotal == 1 {
-					{ data.T("members.count_one") }
-				} else {
-					{ data.T("members.count_other", map[string]any{"count": data.MemberTotal}) }
-				}
-			</p>
+			<p id="member-count" class="status-line" role="status">@memberCount(data)</p>
 			@memberListView(data)
 								</section>
-		<script defer src="/assets/htmx.min.js"></script>
+		if !data.ListLive && data.NavPage != "clients" && data.NavPage != "catalog" {
+			<script defer src="/assets/htmx.min.js"></script>
 		}
+		}
+}
+
+templ memberCount(data viewmodel.PageData) {
+	if data.MemberTotal == 1 {
+		{ data.T("members.count_one") }
+	} else {
+		{ data.T("members.count_other", map[string]any{"count": data.MemberTotal}) }
+	}
 }
 
 templ memberListView(data viewmodel.PageData) {
@@ -64,7 +68,7 @@ templ memberListView(data viewmodel.PageData) {
 			@molecules.ListSearch(data, "members.search", data.ListSearch)
 		}
 		if data.ListHasContent() || len(data.ListViews) > 0 {
-			@organisms.ListViewSwitcher(data)
+			@organisms.ListViewSwitcher(data, false)
 		}
 		if data.ListHasContent() {
 			@organisms.ListAddFilter(data)
@@ -92,6 +96,7 @@ templ memberResults(data viewmodel.PageData) {
 		}
 	</div>
 	if data.ListFragment {
+		<p id="member-count" class="status-line" role="status" hx-swap-oob="true">@memberCount(data)</p>
 		@organisms.ListFilterBarOOB(data)
 		@molecules.ListColumnsBody(data, data.ClientQuerySuffix, true)
 	}
@@ -148,7 +153,7 @@ templ memberActions(data viewmodel.PageData, member identity.MemberSummary, suff
 		<div class="member-actions">
 			<p class="sr-only">{ member.Email }</p>
 			if data.CanTransfer {
-				<form data-webmcp-actions="member-role-update" data-webmcp-id={ member.ID.String() } action={ "/workspaces/"+data.Workspace.ID.String()+"/settings/members" } method="post">
+				<form data-webmcp-actions="member-role-update" data-webmcp-id={ member.ID.String() } action={ "/workspaces/"+data.Workspace.ID.String()+"/settings/members" } method="post" data-unsaved-warning>
 					<input type="hidden" name="csrf" value={ data.CSRF }/><input type="hidden" name="member_id" value={ member.ID.String() }/>
 					@atoms.Select(atoms.SelectProps{
 						ID: "role-"+member.ID.String()+"-"+suffix, Name: "role", Label: data.T("members.admin_status"),
@@ -184,5 +189,25 @@ templ memberActions(data viewmodel.PageData, member identity.MemberSummary, suff
 				</form>
 			}
 		</div>
+	}
+}
+
+templ memberMutationErrorPage(data viewmodel.PageData, member identity.MemberSummary, found bool, blind bool, blindID string) {
+	@templates.DashboardShell(data, templates.DashboardSettings) {
+		@molecules.PageHeading(data.T("members.members"), data.T("navigation.settings_access"))
+		@molecules.ErrorAlert(data.Error)
+		<a class="link" href={ "/workspaces/" + data.Workspace.ID.String() + "/settings/members" }>{ data.T("members.assignment_back") }</a>
+		if blind {
+			<form action={ "/workspaces/" + data.Workspace.ID.String() + "/settings/members" } method="post">
+				<input type="hidden" name="csrf" value={ data.CSRF }/>
+				@atoms.PlainInput(atoms.InputProps{ID: "member-id", Label: data.T("members.member_id"), Name: "member_id", Value: blindID, Required: true})
+				<p>{ data.T("members.blind_remove_consequence") }</p>
+				<label><input class="checkbox" type="checkbox" name="confirm_remove" value="yes" required/> { data.T("members.remove_confirm") }</label>
+				@molecules.SubmitButton(data.T("members.remove"), templ.Attributes{"name": "action", "value": "remove"})
+			</form>
+		} else if found {
+			<p>{ member.Email }</p>
+			@memberActions(data, member, "error")
+		}
 	}
 }

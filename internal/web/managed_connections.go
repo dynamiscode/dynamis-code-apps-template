@@ -32,7 +32,11 @@ func (h *Handler) managedConnectionsPage(w http.ResponseWriter, r *http.Request)
 	}
 	view, err := service.Managed(r.Context(), actor, target)
 	if err != nil {
-		h.renderError(w, http.StatusForbidden)
+		if errors.Is(err, identity.ErrForbidden) {
+			h.renderError(w, http.StatusForbidden)
+		} else {
+			h.renderError(w, http.StatusInternalServerError)
+		}
 		return
 	}
 	data := managedConnectionsPageData{View: view, Path: r.URL.Path}

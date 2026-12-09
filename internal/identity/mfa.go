@@ -13,6 +13,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -215,6 +216,11 @@ func (s *Service) BeginMFALoginWithMethod(ctx context.Context, userID UserID, au
 	return challenge, nil
 }
 
+func (s *Service) CancelMFALogin(ctx context.Context, token string) error {
+	_, err := s.exec(ctx, s.db, "UPDATE mfa_challenges SET consumed_at = ? WHERE token_hash = ? AND purpose = ? AND consumed_at IS NULL", timestamp(s.now().UTC()), hashSecret(token), "login")
+	return err
+}
+
 func (s *Service) MFALoginOptions(ctx context.Context, token string) (MFALoginChallenge, error) {
 	challenge, _, err := s.loadChallenge(ctx, token, "login")
 	if err != nil {
@@ -294,8 +300,10 @@ func (s *Service) BeginTOTPEnrollment(ctx context.Context, userID UserID, sessio
 func (s *Service) CompleteTOTPEnrollment(ctx context.Context, sessionID, token, code string, audit AuditContext) ([]string, error) {
 	challenge, secret, err := s.loadChallenge(ctx, token, "totp_enrollment")
 	if err != nil {
-		s.auditMFAChallengeFailure(ctx, token, "totp_enrollment", "totp_enrollment", audit)
-		return nil, ErrInvalidMFAChallenge
+		if errors.Is(err, ErrInvalidMFAChallenge) {
+			s.auditMFAChallengeFailure(ctx, token, "totp_enrollment", "totp_enrollment", audit)
+		}
+		return nil, err
 	}
 	if challenge.sessionID != sessionID {
 		s.auditMFAFailure(ctx, challenge, "totp_enrollment", audit)
@@ -385,8 +393,10 @@ func (s *Service) BeginPasskeyEnrollment(ctx context.Context, userID UserID, ses
 func (s *Service) CompletePasskeyEnrollment(ctx context.Context, userID UserID, sessionID, token, name string, request *http.Request, audit AuditContext) ([]string, error) {
 	challenge, _, err := s.loadChallenge(ctx, token, "passkey_enrollment")
 	if err != nil {
-		s.auditMFAChallengeFailure(ctx, token, "passkey_enrollment", "passkey_enrollment", audit)
-		return nil, ErrInvalidMFAChallenge
+		if errors.Is(err, ErrInvalidMFAChallenge) {
+			s.auditMFAChallengeFailure(ctx, token, "passkey_enrollment", "passkey_enrollment", audit)
+		}
+		return nil, err
 	}
 	if challenge.UserID != userID || challenge.sessionID != sessionID {
 		s.auditMFAFailure(ctx, challenge, "passkey_enrollment", audit)
@@ -460,8 +470,10 @@ func (s *Service) CompletePasskeyEnrollment(ctx context.Context, userID UserID, 
 func (s *Service) CompleteTOTPLogin(ctx context.Context, token, code string, audit AuditContext) (NewSession, error) {
 	challenge, secret, err := s.loadChallenge(ctx, token, "login")
 	if err != nil {
-		s.auditMFAChallengeFailure(ctx, token, "login", "totp", audit)
-		return NewSession{}, ErrInvalidMFAChallenge
+		if errors.Is(err, ErrInvalidMFAChallenge) {
+			s.auditMFAChallengeFailure(ctx, token, "login", "totp", audit)
+		}
+		return NewSession{}, err
 	}
 	if !s.reserveMFAAttempt(ctx, challenge.ID) {
 		s.auditMFAFailure(ctx, challenge, "totp", audit)
@@ -477,8 +489,10 @@ func (s *Service) CompleteTOTPLogin(ctx context.Context, token, code string, aud
 func (s *Service) CompleteRecoveryLogin(ctx context.Context, token, code string, audit AuditContext) (NewSession, error) {
 	challenge, _, err := s.loadChallenge(ctx, token, "login")
 	if err != nil {
-		s.auditMFAChallengeFailure(ctx, token, "login", "recovery", audit)
-		return NewSession{}, ErrInvalidMFAChallenge
+		if errors.Is(err, ErrInvalidMFAChallenge) {
+			s.auditMFAChallengeFailure(ctx, token, "login", "recovery", audit)
+		}
+		return NewSession{}, err
 	}
 	if !s.reserveMFAAttempt(ctx, challenge.ID) {
 		s.auditMFAFailure(ctx, challenge, "recovery", audit)
@@ -532,8 +546,10 @@ func (s *Service) CompleteRecoveryLogin(ctx context.Context, token, code string,
 func (s *Service) CompletePasskeyLogin(ctx context.Context, token string, request *http.Request, audit AuditContext) (NewSession, error) {
 	challenge, _, err := s.loadChallenge(ctx, token, "login")
 	if err != nil {
-		s.auditMFAChallengeFailure(ctx, token, "login", "passkey", audit)
-		return NewSession{}, ErrInvalidMFAChallenge
+		if errors.Is(err, ErrInvalidMFAChallenge) {
+			s.auditMFAChallengeFailure(ctx, token, "login", "passkey", audit)
+		}
+		return NewSession{}, err
 	}
 	if challenge.webauthnJSON == "" {
 		s.auditMFAFailure(ctx, challenge, "passkey", audit)
@@ -829,8 +845,11 @@ func (s *Service) loadChallenge(ctx context.Context, token, purpose string) (loa
 	var consumed sql.NullString
 	var provider sql.NullString
 	err := s.queryRow(ctx, s.db, "SELECT id, user_id, session_id, auth_method, oidc_provider_id, webauthn_session_json, encrypted_secret, attempts, expires_at, consumed_at FROM mfa_challenges WHERE token_hash = ? AND purpose = ?", hashSecret(token), purpose).Scan(&c.ID, &c.UserID, &sessionID, &c.authMethod, &provider, &webauthn, &encrypted, &c.attempts, &expires, &consumed)
-	if err != nil {
+	if errors.Is(err, sql.ErrNoRows) {
 		return loadedChallenge{}, "", ErrInvalidMFAChallenge
+	}
+	if err != nil {
+		return loadedChallenge{}, "", err
 	}
 	c.sessionID = sessionID.String
 	c.oidcProviderID = provider.String
@@ -854,7 +873,11 @@ func (s *Service) loadChallenge(ctx context.Context, token, purpose string) (loa
 	}
 	if purpose == "login" && secret == "" {
 		var encryptedSecret string
-		if err := s.queryRow(ctx, s.db, "SELECT encrypted_secret FROM mfa_totp WHERE user_id = ?", c.UserID).Scan(&encryptedSecret); err == nil {
+		err := s.queryRow(ctx, s.db, "SELECT encrypted_secret FROM mfa_totp WHERE user_id = ?", c.UserID).Scan(&encryptedSecret)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return loadedChallenge{}, "", err
+		}
+		if err == nil {
 			bytes, err := s.decrypt(encryptedSecret)
 			if err != nil {
 				return loadedChallenge{}, "", ErrInvalidMFAChallenge

@@ -203,6 +203,8 @@ type PageData struct {
 	InvitationEmail                  string
 	InvitationLifetime               string
 	InvitationReplacement            string
+	InvitationDraftRole              identity.Role
+	InvitationDraftRoleIDs           map[identity.WorkspaceRoleID]bool
 	InvitationCanAdmin               bool
 	InvitationCanRead                bool
 	InvitationProcessed              bool
@@ -221,6 +223,7 @@ type PageData struct {
 	AuditLazy                        bool
 	Profile                          identity.UserProfile
 	NotificationPreferences          []identity.NotificationPreference
+	AccountNotificationDraft         struct{ Type, Enabled string }
 	WorkspaceNotificationPreferences []identity.NotificationPreference
 	Notifications                    []identity.Notification
 	NotificationCursor               string
@@ -274,6 +277,9 @@ type PageData struct {
 	WebhookSecretKeyConfigured       bool
 	WebhookReadbackFailed            bool
 	WebhookCreateNonce               string
+	WebhookDraftName                 string
+	WebhookDraftURL                  string
+	WebhookDraftEvents               map[string]bool
 	WebhookRotateNonce               string
 	WebhookRotateNonces              map[webhooks.WebhookID]string
 }

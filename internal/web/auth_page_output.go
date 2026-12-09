@@ -22,6 +22,7 @@ const (
 	authPagePasswordReset
 	authPageMFAView
 	authPageMFAExpired
+	authPageMFACanceled
 	authPageMFAVerified
 	authPagePasskeyVerified
 	authPageVerification
@@ -40,6 +41,7 @@ const (
 	authPageThemeChanged
 	authPageLanguage
 	authPageSessions
+	authPageSessionsConflict
 	authPageSecurity
 	authPageLocaleCleared
 )
@@ -65,6 +67,7 @@ type authPageOutput struct {
 	expires               time.Time
 	oidcBrowser           string
 	clearOIDC             bool
+	loginCSRF             bool
 	clearOwnershipContext bool
 	ownershipProof        string
 	oidcTransaction       identity.OIDCTransaction
@@ -97,7 +100,7 @@ func (h *Handler) serveAuthPage(view func(*http.Request) authPageOutput) http.Ha
 		}
 		switch result.kind {
 		case authPageLogin:
-			if result.status == http.StatusOK {
+			if result.status == http.StatusOK || result.loginCSRF {
 				h.setCookie(writer, "login_csrf", result.data.CSRF, time.Now().Add(10*time.Minute), true)
 			}
 			h.render(writer, result.status, "login.html", result.data)
@@ -134,9 +137,13 @@ func (h *Handler) serveAuthPage(view func(*http.Request) authPageOutput) http.Ha
 				h.setMFAFormCookie(writer, result.data.CSRF, result.expires)
 			}
 			h.render(writer, result.status, "mfa.html", result.data)
-		case authPageMFAExpired:
+		case authPageMFAExpired, authPageMFACanceled:
 			h.clearMFAChallengeCookies(writer)
-			h.redirect(writer, request, "/login")
+			if result.kind == authPageMFAExpired {
+				h.redirect(writer, request, "/login?mfa=ended")
+			} else {
+				h.redirect(writer, request, "/login")
+			}
 		case authPageMFAVerified:
 			h.redirect(writer, request, h.completeMFASession(writer, request, result.session))
 		case authPagePasskeyVerified:
@@ -209,6 +216,13 @@ func (h *Handler) serveAuthPage(view func(*http.Request) authPageOutput) http.Ha
 			h.redirect(writer, request, result.target)
 		case authPageSessions:
 			h.render(writer, http.StatusOK, "sessions-page", result.data)
+		case authPageSessionsConflict:
+			h.localizePage(writer, &result.data)
+			result.data.ReturnPath = "/sessions"
+			writer.Header().Set("Content-Type", "text/html; charset=utf-8")
+			writer.Header().Set("Cache-Control", "no-store")
+			writer.WriteHeader(result.status)
+			_ = sessionsPage(result.data, "", time.Now()).Render(request.Context(), writer)
 		case authPageSecurity:
 			h.render(writer, result.status, "security-page", result.data)
 		case authPageError:
@@ -236,10 +250,14 @@ func (h *Handler) loginView(request *http.Request) authPageOutput {
 	if err != nil {
 		return authPageOutput{status: http.StatusInternalServerError}
 	}
-	return authPageOutput{kind: authPageLogin, status: http.StatusOK, data: viewmodel.PageData{
+	data := viewmodel.PageData{
 		Title: "Sign in", CSRF: token, OIDCProviders: h.providers(),
 		ReturnTo: h.invitationLoginReturnTo(request, request.URL.Query().Get("return_to")),
-	}}
+	}
+	if request.URL.Query().Get("mfa") == "ended" {
+		data.Error = h.catalog.Translate(h.resolvePageLocale(request.Context(), data), "errors.mfa_ended", nil)
+	}
+	return authPageOutput{kind: authPageLogin, status: http.StatusOK, data: data}
 }
 
 func (h *Handler) setupView(request *http.Request) authPageOutput {

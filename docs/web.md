@@ -20,13 +20,17 @@ matches another client in the workspace by email or phone.
 
 Catalog profile: `/workspaces/{workspaceId}/catalog` lists active entries and their unconverted price options for workspace resource readers, with an option to include archived entries. Owners and admins can create, edit, archive, unarchive, or delete unused entries and add, edit, or remove fixed or manual prices; members and viewers see no write controls. Fixed amounts are non-negative decimals, while manual options have no preset amount. Creation requires an initial price; removing the last price is rejected. New rows can only be added to active entries. To repair a legacy price-less entry, show archived entries, unarchive it if necessary, add its actual price, and archive it again if appropriate; no prices are invented. Entries reported in use cannot be deleted and should be archived, and booked entries are protected; sale linkage remains deferred. Catalog entries and prices are scoped to their workspace. Workspace home and workspace sidebar link to the enabled catalog. Catalog navigation was previously omitted from the sidebar because feature availability was not populated consistently across pages; keep the shared page data feature flag populated and mark the catalog page current.
 
+With JavaScript, the catalog status filter updates the list without a full
+page reload. The ordinary filter form remains available without JavaScript.
+
 When creating a catalog entry, an entered amount creates a fixed price; an empty amount creates a manual price. Currency and other price options are under advanced settings.
 
 Workspace currency settings are available independently of the Catalog profile.
 Resource readers can view enabled currencies; owners and admins can enable a
 currency from the static list, disable currencies, and choose one default.
-Search and selection work without JavaScript. Existing amounts retain their
-currency and precision.
+With JavaScript, currency search retains unsaved settings and shows a retryable
+error if the search fails. Search and selection also work without JavaScript.
+Existing amounts retain their currency and precision.
 
 Catalog profile: the resource schedule shows bookings in the workspace time zone. Writers can select a catalog entry and start time; readers see the schedule without booking controls. Invalid, overlapping, and out-of-hours requests retain the draft and show an error.
 
@@ -42,6 +46,9 @@ Transaction entries require a short description separate from the optional note.
 Historical entries without one show a localized link to their details. Detail
 dialogs preserve the list context, with ordinary navigation when JavaScript is
 unavailable. Rejected submissions and client-picker requests retain the draft.
+With JavaScript, transaction search, sorting, and page-size changes update the
+list in place while retaining the current filters. Record and correction
+submissions still require server confirmation.
 Owners and administrators can edit individual fields on active entries; each
 save checks the entry revision and records an audit event. Conflicts retain the
 draft for explicit retry. Currency changes preserve the exact numeric amount,
@@ -49,6 +56,8 @@ never exchange it, and reject precision loss.
 
 Member and invitation pages explain role permissions, ownership transfer,
 invited-email matching, and safe recovery for unavailable links.
+With JavaScript, changing a live member list warns before discarding an
+unsubmitted role selection.
 Settings groups general and email setup, member access, API tokens, webhooks,
 SCIM, exports, and audit history into role-aware sidebar sections.
 For workspace resource readers, workspace home shows overdue and due-today action counts (UTC), up to five individual actions in each category, and paginated counts of work in open stages, including archived stages. Preview links open the engagement; view-all links open the corresponding action queue filter. Counts link to the queue or stage-filtered engagement list. These links work without JavaScript.
@@ -129,9 +138,13 @@ retry against the observed current version. The Clients list links to the shared
 open-stage actions due today or earlier (UTC); readers can filter by overdue,
 today, upcoming, undated, completed, and owner, and navigate pages without
 JavaScript. Upcoming, undated, and completed views include closed stages.
+With JavaScript, filters and pagination update the queue in place and preserve
+browser history. Changing the queue with an unsaved reschedule date asks for
+confirmation before replacing the draft.
 Writers can reschedule or complete an active action, or reopen a completed action,
 from the queue without JavaScript. Rescheduling changes only the optional due date.
 A stale reschedule or invalid date preserves the submitted date on a recovery page.
+With JavaScript, leaving an edited reschedule form warns about the unsaved date.
 When an action remains, the page shows its current text and date and offers an
 explicit retry against the observed version, even outside the original filter. If
 no action remains, it shows the submitted date without a retry. Other stale actions
@@ -307,7 +320,9 @@ Baseline browser surfaces:
   `internal/browsertest/account_test.go`. `/security` uses `security.templ` and
   `security_templ.go` with the shared account layout to manage MFA factors,
   recovery codes, passkey removal, and reauthenticated OIDC linking. Factor removal
-  uses progressive confirmation; one-time enrollment secrets appear only in their active states.
+  requires explicit confirmation, checked by the server even without JavaScript.
+  Passkey enrollment requires JavaScript and a supported browser; one-time
+  enrollment secrets appear only in their active states.
 - `/account` edits profile preferences, changes a local password, requests email
   verification, and deletes the account after current-password reauthentication
   and an explicit confirmation checkbox. The server rejects deletion without

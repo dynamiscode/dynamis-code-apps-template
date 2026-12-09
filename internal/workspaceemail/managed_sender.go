@@ -20,7 +20,11 @@ func (s *Service) wrapManagedSender(sender appmail.Sender, target, manager ident
 	if manager == 0 {
 		return sender
 	}
-	return &managedSender{service: s, sender: sender, target: target, manager: manager, version: stamp(version)}
+	managed := &managedSender{service: s, sender: sender, target: target, manager: manager, version: stamp(version)}
+	if tracker, ok := sender.(appmail.SubmissionTracker); ok {
+		return &managedTrackedSender{managedSender: managed, tracker: tracker}
+	}
+	return managed
 }
 
 func (s *Service) managedResolutionError(ctx context.Context, target, manager identity.WorkspaceID, version time.Time, err error) error {
@@ -54,4 +58,17 @@ func (s *managedSender) SendIdempotent(ctx context.Context, recipient, subject, 
 		return s.record(ctx, sender.SendIdempotent(ctx, recipient, subject, body, key))
 	}
 	return s.Send(ctx, recipient, subject, body)
+}
+
+type managedTrackedSender struct {
+	*managedSender
+	tracker appmail.SubmissionTracker
+}
+
+func (s *managedTrackedSender) SendTracked(ctx context.Context, recipient, subject, body, reference string) error {
+	return s.record(ctx, s.tracker.SendTracked(ctx, recipient, subject, body, reference))
+}
+
+func (s *managedTrackedSender) SubmissionAccepted(ctx context.Context, recipient, reference string) (bool, error) {
+	return s.tracker.SubmissionAccepted(ctx, recipient, reference)
 }

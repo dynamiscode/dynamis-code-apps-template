@@ -101,13 +101,13 @@ templ schedulingPage(data viewmodel.PageData, resources []scheduling.Resource, z
    <form method="post" action={ templ.SafeURL("/workspaces/"+data.Workspace.ID.String()+"/scheduling/target") } class="card bg-base-100 p-4 space-y-3 max-w-xl">
     <input type="hidden" name="csrf" value={ data.CSRF }/>
     <input type="hidden" name="operation" value="edit"/>
-    @molecules.EntryField(molecules.EntryFieldProps{ID: "scheduling-target-id", Label: data.T("scheduling.name") + " ID"}) {
-     <input id="scheduling-target-id" class="input input-bordered" name="resource_id" required/>
+    @molecules.EntryField(molecules.EntryFieldProps{ID: "scheduling-target-id", Label: data.T("scheduling.name") + " ID", Value: draft.resourceID}) {
+     <input id="scheduling-target-id" class="input input-bordered" name="resource_id" value={ draft.resourceID } required/>
     }
-    @molecules.EntryField(molecules.EntryFieldProps{ID: "scheduling-target-name", Label: data.T("scheduling.name")}) {
-     <input id="scheduling-target-name" class="input input-bordered" name="name" required/>
+    @molecules.EntryField(molecules.EntryFieldProps{ID: "scheduling-target-name", Label: data.T("scheduling.name"), Value: draft.name}) {
+     <input id="scheduling-target-name" class="input input-bordered" name="name" value={ draft.name } required/>
     }
-    @schedulingUser(data, members, "", "scheduling-target-user")
+    @schedulingUser(data, members, draft.userID, "scheduling-target-user")
     <button class="btn btn-primary w-fit" type="submit">{ data.T("common.save") }</button>
    </form>
   }
@@ -117,7 +117,7 @@ templ schedulingPage(data viewmodel.PageData, resources []scheduling.Resource, z
   } else {
    <ul class="space-y-2">
     for _, resource := range resources {
-     <li class="card bg-base-100 p-4"><strong>{ resource.Name }</strong>
+     <li class="card bg-base-100 p-4 breakable"><strong>{ resource.Name }</strong>
       if principal.Permissions["bookings:read"] {
       <h2 class="font-semibold">{ data.T("scheduling.bookings") }</h2>
       if len(bookings[resource.ID]) == 0 {
@@ -180,7 +180,7 @@ templ schedulingPage(data viewmodel.PageData, resources []scheduling.Resource, z
            </form>
           }
           if principal.Permissions["bookings:update"] && booking.Status == scheduling.BookingBooked {
-           <form method="post" action={ templ.SafeURL("/workspaces/"+data.Workspace.ID.String()+"/scheduling/"+resource.ID.String()+"/bookings/"+booking.ID.String()+"/status") }>
+           <form method="post" action={ templ.SafeURL("/workspaces/"+data.Workspace.ID.String()+"/scheduling/"+resource.ID.String()+"/bookings/"+booking.ID.String()+"/status") } class="flex flex-wrap gap-2">
             <input type="hidden" name="csrf" value={ data.CSRF }/>
             <button class="btn btn-sm" name="status" value="done">{ data.T("scheduling.done") }</button>
             <button class="btn btn-sm" name="status" value="cancelled">{ data.T("scheduling.cancelled") }</button>
@@ -193,21 +193,25 @@ templ schedulingPage(data viewmodel.PageData, resources []scheduling.Resource, z
       }
       }
       if principal.Permissions["bookings:create"] && principal.Permissions["bookings:read"] && principal.Permissions["working_hours:read"] && len(entries) > 0 {
+       {{ bookingEntry, bookingEngagement, bookingStart := "", "", "" }}
+       if draft.action == "booking" && draft.resourceID == resource.ID.String() {
+        {{ bookingEntry, bookingEngagement, bookingStart = draft.entryID, draft.engagementID, draft.start }}
+       }
        <details open?={ draft.action == "booking" && draft.resourceID == resource.ID.String() }><summary class="btn btn-sm">{ data.T("scheduling.book") }</summary>
         <form method="post" action={ templ.SafeURL("/workspaces/"+data.Workspace.ID.String()+"/scheduling/"+resource.ID.String()+"/bookings") } class="space-y-3">
          <input type="hidden" name="csrf" value={ data.CSRF }/>
-         @molecules.EntryField(molecules.EntryFieldProps{ID: "booking-entry-" + resource.ID.String(), Label: data.T("scheduling.entry"), Value: draft.entryID, SearchLabel: data.T("ui.search")}) {
+         @molecules.EntryField(molecules.EntryFieldProps{ID: "booking-entry-" + resource.ID.String(), Label: data.T("scheduling.entry"), Value: bookingEntry, SearchLabel: data.T("ui.search")}) {
           <select id={ "booking-entry-" + resource.ID.String() } class="select select-bordered" name="entry_id" required data-entry-picker>
            for _, entry := range entries {
-            <option value={ entry.ID.String() } selected?={ draft.entryID == entry.ID.String() }>{ entry.Name }</option>
+            <option value={ entry.ID.String() } selected?={ bookingEntry == entry.ID.String() }>{ entry.Name }</option>
            }
           </select>
          }
          if len(engagements) > 0 {
-          @schedulingEngagement(data, engagements, draft.engagementID, "booking-new-engagement-" + resource.ID.String())
+          @schedulingEngagement(data, engagements, bookingEngagement, "booking-new-engagement-" + resource.ID.String())
          }
-         @molecules.EntryField(molecules.EntryFieldProps{ID: "booking-new-start-" + resource.ID.String(), Label: data.T("scheduling.start") + " (" + zone + ")", Value: draft.start}) {
-          <input id={ "booking-new-start-" + resource.ID.String() } class="input input-bordered" type="datetime-local" name="start" value={ draft.start } required/>
+         @molecules.EntryField(molecules.EntryFieldProps{ID: "booking-new-start-" + resource.ID.String(), Label: data.T("scheduling.start") + " (" + zone + ")", Value: bookingStart}) {
+          <input id={ "booking-new-start-" + resource.ID.String() } class="input input-bordered" type="datetime-local" name="start" value={ bookingStart } required/>
          }
          <button class="btn btn-primary" type="submit">{ data.T("scheduling.book") }</button>
         </form>

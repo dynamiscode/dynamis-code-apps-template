@@ -1,7 +1,9 @@
 package web
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
 	"crypto/subtle"
 	"embed"
 	"encoding/base64"
@@ -37,7 +39,7 @@ import (
 )
 
 //go:embed assets/app.css assets/clients.css assets/components.css assets/tokens.css assets/no-javascript.css
-//go:embed assets/alpine-components.js assets/htmx.min.js assets/js/alpine.min.js
+//go:embed assets/alpine-components.js assets/htmx.min.js assets/js/alpine.min.js assets/dashboard-navigation.js
 //go:embed assets/notes-editor.js assets/notes-editor.css
 var files embed.FS
 
@@ -193,6 +195,7 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("POST /mfa/totp", h.serveAuthPage(h.mfaTOTP))
 	mux.HandleFunc("POST /mfa/recovery", h.serveAuthPage(h.mfaRecovery))
 	mux.HandleFunc("POST /mfa/passkey", h.serveAuthPage(h.mfaPasskey))
+	mux.HandleFunc("POST /mfa/cancel", h.serveAuthPage(h.mfaCancel))
 	mux.HandleFunc("GET /setup", h.serveAuthPage(h.setupView))
 	mux.HandleFunc("POST /setup", h.serveAuthPage(h.setupSubmission))
 	mux.HandleFunc("POST /logout", h.serveAuthPage(h.logout))
@@ -429,10 +432,18 @@ func (h *Handler) setupSubmission(request *http.Request) authPageOutput {
 	if !available {
 		return authPageOutput{status: http.StatusNotFound}
 	}
-	if err := request.ParseForm(); err != nil || !h.validSetupCSRF(request) {
+	if err := request.ParseForm(); err != nil {
 		return h.setupOutput(http.StatusForbidden, viewmodel.PageData{
 			Title: "Set up Dynamis Code", Error: "The setup form expired. Reload and try again.",
 		})
+	}
+	data := viewmodel.PageData{
+		Title: "Set up Dynamis Code", Email: request.FormValue("email"),
+		WorkspaceName: request.FormValue("workspace"), WorkspaceLocale: request.FormValue("workspace_locale"),
+	}
+	if !h.validSetupCSRF(request) {
+		data.Error = "The setup form expired. Reload and try again."
+		return h.setupOutput(http.StatusForbidden, data)
 	}
 	token := request.FormValue("setup_token")
 	switch request.FormValue("setup_token_format") {
@@ -448,13 +459,8 @@ func (h *Handler) setupSubmission(request *http.Request) authPageOutput {
 		token = ""
 	}
 	if h.setupTokenHash != "" && !identity.EqualSecretHash(token, h.setupTokenHash) {
-		return h.setupOutput(http.StatusForbidden, viewmodel.PageData{
-			Title: "Set up Dynamis Code", Error: "The setup token is invalid.",
-		})
-	}
-	data := viewmodel.PageData{
-		Title: "Set up Dynamis Code", Email: request.FormValue("email"),
-		WorkspaceName: request.FormValue("workspace"), WorkspaceLocale: request.FormValue("workspace_locale"),
+		data.Error = "The setup token is invalid."
+		return h.setupOutput(http.StatusForbidden, data)
 	}
 	if request.FormValue("password") != request.FormValue("password_confirmation") {
 		data.Error = "The passwords do not match."
@@ -635,6 +641,14 @@ func (h *Handler) renderHome(writer http.ResponseWriter, request *http.Request, 
 }
 
 func (h *Handler) workspaceHome(writer http.ResponseWriter, request *http.Request) {
+	writer.Header().Set("Cache-Control", "no-store")
+	writer.Header().Add("Vary", "X-Dashboard-Fragment")
+	writer.Header().Add("Vary", "Accept-Language")
+	if request.Method == http.MethodGet && request.Header.Get("X-Dashboard-Fragment") == "1" {
+		if state, ok := writer.(*localeWriter); ok {
+			state.suppressThemeCookie = true
+		}
+	}
 	workspaceID := identity.ParseWorkspaceIDOrZero(request.PathValue("workspaceId"))
 	principal, session, csrf, ok := h.workspaceSession(writer, request, workspaceID, identity.WorkspaceRead)
 	if !ok {
@@ -661,24 +675,73 @@ func (h *Handler) workspaceHome(writer http.ResponseWriter, request *http.Reques
 			}
 		}
 		dashboard, err := h.engagement.Dashboard(request.Context(), principal, workspaceID, page, 20)
-		if err != nil {
-			if errors.Is(err, identity.ErrForbidden) {
-				h.renderError(writer, http.StatusForbidden)
-			} else {
-				h.renderError(writer, http.StatusInternalServerError)
-			}
+		if err != nil && !errors.Is(err, identity.ErrForbidden) {
+			h.renderError(writer, http.StatusInternalServerError)
 			return
 		}
-		data.EngagementDashboard = &dashboard
-		path := "/workspaces/" + workspaceID.String() + "?page="
-		if page > 1 {
-			data.DashboardPrevious = path + strconv.Itoa(page-1)
-		}
-		if dashboard.HasMore && page < clients.MaxListPage {
-			data.DashboardNext = path + strconv.Itoa(page+1)
+		if err == nil {
+			data.EngagementDashboard = &dashboard
+			path := "/workspaces/" + workspaceID.String() + "?page="
+			if page > 1 {
+				data.DashboardPrevious = path + strconv.Itoa(page-1)
+			}
+			if dashboard.HasMore && page < clients.MaxListPage {
+				data.DashboardNext = path + strconv.Itoa(page+1)
+			}
 		}
 	}
+	if request.Method == http.MethodGet && request.Header.Get("X-Dashboard-Fragment") == "1" {
+		data.CSRF = ""
+		data.FilesEnabled = h.files != nil
+		data.ClientsEnabled = h.clients != nil
+		data.CatalogEnabled = h.catalogService != nil
+		data.SchedulingEnabled = h.scheduling != nil
+		data.SingleWorkspace = h.workspaceMode == config.WorkspaceModeSingle
+		h.localizePage(writer, &data)
+		var body dashboardFragmentBuffer
+		if err := workspaceHomeFragment(data).Render(request.Context(), &body); err != nil {
+			h.renderError(writer, http.StatusInternalServerError)
+			return
+		}
+		hash := sha256.New()
+		fmt.Fprintf(hash, "%s\x00", session.UserID.String())
+		_, _ = hash.Write(body.buffer.Bytes())
+		writer.Header().Set("ETag", fmt.Sprintf("\"%x\"", hash.Sum(nil)))
+		writer.Header().Set("Cache-Control", "private, no-cache")
+		writer.Header().Set("Content-Type", "text/html; charset=utf-8")
+		// Dashboard fragments are whole documents for htmx, not byte ranges.
+		request = request.Clone(request.Context())
+		request.Header.Del("Range")
+		request.Header.Del("If-Range")
+		http.ServeContent(dashboardFragmentWriter{writer}, request, "", time.Time{}, bytes.NewReader(body.buffer.Bytes()))
+		return
+	}
 	h.render(writer, http.StatusOK, "workspace-home", data)
+}
+
+const maxDashboardFragmentBytes = 4 << 20
+
+type dashboardFragmentBuffer struct {
+	buffer bytes.Buffer
+}
+
+func (b *dashboardFragmentBuffer) Write(p []byte) (int, error) {
+	if len(p) > maxDashboardFragmentBytes-b.buffer.Len() {
+		return 0, errors.New("dashboard fragment exceeds size limit")
+	}
+	return b.buffer.Write(p)
+}
+
+type dashboardFragmentWriter struct {
+	http.ResponseWriter
+}
+
+func (w dashboardFragmentWriter) WriteHeader(status int) {
+	if status != http.StatusOK && status != http.StatusNotModified {
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Del("ETag")
+	}
+	w.ResponseWriter.WriteHeader(status)
 }
 
 func (h *Handler) mutationPrincipal(
@@ -717,6 +780,10 @@ func (h *Handler) workspaceSession(
 	)
 	if err != nil {
 		if errors.Is(err, identity.ErrMFARequired) {
+			if request.Method == http.MethodGet && request.Header.Get("X-Dashboard-Fragment") == "1" && request.URL.Path == "/workspaces/"+workspaceID.String() {
+				h.renderError(writer, http.StatusUnauthorized)
+				return identity.Principal{}, identity.Session{}, "", false
+			}
 			returnTo := "/"
 			if request.Method == http.MethodGet {
 				returnTo = request.URL.RequestURI()

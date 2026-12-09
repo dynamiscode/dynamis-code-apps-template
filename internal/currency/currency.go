@@ -9,10 +9,12 @@ import (
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/database"
 	cldr "golang.org/x/text/currency"
+	sqlite3 "modernc.org/sqlite/lib"
 )
 
 var ErrInvalidInput = errors.New("invalid currency configuration")
 var ErrInUse = errors.New("currency is in use")
+var ErrConflict = errors.New("currency configuration changed")
 
 type Currency struct {
 	Code     string
@@ -97,20 +99,81 @@ func (s *Service) ListCurrencies(ctx context.Context, actor identity.Principal, 
 	return List(ctx, s.db, workspaceID)
 }
 
-func (s *Service) SetCurrencies(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, currencies []Currency) error {
-	return s.setCurrencies(ctx, actor, workspaceID, currencies, nil)
+func (s *Service) ListCurrenciesSnapshot(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID) ([]Currency, int64, error) {
+	if _, err := s.auth.AuthorizePrincipal(ctx, actor, workspaceID, "currencies:read"); err != nil {
+		return nil, 0, err
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT w.currency_revision, c.code, c.decimals, c.is_default
+		FROM workspaces w LEFT JOIN workspace_currencies c ON c.workspace_id = w.id
+		WHERE w.id = $1 ORDER BY c.is_default DESC, c.code`, workspaceID)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+	var result []Currency
+	var revision int64
+	for rows.Next() {
+		var code sql.NullString
+		var decimals sql.NullInt64
+		var defaultCurrency sql.NullBool
+		if err := rows.Scan(&revision, &code, &decimals, &defaultCurrency); err != nil {
+			return nil, 0, err
+		}
+		if code.Valid {
+			result = append(result, Currency{Code: code.String, Decimals: int(decimals.Int64), Default: defaultCurrency.Bool})
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
+	}
+	if len(result) == 0 {
+		result = []Currency{{Code: "USD", Decimals: 2, Default: true}}
+	}
+	return result, revision, nil
 }
 
-func (s *Service) AddCurrency(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, code string, makeDefault bool) error {
+func (s *Service) Revision(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID) (int64, error) {
+	if _, err := s.auth.AuthorizePrincipal(ctx, actor, workspaceID, "currencies:update"); err != nil {
+		return 0, err
+	}
+	var revision int64
+	if err := s.db.QueryRowContext(ctx, `SELECT currency_revision FROM workspaces WHERE id = $1`, workspaceID).Scan(&revision); err != nil {
+		return 0, err
+	}
+	return revision, nil
+}
+
+func (s *Service) SetCurrencies(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, currencies []Currency) error {
+	return s.setCurrencies(ctx, actor, workspaceID, currencies, nil, nil, nil)
+}
+
+func (s *Service) SetCurrenciesAtRevision(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, currencies, expected []Currency, revision int64) error {
+	err := s.setCurrencies(ctx, actor, workspaceID, currencies, nil, &expected, &revision)
+	return currencyConflict(err)
+}
+
+func currencyConflict(err error) error {
+	var state interface{ SQLState() string }
+	if errors.As(err, &state) && (state.SQLState() == "40001" || state.SQLState() == "40P01") {
+		return ErrConflict
+	}
+	var sqliteError interface{ Code() int }
+	if errors.As(err, &sqliteError) && (sqliteError.Code()&0xff == sqlite3.SQLITE_BUSY || sqliteError.Code()&0xff == sqlite3.SQLITE_LOCKED) {
+		return ErrConflict
+	}
+	return err
+}
+
+func (s *Service) AddCurrencyAtRevision(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, code string, makeDefault bool, revision int64) error {
 	c, ok := Canonical(code)
 	if !ok {
 		return ErrInvalidInput
 	}
 	c.Default = makeDefault
-	return s.setCurrencies(ctx, actor, workspaceID, nil, &c)
+	return currencyConflict(s.setCurrencies(ctx, actor, workspaceID, nil, &c, nil, &revision))
 }
 
-func (s *Service) setCurrencies(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, currencies []Currency, additional *Currency) error {
+func (s *Service) setCurrencies(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, currencies []Currency, additional *Currency, expected *[]Currency, revision *int64) error {
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
 	if err != nil {
 		return err
@@ -120,13 +183,37 @@ func (s *Service) setCurrencies(ctx context.Context, actor identity.Principal, w
 	if err != nil {
 		return err
 	}
+	if expected != nil {
+		if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, "currencies:read"); err != nil {
+			return err
+		}
+	}
 	// Lock the workspace before reading the current configuration.
 	if _, err := tx.ExecContext(ctx, `UPDATE workspaces SET locale = locale WHERE id = $1`, workspaceID); err != nil {
 		return err
 	}
+	if revision != nil {
+		var current int64
+		if err := tx.QueryRowContext(ctx, `SELECT currency_revision FROM workspaces WHERE id = $1`, workspaceID).Scan(&current); err != nil {
+			return err
+		}
+		if current != *revision {
+			return ErrConflict
+		}
+	}
 	previous, err := List(ctx, tx, workspaceID)
 	if err != nil {
 		return err
+	}
+	if expected != nil {
+		if len(*expected) != len(previous) {
+			return ErrConflict
+		}
+		for i, c := range previous {
+			if (*expected)[i] != c {
+				return ErrConflict
+			}
+		}
 	}
 	if additional != nil {
 		currencies = previous

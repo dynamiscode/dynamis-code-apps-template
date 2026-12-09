@@ -16,13 +16,14 @@ templ webhooksPage(data viewmodel.PageData) {
 		<p class="eyebrow">{ data.T("navigation.settings_access") }</p>
 		if data.SelectedWebhook.ID != 0 {
 			@molecules.BackLink("/workspaces/" + data.Workspace.ID.String() + "/settings/webhooks", data.T("webhooks.back_to_webhooks"))
-			<h1>{ data.SelectedWebhook.Name }</h1>
+			<h1 class="wrap-anywhere">{ data.SelectedWebhook.Name }</h1>
 			<h2>{ data.T("webhooks.delivery_history") }</h2>
 			if len(data.WebhookDeliveries) > 0 {
+				<p id="webhook-deliveries-scroll-help">{ data.T("ui.table_scroll") }</p>
 				@atoms.TableWrap(atoms.TableWrapProps{
 					WrapClass: "table-scroll",
 					Caption:   data.T("webhooks.delivery_history"),
-					Attrs:     templ.Attributes{"role": "region", "tabindex": "0", "aria-label": data.T("webhooks.delivery_history")},
+					Attrs:     templ.Attributes{"role": "region", "tabindex": "0", "aria-label": data.T("webhooks.delivery_history"), "aria-describedby": "webhook-deliveries-scroll-help"},
 				}) {
 					<thead><tr>
 						<th scope="col">@atoms.HeaderText(data.T("webhooks.event"), nil)</th>
@@ -36,13 +37,13 @@ templ webhooksPage(data viewmodel.PageData) {
 					<tbody>
 						for _, delivery := range data.WebhookDeliveries {
 							<tr>
-								<td><code>{ delivery.EventType }</code></td>
+								<td class="max-w-64 whitespace-normal wrap-anywhere"><code>{ delivery.EventType }</code></td>
 								<td>{ data.T("webhooks.status_" + string(delivery.Status)) }</td>
 								<td class="num">{ fmt.Sprint(delivery.AttemptCount) }</td>
 								<td class="num">{ webhookStatusCode(delivery.LastStatusCode) }</td>
 								<td>{ data.DateTime(delivery.CreatedAt) }</td>
 								<td>{ webhookDeliveredAt(data, delivery.DeliveredAt) }</td>
-								<td>{ webhookLastError(data, delivery.LastError) }</td>
+								<td class="max-w-64 whitespace-normal wrap-anywhere">{ webhookLastError(data, delivery.LastError) }</td>
 							</tr>
 						}
 					</tbody>
@@ -74,11 +75,11 @@ templ webhooksPage(data viewmodel.PageData) {
 			if data.CanCreateWebhook {
 				<section class="card" aria-labelledby="new-webhook-heading">
 					<h2 id="new-webhook-heading">{ data.T("webhooks.new") }</h2>
-					<form action={ "/workspaces/" + data.Workspace.ID.String() + "/settings/webhooks" } method="post" data-persist="webhook-create" data-unsaved-warning>
+					<form action={ "/workspaces/" + data.Workspace.ID.String() + "/settings/webhooks" } method="post" data-unsaved-warning>
 						<input type="hidden" name="csrf" value={ data.CSRF }/>
 						<input type="hidden" name="form_nonce" value={ data.WebhookCreateNonce }/>
-						@molecules.TextField("webhook-name", data.T("webhooks.name"), templ.Attributes{"name": "name", "required": true, "maxlength": "100", "data-trim": true})
-						@molecules.TextField("webhook-url", data.T("webhooks.endpoint"), templ.Attributes{"name": "url", "type": "url", "required": true, "maxlength": "2048", "aria-describedby": "webhook-url-help", "data-trim": true})
+						@molecules.TextField("webhook-name", data.T("webhooks.name"), templ.Attributes{"name": "name", "value": data.WebhookDraftName, "required": true, "maxlength": "100", "data-trim": true})
+						@molecules.TextField("webhook-url", data.T("webhooks.endpoint"), templ.Attributes{"name": "url", "value": data.WebhookDraftURL, "type": "url", "required": true, "maxlength": "2048", "aria-describedby": "webhook-url-help", "data-trim": true})
 						<p id="webhook-url-help">{ data.T("webhooks.endpoint_help") }</p>
 						<label for="webhook-token">{ data.T("webhooks.token") }</label>
 						<select id="webhook-token" class="select select-bordered w-full" name="token_id" required aria-describedby="webhook-token-help">
@@ -89,10 +90,10 @@ templ webhooksPage(data viewmodel.PageData) {
 						</select>
 						<p id="webhook-token-help">{ data.T("webhooks.token_help") }</p>
 						<fieldset aria-describedby="webhook-events-help"><legend>{ data.T("webhooks.events") }</legend><p id="webhook-events-help">{ data.T("webhooks.events_help") }</p>
-						@webhookEventCheckbox("client.created")
-						@webhookEventCheckbox("client.updated")
-						@webhookEventCheckbox("client.archived")
-						@webhookEventCheckbox("client.deleted")
+						@webhookEventCheckbox("client.created", data.WebhookDraftEvents)
+						@webhookEventCheckbox("client.updated", data.WebhookDraftEvents)
+						@webhookEventCheckbox("client.archived", data.WebhookDraftEvents)
+						@webhookEventCheckbox("client.deleted", data.WebhookDraftEvents)
 						</fieldset>
 						if data.WebhookSecretKeyConfigured {
 							@atoms.Button(atoms.ButtonProps{Class: "btn-primary", Label: data.T("webhooks.create"), Attrs: templ.Attributes{"type": "submit", "name": "action", "value": "create"}})
@@ -126,12 +127,12 @@ templ webhooksPage(data viewmodel.PageData) {
 					<ul class="webhook-list grid list-none p-0 gap-4 grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))]">
 						for _, webhook := range data.Webhooks {
 							<li class="card webhook-card">
-								<h3>{ webhook.Name }</h3>
+								<h3 class="wrap-anywhere">{ webhook.Name }</h3>
 								<p>{ data.T("webhooks.authority_" + webhook.AuthorityStatus) }</p>
 								<p><strong>{ data.T("webhooks.endpoint") }:</strong> <code class="webhook-endpoint break-words">{ webhook.URL }</code></p>
 								<p><strong>{ data.T("webhooks.events") }:</strong></p><ul>
 									for _, event := range webhook.Events {
-										<li><code>{ event }</code></li>
+										<li class="wrap-anywhere"><code>{ event }</code></li>
 									}
 								</ul>
 								<p><a class="webhook-history-link btn btn-outline btn-sm" href={ "/workspaces/" + data.Workspace.ID.String() + "/settings/webhooks/" + webhook.ID.String() + "/deliveries" }>{ data.T("webhooks.view_deliveries") }</a></p>
@@ -167,9 +168,10 @@ templ webhooksPage(data viewmodel.PageData) {
 
 
 // webhookEventCheckbox renders one event toggle with its code-formatted event name.
-templ webhookEventCheckbox(event string) {
+templ webhookEventCheckbox(event string, selected map[string]bool) {
 	@atoms.CheckboxWithLabel(atoms.CheckboxProps{
 		Name:    "events",
+		Checked: selected[event],
 		LabelClass: "justify-start",
 		Attrs:   templ.Attributes{"value": event},
 	}) {

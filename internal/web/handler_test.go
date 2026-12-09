@@ -181,7 +181,7 @@ func TestEmailVerificationRouteSuccessUsesAuthLayout(t *testing.T) {
 	}
 	cookies := []*http.Cookie{{Name: "session", Value: session.Secret}, {Name: "csrf", Value: session.CSRFSecret}}
 	unconfigured := request(handler.Routes(), http.MethodPost, "/account/verify-email", url.Values{"csrf": {session.CSRFSecret}}, cookies, nil)
-	if unconfigured.Code != http.StatusServiceUnavailable || !strings.Contains(unconfigured.Body.String(), "Email delivery is not configured.") || strings.Contains(unconfigured.Body.String(), "verify-email/") {
+	if unconfigured.Code != http.StatusServiceUnavailable || !strings.Contains(unconfigured.Body.String(), "Email delivery is not configured.") || strings.Contains(unconfigured.Body.String(), "verify-email/") || strings.Contains(unconfigured.Body.String(), "Verification email sent.") {
 		t.Fatalf("unconfigured verification delivery = %d, %s", unconfigured.Code, unconfigured.Body.String())
 	}
 	failedMailerHandler, err := NewHandlerWithServices(auth, nil, nil, cfg.HTTP, "", "", failingMailer{})
@@ -189,8 +189,20 @@ func TestEmailVerificationRouteSuccessUsesAuthLayout(t *testing.T) {
 		t.Fatal(err)
 	}
 	failedDelivery := request(failedMailerHandler.Routes(), http.MethodPost, "/account/verify-email", url.Values{"csrf": {session.CSRFSecret}}, cookies, nil)
-	if failedDelivery.Code != http.StatusServiceUnavailable || !strings.Contains(failedDelivery.Body.String(), "Verification email could not be delivered.") || strings.Contains(failedDelivery.Body.String(), "verify-email/") {
+	if failedDelivery.Code != http.StatusServiceUnavailable || !strings.Contains(failedDelivery.Body.String(), "Verification email could not be delivered.") || strings.Contains(failedDelivery.Body.String(), "verify-email/") || strings.Contains(failedDelivery.Body.String(), "Verification email sent.") {
 		t.Fatalf("failed verification delivery = %d, %s", failedDelivery.Code, failedDelivery.Body.String())
+	}
+	for _, tc := range []struct {
+		handler http.Handler
+		message string
+	}{
+		{handler.Routes(), "El envío de correo no está configurado."},
+		{failedMailerHandler.Routes(), "No se pudo enviar el correo de verificación."},
+	} {
+		response := request(tc.handler, http.MethodPost, "/account/verify-email", url.Values{"csrf": {session.CSRFSecret}}, cookies, map[string]string{"Accept-Language": "es"})
+		if response.Code != http.StatusServiceUnavailable || !strings.Contains(response.Body.String(), tc.message) || strings.Contains(response.Body.String(), "Correo de verificación enviado.") {
+			t.Fatalf("Spanish delivery failure = %d, %s", response.Code, response.Body.String())
+		}
 	}
 	mailer := &recordingMailer{}
 	mailHandler, err := NewHandlerWithServices(auth, nil, nil, cfg.HTTP, "", "", mailer)
@@ -198,8 +210,17 @@ func TestEmailVerificationRouteSuccessUsesAuthLayout(t *testing.T) {
 		t.Fatal(err)
 	}
 	requested := request(mailHandler.Routes(), http.MethodPost, "/account/verify-email", url.Values{"csrf": {session.CSRFSecret}}, cookies, nil)
-	if requested.Code != http.StatusSeeOther || requested.Header().Get("Location") != "/account?saved=1" {
+	if requested.Code != http.StatusSeeOther || requested.Header().Get("Location") != "/account?verification=sent" {
 		t.Fatalf("verification email request = %d, %q", requested.Code, requested.Header().Get("Location"))
+	}
+	for _, tc := range []struct{ language, message string }{
+		{"en", "Verification email sent. Check your inbox for the link."},
+		{"es", "Correo de verificación enviado. Busca el enlace en tu bandeja de entrada."},
+	} {
+		page := request(mailHandler.Routes(), http.MethodGet, requested.Header().Get("Location"), nil, cookies, map[string]string{"Accept-Language": tc.language})
+		if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), tc.message) || strings.Contains(page.Body.String(), "Account settings saved.") {
+			t.Fatalf("%s sent feedback: status %d, body %s", tc.language, page.Code, page.Body.String())
+		}
 	}
 	link := strings.TrimPrefix(mailer.body, "Verify your email with this link: ")
 	parsedLink, err := url.Parse(link)
@@ -214,6 +235,14 @@ func TestEmailVerificationRouteSuccessUsesAuthLayout(t *testing.T) {
 	}
 	if strings.Contains(body, parsedLink.Path[strings.LastIndex(parsedLink.Path, "/")+1:]) || response.Header().Get("Cache-Control") != "no-store" {
 		t.Fatal("verification success page exposed its token or was cacheable")
+	}
+	alreadyVerified := request(mailHandler.Routes(), http.MethodPost, "/account/verify-email", url.Values{"csrf": {session.CSRFSecret}}, cookies, nil)
+	if alreadyVerified.Code != http.StatusSeeOther || alreadyVerified.Header().Get("Location") != "/account" {
+		t.Fatalf("already verified request = %d, %q", alreadyVerified.Code, alreadyVerified.Header().Get("Location"))
+	}
+	account := request(mailHandler.Routes(), http.MethodGet, alreadyVerified.Header().Get("Location"), nil, cookies, nil)
+	if !strings.Contains(account.Body.String(), "Email verified.") || strings.Contains(account.Body.String(), "Verification email sent.") {
+		t.Fatalf("already verified feedback: %s", account.Body.String())
 	}
 }
 
@@ -360,7 +389,7 @@ func TestWebAccountNotificationsAndPasswordReset(t *testing.T) {
 		"csrf": {session.CSRFSecret}, "display_name": {"Owner"}, "locale": {"es"},
 		"timezone": {"Not/A_Timezone"}, "theme": {"dark"},
 	}, cookies, nil)
-	if invalidProfile.Code != http.StatusUnprocessableEntity || !strings.Contains(invalidProfile.Body.String(), "La configuración de cuenta no es válida.") {
+	if invalidProfile.Code != http.StatusUnprocessableEntity || !strings.Contains(invalidProfile.Body.String(), "Ingresa una zona horaria válida") {
 		t.Fatalf("invalid profile = %d, %s", invalidProfile.Code, invalidProfile.Body.String())
 	}
 	if profile, err := auth.GetUserProfile(context.Background(), owner.UserID); err != nil || profile.Timezone != "America/Bogota" {
@@ -704,7 +733,7 @@ func TestSecurityPageUsesTemplAndRetainsCredentialBoundaries(t *testing.T) {
 	badPassword := request(handler, http.MethodPost, "/security/totp/start", url.Values{
 		"csrf": {session.CSRFSecret}, "password": {"wrong-password"},
 	}, cookies, nil)
-	if badPassword.Code != http.StatusUnauthorized || !strings.Contains(badPassword.Body.String(), "Fresh authentication failed.") || !strings.Contains(badPassword.Body.String(), `id="security-heading"`) {
+	if badPassword.Code != http.StatusUnauthorized || !strings.Contains(badPassword.Body.String(), "Check your current password or sign in again") || !strings.Contains(badPassword.Body.String(), `id="security-heading"`) {
 		t.Fatalf("reauthentication failure = %d, %s", badPassword.Code, badPassword.Body.String())
 	}
 
@@ -1271,10 +1300,6 @@ func TestWebSCIMProvisioningSettingsLifecycle(t *testing.T) {
 		strings.Contains(page.Body.String(), "data-webmcp-page") {
 		t.Fatalf("SCIM provisioning page = %d, headers=%v, body=%s", page.Code, page.Header(), page.Body.String())
 	}
-	if !strings.Contains(page.Body.String(), `id="scim-default-role-scroll">If the name is cut off, scroll sideways or focus the area and use the arrow keys.</p>`) ||
-		!strings.Contains(page.Body.String(), `<div class="max-w-full overflow-x-auto" role="group" aria-labelledby="scim-default-role-heading" aria-describedby="scim-default-role-scroll" tabindex="0"><select class="select w-auto" id="scim-default-role" name="role_id" required>`) {
-		t.Fatal("SCIM role selector must be a keyboard-scrollable group without JavaScript")
-	}
 
 	withoutCSRF := request(handler, http.MethodPost, path, url.Values{"action": {"create"}}, cookies, nil)
 	if withoutCSRF.Code != http.StatusForbidden {
@@ -1303,6 +1328,20 @@ func TestWebSCIMProvisioningSettingsLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	roleID := fixtureWorkspaceRole(t, auth, ownerPrincipal, "provisioning:manage")
+	roleSaved := request(handler, http.MethodPost, path, url.Values{
+		"action": {"default_role"}, "csrf": {session.CSRFSecret}, "role_id": {string(roleID)},
+	}, cookies, nil)
+	if roleSaved.Code != http.StatusSeeOther || roleSaved.Header().Get("Location") != path+"?saved=1" {
+		t.Fatalf("SCIM default-role save = %d, %q", roleSaved.Code, roleSaved.Header().Get("Location"))
+	}
+	savedPage := request(handler, http.MethodGet, roleSaved.Header().Get("Location"), nil, cookies, nil)
+	if !strings.Contains(savedPage.Body.String(), `id="scim-default-role-scroll">If the name is cut off, scroll sideways or focus the area and use the arrow keys.</p>`) ||
+		!strings.Contains(savedPage.Body.String(), `<div class="max-w-full overflow-x-auto" role="group" aria-labelledby="scim-default-role-heading" aria-describedby="scim-default-role-scroll" tabindex="0"><select class="select w-auto" id="scim-default-role" name="role_id" required>`) {
+		t.Fatal("SCIM role selector must be a keyboard-scrollable group without JavaScript")
+	}
+	if savedPage.Code != http.StatusOK || !strings.Contains(savedPage.Body.String(), "Workspace settings saved.") {
+		t.Fatalf("SCIM default-role confirmation missing: %d", savedPage.Code)
+	}
 	invitation, err := auth.CreateInvitation(context.Background(), ownerPrincipal, "provisioned@example.com", identity.Member, time.Hour, identity.AuditContext{}, roleID)
 	if err != nil {
 		t.Fatal(err)

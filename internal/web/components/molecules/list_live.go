@@ -19,7 +19,7 @@ func ListLiveLinkAttributes(data viewmodel.PageData, href string) templ.Attribut
 		"hx-target":   "#list-results",
 		"hx-swap":     "outerHTML",
 		"hx-push-url": "true",
-		"hx-sync":     "this:replace",
+		"hx-sync":     "#main:replace",
 	}
 }
 
@@ -33,7 +33,7 @@ func ListLivePageSizeAttributes(data viewmodel.PageData) templ.Attributes {
 		"hx-target":   "#list-results",
 		"hx-swap":     "outerHTML",
 		"hx-push-url": "true",
-		"hx-sync":     "this:replace",
+		"hx-sync":     "#main:replace",
 	}
 }
 

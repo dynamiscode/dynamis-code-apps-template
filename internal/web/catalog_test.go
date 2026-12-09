@@ -283,7 +283,7 @@ func TestCatalogCurrencySearchPreservesDrafts(t *testing.T) {
 		t.Fatal("price forms missing")
 	}
 	for _, action := range []string{path, add[1], edit[1]} {
-		form := url.Values{"csrf": {session.CSRFSecret}, "name": {"Draft name"}, "mode": {"fixed"}, "amount": {"1.23"}, "currency": {"USD"}, "variant": {"Draft variant"}, "currency_search": {"eur"}, "picker_action": {"currency"}}
+		form := url.Values{"csrf": {session.CSRFSecret}, "version": {"1"}, "name": {"Draft name"}, "mode": {"fixed"}, "amount": {"1.23"}, "currency": {"USD"}, "variant": {"Draft variant"}, "currency_search": {"eur"}, "picker_action": {"currency"}}
 		response := request(routes, http.MethodPost, action, form, cookies, nil)
 		if response.Code != http.StatusOK {
 			t.Fatalf("search %s: %d", action, response.Code)
@@ -392,7 +392,7 @@ func TestCatalogEmptyAndArchivedStates(t *testing.T) {
 		t.Fatalf("empty catalog = %d %s", page.Code, body)
 	}
 	createPage := request(routes, http.MethodGet, path+"?create=true", nil, cookies, nil)
-	if !strings.Contains(createPage.Body.String(), `data-catalog-dialog open`) {
+	if !regexp.MustCompile(`<dialog[^>]*data-catalog-dialog[^>]*\sopen(?:\s|>)`).MatchString(createPage.Body.String()) {
 		t.Fatal("empty-state create link does not open create dialog")
 	}
 	created := request(routes, http.MethodPost, path, url.Values{"csrf": {session.CSRFSecret}, "name": {"Entry"}, "mode": {"manual"}, "currency": {"USD"}, "variant": {"Initial"}}, cookies, nil)
@@ -541,11 +541,11 @@ func TestCatalogEditWeb(t *testing.T) {
 	if len(matches) != 2 {
 		t.Fatal("price edit form missing")
 	}
-	invalid := request(routes, http.MethodPost, matches[1], url.Values{"csrf": {session.CSRFSecret}, "mode": {"fixed"}, "amount": {"-1"}, "currency": {"USD"}, "variant": {"Week"}}, cookies, nil)
+	invalid := request(routes, http.MethodPost, matches[1], url.Values{"csrf": {session.CSRFSecret}, "version": {"1"}, "mode": {"fixed"}, "amount": {"-1"}, "currency": {"USD"}, "variant": {"Week"}}, cookies, nil)
 	if invalid.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("invalid price: %d", invalid.Code)
 	}
-	response = request(routes, http.MethodPost, matches[1], url.Values{"csrf": {session.CSRFSecret}, "mode": {"manual"}, "currency": {"USD"}, "variant": {"Week"}}, cookies, nil)
+	response = request(routes, http.MethodPost, matches[1], url.Values{"csrf": {session.CSRFSecret}, "version": {"1"}, "mode": {"manual"}, "currency": {"USD"}, "variant": {"Week"}}, cookies, nil)
 	if response.Code != http.StatusSeeOther {
 		t.Fatalf("edit price: %d", response.Code)
 	}
@@ -620,7 +620,7 @@ func TestCatalogRejectedFormsKeepOnlyTheirValues(t *testing.T) {
 		want         []string
 	}{
 		{"entry", entries[0][1], url.Values{"csrf": {session.CSRFSecret}, "version": {"1"}, "name": {"Draft <entry>"}, "duration_minutes": {"-3"}}, []string{`name="name" value="Draft &lt;entry&gt;"`, `name="duration_minutes" value="-3"`}},
-		{"edit price", priceForms[0][1], url.Values{"csrf": {session.CSRFSecret}, "mode": {"manual"}, "amount": {"0.123456789012345678"}, "currency": {"BTC"}, "variant": {"Draft <edit>"}, "eligibility": {"Student & staff"}}, []string{`value="manual" selected`, `name="amount" value="0.123456789012345678"`, `value="BTC" selected`, `name="variant" value="Draft &lt;edit&gt;"`, `name="eligibility" value="Student &amp; staff"`}},
+		{"edit price", priceForms[0][1], url.Values{"csrf": {session.CSRFSecret}, "version": {"1"}, "mode": {"manual"}, "amount": {"0.123456789012345678"}, "currency": {"BTC"}, "variant": {"Draft <edit>"}, "eligibility": {"Student & staff"}}, []string{`value="manual" selected`, `name="amount" value="0.123456789012345678"`, `value="BTC" selected`, `name="variant" value="Draft &lt;edit&gt;"`, `name="eligibility" value="Student &amp; staff"`}},
 		{"add price", entryPath + "/prices", url.Values{"csrf": {session.CSRFSecret}, "mode": {"manual"}, "amount": {"0.123456789012345678"}, "currency": {"EUR"}, "variant": {"Draft <add>"}, "eligibility": {"Student & staff"}}, []string{`value="manual" selected`, `name="amount" value="0.123456789012345678"`, `value="EUR" selected`, `name="variant" value="Draft &lt;add&gt;"`, `name="eligibility" value="Student &amp; staff"`}},
 	}
 	for _, tc := range cases {
@@ -871,5 +871,43 @@ func TestCatalogInlineFieldsAndListSorting(t *testing.T) {
 	page := request(routes, http.MethodGet, links[0], nil, cookies, nil)
 	if !strings.Contains(page.Body.String(), `data-inline-saved="Renamed"`) || !strings.Contains(page.Body.String(), `data-inline-saved="45"`) {
 		t.Fatalf("saved values missing: %s", page.Body.String())
+	}
+}
+
+func TestCatalogPriceConflictPreservesDraft(t *testing.T) {
+	routes, auth, workspaceID, owner := testWeb(t, 2)
+	session, err := auth.CreateSession(context.Background(), owner.UserID, "local", "", time.Hour, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cookies := []*http.Cookie{{Name: "session", Value: session.Secret}, {Name: "csrf", Value: session.CSRFSecret}}
+	path := "/workspaces/" + workspaceID.String() + "/catalog"
+	created := request(routes, http.MethodPost, path, url.Values{"csrf": {session.CSRFSecret}, "name": {"Service"}, "currency": {"USD"}, "variant": {"Original"}}, cookies, nil)
+	if created.Code != http.StatusSeeOther {
+		t.Fatal(created.Code)
+	}
+	page := request(routes, http.MethodGet, path, nil, cookies, nil)
+	detail := catalogDetailLinks(t, page.Body.String())[0]
+	page = request(routes, http.MethodGet, detail, nil, cookies, nil)
+	edit := regexp.MustCompile(`action="([^"]+/prices/[^"]+/edit)"`).FindStringSubmatch(page.Body.String())
+	if len(edit) != 2 {
+		t.Fatal("price form missing")
+	}
+	values := url.Values{"csrf": {session.CSRFSecret}, "version": {"1"}, "mode": {"manual"}, "currency": {"USD"}, "variant": {"Other writer"}}
+	if response := request(routes, http.MethodPost, edit[1], values, cookies, nil); response.Code != http.StatusSeeOther {
+		t.Fatalf("first update: %d", response.Code)
+	}
+	values.Set("variant", "My draft")
+	conflict := request(routes, http.MethodPost, edit[1], values, cookies, nil)
+	if conflict.Code != http.StatusConflict || !strings.Contains(conflict.Body.String(), "This price changed. Review the current value and retry your change.") || !strings.Contains(conflict.Body.String(), "Other writer") || !strings.Contains(conflict.Body.String(), `name="variant" value="My draft"`) || !strings.Contains(conflict.Body.String(), `name="version" value="2"`) {
+		t.Fatalf("conflict: %d %s", conflict.Code, conflict.Body.String())
+	}
+	values.Set("version", "2")
+	if response := request(routes, http.MethodPost, edit[1], values, cookies, nil); response.Code != http.StatusSeeOther {
+		t.Fatalf("retry: %d", response.Code)
+	}
+	page = request(routes, http.MethodGet, detail, nil, cookies, nil)
+	if !strings.Contains(page.Body.String(), "My draft") {
+		t.Fatal("retried draft not saved")
 	}
 }

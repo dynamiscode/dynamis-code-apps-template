@@ -21,9 +21,9 @@ templ intakeSettingsPage(data viewmodel.PageData, settings intake.Settings, mess
 					<span>{ data.T("intake.stage_availability_unavailable") }</span>
 				</div>
 			} else if !settings.HasOpenStage {
-				<div class="alert alert-warning" role="status">
+				<div class="alert alert-warning alert-vertical" role="status">
 					<span>{ data.T("intake.no_open_stage") }</span>
-					<a class="btn btn-outline btn-sm" href={ templ.SafeURL(strings.TrimSuffix(data.CurrentPath, "/intake") + "/engagement-stages") }>{ data.T("engagement.stages") }</a>
+					<a class="font-semibold underline" href={ templ.SafeURL(strings.TrimSuffix(data.CurrentPath, "/intake") + "/engagement-stages") }>{ data.T("engagement.stages") }</a>
 				</div>
 			}
 			if message != "" {
@@ -42,7 +42,7 @@ templ intakeSettingsPage(data viewmodel.PageData, settings intake.Settings, mess
 				<p><input id="intake-link" class="input input-bordered w-full" aria-label={ data.T("intake.link") } readonly value={ link }/></p>
 				if !settings.StageAvailabilityKnown || settings.HasOpenStage {
 					<div class="flex flex-wrap items-center gap-3">
-						<button type="button" class="btn btn-primary" data-copy-target="intake-link" data-copy-success={ data.T("intake.copied") }>{ data.T("intake.copy_button") }</button>
+						<button type="button" class="btn btn-primary" hidden x-bind:hidden="false" data-copy-target="intake-link" data-copy-success={ data.T("intake.copied") }>{ data.T("intake.copy_button") }</button>
 						<span role="status" aria-live="polite" data-copy-status></span>
 						<a class="btn btn-outline" href={ templ.SafeURL(link) } target="_blank" rel="noopener noreferrer">{ data.T("intake.test_link") }</a>
 					</div>
@@ -119,8 +119,15 @@ templ intakeConfirmationPage(data viewmodel.PageData, action string, consent str
 						} else {
 							<button class="btn btn-error" type="submit">{ data.T("intake.disable") }</button>
 						}
-						<a class="btn btn-outline" href={ templ.SafeURL(data.CurrentPath) }>{ data.T("common.cancel") }</a>
+						<button class="btn btn-outline" type="submit" form="intake-cancel">{ data.T("common.cancel") }</button>
 					</div>
+				</form>
+				<form id="intake-cancel" action={ templ.SafeURL(data.CurrentPath) } method="post">
+					<input type="hidden" name="csrf" value={ data.CSRF }/>
+					<input type="hidden" name="action" value="cancel"/>
+					if action == "rotate" {
+						<input type="hidden" name="consent" value={ consent }/>
+					}
 				</form>
 			</section>
 		</div>

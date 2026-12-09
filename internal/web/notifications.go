@@ -144,6 +144,10 @@ func (h *Handler) sendNotifications(
 	userID identity.UserID,
 	after *string,
 ) bool {
+	session, _, ok := h.checkSession(request)
+	if !ok || session.UserID != userID {
+		return false
+	}
 	notifications, err := h.identity.NotificationsAfter(request.Context(), userID, *after, 100)
 	if err != nil {
 		if errors.Is(err, identity.ErrInvalidNotification) {

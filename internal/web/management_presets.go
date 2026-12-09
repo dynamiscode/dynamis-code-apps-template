@@ -19,6 +19,7 @@ type managementPresetsPageData struct {
 	Features []string
 	Values   url.Values
 	Error    bool
+	Dirty    bool
 	Saved    bool
 }
 

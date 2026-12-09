@@ -248,3 +248,105 @@ func TestMCPClientCascadeConsent(t *testing.T) {
 		}
 	}
 }
+
+func TestMCPConsentRejectsMalformedRequestsAndRecovers(t *testing.T) {
+	ctx := context.Background()
+	handler, auth, workspace, _ := testWebConfigured(t, 10, false, func(h *Handler) { h.EnableMCPOAuth(consentResource) })
+	client, err := auth.RegisterOAuthClient(ctx, "Consent client", []string{consentRedirect}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	loginPage := request(handler, http.MethodGet, "/login", nil, nil, nil)
+	loginCSRF := responseCookie(loginPage, "login_csrf")
+	loggedIn := request(handler, http.MethodPost, "/login", url.Values{"email": {"owner@example.com"}, "password": {"long-enough-password"}, "csrf": {loginCSRF.Value}}, []*http.Cookie{loginCSRF}, nil)
+	cookies := []*http.Cookie{responseCookie(loggedIn, "session"), responseCookie(loggedIn, "csrf")}
+
+	for _, tc := range []struct {
+		name   string
+		key    string
+		values []string
+	}{
+		{"response type", "response_type", []string{"token"}},
+		{"client", "client_id", []string{"unknown"}},
+		{"redirect", "redirect_uri", []string{"https://evil.example/callback"}},
+		{"resource", "resource", []string{"https://evil.example/mcp"}},
+		{"scope", "scope", []string{"resources:invented"}},
+		{"challenge method", "code_challenge_method", []string{"plain"}},
+		{"malformed challenge", "code_challenge", []string{"short"}},
+		{"duplicate state", "state", []string{"first", "second"}},
+		{"oversized state", "state", []string{strings.Repeat("x", 513)}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			params := consentQuery(client.ClientID)
+			params[tc.key] = tc.values
+			for _, method := range []string{http.MethodGet, http.MethodPost} {
+				path := "/oauth/authorize"
+				var form url.Values
+				if method == http.MethodGet {
+					path += "?" + params.Encode()
+				} else {
+					form = params
+				}
+				response := request(handler, method, path, form, cookies, nil)
+				if response.Code != http.StatusBadRequest || response.Header().Get("Location") != "" {
+					t.Fatalf("%s: status %d location %q", method, response.Code, response.Header().Get("Location"))
+				}
+			}
+		})
+	}
+	params := consentQuery(client.ClientID)
+	if response := request(handler, http.MethodGet, "/oauth/authorize?"+params.Encode()+";bad=1", nil, cookies, nil); response.Code != http.StatusBadRequest {
+		t.Fatalf("malformed query: %d", response.Code)
+	}
+	params.Set("csrf", cookies[1].Value)
+	params.Set("workspace_id", workspace.String())
+	for _, decision := range []string{"", "invalid"} {
+		params.Set("decision", decision)
+		if response := request(handler, http.MethodPost, "/oauth/authorize", params, cookies, nil); response.Code != http.StatusBadRequest {
+			t.Fatalf("decision %q: %d", decision, response.Code)
+		}
+	}
+	params.Set("decision", "approve")
+	params.Set("workspace_id", "0")
+	if response := request(handler, http.MethodPost, "/oauth/authorize", params, cookies, nil); response.Code != http.StatusForbidden {
+		t.Fatalf("unauthorized workspace: %d", response.Code)
+	}
+	params.Del("workspace_id")
+	if response := request(handler, http.MethodPost, "/oauth/authorize", params, cookies, nil); response.Code != http.StatusForbidden {
+		t.Fatalf("approval without workspace: %d", response.Code)
+	}
+	params.Set("workspace_id", workspace.String())
+	response := request(handler, http.MethodPost, "/oauth/authorize", params, cookies, nil)
+	location, err := url.Parse(response.Header().Get("Location"))
+	if response.Code != http.StatusSeeOther || err != nil || location.Query().Get("code") == "" {
+		t.Fatalf("valid approval after errors: %d %q", response.Code, response.Header().Get("Location"))
+	}
+}
+
+func TestMCPConsentDenialWithoutWorkspace(t *testing.T) {
+	ctx := context.Background()
+	handler, auth, _, _ := testWebConfigured(t, 10, false, func(h *Handler) { h.EnableMCPOAuth(consentResource) })
+	redirect := consentRedirect + "?keep=value&code=old&error=old&state=old"
+	client, err := auth.RegisterOAuthClient(ctx, "Consent client", []string{redirect}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	loginPage := request(handler, http.MethodGet, "/login", nil, nil, nil)
+	loginCSRF := responseCookie(loginPage, "login_csrf")
+	loggedIn := request(handler, http.MethodPost, "/login", url.Values{"email": {"owner@example.com"}, "password": {"long-enough-password"}, "csrf": {loginCSRF.Value}}, []*http.Cookie{loginCSRF}, nil)
+	cookies := []*http.Cookie{responseCookie(loggedIn, "session"), responseCookie(loggedIn, "csrf")}
+	params := consentQuery(client.ClientID)
+	params.Set("redirect_uri", redirect)
+	params.Set("decision", "deny")
+	params.Del("state")
+	if response := request(handler, http.MethodPost, "/oauth/authorize", params, cookies, nil); response.Code != http.StatusForbidden {
+		t.Fatalf("denial without CSRF: %d", response.Code)
+	}
+	params.Set("csrf", cookies[1].Value)
+	response := request(handler, http.MethodPost, "/oauth/authorize", params, cookies, nil)
+	location, err := url.Parse(response.Header().Get("Location"))
+	if response.Code != http.StatusSeeOther || err != nil || location.Query().Get("error") != "access_denied" ||
+		location.Query().Has("code") || location.Query().Has("state") || location.Query().Get("keep") != "value" {
+		t.Fatalf("denial: %d %q", response.Code, response.Header().Get("Location"))
+	}
+}

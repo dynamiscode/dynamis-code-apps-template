@@ -17,6 +17,34 @@ type WorkspaceSender interface {
 	Available() bool
 }
 
+// SubmissionTracker sends a message with an opaque reference and checks for
+// provider acceptance. A negative lookup does not establish non-submission.
+type SubmissionTracker interface {
+	SendTracked(context.Context, string, string, string, string) error
+	SubmissionAccepted(context.Context, string, string) (bool, error)
+}
+
+// ResolveSubmissionTracker resolves a workspace sender once and reports whether
+// it supports tracking. Unsupported callers should continue to use SendFor.
+func ResolveSubmissionTracker(ctx context.Context, sender Sender, workspaceID string) (SubmissionTracker, bool, error) {
+	if resolver, ok := sender.(interface {
+		SenderFor(context.Context, string) (Sender, error)
+	}); ok {
+		var err error
+		sender, err = resolver.SenderFor(ctx, workspaceID)
+		if err != nil {
+			return nil, false, err
+		}
+	} else if _, ok := sender.(WorkspaceSender); ok {
+		return nil, false, nil
+	}
+	if sender == nil {
+		return nil, false, ErrNotConfigured
+	}
+	tracker, ok := sender.(SubmissionTracker)
+	return tracker, ok, nil
+}
+
 // SendFor delivers through the workspace router when one is wired, else the plain sender.
 func SendFor(ctx context.Context, sender Sender, workspaceID, recipient, subject, body string) error {
 	if router, ok := sender.(WorkspaceSender); ok {

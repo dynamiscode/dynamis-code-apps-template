@@ -13,7 +13,7 @@ import (
 
 func TestMemberTokenManagementBrowser(t *testing.T) {
 	ctx := context.Background()
-	handler, _, auth, _, workspace, owner, _ := webhookWebTest(t)
+	handler, db, auth, _, workspace, owner, _ := webhookWebTest(t)
 	principal := mustPrincipal(t, auth, owner.UserID, workspace, identity.InvitationsManage)
 	role := fixtureWorkspaceRole(t, auth, principal, identity.WorkspaceRead)
 	invitation, err := auth.CreateInvitation(ctx, principal, "recipient@example.com", identity.Member, time.Hour, identity.AuditContext{}, role)
@@ -82,7 +82,7 @@ func TestMemberTokenManagementBrowser(t *testing.T) {
 	}
 	created := request(handler, http.MethodPost, base, url.Values{"csrf": {session.CSRFSecret}, "action": {"create"}, "member_id": {target.String()}, "name": {"recipient token"}, "scopes": {"workspace:read"}}, cookies, nil)
 	if created.Code != http.StatusOK || !strings.Contains(created.Body.String(), "Copy this token now") {
-		t.Fatalf("member token create = %d, %s", created.Code, created.Body.String())
+		t.Fatalf("member token create = %d", created.Code)
 	}
 	tokens, err := auth.ListMemberAPITokens(ctx, principal, target)
 	if err != nil || len(tokens) != 1 {
@@ -91,6 +91,16 @@ func TestMemberTokenManagementBrowser(t *testing.T) {
 	listed := request(handler, http.MethodGet, base+"?member_id="+target.String(), nil, cookies, nil)
 	if listed.Code != http.StatusOK || !strings.Contains(listed.Body.String(), tokens[0].ID.String()) || strings.Contains(listed.Body.String(), "Copy this token now") {
 		t.Fatalf("member token list = %d, %s", listed.Code, listed.Body.String())
+	}
+	if _, err := db.Exec(`UPDATE api_tokens SET created_at = 'invalid' WHERE id = ?`, tokens[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	failedList := request(handler, http.MethodGet, base+"?member_id="+target.String(), nil, cookies, nil)
+	if failedList.Code != http.StatusInternalServerError || strings.Contains(failedList.Body.String(), "invalid") {
+		t.Fatalf("member token list service failure = %d", failedList.Code)
+	}
+	if _, err := db.Exec(`UPDATE api_tokens SET created_at = ? WHERE id = ?`, tokens[0].CreatedAt.UTC().Format(time.RFC3339Nano), tokens[0].ID); err != nil {
+		t.Fatal(err)
 	}
 	for _, action := range []string{"update", "revoke"} {
 		response := request(handler, http.MethodPost, base, url.Values{"csrf": {session.CSRFSecret}, "action": {action}, "member_id": {target.String()}, "token_id": {tokens[0].ID.String()}, "scopes": {"workspace:read"}}, cookies, nil)

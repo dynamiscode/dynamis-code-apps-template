@@ -1,7 +1,9 @@
 package web
 
 import (
+	"errors"
 	"net/http"
+	"strconv"
 
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/web/viewmodel"
@@ -35,13 +37,31 @@ func (h *Handler) managedFeaturePage(w http.ResponseWriter, r *http.Request) {
 			h.renderError(w, http.StatusBadRequest)
 			return
 		}
-		if err := h.identity.SetManagedFeatureRestriction(r.Context(), principal, target, r.FormValue("feature"), value == "restrict", auditContext(r)); err != nil {
-			data.Error = true
+		if r.FormValue("revision") == "" {
+			data.Error, data.Stale = true, true
 		} else {
-			data.Saved = true
+			revision, err := strconv.ParseInt(r.FormValue("revision"), 10, 64)
+			if err != nil || revision < 0 {
+				h.renderError(w, http.StatusBadRequest)
+				return
+			}
+			if err := h.identity.SetManagedFeatureRestrictionIfRevision(r.Context(), principal, target, r.FormValue("feature"), value == "restrict", revision, auditContext(r)); err != nil {
+				data.Error = true
+				data.Stale = errors.Is(err, identity.ErrManagedFeatureStale)
+				var state interface{ SQLState() string }
+				if errors.As(err, &state) && (state.SQLState() == "40001" || state.SQLState() == "40P01") {
+					data.Stale = true
+				}
+				var sqliteError interface{ Code() int }
+				if errors.As(err, &sqliteError) && (sqliteError.Code()&255 == 5 || sqliteError.Code()&255 == 6) {
+					data.Stale = true
+				}
+			} else {
+				data.Saved = true
+			}
 		}
 	}
-	data.Restrictions, err = h.identity.ManagedFeatureRestrictions(r.Context(), principal, target)
+	data.Restrictions, data.Revisions, err = h.identity.ManagedFeatureSnapshot(r.Context(), principal, target)
 	if err != nil {
 		h.renderError(w, http.StatusForbidden)
 		return

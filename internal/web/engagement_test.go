@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"html"
 	"net/http"
 	"net/url"
 	"strings"
@@ -361,6 +362,14 @@ func TestStagesThroughWeb(t *testing.T) {
 	if reordered.Code != http.StatusSeeOther {
 		t.Fatalf("reorder = %d", reordered.Code)
 	}
+	staleReorder := request(env.routes, http.MethodPost, path+"/reorder", url.Values{"csrf": {env.csrf}, "stage_id": {stages[1].ID.String()}, "kind": {"open"}, "before_id": {stages[0].ID.String()}, "snapshot": {string(snapshot)}}, env.cookies, nil)
+	if staleReorder.Code != http.StatusConflict || !strings.Contains(staleReorder.Body.String(), "Stages or the number of affected engagements changed") {
+		t.Fatalf("stale reorder = %d %s", staleReorder.Code, staleReorder.Body.String())
+	}
+	invalidReorder := request(env.routes, http.MethodPost, path+"/reorder", url.Values{"csrf": {env.csrf}, "stage_id": {stages[1].ID.String()}, "kind": {"open"}, "snapshot": {"invalid"}}, env.cookies, nil)
+	if invalidReorder.Code != http.StatusUnprocessableEntity || !strings.Contains(invalidReorder.Body.String(), "This stage move is not valid") || !strings.Contains(invalidReorder.Body.String(), ">Completed project</strong>") {
+		t.Fatalf("invalid reorder recovery = %d %s", invalidReorder.Code, invalidReorder.Body.String())
+	}
 	unconfirmed := request(env.routes, http.MethodPost, path+"/"+stages[0].ID.String()+"/archive", url.Values{"csrf": {env.csrf}}, env.cookies, nil)
 	if unconfirmed.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("unconfirmed archive = %d", unconfirmed.Code)
@@ -377,6 +386,14 @@ func TestStagesThroughWeb(t *testing.T) {
 	archived := request(env.routes, http.MethodPost, path+"/"+stages[0].ID.String()+"/archive", url.Values{"csrf": {env.csrf}, "confirm_archive": {"yes"}}, env.cookies, nil)
 	if archived.Code != http.StatusSeeOther {
 		t.Fatalf("archive = %d", archived.Code)
+	}
+	staleArchive := request(env.routes, http.MethodPost, path+"/"+stages[0].ID.String()+"/archive", url.Values{"csrf": {env.csrf}, "confirm_archive": {"yes"}}, env.cookies, nil)
+	if staleArchive.Code != http.StatusConflict || !strings.Contains(staleArchive.Body.String(), "Stages or the number of affected engagements changed") || strings.Contains(staleArchive.Body.String(), "This stage move is not valid") {
+		t.Fatalf("stale archive = %d %s", staleArchive.Code, staleArchive.Body.String())
+	}
+	archivedList := request(env.routes, http.MethodGet, path+"?status=archived", nil, env.cookies, nil)
+	if archivedList.Code != http.StatusOK || !strings.Contains(archivedList.Body.String(), ">Prospect</strong>") {
+		t.Fatalf("archived stage after stale request = %d %s", archivedList.Code, archivedList.Body.String())
 	}
 	deniedUnconfirmed := request(env.routes, http.MethodPost, path+"/"+stages[1].ID.String()+"/archive", url.Values{"csrf": {env.viewerCSRF}}, env.viewerCookies, nil)
 	if deniedUnconfirmed.Code != http.StatusForbidden {
@@ -508,6 +525,34 @@ func TestEngagementThroughWeb(t *testing.T) {
 	}
 	detailPath := path + "/engagements/" + items[0].ID.String()
 	namePath := detailPath + "/name"
+	listPath := "/workspaces/" + env.workspaceID.String() + "/engagements"
+	clientReturn := "q=Acme&page=2"
+	for _, origin := range []string{"", listPath + "?q=Acme&page=2", listPath + "?view=board&q=Acme"} {
+		query := url.Values{"return": {clientReturn}}
+		if origin != "" {
+			query.Set("engagement_return", origin)
+		}
+		contextQuery := "?" + query.Encode()
+		back := path + "?return=" + url.QueryEscape(clientReturn)
+		if origin != "" {
+			back = origin
+		}
+		page := request(env.routes, http.MethodGet, detailPath+contextQuery, nil, env.cookies, nil)
+		if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), `href="`+html.EscapeString(back)+`"`) {
+			t.Fatalf("detail return %q: %d", origin, page.Code)
+		}
+		invalid := request(env.routes, http.MethodPost, namePath+contextQuery, url.Values{"csrf": {env.csrf}, "name": {""}}, env.cookies, nil)
+		if invalid.Code != http.StatusUnprocessableEntity || !strings.Contains(invalid.Body.String(), `href="`+html.EscapeString(back)+`"`) ||
+			!strings.Contains(invalid.Body.String(), `action="`+html.EscapeString(engagementContextURL(clientContextURL(namePath, clientReturn), origin))+`"`) {
+			t.Fatalf("invalid name return %q: %d", origin, invalid.Code)
+		}
+		saved := request(env.routes, http.MethodPost, namePath+contextQuery, url.Values{"csrf": {env.csrf}, "name": {"Engagement"}}, env.cookies, nil)
+		location, err := url.Parse(saved.Header().Get("Location"))
+		if saved.Code != http.StatusSeeOther || err != nil || location.Path != detailPath || location.Query().Get("saved") != "1" ||
+			location.Query().Get("return") != clientReturn || location.Query().Get("engagement_return") != origin {
+			t.Fatalf("saved name return %q: %d %q", origin, saved.Code, saved.Header().Get("Location"))
+		}
+	}
 	writerDetail := request(env.routes, http.MethodGet, detailPath, nil, env.cookies, nil)
 	if strings.Contains(writerDetail.Body.String(), "engagement.stage") || !strings.Contains(writerDetail.Body.String(), `for="engagement-stage"`) ||
 		!strings.Contains(writerDetail.Body.String(), `action="`+detailPath+`/notes"`) ||
@@ -894,6 +939,7 @@ func TestEngagementThroughWeb(t *testing.T) {
 	for _, fields := range []url.Values{
 		{"version": {"0"}, "csrf": {env.csrf}, "text": {"Stale edit"}, "owner_id": {env.ownerID.String()}, "return_to": {"detail"}},
 		{"version": {"0"}, "csrf": {env.csrf}, "clear": {"1"}, "return_to": {"detail"}},
+		{"version": {"0"}, "csrf": {env.csrf}, "clear": {"1"}, "owner_id": {"invalid"}, "return_to": {"detail"}},
 	} {
 		stale := request(env.routes, http.MethodPost, actionPath, fields, env.cookies, nil)
 		if stale.Code != http.StatusConflict || !strings.Contains(stale.Body.String(), "This action changed.") || !strings.Contains(stale.Body.String(), `name="version" value="1"`) {
@@ -919,7 +965,7 @@ func TestEngagementThroughWeb(t *testing.T) {
 	if got, err := svc.Get(ctx, owner, env.workspaceID, items[0].ID); err != nil || got.NextAction.Text != "Draft call" {
 		t.Fatalf("retry action: %+v %v", got, err)
 	}
-	cleared := request(env.routes, http.MethodPost, actionPath, url.Values{"version": {"2"}, "csrf": {env.csrf}, "clear": {"1"}, "return_to": {"detail"}}, env.cookies, nil)
+	cleared := request(env.routes, http.MethodPost, actionPath, url.Values{"version": {"2"}, "csrf": {env.csrf}, "clear": {"1"}, "owner_id": {"invalid"}, "return_to": {"detail"}}, env.cookies, nil)
 	if cleared.Code != http.StatusSeeOther || cleared.Header().Get("Location") != detailPath+"?saved=1" {
 		t.Fatalf("clear action: %d %s", cleared.Code, cleared.Header().Get("Location"))
 	}
@@ -1086,8 +1132,24 @@ func TestStageGroupMoveConfirmationAndStaleSnapshot(t *testing.T) {
 	if result := request(env.routes, http.MethodPost, path+"/reorder", denied, env.viewerCookies, nil); result.Code != http.StatusForbidden {
 		t.Fatalf("viewer: %d", result.Code)
 	}
+	created = request(env.routes, http.MethodPost, createPath, url.Values{"csrf": {env.csrf}, "client": {client.ID.String()}, "name": {"Another affected engagement"}, "stage": {stage.ID.String()}}, env.cookies, nil)
+	if created.Code != http.StatusSeeOther {
+		t.Fatalf("create another engagement: %d %s", created.Code, created.Body.String())
+	}
 	values.Set("confirm_move", "yes")
 	values.Set("count", "1")
+	conflict := request(env.routes, http.MethodPost, path+"/reorder", values, env.cookies, nil)
+	if conflict.Code != http.StatusConflict || !strings.Contains(conflict.Body.String(), "Stages or the number of affected engagements changed") {
+		t.Fatalf("stale affected count: %d %s", conflict.Code, conflict.Body.String())
+	}
+	values.Del("confirm_move")
+	values.Del("count")
+	preview = request(env.routes, http.MethodPost, path+"/reorder", values, env.cookies, nil)
+	if preview.Code != http.StatusOK || !strings.Contains(preview.Body.String(), "Affected engagements</dt><dd>2</dd>") {
+		t.Fatalf("updated confirmation: %d %s", preview.Code, preview.Body.String())
+	}
+	values.Set("confirm_move", "yes")
+	values.Set("count", "2")
 	saved := request(env.routes, http.MethodPost, path+"/reorder", values, env.cookies, nil)
 	if saved.Code != http.StatusSeeOther {
 		t.Fatalf("confirmed move: %d %s", saved.Code, saved.Body.String())

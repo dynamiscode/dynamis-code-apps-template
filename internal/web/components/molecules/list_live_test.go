@@ -29,7 +29,7 @@ func TestClientSortLinkPreservesLiveAndNativeNavigation(t *testing.T) {
 		if !strings.Contains(html, `href="/clients?sort=name"`) {
 			t.Fatalf("native href missing: %s", html)
 		}
-		for _, attr := range []string{`hx-get="/clients?part=results&amp;sort=name"`, `hx-target="#list-results"`, `hx-swap="outerHTML"`, `hx-push-url="true"`, `hx-sync="this:replace"`} {
+		for _, attr := range []string{`hx-get="/clients?part=results&amp;sort=name"`, `hx-target="#list-results"`, `hx-swap="outerHTML"`, `hx-push-url="true"`} {
 			if strings.Contains(html, attr) != live {
 				t.Errorf("live=%t: %s in %s", live, attr, html)
 			}

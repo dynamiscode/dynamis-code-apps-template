@@ -34,14 +34,14 @@ function loadRealtimeList(listID, events) {
   };
   let status = { textContent: "" };
   let editing = false;
-  let archiveOpen = false;
+  let archiveOpen = false, createOpen = false;
   const requests = [];
   let currentRequest;
   let swap;
   const ajaxCalls = [];
   const document = {
     querySelector: (selector) => selector === "#realtime-status" ? status
-      : selector === "[data-client-archive-dialog]:modal" ? (archiveOpen ? {} : null)
+      : selector === "[data-client-dialog]:modal, [data-client-archive-dialog]:modal" ? (archiveOpen || createOpen ? {} : null)
       : selector.includes("[data-events]") || selector === `#${listID}` ? list : null,
     addEventListener: (name, listener) => (documentListeners[name] ||= []).push(listener)
   };
@@ -68,6 +68,7 @@ function loadRealtimeList(listID, events) {
     fireDocument(name, event = {}) { for (const listener of documentListeners[name] || []) listener(event); },
     setEditing(value) { editing = value; },
     setArchiveOpen(value) { archiveOpen = value; },
+    setCreateOpen(value) { createOpen = value; },
     replaceList(nextList, nextStatus) { list = nextList; status = nextStatus; },
     status() { return status; },
     beforeSwap(method = "get", ctx = currentRequest) {
@@ -175,6 +176,17 @@ test("archive confirmation defers list refreshes and late swaps until closed", a
   live.fireDocument("close");
   await new Promise((resolve) => setTimeout(resolve, 0));
   assert.equal(live.ajaxCalls.length, 2);
+});
+
+test("client creation stays open while realtime changes arrive", () => {
+  const live = loadRealtimeList("client-list", "/workspaces/w1/clients/events");
+  fire(live.sources[0], "client.changed");
+  live.setCreateOpen(true);
+  assert.equal(live.beforeSwap().prevented, true);
+  live.finallyRequest();
+  fire(live.sources[0], "resync");
+  assert.equal(live.ajaxCalls.length, 1);
+  assert.equal(live.status().textContent, "waiting");
 });
 
 test("client refresh waits for focus and dirty input to clear", async () => {

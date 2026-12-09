@@ -500,3 +500,51 @@ func TestOIDCCallbackHandler_ValidationFailures(t *testing.T) {
 		})
 	}
 }
+
+func TestOIDCCallbackFailureAllowsSafeLocalRetry(t *testing.T) {
+	registry, err := identity.NewOIDCRegistry(context.Background(), config.OIDC{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, auth, _, _ := testWeb(t, 0)
+	handler, err := NewHandlerWithServices(auth, nil, registry, config.HTTP{}, "", "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cookies := []*http.Cookie{
+		{Name: "oidc_flow", Value: "login"},
+		{Name: "oidc_browser", Value: "browser-secret"},
+		{Name: "oidc_state", Value: "state-secret"},
+		{Name: "oidc_verifier", Value: "verifier-secret"},
+		{Name: "oidc_nonce", Value: "nonce-secret"},
+	}
+	for _, query := range []string{
+		"state=wrong&code=code-secret",
+		"state=state-secret&error=access_denied&error_description=provider-secret",
+		"state=state-secret&state=other&code=code-secret",
+		"state=state-secret&code=code-secret&error=access_denied",
+		"state=state-secret&code=code-secret&bad=%zz",
+	} {
+		t.Run(query, func(t *testing.T) {
+			page := request(handler.Routes(), http.MethodGet, "/auth/oidc/test-provider/callback?"+query, nil, cookies, nil)
+			csrf := responseCookie(page, "login_csrf")
+			if page.Code != http.StatusUnauthorized || csrf == nil || csrf.Value == "" ||
+				!csrf.HttpOnly || !csrf.Secure || csrf.SameSite != http.SameSiteLaxMode ||
+				!strings.Contains(page.Body.String(), `name="csrf" value="`+csrf.Value+`"`) {
+				t.Fatal("callback failure did not provide a protected, usable login form")
+			}
+			for _, secret := range []string{"browser-secret", "state-secret", "verifier-secret", "nonce-secret", "code-secret", "provider-secret"} {
+				if strings.Contains(page.Body.String(), secret) || strings.Contains(page.Header().Get("Location"), secret) {
+					t.Fatalf("callback exposed %q", secret)
+				}
+			}
+			login := request(handler.Routes(), http.MethodPost, "/login", url.Values{
+				"csrf": {csrf.Value}, "email": {"owner@example.com"},
+				"password": {"long-enough-password"}, "return_to": {"//evil.example/"},
+			}, []*http.Cookie{csrf}, nil)
+			if login.Code != http.StatusSeeOther || login.Header().Get("Location") != "/" {
+				t.Fatalf("local retry = %d, location %q", login.Code, login.Header().Get("Location"))
+			}
+		})
+	}
+}

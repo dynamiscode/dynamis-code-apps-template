@@ -163,7 +163,8 @@ func TestMFAPageKeepsFormFallbacksAvailable(t *testing.T) {
 }
 
 func TestSecurityPageUsesTemplAndPreservesFactorForms(t *testing.T) {
-	handler, auth, _, owner := testWebWithMFA(t, 10, true)
+	webHandler, auth, _, owner, db := testWebWithMFARawDB(t, 10, true)
+	handler := webHandler.Routes()
 	ctx := t.Context()
 	session, err := auth.CreateSession(ctx, owner.UserID, "local", "", time.Hour, identity.AuditContext{})
 	if err != nil {
@@ -195,8 +196,70 @@ func TestSecurityPageUsesTemplAndPreservesFactorForms(t *testing.T) {
 		"csrf": {session.CSRFSecret}, "password": {"wrong-password"},
 	}, cookies, nil)
 	if start.Code != http.StatusUnauthorized || !strings.Contains(start.Body.String(), `tabindex="-1"`) ||
-		!strings.Contains(start.Body.String(), "Fresh authentication failed.") {
+		!strings.Contains(start.Body.String(), "Check your current password or sign in again") {
 		t.Fatalf("invalid TOTP enrollment status = %d; missing accessible failure feedback", start.Code)
+	}
+	if !strings.Contains(start.Body.String(), `action="/security/totp/start"`) || !strings.Contains(start.Body.String(), `id="passkey-enroll"`) {
+		t.Fatal("failed reauthentication did not preserve factor setup options")
+	}
+	enrollment, err := auth.BeginTOTPEnrollment(ctx, owner.UserID, session.ID, "long-enough-password", identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	retry := request(handler, http.MethodPost, "/security/totp/complete", url.Values{
+		"csrf": {session.CSRFSecret}, "challenge": {enrollment.Challenge}, "code": {"invalid"},
+	}, cookies, nil)
+	if retry.Code != http.StatusUnauthorized || !strings.Contains(retry.Body.String(), `action="/security/totp/start"`) ||
+		!strings.Contains(retry.Body.String(), "Start authenticator setup again") {
+		t.Fatal("invalid authenticator code did not explain how to restart")
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO mfa_passkeys (user_id, credential_id, credential_json, name, created_at) VALUES (?, ?, ?, ?, ?)`,
+		owner.UserID, "synthetic-credential", "{}", "Synthetic passkey", time.Now().UTC().Format(time.RFC3339Nano)); err != nil {
+		t.Fatal(err)
+	}
+	link := request(handler, http.MethodPost, "/security", url.Values{
+		"csrf": {session.CSRFSecret}, "password": {"long-enough-password"},
+	}, cookies, nil)
+	if link.Code != http.StatusUnprocessableEntity || !strings.Contains(link.Body.String(), `action="/security/totp/start"`) ||
+		!strings.Contains(link.Body.String(), `id="passkey-enroll"`) || !strings.Contains(link.Body.String(), "Synthetic passkey") {
+		t.Fatal("failed identity linking did not preserve factor setup options and passkeys")
+	}
+}
+
+func TestSecurityRemovalRequiresConfirmation(t *testing.T) {
+	handler, auth, _, owner := testWebWithMFA(t, 10, true)
+	ctx := t.Context()
+	session, err := auth.CreateSession(ctx, owner.UserID, "local", "", time.Hour, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	enrollment, err := auth.BeginTOTPEnrollment(ctx, owner.UserID, session.ID, "long-enough-password", identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := auth.CompleteTOTPEnrollment(ctx, session.ID, enrollment.Challenge, webTOTPCode(enrollment.Secret, time.Now()), identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	cookies := []*http.Cookie{{Name: "session", Value: session.Secret}, {Name: "csrf", Value: session.CSRFSecret}}
+	values := url.Values{"csrf": {session.CSRFSecret}, "password": {"long-enough-password"}}
+	for _, path := range []string{"/security/totp/remove", "/security/passkey/nonexistent"} {
+		response := request(handler, http.MethodPost, path, values, cookies, nil)
+		if response.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("unconfirmed removal returned %d", response.Code)
+		}
+	}
+	status, err := auth.MFAStatus(ctx, owner.UserID)
+	if err != nil || !status.TOTPEnabled {
+		t.Fatal("unconfirmed removal changed the authenticator")
+	}
+	values.Set("confirm_remove", "yes")
+	response := request(handler, http.MethodPost, "/security/totp/remove", values, cookies, nil)
+	if response.Code != http.StatusUnauthorized || !strings.Contains(response.Body.String(), "The authenticator could not be removed.") {
+		t.Fatalf("confirmed last-factor removal returned %d without its policy error", response.Code)
+	}
+	status, err = auth.MFAStatus(ctx, owner.UserID)
+	if err != nil || !status.TOTPEnabled {
+		t.Fatal("last-factor policy did not preserve the authenticator")
 	}
 }
 

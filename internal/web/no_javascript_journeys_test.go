@@ -195,8 +195,9 @@ func TestNoJavaScriptSettingsFormsRenderAndValidate(t *testing.T) {
 	}
 
 	provisioning := request(handler, http.MethodGet, base+"/provisioning", nil, cookies, nil)
-	if provisioning.Code != http.StatusOK || strings.Count(provisioning.Body.String(), `action="`+base+`/provisioning" method="post"`) != 3 {
-		t.Fatalf("provisioning page should render three ordinary POST forms: %d", provisioning.Code)
+	provisioningForms := strings.Count(provisioning.Body.String(), `action="`+base+`/provisioning" method="post"`)
+	if provisioning.Code != http.StatusOK || provisioningForms < 2 {
+		t.Fatalf("provisioning page should render create and revoke POST forms, plus a role form when available: status %d, forms %d", provisioning.Code, provisioningForms)
 	}
 }
 

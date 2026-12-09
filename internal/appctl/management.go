@@ -11,7 +11,7 @@ import (
 
 func runManagement(args []string, getenv func(string) string, stdout, stderr io.Writer) int {
 	command := args[1]
-	if command != "show" && command != "set" && command != "approve" && command != "reject" && command != "limits-show" && command != "limits-set" && command != "presets-list" && command != "presets-save" && command != "presets-delete" && command != "preset-preview" && command != "preset-apply" {
+	if command != "show" && command != "set" && command != "approve" && command != "reject" && command != "limits-show" && command != "limits-revision" && command != "limits-set" && command != "presets-list" && command != "presets-save" && command != "presets-delete" && command != "preset-preview" && command != "preset-apply" {
 		return usage(stderr, "unknown management command")
 	}
 	timeout := 30 * time.Second
@@ -32,6 +32,7 @@ func runManagement(args []string, getenv func(string) string, stdout, stderr io.
 	target := flags.String("target", "", "managed workspace short ID")
 	proposal := flags.String("proposal", "", "proposal short ID")
 	revision := flags.Int64("revision", -1, "current grant revision")
+	expectedRevision := flags.Int64("expected-revision", -1, "reviewed limits revision")
 	grants := flags.String("grants", "", "complete grant snapshot as JSON")
 	limits := flags.String("limits", "", "all limit values as JSON, with null for unlimited")
 	preset := flags.String("preset", "", "preset short ID")
@@ -50,10 +51,10 @@ func runManagement(args []string, getenv func(string) string, stdout, stderr io.
 		allowed["target"], allowed["revision"], allowed["grants"], allowed["confirm"] = true, true, true, true
 	case "approve", "reject":
 		allowed["proposal"], allowed["confirm"] = true, true
-	case "limits-show":
+	case "limits-show", "limits-revision":
 		allowed["target"] = true
 	case "limits-set":
-		allowed["target"], allowed["limits"], allowed["confirm"] = true, true, true
+		allowed["target"], allowed["limits"], allowed["expected-revision"], allowed["confirm"] = true, true, true, true
 	case "presets-save":
 		allowed["preset"], allowed["snapshot"], allowed["confirm"] = true, true, true
 	case "presets-delete":
@@ -106,12 +107,19 @@ func runManagement(args []string, getenv func(string) string, stdout, stderr io.
 		} else {
 			return usage(stderr, "--target must be a workspace short ID")
 		}
+	case "limits-revision":
+		if !validShortID(*target) {
+			return usage(stderr, "limits-revision requires --target")
+		}
+		path += "/managed-workspaces/" + *target + "/limits/revision"
 	case "limits-set":
-		if !validShortID(*target) || !json.Valid([]byte(*limits)) || !*confirm {
-			return usage(stderr, "limits-set requires --target, complete --limits JSON, and --confirm")
+		var values map[string]json.RawMessage
+		if !validShortID(*target) || *expectedRevision < 0 || json.Unmarshal([]byte(*limits), &values) != nil || values == nil || !*confirm {
+			return usage(stderr, "limits-set requires --target, --expected-revision, complete --limits JSON, and --confirm")
 		}
 		path += "/managed-workspaces/" + *target + "/limits"
-		method, body = http.MethodPut, json.RawMessage(*limits)
+		values["expectedRevision"], _ = json.Marshal(*expectedRevision)
+		method, body = http.MethodPut, values
 	case "presets-list":
 		path += "/management/presets"
 	case "presets-save":

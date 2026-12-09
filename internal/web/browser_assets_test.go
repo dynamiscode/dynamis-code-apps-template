@@ -19,6 +19,9 @@ func TestBrowserAssetsExcludeUnreviewedContentTypes(t *testing.T) {
 				"alpine-components.js": true, "htmx.min.js": true, "js/alpine.min.js": true,
 				"notes-editor.js": true, "notes-editor.css": true,
 			}
+			if name == "app" {
+				want["dashboard-navigation.js"] = true
+			}
 			err := fs.WalkDir(filesystem, ".", func(name string, entry fs.DirEntry, err error) error {
 				if err == nil && !entry.IsDir() {
 					if !want[name] {

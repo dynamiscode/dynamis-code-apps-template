@@ -19,7 +19,7 @@ templ clientSortLink(data viewmodel.PageData, column viewmodel.ListColumn) {
 		hx-target="#list-results"
 		hx-swap="outerHTML"
 		hx-push-url="true"
-		hx-sync="this:replace"
+		hx-sync="#main:replace"
 	}>@atoms.HeaderText(ClientColumnLabelText(data, column), nil)</a>
 }
 

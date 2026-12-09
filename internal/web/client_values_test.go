@@ -268,7 +268,7 @@ func TestClientValuesHideArchivedFieldsAndRefuseWritesToThem(t *testing.T) {
 	archived := request(env.routes, http.MethodPost, valuePath, url.Values{
 		"csrf": {env.csrf}, "version": {"1"}, "value": {"Late"},
 	}, env.cookies, nil)
-	if archived.Code != http.StatusConflict || !strings.Contains(archived.Body.String(), "This custom field is archived.") {
-		t.Fatalf("archived field write = %d, want 409 with the archived message: %s", archived.Code, archived.Body.String())
+	if archived.Code != http.StatusConflict || !strings.Contains(archived.Body.String(), "This custom field is archived.") || !strings.Contains(archived.Body.String(), ">Late</pre>") {
+		t.Fatalf("archived field write lost its error or draft: %d %s", archived.Code, archived.Body.String())
 	}
 }

@@ -17,7 +17,7 @@ templ memberWorkspaceRolesView(data viewmodel.PageData, member identity.MemberSu
 		<p>{ data.T("members.membership_status") }: { data.T("members."+string(member.Role)) }</p>
 		<p>{ data.T("members.assignment_help") }</p>
 		<p class="status-line" id="roleless-warning">{ data.T("members.roleless_warning") }</p>
-		<form action={ "/workspaces/"+data.Workspace.ID.String()+"/settings/members" } method="post">
+		<form action={ "/workspaces/"+data.Workspace.ID.String()+"/settings/members" } method="post" data-unsaved-warning data-dirty-on-load?={ data.ErrorKey != "" }>
 			<input type="hidden" name="csrf" value={ data.CSRF }/>
 			<input type="hidden" name="member_id" value={ member.ID.String() }/>
 			<fieldset aria-describedby="roleless-warning">

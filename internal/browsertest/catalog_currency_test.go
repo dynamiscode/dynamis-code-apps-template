@@ -3,7 +3,9 @@
 package browsertest
 
 import (
+	"fmt"
 	"testing"
+	"time"
 
 	"github.com/chromedp/cdproto/emulation"
 	"github.com/chromedp/chromedp"
@@ -51,4 +53,37 @@ func TestCatalogCurrencySearchWithoutJavaScript(t *testing.T) {
 	}
 	click(t, tab, `[data-catalog-dialog] button[type="submit"]:not([formnovalidate])`)
 	eventually(t, tab, `document.body.textContent.includes("Draft entry") && !document.querySelector('[data-catalog-dialog][open]')`, "no-JavaScript create did not persist the entry")
+}
+
+func TestCatalogFilterUpdatesWithoutNavigation(t *testing.T) {
+	fixture := newFixture(t)
+	tab := fixture.newTab(t, 1280, 900, "")
+	signIn(t, tab)
+	if eval[bool](t, tab, `location.pathname === "/"`) {
+		click(t, tab, ".cards a")
+	}
+	waitVisible(t, tab, "[data-workspace-home]")
+	workspace := eval[string](t, tab, `location.pathname`)
+	suffix := fmt.Sprint(time.Now().UnixNano())
+	archived, active := "Archived entry "+suffix, "Active entry "+suffix
+	for _, name := range []string{archived, active} {
+		navigate(t, tab, workspace+"/catalog?create=true")
+		waitVisible(t, tab, "#catalog-create-name")
+		fill(t, tab, "#catalog-create-name", name)
+		click(t, tab, `[data-catalog-dialog] button[type="submit"]:not([formnovalidate])`)
+		eventually(t, tab, fmt.Sprintf(`document.body.textContent.includes(%s) && !document.querySelector('[data-catalog-dialog][open]')`, jsString(name)), "catalog entry was not created")
+	}
+	archivedHref := eval[string](t, tab, fmt.Sprintf(`[...document.querySelectorAll('#catalog-view a')].find(a => a.textContent.trim() === %s)?.getAttribute('href') || ''`, jsString(archived)))
+	if archivedHref == "" {
+		t.Fatal("archived fixture detail link missing")
+	}
+	navigate(t, tab, archivedHref)
+	click(t, tab, `details:has(form[action$="/archive"]) > summary`)
+	click(t, tab, `form[action$="/archive"] button[type=submit]`)
+	navigate(t, tab, workspace+"/catalog")
+	click(t, tab, `.list-toolbar details:has(#catalog-status) > summary`)
+	selectByLabelID(t, tab, "catalog-status", "true")
+	eval[any](t, tab, `window.__catalogNavigationMarker = true`)
+	click(t, tab, `form:has(#catalog-status) button[type=submit]`)
+	eventually(t, tab, fmt.Sprintf(`window.__catalogNavigationMarker === true && new URLSearchParams(location.search).get("includeArchived") === "true" && document.querySelector("#catalog-view")?.textContent.includes(%s)`, jsString(archived)), "catalog filter did not update in place")
 }

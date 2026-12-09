@@ -315,6 +315,12 @@ func copyTemplate(
 		if !transactions {
 			raw = disableTransactionsSource(filepath.ToSlash(relative), raw)
 		}
+		if !clients || !transactions {
+			switch filepath.ToSlash(relative) {
+			case "internal/browsertest/ux_account_widgets_test.go", "internal/browsertest/ux_credential_fields_test.go", "internal/browsertest/ux_profile_error_feedback_test.go":
+				raw = []byte(strings.ReplaceAll(string(raw), "pendingTransactionBoundaryFixture(t)", "coreWorkspaceFixture(t)"))
+			}
+		}
 		if !catalog && !transactions {
 			raw = disableCurrencyOAuthSource(filepath.ToSlash(relative), raw)
 		}
@@ -448,12 +454,15 @@ func disableReminderSource(relative string, raw []byte) []byte {
 		value = removeLineStarting(value, "\tuser := principal.UserID")
 		value = removeText(value, "\tcase \"save_other\":", "\tcase \"clear\":")
 		value = strings.Replace(value, "\tif intake {\n\t\terr = h.intake.SetIntakeEmailAuthority(r.Context(), principal, workspace, token)\n\t} else {\n\t\terr = h.scheduling.SetReminderAuthority(r.Context(), principal, workspace, user, token)\n\t}", "\terr = h.intake.SetIntakeEmailAuthority(r.Context(), principal, workspace, token)", 1)
-		value = removeText(value, "\t} else {\n\t\treminder, err := h.scheduling.ReminderStatus", "\tpage.CanManageOthers")
-		value = strings.Replace(value, "\tpage.CanManageOthers", "\t}\n\tpage.CanManageOthers", 1)
+		value = removeText(value, "\t} else {\n\t\treminder, err := h.scheduling.ReminderStatus", "\tfor _, token := range tokens {")
+		value = strings.Replace(value, "\tfor _, token := range tokens {", "\t}\n\tfor _, token := range tokens {", 1)
 	case "internal/web/integration_authority_test.go":
 		value = removeLinesContaining(value, `/internal/scheduling"`)
 		value = removeLinesContaining(value, "handler.EnableScheduling(")
 		value = strings.ReplaceAll(value, `{"reminder-authority", "workspace_reminder_authority"}, `, "")
+		value = strings.ReplaceAll(value, `"reminder-authority", `, "")
+	case "internal/web/ux_pending_admin_authority_test.go":
+		value = removeLinesContaining(value, `{"reminder-authority", "workspace_reminder_authority"},`)
 		value = strings.ReplaceAll(value, `"reminder-authority", `, "")
 	case "internal/web/settings_pages.templ":
 		value = removeText(value, "\t\t\tif data.CanManage {\n\t\t\t\t<a class=\"btn btn-outline\" href={ \"/workspaces/\" + data.Workspace.ID.String() + \"/settings/reminder-authority\"", "\t\t\tif data.Workspace.Role == identity.Owner {")
@@ -491,6 +500,12 @@ func transactionsPath(relative string) bool {
 		strings.HasPrefix(relative, "internal/web/transactions") ||
 		strings.HasPrefix(relative, "internal/mcpserver/transactions") ||
 		strings.HasPrefix(relative, "internal/browsertest/transactions") ||
+		relative == "internal/browsertest/ux_pending_transactions_boundary_test.go" || relative == "internal/browsertest/ux_totals_preset_rollover_test.go" ||
+		relative == "internal/browsertest/ux_native_date_keyboard_test.go" || relative == "internal/browsertest/ux_transaction_action_dialogs_test.go" ||
+		relative == "internal/browsertest/ux_edit_transaction_dialogs_test.go" ||
+		relative == "internal/browsertest/ux_transaction_form_widgets_test.go" ||
+		relative == "internal/browsertest/ux_transaction_list_state_test.go" ||
+		relative == "internal/web/ux_pending_clients_test.go" ||
 		strings.HasPrefix(relative, "internal/web/transaction_create_fields") ||
 		strings.HasPrefix(relative, "internal/appctl/transactions") ||
 		relative == "internal/portability/transactions_test.go" ||
@@ -601,6 +616,7 @@ func disableTransactionsSource(relative string, raw []byte) []byte {
 		value = removeText(value, "\t\tif data.CanReadClientTransactions {\n", "\t\tif data.EngagementEnabled {\n")
 	case "internal/web/localization.go":
 		value = removeLinesContaining(value, "data.TransactionsEnabled")
+		value = removeBlockIncludingEnd(value, "\tif h.transactions != nil {", "\n\t}\n")
 		value = removeLinesContaining(value, "h.transactions")
 	case "internal/web/viewmodel/handler.go":
 		value = removeLinesContaining(value, `/internal/transactions"`)
@@ -657,6 +673,10 @@ func catalogPath(relative string) bool {
 		relative == "internal/httpapi/catalog.go" || relative == "internal/httpapi/catalog_test.go" || relative == "internal/httpapi/catalog_authorization_test.go" || relative == "internal/httpapi/catalog_isolation_test.go" ||
 		relative == "internal/web/catalog.go" || relative == "internal/web/catalog_test.go" || relative == "internal/web/catalog_authorization_test.go" || relative == "internal/web/catalog_isolation_test.go" ||
 		relative == "internal/web/catalog_permission_test.go" ||
+		relative == "internal/browsertest/scheduling_test.go" || relative == "internal/browsertest/ux_catalog_action_dialogs_test.go" ||
+		relative == "internal/browsertest/ux_catalog_filter_columns_test.go" || relative == "internal/browsertest/ux_catalog_price_conflict_test.go" ||
+		relative == "internal/browsertest/ux_form_widgets_test.go" || relative == "internal/browsertest/ux_pending_scheduling_test.go" ||
+		relative == "internal/web/ux_pending_clients_test.go" ||
 		relative == "internal/platform/database/migrate_workspace_currencies_postgres_test.go" ||
 		relative == "internal/platform/database/migrate_catalog_currencies_test.go" ||
 		relative == "internal/web/catalog.templ" || relative == "internal/web/catalog_templ.go" ||
@@ -665,6 +685,7 @@ func catalogPath(relative string) bool {
 		relative == "internal/platform/database/migrations/template_20200101000040_90700a5c-1541-42b5-b18d-7be054e90bb7_catalog.sql" ||
 		relative == "internal/platform/database/migrations/template_20200101000041_608ac69e-f9a0-446b-aac7-2fc74c1046da_catalog_prices.sql" ||
 		relative == "internal/platform/database/migrations/template_20200101000056_5ef4e57c-16d3-4739-bd9e-0e31875af506_catalog_entry_revision.sql" ||
+		relative == "internal/platform/database/migrations/template_20200101000143_95cef402-7461-4eaf-a7b1-eafc7fa19c95_catalog_price_revisions.sql" ||
 		relative == "internal/platform/database/migrations/template_20200101000045_ded896e0-c942-47e7-86aa-8bf25cf8dce0_catalog_currencies.sql"
 }
 
@@ -789,6 +810,7 @@ func disableCatalogSource(relative string, raw []byte) []byte {
 		value = removeLineStarting(value, "Catalog revision migration 000056")
 	case "internal/web/localization.go":
 		value = strings.ReplaceAll(value, ", CatalogEnabled: h.catalogService != nil && readErr == nil", "")
+		value = removeBlockIncludingEnd(value, "\tif h.catalogService != nil || h.scheduling != nil {", "\n\t}\n")
 		value = removeLinesContaining(value, "h.catalogService")
 	case "api/openapi.json":
 		var document map[string]any
@@ -823,6 +845,12 @@ func filesPath(relative string) bool {
 		relative == "internal/bootstrap/file_cleanup.go" ||
 		relative == "internal/browsertest/managed_workspace_limits_test.go" ||
 		relative == "internal/browsertest/managed_workspace_features_test.go" ||
+		relative == "internal/browsertest/ux_export_interruption_test.go" ||
+		relative == "internal/browsertest/ux_file_search_race_test.go" || relative == "internal/browsertest/ux_history_consumers_test.go" ||
+		relative == "internal/browsertest/ux_pending_files_test.go" || relative == "internal/browsertest/ux_shared_list_controls_test.go" ||
+		relative == "internal/browsertest/ux_transfer_interruption_test.go" ||
+		relative == "internal/browsertest/ux_upload_failure_feedback_test.go" || relative == "internal/browsertest/ux_version_interruption_test.go" ||
+		relative == "internal/web/ux_pending_files_test.go" ||
 		relative == "internal/platform/database/migrations/template_20200101000014_14a7899d-32f3-4281-b572-b8b1f4040613_files.sql" ||
 		relative == "internal/platform/database/migrations/template_20200101000020_7017e6e0-1c12-4869-b1bf-b87fc9224029_file_short_ids.sql" ||
 		relative == "internal/platform/database/migrations/template_20200101000126_28b43d8b-9bcd-47f9-b3b3-d91861047fc6_file_operation_outcomes.sql" ||
@@ -859,6 +887,29 @@ func clientsPath(relative string) bool {
 		relative == "internal/bootstrap/client_feature_restriction_test.go" ||
 		relative == "internal/bootstrap/managed_connection_demotion_test.go" ||
 		relative == "internal/browsertest/client_capacity_test.go" || relative == "internal/httpapi/client_capacity_test.go" ||
+		relative == "internal/browsertest/engagement_responsive_test.go" || relative == "internal/browsertest/ux_client_detail_test.go" ||
+		relative == "internal/browsertest/ux_edit_dialogs_test.go" || relative == "internal/browsertest/ux_full_offline_test.go" ||
+		relative == "internal/browsertest/ux_home_cards_test.go" || relative == "internal/browsertest/ux_list_oob_test.go" ||
+		relative == "internal/browsertest/ux_long_localization_test.go" || relative == "internal/browsertest/ux_pending_engagement_test.go" ||
+		relative == "internal/browsertest/ux_timeline_layout_test.go" ||
+		relative == "internal/browsertest/ux_totals_preset_rollover_test.go" ||
+		relative == "internal/browsertest/ux_board_selection_history_test.go" || relative == "internal/browsertest/ux_empty_feedback_test.go" ||
+		relative == "internal/browsertest/ux_engagement_actions_test.go" || relative == "internal/browsertest/ux_engagement_history_test.go" ||
+		relative == "internal/browsertest/ux_inline_keyboard_test.go" ||
+		relative == "internal/browsertest/ux_htmx_abort_test.go" || relative == "internal/browsertest/ux_intake_recovery_test.go" ||
+		relative == "internal/browsertest/ux_layout_stability_test.go" || relative == "internal/browsertest/ux_list_controls_test.go" ||
+		relative == "internal/browsertest/ux_list_failure_states_test.go" || relative == "internal/browsertest/ux_list_recovery_test.go" ||
+		relative == "internal/browsertest/ux_local_disclosures_test.go" || relative == "internal/browsertest/ux_menu_clipping_test.go" ||
+		relative == "internal/browsertest/ux_offline_editor_test.go" || relative == "internal/browsertest/ux_offline_submit_test.go" ||
+		relative == "internal/browsertest/ux_pager_accessibility_test.go" || relative == "internal/browsertest/ux_pending_intake_test.go" ||
+		relative == "internal/browsertest/ux_picker_consumers_test.go" || relative == "internal/browsertest/ux_route_failure_recovery_test.go" ||
+		relative == "internal/browsertest/ux_shell_core_assets_test.go" ||
+		relative == "internal/browsertest/ux_transaction_list_state_test.go" ||
+		relative == "internal/web/intake_security_recovery_test.go" || relative == "internal/web/ux_pending_admin_authority_test.go" ||
+		relative == "internal/web/ux_pending_clients_test.go" ||
+		relative == "internal/web/clients_list_test.go" || relative == "internal/web/dashboard_fragment_cache_test.go" ||
+		relative == "internal/web/workspace_lifecycle_test.go" || relative == "internal/web/workspace_lifecycle_failures_test.go" ||
+		relative == "internal/web/ux_pending_admin_webhooks_test.go" || relative == "internal/web/webhook_retry_recovery_test.go" ||
 		relative == "internal/mcpserver/client_capacity_test.go" ||
 		relative == "internal/httpapi/managed_workspace_grants_test.go" || relative == "internal/httpapi/managed_workspace_token_privacy_test.go" ||
 		relative == "internal/mcpserver/managed_workspace_token_privacy_test.go" ||
@@ -951,6 +1002,13 @@ func disableClientsSource(relative string, raw []byte) []byte {
 		value = strings.ReplaceAll(value, "\tif err := s.admitMutation(ctx, tx, workspaceID); err != nil {\n\t\treturn Stage{}, err\n\t}\n", "")
 	}
 	switch relative {
+	case "internal/browsertest/ux_pending_transactions_boundary_test.go":
+		value = removeLinesContaining(value, `/internal/clients"`)
+		value = removeLinesContaining(value, "handler.EnableClients(")
+	case "internal/web/notification_stream_permissions_test.go":
+		value = removeBlockIncludingEnd(value, "func TestClientStreamMembershipLossAndWorkspaceIsolation(", "\n}\n")
+		value = removeLinesContaining(value, `/internal/clients"`)
+		value = removeLinesContaining(value, `/internal/platform/config"`)
 	case "internal/identity/workspace_deletion.go":
 		value = removeText(value, "\tif _, err := s.exec(ctx, tx, `UPDATE public_intake_links", "\tneedsCheck, err :=")
 	case "internal/identity/workspace_cleanup.go":
@@ -1007,7 +1065,10 @@ func disableClientsSource(relative string, raw []byte) []byte {
 	case "internal/web/webhooks_test.go":
 		value = removeBlockIncludingEnd(value, "func TestWebhooksBrowserLifecycleAndRedaction(", "\n}\n")
 		value = removeBlockIncludingEnd(value, "func TestWebhookSecretSurvivesReadbackFailure(", "\n}\n")
-		value = removeLinesContaining(value, `"errors"`)
+		value = removeBlockIncludingEnd(value, "func TestWebhookDeniedAndFailedActions(", "\n}\n")
+		if !strings.Contains(value, "errors.") {
+			value = removeLinesContaining(value, `"errors"`)
+		}
 	case "internal/web/no_javascript_journeys_test.go":
 		value = removeBlockIncludingEnd(value, "func TestNoJavaScriptWebhookDeleteNeedsNativeConfirmation(", "\n}\n")
 	case "internal/web/public_pages.templ", "internal/web/public_pages_templ.go":
@@ -1129,6 +1190,8 @@ func disableClientsSource(relative string, raw []byte) []byte {
 		value = removeText(value, "templ schedulingEngagement(", "templ schedulingPage(")
 		value = strings.ReplaceAll(value, "engagements []scheduling.EngagementOption, ", "")
 		value = strings.ReplaceAll(value, "canChangeEngagement bool, ", "")
+		value = strings.ReplaceAll(value, `bookingEntry, bookingEngagement, bookingStart := "", "", ""`, `bookingEntry, bookingStart := "", ""`)
+		value = strings.ReplaceAll(value, "bookingEntry, bookingEngagement, bookingStart = draft.entryID, draft.engagementID, draft.start", "bookingEntry, bookingStart = draft.entryID, draft.start")
 		value = removeText(value, "          for _, option := range engagements {", "          if principal.Permissions[\"bookings:update\"] && booking.Status")
 		value = removeText(value, "         if len(engagements) > 0 {", "         @molecules.EntryField(molecules.EntryFieldProps{ID: \"booking-new-start-")
 	case "internal/identity/service.go":
@@ -1268,6 +1331,9 @@ func disableClientsSource(relative string, raw []byte) []byte {
 		value = removeLinesContaining(value, `"net/http"`)
 	case "internal/web/handler.go":
 		value = removeText(value, "\tif h.engagement != nil && principal.Permissions[identity.ResourcesRead] {", "\th.render(writer, http.StatusOK, \"workspace-home\", data)")
+		if !strings.Contains(value, "sha256.") {
+			value = removeLinesContaining(value, `"crypto/sha256"`)
+		}
 		value = removeLinesContaining(value, `"strconv"`)
 		value = removeLinesContaining(value, "CanEditClients: principal.Permissions")
 		value = strings.Replace(value, "principal, session, csrf, ok := h.workspaceSession(writer, request, workspaceID, identity.WorkspaceRead)", "_, session, csrf, ok := h.workspaceSession(writer, request, workspaceID, identity.WorkspaceRead)", 1)
@@ -1464,6 +1530,18 @@ func nestedObject(value map[string]any, keys ...string) map[string]any {
 func disableFilesSource(relative string, raw []byte) []byte {
 	value := string(raw)
 	switch relative {
+	case "internal/browsertest/ux_empty_states_test.go":
+		value = removeText(value, "func TestFileEmptyStatesKeyboardRecovery(", "func TestInvitationEmptyStateKeyboardRecovery(")
+		value = strings.ReplaceAll(value, "fixture.openIsolatedFiles(t, tab)", "fixture.openIsolatedWorkspace(t, tab)")
+	case "internal/browsertest/ux_feedback_accessibility_test.go":
+		value, _, _ = strings.Cut(value, "func TestFeedbackUploadProgressAccessibleValue(")
+		value = removeLinesContaining(value, `"strconv"`)
+		value = removeLinesContaining(value, `"strings"`)
+		value = removeLinesContaining(value, `"github.com/chromedp/cdproto/accessibility"`)
+		value = strings.ReplaceAll(value, "fixture.openIsolatedFiles(t, tab)", "fixture.openIsolatedWorkspace(t, tab)")
+	case "internal/browsertest/ux_lazy_history_test.go", "internal/browsertest/ux_local_settings_test.go", "internal/browsertest/ux_theme_preference_test.go",
+		"internal/browsertest/ux_local_disclosures_test.go", "internal/browsertest/ux_menu_clipping_test.go", "internal/browsertest/ux_transaction_list_state_test.go":
+		value = strings.ReplaceAll(value, "fixture.openIsolatedFiles(", "fixture.openIsolatedWorkspace(")
 	case "internal/identity/workspace_deletion.go":
 		value = strings.Replace(value, "\tif _, err := s.exec(ctx, tx, `UPDATE files SET writer_fenced = 1 WHERE workspace_id = ? AND status = 'pending'`, actor.WorkspaceID); err != nil {\n\t\treturn err\n\t}\n", "", 1)
 	case "internal/identity/workspace_recovery.go":
@@ -1536,10 +1614,13 @@ func disableFilesSource(relative string, raw []byte) []byte {
 		value = removeImport(value, "appfiles")
 		value = removeLinesContaining(value, `"errors"`)
 		value = removeLinesContaining(value, `"log/slog"`)
-		value = removeLinesContaining(value, `"strings"`)
 		value = removeText(value, "\tstore, err := appfiles.NewStore(", "\tlimits[\"clients\"] = 3")
+		if !strings.Contains(value, "strings.") {
+			value = removeLinesContaining(value, `"strings"`)
+		}
 	case "internal/web/managed_workspace_limits.go":
 		value = strings.ReplaceAll(value, "FilesEnabled: h.files != nil", "FilesEnabled: false")
+		value = strings.ReplaceAll(value, "h.files == nil", "true")
 		value = removeBlockIncludingEnd(value, "\t\tif h.files != nil {", "\t\t}\n")
 		value = removeBlockIncludingEnd(value, "\t\t\tif h.files != nil {", "\t\t\t}\n")
 		value = strings.Replace(value, "\t\t\tvar e4 error\n", "", 1)
@@ -1560,7 +1641,7 @@ func disableFilesSource(relative string, raw []byte) []byte {
 		value = removeImport(value, "appfiles")
 		value = removeLinesContaining(value, "*appfiles.Service")
 		value = removeLinesContaining(value, "appfiles.File")
-		value = strings.Replace(value, "\tdata.FilesEnabled = h.files != nil\n", "", 1)
+		value = strings.ReplaceAll(value, "\tdata.FilesEnabled = h.files != nil\n", "")
 		value = removeText(value, "func NewHandlerWithServicesAndFiles(", "func NewHandlerWithServices(")
 		value = strings.ReplaceAll(value, "cfg, nil, setupToken, publicURL, mailer", "cfg, setupToken, publicURL, mailer")
 		value = strings.ReplaceAll(value, "cfg, fileService, setupToken, publicURL, mailer", "cfg, setupToken, publicURL, mailer")

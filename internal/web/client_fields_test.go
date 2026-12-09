@@ -206,3 +206,184 @@ func TestClientFieldRefusalKeepsTheChosenType(t *testing.T) {
 		}
 	}
 }
+
+func TestClientFieldSupportedTypesAndRejectedDrafts(t *testing.T) {
+	env := newClientsTestEnv(t)
+	for _, field := range []struct{ kind, label string }{
+		{"text", "Text"}, {"number", "Number"}, {"date", "Date"},
+		{"yes_no", "Yes/no"}, {"single_choice", "Single choice"},
+	} {
+		t.Run(field.kind, func(t *testing.T) {
+			refused := request(env.routes, http.MethodPost, env.fieldsPath(), url.Values{
+				"csrf": {env.csrf}, "label": {""}, "type": {field.kind},
+			}, env.cookies, nil)
+			if refused.Code != http.StatusUnprocessableEntity || !strings.Contains(refused.Body.String(), `<option value="`+field.kind+`" selected>`) {
+				t.Fatalf("rejected %s draft = %d: %s", field.kind, refused.Code, refused.Body.String())
+			}
+			created := request(env.routes, http.MethodPost, env.fieldsPath(), url.Values{
+				"csrf": {env.csrf}, "label": {"Field " + field.label}, "type": {field.kind},
+			}, env.cookies, nil)
+			if created.Code != http.StatusSeeOther {
+				t.Fatalf("create %s = %d: %s", field.kind, created.Code, created.Body.String())
+			}
+			page := request(env.routes, http.MethodGet, env.fieldsPath(), nil, env.cookies, nil)
+			if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), ">Field "+field.label+" </th><td>"+field.label+"</td>") {
+				t.Fatalf("saved %s field missing from list: %s", field.kind, page.Body.String())
+			}
+		})
+	}
+	invalid := request(env.routes, http.MethodPost, env.fieldsPath(), url.Values{
+		"csrf": {env.csrf}, "label": {"Unsupported field"}, "type": {"unsupported"},
+	}, env.cookies, nil)
+	if invalid.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("unsupported field type = %d", invalid.Code)
+	}
+	page := request(env.routes, http.MethodGet, env.fieldsPath(), nil, env.cookies, nil)
+	if strings.Contains(page.Body.String(), "Unsupported field") {
+		t.Fatal("unsupported field type was saved")
+	}
+}
+
+func TestClientFieldDeleteControlsRequireBothPermissions(t *testing.T) {
+	env := newClientsTestEnv(t)
+	created := request(env.routes, http.MethodPost, env.fieldsPath(), url.Values{
+		"csrf": {env.csrf}, "label": {"Tier"}, "type": {"single_choice"},
+	}, env.cookies, nil)
+	if created.Code != http.StatusSeeOther {
+		t.Fatalf("create field = %d", created.Code)
+	}
+	var fieldID clients.FieldID
+	if err := env.db.QueryRow("SELECT id FROM client_fields WHERE label = 'Tier'").Scan(&fieldID); err != nil {
+		t.Fatal(err)
+	}
+	fieldPath := env.fieldsPath() + "/" + fieldID.String()
+	added := request(env.routes, http.MethodPost, fieldPath+"/options", url.Values{
+		"csrf": {env.csrf}, "label": {"Gold"},
+	}, env.cookies, nil)
+	if added.Code != http.StatusSeeOther {
+		t.Fatalf("add option = %d", added.Code)
+	}
+	var optionID clients.OptionID
+	if err := env.db.QueryRow("SELECT id FROM client_field_options WHERE field_id = ?", fieldID).Scan(&optionID); err != nil {
+		t.Fatal(err)
+	}
+	optionDelete := fieldPath + "/options/" + optionID.String() + "/delete"
+	archived := request(env.routes, http.MethodPost, fieldPath+"/archive", url.Values{"csrf": {env.csrf}}, env.cookies, nil)
+	if archived.Code != http.StatusSeeOther {
+		t.Fatalf("archive field = %d", archived.Code)
+	}
+	for _, tc := range []struct {
+		name, grants string
+		allowed      bool
+	}{
+		{"delete only", `[{"Permission":"workspace:read"},{"Permission":"client_fields:read"},{"Permission":"client_fields:delete"}]`, false},
+		{"update only", `[{"Permission":"workspace:read"},{"Permission":"client_fields:read"},{"Permission":"clients:update"}]`, false},
+		{"both", `[{"Permission":"workspace:read"},{"Permission":"client_fields:read"},{"Permission":"client_fields:delete"},{"Permission":"clients:update"}]`, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := env.db.Exec(`UPDATE workspace_roles SET grants = ? WHERE workspace_id = ? AND id = 'client-reader'`, tc.grants, env.workspaceID); err != nil {
+				t.Fatal(err)
+			}
+			page := request(env.routes, http.MethodGet, env.fieldsPath(), nil, env.viewerCookies, nil)
+			if page.Code != http.StatusOK {
+				t.Fatalf("field list = %d", page.Code)
+			}
+			for _, path := range []string{fieldPath + "/delete", optionDelete} {
+				if strings.Contains(page.Body.String(), `action="`+path+`"`) != tc.allowed {
+					t.Fatalf("delete control %s, allowed %t: %s", path, tc.allowed, page.Body.String())
+				}
+				if !tc.allowed {
+					refused := request(env.routes, http.MethodPost, path, url.Values{
+						"csrf": {env.viewerCSRF}, "confirm_delete": {"yes"},
+					}, env.viewerCookies, nil)
+					if refused.Code != http.StatusForbidden {
+						t.Fatalf("delete %s = %d", path, refused.Code)
+					}
+				}
+			}
+		})
+	}
+	deleted := request(env.routes, http.MethodPost, optionDelete, url.Values{"csrf": {env.viewerCSRF}}, env.viewerCookies, nil)
+	if deleted.Code != http.StatusSeeOther {
+		t.Fatalf("authorized option deletion = %d", deleted.Code)
+	}
+	deleted = request(env.routes, http.MethodPost, fieldPath+"/delete", url.Values{"csrf": {env.viewerCSRF}, "confirm_delete": {"yes"}}, env.viewerCookies, nil)
+	if deleted.Code != http.StatusSeeOther {
+		t.Fatalf("authorized field deletion = %d", deleted.Code)
+	}
+}
+
+func TestClientFieldOptionRejectsWrongTypeAndArchivedField(t *testing.T) {
+	env := newClientsTestEnv(t)
+	for _, field := range []struct{ label, kind string }{{"Notes", "text"}, {"Tier", "single_choice"}} {
+		created := request(env.routes, http.MethodPost, env.fieldsPath(), url.Values{
+			"csrf": {env.csrf}, "label": {field.label}, "type": {field.kind},
+		}, env.cookies, nil)
+		if created.Code != http.StatusSeeOther {
+			t.Fatalf("create %s = %d", field.label, created.Code)
+		}
+	}
+	var textID, choiceID clients.FieldID
+	if err := env.db.QueryRow("SELECT id FROM client_fields WHERE label = 'Notes'").Scan(&textID); err != nil {
+		t.Fatal(err)
+	}
+	if err := env.db.QueryRow("SELECT id FROM client_fields WHERE label = 'Tier'").Scan(&choiceID); err != nil {
+		t.Fatal(err)
+	}
+	textPath := env.fieldsPath() + "/" + textID.String() + "/options"
+	refused := request(env.routes, http.MethodPost, textPath, url.Values{"csrf": {env.csrf}, "label": {"Gold"}}, env.cookies, nil)
+	if refused.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("option on text field = %d", refused.Code)
+	}
+	choicePath := env.fieldsPath() + "/" + choiceID.String()
+	archived := request(env.routes, http.MethodPost, choicePath+"/archive", url.Values{"csrf": {env.csrf}}, env.cookies, nil)
+	if archived.Code != http.StatusSeeOther {
+		t.Fatalf("archive field = %d", archived.Code)
+	}
+	page := request(env.routes, http.MethodGet, env.fieldsPath(), nil, env.cookies, nil)
+	if strings.Contains(page.Body.String(), `action="`+choicePath+`/options"`) {
+		t.Fatal("archived field offers adding options")
+	}
+	refused = request(env.routes, http.MethodPost, choicePath+"/options", url.Values{"csrf": {env.csrf}, "label": {"Gold"}}, env.cookies, nil)
+	if refused.Code != http.StatusConflict {
+		t.Fatalf("option on archived field = %d", refused.Code)
+	}
+	page = request(env.routes, http.MethodGet, env.fieldsPath(), nil, env.cookies, nil)
+	if strings.Contains(page.Body.String(), ">Gold<") {
+		t.Fatal("rejected option was saved")
+	}
+}
+
+func TestClientFieldCreateOnlyPermissionDoesNotExposeFields(t *testing.T) {
+	env := newClientsTestEnv(t)
+	created := request(env.routes, http.MethodPost, env.fieldsPath(), url.Values{
+		"csrf": {env.csrf}, "label": {"Private field"}, "type": {"text"},
+	}, env.cookies, nil)
+	if created.Code != http.StatusSeeOther {
+		t.Fatalf("create private field = %d", created.Code)
+	}
+	if _, err := env.db.Exec(`UPDATE workspace_roles SET grants = '[{"Permission":"workspace:read"},{"Permission":"client_fields:create"}]' WHERE workspace_id = ? AND id = 'client-reader'`, env.workspaceID); err != nil {
+		t.Fatal(err)
+	}
+	page := request(env.routes, http.MethodGet, env.fieldsPath(), nil, env.viewerCookies, nil)
+	if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), `name="label"`) || strings.Contains(page.Body.String(), "Private field") {
+		t.Fatalf("create-only page = %d: %s", page.Code, page.Body.String())
+	}
+	created = request(env.routes, http.MethodPost, env.fieldsPath(), url.Values{
+		"csrf": {env.viewerCSRF}, "label": {"New field"}, "type": {"date"},
+	}, env.viewerCookies, nil)
+	if created.Code != http.StatusSeeOther || created.Header().Get("Location") != env.listPath()+"/result" {
+		t.Fatalf("create-only submission = %d, location %q", created.Code, created.Header().Get("Location"))
+	}
+	ownerPage := request(env.routes, http.MethodGet, env.fieldsPath(), nil, env.cookies, nil)
+	if !strings.Contains(ownerPage.Body.String(), "New field") {
+		t.Fatal("create-only submission did not save the field")
+	}
+	if _, err := env.db.Exec(`UPDATE workspace_roles SET grants = '[{"Permission":"workspace:read"}]' WHERE workspace_id = ? AND id = 'client-reader'`, env.workspaceID); err != nil {
+		t.Fatal(err)
+	}
+	denied := request(env.routes, http.MethodGet, env.fieldsPath(), nil, env.viewerCookies, nil)
+	if denied.Code != http.StatusForbidden {
+		t.Fatalf("page without field permissions = %d", denied.Code)
+	}
+}

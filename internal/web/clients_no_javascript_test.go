@@ -79,6 +79,9 @@ func TestClientEditPreservesRejectedDraftAndStoredValues(t *testing.T) {
 		!strings.Contains(body, "data-detail-dialog") {
 		t.Fatalf("conflict lost stored values or draft: %d %s", conflict.Code, body)
 	}
+	if !regexp.MustCompile(`(?s)<dialog open[^>]*>.*?<p data-client-current[^>]*>.*?Current value:.*?Current notes.*?</p>`).MatchString(body) {
+		t.Fatalf("edit conflict must show current notes in the dialog: %s", body)
+	}
 	view := request(env.routes, http.MethodGet, path, nil, env.cookies, nil)
 	if !strings.Contains(view.Body.String(), "Current notes") || strings.Contains(view.Body.String(), "Draft notes") {
 		t.Fatalf("conflict changed stored client: %s", view.Body.String())
@@ -129,6 +132,50 @@ func TestClientInlineFieldsRenderAndPreserveDrafts(t *testing.T) {
 	for _, want := range []string{`value="draft@example.com"`, `data-inline-explicit-retry`, `name="version" value="2"`, `Try again`, `data-inline-cancel`} {
 		if conflict.Code != http.StatusConflict || !strings.Contains(body, want) {
 			t.Fatalf("conflict missing %q: %d %s", want, conflict.Code, body)
+		}
+	}
+}
+
+func TestClientInlineConflictShowsCurrentValueBeforeRetry(t *testing.T) {
+	env := newClientsTestEnv(t)
+	created := request(env.routes, http.MethodPost, env.listPath(), url.Values{
+		"csrf": {env.csrf}, "display_name": {"Client"}, "email": {"old@example.com"}, "notes": {"Old notes"},
+	}, env.cookies, nil)
+	path := created.Header().Get("Location")
+	for _, tc := range []struct {
+		field, current, draft, version, nextVersion string
+	}{
+		{"email", "current@example.com", "draft@example.com", "1", "2"},
+		{"notes", "Current notes", "Draft notes", "3", "4"},
+	} {
+		saved := request(env.routes, http.MethodPost, path+"/field", url.Values{
+			"csrf": {env.csrf}, "version": {tc.version}, "field": {tc.field}, "value": {tc.current},
+		}, env.cookies, nil)
+		if saved.Code != http.StatusSeeOther {
+			t.Fatalf("save %s = %d: %s", tc.field, saved.Code, saved.Body.String())
+		}
+		conflict := request(env.routes, http.MethodPost, path+"/field", url.Values{
+			"csrf": {env.csrf}, "version": {tc.version}, "field": {tc.field}, "value": {tc.draft},
+		}, env.cookies, nil)
+		body := conflict.Body.String()
+		current := regexp.MustCompile(`(?s)<p data-client-current[^>]*>.*?Current value:.*?` + regexp.QuoteMeta(tc.current) + `.*?</p>`)
+		if conflict.Code != http.StatusConflict || !current.MatchString(body) ||
+			!strings.Contains(body, tc.draft) || !strings.Contains(body, `name="version" value="`+tc.nextVersion+`"`) {
+			t.Fatalf("%s conflict must show current value and draft: %d %s", tc.field, conflict.Code, body)
+		}
+		view := request(env.routes, http.MethodGet, path, nil, env.cookies, nil)
+		if !strings.Contains(view.Body.String(), tc.current) || strings.Contains(view.Body.String(), tc.draft) {
+			t.Fatalf("%s conflict changed stored value: %s", tc.field, view.Body.String())
+		}
+		retry := request(env.routes, http.MethodPost, path+"/field", url.Values{
+			"csrf": {env.csrf}, "version": {tc.nextVersion}, "field": {tc.field}, "value": {tc.draft},
+		}, env.cookies, nil)
+		if retry.Code != http.StatusSeeOther {
+			t.Fatalf("retry %s = %d: %s", tc.field, retry.Code, retry.Body.String())
+		}
+		view = request(env.routes, http.MethodGet, path, nil, env.cookies, nil)
+		if !strings.Contains(view.Body.String(), tc.draft) {
+			t.Fatalf("%s retry did not save draft: %s", tc.field, view.Body.String())
 		}
 	}
 }

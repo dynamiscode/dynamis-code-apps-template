@@ -106,6 +106,11 @@ func (h *Handler) managementPresetApplyPage(w http.ResponseWriter, r *http.Reque
 			if !found {
 				data.Editor.Error = true
 			}
+		case "detach":
+			data.Editor.Values.Del("preset_id")
+			data.Editor.Values.Del("selected_preset")
+			data.Editor.Values.Del("review_token")
+			data.Editor.Dirty = true
 		case "edit":
 		case "review", "apply", "send":
 			controls, valid := presetControlsFromForm(r, data.Editor.Features)
@@ -165,7 +170,7 @@ func (h *Handler) managementPresetApplyPage(w http.ResponseWriter, r *http.Reque
 					break
 				}
 				data.Link = accountURL(h.publicURL, "/managed-invitations/", inv.Secret)
-				data.Warning = h.deliverManagedWorkspaceInvitation(r, workspace, inv.Email, data.Link)
+				data.Warning = h.deliverManagedWorkspaceInvitation(r, workspace, inv.Email, data.Link, inv.Secret)
 				if err := h.identity.RecordManagedWorkspaceInvitationDelivery(r.Context(), actor, inv.ID, inv.Secret, data.Warning != "", auditContext(r)); err != nil {
 					h.logger.ErrorContext(r.Context(), "record managed invitation delivery", "error", err)
 				}

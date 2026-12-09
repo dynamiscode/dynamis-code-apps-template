@@ -390,7 +390,7 @@ func TestGenerateCatalogProfile(t *testing.T) {
 			if !reflect.DeepEqual(actual, expected) {
 				t.Errorf("actioncheck exceptions differ from retained source records")
 			}
-			for _, path := range []string{"internal/catalog/service.go", "internal/httpapi/catalog.go", "internal/web/catalog.go", "internal/web/catalog.templ"} {
+			for _, path := range []string{"internal/catalog/service.go", "internal/httpapi/catalog.go", "internal/web/catalog.go", "internal/web/catalog.templ", "internal/platform/database/migrations/template_20200101000143_95cef402-7461-4eaf-a7b1-eafc7fa19c95_catalog_price_revisions.sql"} {
 				_, err := os.Stat(filepath.Join(output, path))
 				if selected && err != nil || !selected && !os.IsNotExist(err) {
 					t.Errorf("%s, selected=%v, err=%v", path, selected, err)

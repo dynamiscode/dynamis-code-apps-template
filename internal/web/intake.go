@@ -38,7 +38,7 @@ func (h *Handler) renderIntake(w http.ResponseWriter, r *http.Request, status in
 		h.renderError(w, http.StatusInternalServerError)
 		return
 	}
-	if message != "" {
+	if _, submitted := r.PostForm["consent"]; submitted && (message != "" || r.FormValue("action") == "cancel") {
 		settings.ConsentText = r.FormValue("consent")
 	}
 	linkMessage := ""
@@ -105,6 +105,10 @@ func (h *Handler) intakeMutation(w http.ResponseWriter, r *http.Request) {
 	var token string
 	var err error
 	action := r.FormValue("action")
+	if action == "cancel" {
+		h.renderIntake(w, r, http.StatusOK, "", "")
+		return
+	}
 	if (action == "rotate" || action == "disable") && r.FormValue("confirmed") != "1" {
 		h.renderIntake(w, r, http.StatusOK, "", "")
 		return
@@ -139,7 +143,7 @@ func (h *Handler) intakeMutation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		h.renderError(w, http.StatusInternalServerError)
+		h.renderIntake(w, r, http.StatusInternalServerError, "errors.generic", "")
 		return
 	}
 	if token != "" {

@@ -32,7 +32,7 @@ func TestArchivedFieldIsPermanentlyDeletedThroughForms(t *testing.T) {
 	if strings.Contains(active, deletePath) {
 		t.Fatalf("active field offers permanent delete: %s", active)
 	}
-	refused := request(env.routes, http.MethodPost, deletePath, url.Values{"csrf": {env.csrf}}, env.cookies, nil)
+	refused := request(env.routes, http.MethodPost, deletePath, url.Values{"csrf": {env.csrf}, "confirm_delete": {"yes"}}, env.cookies, nil)
 	if refused.Code != http.StatusConflict || !strings.Contains(refused.Body.String(), "Archive the custom field before deleting it.") {
 		t.Fatalf("delete of an active field = %d: %s, want 409 with the archive message", refused.Code, refused.Body.String())
 	}
@@ -51,7 +51,7 @@ func TestArchivedFieldIsPermanentlyDeletedThroughForms(t *testing.T) {
 		t.Fatalf("archived field does not explain the deletion effects without JavaScript: %s", page)
 	}
 
-	deleted := request(env.routes, http.MethodPost, deletePath, url.Values{"csrf": {env.csrf}}, env.cookies, nil)
+	deleted := request(env.routes, http.MethodPost, deletePath, url.Values{"csrf": {env.csrf}, "confirm_delete": {"yes"}}, env.cookies, nil)
 	if deleted.Code != http.StatusSeeOther || deleted.Header().Get("Location") != env.fieldsPath() {
 		t.Fatalf("delete archived field = %d location %q: %s", deleted.Code, deleted.Header().Get("Location"), deleted.Body.String())
 	}

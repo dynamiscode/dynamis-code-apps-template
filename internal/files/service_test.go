@@ -876,6 +876,12 @@ func TestRetainedVersionsChargeAndStayReadable(t *testing.T) {
 	if err != nil || len(versions) != 2 || versions[0].ID != second.ID || versions[0].VersionNumber != 2 || versions[1].ID != first.ID {
 		t.Fatalf("versions = %+v, %v", versions, err)
 	}
+	for pageNumber, expected := range []File{first, second} {
+		page, err := service.ListOwnerExportPage(ctx, actor, owner.WorkspaceID, ListInput{Limit: 1, Page: pageNumber + 1, Sort: "created_at"})
+		if err != nil || page.Total != 2 || len(page.Files) != 1 || page.Files[0].ID != expected.ID || page.Files[0].VersionNumber != int64(pageNumber+1) {
+			t.Fatalf("export page %d = %+v, %v", pageNumber+1, page, err)
+		}
+	}
 	current, err := service.List(ctx, actor, owner.WorkspaceID, 10)
 	if err != nil || len(current) != 1 || current[0].ID != second.ID {
 		t.Fatalf("current file list = %+v, %v", current, err)

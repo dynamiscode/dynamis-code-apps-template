@@ -26,6 +26,7 @@ func ParsePriceID(s string) PriceID            { v, _ := id.DecodeKey(id.TypeCat
 
 type PriceOption struct {
 	ID          PriceID `json:"id"`
+	Revision    int64   `json:"-"`
 	Mode        string  `json:"mode"`
 	Amount      *string `json:"amount"`
 	Currency    string  `json:"currency"`
@@ -69,7 +70,7 @@ func (s *Service) List(ctx context.Context, actor identity.Principal, workspaceI
 	if err != nil {
 		return nil, err
 	}
-	query := `SELECT e.id, e.name, e.duration_minutes, e.revision, e.archived_at, p.id, p.mode, p.amount, p.currency, p.variant, p.eligibility FROM catalog_entries e LEFT JOIN catalog_prices p ON p.entry_id = e.id WHERE e.workspace_id = $1`
+	query := `SELECT e.id, e.name, e.duration_minutes, e.revision, e.archived_at, p.id, p.mode, p.amount, p.currency, p.variant, p.eligibility, r.revision FROM catalog_entries e LEFT JOIN catalog_prices p ON p.entry_id = e.id LEFT JOIN catalog_price_revision_seeds r ON r.price_id = p.id WHERE e.workspace_id = $1`
 	if !includeArchived {
 		query += ` AND e.archived_at IS NULL`
 	}
@@ -86,9 +87,9 @@ func (s *Service) List(ctx context.Context, actor identity.Principal, workspaceI
 		var name string
 		var duration *int
 		var revision int64
-		var priceID sql.NullInt64
+		var priceID, priceRevision sql.NullInt64
 		var archived, mode, amount, currency, variant, eligibility sql.NullString
-		if err := rows.Scan(&key, &name, &duration, &revision, &archived, &priceID, &mode, &amount, &currency, &variant, &eligibility); err != nil {
+		if err := rows.Scan(&key, &name, &duration, &revision, &archived, &priceID, &mode, &amount, &currency, &variant, &eligibility, &priceRevision); err != nil {
 			return nil, err
 		}
 		if key != last {
@@ -96,7 +97,7 @@ func (s *Service) List(ctx context.Context, actor identity.Principal, workspaceI
 			last = key
 		}
 		if mode.Valid && principal.Permissions["prices:read"] && principal.Permissions["currencies:read"] {
-			p := PriceOption{ID: PriceID(priceID.Int64), Mode: mode.String, Currency: currency.String, Variant: variant.String, Eligibility: eligibility.String}
+			p := PriceOption{ID: PriceID(priceID.Int64), Revision: priceRevision.Int64, Mode: mode.String, Currency: currency.String, Variant: variant.String, Eligibility: eligibility.String}
 			if amount.Valid {
 				p.Amount = &amount.String
 			}
@@ -155,6 +156,9 @@ func (s *Service) Create(ctx context.Context, actor identity.Principal, workspac
 	for i := range prices {
 		p := &prices[i]
 		if err := tx.QueryRowContext(ctx, `INSERT INTO catalog_prices (entry_id, mode, amount, currency, variant, eligibility) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`, entryID, p.Mode, p.Amount, p.Currency, p.Variant, p.Eligibility).Scan(&p.ID); err != nil {
+			return Entry{}, err
+		}
+		if err := tx.QueryRowContext(ctx, `SELECT revision FROM catalog_price_revision_seeds WHERE price_id = $1`, p.ID).Scan(&p.Revision); err != nil {
 			return Entry{}, err
 		}
 	}
@@ -269,26 +273,43 @@ func (s *Service) updateRevisionOnce(ctx context.Context, actor identity.Princip
 }
 
 func (s *Service) UpdatePrice(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, entryID EntryID, priceID PriceID, option PriceOption) error {
-	return s.mutate(ctx, actor, workspaceID, entryID, "prices:update", func(tx *sql.Tx) (sql.Result, error) {
-		if err := validatePrice(&option); err != nil {
-			return nil, err
-		}
-		var existingCurrency string
-		var existingAmount sql.NullString
-		err := tx.QueryRowContext(ctx, `SELECT p.currency, p.amount FROM catalog_prices p JOIN catalog_entries e ON e.id = p.entry_id WHERE p.id = $1 AND e.id = $2 AND e.workspace_id = $3`, priceID, entryID, workspaceID).Scan(&existingCurrency, &existingAmount)
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, ErrNotFound
-		}
-		if err != nil {
-			return nil, err
-		}
-		unchanged := existingCurrency == option.Currency && ((!existingAmount.Valid && option.Amount == nil) || (existingAmount.Valid && option.Amount != nil && existingAmount.String == *option.Amount))
-		if !unchanged {
-			if err := validateCurrency(ctx, tx, workspaceID, option); err != nil {
+	return s.updatePrice(ctx, actor, workspaceID, entryID, priceID, option, 0)
+}
+
+func (s *Service) UpdatePriceAtRevision(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, entryID EntryID, priceID PriceID, option PriceOption, revision int64) error {
+	if revision <= 0 {
+		return ErrInvalidInput
+	}
+	return s.updatePrice(ctx, actor, workspaceID, entryID, priceID, option, revision)
+}
+
+func (s *Service) updatePrice(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, entryID EntryID, priceID PriceID, option PriceOption, revision int64) error {
+	return retrySerialization(ctx, func() error {
+		return s.mutate(ctx, actor, workspaceID, entryID, "prices:update", func(tx *sql.Tx) (sql.Result, error) {
+			if err := validatePrice(&option); err != nil {
 				return nil, err
 			}
-		}
-		return tx.ExecContext(ctx, `UPDATE catalog_prices SET mode = $1, amount = $2, currency = $3, variant = $4, eligibility = $5 WHERE id = $6 AND entry_id = $7 AND EXISTS (SELECT 1 FROM catalog_entries WHERE id = $7 AND workspace_id = $8)`, option.Mode, option.Amount, option.Currency, option.Variant, option.Eligibility, priceID, entryID, workspaceID)
+			var existingCurrency string
+			var existingAmount sql.NullString
+			var existingRevision int64
+			err := tx.QueryRowContext(ctx, `SELECT p.currency, p.amount, r.revision FROM catalog_prices p JOIN catalog_entries e ON e.id = p.entry_id JOIN catalog_price_revision_seeds r ON r.price_id = p.id WHERE p.id = $1 AND e.id = $2 AND e.workspace_id = $3`, priceID, entryID, workspaceID).Scan(&existingCurrency, &existingAmount, &existingRevision)
+			if errors.Is(err, sql.ErrNoRows) {
+				return nil, ErrNotFound
+			}
+			if err != nil {
+				return nil, err
+			}
+			if revision > 0 && revision != existingRevision {
+				return nil, ErrConflict
+			}
+			unchanged := existingCurrency == option.Currency && ((!existingAmount.Valid && option.Amount == nil) || (existingAmount.Valid && option.Amount != nil && existingAmount.String == *option.Amount))
+			if !unchanged {
+				if err := validateCurrency(ctx, tx, workspaceID, option); err != nil {
+					return nil, err
+				}
+			}
+			return tx.ExecContext(ctx, `UPDATE catalog_prices SET mode = $1, amount = $2, currency = $3, variant = $4, eligibility = $5 WHERE id = $6 AND entry_id = $7 AND EXISTS (SELECT 1 FROM catalog_entries WHERE id = $7 AND workspace_id = $8) AND ($9 = 0 OR EXISTS (SELECT 1 FROM catalog_price_revision_seeds WHERE price_id = $6 AND revision = $9))`, option.Mode, option.Amount, option.Currency, option.Variant, option.Eligibility, priceID, entryID, workspaceID, revision)
+		})
 	})
 }
 
@@ -317,7 +338,10 @@ func retrySerialization(ctx context.Context, operation func() error) error {
 	for attempt := 0; ; attempt++ {
 		err := operation()
 		var state interface{ SQLState() string }
-		if !errors.As(err, &state) || state.SQLState() != "40001" || attempt == 2 {
+		var sqliteError interface{ Code() int }
+		retryable := errors.As(err, &state) && state.SQLState() == "40001"
+		retryable = retryable || (errors.As(err, &sqliteError) && sqliteError.Code()&255 == 5)
+		if !retryable || attempt == 2 {
 			return err
 		}
 		if err := ctx.Err(); err != nil {
@@ -396,7 +420,7 @@ func (s *Service) mutate(ctx context.Context, actor identity.Principal, workspac
 		if errors.Is(err, ErrInUse) && !principal.Permissions["bookings:read"] {
 			return identity.ErrForbidden
 		}
-		if (permission == "prices:update" || permission == "prices:delete") && !principal.Permissions["prices:read"] && (errors.Is(err, ErrNotFound) || errors.Is(err, ErrLastPrice)) {
+		if (permission == "prices:update" || permission == "prices:delete") && !principal.Permissions["prices:read"] && (errors.Is(err, ErrNotFound) || errors.Is(err, ErrLastPrice) || errors.Is(err, ErrConflict)) {
 			return ErrNotFound
 		}
 		return err
@@ -446,6 +470,9 @@ func (s *Service) AddPrice(ctx context.Context, actor identity.Principal, worksp
 		return PriceOption{}, ErrInvalidInput
 	}
 	if err != nil {
+		return PriceOption{}, err
+	}
+	if err := tx.QueryRowContext(ctx, `SELECT revision FROM catalog_price_revision_seeds WHERE price_id = $1`, option.ID).Scan(&option.Revision); err != nil {
 		return PriceOption{}, err
 	}
 	if err := tx.Commit(); err != nil {

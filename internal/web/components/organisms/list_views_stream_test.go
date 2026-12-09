@@ -37,14 +37,14 @@ func TestListViewSwitcherStreamsPanel(t *testing.T) {
 		data.ListViews = append(data.ListViews, viewmodel.ListViewOption{ID: int64(i + 1), Name: fmt.Sprintf("view-%04d", i)})
 	}
 	var output viewStreamWriter
-	if err := ListViewSwitcher(data).Render(context.Background(), &output); err != nil {
+	if err := ListViewSwitcher(data, false).Render(context.Background(), &output); err != nil {
 		t.Fatal(err)
 	}
 	if !output.streamed || !strings.Contains(output.String(), "view-1499") {
 		t.Fatal("views did not stream through item 1000 and finish")
 	}
 	want := errors.New("write failed")
-	if err := ListViewSwitcher(data).Render(context.Background(), viewFailWriter{want}); !errors.Is(err, want) {
+	if err := ListViewSwitcher(data, false).Render(context.Background(), viewFailWriter{want}); !errors.Is(err, want) {
 		t.Fatalf("writer error: got %v, want %v", err, want)
 	}
 }

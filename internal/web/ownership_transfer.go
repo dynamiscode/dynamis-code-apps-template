@@ -52,7 +52,7 @@ func (h *Handler) renderOwnership(writer http.ResponseWriter, request *http.Requ
 	}
 	data := ownershipPageData{
 		Page:      viewmodel.PageData{Title: "Ownership transfer", NavPage: "ownership", CSRF: csrf, Workspaces: workspaces},
-		Workspace: workspace, AuthMethod: session.AuthMethod, ProofReady: message == "" && cookieValue(request, "ownership_reauth") != "",
+		Workspace: workspace, AuthMethod: session.AuthMethod, ProofReady: (message == "" || message == "ownership.confirm_required") && cookieValue(request, "ownership_reauth") != "",
 		Message: message, Notice: request.URL.Query().Get("notification") == "failed",
 	}
 	if request.FormValue("leave") == "1" && workspace.Role != identity.Owner {
@@ -96,7 +96,7 @@ func (h *Handler) renderOwnership(writer http.ResponseWriter, request *http.Requ
 					break
 				}
 			}
-			if data.TargetEmail == "" {
+			if data.Mode == "propose" && data.TargetEmail == "" {
 				data.Mode = ""
 			}
 		}

@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/web/viewmodel"
@@ -18,7 +19,12 @@ func (h *Handler) EnableMCPOAuth(resourceURL string) {
 }
 
 func (h *Handler) mcpAuthorizePage(writer http.ResponseWriter, request *http.Request) {
-	params, client, scopes, err := h.validateMCPAuthorize(request.Context(), request.URL.Query())
+	values, err := url.ParseQuery(request.URL.RawQuery)
+	if err != nil {
+		h.renderError(writer, http.StatusBadRequest)
+		return
+	}
+	params, client, scopes, err := h.validateMCPAuthorize(request.Context(), values)
 	if err != nil {
 		h.renderError(writer, http.StatusBadRequest)
 		return
@@ -58,10 +64,15 @@ func (h *Handler) mcpAuthorize(writer http.ResponseWriter, request *http.Request
 		h.renderError(writer, http.StatusForbidden)
 		return
 	}
-	if request.FormValue("decision") == "deny" {
+	switch request.FormValue("decision") {
+	case "deny":
 		h.redirectMCPResult(writer, request, client, params.RedirectURI, url.Values{
 			"error": {"access_denied"}, "state": {params.State},
 		})
+		return
+	case "approve":
+	default:
+		h.renderError(writer, http.StatusBadRequest)
 		return
 	}
 	code, err := h.identity.ApproveOAuthConsent(request.Context(), session, identity.ParseWorkspaceIDOrZero(request.FormValue("workspace_id")),
@@ -90,8 +101,15 @@ func (h *Handler) validateMCPAuthorize(
 	ctx context.Context,
 	values url.Values,
 ) (viewmodel.McpAuthorizeParams, identity.OAuthClient, []identity.Permission, error) {
+	for _, key := range []string{"response_type", "client_id", "redirect_uri", "code_challenge", "code_challenge_method", "resource", "scope", "state", "decision", "workspace_id", "csrf"} {
+		if len(values[key]) > 1 {
+			return viewmodel.McpAuthorizeParams{}, identity.OAuthClient{}, nil, identity.ErrOAuthInvalidRequest
+		}
+	}
+	challenge := values.Get("code_challenge")
+	decodedChallenge, challengeErr := base64.RawURLEncoding.DecodeString(challenge)
 	if h.mcpResource == "" || values.Get("response_type") != "code" ||
-		values.Get("code_challenge_method") != "S256" || values.Get("code_challenge") == "" ||
+		values.Get("code_challenge_method") != "S256" || challengeErr != nil || len(decodedChallenge) != 32 || base64.RawURLEncoding.EncodeToString(decodedChallenge) != challenge ||
 		values.Get("resource") != h.mcpResource || len(values.Get("state")) > 512 {
 		return viewmodel.McpAuthorizeParams{}, identity.OAuthClient{}, nil, identity.ErrOAuthInvalidRequest
 	}
@@ -209,6 +227,9 @@ func (h *Handler) redirectMCPResult(
 		return
 	}
 	query := target.Query()
+	query.Del("code")
+	query.Del("error")
+	query.Del("state")
 	for key, value := range values {
 		if value[0] != "" {
 			query.Set(key, value[0])

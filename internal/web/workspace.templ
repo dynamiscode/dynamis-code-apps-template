@@ -11,10 +11,12 @@ import "strconv"
 templ workspaceSelection(data viewmodel.PageData) {
 	@templates.DashboardShell(data, templates.DashboardStandalone) {
 		@molecules.PageHeading(data.T("workspace.workspaces"), "")
-		<a class="btn btn-outline" href="/recoverable-workspaces">{ data.T("lifecycle.recovery_title") }</a>
-		if data.IsInstanceAdmin {
-			<a class="btn btn-outline" href="/instance/workspace-allowances">{ data.T("creator_admin.title") }</a>
-		}
+		<div class="flex flex-wrap gap-2">
+			<a class="btn btn-outline max-w-full whitespace-normal" href="/recoverable-workspaces">{ data.T("lifecycle.recovery_title") }</a>
+			if data.IsInstanceAdmin {
+				<a class="btn btn-outline max-w-full whitespace-normal" href="/instance/workspace-allowances">{ data.T("creator_admin.title") }</a>
+			}
+		</div>
 		if data.NotificationWarning {
 			<p role="status">{ data.T("ownership.notification_failed") }</p>
 		}
@@ -97,6 +99,17 @@ templ dashboardActionPreview(data viewmodel.PageData, title, filter string, acti
 
 templ workspaceHome(data viewmodel.PageData) {
 	@templates.DashboardShell(data, templates.DashboardHome) {
+		@workspaceHomeContent(data)
+	}
+}
+
+templ workspaceHomeFragment(data viewmodel.PageData) {
+	<main id="main" class="workspace-main flex-1">
+		@workspaceHomeContent(data)
+	</main>
+}
+
+templ workspaceHomeContent(data viewmodel.PageData) {
 		@molecules.PageHeading(data.Workspace.Name, "")
 		if data.EngagementDashboard != nil {
 			<section aria-labelledby="engagement-dashboard-title">
@@ -125,11 +138,12 @@ templ workspaceHome(data viewmodel.PageData) {
 				</ul>
 				<nav aria-label={ data.T("ui.pages") }>
 					if data.DashboardPrevious != "" {
-						<a class="btn btn-outline btn-sm" rel="prev" href={ templ.SafeURL(data.DashboardPrevious) }>{ data.T("ui.previous_page") }</a>
+						<a class="btn btn-outline btn-sm" rel="prev" href={ templ.SafeURL(data.DashboardPrevious) } data-dashboard-page hx-boost="true" hx-headers={ `{"X-Dashboard-Fragment":"1"}` } hx-target="#main" hx-select="#main" hx-swap="outerHTML" hx-sync="closest nav:drop" hx-indicator="#dashboard-page-loading">{ data.T("ui.previous_page") }</a>
 					}
 					if data.DashboardNext != "" {
-						<a class="btn btn-outline btn-sm" rel="next" href={ templ.SafeURL(data.DashboardNext) }>{ data.T("items.next_page") }</a>
+						<a class="btn btn-outline btn-sm" rel="next" href={ templ.SafeURL(data.DashboardNext) } data-dashboard-page hx-boost="true" hx-headers={ `{"X-Dashboard-Fragment":"1"}` } hx-target="#main" hx-select="#main" hx-swap="outerHTML" hx-sync="closest nav:drop" hx-indicator="#dashboard-page-loading">{ data.T("items.next_page") }</a>
 					}
+					<span id="dashboard-page-loading" class="htmx-indicator" role="status">{ data.T("ui.loading") }</span>
 				</nav>
 			</section>
 		}
@@ -159,5 +173,4 @@ templ workspaceHome(data viewmodel.PageData) {
 				}
 			</ul>
 		</section>
-	}
 }

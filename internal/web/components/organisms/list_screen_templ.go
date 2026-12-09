@@ -173,7 +173,7 @@ func ListScreen(data viewmodel.PageData, searchKey string, tools templ.Component
 			}
 		}
 		if data.ListHasContent() || len(data.ListViews) > 0 {
-			templ_7745c5c3_Err = ListViewSwitcher(data).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = ListViewSwitcher(data, false).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

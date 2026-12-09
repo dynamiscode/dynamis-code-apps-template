@@ -247,6 +247,36 @@ func TestIdentifiedMigrationLegacyHistory(t *testing.T) {
 	}
 }
 
+func TestLegacyBranchNumericHistoryIsNotConverted(t *testing.T) {
+	for version := 100; version <= 104; version++ {
+		t.Run(fmt.Sprint(version), func(t *testing.T) {
+			db := identitySQLiteDB(t)
+			if _, err := db.Exec(`CREATE TABLE schema_migrations (version BIGINT PRIMARY KEY, applied_at TEXT NOT NULL);
+				CREATE TABLE retained_data (value TEXT NOT NULL);
+				INSERT INTO retained_data VALUES ('preserve')`); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := db.Exec(`INSERT INTO schema_migrations VALUES (?, 'then')`, version); err != nil {
+				t.Fatal(err)
+			}
+			if err := Migrate(context.Background(), db, config.SQLite); err == nil {
+				t.Fatal("expected numeric history refusal")
+			}
+			var value string
+			if err := db.QueryRow(`SELECT value FROM retained_data`).Scan(&value); err != nil || value != "preserve" {
+				t.Fatalf("retained data = %q: %v", value, err)
+			}
+			var count int
+			if err := db.QueryRow(`SELECT COUNT(*) FROM schema_migrations WHERE version = ? AND applied_at = 'then'`, version).Scan(&count); err != nil || count != 1 {
+				t.Fatalf("legacy history count = %d: %v", count, err)
+			}
+			if err := db.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE name = 'schema_migrations_streamed'`).Scan(&count); err != nil || count != 0 {
+				t.Fatalf("streamed history created: %d: %v", count, err)
+			}
+		})
+	}
+}
+
 func boolInt(value bool) int {
 	if value {
 		return 1

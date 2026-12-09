@@ -51,6 +51,8 @@ templ engagementListView(data viewmodel.PageData, page engagement.Page, stages [
   assigneeName := selectedAssignee
   if selectedAssignee == "unassigned" { assigneeName = data.T("engagement.unassigned") }
   for _, member := range members { if member.UserID.String() == selectedAssignee { assigneeName = member.Email } }
+  movableCount := 0
+  for _, item := range page.Engagements { if data.EngagementCanUpdate[item.ID] { movableCount++ } }
  }}
  <div id="engagement-view" x-data="listScreen">
   <div class="feature-list-heading">
@@ -79,7 +81,7 @@ templ engagementListView(data viewmodel.PageData, page engagement.Page, stages [
    }
   </div>
   <p class="status-line">{ data.T("engagement.list_context") }</p>
-  <form method="get" action={ templ.SafeURL(data.CurrentPath) } class="my-4" role="search" hx-get={ data.CurrentPath } hx-trigger="submit, input changed delay:300ms from:#engagement-search" hx-target="#engagement-view" hx-swap="outerHTML" hx-push-url="true" hx-sync="this:replace">
+  <form method="get" action={ templ.SafeURL(data.CurrentPath) } class="my-4" role="search" hx-get={ data.CurrentPath } hx-trigger="submit, input changed delay:300ms from:#engagement-search" hx-target="#engagement-view" hx-swap="outerHTML" hx-push-url="true" hx-sync="#engagement-view:replace" hx-indicator="#engagement-list-loading">
    <input type="hidden" name="view" value={ view }/>
    for _, column := range data.ListColumns {
     if column.SortDirection != "" {
@@ -96,7 +98,8 @@ templ engagementListView(data viewmodel.PageData, page engagement.Page, stages [
     <div class="list-search flex flex-nowrap items-center gap-2">
      <label class="sr-only" for="engagement-search">{ data.T("engagement.search") } { data.T("ui.optional") }</label>
      <input class="input flex-[0_1_22rem] w-auto min-w-0" id="engagement-search" name="q" type="search" value={ search } maxlength="200" placeholder={ data.T("engagement.search") } hx-preserve="true"/>
-     <noscript><button class="btn btn-outline btn-sm" type="submit">{ data.T("ui.search") }</button></noscript>
+     <button class="btn btn-outline btn-sm" type="submit">{ data.T("ui.search") }</button>
+     <span id="engagement-list-loading" class="htmx-indicator" role="status">{ data.T("ui.loading") }</span>
     </div>
     <details class="dropdown list-menu">
      <summary class="btn m-1 btn-sm" aria-label={ data.T("views.title") }>{ data.T("views.title") }
@@ -108,25 +111,25 @@ templ engagementListView(data viewmodel.PageData, page engagement.Page, stages [
        }
       </span>
      </summary>
-     <div class="dropdown-content list-views-panel bg-base-100 rounded-box shadow-lg border border-base-200 p-3 w-96 max-w-[90vw]">
+     <div class="dropdown-content list-views-panel bg-base-100 rounded-box shadow-lg border border-base-200 p-3 w-96 max-w-[90vw] max-sm:static">
       <ul class="list-views-list">
-       <li class="list-view-row"><a class="list-view-option border border-base-300 rounded-field" href={ templ.SafeURL(listURL) } hx-get={ listURL } hx-target="#engagement-view" hx-swap="outerHTML" hx-push-url="true" aria-current?={ view != "board" }>{ data.T("engagement.table") }</a></li>
-       <li class="list-view-row"><a class="list-view-option border border-base-300 rounded-field" href={ templ.SafeURL(boardURL) } hx-get={ boardURL } hx-target="#engagement-view" hx-swap="outerHTML" hx-push-url="true" aria-current?={ view == "board" }>{ data.T("engagement.board") }</a></li>
+       <li class="list-view-row"><a class="list-view-option border border-base-300 rounded-field" href={ templ.SafeURL(listURL) } hx-get={ listURL } hx-target="#engagement-view" hx-swap="outerHTML" hx-push-url="true" hx-sync="#engagement-view:replace" hx-indicator="#engagement-list-loading" data-engagement-view="list" aria-current?={ view != "board" }>{ data.T("engagement.table") }</a></li>
+       <li class="list-view-row"><a class="list-view-option border border-base-300 rounded-field" href={ templ.SafeURL(boardURL) } hx-get={ boardURL } hx-target="#engagement-view" hx-swap="outerHTML" hx-push-url="true" hx-sync="#engagement-view:replace" hx-indicator="#engagement-list-loading" data-engagement-view="board" aria-current?={ view == "board" }>{ data.T("engagement.board") }</a></li>
       </ul>
      </div>
     </details>
     <details class="dropdown">
      <summary class="btn btn-outline btn-sm">{ data.T("clients.add_filter") }</summary>
-     <div class="dropdown-content z-50 flex w-80 max-w-[90vw] flex-col items-start gap-2 rounded-box bg-base-100 p-4 shadow-lg">
+     <div class="dropdown-content z-50 flex w-80 max-w-[90vw] flex-col items-start gap-2 rounded-box bg-base-100 p-4 shadow-lg max-sm:static">
       <label for="engagement-stage-filter">{ data.T("engagement.stage") }</label>
-      <select class="select select-bordered" id="engagement-stage-filter" name="stage">
+      <select class="select select-bordered w-full max-w-full" id="engagement-stage-filter" name="stage">
        <option value="">{ data.T("ui.all") }</option>
        for _, stage := range stages {
         <option value={ stage.ID.String() } selected?={ stage.ID.String() == selectedStage }>{ stage.Name }</option>
        }
       </select>
       <label for="engagement-assignee-filter">{ data.T("engagement.assignee") }</label>
-      <select class="select select-bordered" id="engagement-assignee-filter" name="assignee">
+      <select class="select select-bordered w-full max-w-full" id="engagement-assignee-filter" name="assignee">
        <option value="">{ data.T("ui.all") }</option>
        <option value="unassigned" selected?={ selectedAssignee == "unassigned" }>{ data.T("engagement.unassigned") }</option>
        for _, member := range members {
@@ -166,7 +169,9 @@ templ engagementListView(data viewmodel.PageData, page engagement.Page, stages [
   } else {
    <section class="my-4">
    if len(page.Engagements) == 0 {
-    if search != "" || selectedStage != "" || selectedAssignee != "" {
+    if page.Total > 0 {
+     <p>{ data.T("ui.rows_past_end", map[string]any{"total": page.Total}) }</p>
+    } else if search != "" || selectedStage != "" || selectedAssignee != "" {
      @molecules.NoMatchesAlert(molecules.NoMatchesAlertProps{Message: data.T("engagement.list_empty"), Href: clearAllURL, Label: data.T("clients.clear_filters")})
     } else {
      @molecules.EmptyState(data.T("engagement.list_empty_unfiltered"))
@@ -178,7 +183,7 @@ templ engagementListView(data viewmodel.PageData, page engagement.Page, stages [
       <input type="hidden" name="return" value={ data.CurrentPath + data.ClientQuerySuffix }/>
       <span class="client-bulk-count" aria-live="polite" data-count-template={ data.T("clients.bulk_selected", map[string]any{"count": "COUNT"}) }></span>
       <label for="bulk-engagement-stage">{ data.T("engagement.move") }</label>
-      <select id="bulk-engagement-stage" name="stage" class="select select-bordered" required>
+      <select id="bulk-engagement-stage" name="stage" class="select select-bordered max-w-full" required>
        <option value="">{ data.T("engagement.select_stage") }</option>
        for _, stage := range stages {
         if !stage.Archived {
@@ -190,7 +195,7 @@ templ engagementListView(data viewmodel.PageData, page engagement.Page, stages [
       <button type="submit" class="btn btn-outline btn-sm">{ data.T("engagement.bulk_move_selected") }</button>
      </form>
      <details class="my-4">
-      <summary class="btn btn-outline btn-sm">{ data.T("engagement.bulk_move_page") } — { data.T("engagement.bulk_page_count", map[string]any{"count": len(page.Engagements)}) }</summary>
+      <summary class="btn btn-outline btn-sm h-auto max-w-full whitespace-normal break-words">{ data.T("engagement.bulk_move_page") } — { data.T("engagement.bulk_page_count", map[string]any{"count": movableCount}) }</summary>
       <form class="flex flex-wrap items-center gap-2 my-4" method="post" action={ templ.SafeURL(data.CurrentPath + "/bulk-move") }>
        <input type="hidden" name="csrf" value={ data.CSRF }/>
        <input type="hidden" name="return" value={ data.CurrentPath + data.ClientQuerySuffix }/>
@@ -201,7 +206,7 @@ templ engagementListView(data viewmodel.PageData, page engagement.Page, stages [
         }
        }
        <label for="bulk-page-stage">{ data.T("engagement.move") }</label>
-       <select id="bulk-page-stage" name="stage" class="select select-bordered" required>
+       <select id="bulk-page-stage" name="stage" class="select select-bordered max-w-full" required>
         <option value="">{ data.T("engagement.select_stage") }</option>
         for _, stage := range stages {
          if !stage.Archived {
@@ -237,7 +242,7 @@ templ engagementListView(data viewmodel.PageData, page engagement.Page, stages [
     }
     @molecules.ListCards() {
      for _, item := range page.Engagements {
-      <li class="card relative p-4">
+      <li class="card relative min-w-0 break-words p-4">
        <dl>
         <dt>{ data.T("engagement.name") }</dt><dd>@engagementListLink(data, item, clientsPath)</dd>
         <dt>{ data.T("engagement.client") }</dt><dd>@engagementClientLink(item, clientsPath)</dd>

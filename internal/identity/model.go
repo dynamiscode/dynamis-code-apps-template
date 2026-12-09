@@ -244,6 +244,7 @@ type NewSession struct {
 type Invitation struct {
 	ID                InvitationID
 	WorkspaceID       WorkspaceID
+	WorkspaceName     string
 	WorkspaceLocale   string
 	Email             string
 	Role              Role

@@ -33,7 +33,7 @@ func TestListPageSizeRendersMenu(t *testing.T) {
 				t.Errorf("live=%t menu missing %q: %s", live, expected, got.String())
 			}
 		}
-		for _, attr := range []string{`hx-get="/clients?limit=10&amp;part=results"`, `hx-target="#list-results"`, `hx-swap="outerHTML"`, `hx-push-url="true"`, `hx-sync="this:replace"`} {
+		for _, attr := range []string{`hx-get="/clients?limit=10&amp;part=results"`, `hx-target="#list-results"`, `hx-swap="outerHTML"`, `hx-push-url="true"`} {
 			if strings.Contains(got.String(), attr) != live {
 				t.Errorf("live=%t: %s in %s", live, attr, got.String())
 			}

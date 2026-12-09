@@ -31,20 +31,66 @@
 		init() {
 			const root = this.$root;
 			const unreadCount = root.querySelector("[data-unread-count]");
+			let marking = false;
+			root.addEventListener("submit", async (event) => {
+				const form = event.target;
+				if (!form.matches("form[data-mark-read]")) return;
+				event.preventDefault();
+				if (marking) return;
+				const action = new URL(form.action, location.href);
+				if (action.origin !== location.origin) return;
+				marking = true;
+				const buttons = root.querySelectorAll("form[data-mark-read] button[type=submit]");
+				buttons.forEach((button) => { button.disabled = true; });
+				const badge = form.closest(".notification-card").querySelector("[data-notification-status] > span");
+				const status = badge.parentElement;
+				const originalText = badge.textContent;
+				const originalClass = badge.className;
+				const error = form.querySelector("[data-mark-read-error]");
+				error.textContent = "";
+				badge.textContent = status.dataset.read;
+				badge.className = "badge badge-ghost badge-sm";
+				const count = Number(unreadCount.textContent);
+				const decremented = Number.isSafeInteger(count) && count > 0;
+				if (decremented) unreadCount.textContent = String(count - 1);
+				try {
+					const response = await fetch(action.href, {
+						method: "POST",
+						body: new URLSearchParams(new FormData(form)),
+						credentials: "same-origin",
+						mode: "same-origin",
+					});
+					const target = new URL(response.url);
+					if (!response.ok || !response.redirected || target.origin !== location.origin || target.pathname !== "/notifications" || target.search) throw new Error("mark read failed");
+					location.reload();
+				} catch (_) {
+					badge.textContent = originalText;
+					badge.className = originalClass;
+					if (decremented) {
+						const current = Number(unreadCount.textContent);
+						if (Number.isSafeInteger(current) && current >= 0) unreadCount.textContent = String(current + 1);
+					}
+					error.textContent = error.dataset.message;
+					buttons.forEach((button) => { button.disabled = false; });
+					marking = false;
+				}
+			});
 			if (!unreadCount || !window.EventSource) return;
 			const liveStatus = root.querySelector("[data-notification-live]");
-			const cursor = root.querySelector("[data-notification-cursor]")?.dataset.notificationCursor ?? "";
+			const cursor = root.dataset.notificationCursor ?? root.querySelector("[data-notification-cursor]")?.dataset.notificationCursor ?? "";
 			const stream = new EventSource(`/notifications/events?after=${encodeURIComponent(cursor)}`);
+			let pending = false;
 			stream.addEventListener("open", () => {
-				if (liveStatus) liveStatus.textContent = "";
+				if (liveStatus) liveStatus.textContent = pending ? liveStatus.dataset.updated : "";
 			});
 			stream.addEventListener("notification.created", () => {
+				pending = true;
 				const count = Number(unreadCount.textContent);
 				if (Number.isSafeInteger(count) && count >= 0) unreadCount.textContent = String(count + 1);
 				if (liveStatus) liveStatus.textContent = liveStatus.dataset.updated;
 			});
 			stream.addEventListener("error", () => {
-				if (liveStatus) liveStatus.textContent = liveStatus.dataset.disconnected;
+				if (liveStatus) liveStatus.textContent = stream.readyState === EventSource.CLOSED ? liveStatus.dataset.unavailable : liveStatus.dataset.disconnected;
 			});
 			stream.addEventListener("resync", () => location.reload());
 		},
@@ -128,7 +174,14 @@
 				const credential = await navigator.credentials.get({ publicKey: options.publicKey });
 				const response = { id: credential.id, rawId: encodeCredential(credential.rawId), type: credential.type, response: { clientDataJSON: encodeCredential(credential.response.clientDataJSON), authenticatorData: encodeCredential(credential.response.authenticatorData), signature: encodeCredential(credential.response.signature), userHandle: credential.response.userHandle ? encodeCredential(credential.response.userHandle) : null } };
 				const result = await fetch("/mfa/passkey", { method: "POST", headers: { "Content-Type": "application/json", "X-MFA-CSRF": button.dataset.csrf }, body: JSON.stringify(response) });
-				if (result.ok) {
+				if (result.redirected) {
+					const target = new URL(result.url, window.location.href);
+					if (target.origin === window.location.origin && target.pathname === "/login") {
+						window.location = target.href;
+					} else {
+						window.location.reload();
+					}
+				} else if (result.ok) {
 					window.location = result.headers.get("X-MFA-Return-To") || "/";
 				} else {
 					window.location.reload();
@@ -142,8 +195,13 @@
 	const passkeyEnroll = () => ({
 		init() {
 			const enrollment = document.getElementById("passkey-enroll");
-			if (!window.PublicKeyCredential || !navigator.credentials) return;
 			if (!enrollment) return;
+			if (!window.PublicKeyCredential || !navigator.credentials?.create) {
+				enrollment.querySelectorAll("button[type=submit], input[type=submit]").forEach((button) => { button.disabled = true; });
+				passkeyNotice(enrollment.dataset.passkeyUnavailable, enrollment.parentElement);
+				return;
+			}
+			enrollment.querySelectorAll("button[type=submit], input[type=submit]").forEach((button) => { button.disabled = false; });
 			enrollment.dataset.passkeyManaged = "true";
 			enrollment.addEventListener("submit", (event) => {
 				event.preventDefault();
@@ -243,6 +301,87 @@
 				if (input && input.name === "filter_op" && input.form) syncCondition(input.form);
 			});
 
+			// htmx 4 fetches history restores; preserve an active list-filter draft on the same page.
+			let historyRestorePath = "";
+			document.addEventListener("htmx:before:history:restore", (event) => {
+				const path = event.detail?.path;
+				if (!path || new URL(path, location.href).pathname !== location.pathname) {
+					historyRestorePath = "";
+					return;
+				}
+				const step = document.querySelector("#list-filter-add [data-filter-step]");
+				if (!step?.childElementCount) {
+					historyRestorePath = "";
+					return;
+				}
+				step.id = "list-filter-step";
+				historyRestorePath = path;
+			});
+			document.addEventListener("htmx:finally:request", () => {
+				historyRestorePath = "";
+			});
+
+			document.addEventListener("htmx:before:swap", (event) => {
+				const action = event.detail?.ctx?.request?.action;
+				if (historyRestorePath && action && new URL(action, location.href).pathname === new URL(historyRestorePath, location.href).pathname) {
+					const currentStep = document.getElementById("list-filter-step");
+					const restoredStep = (event.detail.tasks || [])
+						.map((task) => task.fragment?.querySelector("#list-filter-add [data-filter-step]"))
+						.find(Boolean);
+					if (!event.defaultPrevented && currentStep?.childElementCount && restoredStep) {
+						restoredStep.id = "list-filter-step";
+						restoredStep.setAttribute("hx-preserve", "true");
+					}
+					historyRestorePath = "";
+				}
+				if (event.defaultPrevented || event.detail?.ctx?.target?.id !== "list-results") return;
+				const tasks = event.detail.tasks || [];
+				const task = tasks.find((item) => item.target?.id === "list-filter-add");
+				const oldPanel = document.getElementById("list-filter-add");
+				const oldMenu = oldPanel?.querySelector("details.list-menu");
+				const panel = task?.fragment?.querySelector("#list-filter-add");
+				const menu = panel?.querySelector("details.list-menu");
+				if (!oldMenu || !menu) return;
+				menu.open = oldMenu.open;
+
+				const oldStep = oldPanel.querySelector("[data-filter-step]");
+				const fieldKey = oldStep?.filterField?.dataset.filterField || oldMenu.querySelector('input[name="filter_field"]')?.value;
+				const fields = panel.querySelector("[data-filter-fields]");
+				const step = panel.querySelector("[data-filter-step]");
+				if (fieldKey && fields && step) {
+					const field = [...fields.querySelectorAll("[data-filter-field]")].find((item) => item.dataset.filterField === fieldKey);
+					const overrideTask = tasks.find((item) => item.target?.id === "transactions-filter-override");
+					const overrides = overrideTask?.fragment || document;
+					const override = [...overrides.querySelectorAll("template[data-filter-override]")].find((item) => item.dataset.filterOverride === fieldKey);
+					const template = override || field?.parentElement.querySelector("template");
+					if (field && template) {
+						step.replaceChildren(template.content.cloneNode(true));
+						step.filterField = field;
+						fields.hidden = true;
+					}
+				}
+				const oldField = oldMenu.querySelector('input[name="filter_field"]')?.value;
+				const newField = menu.querySelector('input[name="filter_field"]')?.value;
+				if (!oldField || oldField !== newField) return;
+				const selector = 'input:not([type="hidden"]), select, textarea';
+				const previous = [...oldMenu.querySelectorAll(selector)];
+				for (const [index, control] of [...menu.querySelectorAll(selector)].entries()) {
+					const source = previous[index];
+					if (!source || source.name !== control.name || source.type !== control.type) continue;
+					if (control.type === "checkbox" || control.type === "radio") {
+						control.checked = source.checked;
+					} else {
+						if (control instanceof HTMLSelectElement && source.value && ![...control.options].some((option) => option.value === source.value)) {
+							const selected = source.selectedOptions[0];
+							if (selected) control.add(selected.cloneNode(true));
+						}
+						control.value = source.value;
+					}
+				}
+				const form = menu.querySelector("form.client-add-step");
+				if (form) syncCondition(form);
+			});
+
 			document.addEventListener("click", (event) => {
 				if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
 				const field = event.target.closest("[data-filter-field]");
@@ -294,6 +433,12 @@
 			document.addEventListener("htmx:after:history:push", () => {
 				const url = withoutFragmentParams(new URL(location.href));
 				history.replaceState(history.state, "", url.pathname + url.search + url.hash);
+			});
+			document.addEventListener("htmx:before:response", (event) => {
+				const ctx = event.detail?.ctx;
+				if (ctx?.target?.id !== "engagement-view" || !ctx.sourceElement?.matches('form[role="search"]') || ctx.response?.status >= 400) return;
+				const search = ctx.sourceElement.querySelector("#engagement-search");
+				if (search && (new URL(ctx.request.action, location.href).searchParams.get("q") ?? "") !== search.value) event.preventDefault();
 			});
 			const searchStatus = (event) => {
 				const element = event.detail?.ctx?.elt || event.target;
@@ -1060,7 +1205,7 @@
 			checkMatch(el);
 			if (el.dataset.strength !== undefined) el.setCustomValidity(el.value && !passwordStrength(el.value) ? msg("password-length") : "");
 			const ok = el.checkValidity();
-			setFieldError(el, ok ? "" : el.validationMessage);
+			setFieldError(el, ok ? "" : el.dataset.validationMessage || el.validationMessage);
 			return ok;
 		}
 
@@ -1099,7 +1244,11 @@
 		// Busy state and double-submit prevention.
 		function setBusy(form, busy) {
 			if (busy) form.setAttribute("aria-busy", "true");
-			else form.removeAttribute("aria-busy");
+			else {
+				form.removeAttribute("aria-busy");
+				clearTimeout(form._busyTimer);
+				delete form._busyTimer;
+			}
 			form.dataset.submitting = busy ? "true" : "";
 			for (const button of form.querySelectorAll("button:not([type=button])")) {
 				if (busy) {
@@ -1330,6 +1479,12 @@
 		async function loadLazy(box) {
 			if (box.dataset.loading) return;
 			box.dataset.loading = "true";
+			box.setAttribute("aria-busy", "true");
+			const status = box.querySelector('[role="status"]');
+			const message = status?.querySelector("[data-lazy-message]") || status;
+			const spinner = status?.querySelector(".loading");
+			status?.classList.remove("hidden");
+			if (spinner) spinner.hidden = false;
 			try {
 				const response = await fetch(box.dataset.lazySrc, { headers: { "HX-Request": "true" }, credentials: "same-origin" });
 				const responseURL = new URL(response.url, location.href);
@@ -1351,17 +1506,15 @@
 				// A failed section shows its message and a retry control, not the loading state.
 				delete box.dataset.loading;
 				box.removeAttribute("aria-busy");
-				box.querySelector(".loading")?.classList.remove("loading");
-				const status = box.querySelector('[role="status"]');
-				if (status) status.textContent = msg("load-failed");
+				if (spinner) spinner.hidden = true;
+				if (message) message.textContent = msg("load-failed");
 				if (box.querySelector(".lazy-retry")) return;
 				const retry = createAction("button", "btn btn-outline btn-xs lazy-retry");
 				retry.type = "button";
 				retry.textContent = msg("retry");
 				retry.addEventListener("click", () => {
 					retry.remove();
-					box.setAttribute("aria-busy", "true");
-					if (status) status.textContent = msg("loading");
+					if (message) message.textContent = msg("loading");
 					loadLazy(box);
 				});
 				box.append(retry);
@@ -1412,7 +1565,7 @@
 			if (!(el instanceof Element) || !el.form) return;
 			if (el.dataset.mask === "digits") el.value = maskDigits(el.value, Number(el.dataset.maskLength) || 6);
 			if (el.dataset.mask === "upper") el.value = maskUpper(el.value);
-			if (el.getAttribute("aria-invalid") === "true") validateField(el);
+			if (el.hasAttribute("data-live-validation") || el.getAttribute("aria-invalid") === "true") validateField(el);
 			for (const other of el.form.querySelectorAll(`[data-match="${el.id}"]`)) if (other.value) validateField(other);
 			updateDirty(el.form);
 			if (el.form.dataset.persist) writeDraft(el.form, false);
@@ -1431,8 +1584,18 @@
 		// Inline validation after the user leaves a field they touched.
 		document.addEventListener("focusout", (event) => {
 			const el = event.target;
-			if (el instanceof Element && el.form && el.willValidate && el.value !== "") validateField(el);
+			if (el instanceof Element && el.form && el.willValidate && el.value !== "" && document.getElementById(`${el.id}-error`)?.getAttribute("role") !== "alert") validateField(el);
 		});
+
+		document.addEventListener("click", (event) => {
+			if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || !window.htmx) return;
+			const link = event.target instanceof Element ? event.target.closest("a[data-engagement-view]") : null;
+			const form = link?.closest("form");
+			const view = form?.querySelector('input[name="view"]');
+			if (!view) return;
+			view.value = link.dataset.engagementView;
+			link.setAttribute("hx-get", `${form.action}?${new URLSearchParams(new FormData(form))}`);
+		}, true);
 
 		// Confirmation dialog, then optimistic removal.
 		document.addEventListener("click", (event) => {
@@ -1452,6 +1615,10 @@
 			}
 		}, true);
 
+		let confirmedListViewNavigation = false;
+		for (const type of ["click", "keydown"]) {
+			document.addEventListener(type, () => { confirmedListViewNavigation = false; }, true);
+		}
 		// Submit: forgiving format, validation with summary, wizard steps, busy state.
 		document.addEventListener("submit", (event) => {
 			const form = event.target;
@@ -1480,19 +1647,36 @@
 				showSummary(form, invalid);
 				return;
 			}
+			if (form.matches(".list-view-apply") && [...document.querySelectorAll("form[data-unsaved-warning]")]
+				.some((other) => other !== form && other.dataset.dirty === "true" && other.dataset.submitting !== "true")) {
+				if (!window.confirm(msg("unsaved"))) {
+					event.preventDefault();
+					event.stopImmediatePropagation();
+					return;
+				}
+				confirmedListViewNavigation = true;
+			}
 			form.querySelector(".error-summary")?.remove();
 			for (const el of form.querySelectorAll("input[data-enhanced]")) el.type = "password";
 			if (form.dataset.persist && !skipValidation) writeDraft(form, true);
 			// The file upload form runs its own state machine (file-upload-form skill).
 			if (form.matches("[data-file-upload]")) return;
 			if (form.dataset.passkeyManaged === "true") return;
+			if (form.matches("[data-mark-read]")) return;
 			// Block a second submit now; disable the buttons after the browser and htmx
 			// have read the submitter's value.
 			form.dataset.submitting = "true";
-			setTimeout(() => setBusy(form, true), 0);
+			const timer = setTimeout(() => {
+				if (form._busyTimer === timer && form.dataset.submitting === "true") setBusy(form, true);
+			}, 0);
+			form._busyTimer = timer;
 		}, true);
 
 		window.addEventListener("beforeunload", (event) => {
+			if (confirmedListViewNavigation) {
+				confirmedListViewNavigation = false;
+				return;
+			}
 			const dirty = [...document.querySelectorAll("form[data-unsaved-warning]")]
 				.some((form) => form.dataset.dirty === "true" && form.dataset.submitting !== "true");
 			if (dirty) {
@@ -1503,6 +1687,7 @@
 
 		// A page restored from the back/forward cache must not stay busy.
 		window.addEventListener("pageshow", (event) => {
+			confirmedListViewNavigation = false;
 			if (event.persisted) document.querySelectorAll('form[aria-busy="true"]').forEach((form) => setBusy(form, false));
 		});
 
@@ -1516,6 +1701,26 @@
 				return;
 			}
 			document.querySelector(".toasts .toast:last-child")?.remove();
+		});
+
+		for (const name of ["htmx:before:request", "htmx:before:response", "htmx:response:error", "htmx:error"]) {
+			document.addEventListener(name, (event) => {
+				const form = event.detail?.ctx?.sourceElement?.closest?.("form[data-currency-search]");
+				const status = form?.querySelector("#currency-search-error");
+				if (!status) return;
+				if (name === "htmx:before:request") status.hidden = true;
+				else if (name !== "htmx:before:response" || event.detail.ctx.response?.status >= 400) status.hidden = false;
+			});
+		}
+
+		document.addEventListener("htmx:before:swap", (event) => {
+			const ctx = event.detail?.ctx;
+			const dirty = 'form[data-unsaved-warning][data-dirty="true"]';
+			if (["queue-view", "list-results"].includes(ctx?.target?.id) && ctx.response?.status < 400 &&
+				(ctx.target.querySelector(dirty) || (ctx.target.id === "list-results" && document.querySelector(`#list-view-menu ${dirty}`))) &&
+				!window.confirm(msg("unsaved"))) {
+				event.preventDefault();
+			}
 		});
 
 		// htmx: remember focus across swaps, restore busy forms, revert optimistic rows.
@@ -1536,7 +1741,10 @@
 					form._optimisticRow = null;
 				}
 			}
-			if (!(typeof status === "number" && status < 500)) toast(msg("request-failed"), "error");
+			const cancelled = ctx?.request?.signal?.aborted && ctx.request.signal.reason !== "timeout";
+			const inlineFailure = ctx?.sourceElement?.closest?.(".list-search, [data-currency-search]")?.querySelector(".list-search-status:not([hidden]), #currency-search-error:not([hidden])");
+			const validation = status === 422 && ctx?.sourceElement?.hasAttribute("hx-status:422");
+			if (!cancelled && !inlineFailure && !validation && (typeof status !== "number" || status >= 400)) toast(msg("request-failed"), "error");
 		});
 		document.addEventListener("htmx:after:swap", (event) => {
 			enhance(document, false);
@@ -1559,6 +1767,8 @@
 				again.focus();
 			} else if (event.detail?.ctx?.target?.id === "engagement-client-results" && (focusedId === "engagement-client-prev" || focusedId === "engagement-client-next")) {
 				document.getElementById("client-search")?.focus();
+			} else if (event.detail?.ctx?.target?.id === "queue-view") {
+				document.getElementById("queue-filter")?.focus();
 			}
 		});
 		document.addEventListener("app:toast", (event) => toast(event.detail?.value));
@@ -1595,13 +1805,12 @@
 		if (!list || !window.EventSource) return;
 		if (!window.htmx) { setTimeout(wireRealtime, 25); return; }
 		window.__realtimeWired = true;
-		if (window.htmx) htmx.config.noSwap = [204, 304, "4xx", "5xx"];
 		const listID = list.id;
 		const messages = { connecting: list.dataset.liveConnecting, connected: list.dataset.liveConnected, unavailable: list.dataset.liveUnavailable, reconnecting: list.dataset.liveReconnecting };
 		let connection = messages.connecting, waiting = false, refreshing = false, pending = false, activeContext = null, cancelledContext = null;
 		const current = () => document.querySelector("#" + listID);
 		const status = () => document.querySelector("#realtime-status");
-		const editing = (node) => document.querySelector("[data-client-archive-dialog]:modal") || window.dynamisForms?.isEditing(node);
+		const editing = (node) => document.querySelector("[data-client-dialog]:modal, [data-client-archive-dialog]:modal") || window.dynamisForms?.isEditing(node);
 		const showStatus = () => { const node = status(); if (node) node.textContent = waiting ? (current()?.dataset.liveWaiting || connection) : connection; };
 		const events = new EventSource(list.dataset.events);
 		events.addEventListener("open", () => { connection = messages.connected; showStatus(); });
@@ -1870,13 +2079,52 @@
 		const catalogDialog = root.querySelector("[data-catalog-dialog]");
 		const catalogOpen = root.querySelector("[data-catalog-create]");
 		const catalogCancel = root.querySelector("[data-catalog-cancel]");
-		if (!catalogDialog || !catalogOpen || !catalogCancel || catalogDialog.dataset.bound || typeof catalogDialog.showModal !== "function") return;
+		if (!catalogDialog || !catalogOpen || !catalogCancel || typeof catalogDialog.showModal !== "function") return;
+		if (!root._catalogDialogBound) {
+			root._catalogDialogBound = true;
+			const openDialog = (event) => {
+				const opener = event.target.closest("[data-catalog-create]");
+				const current = root.querySelector("[data-catalog-dialog]");
+				if (!opener || !current || typeof current.showModal !== "function") return;
+				event.preventDefault();
+				root._catalogDialogOpener = opener;
+				current.showModal();
+			};
+			root.addEventListener("click", openDialog);
+			root.addEventListener("keydown", (event) => {
+				if (event.key === "Enter" && !event.isComposing && !event.repeat && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) openDialog(event);
+			});
+		}
+		if (catalogDialog.dataset.bound) return;
 		catalogDialog.dataset.bound = "true";
 		const initiallyOpen = catalogDialog.open;
 		if (initiallyOpen) catalogDialog.removeAttribute("open");
-		catalogOpen.addEventListener("click", (event) => { event.preventDefault(); catalogDialog.showModal(); });
-		catalogCancel.addEventListener("click", (event) => { event.preventDefault(); catalogDialog.close(); });
-		catalogDialog.addEventListener("close", () => catalogOpen.focus());
+		let focusBeforePointer;
+		const dismiss = (focus) => {
+			const form = catalogDialog.querySelector("form");
+			if (form?.dataset.dirty === "true" && !window.confirm(catalogDialog.dataset.catalogDiscardMessage)) {
+				focus?.focus();
+				return;
+			}
+			catalogDialog.close();
+		};
+		catalogDialog.addEventListener("pointerdown", () => { focusBeforePointer = document.activeElement; });
+		catalogCancel.addEventListener("click", (event) => {
+			event.preventDefault();
+			dismiss(event.detail ? focusBeforePointer : document.activeElement);
+		});
+		catalogDialog.addEventListener("click", (event) => {
+			if (event.target === catalogDialog || event.target.closest("[data-catalog-backdrop]")) {
+				event.preventDefault();
+				dismiss(event.detail ? focusBeforePointer : document.activeElement);
+			}
+		});
+		catalogDialog.addEventListener("cancel", (event) => { event.preventDefault(); dismiss(document.activeElement); });
+		catalogDialog.addEventListener("close", () => {
+			const opener = root._catalogDialogOpener;
+			const target = opener?.isConnected !== false && opener || root.querySelector("[data-catalog-create]");
+			target?.focus();
+		});
 		if (initiallyOpen) catalogDialog.showModal();
 	};
 	const wireTransactionsDialog = (root) => {
@@ -1971,14 +2219,33 @@
 		const dialog = root.querySelector("[data-transactions-dialog]");
 		const open = root.querySelector("[data-transactions-create]");
 		const cancel = root.querySelector("[data-transactions-cancel]");
-		if (!dialog || !cancel || dialog.dataset.bound || typeof dialog.showModal !== "function") return;
+		if (!dialog || !cancel || typeof dialog.showModal !== "function") return;
+		if (!root._transactionsDialogBound) {
+			root._transactionsDialogBound = true;
+			const openDialog = (event) => {
+				const opener = event.target.closest("[data-transactions-create]");
+				const current = root.querySelector("[data-transactions-dialog]");
+				if (!opener || !current || typeof current.showModal !== "function") return;
+				event.preventDefault();
+				root._transactionsDialogOpener = opener;
+				current.showModal();
+			};
+			root.addEventListener("click", openDialog);
+			root.addEventListener("keydown", (event) => {
+				if (event.key === "Enter" && !event.isComposing && !event.repeat && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) openDialog(event);
+			});
+		}
+		if (dialog.dataset.bound) return;
 		dialog.dataset.bound = "true";
 		const initiallyOpen = dialog.open;
 		if (initiallyOpen) dialog.removeAttribute("open");
-		open?.addEventListener("click", (event) => { event.preventDefault(); dialog.showModal(); });
 		if (open) cancel.addEventListener("click", (event) => { event.preventDefault(); dialog.close(); });
 		dialog.addEventListener("click", (event) => { if (event.target === dialog) dialog.close(); });
-		dialog.addEventListener("close", () => open?.focus());
+		dialog.addEventListener("close", () => {
+			const opener = root._transactionsDialogOpener;
+			const target = opener?.isConnected !== false && opener || root.querySelector("[data-transactions-create]");
+			target?.focus();
+		});
 		if (initiallyOpen) {
 			dialog.showModal();
 			const autofocus = dialog.querySelector("[autofocus]");
@@ -2518,11 +2785,13 @@
 						const restoreFocus = field.contains(doc.activeElement);
 						field.removeAttribute("data-entry-picker-enhanced");
 						button.hidden = true;
+						const fallbackSearch = fallback?.querySelector('input[type="search"]');
+						if (fallbackSearch && search) fallbackSearch.value = search.value;
 						if (fallback) fallback.hidden = false;
 						control.removeAttribute("tabindex");
 						control.removeAttribute("aria-hidden");
 						close(false);
-						if (restoreFocus) control.focus();
+						if (restoreFocus) (fallbackSearch || control).focus();
 					}
 				}
 			};
@@ -2980,6 +3249,13 @@ if (typeof module !== "undefined" && module.exports) module.exports = { core, Fi
 		const local = response?.raw?.url?.startsWith(location.origin + "/");
 		if (!local || disposition != null || !/^text\/html(?:[ \t]*;[ \t]*charset[ \t]*=[ \t]*(?:utf-8|"utf-8"))?$/i.test(mediaType)) event.preventDefault();
 	}, true);
+	document.addEventListener("htmx:before:swap", (event) => {
+		const ctx = event.detail?.ctx;
+		const status = ctx?.response?.status;
+		if (status >= 400 && status < 500 && !(status === 422 && ctx.sourceElement?.hasAttribute("hx-status:422"))) {
+			event.preventDefault();
+		}
+	});
 	document.addEventListener("alpine:init", () => {
 		window.Alpine.data("notificationsLive", notificationsLive);
 		window.Alpine.data("passkeyLogin", passkeyLogin);

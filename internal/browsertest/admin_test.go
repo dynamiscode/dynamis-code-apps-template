@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/chromedp/cdproto/emulation"
 	"github.com/chromedp/cdproto/page"
 	"github.com/chromedp/chromedp"
 	_ "modernc.org/sqlite"
@@ -62,9 +63,19 @@ func TestUnconfiguredWebhookEncryptionExplainsControls(t *testing.T) {
 
 	navigateTo(t, tab, fixture.membersURL+workspacePath+"/settings/webhooks")
 	expectText(t, tab, "#webhook-secret-key-warning", regexp.MustCompile("ENCRYPTION_KEY"))
-	if !eval[bool](t, tab, `document.querySelector('form[data-persist="webhook-create"] button[value="create"]').disabled`) {
+	if !eval[bool](t, tab, `Boolean(document.querySelector('form:has(#webhook-name) button[name="action"][value="create"]')?.disabled)`) {
 		t.Fatal("webhook create is enabled without encryption")
 	}
+}
+
+func TestExportPageShowsSlowDownloadGuidance(t *testing.T) {
+	fixture := newFixture(t)
+	tab := fixture.newTab(t, 390, 844, "")
+	workspace := openAdminWorkspace(t, tab, fixture.baseURL)
+	navigateTo(t, tab, fixture.baseURL+workspace+"/settings/export")
+	expectText(t, tab, ".settings-panel", regexp.MustCompile("Large exports may take a while"))
+	waitVisible(t, tab, `a[data-webmcp-export]`)
+	expectNoOverflow(t, tab, 390)
 }
 
 // TestAuditHistoryRendersReadOnlyRoute ports the audit history read-only route test.
@@ -76,6 +87,125 @@ func TestAuditHistoryRendersReadOnlyRoute(t *testing.T) {
 	eventually(t, tab, `[...document.querySelectorAll("h1")].some((h) => /Audit history|Historial de auditoría/i.test(h.textContent))`, "audit heading not shown")
 	waitVisible(t, tab, "#audit-table")
 	expectCount(t, tab, "#audit-table form", 0)
+}
+
+func TestAuditHistoryRetriesFailedLoad(t *testing.T) {
+	fixture := newFixture(t)
+	tab := fixture.newTab(t, 1280, 900, "")
+	workspace := openAdminWorkspace(t, tab, fixture.baseURL)
+	script := `(() => {
+		const original = window.fetch;
+		let fail = true;
+		window.fetch = (url, ...options) => {
+			if (fail && String(url).includes("/settings/audit?part=table")) {
+				fail = false;
+				return Promise.reject(new TypeError("offline"));
+			}
+			return original(url, ...options);
+		};
+	})()`
+	call(t, tab, page.AddScriptToEvaluateOnNewDocument, page.AddScriptToEvaluateOnNewDocumentParams{Source: script})
+	navigate(t, tab, workspace+"/settings/audit")
+	eventually(t, tab, `document.querySelector("#audit-table .lazy-retry") !== null && document.querySelector("#audit-table [role=status]")?.textContent.trim().length > 0`, "audit load failure did not offer a retry")
+	click(t, tab, "#audit-table .lazy-retry")
+	eventually(t, tab, `document.querySelector("#audit-table:not([data-lazy-src])") !== null`, "audit retry did not load results")
+}
+
+func TestAuditHistoryWithoutJavaScript(t *testing.T) {
+	fixture := newFixture(t)
+	tab := fixture.newTab(t, 1280, 900, "")
+	workspace := openAdminWorkspace(t, tab, fixture.baseURL)
+	call(t, tab, emulation.SetScriptExecutionDisabled, emulation.SetScriptExecutionDisabledParams{Value: true})
+	navigate(t, tab, workspace+"/settings/audit")
+	if eval[bool](t, tab, `document.querySelector('#audit-table [role="status"]')?.getClientRects().length > 0`) {
+		t.Fatal("loading indicator is visible without JavaScript")
+	}
+	click(t, tab, `#audit-table a[href*="all=1"]`)
+	eventually(t, tab, `new URLSearchParams(location.search).get("all") === "1" && !document.querySelector("#audit-table[data-lazy-src]")`, "audit fallback did not load")
+}
+
+func TestCurrencySearchPreservesDraftAndRecovers(t *testing.T) {
+	fixture := newFixture(t)
+	tab := fixture.newTab(t, 1280, 900, "")
+	workspacePath := openAdminWorkspace(t, tab, fixture.baseURL)
+	navigateTo(t, tab, fixture.baseURL+workspacePath+"/settings/currencies")
+	eventually(t, tab, `typeof htmx !== "undefined" && document.querySelector('#currency-choice')?.options.length > 2`, "currency search did not initialize")
+	eval[any](t, tab, `(() => {
+		window.currencySearchSwaps = 0;
+		window.currencySearchFinished = 0;
+		window.currencySearchRequests = [];
+		document.addEventListener("htmx:config:request", event => {
+			const ctx = event.detail?.ctx;
+			if (!ctx?.sourceElement?.matches('form[method="get"]')) return;
+			window.currencySearchRequests.push({
+				includedSelection: ctx.request.body.get("new_code") === window.currencyExpectedSelected,
+				includedQuery: ctx.request.body.get("q") === window.currencyExpectedQuery,
+				selectionDisabled: document.querySelector("#currency-choice").disabled
+			});
+		});
+		document.addEventListener("htmx:after:swap", event => {
+			if (event.detail?.ctx?.target?.id === "currency-choice") window.currencySearchSwaps++;
+		});
+		document.addEventListener("htmx:finally:request", event => {
+			if (event.detail?.ctx?.sourceElement?.matches('form[method="get"]')) window.currencySearchFinished++;
+		});
+	})()`)
+
+	selected := eval[string](t, tab, `document.querySelector('#currency-choice option[value]:not([value=""])').value`)
+	query := eval[string](t, tab, `[...document.querySelector('#currency-choice').options].find(o => o.value && o.value !== `+jsString(selected)+`).value`)
+	eval[any](t, tab, `window.currencyExpectedSelected = `+jsString(selected)+`; window.currencyExpectedQuery = `+jsString(query))
+	selectByLabelID(t, tab, "currency-choice", selected)
+	run(t, tab, chromedp.Click(`input[name="default"][value="__new"]`), chromedp.Click(`input[name^="remove_"]`))
+	fill(t, tab, `form[method="get"] input[name="q"]`, query)
+	draft := `document.querySelector('#currency-choice').value === ` + jsString(selected) + ` &&
+		document.querySelector('input[name="default"][value="__new"]').checked &&
+		document.querySelector('input[name^="remove_"]').checked`
+	waitSearch := func(t *testing.T, predicate, message string) {
+		t.Helper()
+		deadline := time.Now().Add(actionWait)
+		for time.Now().Before(deadline) {
+			if eval[bool](t, tab, predicate) {
+				return
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+		state := eval[string](t, tab, `JSON.stringify({
+			finished: window.currencySearchFinished,
+			swaps: window.currencySearchSwaps,
+			errorHidden: document.querySelector('#currency-search-error')?.hidden,
+			choiceDisabled: document.querySelector('#currency-choice')?.disabled,
+			buttonDisabled: document.querySelector('form[method="get"] button[type="submit"]')?.disabled,
+			submitting: document.querySelector('form[method="get"]')?.dataset.submitting,
+			queryMatches: document.querySelector('#currency-search-query')?.value === window.currencyExpectedQuery,
+			choiceMatches: document.querySelector('#currency-choice')?.value === window.currencyExpectedSelected,
+			queryOptionPresent: [...document.querySelector('#currency-choice').options].some(o => o.value === window.currencyExpectedQuery),
+			requests: window.currencySearchRequests
+		})`)
+		t.Fatalf("%s: %s", message, state)
+	}
+
+	for index, failure := range []string{"400", "422", "500", "network"} {
+		t.Run(failure, func(t *testing.T) {
+			eval[any](t, tab, `(() => {
+				const original = window.fetch;
+				window.fetch = (...args) => {
+					window.fetch = original;
+					if (`+jsString(failure)+` === "network") return Promise.reject(new TypeError("network failure"));
+					return Promise.resolve(new Response("", {status: Number(`+jsString(failure)+`)}));
+				};
+			})()`)
+			run(t, tab, chromedp.Click(`form[method="get"] button[type="submit"]`))
+			waitSearch(t, fmt.Sprintf(`window.currencySearchFinished === %d && !document.querySelector('#currency-search-error').hidden && !document.querySelector('#currency-choice').disabled && !document.querySelector('form[method="get"] button[type="submit"]').disabled && document.querySelector('form[method="get"]').dataset.submitting !== "true"`, index*2+1), "search failure did not offer a retry")
+			if !eval[bool](t, tab, draft) || eval[int](t, tab, `window.currencySearchSwaps`) != index {
+				t.Fatal("search failure changed the unsaved settings")
+			}
+			run(t, tab, chromedp.Click(`form[method="get"] button[type="submit"]`))
+			waitSearch(t, fmt.Sprintf(`window.currencySearchFinished === %d && window.currencySearchSwaps === %d && document.querySelector('#currency-search-error').hidden && !document.querySelector('#currency-choice').disabled && !document.querySelector('form[method="get"] button[type="submit"]').disabled && document.querySelector('form[method="get"]').dataset.submitting !== "true" && document.querySelector('#currency-search-query').value === %s && [...document.querySelector('#currency-choice').options].some(o => o.value === %s)`, (index+1)*2, index+1, jsString(query), jsString(query)), "search retry did not recover")
+			if !eval[bool](t, tab, draft) {
+				t.Fatal("search retry changed the unsaved settings")
+			}
+		})
+	}
 }
 
 // TestNotificationsKeyboardAndSpanishNavigation ports the notifications keyboard and Spanish test.

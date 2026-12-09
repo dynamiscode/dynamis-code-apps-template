@@ -104,6 +104,7 @@ func TestFormUXPatterns(t *testing.T) {
 	// form-drafts: an unsent invitation survives leaving the page.
 	run(t, tab, chromedp.Navigate(base+workspace+"/settings/invitations"))
 	typeInto("#invite-email", "draft@example.com")
+	acceptDialogs(tab)
 	run(t, tab, chromedp.Navigate(base+workspace))
 	run(t, tab, chromedp.Navigate(base+workspace+"/settings/invitations"))
 	check(js(`document.querySelector("#invite-email").value === "draft@example.com"`), "form-drafts: the draft is restored")
@@ -120,8 +121,6 @@ func TestFormUXPatterns(t *testing.T) {
 	typeInto("#display-name", "Ux")
 	check(prompt(), "form-drafts: a warning on unsaved changes")
 	check(js(`document.querySelector("#account-timezone").value !== ""`), "form-field-input: timezone has a smart default")
-	// The unsaved-changes prompt is a real beforeunload dialog; accept it so the journey can continue.
-	acceptDialogs(tab)
 
 	// form-wizard: progressive disclosure on email settings.
 	run(t, tab, chromedp.Navigate(base+workspace+"/settings/email"))

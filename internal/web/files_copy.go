@@ -18,7 +18,15 @@ func (h *Handler) fileCopy(writer http.ResponseWriter, request *http.Request) {
 	if !ok {
 		return
 	}
-	data := fileCopyPageData{Path: request.URL.Path}
+	suffix := ""
+	if len(request.URL.RawQuery) <= 4096 {
+		if _, valid := parseFileListQuery(request.URL.Query(), h.cfg.DefaultPageSize); valid {
+			if encoded := cloneClientQuery(request.URL.Query()).Encode(); encoded != "" {
+				suffix = "?" + encoded
+			}
+		}
+	}
+	data := fileCopyPageData{Path: request.URL.Path + suffix, ReturnPath: h.filesPath(workspaceID) + suffix}
 	var err error
 	status := http.StatusOK
 	if request.Method == http.MethodPost {
@@ -38,8 +46,8 @@ func (h *Handler) fileCopy(writer http.ResponseWriter, request *http.Request) {
 			data.Pending = true
 			status = http.StatusServiceUnavailable
 		case copied.Status == appfiles.Ready:
-			h.redirect(writer, request, h.filesPath(workspaceID))
-			return
+			data.ResultID = copied.ID.String()
+			data.ResultPath = h.filesPath(workspaceID) + "/" + data.ResultID + "/content"
 		case copied.Status == appfiles.Failed:
 			data.Error = "files.copy_failed"
 			data.Terminal = true

@@ -19,15 +19,16 @@ function fixture(initiallyOpen = false) {
 		close: () => { dialog.open = false; handlers.get("dialog:close")?.forEach((handler) => handler()); },
 		addEventListener: listen("dialog"),
 	};
-	const open = { addEventListener: listen("open"), focus: () => { focused = true; } };
+	const open = { closest: (selector) => selector === "[data-transactions-create]" ? open : null, focus: () => { focused = true; } };
 	const cancel = { addEventListener: listen("cancel") };
-	const root = { querySelector: (selector) => ({ "[data-transactions-dialog]": dialog, "[data-transactions-create]": open, "[data-transactions-cancel]": cancel })[selector] };
-	return { root, dialog, handlers, get focused() { return focused; } };
+	const root = { addEventListener: listen("root"), querySelector: (selector) => ({ "[data-transactions-dialog]": dialog, "[data-transactions-create]": open, "[data-transactions-cancel]": cancel })[selector] };
+	return { root, dialog, open, handlers, get focused() { return focused; } };
 }
 
-function click(handlers, name) {
+function click(handlers, name, target) {
 	let prevented = false;
-	for (const handler of handlers.get(`${name}:click`) || []) handler({ preventDefault() { prevented = true; } });
+	const event = { target, preventDefault() { prevented = true; } };
+	for (const handler of handlers.get(`${name}:click`) || []) handler(event);
 	return prevented;
 }
 
@@ -35,17 +36,43 @@ test("transactions dialog opens, cancels, and restores focus after repeated wiri
 	const f = fixture();
 	wireTransactionsDialog(f.root);
 	wireTransactionsDialog(f.root);
-	assert.equal(click(f.handlers, "open"), true);
+	assert.equal(click(f.handlers, "root", f.open), true);
 	assert.equal(f.dialog.open, true);
 	assert.equal(click(f.handlers, "cancel"), true);
 	assert.equal(f.dialog.open, false);
 	assert.equal(f.focused, true);
 });
 
+test("replacement create link opens the dialog and receives focus on close", () => {
+	const f = fixture();
+	wireTransactionsDialog(f.root);
+	let focused = false;
+	const replacement = { closest: (selector) => selector === "[data-transactions-create]" ? replacement : null, focus: () => { focused = true; } };
+	const query = f.root.querySelector;
+	f.root.querySelector = (selector) => selector === "[data-transactions-create]" ? replacement : query(selector);
+	assert.equal(click(f.handlers, "root", replacement), true);
+	assert.equal(f.dialog.open, true);
+	f.dialog.close();
+	assert.equal(focused, true);
+	assert.equal(f.focused, false);
+});
+
+test("Enter opens the transaction dialog without its default form submission", () => {
+	const f = fixture();
+	wireTransactionsDialog(f.root);
+	wireTransactionsDialog(f.root);
+	let prevented = false;
+	for (const handler of f.handlers.get("root:keydown")) handler({ key: "Enter", target: f.open, preventDefault() { prevented = true; } });
+	assert.equal(prevented, true);
+	assert.equal(f.dialog.open, true);
+	f.dialog.close();
+	assert.equal(f.focused, true);
+});
+
 test("backdrop closes the transactions dialog, but clicks inside do not", () => {
 	const f = fixture();
 	wireTransactionsDialog(f.root);
-	click(f.handlers, "open");
+	click(f.handlers, "root", f.open);
 	const handler = f.handlers.get("dialog:click")[0];
 	handler({ target: {} });
 	assert.equal(f.dialog.open, true);
@@ -90,7 +117,7 @@ test("transactions links retain their fallback when modal support is unavailable
 	const f = fixture();
 	delete f.dialog.showModal;
 	wireTransactionsDialog(f.root);
-	assert.equal(click(f.handlers, "open"), false);
+	assert.equal(click(f.handlers, "root", f.open), false);
 	assert.equal(click(f.handlers, "cancel"), false);
 });
 

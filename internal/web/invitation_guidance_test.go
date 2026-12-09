@@ -25,6 +25,7 @@ func TestInvitationPageExplainsAccountAndRoleRequirements(t *testing.T) {
 	page := request(handler, http.MethodGet, path, nil, nil, nil)
 	body := page.Body.String()
 	for _, want := range []string{
+		"You are invited as Admin to workspace Example.",
 		"Only the invited email address can accept this invitation. If you are signed in with another account, sign out and reopen this link.",
 		"If you already have an account for the invited email, sign in instead of creating another account.",
 		"Sign in, then accept",
@@ -45,6 +46,9 @@ func TestInvitationPageExplainsAccountAndRoleRequirements(t *testing.T) {
 	if !strings.Contains(spanish.Body.String(), "Solo la dirección de correo invitada puede aceptar esta invitación.") ||
 		!strings.Contains(spanish.Body.String(), "Si ya tienes una cuenta con el correo invitado") {
 		t.Fatal("invitation guidance is not translated to Spanish")
+	}
+	if !strings.Contains(spanish.Body.String(), "al espacio de trabajo Example.") {
+		t.Fatal("Spanish invitation does not show the workspace name")
 	}
 
 	session, err := auth.CreateSession(context.Background(), owner.UserID, "local", "", time.Hour, identity.AuditContext{})
@@ -105,6 +109,9 @@ func TestInvitationSignInUsesBoundOpaqueReturnAndPreservesWrongAccountRecovery(t
 	continued := request(handler, http.MethodGet, invitationContinuePath, nil, boundCookies, nil)
 	if continued.Code != http.StatusOK || !strings.Contains(continued.Body.String(), "invitee@example.com") {
 		t.Fatalf("continue page = %d, invited email missing", continued.Code)
+	}
+	if !strings.Contains(continued.Body.String(), "to workspace Example.") || strings.Contains(continued.Body.String(), "to workspace "+workspaceID.String()+".") {
+		t.Fatal("continuation does not show the workspace name")
 	}
 	wrongAccountPage := request(handler, http.MethodGet, path, nil, boundCookies, nil)
 	if wrongAccountPage.Code != http.StatusOK || !strings.Contains(wrongAccountPage.Body.String(), `action="`+path+`/sign-in"`) {

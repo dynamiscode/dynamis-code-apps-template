@@ -96,6 +96,29 @@ func TestManagedConnectionReviewRotationAndRevocation(t *testing.T) {
 		t.Fatalf("removal without fallback: %v", err)
 	}
 	service.fallback = fallback
+	preview, err = service.Managed(ctx, manager, target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !preview.AfterRemoval.Configured || !preview.AfterRemoval.InstanceDefault {
+		t.Fatalf("instance fallback missing from removal preview: %+v", preview.AfterRemoval)
+	}
+	if err := service.RemoveManaged(ctx, manager, target, preview.ReviewToken, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	afterRemoval, err := service.Managed(ctx, manager, target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if afterRemoval.Applied != nil || afterRemoval.Effective != preview.AfterRemoval {
+		t.Fatalf("removal did not restore previewed fallback: %+v", afterRemoval)
+	}
+	if _, err := service.SenderFor(ctx, target.String()); err != nil {
+		t.Fatalf("instance fallback unavailable after removal: %v", err)
+	}
+	if err := service.ApplyManaged(ctx, manager, target, afterRemoval.ReviewToken, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := service.auth.UpdateManagedWorkspaceGrants(ctx, manager, target, 0, identity.ManagementGrants{}, identity.AuditContext{}); err != nil {
 		t.Fatal(err)
 	}

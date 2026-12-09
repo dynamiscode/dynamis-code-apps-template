@@ -12,6 +12,99 @@ import (
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 )
 
+func TestOwnershipConfirmationRetainsOIDCReauthentication(t *testing.T) {
+	handler, auth, workspaceID, owner, db := testWebWithMFARawDB(t, 10, false)
+	ctx := context.Background()
+	var targetID identity.UserID
+	if err := db.QueryRow(`INSERT INTO users (email, password_hash, email_verified_at, created_at)
+		SELECT ?, password_hash, created_at, created_at FROM users WHERE id = ? RETURNING id`, "proof-target@example.com", owner.UserID).Scan(&targetID); err != nil {
+		t.Fatal(err)
+	}
+	var memberID identity.MemberID
+	if err := db.QueryRow(`INSERT INTO workspace_members (workspace_id, user_id, role, created_at)
+		VALUES (?, ?, ?, ?) RETURNING id`, workspaceID, targetID, identity.Member, time.Now().UTC().Format(time.RFC3339Nano)).Scan(&memberID); err != nil {
+		t.Fatal(err)
+	}
+	session, err := auth.CreateSession(ctx, owner.UserID, "oidc", "company", time.Hour, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const proof = "valid-ownership-proof"
+	if _, err := db.Exec(`INSERT INTO ownership_reauthentication_proofs
+		(secret_hash, user_id, session_id, workspace_id, operation, target_member_id, transfer_id, expires_at)
+		VALUES (?, ?, ?, ?, 'propose', ?, '', ?)`, identity.SecretHash(proof), owner.UserID, session.ID, workspaceID, memberID, time.Now().UTC().Add(time.Minute).Format(time.RFC3339Nano)); err != nil {
+		t.Fatal(err)
+	}
+	cookies := []*http.Cookie{{Name: "session", Value: session.Secret}, {Name: "csrf", Value: session.CSRFSecret}, {Name: "ownership_reauth", Value: proof}}
+	path := "/workspaces/" + workspaceID.String() + "/ownership"
+	invalidCookies := []*http.Cookie{{Name: "session", Value: session.Secret}, {Name: "csrf", Value: session.CSRFSecret}, {Name: "ownership_reauth", Value: "invalid-proof"}}
+	invalidForm := url.Values{"csrf": {session.CSRFSecret}, "action": {"propose"}, "member_id": {memberID.String()}, "confirm": {"yes"}}
+	denied := request(handler.Routes(), http.MethodPost, path, invalidForm, invalidCookies, nil)
+	if denied.Code != http.StatusConflict || !strings.Contains(denied.Body.String(), "Reauthentication failed") || !strings.Contains(denied.Body.String(), "Reauthenticate") {
+		t.Fatalf("invalid proof retry = %d: %s", denied.Code, denied.Body.String())
+	}
+	if _, err := auth.PendingOwnershipTransfer(ctx, owner.UserID, workspaceID); err != identity.ErrNotFound {
+		t.Fatalf("invalid proof created a proposal: %v", err)
+	}
+	form := url.Values{"csrf": {session.CSRFSecret}, "action": {"propose"}, "member_id": {memberID.String()}}
+	response := request(handler.Routes(), http.MethodPost, path, form, cookies, nil)
+	if response.Code != http.StatusUnprocessableEntity || !strings.Contains(response.Body.String(), "Confirm that you understand") || !strings.Contains(response.Body.String(), "Reauthentication completed") {
+		t.Fatalf("confirmation retry = %d: %s", response.Code, response.Body.String())
+	}
+	form.Set("confirm", "yes")
+	response = request(handler.Routes(), http.MethodPost, path, form, cookies, nil)
+	if response.Code != http.StatusSeeOther {
+		t.Fatalf("confirmed proposal = %d: %s", response.Code, response.Body.String())
+	}
+	if _, err := auth.PendingOwnershipTransfer(ctx, owner.UserID, workspaceID); err != nil {
+		t.Fatalf("proposal missing after confirmation: %v", err)
+	}
+}
+
+func TestOwnershipOwnerCanCancelOfferAfterRecipientLeaves(t *testing.T) {
+	handler, auth, workspaceID, owner, db := testWebWithMFARawDB(t, 10, false)
+	ctx := context.Background()
+	var targetID identity.UserID
+	if err := db.QueryRow(`INSERT INTO users (email, password_hash, email_verified_at, created_at)
+		SELECT ?, password_hash, created_at, created_at FROM users WHERE id = ? RETURNING id`, "left-target@example.com", owner.UserID).Scan(&targetID); err != nil {
+		t.Fatal(err)
+	}
+	var memberID identity.MemberID
+	if err := db.QueryRow(`INSERT INTO workspace_members (workspace_id, user_id, role, created_at)
+		VALUES (?, ?, ?, ?) RETURNING id`, workspaceID, targetID, identity.Member, time.Now().UTC().Format(time.RFC3339Nano)).Scan(&memberID); err != nil {
+		t.Fatal(err)
+	}
+	session, err := auth.CreateSession(ctx, owner.UserID, "local", "", time.Hour, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := auth.ProposeOwnershipTransfer(ctx, session.Secret, workspaceID, memberID, identity.OwnershipReauthentication{Password: "long-enough-password"}, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`DELETE FROM workspace_members WHERE id = ?`, memberID); err != nil {
+		t.Fatal(err)
+	}
+	cookies := []*http.Cookie{{Name: "session", Value: session.Secret}, {Name: "csrf", Value: session.CSRFSecret}}
+	path := "/workspaces/" + workspaceID.String() + "/ownership"
+	routes := handler.Routes()
+	page := request(routes, http.MethodGet, path, nil, cookies, nil)
+	if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), "Cancel offer") {
+		t.Fatalf("stale offer page = %d: %s", page.Code, page.Body.String())
+	}
+	form := url.Values{"csrf": {session.CSRFSecret}, "action": {"cancel"}, "confirm": {"yes"}}
+	response := request(routes, http.MethodPost, path, form, cookies, nil)
+	if response.Code != http.StatusSeeOther || response.Header().Get("Location") != path+"?cancelled=1&notification=failed" {
+		t.Fatalf("cancel stale offer = %d, location %q", response.Code, response.Header().Get("Location"))
+	}
+	result := request(routes, http.MethodGet, response.Header().Get("Location"), nil, cookies, nil)
+	if result.Code != http.StatusOK || !strings.Contains(result.Body.String(), "The change completed, but a notification could not be delivered.") || !strings.Contains(result.Body.String(), "The ownership offer was canceled.") {
+		t.Fatalf("cancellation result = %d: %s", result.Code, result.Body.String())
+	}
+	if _, err := auth.PendingOwnershipTransfer(ctx, owner.UserID, workspaceID); err != identity.ErrNotFound {
+		t.Fatalf("offer remains after cancellation: %v", err)
+	}
+}
+
 func TestOwnershipTransferAndRolelessRecipientJourney(t *testing.T) {
 	handler, auth, workspaceID, owner, db := testWebWithMFARawDB(t, 10, false)
 	ctx := context.Background()
@@ -63,6 +156,14 @@ func TestOwnershipTransferAndRolelessRecipientJourney(t *testing.T) {
 	if offer.Code != http.StatusOK || !strings.Contains(offer.Body.String(), `href="/?workspaces=1"`) {
 		t.Fatalf("offer back link = %d: %s", offer.Code, offer.Body.String())
 	}
+	deniedCancel := url.Values{"csrf": {targetSession.CSRFSecret}, "action": {"cancel"}, "confirm": {"yes"}}
+	cancelResponse := request(routes, http.MethodPost, path, deniedCancel, targetCookies, nil)
+	if cancelResponse.Code != http.StatusConflict || !strings.Contains(cancelResponse.Body.String(), "This request could not be completed") {
+		t.Fatalf("recipient cancellation = %d: %s", cancelResponse.Code, cancelResponse.Body.String())
+	}
+	if _, err := auth.PendingOwnershipTransfer(ctx, targetID, workspaceID); err != nil {
+		t.Fatalf("denied cancellation changed offer: %v", err)
+	}
 	selector := request(routes, http.MethodGet, "/?workspaces=1", nil, targetCookies, nil)
 	if selector.Code != http.StatusOK || !strings.Contains(selector.Body.String(), path) {
 		t.Fatalf("roleless recipient cannot find proposal: %d: %s", selector.Code, selector.Body.String())
@@ -71,6 +172,10 @@ func TestOwnershipTransferAndRolelessRecipientJourney(t *testing.T) {
 	accepted := request(routes, http.MethodPost, path, accept, targetCookies, nil)
 	if accepted.Code != http.StatusSeeOther {
 		t.Fatalf("acceptance = %d: %s", accepted.Code, accepted.Body.String())
+	}
+	replayed := request(routes, http.MethodPost, path, accept, targetCookies, nil)
+	if replayed.Code != http.StatusConflict || !strings.Contains(replayed.Body.String(), "This transfer is no longer available") {
+		t.Fatalf("stale acceptance = %d: %s", replayed.Code, replayed.Body.String())
 	}
 	if _, err := auth.Authorize(ctx, targetID, workspaceID, identity.OwnershipTransfer); err != nil {
 		t.Fatalf("recipient did not become owner: %v", err)

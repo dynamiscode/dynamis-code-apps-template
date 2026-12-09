@@ -1,11 +1,13 @@
 package web
 
 import (
+	"errors"
+	"net/http"
+	"time"
+
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/id"
 	"example.com/dynamis-code/apps-template/internal/web/viewmodel"
-	"net/http"
-	"time"
 )
 
 func (h *Handler) mfaPage(request *http.Request) authPageOutput {
@@ -14,8 +16,11 @@ func (h *Handler) mfaPage(request *http.Request) authPageOutput {
 		return authPageOutput{kind: authPageRedirect, target: "/login"}
 	}
 	options, err := h.identity.MFALoginOptions(request.Context(), challenge)
-	if err != nil {
+	if errors.Is(err, identity.ErrInvalidMFAChallenge) {
 		return authPageOutput{kind: authPageMFAExpired}
+	}
+	if err != nil {
+		return authPageOutput{status: http.StatusInternalServerError}
 	}
 	csrf, err := id.New()
 	if err != nil {
@@ -24,11 +29,24 @@ func (h *Handler) mfaPage(request *http.Request) authPageOutput {
 	return authPageOutput{kind: authPageMFAView, status: http.StatusOK, expires: options.ExpiresAt, data: viewmodel.PageData{Title: "Multi-factor authentication", CSRF: csrf, MFAChallenge: challenge, MFAOptions: options.PasskeyJSON}}
 }
 
+func (h *Handler) mfaCancel(request *http.Request) authPageOutput {
+	if err := request.ParseForm(); err != nil || !h.validMFACSRF(request) {
+		return authPageOutput{status: http.StatusForbidden}
+	}
+	if err := h.identity.CancelMFALogin(request.Context(), cookieValue(request, "mfa_challenge")); err != nil {
+		return authPageOutput{status: http.StatusInternalServerError}
+	}
+	return authPageOutput{kind: authPageMFACanceled}
+}
+
 func (h *Handler) mfaTOTP(request *http.Request) authPageOutput {
 	if err := request.ParseForm(); err != nil || !h.validMFACSRF(request) {
 		return authPageOutput{status: http.StatusForbidden}
 	}
 	session, err := h.identity.CompleteTOTPLogin(request.Context(), cookieValue(request, "mfa_challenge"), request.FormValue("code"), auditContext(request))
+	if err != nil && !errors.Is(err, identity.ErrInvalidMFAChallenge) && !errors.Is(err, identity.ErrInvalidMFACode) {
+		return authPageOutput{status: http.StatusInternalServerError}
+	}
 	if err != nil {
 		return h.mfaPageError(request, "The verification code is invalid.")
 	}
@@ -40,6 +58,9 @@ func (h *Handler) mfaRecovery(request *http.Request) authPageOutput {
 		return authPageOutput{status: http.StatusForbidden}
 	}
 	session, err := h.identity.CompleteRecoveryLogin(request.Context(), cookieValue(request, "mfa_challenge"), request.FormValue("code"), auditContext(request))
+	if err != nil && !errors.Is(err, identity.ErrInvalidMFAChallenge) && !errors.Is(err, identity.ErrInvalidMFACode) {
+		return authPageOutput{status: http.StatusInternalServerError}
+	}
 	if err != nil {
 		return h.mfaPageError(request, "The recovery code is invalid.")
 	}
@@ -51,6 +72,9 @@ func (h *Handler) mfaPasskey(request *http.Request) authPageOutput {
 		return authPageOutput{status: http.StatusForbidden}
 	}
 	session, err := h.identity.CompletePasskeyLogin(request.Context(), cookieValue(request, "mfa_challenge"), request, auditContext(request))
+	if err != nil && !errors.Is(err, identity.ErrInvalidMFAChallenge) && !errors.Is(err, identity.ErrInvalidMFACode) {
+		return authPageOutput{status: http.StatusInternalServerError}
+	}
 	if err != nil {
 		return h.mfaPageError(request, "The passkey verification failed.")
 	}
@@ -95,7 +119,13 @@ func (h *Handler) completeMFASession(writer http.ResponseWriter, request *http.R
 }
 
 func (h *Handler) mfaPageError(request *http.Request, message string) authPageOutput {
-	options, _ := h.identity.MFALoginOptions(request.Context(), cookieValue(request, "mfa_challenge"))
+	options, err := h.identity.MFALoginOptions(request.Context(), cookieValue(request, "mfa_challenge"))
+	if errors.Is(err, identity.ErrInvalidMFAChallenge) {
+		return authPageOutput{kind: authPageMFAExpired}
+	}
+	if err != nil {
+		return authPageOutput{status: http.StatusInternalServerError}
+	}
 	return authPageOutput{kind: authPageMFAView, status: http.StatusUnauthorized, data: viewmodel.PageData{Title: "Multi-factor authentication", CSRF: cookieValue(request, "mfa_csrf"), MFAChallenge: cookieValue(request, "mfa_challenge"), MFAOptions: options.PasskeyJSON, MFAError: message}}
 }
 
@@ -113,11 +143,15 @@ func (h *Handler) securityTOTPStart(request *http.Request) authPageOutput {
 	}
 	enrollment, err := h.identity.BeginTOTPEnrollment(request.Context(), session.UserID, session.ID, request.FormValue("password"), auditContext(request))
 	if err != nil {
-		return h.securityErrorOutput(csrf, "Fresh authentication failed.")
+		return h.securityErrorOutput(request, "Fresh authentication failed.")
 	}
-	status, _ := h.identity.MFAStatus(request.Context(), session.UserID)
-	passkeys, _ := h.identity.ListPasskeys(request.Context(), session.UserID)
-	return authPageOutput{kind: authPageSecurity, status: http.StatusOK, data: viewmodel.PageData{Title: "Security", NavPage: "security", CSRF: csrf, OIDCProviders: h.providers(), TOTPEnrollment: &enrollment, Passkeys: passkeys, MFAStatus: status}}
+	status, statusErr := h.identity.MFAStatus(request.Context(), session.UserID)
+	passkeys, passkeysErr := h.identity.ListPasskeys(request.Context(), session.UserID)
+	result := authPageOutput{kind: authPageSecurity, status: http.StatusOK, data: viewmodel.PageData{Title: "Security", NavPage: "security", CSRF: csrf, OIDCProviders: h.providers(), TOTPEnrollment: &enrollment, Passkeys: passkeys, MFAStatus: status}}
+	if statusErr != nil || passkeysErr != nil {
+		result.data.MFAError = "Security details could not be loaded."
+	}
+	return result
 }
 
 func (h *Handler) securityTOTPComplete(request *http.Request) authPageOutput {
@@ -129,42 +163,75 @@ func (h *Handler) securityTOTPComplete(request *http.Request) authPageOutput {
 		return authPageOutput{status: http.StatusForbidden}
 	}
 	codes, err := h.identity.CompleteTOTPEnrollment(request.Context(), session.ID, request.FormValue("challenge"), request.FormValue("code"), auditContext(request))
-	if err != nil {
-		return h.securityErrorOutput(csrf, "The verification code is invalid.")
+	if err != nil && !errors.Is(err, identity.ErrInvalidMFAChallenge) && !errors.Is(err, identity.ErrInvalidMFACode) {
+		return authPageOutput{status: http.StatusInternalServerError}
 	}
-	status, _ := h.identity.MFAStatus(request.Context(), session.UserID)
-	passkeys, _ := h.identity.ListPasskeys(request.Context(), session.UserID)
-	return authPageOutput{kind: authPageSecurity, status: http.StatusOK, data: viewmodel.PageData{Title: "Security", NavPage: "security", CSRF: csrf, OIDCProviders: h.providers(), MFARecoveryCodes: codes, Passkeys: passkeys, MFAStatus: status}}
+	if err != nil {
+		result := h.securityPage(request)
+		if result.kind == authPageSecurity {
+			result.status = http.StatusUnauthorized
+			result.data.ErrorKey = "security.mfa_setup_retry"
+		}
+		return result
+	}
+	status, statusErr := h.identity.MFAStatus(request.Context(), session.UserID)
+	passkeys, passkeysErr := h.identity.ListPasskeys(request.Context(), session.UserID)
+	result := authPageOutput{kind: authPageSecurity, status: http.StatusOK, data: viewmodel.PageData{Title: "Security", NavPage: "security", CSRF: csrf, OIDCProviders: h.providers(), MFARecoveryCodes: codes, Passkeys: passkeys, MFAStatus: status}}
+	if statusErr != nil || passkeysErr != nil {
+		result.data.MFAError = "Security details could not be loaded."
+	}
+	return result
 }
 
 func (h *Handler) securityTOTPRemove(request *http.Request) authPageOutput {
-	session, csrf, ok := h.checkSession(request)
+	session, _, ok := h.checkSession(request)
 	if !ok {
 		return authSessionFailure(http.StatusSeeOther)
 	}
 	if err := request.ParseForm(); err != nil || !h.identity.VerifyCSRF(request.Context(), session.ID, request.FormValue("csrf")) {
 		return authPageOutput{status: http.StatusForbidden}
 	}
+	if request.FormValue("confirm_remove") != "yes" {
+		result := h.securityPage(request)
+		if result.kind == authPageSecurity {
+			result.status = http.StatusUnprocessableEntity
+			result.data.ErrorKey = "security.mfa_confirmation_required"
+		}
+		return result
+	}
 	if err := h.identity.RemoveTOTP(request.Context(), session.UserID, session.ID, request.FormValue("password"), auditContext(request)); err != nil {
-		return h.securityErrorOutput(csrf, "The authenticator could not be removed.")
+		return h.securityErrorOutput(request, "The authenticator could not be removed.")
 	}
 	return authPageOutput{kind: authPageRedirect, target: "/security"}
 }
 
 func (h *Handler) securityPasskeyRemove(request *http.Request) authPageOutput {
-	session, csrf, ok := h.checkSession(request)
+	session, _, ok := h.checkSession(request)
 	if !ok {
 		return authSessionFailure(http.StatusSeeOther)
 	}
 	if err := request.ParseForm(); err != nil || !h.identity.VerifyCSRF(request.Context(), session.ID, request.FormValue("csrf")) {
 		return authPageOutput{status: http.StatusForbidden}
 	}
+	if request.FormValue("confirm_remove") != "yes" {
+		result := h.securityPage(request)
+		if result.kind == authPageSecurity {
+			result.status = http.StatusUnprocessableEntity
+			result.data.ErrorKey = "security.mfa_confirmation_required"
+		}
+		return result
+	}
 	if err := h.identity.RemovePasskey(request.Context(), session.UserID, session.ID, request.PathValue("passkeyId"), request.FormValue("password"), auditContext(request)); err != nil {
-		return h.securityErrorOutput(csrf, "The passkey could not be removed.")
+		return h.securityErrorOutput(request, "The passkey could not be removed.")
 	}
 	return authPageOutput{kind: authPageRedirect, target: "/security"}
 }
 
-func (h *Handler) securityErrorOutput(csrf, message string) authPageOutput {
-	return authPageOutput{kind: authPageSecurity, status: http.StatusUnauthorized, data: viewmodel.PageData{Title: "Security", NavPage: "security", CSRF: csrf, OIDCProviders: h.providers(), MFAError: message}}
+func (h *Handler) securityErrorOutput(request *http.Request, message string) authPageOutput {
+	result := h.securityPage(request)
+	if result.kind == authPageSecurity {
+		result.status = http.StatusUnauthorized
+		result.data.MFAError = message
+	}
+	return result
 }

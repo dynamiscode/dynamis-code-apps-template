@@ -100,7 +100,9 @@ test("dirty check: dirty exactly when any field differs from its first value", (
 test("notes show unsaved feedback and warn only when leaving an unsaved form", () => {
   const documentEvents = {}, windowEvents = {};
   const status = { hidden: true };
-  class Element {}
+  class Element {
+    hasAttribute(name) { return this.getAttribute?.(name) != null; }
+  }
   class HTMLSelectElement extends Element {}
   class HTMLFormElement extends Element {
     constructor(rejected = false) {
@@ -157,6 +159,141 @@ test("notes show unsaved feedback and warn only when leaving an unsaved form", (
   assert.equal(leavesWithWarning(), false);
 });
 
+test("a completed htmx submission does not leave the form busy", () => {
+  const listeners = {}, timers = [];
+  class Element {}
+  class HTMLSelectElement extends Element {}
+  class HTMLFormElement extends Element {
+    constructor() {
+      super();
+      this.dataset = {};
+      this.elements = [];
+      this.attributes = {};
+      this.isConnected = true;
+      this.button = {
+        dataset: {}, disabled: false, hasAttribute: () => true,
+        querySelector: () => null
+      };
+    }
+    matches() { return false; }
+    querySelector() { return null; }
+    querySelectorAll(selector) { return selector === "button:not([type=button])" ? [this.button] : []; }
+    setAttribute(name, value) { this.attributes[name] = value; }
+    removeAttribute(name) { delete this.attributes[name]; }
+  }
+  const form = new HTMLFormElement();
+  const document = {
+    querySelector: () => null,
+    querySelectorAll: () => [],
+    addEventListener: (name, listener) => (listeners[name] ||= []).push(listener)
+  };
+  const window = {
+    sessionStorage: { setItem() {}, removeItem() {} },
+    addEventListener() {}
+  };
+  const module = { exports: {} };
+  const source = readFileSync(new URL("./alpine-components.js", import.meta.url), "utf8");
+  new Function("module", "window", "document", "Element", "HTMLFormElement", "HTMLSelectElement", "setTimeout", "clearTimeout", source)(
+    module, window, document, Element, HTMLFormElement, HTMLSelectElement, (callback) => (timers.push(callback), timers.length), () => {}
+  );
+  module.exports.wireForms();
+  const fire = (name, event) => (listeners[name] || []).forEach((listener) => listener(event));
+  const submit = () => fire("submit", { target: form });
+  const finish = () => fire("htmx:finally:request", {
+    detail: { ctx: { sourceElement: form, response: { status: 200 } } }
+  });
+
+  submit();
+  finish();
+  timers.shift()();
+  assert.equal(form.dataset.submitting, "");
+  assert.equal(form.attributes["aria-busy"], undefined);
+
+  submit();
+  timers.shift()();
+  assert.equal(form.attributes["aria-busy"], "true");
+  finish();
+  assert.equal(form.attributes["aria-busy"], undefined);
+
+  submit();
+  finish();
+  submit();
+  timers.shift()();
+  timers.shift()();
+  assert.equal(form.button.disabled, true);
+  finish();
+  assert.equal(form.button.disabled, false);
+});
+
+test("canceling a saved view keeps its button usable without allowing duplicate submissions", () => {
+  const documentEvents = {}, windowEvents = {}, timers = [];
+  class Element {}
+  class HTMLSelectElement extends Element {}
+  class HTMLFormElement extends Element {
+    constructor(view = false) {
+      super();
+      this.view = view;
+      this.dataset = {};
+      this.elements = [];
+      this.attributes = {};
+      this.button = { dataset: {}, disabled: false, hasAttribute: () => true, querySelector: () => null };
+    }
+    matches(selector) { return this.view && selector === ".list-view-apply"; }
+    querySelector() { return null; }
+    querySelectorAll(selector) { return selector === "button:not([type=button])" ? [this.button] : []; }
+    setAttribute(name, value) { this.attributes[name] = value; }
+    removeAttribute(name) { delete this.attributes[name]; }
+  }
+  const form = new HTMLFormElement(true);
+  const draft = new HTMLFormElement();
+  draft.dataset.dirty = "true";
+  let accept = false, confirmations = 0;
+  const document = {
+    querySelector: () => null,
+    querySelectorAll: (selector) => selector === "form[data-unsaved-warning]" ? [draft] : [],
+    addEventListener: (name, listener) => (documentEvents[name] ||= []).push(listener)
+  };
+  const window = {
+    confirm: () => (confirmations++, accept),
+    sessionStorage: { setItem() {}, removeItem() {} },
+    addEventListener: (name, listener) => (windowEvents[name] ||= []).push(listener)
+  };
+  const module = { exports: {} };
+  const source = readFileSync(new URL("./alpine-components.js", import.meta.url), "utf8");
+  new Function("module", "window", "document", "Element", "HTMLFormElement", "HTMLSelectElement", "setTimeout", "clearTimeout", source)(
+    module, window, document, Element, HTMLFormElement, HTMLSelectElement, (callback) => (timers.push(callback), timers.length), () => {}
+  );
+  module.exports.wireForms();
+  const fire = (listeners, name, event) => (listeners[name] || []).forEach((listener) => listener(event));
+  const submit = () => {
+    const event = { target: form, prevented: false, preventDefault() { this.prevented = true; }, stopImmediatePropagation() {} };
+    fire(documentEvents, "submit", event);
+    return event.prevented;
+  };
+  assert.equal(submit(), true);
+  assert.equal(form.button.disabled, false);
+  assert.notEqual(form.dataset.submitting, "true");
+  assert.equal(timers.length, 0);
+  accept = true;
+  assert.equal(submit(), false);
+  assert.equal(submit(), true);
+  assert.equal(confirmations, 2);
+  while (timers.length) timers.shift()();
+  assert.equal(form.button.disabled, true);
+  const unload = () => {
+    const event = { prevented: false, preventDefault() { this.prevented = true; } };
+    fire(windowEvents, "beforeunload", event);
+    return event.prevented;
+  };
+  assert.equal(unload(), false);
+  assert.equal(unload(), true);
+
+  form.dataset.submitting = "";
+  assert.equal(submit(), false);
+  fire(documentEvents, "keydown", { key: "Tab" });
+  assert.equal(unload(), true);
+});
+
 test("wizard: never skips a step and moves forward only from a valid step", () => {
   const positions = [
     [[0, 0]],
@@ -198,6 +335,52 @@ test("lazy audit response must stay on the audit route", () => {
 	assert.equal(forms.isAuditFragment({ ok: true, redirected: false, url: "https://example.test/other/workspaces/abc/settings/audit?part=table" }, base, "audit-table"), false);
 	assert.equal(forms.isAuditFragment({ ok: true, redirected: false, url: `${base}?part=table` }, base, "HTML"), false);
 	assert.equal(forms.isAuditFragment({ ok: true, redirected: false, url: `${base}?part=table` }, base, "audit-table"), true);
+});
+
+test("lazy audit loading, failure, and retry expose the current status", async () => {
+  const message = { textContent: "Loading" };
+  const spinner = { hidden: false };
+  const status = {
+    hidden: true,
+    classList: { remove() { status.hidden = false; } },
+    querySelector(selector) { return selector === "[data-lazy-message]" ? message : selector === ".loading" ? spinner : null; }
+  };
+  const box = {
+    dataset: { lazySrc: "/audit?part=table" }, attributes: {}, isConnected: true, retry: null,
+    setAttribute(name, value) { this.attributes[name] = value; },
+    removeAttribute(name) { delete this.attributes[name]; },
+    querySelector(selector) { return selector === '[role="status"]' ? status : selector === ".lazy-retry" ? this.retry : null; },
+    append(button) { this.retry = button; }
+  };
+  let rejectRequest;
+  const document = {
+    querySelector(selector) { return selector === "script[data-messages]" ? { getAttribute: (name) => name === "data-msg-load-failed" ? "Failed" : "Loading" } : null; },
+    querySelectorAll(selector) { return selector === "[data-lazy-src]" ? [box] : []; },
+    createElement() {
+      return { addEventListener(name, listener) { this.click = listener; }, remove() { box.retry = null; } };
+    },
+    addEventListener() {}
+  };
+  const window = { sessionStorage: { setItem() {}, removeItem() {} }, addEventListener() {} };
+  const module = { exports: {} };
+  const source = readFileSync(new URL("./alpine-components.js", import.meta.url), "utf8");
+  new Function("module", "window", "document", "fetch", source)(
+    module, window, document, () => new Promise((_, reject) => { rejectRequest = reject; })
+  );
+  module.exports.wireForms();
+  assert.equal(box.attributes["aria-busy"], "true");
+  assert.equal(status.hidden, false);
+  assert.equal(spinner.hidden, false);
+  rejectRequest(new Error("offline"));
+  await Promise.resolve();
+  assert.equal(box.attributes["aria-busy"], undefined);
+  assert.equal(message.textContent, "Failed");
+  assert.equal(spinner.hidden, true);
+  assert.ok(box.retry);
+  box.retry.click();
+  assert.equal(box.attributes["aria-busy"], "true");
+  assert.equal(message.textContent, "Loading");
+  assert.equal(spinner.hidden, false);
 });
 
 test("password reveal glyph: crossed eye only when shown", () => {

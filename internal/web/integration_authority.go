@@ -11,11 +11,13 @@ import (
 )
 
 type integrationAuthorityPage struct {
-	Prefix, Path                                                            string
-	Tokens                                                                  []identity.APIToken
-	Saved, Invalid, CanManageOthers, FailedDeliveries, Retried, RetryFailed bool
-	ReminderStatus                                                          string
-	ReminderFailed                                                          bool
+	Prefix, Path                                                       string
+	Tokens                                                             []identity.APIToken
+	Saved, Invalid, SaveFailed, FailedDeliveries, Retried, RetryFailed bool
+	ReminderStatus                                                     string
+	ReminderFailed                                                     bool
+	SelectedToken                                                      string
+	StaleToken                                                         *identity.APIToken
 }
 
 func (h *Handler) reminderAuthorityPage(w http.ResponseWriter, r *http.Request) {
@@ -84,22 +86,6 @@ func (h *Handler) authorityMutation(w http.ResponseWriter, r *http.Request, inta
 			h.renderAuthority(w, r, principal, session, csrf, intake, false, true, http.StatusUnprocessableEntity)
 			return
 		}
-	case "save_other":
-		var err error
-		if intake {
-			h.renderError(w, http.StatusBadRequest)
-			return
-		}
-		user, err = identity.ParseUserID(r.FormValue("user_id"))
-		if err != nil || user == 0 {
-			h.renderAuthority(w, r, principal, session, csrf, intake, false, true, http.StatusUnprocessableEntity)
-			return
-		}
-		token, err = identity.ParseAPITokenID(r.FormValue("token_id"))
-		if err != nil || token == 0 {
-			h.renderAuthority(w, r, principal, session, csrf, intake, false, true, http.StatusUnprocessableEntity)
-			return
-		}
 	case "clear":
 	default:
 		h.renderError(w, http.StatusBadRequest)
@@ -116,7 +102,7 @@ func (h *Handler) authorityMutation(w http.ResponseWriter, r *http.Request, inta
 			h.renderAuthority(w, r, principal, session, csrf, intake, false, true, http.StatusUnprocessableEntity)
 			return
 		}
-		h.renderError(w, http.StatusInternalServerError)
+		h.renderAuthority(w, r, principal, session, csrf, intake, false, false, http.StatusInternalServerError)
 		return
 	}
 	path := "/workspaces/" + workspace.String() + "/settings/reminder-authority"
@@ -137,7 +123,10 @@ func (h *Handler) renderAuthority(w http.ResponseWriter, r *http.Request, princi
 		h.renderError(w, http.StatusInternalServerError)
 		return
 	}
-	page := integrationAuthorityPage{Prefix: "reminder_authority", Path: "/workspaces/" + principal.WorkspaceID.String() + "/settings/reminder-authority", Saved: saved, Invalid: invalid}
+	page := integrationAuthorityPage{Prefix: "reminder_authority", Path: "/workspaces/" + principal.WorkspaceID.String() + "/settings/reminder-authority", Saved: saved, Invalid: invalid, SaveFailed: status == http.StatusInternalServerError}
+	if (invalid || page.SaveFailed) && r.FormValue("action") == "save" {
+		page.SelectedToken = r.FormValue("token_id")
+	}
 	if intake {
 		page.Prefix = "intake_authority"
 		page.Path = "/workspaces/" + principal.WorkspaceID.String() + "/settings/intake-email-authority"
@@ -165,10 +154,11 @@ func (h *Handler) renderAuthority(w http.ResponseWriter, r *http.Request, princi
 		}
 		page.ReminderFailed = reminder.FailedDeliveries
 	}
-	page.CanManageOthers = !intake && principal.Permissions["member_tokens:manage_others"]
 	for _, token := range tokens {
 		if token.RevokedAt == nil && (token.ExpiresAt == nil || token.ExpiresAt.After(time.Now())) {
 			page.Tokens = append(page.Tokens, token)
+		} else if page.SelectedToken == token.ID.String() {
+			page.StaleToken = &token
 		}
 	}
 	data := viewmodel.PageData{Title: "Settings", NavSection: "settings", CSRF: csrf, Workspace: workspaceByID(workspaces, principal.WorkspaceID), Workspaces: workspaces}

@@ -58,6 +58,10 @@ func TestIntegrationAuthoritySettings(t *testing.T) {
 			if rejected.Code != http.StatusUnprocessableEntity {
 				t.Fatalf("limited token: %d %s", rejected.Code, rejected.Body.String())
 			}
+			option := strings.SplitN(rejected.Body.String(), `value="`+limited.ID.String()+`"`, 2)
+			if len(option) != 2 || !strings.Contains(strings.SplitN(option[1], ">", 2)[0], "selected") {
+				t.Fatalf("rejected selection was lost: %s", rejected.Body.String())
+			}
 			if err := db.QueryRow("SELECT token_id FROM "+test.table+" WHERE workspace_id = ?", workspace).Scan(&got); err != nil || got != token.ID {
 				t.Fatalf("rejected token changed authority: %v %v", got, err)
 			}
