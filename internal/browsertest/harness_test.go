@@ -588,10 +588,20 @@ func waitVisible(t *testing.T, tab context.Context, selector string) {
 	eventuallyWithin(t, tab, expr, "element not visible: "+selector, navigationWait)
 }
 
-// fill replaces an input's value and types the new value, as Playwright's fill did.
+// fill replaces text in text controls with trusted key events and clears other inputs.
 func fill(t *testing.T, tab context.Context, selector, value string) {
 	t.Helper()
-	eval[any](t, tab, fmt.Sprintf("(() => { const el = document.querySelector(%s); el.value = ''; return null; })()", jsString(selector)))
+	eval[any](t, tab, fmt.Sprintf(`(() => {
+		const el = document.querySelector(%s);
+		if (el instanceof HTMLTextAreaElement
+			|| (el instanceof HTMLInputElement && ["text", "search", "url", "tel", "email", "password"].includes(el.type))) {
+			el.focus();
+			el.select();
+		} else {
+			el.value = "";
+		}
+		return null;
+	})()`, jsString(selector)))
 	run(t, tab, chromedp.SendKeys(selector, value))
 }
 

@@ -121,15 +121,18 @@ stage='pre-push hook setup'
 template=$(CDPATH= cd -- "$(dirname "$script")/.." && pwd)
 push_repo=$work/push-repo
 remote=$work/remote.git
-mkdir -p "$push_repo/scripts" "$push_repo/internal/web" "$push_repo/docs"
+mkdir -p "$push_repo/scripts" "$push_repo/internal/web/assets" "$push_repo/docs"
 cp "$template/Makefile" "$push_repo/Makefile"
 cp "$script" "$push_repo/scripts/profile-preflight.sh"
 cat > "$push_repo/scripts/check-js-actions.mjs" <<'EOF'
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
-appendFileSync(process.env.CHECK_CALLS, 'checked\n');
+const asset = new URL('../internal/web/assets/fixture.js', import.meta.url);
+appendFileSync(process.env.CHECK_CALLS, `checked:${readFileSync(asset, 'utf8').trim()}\n`);
 appendFileSync(process.env.CHECK_STDIN, readFileSync(0));
 if (existsSync(process.env.CHECK_FAIL)) process.exitCode = 1;
 EOF
+printf '{}\n' > "$push_repo/scripts/reviewed-browser-scripts.json"
+printf 'base\n' > "$push_repo/internal/web/assets/fixture.js"
 export CHECK_CALLS="$work/check-calls" CHECK_FAIL="$work/check-fail" CHECK_STDIN="$work/check-stdin"
 printf 'base\n' > "$push_repo/internal/web/handler.go"
 printf 'base\n' > "$push_repo/docs/guide.md"
@@ -143,6 +146,23 @@ git -C "$push_repo" update-ref refs/remotes/origin/main "$push_base"
 git init -q --bare "$remote"
 unset BASE
 export GO_CALLS="$work/push-calls"
+run_push_hook() {
+	push_head=$(git -C "$push_repo" rev-parse HEAD)
+	printf 'refs/heads/main %s refs/heads/main %s\n' "$push_head" "$push_base" |
+		(cd "$push_repo" && sh "$template/.githooks/pre-push")
+}
+
+stage='pre-push checks the outgoing commit, not worktree assets'
+printf 'worktree-only\n' > "$push_repo/internal/web/assets/fixture.js"
+run_push_hook > "$work/output" 2>&1
+contains 'checked:base' "$CHECK_CALLS"
+if grep -q 'checked:worktree-only' "$CHECK_CALLS"; then
+	echo 'pre-push checked worktree assets instead of outgoing commit' >&2; exit 1
+fi
+git -C "$push_repo" checkout -- internal/web/assets/fixture.js
+
+
+rm -f "$GO_CALLS" "$CHECK_CALLS"
 
 stage='pre-push skips unrelated changes'
 printf 'docs\n' >> "$push_repo/docs/guide.md"
@@ -156,7 +176,8 @@ if [ -e "$GO_CALLS" ]; then
 fi
 
 stage='pre-push does not expose remote or stdin data'
-(cd "$push_repo" && printf 'secret-token\n' | sh "$template/.githooks/pre-push" origin 'https://secret-token@example.invalid/repo') > "$work/output" 2>&1
+push_head=$(git -C "$push_repo" rev-parse HEAD)
+(cd "$push_repo" && printf 'refs/heads/main %s refs/heads/main %s\nsecret-token\n' "$push_head" "$push_base" | sh "$template/.githooks/pre-push" origin 'https://secret-token@example.invalid/repo') > "$work/output" 2>&1
 if grep -q 'secret-token' "$work/output" || [ -s "$CHECK_STDIN" ]; then
 	echo 'pre-push exposed hook data' >&2; exit 1
 fi
@@ -182,7 +203,8 @@ stage='pre-push accepts passing quick checks'
 git -C "$push_repo" -c core.hooksPath="$template/.githooks" push "$remote" HEAD:refs/heads/main > "$work/output" 2>&1
 contains 'checking profile constraints' "$work/output"
 stage='pre-push does not pass stdin to Go'
-(cd "$push_repo" && printf 'secret-token\n' | sh "$template/.githooks/pre-push" origin 'https://secret-token@example.invalid/repo') > "$work/output" 2>&1
+push_head=$(git -C "$push_repo" rev-parse HEAD)
+(cd "$push_repo" && printf 'refs/heads/main %s refs/heads/main %s\nsecret-token\n' "$push_head" "$push_base" | sh "$template/.githooks/pre-push" origin 'https://secret-token@example.invalid/repo') > "$work/output" 2>&1
 if [ -s "$work_stdin" ] || grep -q 'secret-token' "$work/output"; then
 	echo 'pre-push exposed hook data to Go' >&2; exit 1
 fi
@@ -191,7 +213,7 @@ stage='pre-push rejects a failed reviewed asset check'
 rm "$CHECK_CALLS"
 touch "$CHECK_FAIL"
 calls_before=$(wc -l < "$GO_CALLS" | tr -d ' ')
-if (cd "$push_repo" && sh "$template/.githooks/pre-push") > "$work/output" 2>&1; then
+if run_push_hook > "$work/output" 2>&1; then
 	echo 'failed reviewed asset check unexpectedly passed' >&2; exit 1
 fi
 test -s "$CHECK_CALLS"
@@ -201,14 +223,15 @@ fi
 
 stage='pre-push accepts a passing reviewed asset check'
 rm "$CHECK_FAIL"
-(cd "$push_repo" && sh "$template/.githooks/pre-push") > "$work/output" 2>&1
+(run_push_hook) > "$work/output" 2>&1
 if [ "$(wc -l < "$CHECK_CALLS" | tr -d ' ')" != 2 ]; then
 	echo 'expected both reviewed asset checks to run' >&2; exit 1
 fi
 
 stage='pre-push rejects a missing reviewed asset checker'
-mv "$push_repo/scripts/check-js-actions.mjs" "$work/check-js-actions.mjs"
-if (cd "$push_repo" && sh "$template/.githooks/pre-push") > "$work/output" 2>&1; then
+git -C "$push_repo" rm -q scripts/check-js-actions.mjs
+git -C "$push_repo" -c core.hooksPath=/dev/null commit -qm 'remove checker'
+if git -C "$push_repo" -c core.hooksPath="$template/.githooks" push "$remote" HEAD:refs/heads/main > "$work/output" 2>&1; then
 	echo 'missing reviewed asset checker unexpectedly passed' >&2; exit 1
 fi
 echo 'profile preflight checks passed'

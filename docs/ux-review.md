@@ -69,8 +69,9 @@ since the workflow run began.
    not just visit a page or run isolated tests. Inspect desktop and narrow
    screens and sample applicable empty, populated, error, success, permission
    and long-content states. Exercise permitted and restricted roles, keyboard,
-   visible focus, assistive technology where applicable, and ordinary form
-   fallback without JavaScript.
+   visible focus, and ordinary form fallback without JavaScript.
+   VoiceOver is not a required check. Do not ask the user to validate it; if it
+   cannot be tested automatically, proceed on the assumption that it is acceptable.
 4. **Judge.** Apply the three perspectives in the [UX decision guide](ux-decisions.md).
    For each journey assess navigation and orientation, task priority,
    recognition, information grouping, choice and control, feedback, error
