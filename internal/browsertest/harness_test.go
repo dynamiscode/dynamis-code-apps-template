@@ -27,6 +27,7 @@ import (
 	"github.com/chromedp/cdproto/emulation"
 	"github.com/chromedp/cdproto/network"
 	"github.com/chromedp/chromedp"
+	"github.com/chromedp/chromedp/kb"
 )
 
 //go:embed axe.min.js
@@ -591,17 +592,21 @@ func waitVisible(t *testing.T, tab context.Context, selector string) {
 // fill replaces text in text controls with trusted key events and clears other inputs.
 func fill(t *testing.T, tab context.Context, selector, value string) {
 	t.Helper()
-	eval[any](t, tab, fmt.Sprintf(`(() => {
+	textControl := eval[bool](t, tab, fmt.Sprintf(`(() => {
 		const el = document.querySelector(%s);
 		if (el instanceof HTMLTextAreaElement
 			|| (el instanceof HTMLInputElement && ["text", "search", "url", "tel", "email", "password"].includes(el.type))) {
 			el.focus();
 			el.select();
-		} else {
-			el.value = "";
+			return true;
 		}
-		return null;
+		el.value = "";
+		return false;
 	})()`, jsString(selector)))
+	if textControl {
+		run(t, tab, chromedp.KeyEvent(kb.Backspace), chromedp.SendKeys(selector, value))
+		return
+	}
 	run(t, tab, chromedp.SendKeys(selector, value))
 }
 
