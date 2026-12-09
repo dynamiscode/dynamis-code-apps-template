@@ -27,6 +27,7 @@ import (
 	"github.com/chromedp/cdproto/emulation"
 	"github.com/chromedp/cdproto/network"
 	"github.com/chromedp/chromedp"
+	"github.com/chromedp/chromedp/kb"
 )
 
 //go:embed axe.min.js
@@ -588,10 +589,24 @@ func waitVisible(t *testing.T, tab context.Context, selector string) {
 	eventuallyWithin(t, tab, expr, "element not visible: "+selector, navigationWait)
 }
 
-// fill replaces an input's value and types the new value, as Playwright's fill did.
+// fill replaces text in text controls with trusted key events and clears other inputs.
 func fill(t *testing.T, tab context.Context, selector, value string) {
 	t.Helper()
-	eval[any](t, tab, fmt.Sprintf("(() => { const el = document.querySelector(%s); el.value = ''; return null; })()", jsString(selector)))
+	textControl := eval[bool](t, tab, fmt.Sprintf(`(() => {
+		const el = document.querySelector(%s);
+		if (el instanceof HTMLTextAreaElement
+			|| (el instanceof HTMLInputElement && ["text", "search", "url", "tel", "email", "password"].includes(el.type))) {
+			el.focus();
+			el.select();
+			return true;
+		}
+		el.value = "";
+		return false;
+	})()`, jsString(selector)))
+	if textControl {
+		run(t, tab, chromedp.KeyEvent(kb.Backspace), chromedp.SendKeys(selector, value))
+		return
+	}
 	run(t, tab, chromedp.SendKeys(selector, value))
 }
 

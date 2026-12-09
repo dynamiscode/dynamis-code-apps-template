@@ -43,7 +43,6 @@ func TestUXShellFailedHTMXAsset(t *testing.T) {
 	run(t, tab, chromedp.Reload())
 	eventually(t, tab, `!!window.htmx && !!document.querySelector('.list-search[data-htmx-powered="true"]') && document.querySelector('#list-search')?.value === 'Picker client 1'`, "reload did not restore HTMX")
 	eval[any](t, tab, `window.__liveSearchPage = true; window.__liveSearchRequest = false; document.addEventListener('htmx:before:request', event => { if (event.detail?.ctx?.sourceElement?.matches('.list-search')) window.__liveSearchRequest = true; })`)
-	eval[any](t, tab, `document.querySelector("#list-search").select()`)
-	run(t, tab, chromedp.SendKeys("#list-search", "Picker client 2"))
+	fill(t, tab, "#list-search", "Picker client 2")
 	eventually(t, tab, `window.__liveSearchPage && window.__liveSearchRequest && new URLSearchParams(location.search).get('q') === 'Picker client 2' && document.querySelector('.list-view-table tbody')?.textContent.includes('Picker client 2') && !document.querySelector('.list-view-table tbody')?.textContent.includes('Picker client 1')`, "HTMX live search did not recover after reload")
 }
