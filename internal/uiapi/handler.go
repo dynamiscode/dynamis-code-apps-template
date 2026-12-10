@@ -145,6 +145,8 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 	mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/managed-workspaces/preset-invitations", h.presetInvitationContext)
 	mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/managed-workspaces/preset-invitations/review", h.reviewPresetInvitation)
 	mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/managed-workspaces/preset-invitations/send", h.sendPresetInvitation)
+	mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/features", h.managedFeatures)
+	mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/features", h.setManagedFeature)
 	mux.HandleFunc("PATCH "+prefix+"/account/locale", h.locale)
 	mux.HandleFunc("GET "+prefix+"/account", h.accountContext)
 	mux.HandleFunc("PATCH "+prefix+"/account", h.accountProfile)
