@@ -98,6 +98,7 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 	if eng != nil {
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/home", h.workspaceHome)
 	}
+	mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings", h.workspaceSettingsLanding)
 	mux.HandleFunc("PATCH "+prefix+"/account/locale", h.locale)
 	mux.HandleFunc("GET "+prefix+"/account", h.accountContext)
 	mux.HandleFunc("PATCH "+prefix+"/account", h.accountProfile)
@@ -479,6 +480,69 @@ func (h *Handler) workspaceHome(w http.ResponseWriter, r *http.Request) {
 		ActionsAvailable: home.ActionsAvailable, DueActions: actions,
 		StagesAvailable: home.StagesAvailable, Stages: stages,
 		ActivityAvailable: home.ActivityAvailable, Activity: activity,
+	})
+}
+
+type settingsFeaturesJSON struct {
+	Clients      bool `json:"clients"`
+	Transactions bool `json:"transactions"`
+	Files        bool `json:"files"`
+}
+
+// workspaceSettingsLanding serves the settings hub facts for one workspace.
+// The gate is workspace:read (403 otherwise); role, permissions, and feature
+// availability are recomputed from current membership on this request.
+func (h *Handler) workspaceSettingsLanding(w http.ResponseWriter, r *http.Request) {
+	secret, ok := sessionSecret(r)
+	if !ok {
+		writeProblem(w, http.StatusUnauthorized, "session-required", "A valid session is required.", requestID(r))
+		return
+	}
+	ctx := r.Context()
+	session, err := h.identity.AuthenticateSession(ctx, secret)
+	if err != nil {
+		writeProblem(w, http.StatusUnauthorized, "session-invalid", "A valid session is required.", requestID(r))
+		return
+	}
+	parsed, parseErr := strconv.ParseInt(r.PathValue("workspaceId"), 10, 64)
+	if parseErr != nil || parsed <= 0 {
+		writeProblem(w, http.StatusBadRequest, "invalid-workspace", "The workspace selection is invalid.", requestID(r))
+		return
+	}
+	workspaceID := identity.WorkspaceID(parsed)
+	principal, err := h.identity.Authorize(ctx, session.UserID, workspaceID, identity.WorkspaceRead)
+	if err != nil {
+		writeProblem(w, http.StatusForbidden, "workspace-forbidden", "The requested workspace is not available.", requestID(r))
+		return
+	}
+	workspaceName := ""
+	if summaries, listErr := h.identity.ListWorkspaces(ctx, session.UserID); listErr == nil {
+		for _, summary := range summaries {
+			if summary.ID == workspaceID {
+				workspaceName = summary.Name
+			}
+		}
+	}
+	permissions := make([]string, 0, len(principal.Permissions))
+	for permission, allowed := range principal.Permissions {
+		if allowed {
+			permissions = append(permissions, string(permission))
+		}
+	}
+	slices.Sort(permissions)
+	feature := func(name string) bool {
+		available, featureErr := h.identity.FeatureAvailable(ctx, workspaceID, name)
+		return featureErr == nil && available
+	}
+	writeJSON(w, http.StatusOK, struct {
+		WorkspaceID   int64                `json:"workspaceId"`
+		WorkspaceName string               `json:"workspaceName"`
+		Role          identity.Role        `json:"role"`
+		Permissions   []string             `json:"permissions"`
+		Features      settingsFeaturesJSON `json:"features"`
+	}{
+		WorkspaceID: parsed, WorkspaceName: workspaceName, Role: principal.Role, Permissions: permissions,
+		Features: settingsFeaturesJSON{Clients: feature("clients"), Transactions: feature("transactions"), Files: feature("files")},
 	})
 }
 

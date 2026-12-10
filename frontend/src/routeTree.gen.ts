@@ -20,8 +20,10 @@ import { Route as AccountLanguageRouteImport } from './routes/account/language'
 import { Route as AccountSecurityRouteImport } from './routes/account/security'
 import { Route as AccountSessionsRouteImport } from './routes/account/sessions'
 import { Route as PasswordResetTokenRouteImport } from './routes/password-reset/$token'
-import { Route as WorkspacesWorkspaceIdRouteImport } from './routes/workspaces/$workspaceId'
+import { Route as WorkspacesWorkspaceIdRouteRouteImport } from './routes/workspaces/$workspaceId/route'
 import { Route as AccountVerifyEmailTokenRouteImport } from './routes/account/verify-email/$token'
+import { Route as WorkspacesWorkspaceIdIndexRouteImport } from './routes/workspaces/$workspaceId/index'
+import { Route as WorkspacesWorkspaceIdSettingsRouteImport } from './routes/workspaces/$workspaceId/settings'
 import { Route as AuthOidcProviderIdIndexRouteImport } from './routes/auth/oidc/$providerId/index'
 import { Route as AuthOidcProviderIdCallbackRouteImport } from './routes/auth/oidc/$providerId/callback'
 
@@ -80,16 +82,29 @@ const PasswordResetTokenRoute = PasswordResetTokenRouteImport.update({
   path: '/$token',
   getParentRoute: () => PasswordResetRoute,
 } as any)
-const WorkspacesWorkspaceIdRoute = WorkspacesWorkspaceIdRouteImport.update({
-  id: '/workspaces/$workspaceId',
-  path: '/workspaces/$workspaceId',
-  getParentRoute: () => rootRouteImport,
-} as any)
+const WorkspacesWorkspaceIdRouteRoute =
+  WorkspacesWorkspaceIdRouteRouteImport.update({
+    id: '/workspaces/$workspaceId',
+    path: '/workspaces/$workspaceId',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const AccountVerifyEmailTokenRoute = AccountVerifyEmailTokenRouteImport.update({
   id: '/verify-email/$token',
   path: '/verify-email/$token',
   getParentRoute: () => AccountRouteRoute,
 } as any)
+const WorkspacesWorkspaceIdIndexRoute =
+  WorkspacesWorkspaceIdIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => WorkspacesWorkspaceIdRouteRoute,
+  } as any)
+const WorkspacesWorkspaceIdSettingsRoute =
+  WorkspacesWorkspaceIdSettingsRouteImport.update({
+    id: '/settings',
+    path: '/settings',
+    getParentRoute: () => WorkspacesWorkspaceIdRouteRoute,
+  } as any)
 const AuthOidcProviderIdIndexRoute = AuthOidcProviderIdIndexRouteImport.update({
   id: '/auth/oidc/$providerId/',
   path: '/auth/oidc/$providerId/',
@@ -109,13 +124,15 @@ export interface FileRoutesByFullPath {
   '/mfa': typeof MfaRoute
   '/password-reset': typeof PasswordResetRouteWithChildren
   '/setup': typeof SetupRoute
+  '/workspaces/$workspaceId': typeof WorkspacesWorkspaceIdRouteRouteWithChildren
   '/account/language': typeof AccountLanguageRoute
   '/account/security': typeof AccountSecurityRoute
   '/account/sessions': typeof AccountSessionsRoute
   '/password-reset/$token': typeof PasswordResetTokenRoute
-  '/workspaces/$workspaceId': typeof WorkspacesWorkspaceIdRoute
   '/account/': typeof AccountIndexRoute
   '/account/verify-email/$token': typeof AccountVerifyEmailTokenRoute
+  '/workspaces/$workspaceId/settings': typeof WorkspacesWorkspaceIdSettingsRoute
+  '/workspaces/$workspaceId/': typeof WorkspacesWorkspaceIdIndexRoute
   '/auth/oidc/$providerId/callback': typeof AuthOidcProviderIdCallbackRoute
   '/auth/oidc/$providerId/': typeof AuthOidcProviderIdIndexRoute
 }
@@ -129,9 +146,10 @@ export interface FileRoutesByTo {
   '/account/security': typeof AccountSecurityRoute
   '/account/sessions': typeof AccountSessionsRoute
   '/password-reset/$token': typeof PasswordResetTokenRoute
-  '/workspaces/$workspaceId': typeof WorkspacesWorkspaceIdRoute
   '/account': typeof AccountIndexRoute
   '/account/verify-email/$token': typeof AccountVerifyEmailTokenRoute
+  '/workspaces/$workspaceId/settings': typeof WorkspacesWorkspaceIdSettingsRoute
+  '/workspaces/$workspaceId': typeof WorkspacesWorkspaceIdIndexRoute
   '/auth/oidc/$providerId/callback': typeof AuthOidcProviderIdCallbackRoute
   '/auth/oidc/$providerId': typeof AuthOidcProviderIdIndexRoute
 }
@@ -143,13 +161,15 @@ export interface FileRoutesById {
   '/mfa': typeof MfaRoute
   '/password-reset': typeof PasswordResetRouteWithChildren
   '/setup': typeof SetupRoute
+  '/workspaces/$workspaceId': typeof WorkspacesWorkspaceIdRouteRouteWithChildren
   '/account/language': typeof AccountLanguageRoute
   '/account/security': typeof AccountSecurityRoute
   '/account/sessions': typeof AccountSessionsRoute
   '/password-reset/$token': typeof PasswordResetTokenRoute
-  '/workspaces/$workspaceId': typeof WorkspacesWorkspaceIdRoute
   '/account/': typeof AccountIndexRoute
   '/account/verify-email/$token': typeof AccountVerifyEmailTokenRoute
+  '/workspaces/$workspaceId/settings': typeof WorkspacesWorkspaceIdSettingsRoute
+  '/workspaces/$workspaceId/': typeof WorkspacesWorkspaceIdIndexRoute
   '/auth/oidc/$providerId/callback': typeof AuthOidcProviderIdCallbackRoute
   '/auth/oidc/$providerId/': typeof AuthOidcProviderIdIndexRoute
 }
@@ -162,13 +182,15 @@ export interface FileRouteTypes {
     | '/mfa'
     | '/password-reset'
     | '/setup'
+    | '/workspaces/$workspaceId'
     | '/account/language'
     | '/account/security'
     | '/account/sessions'
     | '/password-reset/$token'
-    | '/workspaces/$workspaceId'
     | '/account/'
     | '/account/verify-email/$token'
+    | '/workspaces/$workspaceId/settings'
+    | '/workspaces/$workspaceId/'
     | '/auth/oidc/$providerId/callback'
     | '/auth/oidc/$providerId/'
   fileRoutesByTo: FileRoutesByTo
@@ -182,9 +204,10 @@ export interface FileRouteTypes {
     | '/account/security'
     | '/account/sessions'
     | '/password-reset/$token'
-    | '/workspaces/$workspaceId'
     | '/account'
     | '/account/verify-email/$token'
+    | '/workspaces/$workspaceId/settings'
+    | '/workspaces/$workspaceId'
     | '/auth/oidc/$providerId/callback'
     | '/auth/oidc/$providerId'
   id:
@@ -195,13 +218,15 @@ export interface FileRouteTypes {
     | '/mfa'
     | '/password-reset'
     | '/setup'
+    | '/workspaces/$workspaceId'
     | '/account/language'
     | '/account/security'
     | '/account/sessions'
     | '/password-reset/$token'
-    | '/workspaces/$workspaceId'
     | '/account/'
     | '/account/verify-email/$token'
+    | '/workspaces/$workspaceId/settings'
+    | '/workspaces/$workspaceId/'
     | '/auth/oidc/$providerId/callback'
     | '/auth/oidc/$providerId/'
   fileRoutesById: FileRoutesById
@@ -213,7 +238,7 @@ export interface RootRouteChildren {
   MfaRoute: typeof MfaRoute
   PasswordResetRoute: typeof PasswordResetRouteWithChildren
   SetupRoute: typeof SetupRoute
-  WorkspacesWorkspaceIdRoute: typeof WorkspacesWorkspaceIdRoute
+  WorkspacesWorkspaceIdRouteRoute: typeof WorkspacesWorkspaceIdRouteRouteWithChildren
   AuthOidcProviderIdCallbackRoute: typeof AuthOidcProviderIdCallbackRoute
   AuthOidcProviderIdIndexRoute: typeof AuthOidcProviderIdIndexRoute
 }
@@ -301,7 +326,7 @@ declare module '@tanstack/react-router' {
       id: '/workspaces/$workspaceId'
       path: '/workspaces/$workspaceId'
       fullPath: '/workspaces/$workspaceId'
-      preLoaderRoute: typeof WorkspacesWorkspaceIdRouteImport
+      preLoaderRoute: typeof WorkspacesWorkspaceIdRouteRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/account/verify-email/$token': {
@@ -310,6 +335,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/account/verify-email/$token'
       preLoaderRoute: typeof AccountVerifyEmailTokenRouteImport
       parentRoute: typeof AccountRouteRoute
+    }
+    '/workspaces/$workspaceId/': {
+      id: '/workspaces/$workspaceId/'
+      path: '/'
+      fullPath: '/workspaces/$workspaceId/'
+      preLoaderRoute: typeof WorkspacesWorkspaceIdIndexRouteImport
+      parentRoute: typeof WorkspacesWorkspaceIdRouteRoute
+    }
+    '/workspaces/$workspaceId/settings': {
+      id: '/workspaces/$workspaceId/settings'
+      path: '/settings'
+      fullPath: '/workspaces/$workspaceId/settings'
+      preLoaderRoute: typeof WorkspacesWorkspaceIdSettingsRouteImport
+      parentRoute: typeof WorkspacesWorkspaceIdRouteRoute
     }
     '/auth/oidc/$providerId/': {
       id: '/auth/oidc/$providerId/'
@@ -360,6 +399,22 @@ const PasswordResetRouteWithChildren = PasswordResetRoute._addFileChildren(
   PasswordResetRouteChildren,
 )
 
+interface WorkspacesWorkspaceIdRouteRouteChildren {
+  WorkspacesWorkspaceIdSettingsRoute: typeof WorkspacesWorkspaceIdSettingsRoute
+  WorkspacesWorkspaceIdIndexRoute: typeof WorkspacesWorkspaceIdIndexRoute
+}
+
+const WorkspacesWorkspaceIdRouteRouteChildren: WorkspacesWorkspaceIdRouteRouteChildren =
+  {
+    WorkspacesWorkspaceIdSettingsRoute: WorkspacesWorkspaceIdSettingsRoute,
+    WorkspacesWorkspaceIdIndexRoute: WorkspacesWorkspaceIdIndexRoute,
+  }
+
+const WorkspacesWorkspaceIdRouteRouteWithChildren =
+  WorkspacesWorkspaceIdRouteRoute._addFileChildren(
+    WorkspacesWorkspaceIdRouteRouteChildren,
+  )
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AccountRouteRoute: AccountRouteRouteWithChildren,
@@ -367,7 +422,7 @@ const rootRouteChildren: RootRouteChildren = {
   MfaRoute: MfaRoute,
   PasswordResetRoute: PasswordResetRouteWithChildren,
   SetupRoute: SetupRoute,
-  WorkspacesWorkspaceIdRoute: WorkspacesWorkspaceIdRoute,
+  WorkspacesWorkspaceIdRouteRoute: WorkspacesWorkspaceIdRouteRouteWithChildren,
   AuthOidcProviderIdCallbackRoute: AuthOidcProviderIdCallbackRoute,
   AuthOidcProviderIdIndexRoute: AuthOidcProviderIdIndexRoute,
 }
