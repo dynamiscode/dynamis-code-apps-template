@@ -10081,6 +10081,133 @@
           }
         }
       }
+    },
+    "/workspaces/{workspaceId}/clients": {
+      "get": {
+        "operationId": "getWorkspaceClients",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "schema": {
+              "type": "integer"
+            },
+            "required": true
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            },
+            "required": false
+          },
+          {
+            "name": "archived",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "active",
+                "archived",
+                "all"
+              ]
+            },
+            "required": false
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            },
+            "required": false
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            },
+            "required": false
+          },
+          {
+            "name": "match",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "any"
+              ]
+            },
+            "required": false
+          },
+          {
+            "name": "filter",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "style": "form",
+            "explode": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Client list with Go-formatted dates, custom fields and values, and archived facts (clients:read holders only)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientsContext"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -15970,10 +16097,21 @@
           "fields"
         ],
         "properties": {
-          "workspaceId": {"type": "integer"},
-          "canReadClients": {"type": "boolean"},
-          "canManageFields": {"type": "boolean"},
-          "fields": {"type": "array", "items": {"$ref": "#/components/schemas/NewClientField"}}
+          "workspaceId": {
+            "type": "integer"
+          },
+          "canReadClients": {
+            "type": "boolean"
+          },
+          "canManageFields": {
+            "type": "boolean"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NewClientField"
+            }
+          }
         }
       },
       "CreatedClient": {
@@ -15987,12 +16125,24 @@
           "possibleDuplicate"
         ],
         "properties": {
-          "id": {"type": "string"},
-          "displayName": {"type": "string"},
-          "email": {"type": "string"},
-          "phone": {"type": "string"},
-          "notes": {"type": "string"},
-          "possibleDuplicate": {"type": "boolean"}
+          "id": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string"
+          },
+          "possibleDuplicate": {
+            "type": "boolean"
+          }
         }
       },
       "CreateNewClientRequest": {
@@ -16004,10 +16154,18 @@
           "notes"
         ],
         "properties": {
-          "displayName": {"type": "string"},
-          "email": {"type": "string"},
-          "phone": {"type": "string"},
-          "notes": {"type": "string"}
+          "displayName": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string"
+          }
         }
       },
       "CreateNewClientResult": {
@@ -16016,7 +16174,9 @@
           "client"
         ],
         "properties": {
-          "client": {"$ref": "#/components/schemas/CreatedClient"}
+          "client": {
+            "$ref": "#/components/schemas/CreatedClient"
+          }
         }
       },
       "NewClientValidationProblem": {
@@ -17178,6 +17338,205 @@
           },
           "confirmed": {
             "type": "boolean"
+          }
+        }
+      },
+      "ClientItem": {
+        "type": "object",
+        "required": [
+          "id",
+          "displayName",
+          "email",
+          "phone",
+          "notes",
+          "possibleDuplicate",
+          "archivedAt",
+          "createdAt",
+          "updatedAt",
+          "customValues"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string"
+          },
+          "possibleDuplicate": {
+            "type": "boolean"
+          },
+          "archivedAt": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          },
+          "customValues": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ClientFieldChoice": {
+        "type": "object",
+        "required": [
+          "value",
+          "label"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "value": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        }
+      },
+      "ClientField": {
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "type",
+          "choices"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "choices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClientFieldChoice"
+            }
+          }
+        }
+      },
+      "ClientFilter": {
+        "type": "object",
+        "required": [
+          "field",
+          "op",
+          "value"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "op": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "ClientsContext": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "locale",
+          "clients",
+          "total",
+          "totalAll",
+          "page",
+          "limit",
+          "archived",
+          "archivedCount",
+          "canCreate",
+          "canUpdate",
+          "canArchive",
+          "canRestore",
+          "canDelete",
+          "fields",
+          "filters",
+          "match"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "workspaceId": {
+            "type": "integer"
+          },
+          "locale": {
+            "type": "string"
+          },
+          "clients": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClientItem"
+            }
+          },
+          "total": {
+            "type": "integer"
+          },
+          "totalAll": {
+            "type": "integer"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "limit": {
+            "type": "integer"
+          },
+          "archived": {
+            "type": "string"
+          },
+          "archivedCount": {
+            "type": "integer"
+          },
+          "canCreate": {
+            "type": "boolean"
+          },
+          "canUpdate": {
+            "type": "boolean"
+          },
+          "canArchive": {
+            "type": "boolean"
+          },
+          "canRestore": {
+            "type": "boolean"
+          },
+          "canDelete": {
+            "type": "boolean"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClientField"
+            }
+          },
+          "filters": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClientFilter"
+            }
+          },
+          "match": {
+            "type": "string"
           }
         }
       }

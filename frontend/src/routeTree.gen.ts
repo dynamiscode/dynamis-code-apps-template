@@ -35,10 +35,12 @@ import { Route as InvitationsTokenVerifyRouteImport } from './routes/invitations
 import { Route as ManagedInvitationsVerifyTokenRouteImport } from './routes/managed-invitations/verify/$token'
 import { Route as WorkspacesWorkspaceIdIndexRouteImport } from './routes/workspaces/$workspaceId/index'
 import { Route as WorkspacesWorkspaceIdCatalogRouteImport } from './routes/workspaces/$workspaceId/catalog'
+import { Route as WorkspacesWorkspaceIdClientsRouteRouteImport } from './routes/workspaces/$workspaceId/clients/route'
 import { Route as WorkspacesWorkspaceIdSettingsRouteRouteImport } from './routes/workspaces/$workspaceId/settings/route'
 import { Route as WorkspacesWorkspaceIdTransactionsRouteImport } from './routes/workspaces/$workspaceId/transactions'
 import { Route as AuthOidcProviderIdIndexRouteImport } from './routes/auth/oidc/$providerId/index'
 import { Route as AuthOidcProviderIdCallbackRouteImport } from './routes/auth/oidc/$providerId/callback'
+import { Route as WorkspacesWorkspaceIdClientsIndexRouteImport } from './routes/workspaces/$workspaceId/clients/index'
 import { Route as WorkspacesWorkspaceIdClientsNewRouteImport } from './routes/workspaces/$workspaceId/clients/new'
 import { Route as WorkspacesWorkspaceIdSettingsIndexRouteImport } from './routes/workspaces/$workspaceId/settings/index'
 import { Route as WorkspacesWorkspaceIdSettingsAuditRouteImport } from './routes/workspaces/$workspaceId/settings/audit'
@@ -210,6 +212,12 @@ const WorkspacesWorkspaceIdCatalogRoute =
     path: '/catalog',
     getParentRoute: () => WorkspacesWorkspaceIdRouteRoute,
   } as any)
+const WorkspacesWorkspaceIdClientsRouteRoute =
+  WorkspacesWorkspaceIdClientsRouteRouteImport.update({
+    id: '/clients',
+    path: '/clients',
+    getParentRoute: () => WorkspacesWorkspaceIdRouteRoute,
+  } as any)
 const WorkspacesWorkspaceIdSettingsRouteRoute =
   WorkspacesWorkspaceIdSettingsRouteRouteImport.update({
     id: '/settings',
@@ -233,11 +241,17 @@ const AuthOidcProviderIdCallbackRoute =
     path: '/auth/oidc/$providerId/callback',
     getParentRoute: () => rootRouteImport,
   } as any)
+const WorkspacesWorkspaceIdClientsIndexRoute =
+  WorkspacesWorkspaceIdClientsIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => WorkspacesWorkspaceIdClientsRouteRoute,
+  } as any)
 const WorkspacesWorkspaceIdClientsNewRoute =
   WorkspacesWorkspaceIdClientsNewRouteImport.update({
-    id: '/clients/new',
-    path: '/clients/new',
-    getParentRoute: () => WorkspacesWorkspaceIdRouteRoute,
+    id: '/new',
+    path: '/new',
+    getParentRoute: () => WorkspacesWorkspaceIdClientsRouteRoute,
   } as any)
 const WorkspacesWorkspaceIdSettingsIndexRoute =
   WorkspacesWorkspaceIdSettingsIndexRouteImport.update({
@@ -475,6 +489,7 @@ export interface FileRoutesByFullPath {
   '/password-reset/$token': typeof PasswordResetTokenRoute
   '/workspaces/recoverable': typeof WorkspacesRecoverableRoute
   '/account/': typeof AccountIndexRoute
+  '/workspaces/$workspaceId/clients': typeof WorkspacesWorkspaceIdClientsRouteRouteWithChildren
   '/workspaces/$workspaceId/settings': typeof WorkspacesWorkspaceIdSettingsRouteRouteWithChildren
   '/account/verify-email/$token': typeof AccountVerifyEmailTokenRoute
   '/invitations/$token/verify': typeof InvitationsTokenVerifyRoute
@@ -498,6 +513,7 @@ export interface FileRoutesByFullPath {
   '/workspaces/$workspaceId/settings/provisioning': typeof WorkspacesWorkspaceIdSettingsProvisioningRoute
   '/workspaces/$workspaceId/settings/tokens': typeof WorkspacesWorkspaceIdSettingsTokensRoute
   '/auth/oidc/$providerId/': typeof AuthOidcProviderIdIndexRoute
+  '/workspaces/$workspaceId/clients/': typeof WorkspacesWorkspaceIdClientsIndexRoute
   '/workspaces/$workspaceId/settings/': typeof WorkspacesWorkspaceIdSettingsIndexRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/presets': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsRouteRouteWithChildren
   '/workspaces/$workspaceId/files/$fileId/copy': typeof WorkspacesWorkspaceIdFilesFileIdCopyRoute
@@ -560,6 +576,7 @@ export interface FileRoutesByTo {
   '/workspaces/$workspaceId/settings/provisioning': typeof WorkspacesWorkspaceIdSettingsProvisioningRoute
   '/workspaces/$workspaceId/settings/tokens': typeof WorkspacesWorkspaceIdSettingsTokensRoute
   '/auth/oidc/$providerId': typeof AuthOidcProviderIdIndexRoute
+  '/workspaces/$workspaceId/clients': typeof WorkspacesWorkspaceIdClientsIndexRoute
   '/workspaces/$workspaceId/settings': typeof WorkspacesWorkspaceIdSettingsIndexRoute
   '/workspaces/$workspaceId/files/$fileId/copy': typeof WorkspacesWorkspaceIdFilesFileIdCopyRoute
   '/workspaces/$workspaceId/files/$fileId/versions': typeof WorkspacesWorkspaceIdFilesFileIdVersionsRoute
@@ -603,6 +620,7 @@ export interface FileRoutesById {
   '/password-reset/$token': typeof PasswordResetTokenRoute
   '/workspaces/recoverable': typeof WorkspacesRecoverableRoute
   '/account/': typeof AccountIndexRoute
+  '/workspaces/$workspaceId/clients': typeof WorkspacesWorkspaceIdClientsRouteRouteWithChildren
   '/workspaces/$workspaceId/settings': typeof WorkspacesWorkspaceIdSettingsRouteRouteWithChildren
   '/account/verify-email/$token': typeof AccountVerifyEmailTokenRoute
   '/invitations/$token/verify': typeof InvitationsTokenVerifyRoute
@@ -626,6 +644,7 @@ export interface FileRoutesById {
   '/workspaces/$workspaceId/settings/provisioning': typeof WorkspacesWorkspaceIdSettingsProvisioningRoute
   '/workspaces/$workspaceId/settings/tokens': typeof WorkspacesWorkspaceIdSettingsTokensRoute
   '/auth/oidc/$providerId/': typeof AuthOidcProviderIdIndexRoute
+  '/workspaces/$workspaceId/clients/': typeof WorkspacesWorkspaceIdClientsIndexRoute
   '/workspaces/$workspaceId/settings/': typeof WorkspacesWorkspaceIdSettingsIndexRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/presets': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsRouteRouteWithChildren
   '/workspaces/$workspaceId/files/$fileId/copy': typeof WorkspacesWorkspaceIdFilesFileIdCopyRoute
@@ -671,6 +690,7 @@ export interface FileRouteTypes {
     | '/password-reset/$token'
     | '/workspaces/recoverable'
     | '/account/'
+    | '/workspaces/$workspaceId/clients'
     | '/workspaces/$workspaceId/settings'
     | '/account/verify-email/$token'
     | '/invitations/$token/verify'
@@ -694,6 +714,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/settings/provisioning'
     | '/workspaces/$workspaceId/settings/tokens'
     | '/auth/oidc/$providerId/'
+    | '/workspaces/$workspaceId/clients/'
     | '/workspaces/$workspaceId/settings/'
     | '/workspaces/$workspaceId/settings/managed-workspaces/presets'
     | '/workspaces/$workspaceId/files/$fileId/copy'
@@ -756,6 +777,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/settings/provisioning'
     | '/workspaces/$workspaceId/settings/tokens'
     | '/auth/oidc/$providerId'
+    | '/workspaces/$workspaceId/clients'
     | '/workspaces/$workspaceId/settings'
     | '/workspaces/$workspaceId/files/$fileId/copy'
     | '/workspaces/$workspaceId/files/$fileId/versions'
@@ -798,6 +820,7 @@ export interface FileRouteTypes {
     | '/password-reset/$token'
     | '/workspaces/recoverable'
     | '/account/'
+    | '/workspaces/$workspaceId/clients'
     | '/workspaces/$workspaceId/settings'
     | '/account/verify-email/$token'
     | '/invitations/$token/verify'
@@ -821,6 +844,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/settings/provisioning'
     | '/workspaces/$workspaceId/settings/tokens'
     | '/auth/oidc/$providerId/'
+    | '/workspaces/$workspaceId/clients/'
     | '/workspaces/$workspaceId/settings/'
     | '/workspaces/$workspaceId/settings/managed-workspaces/presets'
     | '/workspaces/$workspaceId/files/$fileId/copy'
@@ -1049,6 +1073,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspacesWorkspaceIdCatalogRouteImport
       parentRoute: typeof WorkspacesWorkspaceIdRouteRoute
     }
+    '/workspaces/$workspaceId/clients': {
+      id: '/workspaces/$workspaceId/clients'
+      path: '/clients'
+      fullPath: '/workspaces/$workspaceId/clients'
+      preLoaderRoute: typeof WorkspacesWorkspaceIdClientsRouteRouteImport
+      parentRoute: typeof WorkspacesWorkspaceIdRouteRoute
+    }
     '/workspaces/$workspaceId/settings': {
       id: '/workspaces/$workspaceId/settings'
       path: '/settings'
@@ -1077,12 +1108,19 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthOidcProviderIdCallbackRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/workspaces/$workspaceId/clients/': {
+      id: '/workspaces/$workspaceId/clients/'
+      path: '/'
+      fullPath: '/workspaces/$workspaceId/clients/'
+      preLoaderRoute: typeof WorkspacesWorkspaceIdClientsIndexRouteImport
+      parentRoute: typeof WorkspacesWorkspaceIdClientsRouteRoute
+    }
     '/workspaces/$workspaceId/clients/new': {
       id: '/workspaces/$workspaceId/clients/new'
-      path: '/clients/new'
+      path: '/new'
       fullPath: '/workspaces/$workspaceId/clients/new'
       preLoaderRoute: typeof WorkspacesWorkspaceIdClientsNewRouteImport
-      parentRoute: typeof WorkspacesWorkspaceIdRouteRoute
+      parentRoute: typeof WorkspacesWorkspaceIdClientsRouteRoute
     }
     '/workspaces/$workspaceId/settings/': {
       id: '/workspaces/$workspaceId/settings/'
@@ -1350,6 +1388,23 @@ const PasswordResetRouteWithChildren = PasswordResetRoute._addFileChildren(
   PasswordResetRouteChildren,
 )
 
+interface WorkspacesWorkspaceIdClientsRouteRouteChildren {
+  WorkspacesWorkspaceIdClientsNewRoute: typeof WorkspacesWorkspaceIdClientsNewRoute
+  WorkspacesWorkspaceIdClientsIndexRoute: typeof WorkspacesWorkspaceIdClientsIndexRoute
+}
+
+const WorkspacesWorkspaceIdClientsRouteRouteChildren: WorkspacesWorkspaceIdClientsRouteRouteChildren =
+  {
+    WorkspacesWorkspaceIdClientsNewRoute: WorkspacesWorkspaceIdClientsNewRoute,
+    WorkspacesWorkspaceIdClientsIndexRoute:
+      WorkspacesWorkspaceIdClientsIndexRoute,
+  }
+
+const WorkspacesWorkspaceIdClientsRouteRouteWithChildren =
+  WorkspacesWorkspaceIdClientsRouteRoute._addFileChildren(
+    WorkspacesWorkspaceIdClientsRouteRouteChildren,
+  )
+
 interface WorkspacesWorkspaceIdSettingsWebhooksRouteRouteChildren {
   WorkspacesWorkspaceIdSettingsWebhooksIndexRoute: typeof WorkspacesWorkspaceIdSettingsWebhooksIndexRoute
   WorkspacesWorkspaceIdSettingsWebhooksWebhookIdDeliveriesRoute: typeof WorkspacesWorkspaceIdSettingsWebhooksWebhookIdDeliveriesRoute
@@ -1480,24 +1535,25 @@ const WorkspacesWorkspaceIdSettingsRouteRouteWithChildren =
   )
 
 interface WorkspacesWorkspaceIdRouteRouteChildren {
+  WorkspacesWorkspaceIdClientsRouteRoute: typeof WorkspacesWorkspaceIdClientsRouteRouteWithChildren
   WorkspacesWorkspaceIdSettingsRouteRoute: typeof WorkspacesWorkspaceIdSettingsRouteRouteWithChildren
   WorkspacesWorkspaceIdCatalogRoute: typeof WorkspacesWorkspaceIdCatalogRoute
   WorkspacesWorkspaceIdTransactionsRoute: typeof WorkspacesWorkspaceIdTransactionsRoute
   WorkspacesWorkspaceIdIndexRoute: typeof WorkspacesWorkspaceIdIndexRoute
-  WorkspacesWorkspaceIdClientsNewRoute: typeof WorkspacesWorkspaceIdClientsNewRoute
   WorkspacesWorkspaceIdFilesFileIdCopyRoute: typeof WorkspacesWorkspaceIdFilesFileIdCopyRoute
   WorkspacesWorkspaceIdFilesFileIdVersionsRoute: typeof WorkspacesWorkspaceIdFilesFileIdVersionsRoute
 }
 
 const WorkspacesWorkspaceIdRouteRouteChildren: WorkspacesWorkspaceIdRouteRouteChildren =
   {
+    WorkspacesWorkspaceIdClientsRouteRoute:
+      WorkspacesWorkspaceIdClientsRouteRouteWithChildren,
     WorkspacesWorkspaceIdSettingsRouteRoute:
       WorkspacesWorkspaceIdSettingsRouteRouteWithChildren,
     WorkspacesWorkspaceIdCatalogRoute: WorkspacesWorkspaceIdCatalogRoute,
     WorkspacesWorkspaceIdTransactionsRoute:
       WorkspacesWorkspaceIdTransactionsRoute,
     WorkspacesWorkspaceIdIndexRoute: WorkspacesWorkspaceIdIndexRoute,
-    WorkspacesWorkspaceIdClientsNewRoute: WorkspacesWorkspaceIdClientsNewRoute,
     WorkspacesWorkspaceIdFilesFileIdCopyRoute:
       WorkspacesWorkspaceIdFilesFileIdCopyRoute,
     WorkspacesWorkspaceIdFilesFileIdVersionsRoute:
