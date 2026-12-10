@@ -1,0 +1,78 @@
+package api
+
+import (
+	"bytes"
+	"encoding/json"
+	"strings"
+	"testing"
+)
+
+func TestComposeIncludesOnlySelectedModules(t *testing.T) {
+	raw, err := Compose("core")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var document struct {
+		Paths      map[string]json.RawMessage `json:"paths"`
+		Components struct {
+			Schemas map[string]json.RawMessage `json:"schemas"`
+		} `json:"components"`
+	}
+	if err := json.Unmarshal(raw, &document); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := document.Paths["/api/v1/auth/login"]; !ok {
+		t.Fatal("core login route missing")
+	}
+	if _, ok := document.Paths["/api/v1/workspaces/{workspaceId}/files"]; ok {
+		t.Fatal("unselected files route present")
+	}
+	for name := range document.Components.Schemas {
+		if strings.Contains(strings.ToLower(name), "file") {
+			t.Fatalf("unselected files schema %q present", name)
+		}
+	}
+}
+func TestComposeAllModulesMatchesGeneratedOpenAPI(t *testing.T) {
+	raw, err := Compose("core", "files", "clients", "catalog", "transactions")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(bytes.TrimSpace(raw), bytes.TrimSpace(OpenAPI)) {
+		t.Fatal("composed modules differ from generated root OpenAPI")
+	}
+}
+
+func TestSchedulingAPIRequiresCatalogAndCompositeSelection(t *testing.T) {
+	const bookings = "/api/v1/workspaces/{workspaceId}/scheduling/resources/{resourceId}/bookings"
+	const engagement = "/api/v1/workspaces/{workspaceId}/scheduling/bookings/{bookingId}/engagement"
+	readPaths := func(modules ...string) map[string]json.RawMessage {
+		t.Helper()
+		raw, err := Compose(modules...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var document struct {
+			Paths map[string]json.RawMessage `json:"paths"`
+		}
+		if err := json.Unmarshal(raw, &document); err != nil {
+			t.Fatal(err)
+		}
+		return document.Paths
+	}
+	if _, ok := readPaths("core")[bookings]; ok {
+		t.Fatal("booking operations are still in Core")
+	}
+	if _, ok := readPaths("catalog")[bookings]; !ok {
+		t.Fatal("Catalog booking operations missing")
+	}
+	if _, ok := readPaths("clients")[engagement]; ok {
+		t.Fatal("Clients alone includes the Catalog-dependent engagement route")
+	}
+	if _, ok := readPaths("catalog")[engagement]; ok {
+		t.Fatal("Catalog alone includes the Clients-dependent engagement route")
+	}
+	if _, ok := readPaths("clients", "catalog")[engagement]; !ok {
+		t.Fatal("Clients+Catalog composition missing the scheduling engagement route")
+	}
+}
