@@ -67,6 +67,11 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 	mux.HandleFunc("POST "+prefix+"/setup", h.createFirstOwner)
 	mux.HandleFunc("GET "+prefix+"/auth/sign-in-context", h.signInContext)
 	mux.HandleFunc("POST "+prefix+"/auth/sign-in", h.signIn)
+	mux.HandleFunc("GET "+prefix+"/auth/mfa-context", h.mfaContext)
+	mux.HandleFunc("POST "+prefix+"/auth/mfa/verify-totp", h.mfaVerifyTOTP)
+	mux.HandleFunc("POST "+prefix+"/auth/mfa/verify-recovery", h.mfaVerifyRecovery)
+	mux.HandleFunc("POST "+prefix+"/auth/mfa/verify-passkey", h.mfaVerifyPasskey)
+	mux.HandleFunc("POST "+prefix+"/auth/mfa/cancel", h.mfaCancel)
 	if eng != nil {
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/home", h.workspaceHome)
 	}
@@ -401,7 +406,7 @@ func (h *Handler) setupStatus(w http.ResponseWriter, r *http.Request) {
 		}{Available: false, SetupTokenRequired: false, CSRFToken: ""})
 		return
 	}
-	token, err := newSetupCSRFToken()
+	token, err := newCSRFToken()
 	if err != nil {
 		writeProblem(w, http.StatusInternalServerError, "setup-status-failed", "Unable to load setup status.", requestID(r))
 		return
@@ -413,7 +418,7 @@ func (h *Handler) setupStatus(w http.ResponseWriter, r *http.Request) {
 	}{Available: true, SetupTokenRequired: h.setupTokenHash != "", CSRFToken: token})
 }
 
-func newSetupCSRFToken() (string, error) {
+func newCSRFToken() (string, error) {
 	var value [32]byte
 	if _, err := rand.Read(value[:]); err != nil {
 		return "", err
@@ -605,6 +610,169 @@ func (h *Handler) signIn(w http.ResponseWriter, r *http.Request) {
 	}
 	expires := session.ExpiresAt
 	writeJSON(w, http.StatusOK, signInResult{Outcome: "signed_in", SessionSecret: session.Secret, CSRFSecret: session.CSRFSecret, ExpiresAt: &expires, ReturnTo: returnTo})
+}
+
+const mfaChallengeEndedDetail = "The verification attempt ended. It may have expired or had too many failed attempts. Sign in again to retry."
+
+type mfaVerifiedResult struct {
+	SessionSecret string    `json:"sessionSecret"`
+	CSRFSecret    string    `json:"csrfSecret"`
+	ExpiresAt     time.Time `json:"expiresAt"`
+	ReturnTo      string    `json:"returnTo"`
+}
+
+// mfaContext is the partial-auth read behind /mfa: enrolled methods, expiry,
+// and a fresh double-submit CSRF token for the challenge cookie forwarded by
+// the BFF. Invalid, consumed, locked, or expired is one generic ended state.
+func (h *Handler) mfaContext(w http.ResponseWriter, r *http.Request) {
+	if h.identity == nil {
+		writeProblem(w, http.StatusInternalServerError, "mfa-context-failed", "Unable to load verification options.", requestID(r))
+		return
+	}
+	token, ok := cookieValue(r, "mfa_challenge")
+	if !ok {
+		writeProblem(w, http.StatusUnauthorized, "mfa-challenge-invalid", mfaChallengeEndedDetail, requestID(r))
+		return
+	}
+	options, err := h.identity.MFALoginOptions(r.Context(), token)
+	if errors.Is(err, identity.ErrInvalidMFAChallenge) {
+		writeProblem(w, http.StatusUnauthorized, "mfa-challenge-invalid", mfaChallengeEndedDetail, requestID(r))
+		return
+	}
+	if err != nil {
+		writeProblem(w, http.StatusInternalServerError, "mfa-context-failed", "Unable to load verification options.", requestID(r))
+		return
+	}
+	csrf, err := newCSRFToken()
+	if err != nil {
+		writeProblem(w, http.StatusInternalServerError, "mfa-context-failed", "Unable to load verification options.", requestID(r))
+		return
+	}
+	writeJSON(w, http.StatusOK, struct {
+		Methods        []string        `json:"methods"`
+		PasskeyOptions json.RawMessage `json:"passkeyOptions,omitempty"`
+		ExpiresAt      time.Time       `json:"expiresAt"`
+		CSRFToken      string          `json:"csrfToken"`
+	}{Methods: options.Methods, PasskeyOptions: options.PasskeyJSON, ExpiresAt: options.ExpiresAt, CSRFToken: csrf})
+}
+
+func (h *Handler) mfaVerifyTOTP(w http.ResponseWriter, r *http.Request) { h.mfaVerifyCode(w, r, false) }
+
+func (h *Handler) mfaVerifyRecovery(w http.ResponseWriter, r *http.Request) {
+	h.mfaVerifyCode(w, r, true)
+}
+
+func (h *Handler) mfaVerifyCode(w http.ResponseWriter, r *http.Request, recovery bool) {
+	token, ok := h.mfaGuard(w, r)
+	if !ok {
+		return
+	}
+	var input struct {
+		Code     string `json:"code"`
+		ReturnTo string `json:"returnTo"`
+	}
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&input); err != nil {
+		writeProblem(w, http.StatusBadRequest, "invalid-request", "The request body is invalid.", requestID(r))
+		return
+	}
+	audit := identity.AuditContext{RequestID: requestID(r), SourceAddress: r.RemoteAddr}
+	var session identity.NewSession
+	var err error
+	codeDetail := "The verification code is invalid."
+	if recovery {
+		session, err = h.identity.CompleteRecoveryLogin(r.Context(), token, input.Code, audit)
+		codeDetail = "The recovery code is invalid."
+	} else {
+		session, err = h.identity.CompleteTOTPLogin(r.Context(), token, input.Code, audit)
+	}
+	h.writeMFAComplete(w, r, token, session, err, safeReturnTo(input.ReturnTo), codeDetail)
+}
+
+// mfaVerifyPasskey hands the untouched request to WebAuthn completion, which
+// reads the assertion from the body. BFF forwards browser assertion verbatim.
+func (h *Handler) mfaVerifyPasskey(w http.ResponseWriter, r *http.Request) {
+	token, ok := h.mfaGuard(w, r)
+	if !ok {
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 16384)
+	audit := identity.AuditContext{RequestID: requestID(r), SourceAddress: r.RemoteAddr}
+	session, err := h.identity.CompletePasskeyLogin(r.Context(), token, r, audit)
+	h.writeMFAComplete(w, r, token, session, err, "/", "The passkey verification failed.")
+}
+
+func (h *Handler) mfaCancel(w http.ResponseWriter, r *http.Request) {
+	token, ok := h.mfaGuard(w, r)
+	if !ok {
+		return
+	}
+	if err := h.identity.CancelMFALogin(r.Context(), token); err != nil {
+		writeProblem(w, http.StatusInternalServerError, "mfa-failed", "Unable to complete verification. Please try again.", requestID(r))
+		return
+	}
+	writeJSON(w, http.StatusOK, struct {
+		Outcome string `json:"outcome"`
+	}{Outcome: "canceled"})
+}
+
+// mfaGuard: double-submit CSRF plus live challenge cookie, before any attempt reserved.
+func (h *Handler) mfaGuard(w http.ResponseWriter, r *http.Request) (string, bool) {
+	if h.identity == nil {
+		writeProblem(w, http.StatusInternalServerError, "mfa-failed", "Unable to complete verification. Please try again.", requestID(r))
+		return "", false
+	}
+	if !validMFAFormCSRF(r) {
+		writeProblem(w, http.StatusForbidden, "csrf-invalid", "A valid CSRF token is required.", requestID(r))
+		return "", false
+	}
+	token, ok := cookieValue(r, "mfa_challenge")
+	if !ok {
+		writeProblem(w, http.StatusUnauthorized, "mfa-challenge-invalid", mfaChallengeEndedDetail, requestID(r))
+		return "", false
+	}
+	return token, true
+}
+
+func (h *Handler) writeMFAComplete(w http.ResponseWriter, r *http.Request, token string, session identity.NewSession, err error, returnTo, codeDetail string) {
+	if err == nil {
+		writeJSON(w, http.StatusOK, mfaVerifiedResult{SessionSecret: session.Secret, CSRFSecret: session.CSRFSecret, ExpiresAt: session.ExpiresAt, ReturnTo: returnTo})
+		return
+	}
+	if errors.Is(err, identity.ErrInvalidMFACode) {
+		writeProblem(w, http.StatusUnauthorized, "invalid-mfa-code", codeDetail, requestID(r))
+		return
+	}
+	if errors.Is(err, identity.ErrInvalidMFAChallenge) {
+		// Failed passkey also reports invalid challenge while challenge stays live; recheck.
+		if _, optionsErr := h.identity.MFALoginOptions(r.Context(), token); optionsErr != nil {
+			if errors.Is(optionsErr, identity.ErrInvalidMFAChallenge) {
+				writeProblem(w, http.StatusUnauthorized, "mfa-challenge-invalid", mfaChallengeEndedDetail, requestID(r))
+			} else {
+				writeProblem(w, http.StatusInternalServerError, "mfa-failed", "Unable to complete verification. Please try again.", requestID(r))
+			}
+			return
+		}
+		writeProblem(w, http.StatusUnauthorized, "invalid-mfa-code", codeDetail, requestID(r))
+		return
+	}
+	writeProblem(w, http.StatusInternalServerError, "mfa-failed", "Unable to complete verification. Please try again.", requestID(r))
+}
+
+func cookieValue(r *http.Request, name string) (string, bool) {
+	for _, cookie := range r.Cookies() {
+		if cookie.Name == name && cookie.Value != "" {
+			return cookie.Value, true
+		}
+	}
+	return "", false
+}
+
+func validMFAFormCSRF(r *http.Request) bool {
+	cookie, ok := cookieValue(r, "mfa_csrf")
+	header := r.Header.Get("X-CSRF-Token")
+	return ok && header != "" && subtle.ConstantTimeCompare([]byte(header), []byte(cookie)) == 1
 }
 
 // safeReturnTo accepts only same-origin local paths. Anything else —

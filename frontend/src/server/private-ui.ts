@@ -12,6 +12,8 @@ export type PrivateUIRequest = {
   csrf?: string
   setupCsrfCookie?: string
   unauthenticated?: boolean
+  mfaChallenge?: string
+  mfaCsrfCookie?: string
   origin?: string
   requestId?: string
   body?: BodyInit
@@ -30,8 +32,12 @@ export async function privateUIFetch(input: PrivateUIRequest): Promise<Response>
     Authorization: `Bearer ${serviceCredential}`,
     Accept: 'application/json, application/problem+json',
   })
-  if (input.session) headers.set('Cookie', `session=${input.session}`)
-  else if (input.setupCsrfCookie) headers.set('Cookie', `setup_csrf=${input.setupCsrfCookie}`)
+  const cookies: string[] = []
+  if (input.session) cookies.push(`session=${input.session}`)
+  if (input.setupCsrfCookie) cookies.push(`setup_csrf=${input.setupCsrfCookie}`)
+  if (input.mfaChallenge) cookies.push(`mfa_challenge=${input.mfaChallenge}`)
+  if (input.mfaCsrfCookie) cookies.push(`mfa_csrf=${input.mfaCsrfCookie}`)
+  if (cookies.length > 0) headers.set('Cookie', cookies.join('; '))
   if (input.requestId) headers.set('X-Request-ID', input.requestId)
   if (input.body !== undefined) headers.set('Content-Type', 'application/json')
   if (input.method !== 'GET') {
@@ -40,6 +46,7 @@ export async function privateUIFetch(input: PrivateUIRequest): Promise<Response>
     // Authenticated mutations need session + CSRF. Unauthenticated modes:
     // sign-in (exact origin only, no session/CSRF yet) and first-owner
     // setup (setup CSRF cookie/header pair; cookie never copied to header).
+    // MFA uses the same cookie/header pair against the challenge cookie.
     if (input.unauthenticated) {
       if (input.session || input.csrf) throw new Error('Unauthenticated mutation must not carry session or CSRF token')
     } else if (input.session) {
@@ -47,6 +54,9 @@ export async function privateUIFetch(input: PrivateUIRequest): Promise<Response>
       headers.set('X-CSRF-Token', input.csrf)
     } else if (input.setupCsrfCookie) {
       if (!input.csrf) throw new Error('Unauthenticated mutation requires setup CSRF pair')
+      headers.set('X-CSRF-Token', input.csrf)
+    } else if (input.mfaCsrfCookie) {
+      if (!input.csrf) throw new Error('MFA mutation requires CSRF token')
       headers.set('X-CSRF-Token', input.csrf)
     } else {
       throw new Error('Authenticated mutation requires session and CSRF token')
