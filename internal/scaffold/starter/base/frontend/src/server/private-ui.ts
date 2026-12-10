@@ -19,6 +19,8 @@ export type PrivateUIRequest = {
   oidcState?: string
   oidcVerifier?: string
   oidcNonce?: string
+  ownershipReauth?: string
+  sessionCookieOnly?: boolean
   origin?: string
   requestId?: string
   body?: BodyInit
@@ -47,6 +49,7 @@ export async function privateUIFetch(input: PrivateUIRequest): Promise<Response>
   if (input.oidcState) cookies.push(`oidc_state=${input.oidcState}`)
   if (input.oidcVerifier) cookies.push(`oidc_verifier=${input.oidcVerifier}`)
   if (input.oidcNonce) cookies.push(`oidc_nonce=${input.oidcNonce}`)
+  if (input.ownershipReauth) cookies.push(`ownership_reauth=${input.ownershipReauth}`)
   if (cookies.length > 0) headers.set('Cookie', cookies.join('; '))
   if (input.requestId) headers.set('X-Request-ID', input.requestId)
   if (input.body !== undefined) headers.set('Content-Type', 'application/json')
@@ -59,6 +62,8 @@ export async function privateUIFetch(input: PrivateUIRequest): Promise<Response>
     // MFA uses the same cookie/header pair against the challenge cookie.
     if (input.unauthenticated) {
       if (input.session || input.csrf) throw new Error('Unauthenticated mutation must not carry session or CSRF token')
+    } else if (input.sessionCookieOnly) {
+      if (!input.session || input.csrf) throw new Error('Session-cookie-only mutation requires a session and no CSRF token')
     } else if (input.session) {
       if (!input.csrf) throw new Error('Authenticated mutation requires CSRF token')
       headers.set('X-CSRF-Token', input.csrf)
