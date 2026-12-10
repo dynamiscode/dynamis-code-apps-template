@@ -96,7 +96,7 @@ func compose(shared *base.Services, slot *handlerSlot, cfg config.RootConfig) er
 		return fmt.Errorf("compose root web: %w", err)
 	}
 	mux := http.NewServeMux()
-	mux.Handle("/_internal/ui/v1/", uiapi.NewWithEngagement(shared.Identity, clientServices.Engagement, cfg.PrivateUIServiceCredential, cfg.PublicURL))
+	mux.Handle("/_internal/ui/v1/", uiapi.NewWithEngagement(shared.Identity, clientServices.Engagement, cfg.PrivateUIServiceCredential, cfg.PublicURL, cfg.Bootstrap.SetupToken))
 	mux.Handle("/", handler)
 	slot.handler = mux
 	return shared.RegisterWorker(workspaceLifecycleWorker(shared, fileServices.Files))
