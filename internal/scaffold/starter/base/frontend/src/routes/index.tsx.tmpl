@@ -6,12 +6,57 @@ export const Route = createFileRoute('/')({
 })
 
 function Home() {
-  return <main className="starter">
-    <h1>Application starter</h1>
-    <p>TanStack Start frontend is running.</p>
-    <section aria-labelledby="toggle-heading">
-      <h2 id="toggle-heading">UI SDK example</h2>
-      <Toggle>Pin</Toggle>
-    </section>
-  </main>
+  return <>
+    <a className="cue-skip-link" href="#main-content">Skip to main content</a>
+    <header className="cue-shell">
+      <div className="cue-shell__inner">Cue Ledger</div>
+    </header>
+    <main className="starter" id="main-content" tabIndex={-1}>
+      <h1>Clear signals for daily work</h1>
+      <p className="cue-intro">A compact visual language for priority, due work, and workspace context.</p>
+      <section aria-labelledby="palette-heading">
+        <h2 id="palette-heading">Color tokens</h2>
+        <dl className="cue-palette" id="cue-palette">
+          <div className="cue-swatch">
+            <div className="cue-swatch__color cue-swatch__color--shell" aria-hidden="true" />
+            <dt className="cue-swatch__name">Deep blue shell</dt>
+            <dd><code>#18304B</code></dd>
+          </div>
+          <div className="cue-swatch">
+            <div className="cue-swatch__color cue-swatch__color--canvas" aria-hidden="true" />
+            <dt className="cue-swatch__name">Cool pale canvas</dt>
+            <dd><code>#F0F4F5</code></dd>
+          </div>
+          <div className="cue-swatch">
+            <div className="cue-swatch__color cue-swatch__color--priority" aria-hidden="true" />
+            <dt className="cue-swatch__name">Priority amber</dt>
+            <dd><code>#F2B544</code></dd>
+          </div>
+          <div className="cue-swatch">
+            <div className="cue-swatch__color cue-swatch__color--overdue" aria-hidden="true" />
+            <dt className="cue-swatch__name">Overdue coral</dt>
+            <dd><code>#CC5B52</code></dd>
+          </div>
+        </dl>
+      </section>
+      <section className="cue-example" aria-labelledby="cue-heading">
+        <h2 id="cue-heading">Priority and overdue cues</h2>
+        <p className="cue-example__caption">State examples only; no client or engagement data.</p>
+        <div className="cue-sample-row cue-priority-example">
+          <span className="cue-sample-row__mark" aria-hidden="true" />
+          <span className="cue-sample-row__label">Highest-priority cue</span>
+          <span className="cue-status"><span className="cue-status__shape" aria-hidden="true" />Priority</span>
+        </div>
+        <div className="cue-sample-row">
+          <span className="cue-sample-row__mark" aria-hidden="true" />
+          <span className="cue-sample-row__label">Due-work cue</span>
+          <span className="cue-status"><span className="cue-status__shape" aria-hidden="true" />Overdue</span>
+        </div>
+      </section>
+      <section aria-labelledby="toggle-heading">
+        <h2 id="toggle-heading">UI SDK example</h2>
+        <Toggle>Pin</Toggle>
+      </section>
+    </main>
+  </>
 }
