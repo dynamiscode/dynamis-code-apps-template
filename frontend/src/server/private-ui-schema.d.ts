@@ -404,6 +404,55 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/oidc-callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Completes one login-purpose OIDC transaction. The BFF forwards the provider code/state in the JSON body plus the short-lived oidc_flow/oidc_browser/oidc_state/oidc_verifier/oidc_nonce cookies set at initiation, and the state-bound return target from initiation. Go compares state against its cookie, exchanges the code, and either establishes the Go-owned session or hands off an MFA challenge. Every provider-side failure is the same generic 401 problem; code/state are never logged. */
+        post: operations["completeOIDCCallback"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/account/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listAccountSessions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/account/sessions/{sessionId}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["revokeAccountSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -683,6 +732,31 @@ export interface components {
             passkeyId: string;
             password?: string;
             confirm: boolean;
+        };
+        OIDCCallbackRequest: {
+            providerId: string;
+            code?: string;
+            state: string;
+            error?: string;
+            returnTo?: string;
+        };
+        AccountSession: {
+            id: string;
+            /** @enum {string} */
+            authMethod: "local" | "oidc";
+            oidcProviderId: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            expiresAt: string;
+        };
+        AccountSessionsContext: {
+            currentSessionId: string;
+            sessions: components["schemas"]["AccountSession"][];
+        };
+        RevokeSessionResult: {
+            revokedSessionId: string;
+            currentSessionRevoked: boolean;
         };
     };
     responses: {
@@ -1490,6 +1564,87 @@ export interface operations {
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    completeOIDCCallback: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OIDCCallbackRequest"];
+            };
+        };
+        responses: {
+            /** @description Session established, or MFA challenge handoff; secrets only for the BFF */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignInResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    listAccountSessions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current user's non-revoked sessions with the current session marked */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountSessionsContext"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    revokeAccountSession: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Session revoked; currentSessionRevoked flags revoking the caller's own session */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevokeSessionResult"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };
     };
