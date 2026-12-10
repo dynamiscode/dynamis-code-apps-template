@@ -21,6 +21,11 @@ func main() {
 		slog.Error("configuration invalid", "error", err)
 		os.Exit(1)
 	}
+	cfg.PrivateUIServiceCredential, err = config.LoadPrivateUIFrom(os.LookupEnv, cfg.PublicURL)
+	if err != nil {
+		slog.Error("private UI configuration invalid", "error", err)
+		os.Exit(1)
+	}
 {{if .Agent}}
 	agentConfig, err := config.LoadAgentFrom(os.LookupEnv, cfg.PublicURL)
 	if err != nil {
