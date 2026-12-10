@@ -320,6 +320,9 @@ func newHandler(auth *identity.Service,{{if .Clients}} eng *engagement.Service,{
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/engagement-stages/{stageId}/archive", h.archiveEngagementStage)
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/engagements/board", h.engagementBoardContext)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/engagements/board/move", h.moveEngagementBoardItem)
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/engagements/actions", h.dueActionsContext)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/engagements/actions/{operation}", h.dueActionMutation)
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/engagements/actions/{engagementId}/recovery", h.dueActionRecovery)
 	}
 {{end}}
 {{if .Files}}

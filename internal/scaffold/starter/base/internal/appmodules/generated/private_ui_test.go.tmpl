@@ -76,6 +76,9 @@ func TestPrivateUIComposition(t *testing.T) {
 	if got := request("GET", settingsPath, "", credential, "", "").Code; got != http.StatusUnauthorized { t.Fatalf("workspace settings without session: %d", got) }
 	if response := request("GET", settingsPath, "", credential, "session="+session.SessionSecret, ""); response.Code != http.StatusOK { t.Fatalf("workspace settings: %d %s", response.Code, response.Body.String()) }
 {{if .Clients}}	if response := request("GET", fmt.Sprintf("%s/workspaces/%d/home", prefix, workspaceID), "", credential, "session="+session.SessionSecret, ""); response.Code != http.StatusOK { t.Fatalf("workspace home: %d %s", response.Code, response.Body.String()) }
+	queuePath := fmt.Sprintf("%s/workspaces/%d/engagements/actions", prefix, workspaceID)
+	if response := request("GET", queuePath, "", credential, "session="+session.SessionSecret, ""); response.Code != http.StatusOK { t.Fatalf("action queue: %d %s", response.Code, response.Body.String()) }
+	if response := request("POST", queuePath+"/complete", `{"engagementId":"invalid","version":1}`, credential, "session="+session.SessionSecret, ""); response.Code != http.StatusForbidden { t.Fatalf("queue mutation without CSRF: %d", response.Code) }
 {{end}}{{if .Files}}
 	path := fmt.Sprintf("%s/workspaces/%d/files", prefix, workspaceID)
 	if response := request("GET", path, "", credential, "session="+session.SessionSecret, ""); response.Code != http.StatusOK { t.Fatalf("files: %d %s", response.Code, response.Body.String()) }
