@@ -251,7 +251,7 @@ export function ListViewSwitcher({
           </span>
         ) : null}
       </summary>
-      <div className="dropdown-content left-0 z-10 max-h-[75vh] w-80 max-w-[90vw] overflow-y-auto rounded-box border border-base-200 bg-base-100 p-3 shadow-lg sm:left-auto sm:right-0">
+      <div className={`dropdown-content ${listKey === 'clients' ? 'right-0' : 'left-0'} z-10 max-h-[75vh] w-80 max-w-[90vw] overflow-y-auto rounded-box border border-base-200 bg-base-100 p-3 shadow-lg sm:left-auto sm:right-0`}>
         <p className="text-sm">{labels.intro}</p>
         {error ? (
           <p role="alert" className="mt-2 text-sm text-error">
