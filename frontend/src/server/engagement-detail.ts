@@ -78,6 +78,8 @@ export const handleEngagementDetailPost = createServerOnlyFn(async (request: Req
       !('stage' in submitted) || typeof submitted.stage !== 'string') {
     return new Response('Invalid request.', { status: 400, headers })
   }
+  const es = 'locale' in submitted && submitted.locale === 'es'
+  const t = (en: string, spanish: string) => es ? spanish : en
   let mutation: Mutation
   if (form.has('name')) mutation = { kind: 'name', body: { name: value('name') } }
   else if (form.has('notes')) mutation = { kind: 'notes', body: { notes: value('notes'), revision: submitted.revision } }
@@ -101,28 +103,52 @@ export const handleEngagementDetailPost = createServerOnlyFn(async (request: Req
     const location = new URL(`/workspaces/${encodeURIComponent(workspace)}/engagements/${encodeURIComponent(engagementId)}${url.search}`, publicOrigin)
     return new Response(null, { status: 303, headers: { Location: location.href, 'Cache-Control': 'private, no-store' } })
   }
-  const problem = await readProblem(response)
+  const problem = await readProblem(response) as Problem | undefined
   const escape = (v: string) => v.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;')
+  const labels: Record<string, [string, string]> = {
+    name: ['Name', 'Nombre'], notes: ['Notes', 'Notas'], stageId: ['Stage', 'Etapa'],
+    text: ['Action', 'Acción'], dueDate: ['Due date', 'Fecha límite'], ownerId: ['Owner', 'Responsable'],
+    status: ['Status', 'Estado'], amount: ['Amount', 'Importe'], dateSent: ['Date sent', 'Fecha de envío'],
+    fileId: ['File ID', 'ID del archivo'], selectedFile: ['Selected file', 'Archivo seleccionado'], assigneeId: ['Assignee', 'Asignado a'],
+  }
   const fields = [...form.entries()].filter(([key]) => key !== '_context')
   const controls = fields.map(([key, entry]) => {
-    const label = escape(key)
+    const names = labels[key] ?? [key, key]
+    const label = escape(t(names[0], names[1]))
     const contents = escape(String(entry))
     return key === 'recorded'
-      ? `<label><input type="checkbox" name="recorded" checked> Signed agreement recorded</label>`
-      : `<label>${label}<textarea name="${label}">${contents}</textarea></label>`
+      ? `<label><input type="checkbox" name="recorded" checked> ${t('Signed agreement recorded', 'Acuerdo firmado registrado')}</label>`
+      : `<label>${label}<textarea name="${escape(key)}">${contents}</textarea></label>`
+  }).join('') + (mutation.kind === 'agreement' && !form.has('recorded') ? `<label><input type="checkbox" name="recorded"> ${t('Signed agreement recorded', 'Acuerdo firmado registrado')}</label>` : '')
+  const fieldHints: Record<string, string> = {
+    name: 'Introduce un nombre válido de hasta 200 caracteres.', notes: 'Las notas deben contener texto válido de hasta 5000 caracteres.',
+    stageId: 'Selecciona una etapa disponible.', text: 'Introduce una acción de hasta 5000 caracteres cuando haya responsable o fecha límite.',
+    dueDate: 'Introduce una fecha válida con formato AAAA-MM-DD.', ownerId: 'Selecciona un miembro válido como responsable.',
+    status: 'Selecciona un estado válido.', amount: 'Introduce un importe válido.', dateSent: 'Introduce una fecha de envío válida.',
+    fileId: 'Selecciona un archivo disponible.', assigneeId: 'Selecciona un miembro válido.',
+  }
+  const errors = Object.entries(problem?.fields ?? {}).map(([key, message]) => {
+    const names = labels[key] ?? [key, key]
+    return `<li>${escape(t(names[0], names[1]))}: ${escape(es ? (fieldHints[key] ?? 'Revisa este campo.') : message)}</li>`
   }).join('')
   let current = ''
   let retryContext = value('_context')
-  let retryLabel = 'Retry'
+  let retryLabel = t('Retry', 'Volver a intentar')
   if (response.status === 409) {
     const read = await privateUIFetch({ path: path(workspaceId, engagementId), method: 'GET', session: cookies['__Host-session'] })
     if (read.ok) {
       const snapshot: Context = await read.json()
-      current = `<h2>Current values</h2><pre>${escape(JSON.stringify(snapshot.engagement, null, 2))}</pre>`
-      retryContext = JSON.stringify({ csrf: submitted.csrf, revision: snapshot.engagement.notesRevision, version: snapshot.engagement.actionVersion, stage: snapshot.engagement.stageId })
-      retryLabel = 'Retry using these current values'
+      const item = snapshot.engagement
+      const entries: [string, string][] = mutation.kind === 'notes' ? [[t('Notes', 'Notas'), item.notes]] :
+        mutation.kind === 'stage' ? [[t('Stage', 'Etapa'), snapshot.stages.find((stage) => stage.id === item.stageId)?.name ?? item.stageId]] :
+        [[t('Action', 'Acción'), item.nextAction.text], [t('Due date', 'Fecha límite'), item.nextAction.dueDate], [t('Owner', 'Responsable'), snapshot.members.find((member) => member.id === item.nextAction.ownerId)?.email ?? String(item.nextAction.ownerId)]]
+      current = `<h2>${t('Current values', 'Valores actuales')}</h2><dl>${entries.map(([label, currentValue]) => `<dt>${escape(label)}</dt><dd><pre>${escape(currentValue)}</pre></dd>`).join('')}</dl>`
+      retryContext = JSON.stringify({ csrf: submitted.csrf, revision: item.notesRevision, version: item.actionVersion, stage: item.stageId, locale: snapshot.locale })
+      retryLabel = t('Retry using these current values', 'Volver a intentar con estos valores actuales')
     }
   }
-  const draft = controls || '<p>Clear next action</p>'
-  return new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Engagement not saved</title><main><h1>Engagement not saved</h1><p role="alert">${escape(problem?.detail ?? 'Unable to save the engagement.')}</p>${current}<h2>Your draft</h2><form method="post">${draft}<button type="submit" name="_context" value="${escape(retryContext)}">${retryLabel}</button></form><p><a href="${escape(new URL(request.url).pathname)}">Return to the current engagement</a></p></main></html>`, { status: response.status, headers })
+  const draft = controls || `<p>${t('Clear next action', 'Borrar próxima acción')}</p>`
+  const title = t('Engagement not saved', 'No se guardó la gestión')
+  const message = es ? (response.status === 409 ? 'Este registro cambió. Revisa los valores actuales y tu borrador antes de volver a intentarlo.' : response.status === 422 ? 'Revisa los campos indicados y vuelve a intentarlo.' : 'No se pudo guardar la gestión.') : (problem?.detail ?? 'Unable to save the engagement.')
+  return new Response(`<!doctype html><html lang="${es ? 'es' : 'en'}"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title><main><h1>${title}</h1><div role="alert"><p>${escape(message)}</p>${errors ? `<ul>${errors}</ul>` : ''}</div>${current}<h2>${t('Your draft', 'Tu borrador')}</h2><form method="post">${draft}<button type="submit" name="_context" value="${escape(retryContext)}">${retryLabel}</button></form><p><a href="${escape(new URL(request.url).pathname)}">${t('Return to the current engagement', 'Volver a la gestión actual')}</a></p></main></html>`, { status: response.status, headers })
 })

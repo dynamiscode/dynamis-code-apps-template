@@ -52,7 +52,7 @@ function EngagementDetailPage() {
   }
   const text = (f: FormData, name: string) => String(f.get(name) ?? '')
   const members = <><option value="0">{t('Unassigned', 'Sin asignar')}</option>{context.members.map((m) => <option key={m.id} value={m.id}>{m.email}</option>)}</>
-  const button = (label: string) => <button className="btn" disabled={busy} type="submit" name="_context" value={JSON.stringify({ csrf, revision: item.notesRevision, version: item.actionVersion, stage: item.stageId })}>{label}</button>
+  const button = (label: string) => <button className="btn" disabled={busy} type="submit" name="_context" value={JSON.stringify({ csrf, revision: item.notesRevision, version: item.actionVersion, stage: item.stageId, locale: context.locale })}>{label}</button>
   return <div className="space-y-4 min-w-0">
     <a className="link" href={`/workspaces/${params.workspaceId}/engagements`}>{t('Back to engagements', 'Volver a gestiones')}</a>
     <p><a className="link" href={`/workspaces/${params.workspaceId}/clients/${item.clientId}`}>{item.clientName}</a></p>
