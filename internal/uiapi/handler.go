@@ -42,6 +42,9 @@ type Handler struct {
 	mcpResource           string
 	files                 fileCopyService
 	managedConnections    managedConnectionService
+	inviteMailer          appmail.Sender
+	inviteCatalog         *i18n.Catalog
+	invitePublicURL       string
 }
 
 // Option configures optional Handler dependencies.
@@ -98,6 +101,17 @@ func WithFiles(files fileCopyService) Option {
 	return func(h *Handler) { h.files = files }
 }
 
+// WithInvitationDelivery enables workspace-invitation email delivery for
+// the invitation administration operations. Without it invitations are still
+// created and resent, matching the legacy page with no mailer configured.
+func WithInvitationDelivery(mailer appmail.Sender, catalog *i18n.Catalog, publicURL string) Option {
+	return func(h *Handler) {
+		h.inviteMailer = mailer
+		h.inviteCatalog = catalog
+		h.invitePublicURL = publicURL
+	}
+}
+
 // WithManagedConnections enables the managed-connections operations backed
 // by the workspaceemail service. Without it the operations stay
 // unavailable (404), matching the legacy page registration.
@@ -139,6 +153,9 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 	mux.HandleFunc("POST "+prefix+"/account/verify-email/complete", h.completeEmailVerification)
 	mux.HandleFunc("POST "+prefix+"/invitations/proof/check", h.invitationProofCheck)
 	mux.HandleFunc("POST "+prefix+"/invitations/proof/complete", h.invitationProofComplete)
+	mux.HandleFunc("POST "+prefix+"/managed-invitations/start", h.managedInvitationStart)
+	mux.HandleFunc("POST "+prefix+"/invitations/landing/check", h.invitationLandingCheck)
+	mux.HandleFunc("POST "+prefix+"/invitations/landing/register", h.invitationLandingRegister)
 	mux.HandleFunc("POST "+prefix+"/intake/check", h.publicIntakeCheck)
 	mux.HandleFunc("POST "+prefix+"/intake/submit", h.publicIntakeSubmit)
 	if eng != nil {
@@ -150,6 +167,10 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 	}
 	mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings", h.workspaceSettingsLanding)
 	mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/general", h.workspaceGeneralSettings)
+	mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/invitations", h.workspaceInvitations)
+	mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/invitations/create", h.createWorkspaceInvitation)
+	mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/invitations/resend", h.resendWorkspaceInvitation)
+	mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/invitations/revoke", h.revokeWorkspaceInvitation)
 	mux.HandleFunc("PATCH "+prefix+"/workspaces/{workspaceId}/settings/general", h.updateWorkspaceGeneralSettings)
 	mux.HandleFunc("PATCH "+prefix+"/workspaces/{workspaceId}/settings/general/notification-preferences", h.updateWorkspaceGeneralNotificationPreference)
 	mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/managed-workspaces/presets/apply/{targetId}", h.presetApplyContext)
