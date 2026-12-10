@@ -37,7 +37,21 @@ func TestGenerateCreatesIndependentServicesAndRecordsSelection(t *testing.T) {
 			t.Errorf("generated file %s: %v", path, err)
 		}
 	}
-	for _, path := range []string{"internal/web", "templates", "cmd/template-init", "go.work", "internal/appmodules/root", "internal/appmodules/rootweb"} {
+	for _, path := range []string{
+		"internal/web",
+		"templates",
+		"cmd/template-init",
+		"cmd/bootstrap-admin",
+		"cmd/dbtool",
+		"cmd/demo",
+		"cmd/maintain",
+		"go.work",
+		"internal/appmodules/root",
+		"internal/appmodules/rootweb",
+		"internal/platform/database/migrate_embedded.go",
+		"internal/platform/database/migrations",
+		"internal/platform/database/migration_reviews.json",
+	} {
 		if _, err := os.Stat(filepath.Join(destination, path)); !os.IsNotExist(err) {
 			t.Errorf("legacy or cross-service path %s exists", path)
 		}
