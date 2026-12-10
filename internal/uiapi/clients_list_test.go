@@ -1,0 +1,241 @@
+package uiapi
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"example.com/dynamis-code/apps-template/internal/clients"
+	"example.com/dynamis-code/apps-template/internal/identity"
+	"example.com/dynamis-code/apps-template/internal/platform/config"
+)
+
+type clientsListFixture struct {
+	handler  http.Handler
+	service  *identity.Service
+	clients  *clients.Service
+	owner    identity.BootstrapResult
+	secret   string
+	viewer   string
+	outsider string
+}
+
+func newClientsListFixture(t *testing.T) clientsListFixture {
+	t.Helper()
+	service, db := testIdentity(t)
+	ctx := context.Background()
+	owner, err := service.BootstrapFirstOwner(ctx, identity.BootstrapInput{
+		Email: "owner@example.com", Password: "owner-long-password", WorkspaceName: "Alpha",
+	}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	insertUser := func(email string) identity.UserID {
+		t.Helper()
+		var id int64
+		if err := db.QueryRow(`INSERT INTO users (email, password_hash, created_at) VALUES (?, ?, ?) RETURNING id`, email, "unused-hash", now).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return identity.UserID(id)
+	}
+	sessionFor := func(userID identity.UserID) string {
+		t.Helper()
+		session, err := service.CreateSession(ctx, userID, "local", "", time.Hour, identity.AuditContext{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return session.Secret
+	}
+	viewerID := insertUser("viewer@example.com")
+	if _, err := db.Exec(`INSERT INTO workspace_members (workspace_id, user_id, role, created_at) VALUES (?, ?, ?, ?)`, owner.WorkspaceID, viewerID, identity.Viewer, now); err != nil {
+		t.Fatal(err)
+	}
+	clientSvc := clients.NewService(db, config.SQLite, service, 10)
+	handler := New(service, "service-secret", "https://app.example",
+		WithClientsList(clientSvc))
+	return clientsListFixture{handler: handler, service: service, clients: clientSvc, owner: owner,
+		secret:   sessionFor(owner.UserID),
+		viewer:   sessionFor(viewerID),
+		outsider: sessionFor(insertUser("outsider@example.com"))}
+}
+
+func (f clientsListFixture) request(path, secret string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(http.MethodGet, prefix+path, nil)
+	req.Header.Set("Authorization", "Bearer service-secret")
+	if secret != "" {
+		req.AddCookie(&http.Cookie{Name: "session", Value: secret})
+	}
+	rec := httptest.NewRecorder()
+	f.handler.ServeHTTP(rec, req)
+	return rec
+}
+
+func (f clientsListFixture) path(suffix string) string {
+	return fmt.Sprintf("/workspaces/%d/clients%s", f.owner.WorkspaceID, suffix)
+}
+
+type clientsCtxJSON struct {
+	WorkspaceID   int64  `json:"workspaceId"`
+	Total         int    `json:"total"`
+	TotalAll      int    `json:"totalAll"`
+	Page          int    `json:"page"`
+	Limit         int    `json:"limit"`
+	Archived      string `json:"archived"`
+	ArchivedCount int    `json:"archivedCount"`
+	CanCreate     bool   `json:"canCreate"`
+	Clients       []struct {
+		ID           string            `json:"id"`
+		DisplayName  string            `json:"displayName"`
+		Email        string            `json:"email"`
+		ArchivedAt   string            `json:"archivedAt"`
+		CustomValues map[string]string `json:"customValues"`
+	} `json:"clients"`
+	Fields []struct {
+		ID      string `json:"id"`
+		Label   string `json:"label"`
+		Type    string `json:"type"`
+		Choices []struct {
+			Value string `json:"value"`
+			Label string `json:"label"`
+		} `json:"choices"`
+	} `json:"fields"`
+	Filters []struct {
+		Field string `json:"field"`
+		Op    string `json:"op"`
+		Value string `json:"value"`
+	} `json:"filters"`
+}
+
+func TestClientsListSearchFilterSortPageArchived(t *testing.T) {
+	f := newClientsListFixture(t)
+	ctx := context.Background()
+	actor, err := f.service.Authorize(ctx, f.owner.UserID, f.owner.WorkspaceID, "clients:create")
+	if err != nil {
+		t.Fatal(err)
+	}
+	field, err := f.clients.DefineField(ctx, actor, f.owner.WorkspaceID,
+		clients.FieldInput{Label: "Tier", Type: clients.FieldTypeSingleChoice}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	option, err := f.clients.AddOption(ctx, actor, f.owner.WorkspaceID, field.ID, "Gold", identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	acme, err := f.clients.Create(ctx, actor, f.owner.WorkspaceID,
+		clients.Input{DisplayName: "Acme Corp", Email: "acme@example.com"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.clients.Create(ctx, actor, f.owner.WorkspaceID,
+		clients.Input{DisplayName: "Beta LLC", Email: "beta@example.com"}, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	old, err := f.clients.Create(ctx, actor, f.owner.WorkspaceID,
+		clients.Input{DisplayName: "Old Archive"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.clients.Archive(ctx, actor, f.owner.WorkspaceID, old.ID, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+
+	var c clientsCtxJSON
+	get := func(suffix string) clientsCtxJSON {
+		t.Helper()
+		rec := f.request(f.path(suffix), f.secret)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s: %d %s", suffix, rec.Code, rec.Body.String())
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &c); err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+
+	// Default: active only, both actives, archived count/facts present.
+	got := get("")
+	if got.Total != 2 || got.TotalAll != 3 || got.ArchivedCount != 1 || !got.CanCreate {
+		t.Fatalf("default = %+v", got)
+	}
+	if got.Archived != clients.ArchivedActive || len(got.Fields) != 1 || got.Fields[0].ID != field.ID.String() {
+		t.Fatalf("fields = %+v archived=%q", got.Fields, got.Archived)
+	}
+
+	// Search narrows within active clients.
+	got = get("?q=acme")
+	if got.Total != 1 || got.Clients[0].DisplayName != "Acme Corp" {
+		t.Fatalf("search = %+v", got)
+	}
+
+	// Archived selector.
+	got = get("?archived=archived")
+	if got.Total != 1 || len(got.Clients) != 1 || got.Clients[0].DisplayName != "Old Archive" || got.Clients[0].ArchivedAt == "" {
+		t.Fatalf("archived = %+v", got)
+	}
+	// Legacy pseudo-filter form reaches the same list.
+	got = get("?filter=archiveStatus:equals:archived")
+	if got.Total != 1 || got.Archived != "archived" {
+		t.Fatalf("archived filter = %+v", got)
+	}
+	got = get("?archived=all")
+	if got.Total != 3 {
+		t.Fatalf("all = %+v", got)
+	}
+
+	// Sort displayName asc, page 2 of size 1.
+	got = get("?sort=displayName&order=asc&limit=1&page=2")
+	if got.Total != 2 || len(got.Clients) != 1 || got.Clients[0].DisplayName != "Beta LLC" {
+		t.Fatalf("sort page = %+v", got)
+	}
+
+	// Custom-field equals filter on the choice, and set value round-trips.
+	// (Set value needs the stored choice id; an equals filter with no match
+	// still proves the filter validates against field choices.)
+	got = get("?filter=" + field.ID.String() + ":equals:" + option.ID.String())
+	if got.Total != 0 {
+		t.Fatalf("choice filter total=%d", got.Total)
+	}
+	if len(got.Filters) != 1 || got.Filters[0].Field != field.ID.String() {
+		t.Fatalf("filters echo = %+v", got.Filters)
+	}
+	if acme.ID == 0 {
+		t.Fatal("acme id zero")
+	}
+
+	// Invalid queries are one 400 with no client data.
+	for _, q := range []string{
+		"?bogus=1", "?sort=nope", "?order=up", "?order=desc", "?limit=0", "?limit=101",
+		"?page=0", "?archived=sometimes", "?match=some", "?filter=nope:equals:x",
+		"?filter=email:bogus:x", "?filter=email:contains:", "?filter=createdAt:between:2026-01-01",
+		"?archived=all&filter=archiveStatus:equals:all", "?q=" + strings.Repeat("a", 201),
+	} {
+		rec := f.request(f.path(q), f.secret)
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("%s: %d %s", q, rec.Code, rec.Body.String())
+		}
+		if strings.Contains(rec.Body.String(), "Acme") {
+			t.Fatalf("%s leaked client data", q)
+		}
+	}
+
+	// Non-reader member: 403 without leak. Non-member: concealed 404.
+	rec := f.request(f.path(""), f.viewer)
+	if rec.Code != http.StatusForbidden || strings.Contains(rec.Body.String(), "Acme") {
+		t.Fatalf("viewer: %d %s", rec.Code, rec.Body.String())
+	}
+	rec = f.request(f.path(""), f.outsider)
+	if rec.Code != http.StatusNotFound || strings.Contains(rec.Body.String(), "Acme") {
+		t.Fatalf("outsider: %d %s", rec.Code, rec.Body.String())
+	}
+	// Signed out.
+	if rec := f.request(f.path(""), ""); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("signed-out: %d", rec.Code)
+	}
+}

@@ -35,6 +35,7 @@ import { Route as InvitationsTokenVerifyRouteImport } from './routes/invitations
 import { Route as ManagedInvitationsVerifyTokenRouteImport } from './routes/managed-invitations/verify/$token'
 import { Route as WorkspacesWorkspaceIdIndexRouteImport } from './routes/workspaces/$workspaceId/index'
 import { Route as WorkspacesWorkspaceIdCatalogRouteImport } from './routes/workspaces/$workspaceId/catalog'
+import { Route as WorkspacesWorkspaceIdClientsRouteImport } from './routes/workspaces/$workspaceId/clients'
 import { Route as WorkspacesWorkspaceIdSettingsRouteRouteImport } from './routes/workspaces/$workspaceId/settings/route'
 import { Route as WorkspacesWorkspaceIdTransactionsRouteImport } from './routes/workspaces/$workspaceId/transactions'
 import { Route as AuthOidcProviderIdIndexRouteImport } from './routes/auth/oidc/$providerId/index'
@@ -206,6 +207,12 @@ const WorkspacesWorkspaceIdCatalogRoute =
   WorkspacesWorkspaceIdCatalogRouteImport.update({
     id: '/catalog',
     path: '/catalog',
+    getParentRoute: () => WorkspacesWorkspaceIdRouteRoute,
+  } as any)
+const WorkspacesWorkspaceIdClientsRoute =
+  WorkspacesWorkspaceIdClientsRouteImport.update({
+    id: '/clients',
+    path: '/clients',
     getParentRoute: () => WorkspacesWorkspaceIdRouteRoute,
   } as any)
 const WorkspacesWorkspaceIdSettingsRouteRoute =
@@ -466,6 +473,7 @@ export interface FileRoutesByFullPath {
   '/invitations/$token/verify': typeof InvitationsTokenVerifyRoute
   '/managed-invitations/verify/$token': typeof ManagedInvitationsVerifyTokenRoute
   '/workspaces/$workspaceId/catalog': typeof WorkspacesWorkspaceIdCatalogRoute
+  '/workspaces/$workspaceId/clients': typeof WorkspacesWorkspaceIdClientsRoute
   '/workspaces/$workspaceId/transactions': typeof WorkspacesWorkspaceIdTransactionsRoute
   '/workspaces/$workspaceId/': typeof WorkspacesWorkspaceIdIndexRoute
   '/workspaces/$workspaceId/settings/webhooks': typeof WorkspacesWorkspaceIdSettingsWebhooksRouteRouteWithChildren
@@ -527,6 +535,7 @@ export interface FileRoutesByTo {
   '/invitations/$token/verify': typeof InvitationsTokenVerifyRoute
   '/managed-invitations/verify/$token': typeof ManagedInvitationsVerifyTokenRoute
   '/workspaces/$workspaceId/catalog': typeof WorkspacesWorkspaceIdCatalogRoute
+  '/workspaces/$workspaceId/clients': typeof WorkspacesWorkspaceIdClientsRoute
   '/workspaces/$workspaceId/transactions': typeof WorkspacesWorkspaceIdTransactionsRoute
   '/workspaces/$workspaceId': typeof WorkspacesWorkspaceIdIndexRoute
   '/auth/oidc/$providerId/callback': typeof AuthOidcProviderIdCallbackRoute
@@ -590,6 +599,7 @@ export interface FileRoutesById {
   '/invitations/$token/verify': typeof InvitationsTokenVerifyRoute
   '/managed-invitations/verify/$token': typeof ManagedInvitationsVerifyTokenRoute
   '/workspaces/$workspaceId/catalog': typeof WorkspacesWorkspaceIdCatalogRoute
+  '/workspaces/$workspaceId/clients': typeof WorkspacesWorkspaceIdClientsRoute
   '/workspaces/$workspaceId/transactions': typeof WorkspacesWorkspaceIdTransactionsRoute
   '/workspaces/$workspaceId/': typeof WorkspacesWorkspaceIdIndexRoute
   '/workspaces/$workspaceId/settings/webhooks': typeof WorkspacesWorkspaceIdSettingsWebhooksRouteRouteWithChildren
@@ -656,6 +666,7 @@ export interface FileRouteTypes {
     | '/invitations/$token/verify'
     | '/managed-invitations/verify/$token'
     | '/workspaces/$workspaceId/catalog'
+    | '/workspaces/$workspaceId/clients'
     | '/workspaces/$workspaceId/transactions'
     | '/workspaces/$workspaceId/'
     | '/workspaces/$workspaceId/settings/webhooks'
@@ -717,6 +728,7 @@ export interface FileRouteTypes {
     | '/invitations/$token/verify'
     | '/managed-invitations/verify/$token'
     | '/workspaces/$workspaceId/catalog'
+    | '/workspaces/$workspaceId/clients'
     | '/workspaces/$workspaceId/transactions'
     | '/workspaces/$workspaceId'
     | '/auth/oidc/$providerId/callback'
@@ -779,6 +791,7 @@ export interface FileRouteTypes {
     | '/invitations/$token/verify'
     | '/managed-invitations/verify/$token'
     | '/workspaces/$workspaceId/catalog'
+    | '/workspaces/$workspaceId/clients'
     | '/workspaces/$workspaceId/transactions'
     | '/workspaces/$workspaceId/'
     | '/workspaces/$workspaceId/settings/webhooks'
@@ -1021,6 +1034,13 @@ declare module '@tanstack/react-router' {
       path: '/catalog'
       fullPath: '/workspaces/$workspaceId/catalog'
       preLoaderRoute: typeof WorkspacesWorkspaceIdCatalogRouteImport
+      parentRoute: typeof WorkspacesWorkspaceIdRouteRoute
+    }
+    '/workspaces/$workspaceId/clients': {
+      id: '/workspaces/$workspaceId/clients'
+      path: '/clients'
+      fullPath: '/workspaces/$workspaceId/clients'
+      preLoaderRoute: typeof WorkspacesWorkspaceIdClientsRouteImport
       parentRoute: typeof WorkspacesWorkspaceIdRouteRoute
     }
     '/workspaces/$workspaceId/settings': {
@@ -1439,6 +1459,7 @@ const WorkspacesWorkspaceIdSettingsRouteRouteWithChildren =
 interface WorkspacesWorkspaceIdRouteRouteChildren {
   WorkspacesWorkspaceIdSettingsRouteRoute: typeof WorkspacesWorkspaceIdSettingsRouteRouteWithChildren
   WorkspacesWorkspaceIdCatalogRoute: typeof WorkspacesWorkspaceIdCatalogRoute
+  WorkspacesWorkspaceIdClientsRoute: typeof WorkspacesWorkspaceIdClientsRoute
   WorkspacesWorkspaceIdTransactionsRoute: typeof WorkspacesWorkspaceIdTransactionsRoute
   WorkspacesWorkspaceIdIndexRoute: typeof WorkspacesWorkspaceIdIndexRoute
   WorkspacesWorkspaceIdFilesFileIdCopyRoute: typeof WorkspacesWorkspaceIdFilesFileIdCopyRoute
@@ -1450,6 +1471,7 @@ const WorkspacesWorkspaceIdRouteRouteChildren: WorkspacesWorkspaceIdRouteRouteCh
     WorkspacesWorkspaceIdSettingsRouteRoute:
       WorkspacesWorkspaceIdSettingsRouteRouteWithChildren,
     WorkspacesWorkspaceIdCatalogRoute: WorkspacesWorkspaceIdCatalogRoute,
+    WorkspacesWorkspaceIdClientsRoute: WorkspacesWorkspaceIdClientsRoute,
     WorkspacesWorkspaceIdTransactionsRoute:
       WorkspacesWorkspaceIdTransactionsRoute,
     WorkspacesWorkspaceIdIndexRoute: WorkspacesWorkspaceIdIndexRoute,

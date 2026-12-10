@@ -2181,6 +2181,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/clients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getWorkspaceClients"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3891,6 +3907,54 @@ export interface components {
         TransactionActionResult: {
             ok: boolean;
             entry: components["schemas"]["TransactionEntry"] | null;
+        };
+        ClientItem: {
+            id: string;
+            displayName: string;
+            email: string;
+            phone: string;
+            notes: string;
+            possibleDuplicate: boolean;
+            archivedAt: string;
+            createdAt: string;
+            updatedAt: string;
+            customValues: {
+                [key: string]: string;
+            };
+        };
+        ClientFieldChoice: {
+            value: string;
+            label: string;
+        };
+        ClientField: {
+            id: string;
+            label: string;
+            type: string;
+            choices: components["schemas"]["ClientFieldChoice"][];
+        };
+        ClientFilter: {
+            field: string;
+            op: string;
+            value: string;
+        };
+        ClientsContext: {
+            workspaceId: number;
+            locale: string;
+            clients: components["schemas"]["ClientItem"][];
+            total: number;
+            totalAll: number;
+            page: number;
+            limit: number;
+            archived: string;
+            archivedCount: number;
+            canCreate: boolean;
+            canUpdate: boolean;
+            canArchive: boolean;
+            canRestore: boolean;
+            canDelete: boolean;
+            fields: components["schemas"]["ClientField"][];
+            filters: components["schemas"]["ClientFilter"][];
+            match: string;
         };
     };
     responses: {
@@ -8611,6 +8675,42 @@ export interface operations {
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getWorkspaceClients: {
+        parameters: {
+            query?: {
+                q?: string;
+                sort?: string;
+                order?: "asc" | "desc";
+                archived?: "active" | "archived" | "all";
+                page?: number;
+                limit?: number;
+                match?: "all" | "any";
+                filter?: string;
+            };
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client list with Go-formatted dates, custom fields and values, and archived facts (clients:read holders only) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientsContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };
     };
