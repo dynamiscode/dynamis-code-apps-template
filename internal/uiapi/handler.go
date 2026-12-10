@@ -274,6 +274,7 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 	if h.newClient != nil {
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/clients/new", h.newClientContext)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/clients/new", h.createNewClient)
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/clients/result", h.clientWriteResultContext)
 	}
 	mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings", h.workspaceSettingsLanding)
 	if h.intake != nil {

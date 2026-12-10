@@ -43,6 +43,7 @@ import { Route as AuthOidcProviderIdIndexRouteImport } from './routes/auth/oidc/
 import { Route as AuthOidcProviderIdCallbackRouteImport } from './routes/auth/oidc/$providerId/callback'
 import { Route as WorkspacesWorkspaceIdClientsIndexRouteImport } from './routes/workspaces/$workspaceId/clients/index'
 import { Route as WorkspacesWorkspaceIdClientsNewRouteImport } from './routes/workspaces/$workspaceId/clients/new'
+import { Route as WorkspacesWorkspaceIdClientsResultRouteImport } from './routes/workspaces/$workspaceId/clients/result'
 import { Route as WorkspacesWorkspaceIdSettingsIndexRouteImport } from './routes/workspaces/$workspaceId/settings/index'
 import { Route as WorkspacesWorkspaceIdSettingsAuditRouteImport } from './routes/workspaces/$workspaceId/settings/audit'
 import { Route as WorkspacesWorkspaceIdSettingsCurrenciesRouteImport } from './routes/workspaces/$workspaceId/settings/currencies'
@@ -260,6 +261,12 @@ const WorkspacesWorkspaceIdClientsNewRoute =
   WorkspacesWorkspaceIdClientsNewRouteImport.update({
     id: '/new',
     path: '/new',
+    getParentRoute: () => WorkspacesWorkspaceIdClientsRouteRoute,
+  } as any)
+const WorkspacesWorkspaceIdClientsResultRoute =
+  WorkspacesWorkspaceIdClientsResultRouteImport.update({
+    id: '/result',
+    path: '/result',
     getParentRoute: () => WorkspacesWorkspaceIdClientsRouteRoute,
   } as any)
 const WorkspacesWorkspaceIdSettingsIndexRoute =
@@ -522,6 +529,7 @@ export interface FileRoutesByFullPath {
   '/workspaces/$workspaceId/settings/webhooks': typeof WorkspacesWorkspaceIdSettingsWebhooksRouteRouteWithChildren
   '/auth/oidc/$providerId/callback': typeof AuthOidcProviderIdCallbackRoute
   '/workspaces/$workspaceId/clients/new': typeof WorkspacesWorkspaceIdClientsNewRoute
+  '/workspaces/$workspaceId/clients/result': typeof WorkspacesWorkspaceIdClientsResultRoute
   '/workspaces/$workspaceId/settings/audit': typeof WorkspacesWorkspaceIdSettingsAuditRoute
   '/workspaces/$workspaceId/settings/currencies': typeof WorkspacesWorkspaceIdSettingsCurrenciesRoute
   '/workspaces/$workspaceId/settings/deletion': typeof WorkspacesWorkspaceIdSettingsDeletionRoute
@@ -588,6 +596,7 @@ export interface FileRoutesByTo {
   '/workspaces/$workspaceId': typeof WorkspacesWorkspaceIdIndexRoute
   '/auth/oidc/$providerId/callback': typeof AuthOidcProviderIdCallbackRoute
   '/workspaces/$workspaceId/clients/new': typeof WorkspacesWorkspaceIdClientsNewRoute
+  '/workspaces/$workspaceId/clients/result': typeof WorkspacesWorkspaceIdClientsResultRoute
   '/workspaces/$workspaceId/settings/audit': typeof WorkspacesWorkspaceIdSettingsAuditRoute
   '/workspaces/$workspaceId/settings/currencies': typeof WorkspacesWorkspaceIdSettingsCurrenciesRoute
   '/workspaces/$workspaceId/settings/deletion': typeof WorkspacesWorkspaceIdSettingsDeletionRoute
@@ -659,6 +668,7 @@ export interface FileRoutesById {
   '/workspaces/$workspaceId/settings/webhooks': typeof WorkspacesWorkspaceIdSettingsWebhooksRouteRouteWithChildren
   '/auth/oidc/$providerId/callback': typeof AuthOidcProviderIdCallbackRoute
   '/workspaces/$workspaceId/clients/new': typeof WorkspacesWorkspaceIdClientsNewRoute
+  '/workspaces/$workspaceId/clients/result': typeof WorkspacesWorkspaceIdClientsResultRoute
   '/workspaces/$workspaceId/settings/audit': typeof WorkspacesWorkspaceIdSettingsAuditRoute
   '/workspaces/$workspaceId/settings/currencies': typeof WorkspacesWorkspaceIdSettingsCurrenciesRoute
   '/workspaces/$workspaceId/settings/deletion': typeof WorkspacesWorkspaceIdSettingsDeletionRoute
@@ -732,6 +742,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/settings/webhooks'
     | '/auth/oidc/$providerId/callback'
     | '/workspaces/$workspaceId/clients/new'
+    | '/workspaces/$workspaceId/clients/result'
     | '/workspaces/$workspaceId/settings/audit'
     | '/workspaces/$workspaceId/settings/currencies'
     | '/workspaces/$workspaceId/settings/deletion'
@@ -798,6 +809,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId'
     | '/auth/oidc/$providerId/callback'
     | '/workspaces/$workspaceId/clients/new'
+    | '/workspaces/$workspaceId/clients/result'
     | '/workspaces/$workspaceId/settings/audit'
     | '/workspaces/$workspaceId/settings/currencies'
     | '/workspaces/$workspaceId/settings/deletion'
@@ -868,6 +880,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/settings/webhooks'
     | '/auth/oidc/$providerId/callback'
     | '/workspaces/$workspaceId/clients/new'
+    | '/workspaces/$workspaceId/clients/result'
     | '/workspaces/$workspaceId/settings/audit'
     | '/workspaces/$workspaceId/settings/currencies'
     | '/workspaces/$workspaceId/settings/deletion'
@@ -1168,6 +1181,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspacesWorkspaceIdClientsNewRouteImport
       parentRoute: typeof WorkspacesWorkspaceIdClientsRouteRoute
     }
+    '/workspaces/$workspaceId/clients/result': {
+      id: '/workspaces/$workspaceId/clients/result'
+      path: '/result'
+      fullPath: '/workspaces/$workspaceId/clients/result'
+      preLoaderRoute: typeof WorkspacesWorkspaceIdClientsResultRouteImport
+      parentRoute: typeof WorkspacesWorkspaceIdClientsRouteRoute
+    }
     '/workspaces/$workspaceId/settings/': {
       id: '/workspaces/$workspaceId/settings/'
       path: '/'
@@ -1450,12 +1470,15 @@ const PasswordResetRouteWithChildren = PasswordResetRoute._addFileChildren(
 
 interface WorkspacesWorkspaceIdClientsRouteRouteChildren {
   WorkspacesWorkspaceIdClientsNewRoute: typeof WorkspacesWorkspaceIdClientsNewRoute
+  WorkspacesWorkspaceIdClientsResultRoute: typeof WorkspacesWorkspaceIdClientsResultRoute
   WorkspacesWorkspaceIdClientsIndexRoute: typeof WorkspacesWorkspaceIdClientsIndexRoute
 }
 
 const WorkspacesWorkspaceIdClientsRouteRouteChildren: WorkspacesWorkspaceIdClientsRouteRouteChildren =
   {
     WorkspacesWorkspaceIdClientsNewRoute: WorkspacesWorkspaceIdClientsNewRoute,
+    WorkspacesWorkspaceIdClientsResultRoute:
+      WorkspacesWorkspaceIdClientsResultRoute,
     WorkspacesWorkspaceIdClientsIndexRoute:
       WorkspacesWorkspaceIdClientsIndexRoute,
   }

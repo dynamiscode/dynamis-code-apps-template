@@ -10560,6 +10560,54 @@
         }
       }
     },
+    "/workspaces/{workspaceId}/clients/result": {
+      "get": {
+        "operationId": "getClientWriteResultContext",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Client write-result facts from Go",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientWriteResultContext"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/workspaces/{workspaceId}/settings/engagement-stages": {
       "get": {
         "operationId": "getEngagementStages",
@@ -18963,6 +19011,17 @@
             "items": {
               "$ref": "#/components/schemas/NewClientField"
             }
+          }
+        }
+      },
+      "ClientWriteResultContext": {
+        "type": "object",
+        "required": [
+          "workspaceId"
+        ],
+        "properties": {
+          "workspaceId": {
+            "type": "integer"
           }
         }
       },
