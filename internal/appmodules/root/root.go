@@ -101,7 +101,7 @@ func compose(shared *base.Services, slot *handlerSlot, cfg config.RootConfig) er
 		return fmt.Errorf("compose password-reset catalog: %w", err)
 	}
 	mux := http.NewServeMux()
-	mux.Handle("/_internal/ui/v1/", uiapi.NewWithEngagement(shared.Identity, clientServices.Engagement, cfg.PrivateUIServiceCredential, cfg.PublicURL, uiapi.WithSetupToken(cfg.Bootstrap.SetupToken), uiapi.WithOIDC(shared.OIDC), uiapi.WithPasswordResetDelivery(shared.Mailer, resetCatalog, cfg.PublicURL)))
+	mux.Handle("/_internal/ui/v1/", uiapi.NewWithEngagement(shared.Identity, clientServices.Engagement, cfg.PrivateUIServiceCredential, cfg.PublicURL, uiapi.WithSetupToken(cfg.Bootstrap.SetupToken), uiapi.WithOIDC(shared.OIDC), uiapi.WithPasswordResetDelivery(shared.Mailer, resetCatalog, cfg.PublicURL), uiapi.WithIntake(clientServices.Intake)))
 	mux.Handle("/", handler)
 	slot.handler = mux
 	return shared.RegisterWorker(workspaceLifecycleWorker(shared, fileServices.Files))

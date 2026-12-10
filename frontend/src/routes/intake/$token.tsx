@@ -1,0 +1,286 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { createFileRoute } from '@tanstack/react-router'
+import { loadPublicIntake, submitPublicIntake, type IntakeFieldErrors } from '../../server/intake'
+
+type FieldName = 'name' | 'phone' | 'email' | 'notes' | 'consent'
+
+const unavailableMessage = 'This form is unavailable. It may have been turned off or expired.'
+const genericErrorMessage = 'Unable to send your message. Please try again.'
+const fieldOrder: FieldName[] = ['name', 'phone', 'email', 'notes', 'consent']
+
+export const Route = createFileRoute('/intake/$token')({
+  loader: ({ params }) => loadPublicIntake({ data: { token: params.token } }),
+  head: () => ({ meta: [{ title: 'Contact us' }] }),
+  component: PublicIntakePage,
+})
+
+function PublicIntakePage() {
+  const { available, consentText } = Route.useLoaderData()
+  if (!available) {
+    return <Unavailable />
+  }
+  return <IntakeForm consentText={consentText ?? ''} />
+}
+
+function Unavailable() {
+  return (
+    <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
+      <section aria-labelledby="intake-heading" className="card bg-base-100 shadow-xl">
+        <div className="card-body p-6 sm:p-8">
+          <h1 id="intake-heading" className="text-2xl font-bold">
+            Form unavailable
+          </h1>
+          <p className="mt-2">{unavailableMessage}</p>
+        </div>
+      </section>
+    </div>
+  )
+}
+
+function IntakeForm({ consentText }: { consentText: string }) {
+  const { token } = Route.useParams()
+  const [formError, setFormError] = useState<string | null>(null)
+  const [fieldErrors, setFieldErrors] = useState<IntakeFieldErrors>({})
+  const [unavailable, setUnavailable] = useState(false)
+  const [submitted, setSubmitted] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
+  const submittingRef = useRef(false)
+  const formErrorRef = useRef<HTMLDivElement>(null)
+  const thanksRef = useRef<HTMLDivElement>(null)
+  const fieldRefs = useRef<Partial<Record<FieldName, HTMLElement | null>>>({})
+
+  useEffect(() => {
+    if (formError) formErrorRef.current?.focus()
+  }, [formError])
+
+  useEffect(() => {
+    if (submitted) thanksRef.current?.focus()
+  }, [submitted])
+
+  const focusFirstError = (fields: IntakeFieldErrors) => {
+    for (const name of fieldOrder) {
+      if (fields[name]) {
+        fieldRefs.current[name]?.focus()
+        return
+      }
+    }
+  }
+
+  async function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (submittingRef.current) return
+    const form = new FormData(event.currentTarget)
+    const name = String(form.get('name') ?? '')
+    const phone = String(form.get('phone') ?? '')
+    const email = String(form.get('email') ?? '')
+    const notes = String(form.get('notes') ?? '')
+    const website = String(form.get('website') ?? '')
+    const consent = form.get('consent') === 'on'
+    setFormError(null)
+    setFieldErrors({})
+    submittingRef.current = true
+    setSubmitting(true)
+    try {
+      const result = await submitPublicIntake({ data: { token, name, phone, email, notes, consent, website } })
+      switch (result.outcome) {
+        case 'submitted':
+          setSubmitted(true)
+          return
+        case 'unavailable':
+          setUnavailable(true)
+          return
+        case 'invalid':
+          setFieldErrors(result.fields)
+          setFormError(result.detail)
+          focusFirstError(result.fields)
+          return
+        case 'capacity':
+          setFormError(result.detail)
+          return
+        default:
+          setFormError(result.detail ?? genericErrorMessage)
+      }
+    } catch {
+      setFormError(genericErrorMessage)
+    } finally {
+      submittingRef.current = false
+      setSubmitting(false)
+    }
+  }
+
+  if (unavailable) {
+    return <Unavailable />
+  }
+
+  if (submitted) {
+    return (
+      <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
+        <section aria-labelledby="intake-heading" className="card bg-base-100 shadow-xl">
+          <div className="card-body p-6 sm:p-8">
+            <div ref={thanksRef} tabIndex={-1} className="outline-none">
+              <h1 id="intake-heading" className="text-2xl font-bold">
+                Thank you. Your message has been received.
+              </h1>
+            </div>
+          </div>
+        </section>
+      </div>
+    )
+  }
+
+  const fieldProps = (name: FieldName, hintId?: string) => {
+    const message = fieldErrors[name]
+    const describedBy = [hintId, message ? `${name}-error` : undefined].filter(Boolean).join(' ')
+    return {
+      invalid: message ? true : undefined,
+      describedBy: describedBy || undefined,
+      message,
+    }
+  }
+  const nameError = fieldProps('name')
+  const phoneError = fieldProps('phone', 'intake-contact-help')
+  const emailError = fieldProps('email', 'intake-contact-help')
+  const notesError = fieldProps('notes')
+  const consentError = fieldProps('consent')
+  const inputClass = 'input input-bordered min-h-11 w-full'
+
+  return (
+    <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
+      <section aria-labelledby="intake-heading" className="card bg-base-100 shadow-xl">
+        <div className="card-body p-6 sm:p-8">
+          <h1 id="intake-heading" className="text-2xl font-bold">
+            Contact us
+          </h1>
+          <p id="intake-contact-help" className="mt-1">
+            Enter a phone number or email address.
+          </p>
+
+          {formError ? (
+            <div ref={formErrorRef} tabIndex={-1} role="alert" className="alert alert-error mt-4 outline-none">
+              <span>{formError}</span>
+            </div>
+          ) : null}
+
+          <form className="mt-4" method="post" onSubmit={onSubmit} aria-busy={submitting} noValidate>
+            <input type="text" name="website" tabIndex={-1} aria-hidden="true" autoComplete="off" className="hidden" />
+
+            <label className="form-control mt-4 w-full" htmlFor="name">
+              <span className="label-text pb-1 font-semibold">Name</span>
+              <input
+                ref={(el) => {
+                  fieldRefs.current.name = el
+                }}
+                id="name"
+                name="name"
+                type="text"
+                required
+                maxLength={200}
+                autoComplete="name"
+                className={inputClass}
+                aria-invalid={nameError.invalid}
+                aria-describedby={nameError.describedBy}
+              />
+              {nameError.message ? (
+                <span id="name-error" className="mt-1 block text-sm">
+                  {nameError.message}
+                </span>
+              ) : null}
+            </label>
+
+            <label className="form-control mt-4 w-full" htmlFor="phone">
+              <span className="label-text pb-1 font-semibold">Phone</span>
+              <input
+                ref={(el) => {
+                  fieldRefs.current.phone = el
+                }}
+                id="phone"
+                name="phone"
+                type="tel"
+                maxLength={50}
+                autoComplete="tel"
+                className={inputClass}
+                aria-invalid={phoneError.invalid}
+                aria-describedby={phoneError.describedBy}
+              />
+              {phoneError.message ? (
+                <span id="phone-error" className="mt-1 block text-sm">
+                  {phoneError.message}
+                </span>
+              ) : null}
+            </label>
+
+            <label className="form-control mt-4 w-full" htmlFor="email">
+              <span className="label-text pb-1 font-semibold">Email</span>
+              <input
+                ref={(el) => {
+                  fieldRefs.current.email = el
+                }}
+                id="email"
+                name="email"
+                type="email"
+                maxLength={254}
+                autoComplete="email"
+                className={inputClass}
+                aria-invalid={emailError.invalid}
+                aria-describedby={emailError.describedBy}
+              />
+              {emailError.message ? (
+                <span id="email-error" className="mt-1 block text-sm">
+                  {emailError.message}
+                </span>
+              ) : null}
+            </label>
+
+            <label className="form-control mt-4 w-full" htmlFor="notes">
+              <span className="label-text pb-1 font-semibold">Notes (optional)</span>
+              <textarea
+                ref={(el) => {
+                  fieldRefs.current.notes = el
+                }}
+                id="notes"
+                name="notes"
+                maxLength={2000}
+                rows={4}
+                className="textarea textarea-bordered w-full"
+                aria-invalid={notesError.invalid}
+                aria-describedby={notesError.describedBy}
+              />
+              {notesError.message ? (
+                <span id="notes-error" className="mt-1 block text-sm">
+                  {notesError.message}
+                </span>
+              ) : null}
+            </label>
+
+            <div className="mt-4">
+              <label className="flex items-start gap-2" htmlFor="consent">
+                <input
+                  ref={(el) => {
+                    fieldRefs.current.consent = el
+                  }}
+                  className="checkbox mt-0.5 shrink-0"
+                  id="consent"
+                  type="checkbox"
+                  name="consent"
+                  required
+                  aria-invalid={consentError.invalid}
+                  aria-describedby={consentError.describedBy}
+                />
+                <span className="min-w-0">{consentText}</span>
+              </label>
+              {consentError.message ? (
+                <span id="consent-error" className="mt-1 block text-sm">
+                  {consentError.message}
+                </span>
+              ) : null}
+            </div>
+
+            <button type="submit" disabled={submitting} className="btn btn-primary mt-6 min-h-11 w-full">
+              {submitting ? 'Sending…' : 'Send'}
+            </button>
+          </form>
+        </div>
+      </section>
+    </div>
+  )
+}
