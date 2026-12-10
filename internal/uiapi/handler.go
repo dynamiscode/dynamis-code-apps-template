@@ -50,6 +50,7 @@ type Handler struct {
 	reminderAuthority     reminderAuthorityService
 	provisioningPublicURL string
 	workspaceExport       workspaceExportService
+	paymentMethods        paymentMethodService
 }
 
 // Option configures optional Handler dependencies.
@@ -157,6 +158,13 @@ func WithProvisioningPublicURL(publicURL string) Option {
 func WithWorkspaceExport(service workspaceExportService) Option {
 	return func(h *Handler) { h.workspaceExport = service }
 }
+
+// WithPaymentMethods enables the payment-methods operations backed by the
+// transactions service. Without it the operations stay unavailable (404),
+// matching the legacy page when no transactions service is composed.
+func WithPaymentMethods(service paymentMethodService) Option {
+	return func(h *Handler) { h.paymentMethods = service }
+}
 func New(auth *identity.Service, serviceCredential, publicOrigin string, opts ...Option) http.Handler {
 	return newHandler(auth, nil, serviceCredential, publicOrigin, opts)
 }
@@ -248,6 +256,10 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 	if h.workspaceExport != nil {
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/export", h.workspaceExportSettings)
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/export/download", h.workspaceExportDownload)
+	}
+	if h.paymentMethods != nil {
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/transactions/payment-methods", h.workspacePaymentMethods)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/transactions/payment-methods", h.saveWorkspacePaymentMethod)
 	}
 	mux.HandleFunc("PATCH "+prefix+"/workspaces/{workspaceId}/settings/general", h.updateWorkspaceGeneralSettings)
 	mux.HandleFunc("PATCH "+prefix+"/workspaces/{workspaceId}/settings/general/notification-preferences", h.updateWorkspaceGeneralNotificationPreference)

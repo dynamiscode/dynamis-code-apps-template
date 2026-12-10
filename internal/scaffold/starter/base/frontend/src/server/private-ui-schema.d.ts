@@ -1701,6 +1701,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/settings/transactions/payment-methods": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getWorkspacePaymentMethods"];
+        put?: never;
+        post: operations["saveWorkspacePaymentMethod"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspaceId}/settings/webhooks/create": {
         parameters: {
             query?: never;
@@ -3257,6 +3273,26 @@ export interface components {
             supportedEvents: string[];
             webhooks: components["schemas"]["WorkspaceWebhookItem"][];
             tokens: components["schemas"]["WorkspaceWebhookToken"][];
+        };
+        WorkspacePaymentMethod: {
+            id: string;
+            name: string;
+            enabled: boolean;
+        };
+        WorkspacePaymentMethodsContext: {
+            workspaceId: number;
+            canRead: boolean;
+            canCreate: boolean;
+            canUpdate: boolean;
+            methods: components["schemas"]["WorkspacePaymentMethod"][];
+        };
+        SaveWorkspacePaymentMethodRequest: {
+            id?: string;
+            name: string;
+            enabled: boolean;
+        };
+        SaveWorkspacePaymentMethodResult: {
+            method: components["schemas"]["WorkspacePaymentMethod"];
         };
         CreateWorkspaceWebhookRequest: {
             name: string;
@@ -6940,6 +6976,75 @@ export interface operations {
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getWorkspacePaymentMethods: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Payment method administration facts from Go */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspacePaymentMethodsContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    saveWorkspacePaymentMethod: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveWorkspacePaymentMethodRequest"];
+            };
+        };
+        responses: {
+            /** @description Payment method updated, or a concealed blind-writer success with a null method */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SaveWorkspacePaymentMethodResult"];
+                };
+            };
+            /** @description Payment method created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SaveWorkspacePaymentMethodResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };
     };
