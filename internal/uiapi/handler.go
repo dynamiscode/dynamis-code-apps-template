@@ -64,6 +64,7 @@ type Handler struct {
 	schedulingCatalog     schedulingCatalogService
 	newClient             clientCreateService
 	clientsList           clientsListService
+	engagementsList       engagementsListService
 }
 
 // Option configures optional Handler dependencies.
@@ -332,6 +333,10 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 	}
 	if h.clientsList != nil {
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/clients", h.clientsListContext)
+	}
+	if h.engagementsList != nil {
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/engagements", h.engagementsListContext)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/engagements/bulk-move", h.bulkMoveEngagements)
 	}
 	mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/audit", h.workspaceAuditHistory)
 	if h.transactionSettings != nil {

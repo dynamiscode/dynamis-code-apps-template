@@ -11436,6 +11436,173 @@
           }
         }
       }
+    },
+    "/workspaces/{workspaceId}/engagements": {
+      "get": {
+        "operationId": "getWorkspaceEngagements",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "schema": {
+              "type": "integer"
+            },
+            "required": true
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "name": "stage",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "name": "assignee",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "name",
+                "client",
+                "stage",
+                "assignee"
+              ]
+            },
+            "required": false
+          },
+          {
+            "name": "direction",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            },
+            "required": false
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Engagement list with stages, members, and per-item update facts (engagements:read holders only)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EngagementsContext"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/engagements/bulk-move": {
+      "post": {
+        "operationId": "bulkMoveEngagements",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "schema": {
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkMoveEngagementsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Engagements moved to the target stage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkMoveEngagementsResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -19595,6 +19762,162 @@
             }
           },
           "match": {
+            "type": "string"
+          }
+        }
+      },
+      "EngagementItem": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "clientId",
+          "clientName",
+          "stageId",
+          "assigneeId",
+          "canUpdate"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "clientId": {
+            "type": "string"
+          },
+          "clientName": {
+            "type": "string"
+          },
+          "stageId": {
+            "type": "string"
+          },
+          "assigneeId": {
+            "type": "string"
+          },
+          "canUpdate": {
+            "type": "boolean"
+          }
+        }
+      },
+      "EngagementMember": {
+        "type": "object",
+        "required": [
+          "id",
+          "email"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          }
+        }
+      },
+      "EngagementsContext": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "locale",
+          "engagements",
+          "total",
+          "totalAll",
+          "page",
+          "limit",
+          "stages",
+          "members",
+          "canCreate",
+          "canReadStages",
+          "selectable"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "workspaceId": {
+            "type": "integer"
+          },
+          "locale": {
+            "type": "string"
+          },
+          "engagements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EngagementItem"
+            }
+          },
+          "total": {
+            "type": "integer"
+          },
+          "totalAll": {
+            "type": "integer"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "limit": {
+            "type": "integer"
+          },
+          "stages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EngagementStageItem"
+            }
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EngagementMember"
+            }
+          },
+          "canCreate": {
+            "type": "boolean"
+          },
+          "canReadStages": {
+            "type": "boolean"
+          },
+          "selectable": {
+            "type": "boolean"
+          }
+        }
+      },
+      "BulkMoveEngagementsRequest": {
+        "type": "object",
+        "required": [
+          "engagementIds",
+          "stageId",
+          "confirm"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "engagementIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "stageId": {
+            "type": "string"
+          },
+          "confirm": {
+            "type": "boolean"
+          }
+        }
+      },
+      "BulkMoveEngagementsResult": {
+        "type": "object",
+        "required": [
+          "moved",
+          "stageId"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "moved": {
+            "type": "integer"
+          },
+          "stageId": {
             "type": "string"
           }
         }

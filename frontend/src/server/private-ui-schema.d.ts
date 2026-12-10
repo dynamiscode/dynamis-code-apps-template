@@ -2501,6 +2501,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/engagements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getWorkspaceEngagements"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/engagements/bulk-move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["bulkMoveEngagements"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -4514,6 +4546,42 @@ export interface components {
             fields: components["schemas"]["ClientField"][];
             filters: components["schemas"]["ClientFilter"][];
             match: string;
+        };
+        EngagementItem: {
+            id: string;
+            name: string;
+            clientId: string;
+            clientName: string;
+            stageId: string;
+            assigneeId: string;
+            canUpdate: boolean;
+        };
+        EngagementMember: {
+            id: string;
+            email: string;
+        };
+        EngagementsContext: {
+            workspaceId: number;
+            locale: string;
+            engagements: components["schemas"]["EngagementItem"][];
+            total: number;
+            totalAll: number;
+            page: number;
+            limit: number;
+            stages: components["schemas"]["EngagementStageItem"][];
+            members: components["schemas"]["EngagementMember"][];
+            canCreate: boolean;
+            canReadStages: boolean;
+            selectable: boolean;
+        };
+        BulkMoveEngagementsRequest: {
+            engagementIds: string[];
+            stageId: string;
+            confirm: boolean;
+        };
+        BulkMoveEngagementsResult: {
+            moved: number;
+            stageId: string;
         };
     };
     responses: {
@@ -10069,6 +10137,72 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getWorkspaceEngagements: {
+        parameters: {
+            query?: {
+                q?: string;
+                stage?: string;
+                assignee?: string;
+                sort?: "name" | "client" | "stage" | "assignee";
+                direction?: "asc" | "desc";
+                page?: number;
+            };
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Engagement list with stages, members, and per-item update facts (engagements:read holders only) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EngagementsContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    bulkMoveEngagements: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkMoveEngagementsRequest"];
+            };
+        };
+        responses: {
+            /** @description Engagements moved to the target stage */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkMoveEngagementsResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };
     };
