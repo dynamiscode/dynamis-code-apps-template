@@ -11,7 +11,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     members: 'Members & invitations', settings: 'Settings', audit: 'Audit history', export: 'Export',
     notifications: 'Notifications', language: 'Language settings', security: 'Security', sessions: 'Sessions',
     switchWorkspace: 'Switch workspace', signOut: 'Sign out', breadcrumb: 'Breadcrumb',
-    catalog: 'Items', clients: 'Clients', engagements: 'Engagements', files: 'Files',
+    catalog: 'Items', clients: 'Clients', engagements: 'Engagements', actionQueue: 'Action queue', files: 'Files',
     scheduling: 'Scheduling', transactions: 'Transactions', webhooks: 'Webhooks', tokens: 'API tokens',
     provisioning: 'Provisioning (SCIM)', invitations: 'Invitations', roles: 'Roles', role: 'Role', newRole: 'New role', general: 'General',
     email: 'Email', currencies: 'Currencies', intake: 'Intake', managed: 'Managed workspaces',
@@ -22,7 +22,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     members: 'Miembros e invitaciones', settings: 'Configuración', audit: 'Historial de auditoría', export: 'Exportar',
     notifications: 'Notificaciones', language: 'Configuración de idioma', security: 'Seguridad', sessions: 'Sesiones',
     switchWorkspace: 'Cambiar espacio de trabajo', signOut: 'Cerrar sesión', breadcrumb: 'Ruta de navegación',
-    catalog: 'Elementos', clients: 'Clientes', engagements: 'Compromisos', files: 'Archivos',
+    catalog: 'Elementos', clients: 'Clientes', engagements: 'Compromisos', actionQueue: 'Cola de acciones', files: 'Archivos',
     scheduling: 'Programación', transactions: 'Transacciones', webhooks: 'Webhooks', tokens: 'Tokens de API',
     provisioning: 'Aprovisionamiento (SCIM)', invitations: 'Invitaciones', roles: 'Roles', role: 'Rol', newRole: 'Nuevo rol', general: 'General',
     email: 'Correo electrónico', currencies: 'Monedas', intake: 'Admisión', managed: 'Espacios gestionados',
@@ -138,7 +138,7 @@ function Breadcrumbs({ shell, labels, pathname }: { shell: ShellContext; labels:
   let href = segments[0] === 'workspaces' ? workspacePath(Number(segments[1])) : ''
   rest.forEach((segment, i) => {
     href = `${href}/${segment}`
-    const key = SEGMENT_LABEL[segment]
+    const key = segment === 'actions' && rest[0] === 'engagements' && i === 1 ? 'actionQueue' : SEGMENT_LABEL[segment]
     const isRoleDetail = i === 2 && rest[0] === 'settings' && rest[1] === 'roles'
     const roleName = roleMatch?.loaderData?.status === 'ok' ? roleMatch.loaderData.context.role?.name : undefined
     const label = isRoleDetail

@@ -77,7 +77,13 @@ export const Route = createFileRoute('/workspaces/$workspaceId/engagements/actio
       POST: ({ request, params }) => submitDueActionForm(request, params.workspaceId),
     },
   },
-  head: () => ({ meta: [{ title: 'Action queue' }] }),
+  head: ({ matches }) => {
+    const root: unknown = matches[0]?.loaderData
+    const shell = root && typeof root === 'object' && 'shell' in root ? root.shell : null
+    const user = shell && typeof shell === 'object' && 'user' in shell ? shell.user : null
+    const locale = user && typeof user === 'object' && 'locale' in user && user.locale === 'es' ? 'es' : 'en'
+    return { meta: [{ title: LABELS[locale].title }] }
+  },
   validateSearch: (search: Record<string, unknown>): ActionsSearch => ({
     filter:
       search.filter === 'overdue' ||
