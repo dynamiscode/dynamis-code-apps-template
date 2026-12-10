@@ -173,6 +173,11 @@ function RoleDetailPage() {
   const [selected, setSelected] = useState<string[]>(() =>
     (context?.role?.grants ?? []).map((g) => grantValue(g.permission, g.conditions)),
   )
+  const [baseline, setBaseline] = useState(() => JSON.stringify({
+    name: context?.role?.name ?? '',
+    parents: [...(context?.role?.parentIds ?? [])].sort(),
+    grants: (context?.role?.grants ?? []).map((g) => grantValue(g.permission, g.conditions)).sort(),
+  }))
   const [impact, setImpact] = useState<RoleDetailImpact | null>(null)
   const [impactKind, setImpactKind] = useState<ChangeKind>('update')
   const [confirm, setConfirm] = useState(false)
@@ -183,9 +188,22 @@ function RoleDetailPage() {
   const [busy, setBusy] = useState(false)
   const errorRef = useRef<HTMLDivElement>(null)
   const impactRef = useRef<HTMLHeadingElement>(null)
+  const allowExit = useRef(false)
 
   useEffect(() => { if (errorKind) errorRef.current?.focus() }, [errorKind])
   useEffect(() => { if (impact) impactRef.current?.focus() }, [impact])
+  const draftSnapshot = JSON.stringify({ name, parents: [...parentIds].sort(), grants: [...selected].sort() })
+  const dirty = draftSnapshot !== baseline
+  useEffect(() => {
+    if (!dirty) return
+    const warn = (event: BeforeUnloadEvent) => {
+      if (allowExit.current) return
+      event.preventDefault()
+      event.returnValue = ''
+    }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [dirty])
 
   if (data.status === 'signed-out') {
     return (
@@ -322,6 +340,7 @@ function RoleDetailPage() {
         return
       }
       if (impactKind === 'update') {
+        setBaseline(draftSnapshot)
         setVersion((v) => v + 1)
         setImpact(null)
         setConfirm(false)
@@ -330,6 +349,7 @@ function RoleDetailPage() {
         setSaved(true)
         await router.invalidate()
       } else {
+        allowExit.current = true
         window.location.assign(`${base}/settings/roles`)
       }
     } catch {
@@ -368,20 +388,36 @@ function RoleDetailPage() {
           <span>{errorText}</span>
         </div>
       ) : null}
-      {errorKind === 'stale' ? (
-        <p><a className="link" href={`${base}/settings/roles/${encodeURIComponent(roleId)}`}>
-          {locale === 'es' ? 'Recargar rol' : 'Reload role'}
-        </a></p>
+      {errorKind === 'stale' && context.role ? (
+        <section className="rounded-box border border-base-300 p-4" aria-labelledby="current-role-heading">
+          <h2 id="current-role-heading" className="font-semibold">
+            {locale === 'es' ? 'Rol guardado actualmente' : 'Currently saved role'}
+          </h2>
+          <p>{labels.name}: {context.role.name}</p>
+          <p>{labels.parents}: {context.role.parentIds.map((id) => context.roles.find((r) => r.id === id)?.name ?? id).join(', ') || '—'}</p>
+          <p>{labels.grants}: {context.role.grants.map((g) => grantValue(g.permission, g.conditions)).join(', ') || '—'}</p>
+          <p>{locale === 'es' ? 'Tu borrador se ha conservado. Revisa el rol guardado antes de volver a previsualizarlo.' : 'Your draft is preserved. Review the saved role before previewing your changes again.'}</p>
+          <button type="button" className="btn mt-3 min-h-11" onClick={() => {
+            if (context.role) setVersion(context.role.version)
+            setErrorKind(null)
+          }}>
+            {locale === 'es' ? 'Revisar mi borrador con la versión actual' : 'Review my draft against the current version'}
+          </button>
+        </section>
       ) : null}
 
       <form
         method="post"
+        action={`${base}/settings/roles/${encodeURIComponent(roleId)}/form`}
         aria-busy={busy}
         onSubmit={(event) => {
           event.preventDefault()
           void runPreview(isCreate ? 'create' : 'update', '', 1)
         }}
       >
+        <input type="hidden" name="csrf" value={csrfToken} />
+        <input type="hidden" name="kind" value={isCreate ? 'create' : 'update'} />
+        <input type="hidden" name="expectedVersion" value={isCreate ? 0 : version} />
         <div className="card bg-base-100 shadow-xl">
           <div className="card-body flex flex-col gap-4 p-6 sm:p-8">
             <fieldset disabled={!canEdit || impact !== null} className="flex flex-col gap-4">
@@ -389,6 +425,7 @@ function RoleDetailPage() {
                 <label htmlFor="role-name" className="block font-medium">{labels.name}</label>
                 <input
                   id="role-name"
+                  name="name"
                   type="text"
                   required
                   maxLength={120}
@@ -460,7 +497,7 @@ function RoleDetailPage() {
             {lacksRead ? <p role="status">{labels.readWarning}</p> : null}
 
             {canEdit ? (
-              <button type="submit" disabled={busy || impact !== null} className="btn btn-primary min-h-11 w-full sm:w-auto">
+              <button type="submit" name="action" value="preview" disabled={busy || impact !== null || errorKind === 'stale'} className="btn btn-primary min-h-11 w-full sm:w-auto">
                 {labels.preview}
               </button>
             ) : null}
@@ -580,20 +617,24 @@ function RoleDetailPage() {
       </form>
 
       {!isCreate && context.canDelete ? (
-        <section aria-labelledby="role-delete-title" className="card bg-base-100 shadow-xl">
+        <form method="post" action={`${base}/settings/roles/${encodeURIComponent(roleId)}/form`} aria-labelledby="role-delete-title" className="card bg-base-100 shadow-xl" onSubmit={(event) => { event.preventDefault(); void runPreview('delete', '', 1) }}>
           <div className="card-body flex flex-col gap-4 p-6 sm:p-8">
+            <input type="hidden" name="csrf" value={csrfToken} />
+            <input type="hidden" name="kind" value="delete" />
+            <input type="hidden" name="expectedVersion" value={version} />
             <h2 id="role-delete-title" className="text-xl font-bold">{labels.deletePreview}</h2>
             <p>{labels.deleteWarning}</p>
             <button
-              type="button"
+              type="submit"
+              name="action"
+              value="preview"
               disabled={busy || impact !== null}
               className="btn btn-error min-h-11 w-full sm:w-auto"
-              onClick={() => void runPreview('delete', '', 1)}
             >
               {labels.deletePreview}
             </button>
           </div>
-        </section>
+        </form>
       ) : null}
     </div>
   )
