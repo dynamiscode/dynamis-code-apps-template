@@ -11,6 +11,7 @@ export type PrivateUIRequest = {
   session?: string
   csrf?: string
   setupCsrfCookie?: string
+  unauthenticated?: boolean
   origin?: string
   requestId?: string
   body?: BodyInit
@@ -36,17 +37,20 @@ export async function privateUIFetch(input: PrivateUIRequest): Promise<Response>
   if (input.method !== 'GET') {
     if (input.origin !== publicOrigin) throw new Error('Request origin does not match configured public origin')
     headers.set('Origin', input.origin)
-    // Authenticated mutations need session + CSRF. The one unauthenticated
-    // mutation (first-owner setup) instead carries the setup CSRF cookie
-    // (server-read) plus the client-supplied header value; Go compares the
-    // pair. The cookie is never copied into the header here.
-    const csrf = input.csrf
-    if (input.session) {
-      if (!csrf) throw new Error('Authenticated mutation requires CSRF token')
-    } else if (!input.setupCsrfCookie || !csrf) {
-      throw new Error('Unauthenticated mutation requires setup CSRF pair')
+    // Authenticated mutations need session + CSRF. Unauthenticated modes:
+    // sign-in (exact origin only, no session/CSRF yet) and first-owner
+    // setup (setup CSRF cookie/header pair; cookie never copied to header).
+    if (input.unauthenticated) {
+      if (input.session || input.csrf) throw new Error('Unauthenticated mutation must not carry session or CSRF token')
+    } else if (input.session) {
+      if (!input.csrf) throw new Error('Authenticated mutation requires CSRF token')
+      headers.set('X-CSRF-Token', input.csrf)
+    } else if (input.setupCsrfCookie) {
+      if (!input.csrf) throw new Error('Unauthenticated mutation requires setup CSRF pair')
+      headers.set('X-CSRF-Token', input.csrf)
+    } else {
+      throw new Error('Authenticated mutation requires session and CSRF token')
     }
-    headers.set('X-CSRF-Token', csrf)
   }
 
   const url = new URL(input.path, baseURL)

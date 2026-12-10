@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -22,35 +23,50 @@ const prefix = "/_internal/ui/v1"
 type Handler struct {
 	identity       *identity.Service
 	home           *engagement.Service
+	oidc           *identity.OIDCRegistry
 	secret         string
 	origin         string
 	setupTokenHash string
 }
 
-func New(auth *identity.Service, serviceCredential, publicOrigin, setupToken string) http.Handler {
-	return newHandler(auth, nil, serviceCredential, publicOrigin, setupToken)
+// Option configures optional Handler dependencies.
+type Option func(*Handler)
+
+// WithSetupToken sets the bootstrap setup-token requirement (hash only).
+func WithSetupToken(token string) Option {
+	return func(h *Handler) {
+		if strings.TrimSpace(token) != "" {
+			h.setupTokenHash = identity.SecretHash(token)
+		}
+	}
+}
+
+// WithOIDC enables OIDC provider listing for sign-in context.
+func WithOIDC(registry *identity.OIDCRegistry) Option {
+	return func(h *Handler) { h.oidc = registry }
+}
+
+func New(auth *identity.Service, serviceCredential, publicOrigin string, opts ...Option) http.Handler {
+	return newHandler(auth, nil, serviceCredential, publicOrigin, opts)
 }
 
 // NewWithEngagement enables the workspace-home read backed by the engagement service.
-func NewWithEngagement(auth *identity.Service, eng *engagement.Service, serviceCredential, publicOrigin string, setupToken ...string) http.Handler {
-	token := ""
-	if len(setupToken) > 0 {
-		token = setupToken[0]
-	}
-	return newHandler(auth, eng, serviceCredential, publicOrigin, token)
+func NewWithEngagement(auth *identity.Service, eng *engagement.Service, serviceCredential, publicOrigin string, opts ...Option) http.Handler {
+	return newHandler(auth, eng, serviceCredential, publicOrigin, opts)
 }
 
-func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredential, publicOrigin, setupToken string) http.Handler {
-	setupTokenHash := ""
-	if strings.TrimSpace(setupToken) != "" {
-		setupTokenHash = identity.SecretHash(setupToken)
+func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredential, publicOrigin string, opts []Option) http.Handler {
+	h := &Handler{identity: auth, home: eng, secret: serviceCredential, origin: strings.TrimRight(publicOrigin, "/")}
+	for _, opt := range opts {
+		opt(h)
 	}
-	h := &Handler{identity: auth, home: eng, secret: serviceCredential, origin: strings.TrimRight(publicOrigin, "/"), setupTokenHash: setupTokenHash}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET "+prefix+"/session", h.session)
 	mux.HandleFunc("GET "+prefix+"/shell-context", h.shellContext)
 	mux.HandleFunc("GET "+prefix+"/setup", h.setupStatus)
 	mux.HandleFunc("POST "+prefix+"/setup", h.createFirstOwner)
+	mux.HandleFunc("GET "+prefix+"/auth/sign-in-context", h.signInContext)
+	mux.HandleFunc("POST "+prefix+"/auth/sign-in", h.signIn)
 	if eng != nil {
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/home", h.workspaceHome)
 	}
@@ -503,6 +519,114 @@ func (h *Handler) createFirstOwner(w http.ResponseWriter, r *http.Request) {
 		SessionSecret string               `json:"sessionSecret"`
 		CSRFSecret    string               `json:"csrfSecret"`
 	}{result.UserID, result.WorkspaceID, session.ID, session.ExpiresAt, session.Secret, session.CSRFSecret})
+}
+
+type oidcProviderJSON struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// signInContext is the unauthenticated login-page read: configured OIDC
+// providers for handoff buttons, whether first-owner setup still owns
+// /login, and the sanitized return target. Service credential only.
+func (h *Handler) signInContext(w http.ResponseWriter, r *http.Request) {
+	bootstrapped, err := h.identity.IsBootstrapped(r.Context())
+	if err != nil {
+		writeProblem(w, http.StatusInternalServerError, "sign-in-context-failed", "Unable to load sign-in options.", requestID(r))
+		return
+	}
+	providers := make([]oidcProviderJSON, 0)
+	if h.oidc != nil {
+		for _, provider := range h.oidc.Providers() {
+			providers = append(providers, oidcProviderJSON{ID: provider.ID, Name: provider.Name})
+		}
+	}
+	writeJSON(w, http.StatusOK, struct {
+		OIDCProviders  []oidcProviderJSON `json:"oidcProviders"`
+		SetupAvailable bool               `json:"setupAvailable"`
+		ReturnTo       string             `json:"returnTo"`
+	}{OIDCProviders: providers, SetupAvailable: !bootstrapped, ReturnTo: safeReturnTo(r.URL.Query().Get("returnTo"))})
+}
+
+type signInResult struct {
+	Outcome            string     `json:"outcome"`
+	SessionSecret      string     `json:"sessionSecret,omitempty"`
+	CSRFSecret         string     `json:"csrfSecret,omitempty"`
+	ExpiresAt          *time.Time `json:"expiresAt,omitempty"`
+	ChallengeToken     string     `json:"challengeToken,omitempty"`
+	ChallengeExpiresAt *time.Time `json:"challengeExpiresAt,omitempty"`
+	ReturnTo           string     `json:"returnTo"`
+}
+
+// signIn reuses the legacy local credential path. Secrets go only to the
+// authenticated BFF (which sets the __Host cookies); MFA-enrolled users get
+// a challenge handoff and never a session from the password alone. Every
+// credential failure is the same generic problem, so the response cannot
+// enumerate accounts.
+func (h *Handler) signIn(w http.ResponseWriter, r *http.Request) {
+	var input struct {
+		Email    string `json:"email"`
+		Password string `json:"password"`
+		ReturnTo string `json:"returnTo"`
+	}
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&input); err != nil {
+		writeProblem(w, http.StatusBadRequest, "invalid-request", "The request body is invalid.", requestID(r))
+		return
+	}
+	ctx := r.Context()
+	audit := identity.AuditContext{RequestID: requestID(r), SourceAddress: r.RemoteAddr}
+	userID, err := h.identity.AuthenticateLocal(ctx, input.Email, input.Password)
+	if err != nil {
+		writeProblem(w, http.StatusUnauthorized, "invalid-credentials", "The email or password is invalid.", requestID(r))
+		return
+	}
+	returnTo := safeReturnTo(input.ReturnTo)
+	enrolled, err := h.identity.MFAEnrolled(ctx, userID)
+	if err != nil {
+		writeProblem(w, http.StatusInternalServerError, "sign-in-failed", "Unable to sign in. Please try again.", requestID(r))
+		return
+	}
+	if enrolled {
+		challenge, err := h.identity.BeginMFALogin(ctx, userID, audit)
+		if err != nil {
+			writeProblem(w, http.StatusInternalServerError, "sign-in-failed", "Unable to sign in. Please try again.", requestID(r))
+			return
+		}
+		expires := challenge.ExpiresAt
+		writeJSON(w, http.StatusOK, signInResult{Outcome: "mfa_required", ChallengeToken: challenge.Token, ChallengeExpiresAt: &expires, ReturnTo: returnTo})
+		return
+	}
+	session, err := h.identity.CreateSession(ctx, userID, "local", "", 0, audit)
+	if err != nil {
+		writeProblem(w, http.StatusInternalServerError, "sign-in-failed", "Unable to sign in. Please try again.", requestID(r))
+		return
+	}
+	expires := session.ExpiresAt
+	writeJSON(w, http.StatusOK, signInResult{Outcome: "signed_in", SessionSecret: session.Secret, CSRFSecret: session.CSRFSecret, ExpiresAt: &expires, ReturnTo: returnTo})
+}
+
+// safeReturnTo accepts only same-origin local paths. Anything else —
+// absolute or protocol-relative URLs, backslash tricks, control
+// characters, or a bounce back to /login or /setup — collapses to "/".
+func safeReturnTo(value string) string {
+	if value == "" || len(value) > 2048 || strings.Contains(value, "\\") {
+		return "/"
+	}
+	for _, c := range value {
+		if c < 0x20 || c == 0x7f {
+			return "/"
+		}
+	}
+	parsed, err := url.Parse(value)
+	if err != nil || parsed.Scheme != "" || parsed.Host != "" || parsed.Path == "" || parsed.Path[0] != '/' || strings.HasPrefix(parsed.Path, "//") {
+		return "/"
+	}
+	if parsed.Path == "/login" || parsed.Path == "/setup" {
+		return "/"
+	}
+	return parsed.RequestURI()
 }
 
 func sessionSecret(r *http.Request) (string, bool) {
