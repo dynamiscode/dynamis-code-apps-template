@@ -696,3 +696,60 @@ func TestLoadFromBoundsClientFieldLimit(t *testing.T) {
 		}
 	}
 }
+func TestLoadSharedFromIgnoresUnselectedModuleSettings(t *testing.T) {
+	t.Parallel()
+
+	cfg, err := LoadSharedFrom(env(map[string]string{
+		"MCP_ALLOWED_ORIGINS":             "not an origin",
+		"STORAGE_DRIVER":                  "invalid",
+		"CLIENT_FIELDS_MAX_PER_WORKSPACE": "invalid",
+	}))
+	if err != nil {
+		t.Fatalf("LoadSharedFrom() error = %v", err)
+	}
+	if cfg.HTTP.StorageOrigin != "" {
+		t.Fatalf("shared HTTP.StorageOrigin = %q, want empty", cfg.HTTP.StorageOrigin)
+	}
+}
+
+func TestModuleConfigLoadersValidateSelectedSettings(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		load func(LookupEnv) error
+		env  map[string]string
+	}{
+		{
+			name: "agent",
+			load: func(lookup LookupEnv) error {
+				_, err := LoadAgentFrom(lookup, "")
+				return err
+			},
+			env: map[string]string{"MCP_ALLOWED_ORIGINS": "not an origin"},
+		},
+		{
+			name: "files",
+			load: func(lookup LookupEnv) error {
+				_, err := LoadFilesFrom(lookup)
+				return err
+			},
+			env: map[string]string{"STORAGE_DRIVER": "invalid"},
+		},
+		{
+			name: "clients",
+			load: func(lookup LookupEnv) error {
+				_, err := LoadClientsFrom(lookup)
+				return err
+			},
+			env: map[string]string{"CLIENT_FIELDS_MAX_PER_WORKSPACE": "invalid"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if err := tt.load(env(tt.env)); err == nil {
+				t.Fatal("selected loader accepted invalid module setting")
+			}
+		})
+	}
+}
