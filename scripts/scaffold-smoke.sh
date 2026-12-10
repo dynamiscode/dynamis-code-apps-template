@@ -73,14 +73,13 @@ done
 start_go() {
   app=$1
   port=$2
-  (
-    cd "$work/$app"
-    HTTP_SECURE=false \
-      HTTP_ADDRESS="127.0.0.1:$port" \
-      SQLITE_PATH="$work/$app.db" \
-      "$work/$app-server"
-  ) >"$work/$app.log" 2>&1 &
+  cd "$work/$app"
+  HTTP_SECURE=false \
+    HTTP_ADDRESS="127.0.0.1:$port" \
+    SQLITE_PATH="$work/$app.db" \
+    "$work/$app-server" >"$work/$app.log" 2>&1 &
   go_pid=$!
+  cd "$root"
   for attempt in $(seq 1 40); do
     if curl --fail --silent "http://127.0.0.1:$port/api/openapi.json" >"$work/$app-openapi.json"; then
       return
@@ -108,6 +107,8 @@ expect_route_status() {
 }
 
 start_go minimal 8080
+expect_route_status minimal 8080 GET /health/live 200
+expect_route_status minimal 8080 GET /health/ready 200
 grep -q '"paths"' "$work/minimal-openapi.json"
 if grep -q '"/api/v1/workspaces/{workspaceId}/clients' "$work/minimal-openapi.json" ||
   grep -q '"/api/v1/workspaces/{workspaceId}/files' "$work/minimal-openapi.json" ||
@@ -119,7 +120,11 @@ fi
 expect_route_status minimal 8080 PATCH "/api/v1/workspaces/test-workspace/clients" 404
 expect_route_status minimal 8080 POST /mcp 404
 kill "$go_pid"
-wait "$go_pid" 2>/dev/null || true
+if ! wait "$go_pid" 2>/dev/null; then
+  cat "$work/minimal.log" >&2
+  echo "minimal Go service did not shut down cleanly" >&2
+  exit 1
+fi
 go_pid=
 
 start_go agent-only 8081

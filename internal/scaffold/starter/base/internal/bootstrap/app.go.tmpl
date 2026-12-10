@@ -194,7 +194,9 @@ func Run(ctx context.Context, cfg config.Config, plan Plan) error {
 			shutdownErr = errors.Join(fmt.Errorf("shutdown HTTP: %w", shutdownErr), server.Close())
 		}
 		serveErr := <-serveDone
-		if serveErr != nil && !errors.Is(serveErr, http.ErrServerClosed) {
+		if errors.Is(serveErr, http.ErrServerClosed) {
+			serveErr = nil
+		} else if serveErr != nil {
 			serveErr = fmt.Errorf("serve HTTP: %w", serveErr)
 		}
 		return errors.Join(shutdownErr, serveErr, app.Close(shutdownCtx))
