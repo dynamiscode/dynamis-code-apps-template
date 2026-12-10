@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"example.com/dynamis-code/apps-template/internal/engagement"
 	"example.com/dynamis-code/apps-template/internal/identity"
 )
 
@@ -19,15 +20,28 @@ const prefix = "/_internal/ui/v1"
 
 type Handler struct {
 	identity *identity.Service
+	home     *engagement.Service
 	secret   string
 	origin   string
 }
 
 func New(auth *identity.Service, serviceCredential, publicOrigin string) http.Handler {
-	h := &Handler{identity: auth, secret: serviceCredential, origin: strings.TrimRight(publicOrigin, "/")}
+	return newHandler(auth, nil, serviceCredential, publicOrigin)
+}
+
+// NewWithEngagement enables the workspace-home read backed by the engagement service.
+func NewWithEngagement(auth *identity.Service, eng *engagement.Service, serviceCredential, publicOrigin string) http.Handler {
+	return newHandler(auth, eng, serviceCredential, publicOrigin)
+}
+
+func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredential, publicOrigin string) http.Handler {
+	h := &Handler{identity: auth, home: eng, secret: serviceCredential, origin: strings.TrimRight(publicOrigin, "/")}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET "+prefix+"/session", h.session)
 	mux.HandleFunc("GET "+prefix+"/shell-context", h.shellContext)
+	if eng != nil {
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/home", h.workspaceHome)
+	}
 	mux.HandleFunc("PATCH "+prefix+"/account/locale", h.locale)
 	mux.HandleFunc(prefix+"/", func(w http.ResponseWriter, r *http.Request) {
 		writeProblem(w, http.StatusNotFound, "not-found", "The requested resource was not found.", requestID(r))
@@ -218,6 +232,123 @@ func (h *Handler) locale(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+type homeActionJSON struct {
+	ClientID       string `json:"clientId"`
+	ClientName     string `json:"clientName"`
+	EngagementID   string `json:"engagementId"`
+	EngagementName string `json:"engagementName"`
+	Text           string `json:"text"`
+	DueDate        string `json:"dueDate"`
+	Overdue        bool   `json:"overdue"`
+}
+
+type homeStageJSON struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Count *int   `json:"count"`
+}
+
+type homeActivityJSON struct {
+	Kind           string  `json:"kind"`
+	ClientID       *string `json:"clientId"`
+	ClientName     string  `json:"clientName"`
+	EngagementID   *string `json:"engagementId"`
+	EngagementName string  `json:"engagementName"`
+	Type           string  `json:"type"`
+	Text           string  `json:"text"`
+	FromStageName  string  `json:"fromStageName"`
+	ToStageName    string  `json:"toStageName"`
+	CreatedAt      string  `json:"createdAt"`
+}
+
+// workspaceHome serves the resume dashboard for one workspace. The reader
+// gate is workspace:read (403 otherwise); sections inside degrade
+// per-resource in the engagement query and never surface unreadable rows.
+func (h *Handler) workspaceHome(w http.ResponseWriter, r *http.Request) {
+	secret, ok := sessionSecret(r)
+	if !ok {
+		writeProblem(w, http.StatusUnauthorized, "session-required", "A valid session is required.", requestID(r))
+		return
+	}
+	ctx := r.Context()
+	session, err := h.identity.AuthenticateSession(ctx, secret)
+	if err != nil {
+		writeProblem(w, http.StatusUnauthorized, "session-invalid", "A valid session is required.", requestID(r))
+		return
+	}
+	parsed, parseErr := strconv.ParseInt(r.PathValue("workspaceId"), 10, 64)
+	if parseErr != nil || parsed <= 0 {
+		writeProblem(w, http.StatusBadRequest, "invalid-workspace", "The workspace selection is invalid.", requestID(r))
+		return
+	}
+	workspaceID := identity.WorkspaceID(parsed)
+	principal, err := h.identity.Authorize(ctx, session.UserID, workspaceID, identity.WorkspaceRead)
+	if err != nil {
+		writeProblem(w, http.StatusForbidden, "workspace-forbidden", "The requested workspace is not available.", requestID(r))
+		return
+	}
+	home, err := h.home.WorkspaceHome(ctx, principal, workspaceID)
+	if err != nil {
+		writeProblem(w, http.StatusInternalServerError, "workspace-home-failed", "Unable to load workspace home.", requestID(r))
+		return
+	}
+	workspaceName := ""
+	if summaries, listErr := h.identity.ListWorkspaces(ctx, session.UserID); listErr == nil {
+		for _, summary := range summaries {
+			if summary.ID == workspaceID {
+				workspaceName = summary.Name
+			}
+		}
+	}
+	permissions := make([]string, 0, len(principal.Permissions))
+	for permission, allowed := range principal.Permissions {
+		if allowed {
+			permissions = append(permissions, string(permission))
+		}
+	}
+	slices.Sort(permissions)
+	actions := make([]homeActionJSON, 0, len(home.DueActions))
+	for _, action := range home.DueActions {
+		actions = append(actions, homeActionJSON{action.ClientID.String(), action.ClientName, action.EngagementID.String(), action.EngagementName, action.Text, action.DueDate, action.Overdue})
+	}
+	stages := make([]homeStageJSON, 0, len(home.Stages))
+	for _, stage := range home.Stages {
+		stages = append(stages, homeStageJSON{stage.Stage.ID.String(), stage.Stage.Name, stage.Count})
+	}
+	activity := make([]homeActivityJSON, 0, len(home.Activity))
+	for _, event := range home.Activity {
+		entry := homeActivityJSON{Kind: event.Kind, ClientName: event.ClientName, EngagementName: event.EngagementName, Type: event.Type, Text: event.Text, FromStageName: event.FromStageName, ToStageName: event.ToStageName, CreatedAt: event.CreatedAt}
+		if event.ClientID != nil {
+			value := event.ClientID.String()
+			entry.ClientID = &value
+		}
+		if event.EngagementID != nil {
+			value := event.EngagementID.String()
+			entry.EngagementID = &value
+		}
+		activity = append(activity, entry)
+	}
+	writeJSON(w, http.StatusOK, struct {
+		WorkspaceID       int64              `json:"workspaceId"`
+		WorkspaceName     string             `json:"workspaceName"`
+		Permissions       []string           `json:"permissions"`
+		OverdueCount      int                `json:"overdueCount"`
+		TodayCount        int                `json:"todayCount"`
+		ActionsAvailable  bool               `json:"actionsAvailable"`
+		DueActions        []homeActionJSON   `json:"dueActions"`
+		StagesAvailable   bool               `json:"stagesAvailable"`
+		Stages            []homeStageJSON    `json:"stages"`
+		ActivityAvailable bool               `json:"activityAvailable"`
+		Activity          []homeActivityJSON `json:"activity"`
+	}{
+		WorkspaceID: parsed, WorkspaceName: workspaceName, Permissions: permissions,
+		OverdueCount: home.OverdueCount, TodayCount: home.TodayCount,
+		ActionsAvailable: home.ActionsAvailable, DueActions: actions,
+		StagesAvailable: home.StagesAvailable, Stages: stages,
+		ActivityAvailable: home.ActivityAvailable, Activity: activity,
+	})
 }
 
 func sessionSecret(r *http.Request) (string, bool) {

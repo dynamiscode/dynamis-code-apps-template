@@ -1,59 +1,585 @@
 {
   "openapi": "3.1.0",
-  "info": { "title": "Dynamis private UI API", "version": "1.0.0" },
-  "servers": [{ "url": "/_internal/ui/v1" }],
-  "security": [{ "ServiceCredential": [] }],
+  "info": {
+    "title": "Dynamis private UI API",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "/_internal/ui/v1"
+    }
+  ],
+  "security": [
+    {
+      "ServiceCredential": []
+    }
+  ],
   "paths": {
     "/session": {
       "get": {
         "operationId": "getCurrentSession",
-        "security": [{ "ServiceCredential": [], "SessionCookie": [] }],
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
         "responses": {
-          "200": { "description": "Current authenticated session", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Session" } } } },
-          "401": { "$ref": "#/components/responses/Problem" }
+          "200": {
+            "description": "Current authenticated session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          }
         }
       }
     },
     "/shell-context": {
       "get": {
         "operationId": "getShellContext",
-        "security": [{ "ServiceCredential": [], "SessionCookie": [] }],
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
         "parameters": [
-          { "name": "workspaceId", "in": "query", "required": false, "schema": { "type": "integer" } }
+          {
+            "name": "workspaceId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
         ],
         "responses": {
-          "200": { "description": "Authenticated shell context from Go", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ShellContext" } } } },
-          "400": { "$ref": "#/components/responses/Problem" },
-          "401": { "$ref": "#/components/responses/Problem" },
-          "403": { "$ref": "#/components/responses/Problem" }
+          "200": {
+            "description": "Authenticated shell context from Go",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShellContext"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          }
         }
       }
     },
     "/account/locale": {
       "patch": {
         "operationId": "setAccountLocale",
-        "security": [{ "ServiceCredential": [], "SessionCookie": [] }],
-        "parameters": [
-          { "name": "Origin", "in": "header", "required": true, "schema": { "type": "string" } },
-          { "name": "X-CSRF-Token", "in": "header", "required": true, "schema": { "type": "string" } }
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
         ],
-        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["locale"], "properties": { "locale": { "type": "string", "enum": ["en", "es"] } }, "additionalProperties": false } } } },
-        "responses": { "204": { "description": "Locale updated" }, "401": { "$ref": "#/components/responses/Problem" }, "403": { "$ref": "#/components/responses/Problem" } }
+        "parameters": [
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "locale"
+                ],
+                "properties": {
+                  "locale": {
+                    "type": "string",
+                    "enum": [
+                      "en",
+                      "es"
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Locale updated"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/home": {
+      "get": {
+        "operationId": "getWorkspaceHome",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Workspace resume dashboard from Go",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceHome"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
       }
     }
   },
   "components": {
     "securitySchemes": {
-      "ServiceCredential": { "type": "http", "scheme": "bearer" },
-      "SessionCookie": { "type": "apiKey", "in": "cookie", "name": "session" }
+      "ServiceCredential": {
+        "type": "http",
+        "scheme": "bearer"
+      },
+      "SessionCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "session"
+      }
     },
     "schemas": {
-      "Session": { "type": "object", "required": ["userId", "sessionId", "expiresAt"], "properties": { "userId": { "type": "integer" }, "sessionId": { "type": "string" }, "expiresAt": { "type": "string", "format": "date-time" } }, "additionalProperties": false },
-      "ShellWorkspace": { "type": "object", "required": ["id", "name", "role", "locale", "permissions"], "properties": { "id": { "type": "integer" }, "name": { "type": "string" }, "role": { "type": "string" }, "locale": { "type": "string" }, "permissions": { "type": "array", "items": { "type": "string" } } }, "additionalProperties": false },
-      "ShellUser": { "type": "object", "required": ["id", "email", "displayName", "locale", "timezone", "theme"], "properties": { "id": { "type": "integer" }, "email": { "type": "string" }, "displayName": { "type": "string" }, "locale": { "type": "string" }, "timezone": { "type": "string" }, "theme": { "type": "string" } }, "additionalProperties": false },
-      "ShellContext": { "type": "object", "required": ["user", "sessionId", "expiresAt", "workspaces", "currentWorkspace", "currentWorkspaceId"], "properties": { "user": { "$ref": "#/components/schemas/ShellUser" }, "sessionId": { "type": "string" }, "expiresAt": { "type": "string", "format": "date-time" }, "workspaces": { "type": "array", "items": { "$ref": "#/components/schemas/ShellWorkspace" } }, "currentWorkspace": { "anyOf": [{ "$ref": "#/components/schemas/ShellWorkspace" }, { "type": "null" }] }, "currentWorkspaceId": { "anyOf": [{ "type": "integer" }, { "type": "null" }] } }, "additionalProperties": false },
-      "Problem": { "type": "object", "required": ["type", "title", "status", "detail", "instance", "code", "requestId"], "properties": { "type": { "type": "string" }, "title": { "type": "string" }, "status": { "type": "integer" }, "detail": { "type": "string" }, "instance": { "type": "string" }, "code": { "type": "string" }, "requestId": { "type": "string" } }, "additionalProperties": false }
+      "Session": {
+        "type": "object",
+        "required": [
+          "userId",
+          "sessionId",
+          "expiresAt"
+        ],
+        "properties": {
+          "userId": {
+            "type": "integer"
+          },
+          "sessionId": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ShellWorkspace": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "role",
+          "locale",
+          "permissions"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "locale": {
+            "type": "string"
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "ShellUser": {
+        "type": "object",
+        "required": [
+          "id",
+          "email",
+          "displayName",
+          "locale",
+          "timezone",
+          "theme"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "email": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "locale": {
+            "type": "string"
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "theme": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ShellContext": {
+        "type": "object",
+        "required": [
+          "user",
+          "sessionId",
+          "expiresAt",
+          "workspaces",
+          "currentWorkspace",
+          "currentWorkspaceId"
+        ],
+        "properties": {
+          "user": {
+            "$ref": "#/components/schemas/ShellUser"
+          },
+          "sessionId": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "workspaces": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShellWorkspace"
+            }
+          },
+          "currentWorkspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ShellWorkspace"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "currentWorkspaceId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "Problem": {
+        "type": "object",
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "code",
+          "requestId"
+        ],
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "HomeAction": {
+        "type": "object",
+        "required": [
+          "clientId",
+          "clientName",
+          "engagementId",
+          "engagementName",
+          "text",
+          "dueDate",
+          "overdue"
+        ],
+        "properties": {
+          "clientId": {
+            "type": "string"
+          },
+          "clientName": {
+            "type": "string"
+          },
+          "engagementId": {
+            "type": "string"
+          },
+          "engagementName": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "dueDate": {
+            "type": "string"
+          },
+          "overdue": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "HomeStage": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "count"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "HomeActivity": {
+        "type": "object",
+        "required": [
+          "kind",
+          "clientId",
+          "clientName",
+          "engagementId",
+          "engagementName",
+          "type",
+          "text",
+          "fromStageName",
+          "toStageName",
+          "createdAt"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "client_timeline",
+              "engagement_move"
+            ]
+          },
+          "clientId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "clientName": {
+            "type": "string"
+          },
+          "engagementId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "engagementName": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "fromStageName": {
+            "type": "string"
+          },
+          "toStageName": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "WorkspaceHome": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "workspaceName",
+          "permissions",
+          "overdueCount",
+          "todayCount",
+          "actionsAvailable",
+          "dueActions",
+          "stagesAvailable",
+          "stages",
+          "activityAvailable",
+          "activity"
+        ],
+        "properties": {
+          "workspaceId": {
+            "type": "integer"
+          },
+          "workspaceName": {
+            "type": "string"
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "overdueCount": {
+            "type": "integer"
+          },
+          "todayCount": {
+            "type": "integer"
+          },
+          "actionsAvailable": {
+            "type": "boolean"
+          },
+          "dueActions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomeAction"
+            }
+          },
+          "stagesAvailable": {
+            "type": "boolean"
+          },
+          "stages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomeStage"
+            }
+          },
+          "activityAvailable": {
+            "type": "boolean"
+          },
+          "activity": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomeActivity"
+            }
+          }
+        },
+        "additionalProperties": false
+      }
     },
-    "responses": { "Problem": { "description": "RFC 9457 problem details", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } } }
+    "responses": {
+      "Problem": {
+        "description": "RFC 9457 problem details",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      }
+    }
   }
 }
