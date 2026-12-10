@@ -23,6 +23,7 @@ import (
 {{if .Clients}}
 	"{{.Module}}/internal/intake"
 {{end}}
+	"{{.Module}}/internal/listprefs"
 	appmail "{{.Module}}/internal/platform/mail"
 )
 
@@ -115,11 +116,17 @@ type Handler struct {
 	newClient             clientCreateService
 	clientsList           clientsListService
 	engagementsList       engagementsListService
+	engagementDetail        engagementDetailService
+	engagementDetailClients engagementDetailClients
+{{if .Files}}	engagementDetailFiles   engagementDetailFiles
+{{end}}
 	clientDetail          clientDetailService
 	clientFields          clientFieldService
 	newEngagement         newEngagementCreateService
 	newEngagementClients  newEngagementClientsService
 {{end}}
+	listViews             listViewService
+	listViewPrefs         *listprefs.Service
 	roleDetail            roleDetailService
 }
 
@@ -361,6 +368,16 @@ func newHandler(auth *identity.Service,{{if .Clients}} eng *engagement.Service,{
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/engagements/new", h.newEngagementContext)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/engagements/new", h.createNewEngagement)
 	}
+	if h.engagementDetail != nil {
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/engagements/{engagementId}/detail", h.engagementDetailContext)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/engagements/{engagementId}/detail/name", h.setEngagementDetailName)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/engagements/{engagementId}/detail/notes", h.setEngagementDetailNotes)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/engagements/{engagementId}/detail/stage", h.moveEngagementDetail)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/engagements/{engagementId}/detail/next-action", h.setEngagementDetailNextAction)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/engagements/{engagementId}/detail/quote", h.setEngagementDetailQuote)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/engagements/{engagementId}/detail/agreement", h.setEngagementDetailAgreement)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/engagements/{engagementId}/detail/assignee", h.setEngagementDetailAssignee)
+	}
 {{end}}
 	mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings", h.workspaceSettingsLanding)
 {{if .Clients}}
@@ -444,6 +461,17 @@ func newHandler(auth *identity.Service,{{if .Clients}} eng *engagement.Service,{
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/detail/unarchive", h.unarchiveClientDetail)
 	}
 {{end}}
+	if h.listViews != nil {
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/lists/{list}/views", h.listViewsList)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/lists/{list}/views", h.createListViewUI)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/lists/{list}/views/columns", h.setListViewColumns)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/lists/{list}/views/{viewId}/update", h.updateListViewUI)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/lists/{list}/views/{viewId}/apply", h.applyListViewUI)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/lists/{list}/views/{viewId}/rename", h.renameListViewUI)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/lists/{list}/views/{viewId}/delete", h.deleteListViewUI)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/lists/{list}/views/{viewId}/default", h.setListViewDefaultUI)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/lists/{list}/views/clear/default", h.setListViewDefaultUI)
+	}
 	mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/audit", h.workspaceAuditHistory)
 	mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/roles", h.workspaceRolesList)
 	if h.roleDetail != nil {

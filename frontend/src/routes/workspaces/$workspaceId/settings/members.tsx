@@ -1,11 +1,13 @@
 import { useRef, useState, type FormEvent } from 'react'
-import { createFileRoute, getRouteApi, useRouter } from '@tanstack/react-router'
+import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
 import {
   changeWorkspaceMemberRole,
   loadWorkspaceMembers,
   removeWorkspaceMember,
 } from '../../../../server/workspace-members'
-import type { WorkspaceMember } from '../../../../server/private-ui-types'
+import { loadWorkspaceListViews, resolveDefaultListView } from '../../../../server/list-views'
+import type { ListViewsContext, WorkspaceMember } from '../../../../server/private-ui-types'
+import { ListViewSwitcher } from '../../../../components/ListViewSwitcher'
 
 type Locale = 'en' | 'es'
 
@@ -140,10 +142,16 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/members'
     }
   },
   loaderDeps: ({ search }: { search: MembersSearch }) => search,
-  loader: ({ params, deps }: { params: { workspaceId: string }; deps: MembersSearch }) =>
-    loadWorkspaceMembers({
-      data: { workspaceId: Number(params.workspaceId), ...deps },
-    }),
+  loader: async ({ params, deps, location }: { params: { workspaceId: string }; deps: MembersSearch; location: { searchStr: string } }) => {
+    const workspaceId = Number(params.workspaceId)
+    const page = await loadWorkspaceMembers({ data: { workspaceId, ...deps } })
+    const saved = page.status === 'ok' && !page.members.blind
+      ? await loadWorkspaceListViews({ data: { workspaceId, list: 'members' } })
+      : null
+    const resolved = resolveDefaultListView(saved, location.searchStr)
+    if (resolved.redirectQuery) throw redirect({ href: `/workspaces/${workspaceId}/settings/members?${resolved.redirectQuery}` })
+    return { page, saved: resolved.result }
+  },
   component: WorkspaceMembersPage,
 })
 
@@ -171,11 +179,14 @@ function pageHref(path: string, search: MembersSearch, page: number): string {
 
 function WorkspaceMembersPage() {
   const search: MembersSearch = Route.useSearch()
-  const data = Route.useLoaderData()
+  const { page: data, saved } = Route.useLoaderData()
   const router = useRouter()
   const [actionError, setActionError] = useState<string | null>(null)
   const [actionWarning, setActionWarning] = useState(false)
   const [blindProcessed, setBlindProcessed] = useState(false)
+  const [columnPrefs, setColumnPrefs] = useState<Pick<ListViewsContext, 'visible' | 'order'> | null>(
+    saved?.status === 'ok' ? saved.views : null,
+  )
   const errorRef = useRef<HTMLDivElement>(null)
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user?.locale === 'es' ? 'es' : 'en'
@@ -210,6 +221,18 @@ function WorkspaceMembersPage() {
   const page = members.page
   const limit = members.limit
   const pageCount = limit > 0 ? Math.max(1, Math.ceil(members.total / limit)) : 1
+  const columns = [
+    { key: 'id', label: labels.memberId },
+    { key: 'email', label: labels.email },
+    { key: 'role', label: labels.role },
+    { key: 'created_at', label: labels.joined },
+  ].filter((column) => columnPrefs?.visible?.[column.key] ?? column.key !== 'id')
+    .sort((a, b) => {
+      const order = columnPrefs?.order ?? []
+      const ai = order.indexOf(a.key)
+      const bi = order.indexOf(b.key)
+      return (ai < 0 ? order.length : ai) - (bi < 0 ? order.length : bi)
+    })
 
   const problemText = (problem: { code?: string; detail?: string } | null) => {
     switch (problem?.code) {
@@ -363,6 +386,23 @@ function WorkspaceMembersPage() {
         <h1 className="text-2xl font-bold">{labels.title}</h1>
         <p className="mt-1 text-sm opacity-80">{labels.subtitle}</p>
       </header>
+      <ListViewSwitcher
+        workspaceId={workspaceId}
+        listKey="members"
+        csrf={data.csrf}
+        initialViews={saved?.status === 'ok' ? saved.views : null}
+        columnLabels={{ id: labels.memberId, email: labels.email, role: labels.role, created_at: labels.joined }}
+        currentQuery={new URLSearchParams(
+          Object.entries({ email: search.email, role: search.role, sort: search.sort })
+            .filter((entry): entry is [string, string] => Boolean(entry[1])),
+        ).toString()}
+        currentQ={search.q}
+        locale={locale}
+        onColumns={setColumnPrefs}
+        onApplied={(query) => {
+          window.location.href = `${pagePath}?${query || 'all=1'}`
+        }}
+      />
 
       <p className="text-sm opacity-80">{labels.roleHelp}</p>
       {members.canTransfer ? <p className="text-sm opacity-80">{labels.transferConsequence}</p> : null}
@@ -443,21 +483,15 @@ function WorkspaceMembersPage() {
           <table className="table w-full">
             <thead>
               <tr>
-                <th>
-                  <a href={sortHref(pagePath, search, 'email')} aria-label={`${labels.email} sort`}>
-                    {labels.email}
-                  </a>
-                </th>
-                <th>
-                  <a href={sortHref(pagePath, search, 'role')} aria-label={`${labels.role} sort`}>
-                    {labels.role}
-                  </a>
-                </th>
-                <th>
-                  <a href={sortHref(pagePath, search, 'created_at')} aria-label={`${labels.joined} sort`}>
-                    {labels.joined}
-                  </a>
-                </th>
+                {columns.map((column) => (
+                  <th key={column.key}>
+                    {column.key === 'id' ? column.label : (
+                      <a href={sortHref(pagePath, search, column.key)} aria-label={`${column.label} sort`}>
+                        {column.label}
+                      </a>
+                    )}
+                  </th>
+                ))}
                 <th>{labels.actions}</th>
               </tr>
             </thead>
@@ -473,9 +507,14 @@ function WorkspaceMembersPage() {
                   members.canDelete && !isSelf && (member.role !== 'admin' || members.canTransfer)
                 return (
                   <tr key={member.id}>
-                    <td className="font-medium">{member.email}</td>
-                    <td>{roleLabel(member.role)}</td>
-                    <td>{member.createdAt.slice(0, 10)}</td>
+                    {columns.map((column) => (
+                      <td key={column.key}>
+                        {column.key === 'id' ? member.id
+                          : column.key === 'email' ? member.email
+                            : column.key === 'role' ? roleLabel(member.role)
+                              : member.createdAt.slice(0, 10)}
+                      </td>
+                    ))}
                     <td>
                       <div className="flex flex-col gap-4">
                         {showRoles ? (

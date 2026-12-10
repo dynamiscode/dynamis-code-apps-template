@@ -19,57 +19,63 @@ import (
 	"example.com/dynamis-code/apps-template/internal/i18n"
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/intake"
+	"example.com/dynamis-code/apps-template/internal/listprefs"
 	appmail "example.com/dynamis-code/apps-template/internal/platform/mail"
 )
 
 const prefix = "/_internal/ui/v1"
 
 type Handler struct {
-	identity              *identity.Service
-	home                  *engagement.Service
-	oidc                  *identity.OIDCRegistry
-	intake                *intake.Service
-	secret                string
-	origin                string
-	setupTokenHash        string
-	resetMailer           appmail.Sender
-	resetCatalog          *i18n.Catalog
-	resetPublicURL        string
-	presetMailer          appmail.Sender
-	presetCatalog         *i18n.Catalog
-	presetPublicURL       string
-	presetDeliveryEnabled bool
-	mcpResource           string
-	files                 fileCopyService
-	managedConnections    managedConnectionService
-	inviteMailer          appmail.Sender
-	inviteCatalog         *i18n.Catalog
-	invitePublicURL       string
-	webhooks              webhookService
-	workspaceEmail        workspaceEmailService
-	reminderAuthority     reminderAuthorityService
-	provisioningPublicURL string
-	workspaceExport       workspaceExportService
-	catalog               workspaceCatalogService
-	catalogCurrencies     workspaceCatalogCurrencies
-	paymentMethods        paymentMethodService
-	transactions          transactionService
-	txnClients            transactionClients
-	transactionSettings   transactionSettingsService
-	expenseCategories     expenseCategoryService
-	currencySettings      currencySettingsService
-	schedulingResources   schedulingResourcesService
-	schedulingBookings    schedulingBookingsService
-	schedulingClients     schedulingClientsService
-	schedulingCatalog     schedulingCatalogService
-	newClient             clientCreateService
-	clientsList           clientsListService
-	engagementsList       engagementsListService
-	clientDetail          clientDetailService
-	clientFields          clientFieldService
-	newEngagement         newEngagementCreateService
-	newEngagementClients  newEngagementClientsService
-	roleDetail            roleDetailService
+	identity                *identity.Service
+	home                    *engagement.Service
+	oidc                    *identity.OIDCRegistry
+	intake                  *intake.Service
+	secret                  string
+	origin                  string
+	setupTokenHash          string
+	resetMailer             appmail.Sender
+	resetCatalog            *i18n.Catalog
+	resetPublicURL          string
+	presetMailer            appmail.Sender
+	presetCatalog           *i18n.Catalog
+	presetPublicURL         string
+	presetDeliveryEnabled   bool
+	mcpResource             string
+	files                   fileCopyService
+	managedConnections      managedConnectionService
+	inviteMailer            appmail.Sender
+	inviteCatalog           *i18n.Catalog
+	invitePublicURL         string
+	webhooks                webhookService
+	workspaceEmail          workspaceEmailService
+	reminderAuthority       reminderAuthorityService
+	provisioningPublicURL   string
+	workspaceExport         workspaceExportService
+	catalog                 workspaceCatalogService
+	catalogCurrencies       workspaceCatalogCurrencies
+	paymentMethods          paymentMethodService
+	transactions            transactionService
+	txnClients              transactionClients
+	transactionSettings     transactionSettingsService
+	expenseCategories       expenseCategoryService
+	currencySettings        currencySettingsService
+	schedulingResources     schedulingResourcesService
+	schedulingBookings      schedulingBookingsService
+	schedulingClients       schedulingClientsService
+	schedulingCatalog       schedulingCatalogService
+	newClient               clientCreateService
+	clientsList             clientsListService
+	engagementsList         engagementsListService
+	engagementDetail        engagementDetailService
+	engagementDetailClients engagementDetailClients
+	engagementDetailFiles   engagementDetailFiles
+	clientDetail            clientDetailService
+	clientFields            clientFieldService
+	newEngagement           newEngagementCreateService
+	newEngagementClients    newEngagementClientsService
+	listViews               listViewService
+	listViewPrefs           *listprefs.Service
+	roleDetail              roleDetailService
 }
 
 // Option configures optional Handler dependencies.
@@ -355,6 +361,16 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/engagements", h.engagementsListContext)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/engagements/bulk-move", h.bulkMoveEngagements)
 	}
+	if h.engagementDetail != nil {
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/engagements/{engagementId}/detail", h.engagementDetailContext)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/engagements/{engagementId}/detail/name", h.setEngagementDetailName)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/engagements/{engagementId}/detail/notes", h.setEngagementDetailNotes)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/engagements/{engagementId}/detail/stage", h.moveEngagementDetail)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/engagements/{engagementId}/detail/next-action", h.setEngagementDetailNextAction)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/engagements/{engagementId}/detail/quote", h.setEngagementDetailQuote)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/engagements/{engagementId}/detail/agreement", h.setEngagementDetailAgreement)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/engagements/{engagementId}/detail/assignee", h.setEngagementDetailAssignee)
+	}
 	if h.clientDetail != nil {
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/detail", h.clientDetailContext)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/detail", h.updateClientDetail)
@@ -364,6 +380,17 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/detail/timeline", h.addClientTimelineEntryDetail)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/detail/archive", h.archiveClientDetail)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/detail/unarchive", h.unarchiveClientDetail)
+	}
+	if h.listViews != nil {
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/lists/{list}/views", h.listViewsList)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/lists/{list}/views", h.createListViewUI)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/lists/{list}/views/columns", h.setListViewColumns)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/lists/{list}/views/{viewId}/update", h.updateListViewUI)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/lists/{list}/views/{viewId}/apply", h.applyListViewUI)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/lists/{list}/views/{viewId}/rename", h.renameListViewUI)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/lists/{list}/views/{viewId}/delete", h.deleteListViewUI)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/lists/{list}/views/{viewId}/default", h.setListViewDefaultUI)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/lists/{list}/views/clear/default", h.setListViewDefaultUI)
 	}
 	if h.roleDetail != nil {
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/roles/{roleId}/detail", h.getRoleDetail)
