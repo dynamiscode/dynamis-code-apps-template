@@ -64,6 +64,7 @@ import { Route as WorkspacesWorkspaceIdSettingsMemberTokensRouteImport } from '.
 import { Route as WorkspacesWorkspaceIdSettingsMembersRouteImport } from './routes/workspaces/$workspaceId/settings/members'
 import { Route as WorkspacesWorkspaceIdSettingsOwnershipRouteImport } from './routes/workspaces/$workspaceId/settings/ownership'
 import { Route as WorkspacesWorkspaceIdSettingsProvisioningRouteImport } from './routes/workspaces/$workspaceId/settings/provisioning'
+import { Route as WorkspacesWorkspaceIdSettingsRolesRouteImport } from './routes/workspaces/$workspaceId/settings/roles'
 import { Route as WorkspacesWorkspaceIdSettingsTokensRouteImport } from './routes/workspaces/$workspaceId/settings/tokens'
 import { Route as WorkspacesWorkspaceIdSettingsWebhooksRouteRouteImport } from './routes/workspaces/$workspaceId/settings/webhooks/route'
 import { Route as WorkspacesWorkspaceIdFilesFileIdCopyRouteImport } from './routes/workspaces/$workspaceId/files/$fileId/copy'
@@ -395,6 +396,12 @@ const WorkspacesWorkspaceIdSettingsProvisioningRoute =
     path: '/provisioning',
     getParentRoute: () => WorkspacesWorkspaceIdSettingsRouteRoute,
   } as any)
+const WorkspacesWorkspaceIdSettingsRolesRoute =
+  WorkspacesWorkspaceIdSettingsRolesRouteImport.update({
+    id: '/roles',
+    path: '/roles',
+    getParentRoute: () => WorkspacesWorkspaceIdSettingsRouteRoute,
+  } as any)
 const WorkspacesWorkspaceIdSettingsTokensRoute =
   WorkspacesWorkspaceIdSettingsTokensRouteImport.update({
     id: '/tokens',
@@ -590,6 +597,7 @@ export interface FileRoutesByFullPath {
   '/workspaces/$workspaceId/settings/members': typeof WorkspacesWorkspaceIdSettingsMembersRoute
   '/workspaces/$workspaceId/settings/ownership': typeof WorkspacesWorkspaceIdSettingsOwnershipRoute
   '/workspaces/$workspaceId/settings/provisioning': typeof WorkspacesWorkspaceIdSettingsProvisioningRoute
+  '/workspaces/$workspaceId/settings/roles': typeof WorkspacesWorkspaceIdSettingsRolesRoute
   '/workspaces/$workspaceId/settings/tokens': typeof WorkspacesWorkspaceIdSettingsTokensRoute
   '/auth/oidc/$providerId/': typeof AuthOidcProviderIdIndexRoute
   '/workspaces/$workspaceId/clients/': typeof WorkspacesWorkspaceIdClientsIndexRoute
@@ -662,6 +670,7 @@ export interface FileRoutesByTo {
   '/workspaces/$workspaceId/settings/members': typeof WorkspacesWorkspaceIdSettingsMembersRoute
   '/workspaces/$workspaceId/settings/ownership': typeof WorkspacesWorkspaceIdSettingsOwnershipRoute
   '/workspaces/$workspaceId/settings/provisioning': typeof WorkspacesWorkspaceIdSettingsProvisioningRoute
+  '/workspaces/$workspaceId/settings/roles': typeof WorkspacesWorkspaceIdSettingsRolesRoute
   '/workspaces/$workspaceId/settings/tokens': typeof WorkspacesWorkspaceIdSettingsTokensRoute
   '/auth/oidc/$providerId': typeof AuthOidcProviderIdIndexRoute
   '/workspaces/$workspaceId/clients': typeof WorkspacesWorkspaceIdClientsIndexRoute
@@ -740,6 +749,7 @@ export interface FileRoutesById {
   '/workspaces/$workspaceId/settings/members': typeof WorkspacesWorkspaceIdSettingsMembersRoute
   '/workspaces/$workspaceId/settings/ownership': typeof WorkspacesWorkspaceIdSettingsOwnershipRoute
   '/workspaces/$workspaceId/settings/provisioning': typeof WorkspacesWorkspaceIdSettingsProvisioningRoute
+  '/workspaces/$workspaceId/settings/roles': typeof WorkspacesWorkspaceIdSettingsRolesRoute
   '/workspaces/$workspaceId/settings/tokens': typeof WorkspacesWorkspaceIdSettingsTokensRoute
   '/auth/oidc/$providerId/': typeof AuthOidcProviderIdIndexRoute
   '/workspaces/$workspaceId/clients/': typeof WorkspacesWorkspaceIdClientsIndexRoute
@@ -820,6 +830,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/settings/members'
     | '/workspaces/$workspaceId/settings/ownership'
     | '/workspaces/$workspaceId/settings/provisioning'
+    | '/workspaces/$workspaceId/settings/roles'
     | '/workspaces/$workspaceId/settings/tokens'
     | '/auth/oidc/$providerId/'
     | '/workspaces/$workspaceId/clients/'
@@ -892,6 +903,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/settings/members'
     | '/workspaces/$workspaceId/settings/ownership'
     | '/workspaces/$workspaceId/settings/provisioning'
+    | '/workspaces/$workspaceId/settings/roles'
     | '/workspaces/$workspaceId/settings/tokens'
     | '/auth/oidc/$providerId'
     | '/workspaces/$workspaceId/clients'
@@ -969,6 +981,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/settings/members'
     | '/workspaces/$workspaceId/settings/ownership'
     | '/workspaces/$workspaceId/settings/provisioning'
+    | '/workspaces/$workspaceId/settings/roles'
     | '/workspaces/$workspaceId/settings/tokens'
     | '/auth/oidc/$providerId/'
     | '/workspaces/$workspaceId/clients/'
@@ -1404,6 +1417,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspacesWorkspaceIdSettingsProvisioningRouteImport
       parentRoute: typeof WorkspacesWorkspaceIdSettingsRouteRoute
     }
+    '/workspaces/$workspaceId/settings/roles': {
+      id: '/workspaces/$workspaceId/settings/roles'
+      path: '/roles'
+      fullPath: '/workspaces/$workspaceId/settings/roles'
+      preLoaderRoute: typeof WorkspacesWorkspaceIdSettingsRolesRouteImport
+      parentRoute: typeof WorkspacesWorkspaceIdSettingsRouteRoute
+    }
     '/workspaces/$workspaceId/settings/tokens': {
       id: '/workspaces/$workspaceId/settings/tokens'
       path: '/tokens'
@@ -1685,6 +1705,7 @@ interface WorkspacesWorkspaceIdSettingsRouteRouteChildren {
   WorkspacesWorkspaceIdSettingsMembersRoute: typeof WorkspacesWorkspaceIdSettingsMembersRoute
   WorkspacesWorkspaceIdSettingsOwnershipRoute: typeof WorkspacesWorkspaceIdSettingsOwnershipRoute
   WorkspacesWorkspaceIdSettingsProvisioningRoute: typeof WorkspacesWorkspaceIdSettingsProvisioningRoute
+  WorkspacesWorkspaceIdSettingsRolesRoute: typeof WorkspacesWorkspaceIdSettingsRolesRoute
   WorkspacesWorkspaceIdSettingsTokensRoute: typeof WorkspacesWorkspaceIdSettingsTokensRoute
   WorkspacesWorkspaceIdSettingsIndexRoute: typeof WorkspacesWorkspaceIdSettingsIndexRoute
   WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsRouteRoute: typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsRouteRouteWithChildren
@@ -1733,6 +1754,8 @@ const WorkspacesWorkspaceIdSettingsRouteRouteChildren: WorkspacesWorkspaceIdSett
       WorkspacesWorkspaceIdSettingsOwnershipRoute,
     WorkspacesWorkspaceIdSettingsProvisioningRoute:
       WorkspacesWorkspaceIdSettingsProvisioningRoute,
+    WorkspacesWorkspaceIdSettingsRolesRoute:
+      WorkspacesWorkspaceIdSettingsRolesRoute,
     WorkspacesWorkspaceIdSettingsTokensRoute:
       WorkspacesWorkspaceIdSettingsTokensRoute,
     WorkspacesWorkspaceIdSettingsIndexRoute:

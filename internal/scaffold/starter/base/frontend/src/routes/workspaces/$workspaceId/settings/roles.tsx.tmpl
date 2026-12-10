@@ -1,0 +1,121 @@
+import { createFileRoute, getRouteApi } from '@tanstack/react-router'
+import { loadWorkspaceRoles } from '../../../../server/workspace-roles'
+import type { WorkspaceRoleSummary } from '../../../../server/private-ui-types'
+
+type Locale = 'en' | 'es'
+
+const LABELS: Record<Locale, Record<string, string>> = {
+  en: {
+    eyebrow: 'Access & integrations',
+    title: 'Roles',
+    description: 'Manage workspace roles and their access.',
+    create: 'Create role',
+    empty: 'No roles yet.',
+    parents: 'Inherited roles',
+    grants: 'Grants',
+    members: 'Members',
+    signedOut: 'Sign in to view roles.',
+    denied: 'Roles not available',
+    deniedBody: 'Roles are not available with your current permissions.',
+    unavailable: 'Roles not available',
+    unavailableBody: 'This workspace is not available with your current permissions.',
+    home: 'Home',
+  },
+  es: {
+    eyebrow: 'Acceso e integraciones',
+    title: 'Roles',
+    description: 'Administra los roles del espacio de trabajo y sus accesos.',
+    create: 'Crear rol',
+    empty: 'Todavía no hay roles.',
+    parents: 'Roles heredados',
+    grants: 'Permisos',
+    members: 'Miembros',
+    signedOut: 'Inicia sesión para ver los roles.',
+    denied: 'Roles no disponibles',
+    deniedBody: 'Los roles no están disponibles con tus permisos actuales.',
+    unavailable: 'Roles no disponibles',
+    unavailableBody: 'Este espacio de trabajo no está disponible con tus permisos actuales.',
+    home: 'Inicio',
+  },
+}
+
+const rootApi = getRouteApi('__root__')
+
+export const Route = createFileRoute('/workspaces/$workspaceId/settings/roles')({
+  loader: ({ params }) => {
+    const workspaceId = Number(params.workspaceId)
+    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return Promise.resolve({ status: 'denied' as const })
+    return loadWorkspaceRoles({ data: { workspaceId } })
+  },
+  component: WorkspaceRolesPage,
+})
+
+function WorkspaceRolesPage() {
+  const data = Route.useLoaderData()
+  const rootData = rootApi.useLoaderData()
+  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const labels = LABELS[locale]
+
+  if (data.status === 'signed-out') {
+    return (
+      <main>
+        <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
+        <p className="mt-2">
+          <a className="link" href="/">{labels.home}</a>
+        </p>
+      </main>
+    )
+  }
+  if (data.status === 'denied' || data.status === 'unavailable') {
+    return (
+      <main role="alert">
+        <h1 className="text-2xl font-bold">{labels.denied}</h1>
+        <p className="mt-2">{data.status === 'denied' ? labels.deniedBody : labels.unavailableBody}</p>
+      </main>
+    )
+  }
+
+  const roles = data.roles.roles
+  const namesById = new Map(roles.map((role) => [role.id, role.name]))
+
+  function parentNames(role: WorkspaceRoleSummary): string {
+    return role.parentIds
+      .map((parentId) => namesById.get(parentId))
+      .filter((name): name is string => name !== undefined)
+      .join(', ')
+  }
+
+  return (
+    <main>
+      <p className="eyebrow">{labels.eyebrow}</p>
+      <h1 className="text-2xl font-bold wrap-anywhere">{labels.title}</h1>
+      <p className="settings-intro">{labels.description}</p>
+      {data.roles.canCreate ? (
+        <p className="mt-3">
+          <a className="btn btn-primary min-h-11" href={`/workspaces/${data.roles.workspaceId}/settings/roles/new`}>
+            {labels.create}
+          </a>
+        </p>
+      ) : null}
+      {roles.length === 0 ? (
+        <p className="empty-state">{labels.empty}</p>
+      ) : (
+        <ul className="mt-4 space-y-2">
+          {roles.map((role) => {
+            const parents = parentNames(role)
+            return (
+              <li key={role.id}>
+                <a className="link wrap-anywhere" href={`/workspaces/${data.roles.workspaceId}/settings/roles/${role.id}`}>
+                  {role.name}
+                </a>
+                {parents !== '' ? <span> — {labels.parents}: {parents}</span> : null}
+                <span> · {labels.grants}: {role.grantCount}</span>
+                {role.memberCount !== null ? <span> · {labels.members}: {role.memberCount}</span> : null}
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </main>
+  )
+}
