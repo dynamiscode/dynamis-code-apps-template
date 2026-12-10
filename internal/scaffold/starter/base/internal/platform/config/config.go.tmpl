@@ -39,18 +39,19 @@ const (
 )
 
 type Config struct {
-	Database      Database
-	WorkspaceMode WorkspaceMode
-	Bootstrap     Bootstrap
-	OIDC          OIDC
-	MFA           MFA
-	Mail          Mail
-	Cloudflare    CloudflareEmail
-	PublicURL     string
-	HTTP          HTTP
-	Data          Data
-	Telemetry     Telemetry
-	Encryption    Encryption
+	Database                   Database
+	WorkspaceMode              WorkspaceMode
+	Bootstrap                  Bootstrap
+	OIDC                       OIDC
+	MFA                        MFA
+	Mail                       Mail
+	Cloudflare                 CloudflareEmail
+	PublicURL                  string
+	PrivateUIServiceCredential string
+	HTTP                       HTTP
+	Data                       Data
+	Telemetry                  Telemetry
+	Encryption                 Encryption
 }
 
 type Bootstrap struct {
@@ -150,6 +151,21 @@ type HTTP struct {
 }
 
 var providerIDPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
+var bearerCredentialPattern = regexp.MustCompile(`^[A-Za-z0-9._~+/-]+=*$`)
+
+func LoadPrivateUIFrom(lookup LookupEnv, publicURL string) (string, error) {
+	token, ok := lookup("GO_UI_SERVICE_TOKEN")
+	if !ok || !bearerCredentialPattern.MatchString(token) {
+		return "", fmt.Errorf("GO_UI_SERVICE_TOKEN must be a non-empty bearer credential")
+	}
+	origin, err := url.Parse(publicURL)
+	if err != nil || origin.Host == "" || origin.Path != "" || origin.User != nil ||
+		origin.RawQuery != "" || origin.Fragment != "" ||
+		(origin.Scheme != "https" && !(origin.Scheme == "http" && isLoopbackHost(origin.Hostname()))) {
+		return "", fmt.Errorf("APP_PUBLIC_URL must be an HTTPS or loopback HTTP origin for the private UI")
+	}
+	return token, nil
+}
 
 type LookupEnv func(string) (string, bool)
 

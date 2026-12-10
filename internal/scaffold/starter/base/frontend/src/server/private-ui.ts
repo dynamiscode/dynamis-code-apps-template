@@ -1,8 +1,8 @@
 import type { Problem } from './private-ui-types'
 
 const env = (globalThis as typeof globalThis & { process?: { env?: Record<string, string | undefined> } }).process?.env
-const baseURL = env?.PRIVATE_UI_API_URL
-const serviceCredential = env?.PRIVATE_UI_SERVICE_CREDENTIAL
+const baseURL = env?.GO_UI_API_URL
+const serviceCredential = env?.GO_UI_SERVICE_TOKEN
 export const publicOrigin = env?.PUBLIC_ORIGIN
 
 export type PrivateUIRequest = {
