@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/mail"
 	"net/url"
 	"slices"
 	"strconv"
@@ -15,7 +16,9 @@ import (
 	"time"
 
 	"example.com/dynamis-code/apps-template/internal/engagement"
+	"example.com/dynamis-code/apps-template/internal/i18n"
 	"example.com/dynamis-code/apps-template/internal/identity"
+	appmail "example.com/dynamis-code/apps-template/internal/platform/mail"
 )
 
 const prefix = "/_internal/ui/v1"
@@ -27,6 +30,9 @@ type Handler struct {
 	secret         string
 	origin         string
 	setupTokenHash string
+	resetMailer    appmail.Sender
+	resetCatalog   *i18n.Catalog
+	resetPublicURL string
 }
 
 // Option configures optional Handler dependencies.
@@ -46,6 +52,16 @@ func WithOIDC(registry *identity.OIDCRegistry) Option {
 	return func(h *Handler) { h.oidc = registry }
 }
 
+// WithPasswordResetDelivery enables reset-email delivery for password-reset
+// requests. Without it the request is still accepted generically, matching
+// the legacy page when no mailer is configured.
+func WithPasswordResetDelivery(mailer appmail.Sender, catalog *i18n.Catalog, publicURL string) Option {
+	return func(h *Handler) {
+		h.resetMailer = mailer
+		h.resetCatalog = catalog
+		h.resetPublicURL = publicURL
+	}
+}
 func New(auth *identity.Service, serviceCredential, publicOrigin string, opts ...Option) http.Handler {
 	return newHandler(auth, nil, serviceCredential, publicOrigin, opts)
 }
@@ -72,10 +88,16 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 	mux.HandleFunc("POST "+prefix+"/auth/mfa/verify-recovery", h.mfaVerifyRecovery)
 	mux.HandleFunc("POST "+prefix+"/auth/mfa/verify-passkey", h.mfaVerifyPasskey)
 	mux.HandleFunc("POST "+prefix+"/auth/mfa/cancel", h.mfaCancel)
+	mux.HandleFunc("POST "+prefix+"/auth/password-reset", h.passwordResetRequest)
+	mux.HandleFunc("POST "+prefix+"/auth/password-reset-token/check", h.passwordResetTokenCheck)
+	mux.HandleFunc("POST "+prefix+"/auth/password-reset-token/complete", h.completePasswordReset)
 	if eng != nil {
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/home", h.workspaceHome)
 	}
 	mux.HandleFunc("PATCH "+prefix+"/account/locale", h.locale)
+	mux.HandleFunc("GET "+prefix+"/account", h.accountContext)
+	mux.HandleFunc("PATCH "+prefix+"/account", h.accountProfile)
+	mux.HandleFunc("PATCH "+prefix+"/account/notification-preferences", h.accountNotificationPreference)
 	mux.HandleFunc(prefix+"/", func(w http.ResponseWriter, r *http.Request) {
 		writeProblem(w, http.StatusNotFound, "not-found", "The requested resource was not found.", requestID(r))
 	})
@@ -610,6 +632,140 @@ func (h *Handler) signIn(w http.ResponseWriter, r *http.Request) {
 	}
 	expires := session.ExpiresAt
 	writeJSON(w, http.StatusOK, signInResult{Outcome: "signed_in", SessionSecret: session.Secret, CSRFSecret: session.CSRFSecret, ExpiresAt: &expires, ReturnTo: returnTo})
+}
+
+// passwordResetRequest reuses the legacy reset service. A well-formed
+// address always gets the identical accepted response, so the reply cannot
+// enumerate accounts; only a known account triggers the reset email. A
+// malformed address is a field-level 422, as format reveals nothing about
+// existence. Unauthenticated like sign-in: exact origin (middleware) only.
+func (h *Handler) passwordResetRequest(w http.ResponseWriter, r *http.Request) {
+	if h.identity == nil {
+		writeProblem(w, http.StatusInternalServerError, "password-reset-failed", "Unable to request a password reset. Please try again.", requestID(r))
+		return
+	}
+	var input struct {
+		Email string `json:"email"`
+	}
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&input); err != nil {
+		writeProblem(w, http.StatusBadRequest, "invalid-request", "The request body is invalid.", requestID(r))
+		return
+	}
+	if !validResetEmail(input.Email) {
+		writeProblem(w, http.StatusUnprocessableEntity, "invalid-email", "Enter a valid email address.", requestID(r))
+		return
+	}
+	audit := identity.AuditContext{RequestID: requestID(r), SourceAddress: r.RemoteAddr}
+	reset, err := h.identity.BeginPasswordReset(r.Context(), input.Email, audit)
+	if err != nil {
+		writeProblem(w, http.StatusInternalServerError, "password-reset-failed", "Unable to request a password reset. Please try again.", requestID(r))
+		return
+	}
+	if reset.Secret != "" && h.resetCatalog != nil && appmail.Enabled(h.resetMailer) {
+		link := "/password-reset/" + url.PathEscape(reset.Secret)
+		if strings.TrimSpace(h.resetPublicURL) != "" {
+			link = strings.TrimRight(h.resetPublicURL, "/") + link
+		}
+		locale := h.resetCatalog.Resolve("", "", "", r.Header.Get("Accept-Language"))
+		_ = h.resetMailer.Send(r.Context(), reset.Email,
+			h.resetCatalog.Translate(locale, "email.password_reset_subject", nil),
+			h.resetCatalog.Translate(locale, "email.password_reset_body", map[string]any{"link": link}))
+	}
+	writeJSON(w, http.StatusAccepted, struct {
+		Accepted bool `json:"accepted"`
+	}{Accepted: true})
+}
+
+// validResetEmail mirrors identity.normalizeEmail exactly, so the 422 here
+// and the service's own normalization never disagree.
+func validResetEmail(raw string) bool {
+	value := strings.ToLower(strings.TrimSpace(raw))
+	if value == "" || len(value) > 320 {
+		return false
+	}
+	parsed, err := mail.ParseAddress(value)
+	return err == nil && parsed.Address == value
+}
+
+type passwordResetTokenStatus struct {
+	Valid bool `json:"valid"`
+}
+
+// passwordResetTokenCheck reports whether a reset token is currently usable
+// without consuming it. The token travels in the JSON body only — never a
+// URL, log line, or page data — and Go's exact-origin middleware plus the
+// service credential guard this unauthenticated read.
+func (h *Handler) passwordResetTokenCheck(w http.ResponseWriter, r *http.Request) {
+	if h.identity == nil {
+		writeProblem(w, http.StatusInternalServerError, "password-reset-check-failed", "Unable to check the reset link. Please try again.", requestID(r))
+		return
+	}
+	var input struct {
+		Token string `json:"token"`
+	}
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&input); err != nil {
+		writeProblem(w, http.StatusBadRequest, "invalid-request", "The request body is invalid.", requestID(r))
+		return
+	}
+	valid, err := h.identity.PasswordResetTokenValid(r.Context(), input.Token)
+	if err != nil {
+		writeProblem(w, http.StatusInternalServerError, "password-reset-check-failed", "Unable to check the reset link. Please try again.", requestID(r))
+		return
+	}
+	writeJSON(w, http.StatusOK, passwordResetTokenStatus{Valid: valid})
+}
+
+// completePasswordReset consumes a reset token through the existing Go
+// service. Token validity is checked first so a weak password on a dead
+// link reports the dead link; the service then distinguishes a strength
+// failure (token stays usable) from a consumed or expired token.
+func (h *Handler) completePasswordReset(w http.ResponseWriter, r *http.Request) {
+	if h.identity == nil {
+		writeProblem(w, http.StatusInternalServerError, "password-reset-failed", "Unable to reset the password. Please try again.", requestID(r))
+		return
+	}
+	var input struct {
+		Token                string `json:"token"`
+		Password             string `json:"password"`
+		PasswordConfirmation string `json:"passwordConfirmation"`
+	}
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&input); err != nil {
+		writeProblem(w, http.StatusBadRequest, "invalid-request", "The request body is invalid.", requestID(r))
+		return
+	}
+	valid, err := h.identity.PasswordResetTokenValid(r.Context(), input.Token)
+	if err != nil {
+		writeProblem(w, http.StatusInternalServerError, "password-reset-failed", "Unable to reset the password. Please try again.", requestID(r))
+		return
+	}
+	if !valid {
+		writeProblem(w, http.StatusUnprocessableEntity, "password-reset-token-invalid", "This password reset link is invalid or has expired.", requestID(r))
+		return
+	}
+	if input.Password != input.PasswordConfirmation {
+		writeProblem(w, http.StatusUnprocessableEntity, "password-mismatch", "The passwords do not match.", requestID(r))
+		return
+	}
+	audit := identity.AuditContext{RequestID: requestID(r), SourceAddress: r.RemoteAddr}
+	err = h.identity.CompletePasswordReset(r.Context(), input.Token, input.Password, audit)
+	switch {
+	case errors.Is(err, identity.ErrInvalidPassword):
+		writeProblem(w, http.StatusUnprocessableEntity, "password-invalid", "The password must be 12 to 1024 characters.", requestID(r))
+	case errors.Is(err, identity.ErrInvalidReset):
+		writeProblem(w, http.StatusUnprocessableEntity, "password-reset-token-invalid", "This password reset link is invalid or has expired.", requestID(r))
+	case err != nil:
+		writeProblem(w, http.StatusInternalServerError, "password-reset-failed", "Unable to reset the password. Please try again.", requestID(r))
+	default:
+		writeJSON(w, http.StatusOK, struct {
+			Completed bool `json:"completed"`
+		}{Completed: true})
+	}
 }
 
 const mfaChallengeEndedDetail = "The verification attempt ended. It may have expired or had too many failed attempts. Sign in again to retry."

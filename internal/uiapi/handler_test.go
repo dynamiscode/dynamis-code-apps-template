@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"example.com/dynamis-code/apps-template/internal/i18n"
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 	"example.com/dynamis-code/apps-template/internal/platform/database"
@@ -539,5 +540,101 @@ func TestCreateFirstOwnerRejectsInvalidInputAndBadGuards(t *testing.T) {
 	withToken := strings.Replace(validSetupBody, `"workspaceLocale":"en"`, `"workspaceLocale":"en","setupToken":"required-token"`, 1)
 	if response := setupRequest(t, handler, http.MethodPost, csrf, csrf, withToken); response.Code != http.StatusCreated {
 		t.Fatalf("valid create status = %d, want 201: %s", response.Code, response.Body.String())
+	}
+}
+
+type recordingMailer struct {
+	sends []struct{ to, subject, body string }
+}
+
+func (m *recordingMailer) Send(_ context.Context, to, subject, body string) error {
+	m.sends = append(m.sends, struct{ to, subject, body string }{to, subject, body})
+	return nil
+}
+
+func passwordResetRequest(t *testing.T, handler http.Handler, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	request := httptest.NewRequest(http.MethodPost, prefix+"/auth/password-reset", strings.NewReader(body))
+	request.Header.Set("Authorization", "Bearer service-secret")
+	request.Header.Set("Origin", "https://app.example")
+	request.Header.Set("Content-Type", "application/json")
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	return response
+}
+
+// Password-reset requests must not enumerate accounts: known and unknown
+// emails get the identical accepted response, only a known email triggers
+// the reset email, and a malformed address is a field-level 422.
+func TestPasswordResetRequestIsGenericAndDeliversOnlyToKnownAccounts(t *testing.T) {
+	service, _ := testIdentity(t)
+	ctx := context.Background()
+	if _, err := service.BootstrapFirstOwner(ctx, identity.BootstrapInput{
+		Email: "owner@example.com", Password: "owner-long-password", WorkspaceName: "Workspace",
+	}, identity.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	mailer := &recordingMailer{}
+	catalog, err := i18n.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := New(service, "service-secret", "https://app.example",
+		WithPasswordResetDelivery(mailer, catalog, "https://app.example"))
+
+	known := passwordResetRequest(t, handler, `{"email":"Owner@Example.com"}`)
+	if known.Code != http.StatusAccepted {
+		t.Fatalf("known email status = %d, want 202: %s", known.Code, known.Body.String())
+	}
+	if len(mailer.sends) != 1 {
+		t.Fatalf("known email sends = %d, want 1", len(mailer.sends))
+	}
+	if mailer.sends[0].to != "owner@example.com" {
+		t.Fatalf("reset email recipient = %q, want normalized owner@example.com", mailer.sends[0].to)
+	}
+	link := "https://app.example/password-reset/"
+	idx := strings.Index(mailer.sends[0].body, link)
+	if idx < 0 {
+		t.Fatalf("reset email body %q missing %s link", mailer.sends[0].body, link)
+	}
+	secret := strings.FieldsFunc(mailer.sends[0].body[idx+len(link):], func(r rune) bool {
+		return r == ' ' || r == '\n' || r == '\r' || r == '\t'
+	})[0]
+	if err := service.CompletePasswordReset(ctx, secret, "replacement-password", identity.AuditContext{}); err != nil {
+		t.Fatalf("emailed secret does not complete a reset: %v", err)
+	}
+
+	unknown := passwordResetRequest(t, handler, `{"email":"nobody@example.com"}`)
+	if unknown.Code != http.StatusAccepted || unknown.Body.String() != known.Body.String() {
+		t.Fatalf("unknown email = %d %s, want identical 202 %s", unknown.Code, unknown.Body.String(), known.Body.String())
+	}
+	if len(mailer.sends) != 1 {
+		t.Fatalf("unknown email sends = %d total, want still 1", len(mailer.sends))
+	}
+
+	for _, email := range []string{"not-an-email", "", "a@@example.com", "missing-at.example.com"} {
+		body, _ := json.Marshal(map[string]string{"email": email})
+		response := passwordResetRequest(t, handler, string(body))
+		if response.Code != http.StatusUnprocessableEntity || decodeJSON(t, response)["code"] != "invalid-email" {
+			t.Fatalf("email %q = %d %s, want 422 invalid-email", email, response.Code, response.Body.String())
+		}
+	}
+	if len(mailer.sends) != 1 {
+		t.Fatalf("invalid emails sends = %d total, want still 1", len(mailer.sends))
+	}
+
+	request := httptest.NewRequest(http.MethodPost, prefix+"/auth/password-reset", strings.NewReader(`{"email":"owner@example.com"}`))
+	request.Header.Set("Authorization", "Bearer service-secret")
+	request.Header.Set("Origin", "https://app.example.attacker.test")
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusForbidden {
+		t.Fatalf("cross-origin request status = %d, want 403", response.Code)
+	}
+
+	// Without delivery configured the generic acceptance still holds.
+	bare := New(service, "service-secret", "https://app.example")
+	if response := passwordResetRequest(t, bare, `{"email":"owner@example.com"}`); response.Code != http.StatusAccepted {
+		t.Fatalf("no-mailer status = %d, want 202: %s", response.Code, response.Body.String())
 	}
 }
