@@ -1,9 +1,17 @@
 import { createFileRoute } from '@tanstack/react-router'
+import { Toggle } from '../components/ui/toggle'
 
 export const Route = createFileRoute('/')({
   component: Home,
 })
 
 function Home() {
-  return <main><h1>Application starter</h1><p>TanStack Start frontend is running.</p></main>
+  return <main className="starter">
+    <h1>Application starter</h1>
+    <p>TanStack Start frontend is running.</p>
+    <section aria-labelledby="toggle-heading">
+      <h2 id="toggle-heading">UI SDK example</h2>
+      <Toggle>Pin</Toggle>
+    </section>
+  </main>
 }
