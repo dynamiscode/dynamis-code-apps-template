@@ -1,6 +1,6 @@
 import { createFileRoute, getRouteApi, useRouterState } from '@tanstack/react-router'
-import type { WorkspaceSettingsLanding } from '../../../server/private-ui-types'
-import { loadWorkspaceSettings } from '../../../server/workspace-settings'
+import type { WorkspaceSettingsLanding } from '../../../../server/private-ui-types'
+import { loadWorkspaceSettings } from '../../../../server/workspace-settings'
 
 type Locale = 'en' | 'es'
 type Feature = 'clients' | 'transactions' | 'files'
@@ -106,7 +106,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
 
 const rootApi = getRouteApi('__root__')
 
-export const Route = createFileRoute('/workspaces/$workspaceId/settings')({
+export const Route = createFileRoute('/workspaces/$workspaceId/settings/')({
   loader: ({ params }) => {
     const workspaceId = Number(params.workspaceId)
     if (!Number.isInteger(workspaceId) || workspaceId <= 0) return Promise.resolve({ status: 'denied' as const })

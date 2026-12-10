@@ -25,17 +25,21 @@ import (
 const prefix = "/_internal/ui/v1"
 
 type Handler struct {
-	identity       *identity.Service
-	home           *engagement.Service
-	oidc           *identity.OIDCRegistry
-	intake         *intake.Service
-	secret         string
-	origin         string
-	setupTokenHash string
-	resetMailer    appmail.Sender
-	resetCatalog   *i18n.Catalog
-	resetPublicURL string
-	mcpResource    string
+	identity              *identity.Service
+	home                  *engagement.Service
+	oidc                  *identity.OIDCRegistry
+	intake                *intake.Service
+	secret                string
+	origin                string
+	setupTokenHash        string
+	resetMailer           appmail.Sender
+	resetCatalog          *i18n.Catalog
+	resetPublicURL        string
+	presetMailer          appmail.Sender
+	presetCatalog         *i18n.Catalog
+	presetPublicURL       string
+	presetDeliveryEnabled bool
+	mcpResource           string
 }
 
 // Option configures optional Handler dependencies.
@@ -63,6 +67,18 @@ func WithPasswordResetDelivery(mailer appmail.Sender, catalog *i18n.Catalog, pub
 		h.resetMailer = mailer
 		h.resetCatalog = catalog
 		h.resetPublicURL = publicURL
+	}
+}
+
+// WithPresetInvitationDelivery enables managed-invitation email delivery for
+// preset invitations. enabled reports whether a mailer is configured; when
+// false the invitation link still returns with a delivery warning.
+func WithPresetInvitationDelivery(mailer appmail.Sender, catalog *i18n.Catalog, publicURL string, enabled bool) Option {
+	return func(h *Handler) {
+		h.presetMailer = mailer
+		h.presetCatalog = catalog
+		h.presetPublicURL = publicURL
+		h.presetDeliveryEnabled = enabled
 	}
 }
 
@@ -111,6 +127,9 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/home", h.workspaceHome)
 	}
 	mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings", h.workspaceSettingsLanding)
+	mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/managed-workspaces/preset-invitations", h.presetInvitationContext)
+	mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/managed-workspaces/preset-invitations/review", h.reviewPresetInvitation)
+	mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/managed-workspaces/preset-invitations/send", h.sendPresetInvitation)
 	mux.HandleFunc("PATCH "+prefix+"/account/locale", h.locale)
 	mux.HandleFunc("GET "+prefix+"/account", h.accountContext)
 	mux.HandleFunc("PATCH "+prefix+"/account", h.accountProfile)
