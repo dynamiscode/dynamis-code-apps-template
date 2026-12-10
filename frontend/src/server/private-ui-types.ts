@@ -118,3 +118,6 @@ export type PresetInvitationReviewResult = components['schemas']['PresetInvitati
 export type PresetInvitationSendRequest = components['schemas']['PresetInvitationSendRequest']
 export type PresetInvitationSendResult = components['schemas']['PresetInvitationSendResult']
 export type PresetInvitationValidationProblem = components['schemas']['PresetInvitationValidationProblem']
+export type FileCopyContext = components['schemas']['FileCopyContext']
+export type FileCopyRequest = components['schemas']['FileCopyRequest']
+export type FileCopyResult = components['schemas']['FileCopyResult']
