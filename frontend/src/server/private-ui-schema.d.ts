@@ -2341,6 +2341,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/engagements/new": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getNewEngagementContext"];
+        put?: never;
+        post: operations["createNewEngagement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspaceId}/settings/engagement-stages": {
         parameters: {
             query?: never;
@@ -4514,6 +4530,53 @@ export interface components {
             fields: components["schemas"]["ClientField"][];
             filters: components["schemas"]["ClientFilter"][];
             match: string;
+        };
+        NewEngagementStage: {
+            id: string;
+            name: string;
+        };
+        NewEngagementClientOption: {
+            id: string;
+            displayName: string;
+        };
+        NewEngagementContext: {
+            workspaceId: number;
+            canManageFields: boolean;
+            invalidClient: boolean;
+            selectedClient: components["schemas"]["NewEngagementClientOption"] | null;
+            stages: components["schemas"]["NewEngagementStage"][];
+            clients: components["schemas"]["NewEngagementClientOption"][];
+            total: number;
+            page: number;
+            search: string;
+        };
+        CreatedEngagement: {
+            id: string;
+            name: string;
+            clientId: string;
+            stageId: string;
+            notes: string;
+        };
+        CreateNewEngagementRequest: {
+            name: string;
+            clientId: string;
+            stageId: string;
+            notes: string;
+        };
+        CreateNewEngagementResult: {
+            engagement: components["schemas"]["CreatedEngagement"];
+        };
+        NewEngagementValidationProblem: {
+            type: string;
+            title: string;
+            status: number;
+            detail: string;
+            instance: string;
+            code: string;
+            requestId: string;
+            fields?: {
+                [key: string]: string;
+            };
         };
     };
     responses: {
@@ -9676,6 +9739,72 @@ export interface operations {
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
             422: components["schemas"]["NewClientValidationProblem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getNewEngagementContext: {
+        parameters: {
+            query?: {
+                client?: string;
+                q?: string;
+                page?: number;
+            };
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description New engagement facts from Go */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewEngagementContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    createNewEngagement: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateNewEngagementRequest"];
+            };
+        };
+        responses: {
+            /** @description Engagement created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateNewEngagementResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["schemas"]["NewEngagementValidationProblem"];
             500: components["responses"]["Problem"];
         };
     };
