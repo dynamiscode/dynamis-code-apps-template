@@ -677,6 +677,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/settings/managed-workspaces/presets/apply/{targetId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPresetApplyContext"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/managed-workspaces/presets/apply/{targetId}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["previewPresetApply"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/managed-workspaces/presets/apply/{targetId}/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["applyPreset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1157,6 +1205,70 @@ export interface components {
         };
         AttestWorkspaceCreatorResult: {
             recorded: boolean;
+        };
+        ManagementRight: {
+            exercise: boolean;
+            delegate: boolean;
+        };
+        ManagementGrants: {
+            limits: components["schemas"]["ManagementRight"];
+            features: components["schemas"]["ManagementRight"];
+            connections: components["schemas"]["ManagementRight"];
+        };
+        PresetLimit: {
+            /** @enum {string} */
+            action: "set" | "reset";
+            value?: number;
+        };
+        ManagementPresetControls: {
+            preset_id?: string;
+            grants?: components["schemas"]["ManagementGrants"];
+            descendants?: components["schemas"]["PresetLimit"];
+            memberships?: components["schemas"]["PresetLimit"];
+            clients?: components["schemas"]["PresetLimit"];
+            retainedBytes?: components["schemas"]["PresetLimit"];
+            features?: {
+                [key: string]: "set" | "reset";
+            };
+            /** @enum {string} */
+            connection?: "set" | "reset";
+        };
+        PresetConnectionSummary: {
+            provider: string;
+            senderAddress: string;
+            senderName: string;
+        };
+        PresetApplyPreset: {
+            id: number;
+            key: string;
+            name: string;
+            description: string;
+            controls: components["schemas"]["ManagementPresetControls"];
+        };
+        PresetApplyContext: {
+            workspaceId: number;
+            targetId: number;
+            targetName: string;
+            presets: components["schemas"]["PresetApplyPreset"][];
+            features: string[];
+        };
+        PresetPreviewRequest: {
+            controls: components["schemas"]["ManagementPresetControls"];
+        };
+        PresetPreviewResult: {
+            reviewToken: string;
+            requiresApproval: boolean;
+            controls: components["schemas"]["ManagementPresetControls"];
+            connection: components["schemas"]["PresetConnectionSummary"] | null;
+        };
+        PresetApplyRequest: {
+            controls: components["schemas"]["ManagementPresetControls"];
+            reviewToken: string;
+        };
+        PresetApplyResult: {
+            /** @enum {string} */
+            status: "applied" | "pending-approval";
+            expiresAt?: string;
         };
     };
     responses: {
@@ -2492,6 +2604,97 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getPresetApplyContext: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                targetId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Target workspace, saved presets, and installed features for the preset editor */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PresetApplyContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    previewPresetApply: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                targetId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PresetPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Reviewed preset snapshot with single-use review token */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PresetPreviewResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    applyPreset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                targetId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PresetApplyRequest"];
+            };
+        };
+        responses: {
+            /** @description Applied snapshot or pending owner approval */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PresetApplyResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };
     };

@@ -1,4 +1,4 @@
-import { createFileRoute, getRouteApi, useRouterState } from '@tanstack/react-router'
+import { Outlet, createFileRoute, getRouteApi, useRouterState } from '@tanstack/react-router'
 import type { WorkspaceSettingsLanding } from '../../../server/private-ui-types'
 import { loadWorkspaceSettings } from '../../../server/workspace-settings'
 
@@ -144,6 +144,8 @@ function WorkspaceSettingsPage() {
   const landing: WorkspaceSettingsLanding = data.landing
   const permissions = new Set(landing.permissions)
   const base = `/workspaces/${landing.workspaceId}`
+  // Nested settings screens render in place of the landing below.
+  if (pathname !== `${base}/settings`) return <Outlet />
   const visible = (section: Section): boolean => {
     if (section.always) return true
     if (section.feature && !landing.features[section.feature]) return false

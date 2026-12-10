@@ -2457,6 +2457,191 @@
           }
         }
       }
+    },
+    "/workspaces/{workspaceId}/settings/managed-workspaces/presets/apply/{targetId}": {
+      "get": {
+        "operationId": "getPresetApplyContext",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "targetId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Target workspace, saved presets, and installed features for the preset editor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PresetApplyContext"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/settings/managed-workspaces/presets/apply/{targetId}/preview": {
+      "post": {
+        "operationId": "previewPresetApply",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "targetId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PresetPreviewRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Reviewed preset snapshot with single-use review token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PresetPreviewResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/settings/managed-workspaces/presets/apply/{targetId}/apply": {
+      "post": {
+        "operationId": "applyPreset",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "targetId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PresetApplyRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Applied snapshot or pending owner approval",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PresetApplyResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -4350,6 +4535,262 @@
           }
         },
         "additionalProperties": false
+      },
+      "ManagementRight": {
+        "type": "object",
+        "required": [
+          "exercise",
+          "delegate"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "exercise": {
+            "type": "boolean"
+          },
+          "delegate": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ManagementGrants": {
+        "type": "object",
+        "required": [
+          "limits",
+          "features",
+          "connections"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "limits": {
+            "$ref": "#/components/schemas/ManagementRight"
+          },
+          "features": {
+            "$ref": "#/components/schemas/ManagementRight"
+          },
+          "connections": {
+            "$ref": "#/components/schemas/ManagementRight"
+          }
+        }
+      },
+      "PresetLimit": {
+        "type": "object",
+        "required": [
+          "action"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "set",
+              "reset"
+            ]
+          },
+          "value": {
+            "type": "integer"
+          }
+        }
+      },
+      "ManagementPresetControls": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "preset_id": {
+            "type": "string"
+          },
+          "grants": {
+            "$ref": "#/components/schemas/ManagementGrants"
+          },
+          "descendants": {
+            "$ref": "#/components/schemas/PresetLimit"
+          },
+          "memberships": {
+            "$ref": "#/components/schemas/PresetLimit"
+          },
+          "clients": {
+            "$ref": "#/components/schemas/PresetLimit"
+          },
+          "retainedBytes": {
+            "$ref": "#/components/schemas/PresetLimit"
+          },
+          "features": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "enum": [
+                "set",
+                "reset"
+              ]
+            }
+          },
+          "connection": {
+            "type": "string",
+            "enum": [
+              "set",
+              "reset"
+            ]
+          }
+        }
+      },
+      "PresetConnectionSummary": {
+        "type": "object",
+        "required": [
+          "provider",
+          "senderAddress",
+          "senderName"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "senderAddress": {
+            "type": "string"
+          },
+          "senderName": {
+            "type": "string"
+          }
+        }
+      },
+      "PresetApplyPreset": {
+        "type": "object",
+        "required": [
+          "id",
+          "key",
+          "name",
+          "description",
+          "controls"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "key": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "controls": {
+            "$ref": "#/components/schemas/ManagementPresetControls"
+          }
+        }
+      },
+      "PresetApplyContext": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "targetId",
+          "targetName",
+          "presets",
+          "features"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "workspaceId": {
+            "type": "integer"
+          },
+          "targetId": {
+            "type": "integer"
+          },
+          "targetName": {
+            "type": "string"
+          },
+          "presets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PresetApplyPreset"
+            }
+          },
+          "features": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "PresetPreviewRequest": {
+        "type": "object",
+        "required": [
+          "controls"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "controls": {
+            "$ref": "#/components/schemas/ManagementPresetControls"
+          }
+        }
+      },
+      "PresetPreviewResult": {
+        "type": "object",
+        "required": [
+          "reviewToken",
+          "requiresApproval",
+          "controls",
+          "connection"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "reviewToken": {
+            "type": "string"
+          },
+          "requiresApproval": {
+            "type": "boolean"
+          },
+          "controls": {
+            "$ref": "#/components/schemas/ManagementPresetControls"
+          },
+          "connection": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PresetConnectionSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "PresetApplyRequest": {
+        "type": "object",
+        "required": [
+          "controls",
+          "reviewToken"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "controls": {
+            "$ref": "#/components/schemas/ManagementPresetControls"
+          },
+          "reviewToken": {
+            "type": "string"
+          }
+        }
+      },
+      "PresetApplyResult": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "applied",
+              "pending-approval"
+            ]
+          },
+          "expiresAt": {
+            "type": "string"
+          }
+        }
       }
     },
     "responses": {
