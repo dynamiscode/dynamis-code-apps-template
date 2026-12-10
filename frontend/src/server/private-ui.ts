@@ -3,7 +3,7 @@ import type { Problem } from './private-ui-types'
 const env = (globalThis as typeof globalThis & { process?: { env?: Record<string, string | undefined> } }).process?.env
 const baseURL = env?.PRIVATE_UI_API_URL
 const serviceCredential = env?.PRIVATE_UI_SERVICE_CREDENTIAL
-const publicOrigin = env?.PUBLIC_ORIGIN
+export const publicOrigin = env?.PUBLIC_ORIGIN
 
 export type PrivateUIRequest = {
   path: string
@@ -14,6 +14,11 @@ export type PrivateUIRequest = {
   unauthenticated?: boolean
   mfaChallenge?: string
   mfaCsrfCookie?: string
+  oidcFlow?: string
+  oidcBrowser?: string
+  oidcState?: string
+  oidcVerifier?: string
+  oidcNonce?: string
   origin?: string
   requestId?: string
   body?: BodyInit
@@ -37,6 +42,11 @@ export async function privateUIFetch(input: PrivateUIRequest): Promise<Response>
   if (input.setupCsrfCookie) cookies.push(`setup_csrf=${input.setupCsrfCookie}`)
   if (input.mfaChallenge) cookies.push(`mfa_challenge=${input.mfaChallenge}`)
   if (input.mfaCsrfCookie) cookies.push(`mfa_csrf=${input.mfaCsrfCookie}`)
+  if (input.oidcFlow) cookies.push(`oidc_flow=${input.oidcFlow}`)
+  if (input.oidcBrowser) cookies.push(`oidc_browser=${input.oidcBrowser}`)
+  if (input.oidcState) cookies.push(`oidc_state=${input.oidcState}`)
+  if (input.oidcVerifier) cookies.push(`oidc_verifier=${input.oidcVerifier}`)
+  if (input.oidcNonce) cookies.push(`oidc_nonce=${input.oidcNonce}`)
   if (cookies.length > 0) headers.set('Cookie', cookies.join('; '))
   if (input.requestId) headers.set('X-Request-ID', input.requestId)
   if (input.body !== undefined) headers.set('Content-Type', 'application/json')

@@ -1,6 +1,6 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
-import type { AccountContext, AccountUser, Problem, UpdateAccountRequest, UpdateNotificationPreferenceRequest } from './private-ui-types'
+import type { AccountContext, AccountUser, Problem, SetAccountLocaleRequest, UpdateAccountRequest, UpdateNotificationPreferenceRequest } from './private-ui-types'
 import { privateUIFetch, readProblem } from './private-ui'
 import { clearSessionCookies } from './session'
 
@@ -62,6 +62,26 @@ export const updateNotificationPreference = createServerFn({ method: 'POST' })
     const { csrf, ...body } = data
     const response = await privateUIFetch({
       path: '/_internal/ui/v1/account/notification-preferences',
+      method: 'PATCH',
+      session: getCookies()['__Host-session'],
+      csrf,
+      origin: getRequestHeader('origin'),
+      requestId: getRequestHeader('x-request-id'),
+      body: JSON.stringify(body),
+    })
+    if (response.status === 401) clearSessionCookies()
+    return { status: response.status, problem: response.ok ? null : ((await readProblem(response)) ?? null) }
+  })
+
+export type UpdateAccountLocaleResult = { status: number; problem: Problem | null }
+
+export const updateAccountLocale = createServerFn({ method: 'POST' })
+  .validator((input: SetAccountLocaleRequest & { csrf: string }) => input)
+  .handler(async ({ data }): Promise<UpdateAccountLocaleResult> => {
+    setResponseHeader('Cache-Control', 'private, no-store')
+    const { csrf, ...body } = data
+    const response = await privateUIFetch({
+      path: '/_internal/ui/v1/account/locale',
       method: 'PATCH',
       session: getCookies()['__Host-session'],
       csrf,
