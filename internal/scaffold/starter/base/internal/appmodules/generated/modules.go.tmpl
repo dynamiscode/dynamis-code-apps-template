@@ -3,6 +3,9 @@ package generated
 import (
 	"{{.Module}}/internal/appmodules/base"
 	"{{.Module}}/internal/bootstrap"
+	"{{.Module}}/internal/i18n"
+	appmail "{{.Module}}/internal/platform/mail"
+	"{{.Module}}/internal/uiapi"
 {{if or .Agent .Files .Clients}}	"{{.Module}}/internal/platform/config"
 {{end}}	"{{.Module}}/internal/platform/database"
 	"{{.Module}}/internal/appmodules/core"
@@ -25,21 +28,15 @@ func Compose(baseServices *base.Services{{if .Agent}}, agentConfig config.AgentC
 	if err != nil {
 		return err
 	}
-{{end}}{{if .Agent}}	coreServices, err := core.Compose(baseServices)
-{{else if .Catalog}}	_, err = core.Compose(baseServices)
-{{else}}	_, err := core.Compose(baseServices)
-{{end}}
+{{end}}	coreServices, err := core.Compose(baseServices)
 	if err != nil {
 		return err
 	}
-{{if .Files}}{{if .Clients}}	fileServices, err := files.Compose(baseServices, filesConfig)
+{{if .Files}}	fileServices, err := files.Compose(baseServices, filesConfig)
 	if err != nil {
 		return err
 	}
-{{else}}	if _, err := files.Compose(baseServices, filesConfig); err != nil {
-		return err
-	}
-{{end}}{{end}}{{if .Clients}}	clientServices, err := clients.Compose(baseServices, coreServices, clientsConfig)
+{{end}}{{if .Clients}}	clientServices, err := clients.Compose(baseServices, coreServices, clientsConfig)
 	if err != nil {
 		return err
 	}
@@ -71,7 +68,47 @@ func Compose(baseServices *base.Services{{if .Agent}}, agentConfig config.AgentC
 {{end}}	if err := agent.Register(baseServices, agentServices); err != nil {
 		return err
 	}
-{{end}}	return nil
+{{end}}	catalog, err := i18n.New()
+	if err != nil {
+		return err
+	}
+	opts := []uiapi.Option{
+		uiapi.WithSetupToken(baseServices.Config.Bootstrap.SetupToken),
+		uiapi.WithOIDC(baseServices.OIDC),
+		uiapi.WithPasswordResetDelivery(baseServices.Mailer, catalog, baseServices.Config.PublicURL),
+		uiapi.WithPresetInvitationDelivery(baseServices.Mailer, catalog, baseServices.Config.PublicURL, appmail.Enabled(baseServices.Mailer)),
+		uiapi.WithInvitationDelivery(baseServices.Mailer, catalog, baseServices.Config.PublicURL),
+		uiapi.WithManagedConnections(coreServices.Mailer),
+		uiapi.WithWebhooks(coreServices.Webhooks),
+		uiapi.WithWorkspaceEmail(coreServices.Mailer),
+		uiapi.WithWorkspaceExport(coreServices.Portability),
+		uiapi.WithProvisioningPublicURL(baseServices.Config.PublicURL),
+		uiapi.WithCurrencySettings(coreServices.Currency),
+{{if .Files}}		uiapi.WithFiles(fileServices.Files),
+{{end}}{{if .Clients}}		uiapi.WithIntake(clientServices.Intake),
+		uiapi.WithNewClient(clientServices.Clients),
+		uiapi.WithClientsList(clientServices.Clients),
+		uiapi.WithClientDetail(clientServices.Clients),
+		uiapi.WithClientFields(clientServices.Clients),
+		uiapi.WithNewEngagement(clientServices.Engagement, clientServices.Clients),
+		uiapi.WithEngagementsList(clientServices.Engagement),
+{{end}}{{if .Catalog}}		uiapi.WithCatalog(catalogServices.Catalog, coreServices.Currency),
+{{end}}{{if .Transactions}}		uiapi.WithPaymentMethods(transactionServices.Transactions),
+		uiapi.WithTransactionSettings(transactionServices.Transactions),
+		uiapi.WithExpenseCategories(transactionServices.Transactions),
+		uiapi.WithTransactions(transactionServices.Transactions, clientServices.Clients),
+{{end}}{{if and .Clients .Catalog}}		uiapi.WithReminderAuthority(clientCatalogScheduling),
+{{end}}{{if .Catalog}}		uiapi.WithScheduling(coreServices.Scheduling, catalogServices.Scheduling, {{if .Clients}}clientCatalogScheduling{{else}}nil{{end}}, catalogServices.Catalog),
+{{end}}	}
+{{if .Agent}}	if agentConfig.MCP.OAuthBuiltIn {
+		opts = append(opts, uiapi.WithMCPOAuth(agentConfig.MCP.OAuthResourceURL))
+	}
+{{end}}{{if .Clients}}	handler := uiapi.NewWithEngagement(baseServices.Identity, clientServices.Engagement, baseServices.Config.PrivateUIServiceCredential, baseServices.Config.PublicURL, opts...)
+{{else}}	handler := uiapi.New(baseServices.Identity, baseServices.Config.PrivateUIServiceCredential, baseServices.Config.PublicURL, opts...)
+{{end}}	if err := baseServices.Router.Handle("/_internal/ui/v1/", handler); err != nil {
+		return err
+	}
+	return nil
 }
 
 func Plan({{if .Agent}}agentConfig config.AgentConfig{{end}}{{if .Files}}{{if .Agent}}, {{end}}filesConfig config.FilesConfig{{end}}{{if .Clients}}{{if or .Agent .Files}}, {{end}}clientsConfig config.ClientsConfig{{end}}) bootstrap.Plan {
