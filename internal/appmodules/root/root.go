@@ -100,8 +100,12 @@ func compose(shared *base.Services, slot *handlerSlot, cfg config.RootConfig) er
 	if err != nil {
 		return fmt.Errorf("compose password-reset catalog: %w", err)
 	}
+	mcpOAuthResource := ""
+	if cfg.MCP.OAuthBuiltIn {
+		mcpOAuthResource = cfg.MCP.OAuthResourceURL
+	}
 	mux := http.NewServeMux()
-	mux.Handle("/_internal/ui/v1/", uiapi.NewWithEngagement(shared.Identity, clientServices.Engagement, cfg.PrivateUIServiceCredential, cfg.PublicURL, uiapi.WithSetupToken(cfg.Bootstrap.SetupToken), uiapi.WithOIDC(shared.OIDC), uiapi.WithPasswordResetDelivery(shared.Mailer, resetCatalog, cfg.PublicURL)))
+	mux.Handle("/_internal/ui/v1/", uiapi.NewWithEngagement(shared.Identity, clientServices.Engagement, cfg.PrivateUIServiceCredential, cfg.PublicURL, uiapi.WithSetupToken(cfg.Bootstrap.SetupToken), uiapi.WithOIDC(shared.OIDC), uiapi.WithPasswordResetDelivery(shared.Mailer, resetCatalog, cfg.PublicURL), uiapi.WithMCPOAuth(mcpOAuthResource)))
 	mux.Handle("/", handler)
 	slot.handler = mux
 	return shared.RegisterWorker(workspaceLifecycleWorker(shared, fileServices.Files))
