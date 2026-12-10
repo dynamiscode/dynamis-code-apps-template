@@ -1,14 +1,22 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
-import { requiresPlainSource } from './notes-source.ts'
+import { canAttemptVisual, sameMarkdownStructure } from './notes-source.ts'
 
-test('only plain single-line words enter the visual editor', () => {
-  for (const value of ['', 'Hello', 'Hola mundo', 'Résumé 123']) assert.equal(requiresPlainSource(value), false, value)
-  for (const value of [
-    '  leading space', 'trailing space ', 'two  spaces', 'line one\nline two',
-    '# heading', '**bold**', '~~strike~~', '- [x] task', '[link](https://example.com)',
-    '| a | b |\n| - | - |\n| c | d |', '```js\nalert(1)\n```',
-    '[^note]: footnote', '<script>alert(1)</script>', '![image](data:text/html,x)',
-    '[reference][id]\n\n[id]: https://example.com', 'escaped \\* marker',
-  ]) assert.equal(requiresPlainSource(value), true, value)
+test('allows supported GFM to be checked and keeps unsafe features in source', () => {
+  for (const value of ['# heading', '**bold**', '~~strike~~', '- [x] task', '[link](https://example.com)', '| a | b |\n| - | - |\n| c | d |', '```js\nalert(1)\n```']) {
+    assert.equal(canAttemptVisual(value), true, value)
+  }
+  for (const value of ['[^note]: footnote\n\n[^note]', '<script>alert(1)</script>', '![image](data:text/html,x)', '[ref][id]\n\n[id]: https://example.com', '[x](javascript:alert(1))']) {
+    assert.equal(canAttemptVisual(value), false, value)
+  }
+})
+
+test('compares GFM meaning rather than source spelling', () => {
+  assert.equal(sameMarkdownStructure('**bold**', '__bold__'), true)
+  assert.equal(sameMarkdownStructure('- one\n- two', '* one\n* two'), true)
+  assert.equal(sameMarkdownStructure('[x](https://safe.test)', '[x](https://other.test)'), false)
+  assert.equal(sameMarkdownStructure('~~deleted~~', 'deleted'), false)
+  assert.equal(sameMarkdownStructure('- [x] done', '- [ ] done'), false)
+  assert.equal(sameMarkdownStructure('| a |\n| - |\n| b |', '| a |\n| - |\n| c |'), false)
+  assert.equal(sameMarkdownStructure('<script>alert(1)</script>', ''), false)
 })
