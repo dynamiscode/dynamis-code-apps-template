@@ -1,0 +1,636 @@
+import { useEffect, useRef, useState } from 'react'
+import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
+import {
+  addClientTimelineEntry,
+  archiveClient,
+  clearClientValue,
+  loadClientDetail,
+  setClientValue,
+  unarchiveClient,
+  updateClientField,
+} from '../../../../server/client-detail'
+import type { ClientDetailOutcome } from '../../../../server/client-detail'
+import type { ClientDetailValue } from '../../../../server/private-ui-types'
+
+type Locale = 'en' | 'es'
+
+// Legacy client-detail strings, kept word for word in both locales.
+const LABELS: Record<Locale, Record<string, string>> = {
+  en: {
+    back: 'Back to clients', title: 'Clients', displayName: 'Display name', email: 'Email', phone: 'Phone', notes: 'Notes',
+    optional: '(optional)', edit: 'Edit', save: 'Save value', cancel: 'Cancel', saving: 'Saving…',
+    valueNone: 'Not set', readOnly: 'You can view clients you have access to.',
+    customFields: 'Custom fields', valuesNone: 'No custom fields are defined yet.',
+    clear: 'Clear value', chooseValue: 'Choose a value', yes: 'Yes', no: 'No',
+    possibleDuplicate: 'Possible duplicate client. Review existing clients before proceeding.',
+    archivedStatus: 'This client is archived. It is hidden from the default list.',
+    archive: 'Archive', unarchive: 'Unarchive', manageFields: 'Manage custom fields',
+    archiveConfirm: 'Archive this client? It will be hidden from the active list and can be restored.',
+    changed: 'This client changed. Review the current values and try again.',
+    nameRequired: 'The display name is required.', emailInvalid: 'The email address is invalid.',
+    valueRequired: 'Enter a value. To remove a value, use Clear.', valueInvalid: 'The value is invalid.',
+    valueOption: "Choose one of this field's options.", fieldArchived: 'This custom field is archived.',
+    invalid: 'The client values are invalid.', forbidden: 'You do not have permission to make this change.',
+    failure: 'Something went wrong. Try again.',
+    denied: 'Workspace not available', deniedBody: 'This workspace is not available with your current permissions.',
+    timeline: 'Timeline', timelineEmpty: 'No timeline entries yet.', timelineAdd: 'Add entry',
+    timelineText: 'Text', timelineType: 'Type', timelineChannel: 'Channel', timelineAuthor: 'Author',
+    timelineDeletedAuthor: 'Deleted user', timelineCorrects: 'Corrects entry', timelineNone: 'None',
+    timelineRequired: 'Text is required.', timelineLong: 'Text must be 2,000 characters or fewer.',
+    timelineTypeError: 'Choose a valid entry type.', timelineChannelError: 'Choose a valid channel.',
+    timelineCorrectionError: 'Choose an entry from this client.', timelineInvalid: 'The entry is invalid.',
+    previous: 'Previous page', next: 'Next page', reload: 'Reload',
+    engagements: 'Engagements', engagementsEmpty: 'No work yet.', stage: 'Stage',
+    newEngagement: 'Create engagement', noOpenStage: 'The workspace has no open stage.',
+    setupStages: 'Set up stages', askAdmin: 'Ask a workspace administrator to set up an open stage.',
+  },
+  es: {
+    back: 'Volver a clientes', title: 'Clientes', displayName: 'Nombre para mostrar', email: 'Correo electrónico', phone: 'Teléfono', notes: 'Notas',
+    optional: '(opcional)', edit: 'Editar', save: 'Guardar valor', cancel: 'Cancelar', saving: 'Guardando…',
+    valueNone: 'Sin establecer', readOnly: 'Puedes ver los clientes a los que tienes acceso.',
+    customFields: 'Campos personalizados', valuesNone: 'Aún no hay campos personalizados definidos.',
+    clear: 'Borrar valor', chooseValue: 'Elige un valor', yes: 'Sí', no: 'No',
+    possibleDuplicate: 'Posible cliente duplicado. Revisa los clientes existentes antes de continuar.',
+    archivedStatus: 'Este cliente está archivado. No aparece en la lista predeterminada.',
+    archive: 'Archivar', unarchive: 'Desarchivar', manageFields: 'Administrar campos personalizados',
+    archiveConfirm: '¿Archivar este cliente? Se ocultará de la lista activa y podrá restaurarse.',
+    changed: 'Este cliente cambió. Revisa los valores actuales e inténtalo de nuevo.',
+    nameRequired: 'El nombre para mostrar es obligatorio.', emailInvalid: 'La dirección de correo electrónico no es válida.',
+    valueRequired: 'Escribe un valor. Para quitar un valor, usa Borrar.', valueInvalid: 'El valor no es válido.',
+    valueOption: 'Elija una de las opciones de este campo.', fieldArchived: 'Este campo personalizado está archivado.',
+    invalid: 'Los valores del cliente no son válidos.', forbidden: 'No tienes permiso para hacer este cambio.',
+    failure: 'Algo salió mal. Vuelve a intentarlo.',
+    denied: 'Espacio de trabajo no disponible', deniedBody: 'Este espacio de trabajo no está disponible con tus permisos actuales.',
+    timeline: 'Cronología', timelineEmpty: 'Aún no hay entradas en la cronología.', timelineAdd: 'Agregar entrada',
+    timelineText: 'Texto', timelineType: 'Tipo', timelineChannel: 'Canal', timelineAuthor: 'Autor',
+    timelineDeletedAuthor: 'Usuario eliminado', timelineCorrects: 'Corrige la entrada', timelineNone: 'Ninguna',
+    timelineRequired: 'El texto es obligatorio.', timelineLong: 'El texto debe tener 2.000 caracteres o menos.',
+    timelineTypeError: 'Elige un tipo de entrada válido.', timelineChannelError: 'Elige un canal válido.',
+    timelineCorrectionError: 'Elige una entrada de este cliente.', timelineInvalid: 'La entrada no es válida.',
+    previous: 'Página anterior', next: 'Página siguiente', reload: 'Recargar',
+    engagements: 'Gestiones', engagementsEmpty: 'Aún no hay trabajo.', stage: 'Etapa',
+    newEngagement: 'Crear gestión', noOpenStage: 'El espacio de trabajo no tiene una etapa abierta.',
+    setupStages: 'Configurar etapas', askAdmin: 'Pide a un administrador del espacio de trabajo que agregue una etapa abierta.',
+  },
+}
+
+const TYPE_LABELS: Record<Locale, Record<string, string>> = {
+  en: { note: 'Note', call: 'Call', visit: 'Visit', document: 'Document', update: 'Update', change: 'Change', delay: 'Delay' },
+  es: { note: 'Nota', call: 'Llamada', visit: 'Visita', document: 'Documento', update: 'Actualización', change: 'Cambio', delay: 'Demora' },
+}
+const CHANNEL_LABELS: Record<Locale, Record<string, string>> = {
+  en: { '': 'None', phone: 'Phone', whatsapp: 'WhatsApp', email: 'Email', in_person: 'In person', other: 'Other' },
+  es: { '': 'Ninguno', phone: 'Teléfono', whatsapp: 'WhatsApp', email: 'Correo electrónico', in_person: 'En persona', other: 'Otro' },
+}
+
+const rootApi = getRouteApi('__root__')
+
+export const Route = createFileRoute('/workspaces/$workspaceId/clients/$clientId')({
+  validateSearch: (search: Record<string, unknown>) => ({
+    timeline_page: typeof search.timeline_page === 'string' && Number(search.timeline_page) > 0 ? Number(search.timeline_page) : 1,
+  }),
+  loaderDeps: ({ search }) => ({ timelinePage: search.timeline_page }),
+  loader: ({ params, deps }) => {
+    const workspaceId = Number(params.workspaceId)
+    const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/clients/${encodeURIComponent(params.clientId)}`
+    if (!Number.isInteger(workspaceId) || workspaceId <= 0 || !params.clientId) {
+      return Promise.resolve({ status: 'denied' as const })
+    }
+    return loadClientDetail({
+      data: { workspaceId, clientId: params.clientId, timelinePage: deps.timelinePage },
+    }).then((result) => {
+      if (result.status === 'signed-out') {
+        throw redirect({ href: `/login?return_to=${encodeURIComponent(returnTo)}` })
+      }
+      if (result.status === 'ok') return { ...result, headTitle: result.context.client.displayName }
+      return result
+    })
+  },
+  head: ({ loaderData }) => ({
+    meta: [{ title: loaderData?.status === 'ok' ? loaderData.headTitle : 'Client' }],
+  }),
+  component: ClientDetailPage,
+})
+
+type Labels = Record<string, string>
+type ProblemLike = { code?: string; fields?: Record<string, string> } | null
+
+function problemText(labels: Labels, outcome: ClientDetailOutcome<unknown>, kind: 'field' | 'value' | 'timeline'): string {
+  const problem = outcome.problem as ProblemLike
+  const code = problem?.code
+  if (outcome.status === 412 || code === 'client-changed') return labels.changed
+  if (outcome.status === 403 || code === 'client-detail-denied') return labels.forbidden
+  if (code === 'client-field-archived') return labels.fieldArchived
+  const fields = problem?.fields ?? {}
+  if (kind === 'timeline') {
+    if (fields.text?.includes('2000') || fields.text?.includes('2,000') || fields.text?.includes('2.000')) return labels.timelineLong
+    if (fields.text) return labels.timelineRequired
+    if (fields.type) return labels.timelineTypeError
+    if (fields.channel) return labels.timelineChannelError
+    if (fields.correctsId) return labels.timelineCorrectionError
+    return labels.timelineInvalid
+  }
+  if (fields.displayName) return labels.nameRequired
+  if (fields.email) return labels.emailInvalid
+  if (fields.value?.includes('options') || fields.value?.includes('opciones')) return labels.valueOption
+  if (fields.value) return kind === 'value' ? labels.valueRequired : labels.valueInvalid
+  return labels.invalid
+}
+
+function ClientDetailPage() {
+  const data = Route.useLoaderData()
+  const params = Route.useParams()
+  const search = Route.useSearch()
+  const rootData = rootApi.useLoaderData()
+  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const labels = LABELS[locale]
+  const router = useRouter()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [confirmArchive, setConfirmArchive] = useState(false)
+  const errorRef = useRef<HTMLDivElement>(null)
+  const confirmRef = useRef<HTMLButtonElement>(null)
+
+  useEffect(() => { if (error) errorRef.current?.focus() }, [error])
+  useEffect(() => { if (confirmArchive) confirmRef.current?.focus() }, [confirmArchive])
+
+  if (data.status === 'denied') {
+    return (
+      <main role="alert">
+        <h1 className="text-2xl font-bold">{labels.denied}</h1>
+        <p className="mt-2">{labels.deniedBody}</p>
+      </main>
+    )
+  }
+
+  const context = data.status === 'ok' ? data.context : null
+  if (!context) return null
+  const workspaceId = context.workspaceId
+  const clientId = context.client.id || params.clientId
+  const csrf = data.status === 'ok' ? (data.csrf ?? '') : ''
+  const version = context.client.version
+  const base = `/workspaces/${encodeURIComponent(params.workspaceId)}`
+  const refresh = () => router.invalidate()
+
+  async function run<T>(action: () => Promise<ClientDetailOutcome<T>>, kind: 'field' | 'value' | 'timeline'): Promise<boolean> {
+    setBusy(true)
+    setError(null)
+    try {
+      const outcome = await action()
+      if (outcome.status >= 200 && outcome.status < 300) {
+        await refresh()
+        return true
+      }
+      setError(problemText(labels, outcome, kind))
+      return false
+    } catch {
+      setError(labels.failure)
+      return false
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const archived = Boolean(context.client.archivedAt)
+
+  return (
+    <div className="flex flex-col gap-4">
+      <p><a href={`${base}/clients`} className="link">{labels.back}</a></p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <h1 className="min-w-0 break-words text-2xl font-bold">{context.client.displayName}</h1>
+        <div className="flex flex-wrap gap-2">
+          {context.canManageFields ? (
+            <a href={`${base}/settings/client-fields`} className="btn min-h-11">{labels.manageFields}</a>
+          ) : null}
+          {!archived && context.canArchive ? (
+            <button type="button" className="btn min-h-11" disabled={busy} onClick={() => setConfirmArchive(true)}>
+              {labels.archive}
+            </button>
+          ) : null}
+          {archived && context.canRestore ? (
+            <button
+              type="button" className="btn min-h-11" disabled={busy}
+              onClick={() => void run(() => unarchiveClient({ data: { workspaceId, clientId, csrf } }), 'field')}
+            >
+              {labels.unarchive}
+            </button>
+          ) : null}
+        </div>
+      </div>
+
+      {error ? (
+        <div ref={errorRef} tabIndex={-1} role="alert" className="alert alert-error outline-none">
+          <span>{error}</span>
+          {error === labels.changed ? (
+            <button type="button" className="btn btn-sm" onClick={() => window.location.reload()}>{labels.reload}</button>
+          ) : null}
+        </div>
+      ) : null}
+
+      {confirmArchive ? (
+        <section role="alertdialog" aria-labelledby="archive-confirm-title" className="card bg-base-100 p-6 shadow-xl">
+          <h2 id="archive-confirm-title" className="font-semibold">{labels.archiveConfirm}</h2>
+          <p className="mt-1 break-words">{context.client.displayName}</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button
+              ref={confirmRef} type="button" className="btn btn-primary min-h-11" disabled={busy}
+              onClick={async () => {
+                if (await run(() => archiveClient({ data: { workspaceId, clientId, csrf } }), 'field')) setConfirmArchive(false)
+              }}
+            >
+              {labels.archive}
+            </button>
+            <button type="button" className="btn min-h-11" disabled={busy} onClick={() => setConfirmArchive(false)}>
+              {labels.cancel}
+            </button>
+          </div>
+        </section>
+      ) : null}
+
+      {context.client.possibleDuplicate ? (
+        <div role="status" className="alert alert-warning"><span>{labels.possibleDuplicate}</span></div>
+      ) : null}
+      {archived ? (
+        <p role="status" className="status-line">{labels.archivedStatus}</p>
+      ) : null}
+      {!context.canUpdate ? <p className="status-line">{labels.readOnly}</p> : null}
+
+      <section aria-labelledby="client-heading" className="card bg-base-100 p-6 shadow-xl">
+        <h2 id="client-heading" className="sr-only">{context.client.displayName}</h2>
+        <dl className="grid grid-cols-1 gap-y-1">
+          <CommonField
+            labels={labels} field="display_name" label={labels.displayName} saved={context.client.displayName}
+            inputType="text" maxLength={200} required canUpdate={context.canUpdate} busy={busy}
+            onSave={(value) => run(() => updateClientField({ data: { workspaceId, clientId, csrf, body: { field: 'display_name', value, version } } }), 'field')}
+          />
+          <CommonField
+            labels={labels} field="email" label={labels.email} saved={context.client.email}
+            inputType="email" maxLength={254} canUpdate={context.canUpdate} busy={busy}
+            onSave={(value) => run(() => updateClientField({ data: { workspaceId, clientId, csrf, body: { field: 'email', value, version } } }), 'field')}
+          />
+          <CommonField
+            labels={labels} field="phone" label={labels.phone} saved={context.client.phone}
+            inputType="tel" maxLength={50} canUpdate={context.canUpdate} busy={busy}
+            onSave={(value) => run(() => updateClientField({ data: { workspaceId, clientId, csrf, body: { field: 'phone', value, version } } }), 'field')}
+          />
+        </dl>
+        <div className="mt-6">
+          <h3 className="text-sm font-semibold">{labels.notes}</h3>
+          <NotesField
+            labels={labels} saved={context.client.notes} canUpdate={context.canUpdate} busy={busy}
+            onSave={(value) => run(() => updateClientField({ data: { workspaceId, clientId, csrf, body: { field: 'notes', value, version } } }), 'field')}
+          />
+        </div>
+      </section>
+
+      {context.customValuesVisible ? (
+        <section aria-labelledby="custom-values-heading" className="card bg-base-100 p-6 shadow-xl">
+          <h2 id="custom-values-heading" className="text-xl font-bold">{labels.customFields}</h2>
+          {context.customValues.length === 0 ? (
+            <p className="mt-2">{labels.valuesNone}</p>
+          ) : (
+            <dl className="mt-3 grid grid-cols-1 gap-y-4">
+              {context.customValues.map((row) => (
+                <CustomValueField
+                  key={row.fieldId} labels={labels} locale={locale} row={row}
+                  canUpdate={context.canUpdate} busy={busy}
+                  onSave={(value) => run(() => setClientValue({ data: { workspaceId, clientId, csrf, fieldId: row.fieldId, body: { value, version } } }), 'value')}
+                  onClear={() => run(() => clearClientValue({ data: { workspaceId, clientId, csrf, fieldId: row.fieldId, body: { version } } }), 'value')}
+                />
+              ))}
+            </dl>
+          )}
+        </section>
+      ) : null}
+
+      {context.engagementsEnabled ? (
+        <section aria-labelledby="engagement-heading" className="card bg-base-100 p-6 shadow-xl">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 id="engagement-heading" className="text-xl font-bold">{labels.engagements}</h2>
+            {context.canCreateEngagement && !archived && context.hasOpenStage ? (
+              <a href={`${base}/engagements/new?client=${encodeURIComponent(clientId)}`} className="btn btn-primary min-h-11">
+                {labels.newEngagement}
+              </a>
+            ) : null}
+          </div>
+          {context.canCreateEngagement && context.canReadStages && !context.hasOpenStage ? (
+            <div className="mt-2">
+              <p>{labels.noOpenStage}</p>
+              {context.canManageFields ? (
+                <a href={`${base}/settings/engagement-stages`} className="btn btn-outline btn-sm mt-2">{labels.setupStages}</a>
+              ) : <p className="mt-1">{labels.askAdmin}</p>}
+            </div>
+          ) : null}
+          {context.engagements.length === 0 ? (
+            <p className="mt-2">{labels.engagementsEmpty}</p>
+          ) : (
+            <ul className="mt-3 flex flex-col gap-2">
+              {context.engagements.map((item) => (
+                <li key={item.id}>
+                  <a href={`${base}/engagements/${encodeURIComponent(item.id)}`} className="card card-border block p-4 no-underline hover:bg-base-200 focus-visible:bg-base-200">
+                    <span className="block break-words font-semibold">{item.name}</span>
+                    {item.stageName ? (
+                      <span className="mt-1 block break-words text-sm">{labels.stage}: {item.stageName}</span>
+                    ) : null}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      ) : null}
+
+      <section aria-labelledby="client-timeline-heading" className="card bg-base-100 p-6 shadow-xl">
+        <h2 id="client-timeline-heading" className="text-xl font-bold">{labels.timeline}</h2>
+        {context.timeline.length === 0 ? (
+          <p className="mt-2">{labels.timelineEmpty}</p>
+        ) : (
+          <ol className="mt-3 flex flex-col gap-4">
+            {context.timeline.map((entry) => (
+              <li key={entry.id} id={`timeline-${entry.id}`} className="border-t border-base-300 pt-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <strong className="badge badge-soft badge-primary">{TYPE_LABELS[locale][entry.type] ?? entry.type}</strong>
+                  {entry.channel ? <span className="text-sm">{CHANNEL_LABELS[locale][entry.channel] ?? entry.channel}</span> : null}
+                  <time className="text-sm" dateTime={entry.createdAt}>{entry.createdAt.replace('T', ' ').replace(/Z$/, ' UTC')}</time>
+                </div>
+                <p className="my-2 whitespace-pre-wrap break-words">{entry.text}</p>
+                {entry.correctsId ? (
+                  <p className="text-sm">
+                    {labels.timelineCorrects}:{' '}
+                    <a href={`#timeline-${entry.correctsId}`} className="link">{entry.correctsId}</a>
+                  </p>
+                ) : null}
+                <p className="text-sm">
+                  {labels.timelineAuthor}: {entry.authorEmail || labels.timelineDeletedAuthor}
+                </p>
+              </li>
+            ))}
+          </ol>
+        )}
+        <nav aria-label={labels.timeline} className="mt-4 flex flex-wrap gap-2">
+          {search.timeline_page > 1 ? (
+            <a href={`?timeline_page=${search.timeline_page - 1}#client-timeline-heading`} className="btn btn-sm min-h-11">{labels.previous}</a>
+          ) : null}
+          {context.timelineHasMore ? (
+            <a href={`?timeline_page=${search.timeline_page + 1}#client-timeline-heading`} className="btn btn-sm min-h-11">{labels.next}</a>
+          ) : null}
+        </nav>
+
+        {context.canUpdate ? (
+          <TimelineForm
+            labels={labels} locale={locale} busy={busy}
+            correctionOptions={context.timeline.map((entry) => ({ id: entry.id, text: entry.text }))}
+            onSubmit={async (body) => {
+              const ok = await run(
+                () => addClientTimelineEntry({ data: { workspaceId, clientId, csrf, body } }),
+                'timeline',
+              )
+              return ok
+            }}
+          />
+        ) : null}
+      </section>
+    </div>
+  )
+}
+
+function CommonField(props: {
+  labels: Labels
+  field: string
+  label: string
+  saved: string
+  inputType: string
+  maxLength: number
+  required?: boolean
+  canUpdate: boolean
+  busy: boolean
+  onSave: (value: string) => Promise<boolean>
+}) {
+  const { labels } = props
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState(props.saved)
+  useEffect(() => { if (!editing) setDraft(props.saved) }, [props.saved, editing])
+  const inputId = `inline-${props.field}`
+  if (!props.canUpdate) {
+    return (
+      <>
+        <dt className="mt-3 text-sm font-semibold first:mt-0">{props.label}{props.required ? '' : ` ${labels.optional}`}</dt>
+        <dd className="min-w-0 break-words">{props.saved || <span className="status-line">{labels.valueNone}</span>}</dd>
+      </>
+    )
+  }
+  return (
+    <>
+      <dt className="mt-3 text-sm font-semibold first:mt-0">{props.label}{props.required ? '' : ` ${labels.optional}`}</dt>
+      <dd className="min-w-0 break-words">
+        {editing ? (
+          <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); void props.onSave(draft).then((ok) => { if (ok) setEditing(false) }) }}>
+            <div className="min-w-0 flex-1">
+              <label htmlFor={inputId} className="sr-only">{props.label}</label>
+              <input
+                id={inputId} type={props.inputType} required={props.required} maxLength={props.maxLength} autoComplete="off"
+                value={draft} disabled={props.busy} onChange={(e) => setDraft(e.target.value)}
+                className="input input-bordered min-h-11 w-full"
+              />
+            </div>
+            <button type="submit" className="btn btn-primary min-h-11" disabled={props.busy}>{labels.save}</button>
+            <button type="button" className="btn min-h-11" disabled={props.busy} onClick={() => { setDraft(props.saved); setEditing(false) }}>{labels.cancel}</button>
+          </form>
+        ) : (
+          <span className="flex flex-wrap items-center gap-2">
+            <span className="min-w-0 break-words">{props.saved || labels.valueNone}</span>
+            <button type="button" className="btn btn-ghost btn-sm min-h-11" disabled={props.busy} onClick={() => setEditing(true)}>{labels.edit}</button>
+          </span>
+        )}
+      </dd>
+    </>
+  )
+}
+
+function NotesField(props: {
+  labels: Labels
+  saved: string
+  canUpdate: boolean
+  busy: boolean
+  onSave: (value: string) => Promise<boolean>
+}) {
+  const { labels } = props
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState(props.saved)
+  useEffect(() => { if (!editing) setDraft(props.saved) }, [props.saved, editing])
+  if (!props.canUpdate) {
+    return props.saved ? (
+      <p className="whitespace-pre-wrap break-words">{props.saved}</p>
+    ) : <p className="status-line">{labels.valueNone}</p>
+  }
+  if (!editing) {
+    return (
+      <div>
+        <p className="whitespace-pre-wrap break-words">{props.saved || labels.valueNone}</p>
+        <button type="button" className="btn btn-ghost btn-sm mt-1 min-h-11" disabled={props.busy} onClick={() => setEditing(true)}>{labels.edit}</button>
+      </div>
+    )
+  }
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); void props.onSave(draft).then((ok) => { if (ok) setEditing(false) }) }}>
+      <label htmlFor="inline-notes" className="sr-only">{labels.notes}</label>
+      <textarea
+        id="inline-notes" maxLength={5000} value={draft} disabled={props.busy}
+        onChange={(e) => setDraft(e.target.value)} className="textarea textarea-bordered min-h-24 w-full"
+      />
+      <div className="mt-2 flex flex-wrap gap-2">
+        <button type="submit" className="btn btn-primary min-h-11" disabled={props.busy}>{labels.save}</button>
+        <button type="button" className="btn min-h-11" disabled={props.busy} onClick={() => { setDraft(props.saved); setEditing(false) }}>{labels.cancel}</button>
+      </div>
+    </form>
+  )
+}
+
+function displayFor(labels: Labels, row: ClientDetailValue): string {
+  if (row.value == null) return labels.valueNone
+  if (row.type === 'yes_no') return row.value === 'true' ? labels.yes : labels.no
+  return row.displayValue || row.value
+}
+
+function CustomValueField(props: {
+  labels: Labels
+  locale: Locale
+  row: ClientDetailValue
+  canUpdate: boolean
+  busy: boolean
+  onSave: (value: string) => Promise<boolean>
+  onClear: () => Promise<boolean>
+}) {
+  const { labels, row } = props
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState(row.value ?? '')
+  useEffect(() => { if (!editing) setDraft(row.value ?? '') }, [row.value, editing])
+  const inputId = `value-${row.fieldId}`
+  const display = displayFor(labels, row)
+  return (
+    <div>
+      <dt className="text-sm font-semibold">{row.label}</dt>
+      <dd className="min-w-0 break-words">
+        {!props.canUpdate || !editing ? (
+          <span className="flex flex-wrap items-center gap-2">
+            <span>{display}</span>
+            {props.canUpdate ? (
+              <button type="button" className="btn btn-ghost btn-sm min-h-11" disabled={props.busy} onClick={() => setEditing(true)}>{labels.edit}</button>
+            ) : null}
+          </span>
+        ) : (
+          <form
+            className="flex flex-wrap items-end gap-2"
+            onSubmit={(e) => { e.preventDefault(); void props.onSave(draft).then((ok) => { if (ok) setEditing(false) }) }}
+          >
+            <div className="min-w-0 flex-1">
+              <label htmlFor={inputId} className="sr-only">{row.label}</label>
+              {row.type === 'yes_no' ? (
+                <select id={inputId} value={draft} disabled={props.busy} onChange={(e) => setDraft(e.target.value)} className="select select-bordered min-h-11 w-full">
+                  <option value="" disabled>{labels.chooseValue}</option>
+                  <option value="true">{labels.yes}</option>
+                  <option value="false">{labels.no}</option>
+                </select>
+              ) : row.type === 'single_choice' ? (
+                <select id={inputId} value={draft} disabled={props.busy} onChange={(e) => setDraft(e.target.value)} className="select select-bordered min-h-11 w-full">
+                  <option value="" disabled>{labels.chooseValue}</option>
+                  {row.choices.map((choice) => (
+                    <option key={choice.value} value={choice.value}>{choice.label}</option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  id={inputId} type={row.type === 'date' ? 'date' : row.type === 'number' ? 'number' : 'text'}
+                  value={draft} disabled={props.busy} onChange={(e) => setDraft(e.target.value)}
+                  className="input input-bordered min-h-11 w-full"
+                />
+              )}
+            </div>
+            <button type="submit" className="btn btn-primary min-h-11" disabled={props.busy}>{labels.save}</button>
+            {row.value != null ? (
+              <button
+                type="button" className="btn min-h-11" disabled={props.busy}
+                onClick={() => void props.onClear().then((ok) => { if (ok) setEditing(false) })}
+              >
+                {labels.clear}
+              </button>
+            ) : null}
+            <button type="button" className="btn min-h-11" disabled={props.busy} onClick={() => { setDraft(row.value ?? ''); setEditing(false) }}>{labels.cancel}</button>
+          </form>
+        )}
+      </dd>
+    </div>
+  )
+}
+
+function TimelineForm(props: {
+  labels: Labels
+  locale: Locale
+  busy: boolean
+  correctionOptions: { id: string; text: string }[]
+  onSubmit: (body: { type: string; channel: string; text: string; correctsId: string | null }) => Promise<boolean>
+}) {
+  const { labels, locale } = props
+  const [text, setText] = useState('')
+  const [type, setType] = useState('note')
+  const [channel, setChannel] = useState('')
+  const [correctsId, setCorrectsId] = useState('')
+  const [fieldError, setFieldError] = useState<string | null>(null)
+  return (
+    <form
+      className="mt-6 border-t border-base-300 pt-4"
+      onSubmit={async (e) => {
+        e.preventDefault()
+        setFieldError(null)
+        if (!text.trim()) { setFieldError(labels.timelineRequired); return }
+        const ok = await props.onSubmit({ type, channel, text, correctsId: correctsId || null })
+        if (ok) { setText(''); setCorrectsId('') }
+      }}
+    >
+      <h3 className="text-lg font-semibold">{labels.timelineAdd}</h3>
+      <div className="mt-3">
+        <label htmlFor="timeline-text" className="block font-medium">{labels.timelineText}</label>
+        <textarea
+          id="timeline-text" required maxLength={2000} value={text} disabled={props.busy}
+          aria-invalid={fieldError ? true : undefined}
+          aria-describedby={fieldError ? 'timeline-text-error' : undefined}
+          onChange={(e) => setText(e.target.value)} className="textarea textarea-bordered mt-1 min-h-32 w-full"
+        />
+        {fieldError ? <p id="timeline-text-error" className="mt-1 text-sm text-error">{fieldError}</p> : null}
+      </div>
+      <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div>
+          <label htmlFor="timeline-type" className="block font-medium">{labels.timelineType}</label>
+          <select id="timeline-type" value={type} disabled={props.busy} onChange={(e) => setType(e.target.value)} className="select select-bordered mt-1 min-h-11 w-full">
+            {Object.entries(TYPE_LABELS[locale]).map(([value, label]) => (
+              <option key={value} value={value}>{label}</option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label htmlFor="timeline-channel" className="block font-medium">{labels.timelineChannel} {labels.optional}</label>
+          <select id="timeline-channel" value={channel} disabled={props.busy} onChange={(e) => setChannel(e.target.value)} className="select select-bordered mt-1 min-h-11 w-full">
+            {Object.entries(CHANNEL_LABELS[locale]).map(([value, label]) => (
+              <option key={value} value={value}>{label}</option>
+            ))}
+          </select>
+        </div>
+      </div>
+      <details className="mt-3">
+        <summary className="cursor-pointer font-medium">{labels.timelineCorrects} {labels.optional}</summary>
+        <div className="mt-2">
+          <label htmlFor="timeline-corrects" className="block font-medium">{labels.timelineCorrects} {labels.optional}</label>
+          <select id="timeline-corrects" value={correctsId} disabled={props.busy} onChange={(e) => setCorrectsId(e.target.value)} className="select select-bordered mt-1 min-h-11 w-full">
+            <option value="">{labels.timelineNone}</option>
+            {props.correctionOptions.map((entry) => (
+              <option key={entry.id} value={entry.id}>{entry.id} — {entry.text}</option>
+            ))}
+          </select>
+        </div>
+      </details>
+      <button type="submit" className="btn btn-primary mt-3 min-h-11" disabled={props.busy} aria-busy={props.busy || undefined}>
+        {labels.timelineAdd}
+      </button>
+    </form>
+  )
+}
