@@ -1,15 +1,47 @@
 package main
 
 import (
-	"fmt"
-	"log"
-	"net/http"
+	"context"
+	"log/slog"
+	"os"
+	"os/signal"
+	"syscall"
+
+	"{{.Module}}/internal/appmodules/generated"
+	"{{.Module}}/internal/bootstrap"
+	"{{.Module}}/internal/platform/config"
 )
 
 func main() {
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /", func(w http.ResponseWriter, _ *http.Request) {
-		fmt.Fprintln(w, "Go service is running")
-	})
-	log.Fatal(http.ListenAndServe(":8080", mux))
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	cfg, err := config.LoadSharedFrom(os.LookupEnv)
+	if err != nil {
+		slog.Error("configuration invalid", "error", err)
+		os.Exit(1)
+	}
+{{if .Agent}}
+	agentConfig, err := config.LoadAgentFrom(os.LookupEnv, cfg.PublicURL)
+	if err != nil {
+		slog.Error("Agent configuration invalid", "error", err)
+		os.Exit(1)
+	}
+{{end}}{{if .Files}}
+	filesConfig, err := config.LoadFilesFrom(os.LookupEnv)
+	if err != nil {
+		slog.Error("Files configuration invalid", "error", err)
+		os.Exit(1)
+	}
+{{end}}{{if .Clients}}
+	clientsConfig, err := config.LoadClientsFrom(os.LookupEnv)
+	if err != nil {
+		slog.Error("Clients configuration invalid", "error", err)
+		os.Exit(1)
+	}
+{{end}}
+	if err := bootstrap.Run(ctx, cfg, generated.Plan({{if .Agent}}agentConfig{{end}}{{if .Files}}{{if .Agent}}, {{end}}filesConfig{{end}}{{if .Clients}}{{if or .Agent .Files}}, {{end}}clientsConfig{{end}})); err != nil {
+		slog.Error("application stopped", "error", err)
+		os.Exit(1)
+	}
 }

@@ -1,7 +1,5 @@
 package scaffold
 
-import "strings"
-
 type CapabilityID string
 
 const (
@@ -14,26 +12,45 @@ const (
 	CapabilityTransactions CapabilityID = "Transactions"
 )
 
-type starterAsset struct {
-	source string
-	target string
+type capabilityDefinition struct {
+	id        CapabilityID
+	required  bool
+	requires  []CapabilityID
+	assetTree string
 }
 
-type capabilityDefinition struct {
-	id       CapabilityID
-	required bool
-	requires []CapabilityID
-	assets   []starterAsset
+type capabilityComposition struct {
+	requires  []CapabilityID
+	assetTree string
 }
 
 var capabilityCatalog = []capabilityDefinition{
-	{id: CapabilityCore, required: true, assets: capabilityAssetsFor(CapabilityCore)},
-	{id: CapabilityIdentity, required: true, assets: capabilityAssetsFor(CapabilityIdentity)},
-	{id: CapabilityAgent, requires: []CapabilityID{CapabilityIdentity}, assets: capabilityAssetsFor(CapabilityAgent)},
-	{id: CapabilityFiles, requires: []CapabilityID{CapabilityIdentity}, assets: capabilityAssetsFor(CapabilityFiles)},
-	{id: CapabilityClients, requires: []CapabilityID{CapabilityIdentity, CapabilityAgent}, assets: capabilityAssetsFor(CapabilityClients)},
-	{id: CapabilityCatalog, requires: []CapabilityID{CapabilityIdentity}, assets: capabilityAssetsFor(CapabilityCatalog)},
-	{id: CapabilityTransactions, requires: []CapabilityID{CapabilityIdentity, CapabilityClients}, assets: capabilityAssetsFor(CapabilityTransactions)},
+	{id: CapabilityCore, required: true},
+	{id: CapabilityIdentity, required: true},
+	{id: CapabilityAgent, requires: []CapabilityID{CapabilityIdentity}, assetTree: "starter/capabilities/agent/app"},
+	{id: CapabilityFiles, requires: []CapabilityID{CapabilityIdentity}, assetTree: "starter/capabilities/files/app"},
+	{id: CapabilityClients, requires: []CapabilityID{CapabilityIdentity, CapabilityAgent}, assetTree: "starter/capabilities/clients/app"},
+	{id: CapabilityCatalog, requires: []CapabilityID{CapabilityIdentity}, assetTree: "starter/capabilities/catalog/app"},
+	{id: CapabilityTransactions, requires: []CapabilityID{CapabilityIdentity, CapabilityClients}, assetTree: "starter/capabilities/transactions/app"},
+}
+
+var capabilityCompositions = []capabilityComposition{
+	{
+		requires:  []CapabilityID{CapabilityClients, CapabilityFiles},
+		assetTree: "starter/compositions/clients-files/app",
+	},
+	{
+		requires:  []CapabilityID{CapabilityClients, CapabilityCatalog},
+		assetTree: "starter/compositions/clients-catalog/app",
+	},
+	{
+		requires:  []CapabilityID{CapabilityAgent, CapabilityClients},
+		assetTree: "starter/compositions/agent-clients/app",
+	},
+	{
+		requires:  []CapabilityID{CapabilityAgent, CapabilityTransactions},
+		assetTree: "starter/compositions/agent-transactions/app",
+	},
 }
 
 func knownCapability(id CapabilityID) bool {
@@ -45,14 +62,27 @@ func knownCapability(id CapabilityID) bool {
 	return false
 }
 
-func capabilityAssetsFor(id CapabilityID) []starterAsset {
-	name := strings.ToLower(string(id))
-	base := "starter/capabilities/" + name + "/"
-	output := "capabilities/" + name + "/"
-	return []starterAsset{
-		{source: base + "capability.go.tmpl", target: "internal/capabilities/" + name + "/capability.go"},
-		{source: base + "routes.json", target: output + "routes.json"},
-		{source: base + "schema.json", target: output + "schema.json"},
-		{source: base + "config.json", target: output + "config.json"},
+func capabilityTreeFor(id CapabilityID) string {
+	for _, definition := range capabilityCatalog {
+		if definition.id == id {
+			return definition.assetTree
+		}
 	}
+	return ""
+}
+
+func selectionIncludes(selected selection, required []CapabilityID) bool {
+	for _, id := range required {
+		found := false
+		for _, selectedID := range selected {
+			if selectedID == id {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return false
+		}
+	}
+	return true
 }
