@@ -13,6 +13,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     noWorkspace: 'No workspace yet',
     noWorkspaceBody: 'You do not belong to a workspace yet. Ask an administrator for an invitation, or create one below if you are permitted.',
     noWorkspaceNoCreate: 'You do not belong to a workspace yet. Ask an administrator for an invitation.',
+    recoverDeleted: 'Recover a deleted workspace',
     workspaceName: 'Workspace name',
     createWorkspace: 'Create workspace',
     creating: 'Creating…',
@@ -25,6 +26,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     noWorkspace: 'Aún no hay un espacio de trabajo',
     noWorkspaceBody: 'Aún no perteneces a un espacio de trabajo. Pide una invitación a un administrador o crea uno abajo si tienes permiso.',
     noWorkspaceNoCreate: 'Aún no perteneces a un espacio de trabajo. Pide una invitación a un administrador.',
+    recoverDeleted: 'Recuperar un espacio de trabajo eliminado',
     workspaceName: 'Nombre del espacio de trabajo',
     createWorkspace: 'Crear espacio de trabajo',
     creating: 'Creando…',
@@ -174,6 +176,9 @@ function WorkspaceSelection() {
             {labels.noWorkspace}
           </h1>
           <p className="mt-1">{canCreate ? labels.noWorkspaceBody : labels.noWorkspaceNoCreate}</p>
+          <p className="mt-1">
+            <a className="link" href="/workspaces/recoverable">{labels.recoverDeleted}</a>
+          </p>
 
           {error ? (
             <div ref={errorRef} tabIndex={-1} role="alert" className="alert alert-error mt-4 outline-none">

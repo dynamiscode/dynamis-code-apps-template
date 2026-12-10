@@ -501,6 +501,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/recoverable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listRecoverableWorkspaces"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/recoverable/{workspaceId}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["restoreRecoverableWorkspace"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getWorkspaceSettingsLanding"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/workspace-allowances": {
         parameters: {
             query?: never;
@@ -873,6 +921,37 @@ export interface components {
         RevokeSessionResult: {
             revokedSessionId: string;
             currentSessionRevoked: boolean;
+        };
+        RecoverableWorkspace: {
+            workspaceId: number;
+            workspaceName: string;
+            managerId: number;
+            managerName: string;
+            /** Format: date-time */
+            recoveryDeadline: string;
+            unavailableReason: string;
+        };
+        RecoverableWorkspacesContext: {
+            workspaces: components["schemas"]["RecoverableWorkspace"][];
+        };
+        RestoreRecoverableWorkspaceRequest: {
+            confirm: boolean;
+        };
+        RestoreRecoverableWorkspaceResult: {
+            workspaceId: number;
+            restored: boolean;
+        };
+        WorkspaceSettingsFeatures: {
+            clients: boolean;
+            transactions: boolean;
+            files: boolean;
+        };
+        WorkspaceSettingsLanding: {
+            workspaceId: number;
+            workspaceName: string;
+            role: string;
+            permissions: string[];
+            features: components["schemas"]["WorkspaceSettingsFeatures"];
         };
         WorkspaceCreatorAccount: {
             /** Format: int64 */
@@ -1888,6 +1967,90 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    listRecoverableWorkspaces: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Caller's recoverable deleted workspaces with deadlines and unavailable reasons */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecoverableWorkspacesContext"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    restoreRecoverableWorkspace: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RestoreRecoverableWorkspaceRequest"];
+            };
+        };
+        responses: {
+            /** @description Workspace restored */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestoreRecoverableWorkspaceResult"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getWorkspaceSettingsLanding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Workspace settings landing facts from Go */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceSettingsLanding"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };
     };

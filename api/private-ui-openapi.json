@@ -1763,6 +1763,160 @@
         }
       }
     },
+    "/workspaces/recoverable": {
+      "get": {
+        "operationId": "listRecoverableWorkspaces",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Caller's recoverable deleted workspaces with deadlines and unavailable reasons",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoverableWorkspacesContext"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/workspaces/recoverable/{workspaceId}/restore": {
+      "post": {
+        "operationId": "restoreRecoverableWorkspace",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RestoreRecoverableWorkspaceRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Workspace restored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreRecoverableWorkspaceResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/settings": {
+      "get": {
+        "operationId": "getWorkspaceSettingsLanding",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Workspace settings landing facts from Go",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceSettingsLanding"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/admin/workspace-allowances": {
       "get": {
         "operationId": "listWorkspaceAllowances",
@@ -3191,6 +3345,133 @@
           }
         },
         "additionalProperties": false
+      },
+      "RecoverableWorkspace": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "workspaceName",
+          "managerId",
+          "managerName",
+          "recoveryDeadline",
+          "unavailableReason"
+        ],
+        "properties": {
+          "workspaceId": {
+            "type": "integer"
+          },
+          "workspaceName": {
+            "type": "string"
+          },
+          "managerId": {
+            "type": "integer"
+          },
+          "managerName": {
+            "type": "string"
+          },
+          "recoveryDeadline": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "unavailableReason": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RecoverableWorkspacesContext": {
+        "type": "object",
+        "required": [
+          "workspaces"
+        ],
+        "properties": {
+          "workspaces": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecoverableWorkspace"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "RestoreRecoverableWorkspaceRequest": {
+        "type": "object",
+        "required": [
+          "confirm"
+        ],
+        "properties": {
+          "confirm": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RestoreRecoverableWorkspaceResult": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "restored"
+        ],
+        "properties": {
+          "workspaceId": {
+            "type": "integer"
+          },
+          "restored": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "WorkspaceSettingsFeatures": {
+        "type": "object",
+        "required": [
+          "clients",
+          "transactions",
+          "files"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "clients": {
+            "type": "boolean"
+          },
+          "transactions": {
+            "type": "boolean"
+          },
+          "files": {
+            "type": "boolean"
+          }
+        }
+      },
+      "WorkspaceSettingsLanding": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "workspaceName",
+          "role",
+          "permissions",
+          "features"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "workspaceId": {
+            "type": "integer"
+          },
+          "workspaceName": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "features": {
+            "$ref": "#/components/schemas/WorkspaceSettingsFeatures"
+          }
+        }
       },
       "WorkspaceCreatorAccount": {
         "type": "object",
