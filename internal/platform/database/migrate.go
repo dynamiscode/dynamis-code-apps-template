@@ -22,7 +22,18 @@ func Migrate(
 	db *sql.DB,
 	driver config.DatabaseDriver,
 ) error {
-	return migrateFS(ctx, db, driver, migrationFiles)
+	return MigrateFrom(ctx, db, driver, migrationFiles)
+}
+
+// MigrateFrom applies the migrations and review metadata present in source.
+// A composed application supplies only its selected migration assets.
+func MigrateFrom(
+	ctx context.Context,
+	db *sql.DB,
+	driver config.DatabaseDriver,
+	source fs.FS,
+) error {
+	return migrateFS(ctx, db, driver, source)
 }
 
 func migrateFS(

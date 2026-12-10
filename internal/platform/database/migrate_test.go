@@ -139,6 +139,41 @@ func TestSQLiteBackgroundJobsMigrationBackfillsPendingWebhook(t *testing.T) {
 		t.Fatalf("backfilled job = %d, %d, %q, %q, %q, %q, %d", jobID, gotWorkspaceID, kind, key, payload, status, attempts)
 	}
 }
+func TestMigrateFromSelectedMigrationSource(t *testing.T) {
+	t.Parallel()
+
+	db, err := Open(context.Background(), config.Database{
+		Driver: config.SQLite, SQLitePath: filepath.Join(t.TempDir(), "app.db"),
+		MaxOpenConns: 1, MaxIdleConns: 1,
+	})
+	if err != nil {
+		t.Fatalf("Open() error = %v", err)
+	}
+	t.Cleanup(func() { db.Close() })
+
+	selected := fstest.MapFS{
+		"migration_reviews.json": {Data: []byte(`{"reviews":[]}`)},
+		streamFile("template", "20260101000000", "11111111-1111-4111-8111-111111111111", "selected"): {
+			Data: []byte("CREATE TABLE selected_feature (id INTEGER PRIMARY KEY);"),
+		},
+	}
+	if err := MigrateFrom(context.Background(), db, config.SQLite, selected); err != nil {
+		t.Fatalf("MigrateFrom() error = %v", err)
+	}
+
+	for table, want := range map[string]bool{"selected_feature": true, "omitted_feature": false} {
+		var count int
+		err := db.QueryRow(
+			"SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?", table,
+		).Scan(&count)
+		if err != nil {
+			t.Fatalf("query %s: %v", table, err)
+		}
+		if got := count == 1; got != want {
+			t.Errorf("table %s present = %t, want %t", table, got, want)
+		}
+	}
+}
 
 func TestLoadMigrationsRejectsDuplicateID(t *testing.T) {
 	t.Parallel()
