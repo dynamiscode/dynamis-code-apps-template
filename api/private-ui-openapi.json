@@ -3628,6 +3628,194 @@
           }
         }
       }
+    },
+    "/workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/grants": {
+      "get": {
+        "operationId": "getManagedGrantsContext",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "targetId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Direct and effective management grants for a managed workspace, with sources, pending proposal and recent changes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagedGrantsContext"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/grants/preview": {
+      "post": {
+        "operationId": "previewManagedGrants",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "targetId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Review a grants change and return its downstream impact and a single-use review token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagedGrantsPreviewResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManagedGrantsPreviewRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/grants/apply": {
+      "post": {
+        "operationId": "applyManagedGrants",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "targetId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Apply reviewed grants immediately, or request owner approval when the change expands rights",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagedGrantsApplyResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManagedGrantsApplyRequest"
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -6644,6 +6832,231 @@
             "type": "string"
           },
           "operationId": {
+            "type": "string"
+          }
+        }
+      },
+      "ManagedGrantsContext": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "targetId",
+          "targetName",
+          "managingWorkspaceId",
+          "managingWorkspaceName",
+          "manager",
+          "revision",
+          "direct",
+          "effective",
+          "sources",
+          "pending",
+          "changes"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "workspaceId": {
+            "type": "integer"
+          },
+          "targetId": {
+            "type": "integer"
+          },
+          "targetName": {
+            "type": "string"
+          },
+          "managingWorkspaceId": {
+            "type": "integer"
+          },
+          "managingWorkspaceName": {
+            "type": "string"
+          },
+          "manager": {
+            "type": "boolean"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "direct": {
+            "$ref": "#/components/schemas/ManagementGrants"
+          },
+          "effective": {
+            "$ref": "#/components/schemas/ManagementGrants"
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ManagedGrantSource"
+            }
+          },
+          "pending": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ManagedGrantPending"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ManagedGrantChange"
+            }
+          }
+        }
+      },
+      "ManagedGrantSource": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "workspaceName",
+          "grants"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "workspaceId": {
+            "type": "integer"
+          },
+          "workspaceName": {
+            "type": "string"
+          },
+          "grants": {
+            "$ref": "#/components/schemas/ManagementGrants"
+          }
+        }
+      },
+      "ManagedGrantPending": {
+        "type": "object",
+        "required": [
+          "grants",
+          "expired",
+          "stale",
+          "controls",
+          "connection"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "grants": {
+            "$ref": "#/components/schemas/ManagementGrants"
+          },
+          "expiresAt": {
+            "type": "string"
+          },
+          "expired": {
+            "type": "boolean"
+          },
+          "stale": {
+            "type": "boolean"
+          },
+          "controls": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ManagementPresetControls"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "connection": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PresetConnectionSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "ManagedGrantChange": {
+        "type": "object",
+        "required": [
+          "action",
+          "managingWorkspace",
+          "createdAt"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "managingWorkspace": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          }
+        }
+      },
+      "ManagedGrantsPreviewRequest": {
+        "type": "object",
+        "required": [
+          "revision",
+          "grants"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "revision": {
+            "type": "integer"
+          },
+          "grants": {
+            "$ref": "#/components/schemas/ManagementGrants"
+          }
+        }
+      },
+      "ManagedGrantsPreviewResult": {
+        "type": "object",
+        "required": [
+          "reviewToken",
+          "impact"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "reviewToken": {
+            "type": "string"
+          },
+          "impact": {
+            "$ref": "#/components/schemas/ManagementGrants"
+          }
+        }
+      },
+      "ManagedGrantsApplyRequest": {
+        "type": "object",
+        "required": [
+          "revision",
+          "grants",
+          "reviewToken"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "revision": {
+            "type": "integer"
+          },
+          "grants": {
+            "$ref": "#/components/schemas/ManagementGrants"
+          },
+          "reviewToken": {
+            "type": "string"
+          }
+        }
+      },
+      "ManagedGrantsApplyResult": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "updated",
+              "pending-approval"
+            ]
+          },
+          "expiresAt": {
             "type": "string"
           }
         }

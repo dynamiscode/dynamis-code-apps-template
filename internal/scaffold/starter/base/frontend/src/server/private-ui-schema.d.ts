@@ -933,6 +933,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/grants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getManagedGrantsContext"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/grants/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["previewManagedGrants"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/grants/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["applyManagedGrants"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1693,6 +1741,56 @@ export interface components {
             id: string;
             name: string;
             operationId?: string;
+        };
+        ManagedGrantsContext: {
+            workspaceId: number;
+            targetId: number;
+            targetName: string;
+            managingWorkspaceId: number;
+            managingWorkspaceName: string;
+            manager: boolean;
+            revision: number;
+            direct: components["schemas"]["ManagementGrants"];
+            effective: components["schemas"]["ManagementGrants"];
+            sources: components["schemas"]["ManagedGrantSource"][];
+            pending: components["schemas"]["ManagedGrantPending"] | null;
+            changes: components["schemas"]["ManagedGrantChange"][];
+        };
+        ManagedGrantSource: {
+            workspaceId: number;
+            workspaceName: string;
+            grants: components["schemas"]["ManagementGrants"];
+        };
+        ManagedGrantPending: {
+            grants: components["schemas"]["ManagementGrants"];
+            expiresAt?: string;
+            expired: boolean;
+            stale: boolean;
+            controls: components["schemas"]["ManagementPresetControls"] | null;
+            connection: components["schemas"]["PresetConnectionSummary"] | null;
+        };
+        ManagedGrantChange: {
+            action: string;
+            managingWorkspace: string;
+            createdAt: string;
+        };
+        ManagedGrantsPreviewRequest: {
+            revision: number;
+            grants: components["schemas"]["ManagementGrants"];
+        };
+        ManagedGrantsPreviewResult: {
+            reviewToken: string;
+            impact: components["schemas"]["ManagementGrants"];
+        };
+        ManagedGrantsApplyRequest: {
+            revision: number;
+            grants: components["schemas"]["ManagementGrants"];
+            reviewToken: string;
+        };
+        ManagedGrantsApplyResult: {
+            /** @enum {string} */
+            status: "updated" | "pending-approval";
+            expiresAt?: string;
         };
     };
     responses: {
@@ -3624,6 +3722,98 @@ export interface operations {
             409: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
+        };
+    };
+    getManagedGrantsContext: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                targetId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Direct and effective management grants for a managed workspace, with sources, pending proposal and recent changes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedGrantsContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    previewManagedGrants: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                targetId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManagedGrantsPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Review a grants change and return its downstream impact and a single-use review token */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedGrantsPreviewResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    applyManagedGrants: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                targetId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManagedGrantsApplyRequest"];
+            };
+        };
+        responses: {
+            /** @description Apply reviewed grants immediately, or request owner approval when the change expands rights */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedGrantsApplyResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
         };
     };
 }
