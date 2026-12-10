@@ -43,6 +43,15 @@ export const Route = createFileRoute('/auth/oidc/$providerId/callback')({
     if (outcome.outcome === 'mfa_required') {
       throw redirect({ href: `/mfa?return_to=${encodeURIComponent(safeReturnTo(outcome.returnTo))}` })
     }
+    if (outcome.outcome === 'ownership_reauthenticated') {
+      throw redirect({ href: safeReturnTo(outcome.returnTo) })
+    }
+    if (outcome.outcome === 'error' && outcome.returnTo) {
+      const target = safeReturnTo(outcome.returnTo)
+      if (target.includes('/settings/ownership')) {
+        throw redirect({ href: `${target}${target.includes('?') ? '&' : '?'}reauth=failed` })
+      }
+    }
     throw redirect({ href: '/login?oidc=failed' })
   },
   component: OIDCBooleanCallback,

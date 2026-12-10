@@ -1,0 +1,415 @@
+import { useEffect, useRef, useState } from 'react'
+import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
+import {
+  acceptOwnership,
+  beginOwnershipOIDC,
+  cancelOwnership,
+  leaveWorkspace,
+  loadOwnershipContext,
+  proposeOwnership,
+} from '../../../../server/ownership'
+import type { WorkspaceOwnershipContext } from '../../../../server/private-ui-types'
+
+type Locale = 'en' | 'es'
+
+// Legacy ownership strings, kept word for word in both locales.
+const LABELS: Record<Locale, Record<string, string>> = {
+  en: {
+    title: 'Ownership and membership', back: 'Back to workspaces',
+    denied: 'Workspace not available', deniedBody: 'This workspace is not available with your current permissions.',
+    unavailable: "This transfer is no longer available. Contact the current owner to confirm the workspace's ownership.",
+    notificationFailed: 'The change completed, but a notification could not be delivered.',
+    proposeExplanation: 'Offer ownership to {{.email}}. Ownership changes only after they reauthenticate and accept. You will become an admin.',
+    proposeConfirm: 'I understand this starts an ownership offer.',
+    propose: 'Offer ownership',
+    pendingOwner: 'The ownership offer to {{.email}} is pending. You remain the owner until they accept.',
+    expires: 'Expires: {{.time}}',
+    cancel: 'Cancel offer', cancelConfirm: 'Cancel this ownership offer?',
+    cancelled: 'The ownership offer was canceled. Ownership did not change.',
+    acceptExplanation: 'Accepting makes you the owner and makes the current owner an admin. Your assigned roles remain unchanged.',
+    acceptConfirm: 'I understand I will become the owner.',
+    accept: 'Accept ownership',
+    leaveExplanation: 'Leaving removes your workspace access and revokes your workspace tokens. Workspace records and audit history remain.',
+    leaveConfirm: 'I understand that leaving revokes my workspace access and tokens.',
+    leave: 'Leave workspace',
+    oidcReauth: 'Reauthenticate with your identity provider before continuing.',
+    oidcVerified: 'Reauthentication completed. Review and confirm the action below.',
+    reauthenticate: 'Reauthenticate',
+    password: 'Current password', member: 'Workspace member',
+    confirmRequired: 'Confirm that you understand the consequences to continue.',
+    reauthFailed: 'Reauthentication failed. Check your credentials and try again.',
+    failed: 'This request could not be completed. Check the current owner before trying again.',
+    leaveFailed: 'You could not leave the workspace. Check your access and try again.',
+    mfaRequired: 'Multi-factor authentication is required before this action. Complete it and try again.',
+    working: 'Working…',
+  },
+  es: {
+    title: 'Propiedad y membresía', back: 'Volver a espacios de trabajo',
+    denied: 'Espacio de trabajo no disponible', deniedBody: 'Este espacio de trabajo no está disponible con tus permisos actuales.',
+    unavailable: 'Esta transferencia ya no está disponible. Contacta al propietario actual para confirmar la propiedad del espacio de trabajo.',
+    notificationFailed: 'El cambio se completó, pero no se pudo enviar una notificación.',
+    proposeExplanation: 'Ofrece la propiedad a {{.email}}. La propiedad cambia solo después de que esta persona vuelva a autenticarse y acepte. Tú pasarás a ser administrador.',
+    proposeConfirm: 'Entiendo que esto inicia una oferta de propiedad.',
+    propose: 'Ofrecer propiedad',
+    pendingOwner: 'La oferta de propiedad a {{.email}} está pendiente. Sigues siendo propietario hasta que acepte.',
+    expires: 'Caduca: {{.time}}',
+    cancel: 'Cancelar oferta', cancelConfirm: '¿Cancelar esta oferta de propiedad?',
+    cancelled: 'Se canceló la oferta de propiedad. La propiedad no cambió.',
+    acceptExplanation: 'Al aceptar serás propietario y el propietario actual pasará a ser administrador. Tus roles asignados no cambiarán.',
+    acceptConfirm: 'Entiendo que pasaré a ser propietario.',
+    accept: 'Aceptar propiedad',
+    leaveExplanation: 'Al salir pierdes el acceso al espacio de trabajo y se revocan tus tokens. Se conservan los registros y el historial de auditoría.',
+    leaveConfirm: 'Entiendo que al salir se revocarán mi acceso y mis tokens del espacio de trabajo.',
+    leave: 'Salir del espacio de trabajo',
+    oidcReauth: 'Vuelve a autenticarte con tu proveedor de identidad antes de continuar.',
+    oidcVerified: 'Autenticación completada. Revisa y confirma la acción a continuación.',
+    reauthenticate: 'Volver a autenticarme',
+    password: 'Contraseña actual', member: 'Miembro del espacio de trabajo',
+    confirmRequired: 'Confirma que entiendes las consecuencias para continuar.',
+    reauthFailed: 'Falló la autenticación. Comprueba tus credenciales e inténtalo de nuevo.',
+    failed: 'No se pudo completar esta solicitud. Comprueba quién es el propietario actual antes de intentarlo de nuevo.',
+    leaveFailed: 'No pudiste salir del espacio de trabajo. Comprueba tu acceso e inténtalo de nuevo.',
+    mfaRequired: 'La autenticación multifactor es necesaria antes de esta acción. Complétala e inténtalo de nuevo.',
+    working: 'Procesando…',
+  },
+}
+
+const rootApi = getRouteApi('__root__')
+
+export const Route = createFileRoute('/workspaces/$workspaceId/settings/ownership')({
+  head: () => ({ meta: [{ title: 'Ownership and membership' }] }),
+  validateSearch: (search: Record<string, unknown>) => ({
+    memberId: typeof search.memberId === 'string' ? search.memberId : typeof search.member_id === 'string' ? search.member_id : undefined,
+    leave: typeof search.leave === 'string' ? search.leave : undefined,
+    cancelled: typeof search.cancelled === 'string' ? search.cancelled : undefined,
+    reauth: typeof search.reauth === 'string' ? search.reauth : undefined,
+  }),
+  loader: ({ params }) => {
+    const workspaceId = Number(params.workspaceId)
+    const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/settings/ownership`
+    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return Promise.resolve({ status: 'denied' as const })
+    return loadOwnershipContext({ data: { workspaceId } }).then((result) => {
+      if (result.status === 'signed-out') {
+        throw redirect({ href: `/login?return_to=${encodeURIComponent(returnTo)}` })
+      }
+      return result
+    })
+  },
+  component: OwnershipPage,
+})
+
+function formatTime(locale: Locale, iso: string): string {
+  return new Intl.DateTimeFormat(locale === 'es' ? 'es-ES' : 'en-US', {
+    year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'UTC',
+  }).format(new Date(iso)) + ' UTC'
+}
+
+type Busy = 'propose' | 'accept' | 'cancel' | 'leave' | 'reauth' | null
+
+function OwnershipPage() {
+  const data = Route.useLoaderData()
+  const search = Route.useSearch()
+  const rootData = rootApi.useLoaderData()
+  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const labels = LABELS[locale]
+  const router = useRouter()
+  const headingRef = useRef<HTMLHeadingElement>(null)
+  const errorRef = useRef<HTMLDivElement>(null)
+
+  const [memberId, setMemberId] = useState<number>(() => {
+    const fromSearch = Number(search.memberId ?? '')
+    return Number.isInteger(fromSearch) && fromSearch > 0 ? fromSearch : 0
+  })
+  const [password, setPassword] = useState('')
+  const [confirmChecked, setConfirmChecked] = useState(false)
+  const [busy, setBusy] = useState<Busy>(null)
+  const [error, setError] = useState<string | null>(search.reauth === 'failed' ? labels.reauthFailed : null)
+  const [notificationFailed, setNotificationFailed] = useState(false)
+
+  useEffect(() => { if (error) errorRef.current?.focus() }, [error])
+
+  if (data.status === 'denied') {
+    return (
+      <main role="alert">
+        <h1 className="text-2xl font-bold">{labels.denied}</h1>
+        <p className="mt-2">{labels.deniedBody}</p>
+      </main>
+    )
+  }
+
+  const context: WorkspaceOwnershipContext = data.context
+  const workspaceId = context.workspaceId
+  const csrf = data.csrf ?? ''
+  const pending = context.pending
+  const selectedMember =
+    context.members.find((member) => member.memberId === memberId) ?? context.members[0]
+
+  let mode: 'propose' | 'pending' | 'accept' | 'leave' | 'unavailable'
+  if (pending?.viewerRole === 'target') mode = 'accept'
+  else if (pending?.viewerRole === 'owner') mode = 'pending'
+  else if (search.leave === '1' && context.role !== 'owner') mode = 'leave'
+  else if (context.role === 'owner' && context.members.length > 0) mode = 'propose'
+  else mode = 'unavailable'
+
+  function failWith(code: string | undefined) {
+    setNotificationFailed(false)
+    if (code === 'confirmation-required') setError(labels.confirmRequired)
+    else if (code === 'reauthentication-failed') setError(labels.reauthFailed)
+    else if (code === 'mfa-required') setError(labels.mfaRequired)
+    else if (mode === 'leave') setError(labels.leaveFailed)
+    else setError(labels.failed)
+    setConfirmChecked(false)
+    setPassword('')
+  }
+
+  async function applyOutcome(
+    outcome: Promise<{ status: number; result: { notificationFailed: boolean } | null; problem: { code?: string } | null }>,
+    onSuccess: (notificationFailed: boolean) => Promise<void> | void,
+  ) {
+    try {
+      const result = await outcome
+      if (result.status === 401) {
+        const returnTo = `/workspaces/${workspaceId}/settings/ownership`
+        window.location.href = `/login?return_to=${encodeURIComponent(returnTo)}`
+        return
+      }
+      if (result.status === 200 && result.result) {
+        setError(null)
+        await onSuccess(result.result.notificationFailed)
+        return
+      }
+      failWith(result.problem?.code)
+      await router.invalidate()
+    } catch {
+      failWith(undefined)
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function onPropose() {
+    if (busy !== null || !selectedMember) return
+    setBusy('propose')
+    setNotificationFailed(false)
+    await applyOutcome(
+      proposeOwnership({ data: { workspaceId, memberId: selectedMember.memberId, confirm: confirmChecked, password, csrf } }),
+      async (failed) => {
+        setNotificationFailed(failed)
+        setPassword('')
+        setConfirmChecked(false)
+        await router.invalidate()
+      },
+    )
+  }
+
+  async function onAccept() {
+    if (busy !== null) return
+    setBusy('accept')
+    setNotificationFailed(false)
+    await applyOutcome(
+      acceptOwnership({ data: { workspaceId, confirm: confirmChecked, password, csrf } }),
+      () => { window.location.href = '/?ownership=accepted' },
+    )
+  }
+
+  async function onCancelOffer() {
+    if (busy !== null) return
+    setBusy('cancel')
+    setNotificationFailed(false)
+    await applyOutcome(
+      cancelOwnership({ data: { workspaceId, confirm: confirmChecked, csrf } }),
+      () => { window.location.href = `/workspaces/${workspaceId}/settings/ownership?cancelled=1` },
+    )
+  }
+
+  async function onLeave() {
+    if (busy !== null) return
+    setBusy('leave')
+    setNotificationFailed(false)
+    await applyOutcome(
+      leaveWorkspace({ data: { workspaceId, confirm: confirmChecked, csrf } }),
+      () => { window.location.href = '/?membership=left' },
+    )
+  }
+
+  async function onReauthenticate(operation: 'propose' | 'accept') {
+    if (busy !== null) return
+    setBusy('reauth')
+    setError(null)
+    try {
+      const outcome = await beginOwnershipOIDC({
+        data: { workspaceId, operation, memberId: selectedMember?.memberId, csrf },
+      })
+      if (outcome.outcome === 'redirect') {
+        window.location.href = outcome.authorizeUrl
+        return
+      }
+      setError(labels.reauthFailed)
+    } catch {
+      setError(labels.reauthFailed)
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  function freshAuth(operation: 'propose' | 'accept') {
+    if (context.authMethod === 'oidc') {
+      if (!context.proofReady) {
+        return (
+          <div className="flex flex-col gap-2">
+            <p>{labels.oidcReauth}</p>
+            <button
+              type="button"
+              className="btn btn-primary min-h-11 self-start"
+              disabled={busy !== null}
+              onClick={() => void onReauthenticate(operation)}
+            >
+              {busy === 'reauth' ? labels.working : labels.reauthenticate}
+            </button>
+          </div>
+        )
+      }
+      return <p>{labels.oidcVerified}</p>
+    }
+    return (
+      <div className="flex flex-col gap-1">
+        <label htmlFor="ownership-password" className="font-medium">{labels.password}</label>
+        <input
+          id="ownership-password"
+          type="password"
+          autoComplete="current-password"
+          required
+          className="input input-bordered max-w-full"
+          value={password}
+          onChange={(event) => setPassword(event.target.value)}
+        />
+      </div>
+    )
+  }
+
+  const oidcBlocked = context.authMethod === 'oidc' && !context.proofReady
+
+  function confirmField(id: string, text: string) {
+    return (
+      <label htmlFor={id} className="flex min-w-0 items-start gap-2">
+        <input
+          id={id}
+          type="checkbox"
+          className="checkbox mt-0.5 shrink-0"
+          required
+          checked={confirmChecked}
+          onChange={(event) => setConfirmChecked(event.target.checked)}
+        />
+        <span className="min-w-0 break-words">{text}</span>
+      </label>
+    )
+  }
+
+  return (
+    <main className="min-w-0">
+      <h1 ref={headingRef} tabIndex={-1} className="text-2xl font-bold outline-none">{labels.title}</h1>
+      <p className="mt-1">{context.workspaceName}</p>
+      <p className="mt-2">
+        <a href="/?workspaces=1">{labels.back}</a>
+      </p>
+      {error ? (
+        <div ref={errorRef} tabIndex={-1} role="alert" className="alert alert-error mt-4 outline-none">
+          <span>{error}</span>
+        </div>
+      ) : null}
+      {notificationFailed ? (
+        <p role="status" className="mt-4">{labels.notificationFailed}</p>
+      ) : null}
+      {search.cancelled === '1' && mode === 'propose' ? (
+        <p role="status" className="mt-4">{labels.cancelled}</p>
+      ) : null}
+
+      {mode === 'propose' && selectedMember ? (
+        <section className="card mt-4 min-w-0 bg-base-100 p-5 shadow-sm" aria-label={labels.propose}>
+          <p>{labels.proposeExplanation.replace('{{.email}}', selectedMember.email)}</p>
+          <form
+            className="mt-4 flex flex-col gap-4"
+            onSubmit={(event) => { event.preventDefault(); void onPropose() }}
+          >
+            <div className="flex flex-col gap-1">
+              <label htmlFor="ownership-member" className="font-medium">{labels.member}</label>
+              <select
+                id="ownership-member"
+                className="select select-bordered max-w-full"
+                value={selectedMember.memberId}
+                onChange={(event) => setMemberId(Number(event.target.value))}
+              >
+                {context.members.map((member) => (
+                  <option key={member.memberId} value={member.memberId}>{member.email}</option>
+                ))}
+              </select>
+            </div>
+            {freshAuth('propose')}
+            {confirmField('confirm-ownership-propose', labels.proposeConfirm)}
+            <button type="submit" className="btn btn-primary min-h-11 self-start" disabled={busy !== null || oidcBlocked}>
+              {busy === 'propose' ? labels.working : labels.propose}
+            </button>
+          </form>
+        </section>
+      ) : null}
+
+      {mode === 'pending' && pending ? (
+        <section className="card mt-4 min-w-0 bg-base-100 p-5 shadow-sm" aria-label={labels.cancel}>
+          {pending.targetEmail === '' ? (
+            <p>{labels.unavailable}</p>
+          ) : (
+            <p>{labels.pendingOwner.replace('{{.email}}', pending.targetEmail)}</p>
+          )}
+          <p className="mt-2">
+            {labels.expires.replace('{{.time}}', formatTime(locale, pending.expiresAt))}
+          </p>
+          <form
+            className="mt-4 flex flex-col gap-4"
+            onSubmit={(event) => { event.preventDefault(); void onCancelOffer() }}
+          >
+            {confirmField('confirm-cancel-transfer', labels.cancelConfirm)}
+            <button type="submit" className="btn btn-outline min-h-11 self-start" disabled={busy !== null}>
+              {busy === 'cancel' ? labels.working : labels.cancel}
+            </button>
+          </form>
+        </section>
+      ) : null}
+
+      {mode === 'accept' && pending ? (
+        <section className="card mt-4 min-w-0 bg-base-100 p-5 shadow-sm" aria-label={labels.accept}>
+          <p>{labels.acceptExplanation}</p>
+          <p className="mt-2">
+            {labels.expires.replace('{{.time}}', formatTime(locale, pending.expiresAt))}
+          </p>
+          <form
+            className="mt-4 flex flex-col gap-4"
+            onSubmit={(event) => { event.preventDefault(); void onAccept() }}
+          >
+            {freshAuth('accept')}
+            {confirmField('confirm-ownership-accept', labels.acceptConfirm)}
+            <button type="submit" className="btn btn-primary min-h-11 self-start" disabled={busy !== null || oidcBlocked}>
+              {busy === 'accept' ? labels.working : labels.accept}
+            </button>
+          </form>
+        </section>
+      ) : null}
+
+      {mode === 'leave' ? (
+        <section className="card mt-4 min-w-0 bg-base-100 p-5 shadow-sm" aria-label={labels.leave}>
+          <p>{labels.leaveExplanation}</p>
+          <form
+            className="mt-4 flex flex-col gap-4"
+            onSubmit={(event) => { event.preventDefault(); void onLeave() }}
+          >
+            {confirmField('confirm-leave-workspace', labels.leaveConfirm)}
+            <button type="submit" className="btn btn-error min-h-11 self-start" disabled={busy !== null}>
+              {busy === 'leave' ? labels.working : labels.leave}
+            </button>
+          </form>
+        </section>
+      ) : null}
+
+      {mode === 'unavailable' ? <p className="mt-4">{labels.unavailable}</p> : null}
+    </main>
+  )
+}
