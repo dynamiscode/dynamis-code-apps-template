@@ -265,6 +265,8 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/authorities/intake-email/save", h.saveIntakeEmailAuthority)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/authorities/intake-email/clear", h.clearIntakeEmailAuthority)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/authorities/intake-email/retry", h.retryIntakeEmailDeliveries)
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/intake", h.workspaceIntakeSettings)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/intake/{action}", h.intakeSettingsMutation)
 	}
 	if h.webhooks != nil {
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/webhooks/{webhookId}/deliveries", h.webhookDeliveries)

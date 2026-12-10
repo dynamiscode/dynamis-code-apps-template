@@ -45,6 +45,7 @@ import { Route as WorkspacesWorkspaceIdSettingsDeletionRouteImport } from './rou
 import { Route as WorkspacesWorkspaceIdSettingsEmailRouteImport } from './routes/workspaces/$workspaceId/settings/email'
 import { Route as WorkspacesWorkspaceIdSettingsExportRouteImport } from './routes/workspaces/$workspaceId/settings/export'
 import { Route as WorkspacesWorkspaceIdSettingsGeneralRouteImport } from './routes/workspaces/$workspaceId/settings/general'
+import { Route as WorkspacesWorkspaceIdSettingsIntakeRouteImport } from './routes/workspaces/$workspaceId/settings/intake'
 import { Route as WorkspacesWorkspaceIdSettingsInvitationsRouteImport } from './routes/workspaces/$workspaceId/settings/invitations'
 import { Route as WorkspacesWorkspaceIdSettingsMemberTokensRouteImport } from './routes/workspaces/$workspaceId/settings/member-tokens'
 import { Route as WorkspacesWorkspaceIdSettingsMembersRouteImport } from './routes/workspaces/$workspaceId/settings/members'
@@ -267,6 +268,12 @@ const WorkspacesWorkspaceIdSettingsGeneralRoute =
     path: '/general',
     getParentRoute: () => WorkspacesWorkspaceIdSettingsRouteRoute,
   } as any)
+const WorkspacesWorkspaceIdSettingsIntakeRoute =
+  WorkspacesWorkspaceIdSettingsIntakeRouteImport.update({
+    id: '/intake',
+    path: '/intake',
+    getParentRoute: () => WorkspacesWorkspaceIdSettingsRouteRoute,
+  } as any)
 const WorkspacesWorkspaceIdSettingsInvitationsRoute =
   WorkspacesWorkspaceIdSettingsInvitationsRouteImport.update({
     id: '/invitations',
@@ -475,6 +482,7 @@ export interface FileRoutesByFullPath {
   '/workspaces/$workspaceId/settings/email': typeof WorkspacesWorkspaceIdSettingsEmailRoute
   '/workspaces/$workspaceId/settings/export': typeof WorkspacesWorkspaceIdSettingsExportRoute
   '/workspaces/$workspaceId/settings/general': typeof WorkspacesWorkspaceIdSettingsGeneralRoute
+  '/workspaces/$workspaceId/settings/intake': typeof WorkspacesWorkspaceIdSettingsIntakeRoute
   '/workspaces/$workspaceId/settings/invitations': typeof WorkspacesWorkspaceIdSettingsInvitationsRoute
   '/workspaces/$workspaceId/settings/member-tokens': typeof WorkspacesWorkspaceIdSettingsMemberTokensRoute
   '/workspaces/$workspaceId/settings/members': typeof WorkspacesWorkspaceIdSettingsMembersRoute
@@ -535,6 +543,7 @@ export interface FileRoutesByTo {
   '/workspaces/$workspaceId/settings/email': typeof WorkspacesWorkspaceIdSettingsEmailRoute
   '/workspaces/$workspaceId/settings/export': typeof WorkspacesWorkspaceIdSettingsExportRoute
   '/workspaces/$workspaceId/settings/general': typeof WorkspacesWorkspaceIdSettingsGeneralRoute
+  '/workspaces/$workspaceId/settings/intake': typeof WorkspacesWorkspaceIdSettingsIntakeRoute
   '/workspaces/$workspaceId/settings/invitations': typeof WorkspacesWorkspaceIdSettingsInvitationsRoute
   '/workspaces/$workspaceId/settings/member-tokens': typeof WorkspacesWorkspaceIdSettingsMemberTokensRoute
   '/workspaces/$workspaceId/settings/members': typeof WorkspacesWorkspaceIdSettingsMembersRoute
@@ -599,6 +608,7 @@ export interface FileRoutesById {
   '/workspaces/$workspaceId/settings/email': typeof WorkspacesWorkspaceIdSettingsEmailRoute
   '/workspaces/$workspaceId/settings/export': typeof WorkspacesWorkspaceIdSettingsExportRoute
   '/workspaces/$workspaceId/settings/general': typeof WorkspacesWorkspaceIdSettingsGeneralRoute
+  '/workspaces/$workspaceId/settings/intake': typeof WorkspacesWorkspaceIdSettingsIntakeRoute
   '/workspaces/$workspaceId/settings/invitations': typeof WorkspacesWorkspaceIdSettingsInvitationsRoute
   '/workspaces/$workspaceId/settings/member-tokens': typeof WorkspacesWorkspaceIdSettingsMemberTokensRoute
   '/workspaces/$workspaceId/settings/members': typeof WorkspacesWorkspaceIdSettingsMembersRoute
@@ -665,6 +675,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/settings/email'
     | '/workspaces/$workspaceId/settings/export'
     | '/workspaces/$workspaceId/settings/general'
+    | '/workspaces/$workspaceId/settings/intake'
     | '/workspaces/$workspaceId/settings/invitations'
     | '/workspaces/$workspaceId/settings/member-tokens'
     | '/workspaces/$workspaceId/settings/members'
@@ -725,6 +736,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/settings/email'
     | '/workspaces/$workspaceId/settings/export'
     | '/workspaces/$workspaceId/settings/general'
+    | '/workspaces/$workspaceId/settings/intake'
     | '/workspaces/$workspaceId/settings/invitations'
     | '/workspaces/$workspaceId/settings/member-tokens'
     | '/workspaces/$workspaceId/settings/members'
@@ -788,6 +800,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/settings/email'
     | '/workspaces/$workspaceId/settings/export'
     | '/workspaces/$workspaceId/settings/general'
+    | '/workspaces/$workspaceId/settings/intake'
     | '/workspaces/$workspaceId/settings/invitations'
     | '/workspaces/$workspaceId/settings/member-tokens'
     | '/workspaces/$workspaceId/settings/members'
@@ -1093,6 +1106,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspacesWorkspaceIdSettingsGeneralRouteImport
       parentRoute: typeof WorkspacesWorkspaceIdSettingsRouteRoute
     }
+    '/workspaces/$workspaceId/settings/intake': {
+      id: '/workspaces/$workspaceId/settings/intake'
+      path: '/intake'
+      fullPath: '/workspaces/$workspaceId/settings/intake'
+      preLoaderRoute: typeof WorkspacesWorkspaceIdSettingsIntakeRouteImport
+      parentRoute: typeof WorkspacesWorkspaceIdSettingsRouteRoute
+    }
     '/workspaces/$workspaceId/settings/invitations': {
       id: '/workspaces/$workspaceId/settings/invitations'
       path: '/invitations'
@@ -1356,6 +1376,7 @@ interface WorkspacesWorkspaceIdSettingsRouteRouteChildren {
   WorkspacesWorkspaceIdSettingsEmailRoute: typeof WorkspacesWorkspaceIdSettingsEmailRoute
   WorkspacesWorkspaceIdSettingsExportRoute: typeof WorkspacesWorkspaceIdSettingsExportRoute
   WorkspacesWorkspaceIdSettingsGeneralRoute: typeof WorkspacesWorkspaceIdSettingsGeneralRoute
+  WorkspacesWorkspaceIdSettingsIntakeRoute: typeof WorkspacesWorkspaceIdSettingsIntakeRoute
   WorkspacesWorkspaceIdSettingsInvitationsRoute: typeof WorkspacesWorkspaceIdSettingsInvitationsRoute
   WorkspacesWorkspaceIdSettingsMemberTokensRoute: typeof WorkspacesWorkspaceIdSettingsMemberTokensRoute
   WorkspacesWorkspaceIdSettingsMembersRoute: typeof WorkspacesWorkspaceIdSettingsMembersRoute
@@ -1391,6 +1412,8 @@ const WorkspacesWorkspaceIdSettingsRouteRouteChildren: WorkspacesWorkspaceIdSett
       WorkspacesWorkspaceIdSettingsExportRoute,
     WorkspacesWorkspaceIdSettingsGeneralRoute:
       WorkspacesWorkspaceIdSettingsGeneralRoute,
+    WorkspacesWorkspaceIdSettingsIntakeRoute:
+      WorkspacesWorkspaceIdSettingsIntakeRoute,
     WorkspacesWorkspaceIdSettingsInvitationsRoute:
       WorkspacesWorkspaceIdSettingsInvitationsRoute,
     WorkspacesWorkspaceIdSettingsMemberTokensRoute:
