@@ -87,7 +87,7 @@ function WorkspaceAllowancesPage() {
   const [savingID, setSavingID] = useState<number | null>(null)
   const [attesting, setAttesting] = useState(false)
   const [drafts, setDrafts] = useState<Record<number, string>>({})
-  const [review, setReview] = useState<WorkspaceAllowanceResult | null>(null)
+  const [review, setReview] = useState<(WorkspaceAllowanceResult & { requestedLimit: number | null }) | null>(null)
   const [reviewConfirm, setReviewConfirm] = useState(false)
   const errorRef = useRef<HTMLDivElement>(null)
   const successRef = useRef<HTMLDivElement>(null)
@@ -104,9 +104,9 @@ function WorkspaceAllowancesPage() {
   useEffect(() => { if (review) reviewRef.current?.focus() }, [review])
   useEffect(() => { if (data.status === 'denied') deniedRef.current?.focus() }, [data.status])
 
-  async function applyResult(result: WorkspaceAllowanceResult, account: WorkspaceCreatorAccount) {
+  async function applyResult(result: WorkspaceAllowanceResult, account: WorkspaceCreatorAccount, requestedLimit: number | null) {
     if (result.status === 'review-required') {
-      setReview(result)
+      setReview({ ...result, requestedLimit })
       setReviewConfirm(false)
       return
     }
@@ -121,7 +121,8 @@ function WorkspaceAllowancesPage() {
     if (savingID !== null) return
     setError(null)
     setSaved(false)
-    const raw = confirmed && review ? String(review.account.limit ?? '') : (drafts[account.userId] ?? (account.limit === null ? '' : String(account.limit)))
+    setAttestDone(false)
+    const raw = confirmed && review ? (review.requestedLimit === null ? '' : String(review.requestedLimit)) : (drafts[account.userId] ?? (account.limit === null ? '' : String(account.limit)))
     const trimmed = raw.trim()
     let limit: number | null
     if (trimmed === '') {
@@ -153,7 +154,7 @@ function WorkspaceAllowancesPage() {
       })
       if (res.status === 401) { window.location.href = LOGIN_RETURN; return }
       if (res.result) {
-        await applyResult(res.result, res.result.account)
+        await applyResult(res.result, res.result.account, limit)
         return
       }
       if (res.status === 403) { await router.invalidate(); return }
@@ -170,6 +171,7 @@ function WorkspaceAllowancesPage() {
     if (attesting) return
     setAttestError(null)
     setAttestDone(false)
+    setSaved(false)
     const fields = new FormData(event.currentTarget)
     const workspaceId = Number(String(fields.get('workspaceId') ?? '').trim())
     const userId = Number(String(fields.get('userId') ?? '').trim())
