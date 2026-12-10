@@ -116,6 +116,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/oidc/{providerId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["beginOIDCInitiation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/password-reset": {
         parameters: {
             query?: never;
@@ -400,6 +416,17 @@ export interface components {
             expiresAt: string;
             sessionSecret: string;
             csrfSecret: string;
+        };
+        OIDCBegin: {
+            authorizeUrl: string;
+            browserSession: string;
+            state: string;
+            pkceVerifier: string;
+            nonce: string;
+            providerId: string;
+            returnTo: string;
+            /** Format: date-time */
+            expiresAt: string;
         };
         OIDCProvider: {
             id: string;
@@ -742,6 +769,33 @@ export interface operations {
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    beginOIDCInitiation: {
+        parameters: {
+            query?: {
+                returnTo?: string;
+            };
+            header?: never;
+            path: {
+                providerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OIDC transaction started; BFF sets flow cookies and redirects */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OIDCBegin"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };
     };

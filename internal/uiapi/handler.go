@@ -84,6 +84,7 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 	mux.HandleFunc("POST "+prefix+"/setup", h.createFirstOwner)
 	mux.HandleFunc("GET "+prefix+"/auth/sign-in-context", h.signInContext)
 	mux.HandleFunc("POST "+prefix+"/auth/sign-in", h.signIn)
+	mux.HandleFunc("GET "+prefix+"/auth/oidc/{providerId}", h.oidcBegin)
 	mux.HandleFunc("GET "+prefix+"/auth/mfa-context", h.mfaContext)
 	mux.HandleFunc("POST "+prefix+"/auth/mfa/verify-totp", h.mfaVerifyTOTP)
 	mux.HandleFunc("POST "+prefix+"/auth/mfa/verify-recovery", h.mfaVerifyRecovery)
@@ -636,6 +637,60 @@ func (h *Handler) signInContext(w http.ResponseWriter, r *http.Request) {
 		SetupAvailable bool               `json:"setupAvailable"`
 		ReturnTo       string             `json:"returnTo"`
 	}{OIDCProviders: providers, SetupAvailable: !bootstrapped, ReturnTo: safeReturnTo(r.URL.Query().Get("returnTo"))})
+}
+
+type oidcBeginResult struct {
+	AuthorizeURL   string    `json:"authorizeUrl"`
+	BrowserSession string    `json:"browserSession"`
+	State          string    `json:"state"`
+	PKCEVerifier   string    `json:"pkceVerifier"`
+	Nonce          string    `json:"nonce"`
+	ProviderID     string    `json:"providerId"`
+	ReturnTo       string    `json:"returnTo"`
+	ExpiresAt      time.Time `json:"expiresAt"`
+}
+
+// oidcBegin starts the existing Go OIDC login transaction for one configured
+// provider and returns everything the BFF needs to set the short-lived flow
+// cookies and redirect the browser. Unauthenticated like sign-in: the BFF
+// forwards only the oidc_browser cookie it holds; Go generates one when the
+// browser has none yet. Unknown or unconfigured providers fail closed with
+// the same generic 404 the legacy route returned, and returnTo is sanitized
+// here so an open redirect can never enter the flow.
+func (h *Handler) oidcBegin(w http.ResponseWriter, r *http.Request) {
+	if h.oidc == nil {
+		writeProblem(w, http.StatusNotFound, "oidc-provider-unavailable", "The identity provider is unavailable.", requestID(r))
+		return
+	}
+	browserSession, _ := cookieValue(r, "oidc_browser")
+	if browserSession == "" {
+		var err error
+		browserSession, err = newCSRFToken()
+		if err != nil {
+			writeProblem(w, http.StatusInternalServerError, "oidc-begin-failed", "Unable to start sign-in. Please try again.", requestID(r))
+			return
+		}
+	}
+	providerID := r.PathValue("providerId")
+	transaction, authorizeURL, err := h.oidc.Begin(r.Context(), h.identity, providerID, browserSession)
+	if errors.Is(err, identity.ErrUnknownOIDCProvider) {
+		writeProblem(w, http.StatusNotFound, "oidc-provider-unavailable", "The identity provider is unavailable.", requestID(r))
+		return
+	}
+	if err != nil {
+		writeProblem(w, http.StatusInternalServerError, "oidc-begin-failed", "Unable to start sign-in. Please try again.", requestID(r))
+		return
+	}
+	writeJSON(w, http.StatusOK, oidcBeginResult{
+		AuthorizeURL:   authorizeURL,
+		BrowserSession: browserSession,
+		State:          transaction.State,
+		PKCEVerifier:   transaction.PKCEVerifier,
+		Nonce:          transaction.Nonce,
+		ProviderID:     providerID,
+		ReturnTo:       safeReturnTo(r.URL.Query().Get("returnTo")),
+		ExpiresAt:      transaction.ExpiresAt,
+	})
 }
 
 type signInResult struct {

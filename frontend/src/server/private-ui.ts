@@ -13,6 +13,7 @@ export type PrivateUIRequest = {
   setupCsrfCookie?: string
   unauthenticated?: boolean
   mfaChallenge?: string
+  oidcBrowser?: string
   mfaCsrfCookie?: string
   origin?: string
   requestId?: string
@@ -37,6 +38,7 @@ export async function privateUIFetch(input: PrivateUIRequest): Promise<Response>
   if (input.setupCsrfCookie) cookies.push(`setup_csrf=${input.setupCsrfCookie}`)
   if (input.mfaChallenge) cookies.push(`mfa_challenge=${input.mfaChallenge}`)
   if (input.mfaCsrfCookie) cookies.push(`mfa_csrf=${input.mfaCsrfCookie}`)
+  if (input.oidcBrowser) cookies.push(`oidc_browser=${input.oidcBrowser}`)
   if (cookies.length > 0) headers.set('Cookie', cookies.join('; '))
   if (input.requestId) headers.set('X-Request-ID', input.requestId)
   if (input.body !== undefined) headers.set('Content-Type', 'application/json')

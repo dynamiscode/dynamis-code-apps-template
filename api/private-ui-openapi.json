@@ -375,6 +375,50 @@
         }
       }
     },
+    "/auth/oidc/{providerId}": {
+      "get": {
+        "operationId": "beginOIDCInitiation",
+        "parameters": [
+          {
+            "name": "providerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "returnTo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OIDC transaction started; BFF sets flow cookies and redirects",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OIDCBegin"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/auth/password-reset": {
       "post": {
         "operationId": "requestPasswordReset",
@@ -1498,6 +1542,47 @@
           },
           "csrfSecret": {
             "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "OIDCBegin": {
+        "type": "object",
+        "required": [
+          "authorizeUrl",
+          "browserSession",
+          "state",
+          "pkceVerifier",
+          "nonce",
+          "providerId",
+          "returnTo",
+          "expiresAt"
+        ],
+        "properties": {
+          "authorizeUrl": {
+            "type": "string"
+          },
+          "browserSession": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "pkceVerifier": {
+            "type": "string"
+          },
+          "nonce": {
+            "type": "string"
+          },
+          "providerId": {
+            "type": "string"
+          },
+          "returnTo": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
           }
         },
         "additionalProperties": false
