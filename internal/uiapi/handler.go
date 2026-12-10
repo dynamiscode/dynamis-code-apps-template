@@ -263,6 +263,11 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/engagements/board/move", h.moveEngagementBoardItem)
 	}
 	if h.files != nil {
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/files/export", h.filesExportPage)
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/files/export/{fileId}/download", h.filesExportDownload)
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/files", h.filesListContext)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/files", h.fileUpload)
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/files/{fileId}/content", h.fileDownload)
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/files/{fileId}/copy", h.fileCopyContext)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/files/{fileId}/copy", h.fileCopy)
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/files/{fileId}/versions", h.fileVersionsContext)
@@ -373,6 +378,7 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/detail/unarchive", h.unarchiveClientDetail)
 	}
 	mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/audit", h.workspaceAuditHistory)
+	mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/roles", h.workspaceRolesList)
 	if h.transactionSettings != nil {
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/transactions", h.workspaceTransactionSettings)
 	}

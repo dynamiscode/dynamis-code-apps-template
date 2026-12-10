@@ -1205,6 +1205,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getFilesListContext"];
+        put?: never;
+        post: operations["uploadFile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspaceId}/files/{fileId}/copy": {
         parameters: {
             query?: never;
@@ -1215,6 +1231,22 @@ export interface paths {
         get: operations["getFileCopyContext"];
         put?: never;
         post: operations["copyFile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/files/{fileId}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["downloadFile"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1893,6 +1925,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/settings/files/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getFilesExport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/files/export/{fileId}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["downloadExportFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspaceId}/settings/export": {
         parameters: {
             query?: never;
@@ -2061,6 +2125,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["getWorkspaceAuditHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getWorkspaceRoles"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3872,6 +3952,32 @@ export interface components {
             name: string;
             operationId?: string;
         };
+        FileItem: {
+            id: string;
+            name: string;
+            size: number;
+            mime: string;
+            createdAt: string;
+            updatedAt: string;
+        };
+        FilesListContext: {
+            workspaceId: number;
+            locale: string;
+            canRead: boolean;
+            canUpload: boolean;
+            files: components["schemas"]["FileItem"][];
+            total: number;
+            page: number;
+            limit: number;
+            search: string;
+            mime: string;
+            minSize?: number;
+            maxSize?: number;
+            sort: string;
+            match: string;
+            operationId?: string;
+            recovery: components["schemas"]["FileVersionRecovery"] | null;
+        };
         FileVersion: {
             id: string;
             versionNumber: number;
@@ -4357,6 +4463,11 @@ export interface components {
         UpdateIntakeEmailAuthorityRequest: {
             tokenId: string;
         };
+        FilesExportPage: {
+            files: components["schemas"]["FileVersion"][];
+            page: number;
+            total: number;
+        };
         WorkspaceExportSettingsContext: {
             workspaceId: number;
             workspaceName: string;
@@ -4489,6 +4600,21 @@ export interface components {
         AuditHistoryContext: {
             workspaceId: number;
             events: components["schemas"]["AuditHistoryEvent"][];
+        };
+        WorkspaceRoleSummary: {
+            id: string;
+            name: string;
+            version: number;
+            parentIds: string[];
+            grantCount: number;
+            memberCount: number | null;
+        };
+        WorkspaceRolesContext: {
+            workspaceId: number;
+            canCreate: boolean;
+            canUpdate: boolean;
+            canDelete: boolean;
+            roles: components["schemas"]["WorkspaceRoleSummary"][];
         };
         TransactionSettingsContext: {
             workspaceId: number;
@@ -7871,6 +7997,78 @@ export interface operations {
             500: components["responses"]["Problem"];
         };
     };
+    getFilesListContext: {
+        parameters: {
+            query?: {
+                q?: string;
+                search?: string;
+                mime?: string;
+                min_size?: number;
+                max_size?: number;
+                sort?: string;
+                page?: number;
+                limit?: number;
+                match?: string;
+            };
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Workspace files with upload preparation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FilesListContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    uploadFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["FileVersionUploadRequest"];
+            };
+        };
+        responses: {
+            /** @description New file ready */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileVersionUploadResult"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            413: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
     getFileCopyContext: {
         parameters: {
             query?: never;
@@ -7930,6 +8128,34 @@ export interface operations {
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    downloadFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                fileId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description File content stream */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
         };
@@ -9313,6 +9539,61 @@ export interface operations {
             500: components["responses"]["Problem"];
         };
     };
+    getFilesExport: {
+        parameters: {
+            query?: {
+                page?: number;
+            };
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of retained files for owner export */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FilesExportPage"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    downloadExportFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                fileId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Retained file attachment */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
     getWorkspaceExportSettings: {
         parameters: {
             query?: never;
@@ -9733,6 +10014,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuditHistoryContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getWorkspaceRoles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Workspace roles for a holder of any roles permission; direct member counts only when the caller can read members */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceRolesContext"];
                 };
             };
             400: components["responses"]["Problem"];
