@@ -7,13 +7,15 @@ import (
 	"example.com/dynamis-code/apps-template/internal/appmodules/base"
 	"example.com/dynamis-code/apps-template/internal/appmodules/core"
 	"example.com/dynamis-code/apps-template/internal/mcpserver"
+	"example.com/dynamis-code/apps-template/internal/platform/config"
 )
 
 type Services struct {
 	options []mcpserver.Option
+	config  config.AgentConfig
 }
 
-func Compose(shared *base.Services, coreServices *core.Services) (*Services, error) {
+func Compose(shared *base.Services, coreServices *core.Services, cfg config.AgentConfig) (*Services, error) {
 	if shared == nil {
 		return nil, fmt.Errorf("compose agent: nil base services")
 	}
@@ -21,7 +23,7 @@ func Compose(shared *base.Services, coreServices *core.Services) (*Services, err
 		return nil, fmt.Errorf("compose agent: nil core services")
 	}
 
-	return &Services{options: []mcpserver.Option{
+	return &Services{config: cfg, options: []mcpserver.Option{
 		mcpserver.WithManagement(),
 		mcpserver.WithManagedConnections(coreServices.Mailer),
 	}}, nil
@@ -35,7 +37,7 @@ func Register(shared *base.Services, services *Services) error {
 		return fmt.Errorf("register agent: nil services")
 	}
 
-	cfg := shared.Config.MCP
+	cfg := services.config.MCP
 	router := shared.Router
 	if router == nil {
 		return fmt.Errorf("register agent: nil HTTP router")

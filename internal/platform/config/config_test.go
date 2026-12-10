@@ -173,8 +173,8 @@ func TestStorageBrowserOriginMatchesSDKAddressing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.HTTP.StorageOrigin != "https://"+bucket+".t3.storageapi.dev" {
-		t.Fatalf("HTTP.StorageOrigin = %q", cfg.HTTP.StorageOrigin)
+	if got := cfg.Storage.BrowserOrigin(); got != "https://"+bucket+".t3.storageapi.dev" {
+		t.Fatalf("Storage.BrowserOrigin() = %q", got)
 	}
 }
 
@@ -680,15 +680,15 @@ func TestLoadFromBoundsClientFieldLimit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Data.ClientFieldsMaxPerWorkspace != 50 {
-		t.Fatalf("CLIENT_FIELDS_MAX_PER_WORKSPACE default = %d, want 50", cfg.Data.ClientFieldsMaxPerWorkspace)
+	if cfg.ClientFieldsMaxPerWorkspace != 50 {
+		t.Fatalf("CLIENT_FIELDS_MAX_PER_WORKSPACE default = %d, want 50", cfg.ClientFieldsMaxPerWorkspace)
 	}
 	cfg, err = LoadFrom(env(map[string]string{"CLIENT_FIELDS_MAX_PER_WORKSPACE": "12"}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Data.ClientFieldsMaxPerWorkspace != 12 {
-		t.Fatalf("CLIENT_FIELDS_MAX_PER_WORKSPACE = %d, want 12", cfg.Data.ClientFieldsMaxPerWorkspace)
+	if cfg.ClientFieldsMaxPerWorkspace != 12 {
+		t.Fatalf("CLIENT_FIELDS_MAX_PER_WORKSPACE = %d, want 12", cfg.ClientFieldsMaxPerWorkspace)
 	}
 	for _, value := range []string{"0", "51"} {
 		if _, err := LoadFrom(env(map[string]string{"CLIENT_FIELDS_MAX_PER_WORKSPACE": value})); err == nil {
@@ -699,16 +699,12 @@ func TestLoadFromBoundsClientFieldLimit(t *testing.T) {
 func TestLoadSharedFromIgnoresUnselectedModuleSettings(t *testing.T) {
 	t.Parallel()
 
-	cfg, err := LoadSharedFrom(env(map[string]string{
+	if _, err := LoadSharedFrom(env(map[string]string{
 		"MCP_ALLOWED_ORIGINS":             "not an origin",
 		"STORAGE_DRIVER":                  "invalid",
 		"CLIENT_FIELDS_MAX_PER_WORKSPACE": "invalid",
-	}))
-	if err != nil {
+	})); err != nil {
 		t.Fatalf("LoadSharedFrom() error = %v", err)
-	}
-	if cfg.HTTP.StorageOrigin != "" {
-		t.Fatalf("shared HTTP.StorageOrigin = %q, want empty", cfg.HTTP.StorageOrigin)
 	}
 }
 

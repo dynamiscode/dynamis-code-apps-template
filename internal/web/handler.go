@@ -44,33 +44,34 @@ import (
 var files embed.FS
 
 type Handler struct {
-	logger          *slog.Logger
-	identity        *identity.Service
-	catalogService  *appcatalog.Service
-	currencyService *currency.Service
-	transactions    *transactions.Service
-	scheduling      *scheduling.Service
-	schedulingUI    SchedulingUI
-	clients         *clients.Service
-	engagement      *engagement.Service
-	intake          *intake.Service
-	clientsEnabled  bool
-	listPreferences *listprefs.Service
-	listViews       *listviews.Service
-	listColumns     map[string]listColumnsFunc
-	files           *appfiles.Service
-	filesEnabled    bool
-	webhooks        webhookManager
-	exporter        exporter
-	oidc            *identity.OIDCRegistry
-	publicURL       string
-	mailer          appmail.Sender
-	cfg             config.HTTP
-	setupTokenHash  string
-	streams         *streamLimit
-	catalog         *i18n.Catalog
-	mcpResource     string
-	workspaceMode   config.WorkspaceMode
+	logger           *slog.Logger
+	identity         *identity.Service
+	catalogService   *appcatalog.Service
+	currencyService  *currency.Service
+	transactions     *transactions.Service
+	scheduling       *scheduling.Service
+	schedulingUI     SchedulingUI
+	clients          *clients.Service
+	engagement       *engagement.Service
+	intake           *intake.Service
+	clientsEnabled   bool
+	listPreferences  *listprefs.Service
+	listViews        *listviews.Service
+	listColumns      map[string]listColumnsFunc
+	files            *appfiles.Service
+	filesEnabled     bool
+	webhooks         webhookManager
+	exporter         exporter
+	oidc             *identity.OIDCRegistry
+	publicURL        string
+	mailer           appmail.Sender
+	cfg              config.HTTP
+	fileMaxBodyBytes int64
+	setupTokenHash   string
+	streams          *streamLimit
+	catalog          *i18n.Catalog
+	mcpResource      string
+	workspaceMode    config.WorkspaceMode
 }
 
 func (h *Handler) workspaceCreationEnabled() bool {
@@ -78,6 +79,9 @@ func (h *Handler) workspaceCreationEnabled() bool {
 }
 func (h *Handler) SetCurrencyService(service *currency.Service) {
 	h.currencyService = service
+}
+func (h *Handler) SetFileMaxBodyBytes(maximum int64) {
+	h.fileMaxBodyBytes = maximum
 }
 
 func NewHandler(

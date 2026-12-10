@@ -133,7 +133,7 @@ func newFixture(t *testing.T, bodyLimit string, storage func(*config.Storage), i
 	}
 	fileService := appfiles.NewService(db, cfg.Database.Driver, auth, objectStore,
 		cfg.Storage.MaxObjectBytes, cfg.Storage.MaxWorkspaceBytes, cfg.Storage.SignedURLTTL, cfg.Storage.S3Prefix)
-	clientService := appclients.NewService(db, cfg.Database.Driver, auth, cfg.Data.ClientFieldsMaxPerWorkspace, webhookService)
+	clientService := appclients.NewService(db, cfg.Database.Driver, auth, cfg.ClientFieldsMaxPerWorkspace, webhookService)
 	engagementService := engagement.NewService(db, cfg.Database.Driver, auth)
 	appmodulesfiles.AttachEngagement(engagementService, fileService)
 	intakeService := intake.NewService(db, cfg.Database.Driver, auth, clientService)

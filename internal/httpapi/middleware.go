@@ -29,12 +29,14 @@ func middleware(
 	cfg config.HTTP,
 	limiter *rateLimiter,
 	logger *slog.Logger,
+	fileMaxBodyBytes int64,
+	storageOrigin string,
 ) http.Handler {
 	next = timeoutMiddleware(next, cfg.RequestTimeout, logger)
 	next = concurrencyMiddleware(next, cfg.MaxConcurrent)
 	next = rateLimitMiddleware(next, limiter)
-	next = bodyLimitMiddleware(next, cfg.MaxBodyBytes, cfg.FileMaxBodyBytes)
-	next = securityHeadersMiddleware(next, cfg.Secure, cfg.StorageOrigin)
+	next = bodyLimitMiddleware(next, cfg.MaxBodyBytes, fileMaxBodyBytes)
+	next = securityHeadersMiddleware(next, cfg.Secure, storageOrigin)
 	next = loggingMiddleware(next, logger)
 	return requestIDMiddleware(next)
 }

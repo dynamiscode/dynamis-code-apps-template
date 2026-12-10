@@ -262,8 +262,8 @@ func (h *Handler) filesUpload(writer http.ResponseWriter, request *http.Request)
 	if !ok {
 		return
 	}
-	if h.cfg.FileMaxBodyBytes > 0 {
-		request.Body = http.MaxBytesReader(writer, request.Body, h.cfg.FileMaxBodyBytes+uploadFramingBytes)
+	if h.fileMaxBodyBytes > 0 {
+		request.Body = http.MaxBytesReader(writer, request.Body, h.fileMaxBodyBytes+uploadFramingBytes)
 	}
 	reader, err := request.MultipartReader()
 	if err != nil {

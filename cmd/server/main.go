@@ -29,7 +29,7 @@ func main() {
 		slog.Warn("webhook creation and rotation disabled; configure ENCRYPTION_KEY")
 	}
 
-	if err := bootstrap.Run(ctx, cfg, root.Plan()); err != nil {
+	if err := bootstrap.Run(ctx, cfg.Config, root.Plan(cfg)); err != nil {
 		slog.Error("application stopped", "error", err)
 		os.Exit(1)
 	}

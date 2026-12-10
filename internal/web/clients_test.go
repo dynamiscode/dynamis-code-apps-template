@@ -69,7 +69,7 @@ func newClientsTestEnv(t *testing.T) clientsTestEnv {
 	if err != nil {
 		t.Fatal(err)
 	}
-	handler.EnableClients(clients.NewService(db, cfg.Database.Driver, auth, cfg.Data.ClientFieldsMaxPerWorkspace),
+	handler.EnableClients(clients.NewService(db, cfg.Database.Driver, auth, cfg.ClientFieldsMaxPerWorkspace),
 		listprefs.NewService(db, cfg.Database.Driver, auth))
 	handler.EnableEngagement(engagement.NewService(db, cfg.Database.Driver, auth))
 	intakeService := intake.NewService(db, cfg.Database.Driver, auth)

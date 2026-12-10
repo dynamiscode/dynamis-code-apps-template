@@ -54,7 +54,7 @@ func TestOptionalAdaptersExposeOnlyTheirMCPTools(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	clientService := clients.NewService(db, cfg.Database.Driver, auth, cfg.Data.ClientFieldsMaxPerWorkspace)
+	clientService := clients.NewService(db, cfg.Database.Driver, auth, cfg.ClientFieldsMaxPerWorkspace)
 	transactionsService := transactions.NewService(db, auth)
 	cases := []struct {
 		name        string
@@ -69,8 +69,8 @@ func TestOptionalAdaptersExposeOnlyTheirMCPTools(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			shared := base.NewServices(db, nil, cfg, auth, nil, nil, nil)
-			services, err := Compose(shared, &core.Services{})
+			shared := base.NewServices(db, nil, cfg.Config, auth, nil, nil, nil)
+			services, err := Compose(shared, &core.Services{}, cfg.AgentConfig)
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -109,9 +109,6 @@ func New(ctx context.Context, cfg config.Config, plan Plan) (*App, error) {
 	if err != nil {
 		return fail(fmt.Errorf("initialize invitation mail: %w", err))
 	}
-	if cfg.Storage.Driver == config.StorageLocal {
-		cfg.Storage.S3Prefix = ""
-	}
 	shared := base.NewServices(db, slog.Default(), cfg, identityService, oidcRegistry, jobQueue, mailer)
 	shared.Context = ctx
 	if err := ctx.Err(); err != nil {

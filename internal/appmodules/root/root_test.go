@@ -9,6 +9,6 @@ import (
 
 type App = bootstrap.App
 
-func New(ctx context.Context, cfg config.Config) (*App, error) {
-	return bootstrap.New(ctx, cfg, Plan())
+func New(ctx context.Context, cfg config.RootConfig) (*App, error) {
+	return bootstrap.New(ctx, cfg.Config, Plan(cfg))
 }

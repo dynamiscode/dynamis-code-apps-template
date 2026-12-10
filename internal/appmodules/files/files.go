@@ -9,13 +9,14 @@ import (
 	"example.com/dynamis-code/apps-template/internal/appmodules/base"
 	appfiles "example.com/dynamis-code/apps-template/internal/files"
 	httpfiles "example.com/dynamis-code/apps-template/internal/httpapi/files"
+	"example.com/dynamis-code/apps-template/internal/platform/config"
 )
 
 type Services struct {
 	Files *appfiles.Service
 }
 
-func Compose(shared *base.Services) (*Services, error) {
+func Compose(shared *base.Services, cfg config.FilesConfig) (*Services, error) {
 	if shared == nil {
 		return nil, fmt.Errorf("compose files: nil base services")
 	}
@@ -26,7 +27,11 @@ func Compose(shared *base.Services) (*Services, error) {
 		return nil, fmt.Errorf("compose files: %w", err)
 	}
 
-	store, err := appfiles.NewStore(shared.Context, shared.Config.Storage, shared.Logger)
+	storage := cfg.Storage
+	if storage.Driver == config.StorageLocal {
+		storage.S3Prefix = ""
+	}
+	store, err := appfiles.NewStore(shared.Context, storage, shared.Logger)
 	if err != nil {
 		return nil, fmt.Errorf("compose files storage: %w", err)
 	}
@@ -35,10 +40,10 @@ func Compose(shared *base.Services) (*Services, error) {
 		shared.Config.Database.Driver,
 		shared.Identity,
 		store,
-		shared.Config.Storage.MaxObjectBytes,
-		shared.Config.Storage.MaxWorkspaceBytes,
-		shared.Config.Storage.SignedURLTTL,
-		shared.Config.Storage.S3Prefix,
+		storage.MaxObjectBytes,
+		storage.MaxWorkspaceBytes,
+		storage.SignedURLTTL,
+		storage.S3Prefix,
 	)
 	services := &Services{Files: service}
 
@@ -48,6 +53,7 @@ func Compose(shared *base.Services) (*Services, error) {
 	if err := httpfiles.Register(shared.Router, service); err != nil {
 		return nil, fmt.Errorf("compose files HTTP: %w", err)
 	}
+	shared.Router.SetFileHandling(storage.MaxObjectBytes, storage.BrowserOrigin())
 	return services, nil
 }
 

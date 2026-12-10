@@ -560,7 +560,7 @@ func newClientAuthorizationFixture(t *testing.T, role identity.Role, isolation b
 		f.actor = matrixSignIn(t, auth, userID, owner.WorkspaceID)
 	}
 
-	f.a = seedMatrixWorkspace(t, app, cfg.Data.ClientFieldsMaxPerWorkspace, ownerPrincipal, owner.WorkspaceID)
+	f.a = seedMatrixWorkspace(t, app, cfg.ClientFieldsMaxPerWorkspace, ownerPrincipal, owner.WorkspaceID)
 	t.Logf("authorization fixture setup: %s", time.Since(started))
 	return f
 }

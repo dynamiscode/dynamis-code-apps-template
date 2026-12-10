@@ -21,12 +21,12 @@ func TestRegisterAgentRoutesAndOptInMetadata(t *testing.T) {
 		OAuthResourceURL:         "https://app.example.test/mcp",
 		OAuthBuiltIn:             true,
 	}
-	loaded.MCP = cfg
+	loaded.AgentConfig.MCP = cfg
 	shared := &base.Services{
-		Config: loaded,
+		Config: loaded.Config,
 		Router: httpapi.NewRouter(httpapi.Core{Config: loaded.HTTP}),
 	}
-	services, err := Compose(shared, &core.Services{})
+	services, err := Compose(shared, &core.Services{}, loaded.AgentConfig)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,15 +59,15 @@ func TestRegisterAgentOmitsOAuthRoutesWhenDisabled(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	loaded.MCP = config.MCP{
+	loaded.AgentConfig.MCP = config.MCP{
 		OAuthAuthorizationServer: "https://auth.example.test",
 		OAuthResourceURL:         "https://app.example.test/mcp",
 	}
 	shared := &base.Services{
-		Config: loaded,
+		Config: loaded.Config,
 		Router: httpapi.NewRouter(httpapi.Core{Config: loaded.HTTP}),
 	}
-	services, err := Compose(shared, &core.Services{})
+	services, err := Compose(shared, &core.Services{}, loaded.AgentConfig)
 	if err != nil {
 		t.Fatal(err)
 	}

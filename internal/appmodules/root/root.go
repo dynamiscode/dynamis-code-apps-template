@@ -22,6 +22,7 @@ import (
 	"example.com/dynamis-code/apps-template/internal/appmodules/transactions"
 	transactionmigrations "example.com/dynamis-code/apps-template/internal/appmodules/transactions/migrations"
 	"example.com/dynamis-code/apps-template/internal/bootstrap"
+	"example.com/dynamis-code/apps-template/internal/platform/config"
 	"example.com/dynamis-code/apps-template/internal/platform/database"
 )
 
@@ -31,28 +32,28 @@ func (slot *handlerSlot) ServeHTTP(writer http.ResponseWriter, request *http.Req
 	slot.handler.ServeHTTP(writer, request)
 }
 
-func Plan() bootstrap.Plan {
+func Plan(cfg config.RootConfig) bootstrap.Plan {
 	slot := &handlerSlot{}
 	return bootstrap.Plan{
 		Migrations: []database.MigrationSource{
 			coremigrations.Migrations(), filemigrations.Migrations(), clientmigrations.Migrations(), catalogmigrations.Migrations(),
 			catalogclientmigrations.Migrations(), transactionmigrations.Migrations(),
 		},
-		Compose:     func(shared *base.Services) error { return compose(shared, slot) },
+		Compose:     func(shared *base.Services) error { return compose(shared, slot, cfg) },
 		RootHandler: slot,
 	}
 }
 
-func compose(shared *base.Services, slot *handlerSlot) error {
+func compose(shared *base.Services, slot *handlerSlot, cfg config.RootConfig) error {
 	coreServices, err := core.Compose(shared)
 	if err != nil {
 		return err
 	}
-	fileServices, err := files.Compose(shared)
+	fileServices, err := files.Compose(shared, cfg.FilesConfig)
 	if err != nil {
 		return err
 	}
-	clientServices, err := clientmodule.Compose(shared, coreServices)
+	clientServices, err := clientmodule.Compose(shared, coreServices, cfg.ClientsConfig)
 	if err != nil {
 		return err
 	}
@@ -76,7 +77,7 @@ func compose(shared *base.Services, slot *handlerSlot) error {
 	if err != nil {
 		return err
 	}
-	agentServices, err := agent.Compose(shared, coreServices)
+	agentServices, err := agent.Compose(shared, coreServices, cfg.AgentConfig)
 	if err != nil {
 		return err
 	}
@@ -89,7 +90,7 @@ func compose(shared *base.Services, slot *handlerSlot) error {
 	if err := agent.Register(shared, agentServices); err != nil {
 		return err
 	}
-	handler, err := rootweb.Handler(shared, coreServices, fileServices, clientServices, catalogServices, catalogClientScheduling, transactionServices)
+	handler, err := rootweb.Handler(shared, cfg, coreServices, fileServices, clientServices, catalogServices, catalogClientScheduling, transactionServices)
 	if err != nil {
 		return fmt.Errorf("compose root web: %w", err)
 	}

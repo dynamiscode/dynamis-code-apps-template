@@ -26,11 +26,13 @@ type Core struct {
 }
 
 type Router struct {
-	core       Core
-	routes     map[string]map[string]http.HandlerFunc
-	handlers   map[string]http.Handler
-	operations map[string]bool
-	modules    []json.RawMessage
+	core             Core
+	fileMaxBodyBytes int64
+	storageOrigin    string
+	routes           map[string]map[string]http.HandlerFunc
+	handlers         map[string]http.Handler
+	operations       map[string]bool
+	modules          []json.RawMessage
 }
 
 type openAPIDocument struct {
@@ -50,6 +52,10 @@ func NewRouter(core Core) *Router {
 
 func (r *Router) Core() Core {
 	return r.core
+}
+func (r *Router) SetFileHandling(maxBodyBytes int64, storageOrigin string) {
+	r.fileMaxBodyBytes = maxBodyBytes
+	r.storageOrigin = storageOrigin
 }
 
 // Register adds one module's OpenAPI operations and matching handlers.
@@ -157,7 +163,7 @@ func (r *Router) Handler() http.Handler {
 	if r.handlers["/"] == nil {
 		mux.HandleFunc("/", notFoundProblem)
 	}
-	return Wrap(mux, r.core.Config, r.core.Logger)
+	return wrapWithFiles(mux, r.core.Config, r.core.Logger, r.fileMaxBodyBytes, r.storageOrigin)
 }
 
 func (r *Router) OpenAPI() (json.RawMessage, error) {

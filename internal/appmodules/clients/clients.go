@@ -9,6 +9,7 @@ import (
 	"example.com/dynamis-code/apps-template/internal/engagement"
 	httpapiclients "example.com/dynamis-code/apps-template/internal/httpapi/clients"
 	"example.com/dynamis-code/apps-template/internal/intake"
+	"example.com/dynamis-code/apps-template/internal/platform/config"
 	"example.com/dynamis-code/apps-template/internal/platform/secretbox"
 )
 
@@ -18,7 +19,7 @@ type Services struct {
 	Intake     *intake.Service
 }
 
-func Compose(shared *base.Services, coreServices *core.Services) (*Services, error) {
+func Compose(shared *base.Services, coreServices *core.Services, cfg config.ClientsConfig) (*Services, error) {
 	if shared == nil {
 		return nil, fmt.Errorf("compose clients: nil base services")
 	}
@@ -28,7 +29,7 @@ func Compose(shared *base.Services, coreServices *core.Services) (*Services, err
 
 	clientService := appclients.NewService(
 		shared.DB, shared.Config.Database.Driver, shared.Identity,
-		shared.Config.Data.ClientFieldsMaxPerWorkspace, coreServices.Webhooks,
+		cfg.ClientFieldsMaxPerWorkspace, coreServices.Webhooks,
 	)
 	coreServices.Portability.SetClientSource(clientService)
 

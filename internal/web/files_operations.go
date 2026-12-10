@@ -133,8 +133,8 @@ func (h *Handler) browserFileOperation(writer http.ResponseWriter, request *http
 			return
 		}
 	} else if request.Method == http.MethodPut {
-		if h.cfg.FileMaxBodyBytes > 0 {
-			request.Body = http.MaxBytesReader(writer, request.Body, h.cfg.FileMaxBodyBytes)
+		if h.fileMaxBodyBytes > 0 {
+			request.Body = http.MaxBytesReader(writer, request.Body, h.fileMaxBodyBytes)
 		}
 		file, err := h.files.PutContent(request.Context(), principal, workspaceID, fileID, request.Body, auditContext(request))
 		if err == nil && file.Status == appfiles.Pending && h.files.RequiresCompletion() {

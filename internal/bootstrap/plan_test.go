@@ -17,7 +17,7 @@ func TestNewRejectsCanceledContextBeforeComposition(t *testing.T) {
 		t.Fatal(err)
 	}
 	composed := false
-	_, err = New(ctx, cfg, Plan{Compose: func(*base.Services) error {
+	_, err = New(ctx, cfg.Config, Plan{Compose: func(*base.Services) error {
 		composed = true
 		return nil
 	}})
