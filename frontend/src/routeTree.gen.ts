@@ -47,6 +47,7 @@ import { Route as WorkspacesWorkspaceIdSettingsOwnershipRouteImport } from './ro
 import { Route as WorkspacesWorkspaceIdSettingsTokensRouteImport } from './routes/workspaces/$workspaceId/settings/tokens'
 import { Route as WorkspacesWorkspaceIdSettingsWebhooksRouteRouteImport } from './routes/workspaces/$workspaceId/settings/webhooks/route'
 import { Route as WorkspacesWorkspaceIdFilesFileIdCopyRouteImport } from './routes/workspaces/$workspaceId/files/$fileId/copy'
+import { Route as WorkspacesWorkspaceIdFilesFileIdVersionsRouteImport } from './routes/workspaces/$workspaceId/files/$fileId/versions'
 import { Route as WorkspacesWorkspaceIdSettingsManagedWorkspacesIndexRouteImport } from './routes/workspaces/$workspaceId/settings/managed-workspaces/index'
 import { Route as WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsRouteRouteImport } from './routes/workspaces/$workspaceId/settings/managed-workspaces/presets/route'
 import { Route as WorkspacesWorkspaceIdSettingsWebhooksIndexRouteImport } from './routes/workspaces/$workspaceId/settings/webhooks/index'
@@ -266,6 +267,12 @@ const WorkspacesWorkspaceIdFilesFileIdCopyRoute =
     path: '/files/$fileId/copy',
     getParentRoute: () => WorkspacesWorkspaceIdRouteRoute,
   } as any)
+const WorkspacesWorkspaceIdFilesFileIdVersionsRoute =
+  WorkspacesWorkspaceIdFilesFileIdVersionsRouteImport.update({
+    id: '/files/$fileId/versions',
+    path: '/files/$fileId/versions',
+    getParentRoute: () => WorkspacesWorkspaceIdRouteRoute,
+  } as any)
 const WorkspacesWorkspaceIdSettingsManagedWorkspacesIndexRoute =
   WorkspacesWorkspaceIdSettingsManagedWorkspacesIndexRouteImport.update({
     id: '/managed-workspaces/',
@@ -388,6 +395,7 @@ export interface FileRoutesByFullPath {
   '/workspaces/$workspaceId/settings/': typeof WorkspacesWorkspaceIdSettingsIndexRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/presets': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsRouteRouteWithChildren
   '/workspaces/$workspaceId/files/$fileId/copy': typeof WorkspacesWorkspaceIdFilesFileIdCopyRoute
+  '/workspaces/$workspaceId/files/$fileId/versions': typeof WorkspacesWorkspaceIdFilesFileIdVersionsRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesIndexRoute
   '/workspaces/$workspaceId/settings/webhooks/': typeof WorkspacesWorkspaceIdSettingsWebhooksIndexRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/connections': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdConnectionsRoute
@@ -434,6 +442,7 @@ export interface FileRoutesByTo {
   '/auth/oidc/$providerId': typeof AuthOidcProviderIdIndexRoute
   '/workspaces/$workspaceId/settings': typeof WorkspacesWorkspaceIdSettingsIndexRoute
   '/workspaces/$workspaceId/files/$fileId/copy': typeof WorkspacesWorkspaceIdFilesFileIdCopyRoute
+  '/workspaces/$workspaceId/files/$fileId/versions': typeof WorkspacesWorkspaceIdFilesFileIdVersionsRoute
   '/workspaces/$workspaceId/settings/managed-workspaces': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesIndexRoute
   '/workspaces/$workspaceId/settings/webhooks': typeof WorkspacesWorkspaceIdSettingsWebhooksIndexRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/connections': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdConnectionsRoute
@@ -486,6 +495,7 @@ export interface FileRoutesById {
   '/workspaces/$workspaceId/settings/': typeof WorkspacesWorkspaceIdSettingsIndexRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/presets': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsRouteRouteWithChildren
   '/workspaces/$workspaceId/files/$fileId/copy': typeof WorkspacesWorkspaceIdFilesFileIdCopyRoute
+  '/workspaces/$workspaceId/files/$fileId/versions': typeof WorkspacesWorkspaceIdFilesFileIdVersionsRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesIndexRoute
   '/workspaces/$workspaceId/settings/webhooks/': typeof WorkspacesWorkspaceIdSettingsWebhooksIndexRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/connections': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdConnectionsRoute
@@ -539,6 +549,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/settings/'
     | '/workspaces/$workspaceId/settings/managed-workspaces/presets'
     | '/workspaces/$workspaceId/files/$fileId/copy'
+    | '/workspaces/$workspaceId/files/$fileId/versions'
     | '/workspaces/$workspaceId/settings/managed-workspaces/'
     | '/workspaces/$workspaceId/settings/webhooks/'
     | '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/connections'
@@ -585,6 +596,7 @@ export interface FileRouteTypes {
     | '/auth/oidc/$providerId'
     | '/workspaces/$workspaceId/settings'
     | '/workspaces/$workspaceId/files/$fileId/copy'
+    | '/workspaces/$workspaceId/files/$fileId/versions'
     | '/workspaces/$workspaceId/settings/managed-workspaces'
     | '/workspaces/$workspaceId/settings/webhooks'
     | '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/connections'
@@ -636,6 +648,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/settings/'
     | '/workspaces/$workspaceId/settings/managed-workspaces/presets'
     | '/workspaces/$workspaceId/files/$fileId/copy'
+    | '/workspaces/$workspaceId/files/$fileId/versions'
     | '/workspaces/$workspaceId/settings/managed-workspaces/'
     | '/workspaces/$workspaceId/settings/webhooks/'
     | '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/connections'
@@ -938,6 +951,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspacesWorkspaceIdFilesFileIdCopyRouteImport
       parentRoute: typeof WorkspacesWorkspaceIdRouteRoute
     }
+    '/workspaces/$workspaceId/files/$fileId/versions': {
+      id: '/workspaces/$workspaceId/files/$fileId/versions'
+      path: '/files/$fileId/versions'
+      fullPath: '/workspaces/$workspaceId/files/$fileId/versions'
+      preLoaderRoute: typeof WorkspacesWorkspaceIdFilesFileIdVersionsRouteImport
+      parentRoute: typeof WorkspacesWorkspaceIdRouteRoute
+    }
     '/workspaces/$workspaceId/settings/managed-workspaces/': {
       id: '/workspaces/$workspaceId/settings/managed-workspaces/'
       path: '/managed-workspaces'
@@ -1150,6 +1170,7 @@ interface WorkspacesWorkspaceIdRouteRouteChildren {
   WorkspacesWorkspaceIdSettingsRouteRoute: typeof WorkspacesWorkspaceIdSettingsRouteRouteWithChildren
   WorkspacesWorkspaceIdIndexRoute: typeof WorkspacesWorkspaceIdIndexRoute
   WorkspacesWorkspaceIdFilesFileIdCopyRoute: typeof WorkspacesWorkspaceIdFilesFileIdCopyRoute
+  WorkspacesWorkspaceIdFilesFileIdVersionsRoute: typeof WorkspacesWorkspaceIdFilesFileIdVersionsRoute
 }
 
 const WorkspacesWorkspaceIdRouteRouteChildren: WorkspacesWorkspaceIdRouteRouteChildren =
@@ -1159,6 +1180,8 @@ const WorkspacesWorkspaceIdRouteRouteChildren: WorkspacesWorkspaceIdRouteRouteCh
     WorkspacesWorkspaceIdIndexRoute: WorkspacesWorkspaceIdIndexRoute,
     WorkspacesWorkspaceIdFilesFileIdCopyRoute:
       WorkspacesWorkspaceIdFilesFileIdCopyRoute,
+    WorkspacesWorkspaceIdFilesFileIdVersionsRoute:
+      WorkspacesWorkspaceIdFilesFileIdVersionsRoute,
   }
 
 const WorkspacesWorkspaceIdRouteRouteWithChildren =

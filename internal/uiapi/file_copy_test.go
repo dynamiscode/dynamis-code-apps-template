@@ -3,6 +3,7 @@ package uiapi
 import (
 	"context"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -14,10 +15,84 @@ import (
 )
 
 type fakeFileCopy struct {
-	copyErr    error
-	copyStatus appfiles.FileStatus
-	copies     int
-	lastOp     string
+	copyErr         error
+	copyStatus      appfiles.FileStatus
+	copies          int
+	lastOp          string
+	versionsErr     error
+	uploadErr       error
+	uploadStatus    appfiles.FileStatus
+	uploads         int
+	uploadOp        string
+	uploadFile      string
+	uploadContent   string
+	uploadVersionOf appfiles.FileID
+	recoveryErr     error
+	recoveryID      appfiles.FileID
+	recoveryState   string
+	openErr         error
+	cancelErr       error
+	ackErr          error
+	cancelledID     appfiles.FileID
+	acknowledgedID  appfiles.FileID
+}
+
+func (f *fakeFileCopy) Versions(_ context.Context, _ identity.Principal, _ identity.WorkspaceID, fileID appfiles.FileID) ([]appfiles.FileVersion, error) {
+	if f.versionsErr != nil {
+		return nil, f.versionsErr
+	}
+	if fileID != 7 {
+		return nil, appfiles.ErrNotFound
+	}
+	return []appfiles.FileVersion{
+		{ID: 8, VersionNumber: 2, OriginalName: "report.txt", Size: 11},
+		{ID: 7, VersionNumber: 1, OriginalName: "report.txt", Size: 5},
+	}, nil
+}
+
+func (f *fakeFileCopy) UploadBrowser(_ context.Context, _ identity.Principal, _ identity.WorkspaceID, name string, source io.Reader, operationID string, versionOf appfiles.FileID, _ identity.AuditContext) (appfiles.File, error) {
+	content, _ := io.ReadAll(source)
+	f.uploadOp, f.uploadFile, f.uploadContent, f.uploadVersionOf = operationID, name, string(content), versionOf
+	f.uploads++
+	if f.uploadErr != nil {
+		return appfiles.File{}, f.uploadErr
+	}
+	status := f.uploadStatus
+	if status == "" {
+		status = appfiles.Ready
+	}
+	return appfiles.File{ID: 8, OriginalName: "report.txt", Size: int64(len(content)), Status: status}, nil
+}
+
+func (f *fakeFileCopy) BrowserUnacknowledged(_ context.Context, _ identity.Principal, _ identity.WorkspaceID) (appfiles.FileID, appfiles.UploadStatus, error) {
+	if f.recoveryErr != nil {
+		return 0, appfiles.UploadStatus{}, f.recoveryErr
+	}
+	if f.recoveryID != 0 {
+		return f.recoveryID, appfiles.UploadStatus{State: f.recoveryState}, nil
+	}
+	return 0, appfiles.UploadStatus{}, nil
+}
+
+func (f *fakeFileCopy) Open(_ context.Context, _ identity.Principal, _ identity.WorkspaceID, fileID appfiles.FileID) (appfiles.File, io.ReadCloser, error) {
+	if f.openErr != nil {
+		return appfiles.File{}, nil, f.openErr
+	}
+	if fileID != 8 {
+		return appfiles.File{}, nil, appfiles.ErrNotFound
+	}
+	return appfiles.File{ID: 8, OriginalName: "report.txt", Size: 11, Status: appfiles.Ready},
+		io.NopCloser(strings.NewReader("version-two")), nil
+}
+
+func (f *fakeFileCopy) CancelUpload(_ context.Context, _ identity.Principal, _ identity.WorkspaceID, fileID appfiles.FileID) error {
+	f.cancelledID = fileID
+	return f.cancelErr
+}
+
+func (f *fakeFileCopy) AcknowledgeBrowserOperation(_ context.Context, _ identity.Principal, _ identity.WorkspaceID, fileID appfiles.FileID) error {
+	f.acknowledgedID = fileID
+	return f.ackErr
 }
 
 func (f *fakeFileCopy) Get(_ context.Context, _ identity.Principal, _ identity.WorkspaceID, fileID appfiles.FileID) (appfiles.File, error) {

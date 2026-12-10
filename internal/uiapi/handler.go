@@ -180,6 +180,11 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 	if h.files != nil {
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/files/{fileId}/copy", h.fileCopyContext)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/files/{fileId}/copy", h.fileCopy)
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/files/{fileId}/versions", h.fileVersionsContext)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/files/{fileId}/versions", h.fileVersionUpload)
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/files/{fileId}/versions/{versionFileId}/content", h.fileVersionDownload)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/files/{fileId}/operation/cancel", h.fileVersionCancelUpload)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/files/{fileId}/operation/acknowledge", h.fileVersionAcknowledgeUpload)
 	}
 	mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings", h.workspaceSettingsLanding)
 	if h.webhooks != nil {
