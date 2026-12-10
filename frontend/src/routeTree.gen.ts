@@ -35,17 +35,22 @@ import { Route as InvitationsTokenVerifyRouteImport } from './routes/invitations
 import { Route as ManagedInvitationsVerifyTokenRouteImport } from './routes/managed-invitations/verify/$token'
 import { Route as WorkspacesWorkspaceIdIndexRouteImport } from './routes/workspaces/$workspaceId/index'
 import { Route as WorkspacesWorkspaceIdCatalogRouteImport } from './routes/workspaces/$workspaceId/catalog'
+import { Route as WorkspacesWorkspaceIdClientsRouteRouteImport } from './routes/workspaces/$workspaceId/clients/route'
 import { Route as WorkspacesWorkspaceIdSchedulingRouteImport } from './routes/workspaces/$workspaceId/scheduling'
 import { Route as WorkspacesWorkspaceIdSettingsRouteRouteImport } from './routes/workspaces/$workspaceId/settings/route'
 import { Route as WorkspacesWorkspaceIdTransactionsRouteImport } from './routes/workspaces/$workspaceId/transactions'
 import { Route as AuthOidcProviderIdIndexRouteImport } from './routes/auth/oidc/$providerId/index'
 import { Route as AuthOidcProviderIdCallbackRouteImport } from './routes/auth/oidc/$providerId/callback'
+import { Route as WorkspacesWorkspaceIdClientsIndexRouteImport } from './routes/workspaces/$workspaceId/clients/index'
+import { Route as WorkspacesWorkspaceIdClientsNewRouteImport } from './routes/workspaces/$workspaceId/clients/new'
 import { Route as WorkspacesWorkspaceIdSettingsIndexRouteImport } from './routes/workspaces/$workspaceId/settings/index'
 import { Route as WorkspacesWorkspaceIdSettingsAuditRouteImport } from './routes/workspaces/$workspaceId/settings/audit'
 import { Route as WorkspacesWorkspaceIdSettingsDeletionRouteImport } from './routes/workspaces/$workspaceId/settings/deletion'
 import { Route as WorkspacesWorkspaceIdSettingsEmailRouteImport } from './routes/workspaces/$workspaceId/settings/email'
+import { Route as WorkspacesWorkspaceIdSettingsEngagementStagesRouteImport } from './routes/workspaces/$workspaceId/settings/engagement-stages'
 import { Route as WorkspacesWorkspaceIdSettingsExportRouteImport } from './routes/workspaces/$workspaceId/settings/export'
 import { Route as WorkspacesWorkspaceIdSettingsGeneralRouteImport } from './routes/workspaces/$workspaceId/settings/general'
+import { Route as WorkspacesWorkspaceIdSettingsIntakeRouteImport } from './routes/workspaces/$workspaceId/settings/intake'
 import { Route as WorkspacesWorkspaceIdSettingsInvitationsRouteImport } from './routes/workspaces/$workspaceId/settings/invitations'
 import { Route as WorkspacesWorkspaceIdSettingsMemberTokensRouteImport } from './routes/workspaces/$workspaceId/settings/member-tokens'
 import { Route as WorkspacesWorkspaceIdSettingsMembersRouteImport } from './routes/workspaces/$workspaceId/settings/members'
@@ -209,6 +214,12 @@ const WorkspacesWorkspaceIdCatalogRoute =
     path: '/catalog',
     getParentRoute: () => WorkspacesWorkspaceIdRouteRoute,
   } as any)
+const WorkspacesWorkspaceIdClientsRouteRoute =
+  WorkspacesWorkspaceIdClientsRouteRouteImport.update({
+    id: '/clients',
+    path: '/clients',
+    getParentRoute: () => WorkspacesWorkspaceIdRouteRoute,
+  } as any)
 const WorkspacesWorkspaceIdSchedulingRoute =
   WorkspacesWorkspaceIdSchedulingRouteImport.update({
     id: '/scheduling',
@@ -238,6 +249,18 @@ const AuthOidcProviderIdCallbackRoute =
     path: '/auth/oidc/$providerId/callback',
     getParentRoute: () => rootRouteImport,
   } as any)
+const WorkspacesWorkspaceIdClientsIndexRoute =
+  WorkspacesWorkspaceIdClientsIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => WorkspacesWorkspaceIdClientsRouteRoute,
+  } as any)
+const WorkspacesWorkspaceIdClientsNewRoute =
+  WorkspacesWorkspaceIdClientsNewRouteImport.update({
+    id: '/new',
+    path: '/new',
+    getParentRoute: () => WorkspacesWorkspaceIdClientsRouteRoute,
+  } as any)
 const WorkspacesWorkspaceIdSettingsIndexRoute =
   WorkspacesWorkspaceIdSettingsIndexRouteImport.update({
     id: '/',
@@ -262,6 +285,12 @@ const WorkspacesWorkspaceIdSettingsEmailRoute =
     path: '/email',
     getParentRoute: () => WorkspacesWorkspaceIdSettingsRouteRoute,
   } as any)
+const WorkspacesWorkspaceIdSettingsEngagementStagesRoute =
+  WorkspacesWorkspaceIdSettingsEngagementStagesRouteImport.update({
+    id: '/engagement-stages',
+    path: '/engagement-stages',
+    getParentRoute: () => WorkspacesWorkspaceIdSettingsRouteRoute,
+  } as any)
 const WorkspacesWorkspaceIdSettingsExportRoute =
   WorkspacesWorkspaceIdSettingsExportRouteImport.update({
     id: '/export',
@@ -272,6 +301,12 @@ const WorkspacesWorkspaceIdSettingsGeneralRoute =
   WorkspacesWorkspaceIdSettingsGeneralRouteImport.update({
     id: '/general',
     path: '/general',
+    getParentRoute: () => WorkspacesWorkspaceIdSettingsRouteRoute,
+  } as any)
+const WorkspacesWorkspaceIdSettingsIntakeRoute =
+  WorkspacesWorkspaceIdSettingsIntakeRouteImport.update({
+    id: '/intake',
+    path: '/intake',
     getParentRoute: () => WorkspacesWorkspaceIdSettingsRouteRoute,
   } as any)
 const WorkspacesWorkspaceIdSettingsInvitationsRoute =
@@ -468,6 +503,7 @@ export interface FileRoutesByFullPath {
   '/password-reset/$token': typeof PasswordResetTokenRoute
   '/workspaces/recoverable': typeof WorkspacesRecoverableRoute
   '/account/': typeof AccountIndexRoute
+  '/workspaces/$workspaceId/clients': typeof WorkspacesWorkspaceIdClientsRouteRouteWithChildren
   '/workspaces/$workspaceId/settings': typeof WorkspacesWorkspaceIdSettingsRouteRouteWithChildren
   '/account/verify-email/$token': typeof AccountVerifyEmailTokenRoute
   '/invitations/$token/verify': typeof InvitationsTokenVerifyRoute
@@ -478,11 +514,14 @@ export interface FileRoutesByFullPath {
   '/workspaces/$workspaceId/': typeof WorkspacesWorkspaceIdIndexRoute
   '/workspaces/$workspaceId/settings/webhooks': typeof WorkspacesWorkspaceIdSettingsWebhooksRouteRouteWithChildren
   '/auth/oidc/$providerId/callback': typeof AuthOidcProviderIdCallbackRoute
+  '/workspaces/$workspaceId/clients/new': typeof WorkspacesWorkspaceIdClientsNewRoute
   '/workspaces/$workspaceId/settings/audit': typeof WorkspacesWorkspaceIdSettingsAuditRoute
   '/workspaces/$workspaceId/settings/deletion': typeof WorkspacesWorkspaceIdSettingsDeletionRoute
   '/workspaces/$workspaceId/settings/email': typeof WorkspacesWorkspaceIdSettingsEmailRoute
+  '/workspaces/$workspaceId/settings/engagement-stages': typeof WorkspacesWorkspaceIdSettingsEngagementStagesRoute
   '/workspaces/$workspaceId/settings/export': typeof WorkspacesWorkspaceIdSettingsExportRoute
   '/workspaces/$workspaceId/settings/general': typeof WorkspacesWorkspaceIdSettingsGeneralRoute
+  '/workspaces/$workspaceId/settings/intake': typeof WorkspacesWorkspaceIdSettingsIntakeRoute
   '/workspaces/$workspaceId/settings/invitations': typeof WorkspacesWorkspaceIdSettingsInvitationsRoute
   '/workspaces/$workspaceId/settings/member-tokens': typeof WorkspacesWorkspaceIdSettingsMemberTokensRoute
   '/workspaces/$workspaceId/settings/members': typeof WorkspacesWorkspaceIdSettingsMembersRoute
@@ -490,6 +529,7 @@ export interface FileRoutesByFullPath {
   '/workspaces/$workspaceId/settings/provisioning': typeof WorkspacesWorkspaceIdSettingsProvisioningRoute
   '/workspaces/$workspaceId/settings/tokens': typeof WorkspacesWorkspaceIdSettingsTokensRoute
   '/auth/oidc/$providerId/': typeof AuthOidcProviderIdIndexRoute
+  '/workspaces/$workspaceId/clients/': typeof WorkspacesWorkspaceIdClientsIndexRoute
   '/workspaces/$workspaceId/settings/': typeof WorkspacesWorkspaceIdSettingsIndexRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/presets': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsRouteRouteWithChildren
   '/workspaces/$workspaceId/files/$fileId/copy': typeof WorkspacesWorkspaceIdFilesFileIdCopyRoute
@@ -539,11 +579,14 @@ export interface FileRoutesByTo {
   '/workspaces/$workspaceId/transactions': typeof WorkspacesWorkspaceIdTransactionsRoute
   '/workspaces/$workspaceId': typeof WorkspacesWorkspaceIdIndexRoute
   '/auth/oidc/$providerId/callback': typeof AuthOidcProviderIdCallbackRoute
+  '/workspaces/$workspaceId/clients/new': typeof WorkspacesWorkspaceIdClientsNewRoute
   '/workspaces/$workspaceId/settings/audit': typeof WorkspacesWorkspaceIdSettingsAuditRoute
   '/workspaces/$workspaceId/settings/deletion': typeof WorkspacesWorkspaceIdSettingsDeletionRoute
   '/workspaces/$workspaceId/settings/email': typeof WorkspacesWorkspaceIdSettingsEmailRoute
+  '/workspaces/$workspaceId/settings/engagement-stages': typeof WorkspacesWorkspaceIdSettingsEngagementStagesRoute
   '/workspaces/$workspaceId/settings/export': typeof WorkspacesWorkspaceIdSettingsExportRoute
   '/workspaces/$workspaceId/settings/general': typeof WorkspacesWorkspaceIdSettingsGeneralRoute
+  '/workspaces/$workspaceId/settings/intake': typeof WorkspacesWorkspaceIdSettingsIntakeRoute
   '/workspaces/$workspaceId/settings/invitations': typeof WorkspacesWorkspaceIdSettingsInvitationsRoute
   '/workspaces/$workspaceId/settings/member-tokens': typeof WorkspacesWorkspaceIdSettingsMemberTokensRoute
   '/workspaces/$workspaceId/settings/members': typeof WorkspacesWorkspaceIdSettingsMembersRoute
@@ -551,6 +594,7 @@ export interface FileRoutesByTo {
   '/workspaces/$workspaceId/settings/provisioning': typeof WorkspacesWorkspaceIdSettingsProvisioningRoute
   '/workspaces/$workspaceId/settings/tokens': typeof WorkspacesWorkspaceIdSettingsTokensRoute
   '/auth/oidc/$providerId': typeof AuthOidcProviderIdIndexRoute
+  '/workspaces/$workspaceId/clients': typeof WorkspacesWorkspaceIdClientsIndexRoute
   '/workspaces/$workspaceId/settings': typeof WorkspacesWorkspaceIdSettingsIndexRoute
   '/workspaces/$workspaceId/files/$fileId/copy': typeof WorkspacesWorkspaceIdFilesFileIdCopyRoute
   '/workspaces/$workspaceId/files/$fileId/versions': typeof WorkspacesWorkspaceIdFilesFileIdVersionsRoute
@@ -594,6 +638,7 @@ export interface FileRoutesById {
   '/password-reset/$token': typeof PasswordResetTokenRoute
   '/workspaces/recoverable': typeof WorkspacesRecoverableRoute
   '/account/': typeof AccountIndexRoute
+  '/workspaces/$workspaceId/clients': typeof WorkspacesWorkspaceIdClientsRouteRouteWithChildren
   '/workspaces/$workspaceId/settings': typeof WorkspacesWorkspaceIdSettingsRouteRouteWithChildren
   '/account/verify-email/$token': typeof AccountVerifyEmailTokenRoute
   '/invitations/$token/verify': typeof InvitationsTokenVerifyRoute
@@ -604,11 +649,14 @@ export interface FileRoutesById {
   '/workspaces/$workspaceId/': typeof WorkspacesWorkspaceIdIndexRoute
   '/workspaces/$workspaceId/settings/webhooks': typeof WorkspacesWorkspaceIdSettingsWebhooksRouteRouteWithChildren
   '/auth/oidc/$providerId/callback': typeof AuthOidcProviderIdCallbackRoute
+  '/workspaces/$workspaceId/clients/new': typeof WorkspacesWorkspaceIdClientsNewRoute
   '/workspaces/$workspaceId/settings/audit': typeof WorkspacesWorkspaceIdSettingsAuditRoute
   '/workspaces/$workspaceId/settings/deletion': typeof WorkspacesWorkspaceIdSettingsDeletionRoute
   '/workspaces/$workspaceId/settings/email': typeof WorkspacesWorkspaceIdSettingsEmailRoute
+  '/workspaces/$workspaceId/settings/engagement-stages': typeof WorkspacesWorkspaceIdSettingsEngagementStagesRoute
   '/workspaces/$workspaceId/settings/export': typeof WorkspacesWorkspaceIdSettingsExportRoute
   '/workspaces/$workspaceId/settings/general': typeof WorkspacesWorkspaceIdSettingsGeneralRoute
+  '/workspaces/$workspaceId/settings/intake': typeof WorkspacesWorkspaceIdSettingsIntakeRoute
   '/workspaces/$workspaceId/settings/invitations': typeof WorkspacesWorkspaceIdSettingsInvitationsRoute
   '/workspaces/$workspaceId/settings/member-tokens': typeof WorkspacesWorkspaceIdSettingsMemberTokensRoute
   '/workspaces/$workspaceId/settings/members': typeof WorkspacesWorkspaceIdSettingsMembersRoute
@@ -616,6 +664,7 @@ export interface FileRoutesById {
   '/workspaces/$workspaceId/settings/provisioning': typeof WorkspacesWorkspaceIdSettingsProvisioningRoute
   '/workspaces/$workspaceId/settings/tokens': typeof WorkspacesWorkspaceIdSettingsTokensRoute
   '/auth/oidc/$providerId/': typeof AuthOidcProviderIdIndexRoute
+  '/workspaces/$workspaceId/clients/': typeof WorkspacesWorkspaceIdClientsIndexRoute
   '/workspaces/$workspaceId/settings/': typeof WorkspacesWorkspaceIdSettingsIndexRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/presets': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsRouteRouteWithChildren
   '/workspaces/$workspaceId/files/$fileId/copy': typeof WorkspacesWorkspaceIdFilesFileIdCopyRoute
@@ -661,6 +710,7 @@ export interface FileRouteTypes {
     | '/password-reset/$token'
     | '/workspaces/recoverable'
     | '/account/'
+    | '/workspaces/$workspaceId/clients'
     | '/workspaces/$workspaceId/settings'
     | '/account/verify-email/$token'
     | '/invitations/$token/verify'
@@ -671,11 +721,14 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/'
     | '/workspaces/$workspaceId/settings/webhooks'
     | '/auth/oidc/$providerId/callback'
+    | '/workspaces/$workspaceId/clients/new'
     | '/workspaces/$workspaceId/settings/audit'
     | '/workspaces/$workspaceId/settings/deletion'
     | '/workspaces/$workspaceId/settings/email'
+    | '/workspaces/$workspaceId/settings/engagement-stages'
     | '/workspaces/$workspaceId/settings/export'
     | '/workspaces/$workspaceId/settings/general'
+    | '/workspaces/$workspaceId/settings/intake'
     | '/workspaces/$workspaceId/settings/invitations'
     | '/workspaces/$workspaceId/settings/member-tokens'
     | '/workspaces/$workspaceId/settings/members'
@@ -683,6 +736,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/settings/provisioning'
     | '/workspaces/$workspaceId/settings/tokens'
     | '/auth/oidc/$providerId/'
+    | '/workspaces/$workspaceId/clients/'
     | '/workspaces/$workspaceId/settings/'
     | '/workspaces/$workspaceId/settings/managed-workspaces/presets'
     | '/workspaces/$workspaceId/files/$fileId/copy'
@@ -732,11 +786,14 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/transactions'
     | '/workspaces/$workspaceId'
     | '/auth/oidc/$providerId/callback'
+    | '/workspaces/$workspaceId/clients/new'
     | '/workspaces/$workspaceId/settings/audit'
     | '/workspaces/$workspaceId/settings/deletion'
     | '/workspaces/$workspaceId/settings/email'
+    | '/workspaces/$workspaceId/settings/engagement-stages'
     | '/workspaces/$workspaceId/settings/export'
     | '/workspaces/$workspaceId/settings/general'
+    | '/workspaces/$workspaceId/settings/intake'
     | '/workspaces/$workspaceId/settings/invitations'
     | '/workspaces/$workspaceId/settings/member-tokens'
     | '/workspaces/$workspaceId/settings/members'
@@ -744,6 +801,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/settings/provisioning'
     | '/workspaces/$workspaceId/settings/tokens'
     | '/auth/oidc/$providerId'
+    | '/workspaces/$workspaceId/clients'
     | '/workspaces/$workspaceId/settings'
     | '/workspaces/$workspaceId/files/$fileId/copy'
     | '/workspaces/$workspaceId/files/$fileId/versions'
@@ -786,6 +844,7 @@ export interface FileRouteTypes {
     | '/password-reset/$token'
     | '/workspaces/recoverable'
     | '/account/'
+    | '/workspaces/$workspaceId/clients'
     | '/workspaces/$workspaceId/settings'
     | '/account/verify-email/$token'
     | '/invitations/$token/verify'
@@ -796,11 +855,14 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/'
     | '/workspaces/$workspaceId/settings/webhooks'
     | '/auth/oidc/$providerId/callback'
+    | '/workspaces/$workspaceId/clients/new'
     | '/workspaces/$workspaceId/settings/audit'
     | '/workspaces/$workspaceId/settings/deletion'
     | '/workspaces/$workspaceId/settings/email'
+    | '/workspaces/$workspaceId/settings/engagement-stages'
     | '/workspaces/$workspaceId/settings/export'
     | '/workspaces/$workspaceId/settings/general'
+    | '/workspaces/$workspaceId/settings/intake'
     | '/workspaces/$workspaceId/settings/invitations'
     | '/workspaces/$workspaceId/settings/member-tokens'
     | '/workspaces/$workspaceId/settings/members'
@@ -808,6 +870,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/settings/provisioning'
     | '/workspaces/$workspaceId/settings/tokens'
     | '/auth/oidc/$providerId/'
+    | '/workspaces/$workspaceId/clients/'
     | '/workspaces/$workspaceId/settings/'
     | '/workspaces/$workspaceId/settings/managed-workspaces/presets'
     | '/workspaces/$workspaceId/files/$fileId/copy'
@@ -1036,6 +1099,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspacesWorkspaceIdCatalogRouteImport
       parentRoute: typeof WorkspacesWorkspaceIdRouteRoute
     }
+    '/workspaces/$workspaceId/clients': {
+      id: '/workspaces/$workspaceId/clients'
+      path: '/clients'
+      fullPath: '/workspaces/$workspaceId/clients'
+      preLoaderRoute: typeof WorkspacesWorkspaceIdClientsRouteRouteImport
+      parentRoute: typeof WorkspacesWorkspaceIdRouteRoute
+    }
     '/workspaces/$workspaceId/scheduling': {
       id: '/workspaces/$workspaceId/scheduling'
       path: '/scheduling'
@@ -1071,6 +1141,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthOidcProviderIdCallbackRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/workspaces/$workspaceId/clients/': {
+      id: '/workspaces/$workspaceId/clients/'
+      path: '/'
+      fullPath: '/workspaces/$workspaceId/clients/'
+      preLoaderRoute: typeof WorkspacesWorkspaceIdClientsIndexRouteImport
+      parentRoute: typeof WorkspacesWorkspaceIdClientsRouteRoute
+    }
+    '/workspaces/$workspaceId/clients/new': {
+      id: '/workspaces/$workspaceId/clients/new'
+      path: '/new'
+      fullPath: '/workspaces/$workspaceId/clients/new'
+      preLoaderRoute: typeof WorkspacesWorkspaceIdClientsNewRouteImport
+      parentRoute: typeof WorkspacesWorkspaceIdClientsRouteRoute
+    }
     '/workspaces/$workspaceId/settings/': {
       id: '/workspaces/$workspaceId/settings/'
       path: '/'
@@ -1099,6 +1183,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspacesWorkspaceIdSettingsEmailRouteImport
       parentRoute: typeof WorkspacesWorkspaceIdSettingsRouteRoute
     }
+    '/workspaces/$workspaceId/settings/engagement-stages': {
+      id: '/workspaces/$workspaceId/settings/engagement-stages'
+      path: '/engagement-stages'
+      fullPath: '/workspaces/$workspaceId/settings/engagement-stages'
+      preLoaderRoute: typeof WorkspacesWorkspaceIdSettingsEngagementStagesRouteImport
+      parentRoute: typeof WorkspacesWorkspaceIdSettingsRouteRoute
+    }
     '/workspaces/$workspaceId/settings/export': {
       id: '/workspaces/$workspaceId/settings/export'
       path: '/export'
@@ -1111,6 +1202,13 @@ declare module '@tanstack/react-router' {
       path: '/general'
       fullPath: '/workspaces/$workspaceId/settings/general'
       preLoaderRoute: typeof WorkspacesWorkspaceIdSettingsGeneralRouteImport
+      parentRoute: typeof WorkspacesWorkspaceIdSettingsRouteRoute
+    }
+    '/workspaces/$workspaceId/settings/intake': {
+      id: '/workspaces/$workspaceId/settings/intake'
+      path: '/intake'
+      fullPath: '/workspaces/$workspaceId/settings/intake'
+      preLoaderRoute: typeof WorkspacesWorkspaceIdSettingsIntakeRouteImport
       parentRoute: typeof WorkspacesWorkspaceIdSettingsRouteRoute
     }
     '/workspaces/$workspaceId/settings/invitations': {
@@ -1330,6 +1428,23 @@ const PasswordResetRouteWithChildren = PasswordResetRoute._addFileChildren(
   PasswordResetRouteChildren,
 )
 
+interface WorkspacesWorkspaceIdClientsRouteRouteChildren {
+  WorkspacesWorkspaceIdClientsNewRoute: typeof WorkspacesWorkspaceIdClientsNewRoute
+  WorkspacesWorkspaceIdClientsIndexRoute: typeof WorkspacesWorkspaceIdClientsIndexRoute
+}
+
+const WorkspacesWorkspaceIdClientsRouteRouteChildren: WorkspacesWorkspaceIdClientsRouteRouteChildren =
+  {
+    WorkspacesWorkspaceIdClientsNewRoute: WorkspacesWorkspaceIdClientsNewRoute,
+    WorkspacesWorkspaceIdClientsIndexRoute:
+      WorkspacesWorkspaceIdClientsIndexRoute,
+  }
+
+const WorkspacesWorkspaceIdClientsRouteRouteWithChildren =
+  WorkspacesWorkspaceIdClientsRouteRoute._addFileChildren(
+    WorkspacesWorkspaceIdClientsRouteRouteChildren,
+  )
+
 interface WorkspacesWorkspaceIdSettingsWebhooksRouteRouteChildren {
   WorkspacesWorkspaceIdSettingsWebhooksIndexRoute: typeof WorkspacesWorkspaceIdSettingsWebhooksIndexRoute
   WorkspacesWorkspaceIdSettingsWebhooksWebhookIdDeliveriesRoute: typeof WorkspacesWorkspaceIdSettingsWebhooksWebhookIdDeliveriesRoute
@@ -1374,8 +1489,10 @@ interface WorkspacesWorkspaceIdSettingsRouteRouteChildren {
   WorkspacesWorkspaceIdSettingsAuditRoute: typeof WorkspacesWorkspaceIdSettingsAuditRoute
   WorkspacesWorkspaceIdSettingsDeletionRoute: typeof WorkspacesWorkspaceIdSettingsDeletionRoute
   WorkspacesWorkspaceIdSettingsEmailRoute: typeof WorkspacesWorkspaceIdSettingsEmailRoute
+  WorkspacesWorkspaceIdSettingsEngagementStagesRoute: typeof WorkspacesWorkspaceIdSettingsEngagementStagesRoute
   WorkspacesWorkspaceIdSettingsExportRoute: typeof WorkspacesWorkspaceIdSettingsExportRoute
   WorkspacesWorkspaceIdSettingsGeneralRoute: typeof WorkspacesWorkspaceIdSettingsGeneralRoute
+  WorkspacesWorkspaceIdSettingsIntakeRoute: typeof WorkspacesWorkspaceIdSettingsIntakeRoute
   WorkspacesWorkspaceIdSettingsInvitationsRoute: typeof WorkspacesWorkspaceIdSettingsInvitationsRoute
   WorkspacesWorkspaceIdSettingsMemberTokensRoute: typeof WorkspacesWorkspaceIdSettingsMemberTokensRoute
   WorkspacesWorkspaceIdSettingsMembersRoute: typeof WorkspacesWorkspaceIdSettingsMembersRoute
@@ -1407,10 +1524,14 @@ const WorkspacesWorkspaceIdSettingsRouteRouteChildren: WorkspacesWorkspaceIdSett
       WorkspacesWorkspaceIdSettingsDeletionRoute,
     WorkspacesWorkspaceIdSettingsEmailRoute:
       WorkspacesWorkspaceIdSettingsEmailRoute,
+    WorkspacesWorkspaceIdSettingsEngagementStagesRoute:
+      WorkspacesWorkspaceIdSettingsEngagementStagesRoute,
     WorkspacesWorkspaceIdSettingsExportRoute:
       WorkspacesWorkspaceIdSettingsExportRoute,
     WorkspacesWorkspaceIdSettingsGeneralRoute:
       WorkspacesWorkspaceIdSettingsGeneralRoute,
+    WorkspacesWorkspaceIdSettingsIntakeRoute:
+      WorkspacesWorkspaceIdSettingsIntakeRoute,
     WorkspacesWorkspaceIdSettingsInvitationsRoute:
       WorkspacesWorkspaceIdSettingsInvitationsRoute,
     WorkspacesWorkspaceIdSettingsMemberTokensRoute:
@@ -1457,6 +1578,7 @@ const WorkspacesWorkspaceIdSettingsRouteRouteWithChildren =
   )
 
 interface WorkspacesWorkspaceIdRouteRouteChildren {
+  WorkspacesWorkspaceIdClientsRouteRoute: typeof WorkspacesWorkspaceIdClientsRouteRouteWithChildren
   WorkspacesWorkspaceIdSettingsRouteRoute: typeof WorkspacesWorkspaceIdSettingsRouteRouteWithChildren
   WorkspacesWorkspaceIdCatalogRoute: typeof WorkspacesWorkspaceIdCatalogRoute
   WorkspacesWorkspaceIdSchedulingRoute: typeof WorkspacesWorkspaceIdSchedulingRoute
@@ -1468,6 +1590,8 @@ interface WorkspacesWorkspaceIdRouteRouteChildren {
 
 const WorkspacesWorkspaceIdRouteRouteChildren: WorkspacesWorkspaceIdRouteRouteChildren =
   {
+    WorkspacesWorkspaceIdClientsRouteRoute:
+      WorkspacesWorkspaceIdClientsRouteRouteWithChildren,
     WorkspacesWorkspaceIdSettingsRouteRoute:
       WorkspacesWorkspaceIdSettingsRouteRouteWithChildren,
     WorkspacesWorkspaceIdCatalogRoute: WorkspacesWorkspaceIdCatalogRoute,

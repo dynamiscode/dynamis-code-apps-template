@@ -1,0 +1,713 @@
+import { useState, type FormEvent } from 'react'
+import { createFileRoute, getRouteApi } from '@tanstack/react-router'
+import { loadWorkspaceClients } from '../../../../server/clients'
+import type { ClientField } from '../../../../server/private-ui-types'
+
+type Locale = 'en' | 'es'
+
+const LABELS: Record<Locale, Record<string, string>> = {
+  en: {
+    title: 'Clients',
+    signedOut: 'You are signed out',
+    home: 'Home',
+    denied: 'Clients are not available',
+    deniedBody: 'You do not have access to clients in this workspace.',
+    search: 'Search',
+    searchPlaceholder: 'Search clients by name',
+    newClient: 'New client',
+    readOnly: 'You can view clients you have access to.',
+    viewingArchived: 'Viewing archived clients. Only restore or delete them from here.',
+    displayName: 'Display name',
+    email: 'Email',
+    phone: 'Phone',
+    notes: 'Notes',
+    createdAt: 'Created',
+    updatedAt: 'Updated',
+    archived: 'Archived',
+    statusActive: 'Active',
+    statusArchived: 'Archived',
+    statusAll: 'All',
+    archivedLegend: 'Archived',
+    emptyTitle: 'Add your first client',
+    emptyDescription: 'Clients hold your records with custom fields, filters, and saved views. Create one to get the list started.',
+    noMatches: 'No clients match these filters.',
+    noArchived: 'No archived clients.',
+    clearFilters: 'Clear filters',
+    clearSearch: 'Clear search',
+    addFilter: 'Add filter',
+    removeFilter: 'Remove',
+    field: 'Field',
+    operator: 'Operator',
+    value: 'Value',
+    valueTo: 'To',
+    matchAll: 'Match all filters',
+    matchAny: 'Match any filter',
+    opEquals: 'equals',
+    opContains: 'contains',
+    opBefore: 'before',
+    opAfter: 'after',
+    opBetween: 'between',
+    opIsEmpty: 'is empty',
+    yes: 'Yes',
+    no: 'No',
+    previous: 'Previous',
+    next: 'Next',
+    pageSize: 'Rows per page',
+    pageOf: 'Page {page} of {pages}',
+    rowsPastEnd: 'This page is empty. {total} rows match in total.',
+    sortBy: 'Sort by {name}',
+    firstPage: 'First page',
+    emptyValue: '—',
+    homeSignedOutBody: 'Sign in to view clients.',
+  },
+  es: {
+    title: 'Clientes',
+    signedOut: 'Tu sesión terminó',
+    home: 'Inicio',
+    denied: 'Los clientes no están disponibles',
+    deniedBody: 'No tienes acceso a los clientes en este espacio de trabajo.',
+    search: 'Buscar',
+    searchPlaceholder: 'Buscar clientes por nombre',
+    newClient: 'Nuevo cliente',
+    readOnly: 'Puedes ver los clientes a los que tienes acceso.',
+    viewingArchived: 'Viendo clientes archivados. Desde aquí solo puedes restaurarlos o eliminarlos.',
+    displayName: 'Nombre para mostrar',
+    email: 'Correo electrónico',
+    phone: 'Teléfono',
+    notes: 'Notas',
+    createdAt: 'Creado',
+    updatedAt: 'Actualizado',
+    archived: 'Archivados',
+    statusActive: 'Activos',
+    statusArchived: 'Archivados',
+    statusAll: 'Todas',
+    archivedLegend: 'Archivados',
+    emptyTitle: 'Agrega tu primer cliente',
+    emptyDescription: 'Los clientes guardan tus registros con campos personalizados, filtros y vistas guardadas. Crea uno para empezar la lista.',
+    noMatches: 'Ningún cliente coincide con estos filtros.',
+    noArchived: 'No hay clientes archivados.',
+    clearFilters: 'Borrar filtros',
+    clearSearch: 'Borrar búsqueda',
+    addFilter: 'Agregar filtro',
+    removeFilter: 'Quitar',
+    field: 'Campo',
+    operator: 'Operador',
+    value: 'Valor',
+    valueTo: 'Hasta',
+    matchAll: 'Coincidir con todos los filtros',
+    matchAny: 'Coincidir con cualquier filtro',
+    opEquals: 'es igual a',
+    opContains: 'contiene',
+    opBefore: 'antes de',
+    opAfter: 'después de',
+    opBetween: 'entre',
+    opIsEmpty: 'está vacío',
+    yes: 'Sí',
+    no: 'No',
+    previous: 'Anterior',
+    next: 'Siguiente',
+    pageSize: 'Filas por página',
+    pageOf: 'Página {page} de {pages}',
+    rowsPastEnd: 'Esta página está vacía. Coinciden {total} filas en total.',
+    sortBy: 'Ordenar por {name}',
+    firstPage: 'Primera página',
+    emptyValue: '—',
+    homeSignedOutBody: 'Inicia sesión para ver los clientes.',
+  },
+}
+
+type ClientsSearch = {
+  q?: string
+  sort?: string
+  order?: string
+  archived?: string
+  match?: string
+  filter?: string[]
+  page?: number
+  limit?: number
+}
+
+const rootApi = getRouteApi('__root__')
+
+export const Route = createFileRoute('/workspaces/$workspaceId/clients/')({
+  validateSearch: (search: Record<string, unknown>): ClientsSearch => {
+    const text = (value: unknown) => (typeof value === 'string' && value !== '' ? value : undefined)
+    const pageRaw = Number(search.page)
+    const limitRaw = Number(search.limit)
+    const rawFilter = search.filter
+    const filters = (Array.isArray(rawFilter) ? rawFilter : rawFilter ? [rawFilter] : []).filter(
+      (value): value is string => typeof value === 'string' && value !== '',
+    )
+    return {
+      q: text(search.q),
+      sort: text(search.sort),
+      order: search.order === 'asc' || search.order === 'desc' ? search.order : undefined,
+      archived:
+        search.archived === 'active' || search.archived === 'archived' || search.archived === 'all'
+          ? search.archived
+          : undefined,
+      match: search.match === 'all' || search.match === 'any' ? search.match : undefined,
+      filter: filters.length > 0 ? filters : undefined,
+      page: Number.isInteger(pageRaw) && pageRaw > 0 ? pageRaw : undefined,
+      limit: Number.isInteger(limitRaw) && limitRaw > 0 && limitRaw <= 100 ? limitRaw : undefined,
+    }
+  },
+  loaderDeps: ({ search }: { search: ClientsSearch }) => search,
+  loader: ({ params, deps }: { params: { workspaceId: string }; deps: ClientsSearch }) =>
+    loadWorkspaceClients({
+      data: { workspaceId: Number(params.workspaceId), ...deps, filters: deps.filter },
+    }),
+  component: WorkspaceClientsPage,
+})
+
+type FilterFieldDef = {
+  key: string
+  label: string
+  kind: string
+  choices: { value: string; label: string }[]
+}
+
+function opsForKind(kind: string): string[] {
+  const ops = ['equals']
+  if (kind === 'number' || kind === 'date') ops.push('before', 'after', 'between')
+  else if (kind === 'text') ops.push('contains')
+  ops.push('is_empty')
+  return ops
+}
+
+function buildParams(search: ClientsSearch, overrides: Partial<ClientsSearch>): URLSearchParams {
+  const merged = { ...search, ...overrides }
+  const params = new URLSearchParams()
+  if (merged.q) params.set('q', merged.q)
+  if (merged.sort) params.set('sort', merged.sort)
+  if (merged.order) params.set('order', merged.order)
+  if (merged.archived && merged.archived !== 'active') params.set('archived', merged.archived)
+  if (merged.match && merged.match !== 'all') params.set('match', merged.match)
+  for (const filter of merged.filter ?? []) params.append('filter', filter)
+  if (merged.page && merged.page > 1) params.set('page', String(merged.page))
+  if (merged.limit) params.set('limit', String(merged.limit))
+  return params
+}
+
+function hrefFor(path: string, search: ClientsSearch, overrides: Partial<ClientsSearch>): string {
+  const params = buildParams(search, overrides)
+  const suffix = params.toString() ? `?${params.toString()}` : ''
+  return `${path}${suffix}`
+}
+
+function sortHref(path: string, search: ClientsSearch, key: string): string {
+  const descending = search.sort === key && search.order !== 'desc'
+  return hrefFor(path, search, {
+    sort: key,
+    order: descending ? 'desc' : 'asc',
+    page: 1,
+  })
+}
+
+function WorkspaceClientsPage() {
+  const search: ClientsSearch = Route.useSearch()
+  const data = Route.useLoaderData()
+  const rootData = rootApi.useLoaderData()
+  const locale: Locale = rootData?.shell?.user?.locale === 'es' ? 'es' : 'en'
+  const labels = LABELS[locale]
+  const [builderField, setBuilderField] = useState('displayName')
+  const [builderOp, setBuilderOp] = useState('equals')
+  const [builderError, setBuilderError] = useState<string | null>(null)
+
+  if (data.status === 'signed-out') {
+    return (
+      <main>
+        <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
+        <p className="mt-2">
+          {labels.homeSignedOutBody}{' '}
+          <a className="link" href="/">
+            {labels.home}
+          </a>
+        </p>
+      </main>
+    )
+  }
+  if (data.status !== 'ok') {
+    return (
+      <main role="alert">
+        <h1 className="text-2xl font-bold">{labels.denied}</h1>
+        <p className="mt-2">{labels.deniedBody}</p>
+      </main>
+    )
+  }
+
+  const context = data.clients
+  const workspaceId = context.workspaceId
+  const base = `/workspaces/${workspaceId}`
+  const pagePath = `${base}/clients`
+  const page = context.page
+  const limit = context.limit
+  const pageCount = limit > 0 ? Math.max(1, Math.ceil(context.total / limit)) : 1
+  const isEmptyList = context.totalAll === 0
+  const filters = context.filters
+  const hasFilters = filters.length > 0
+  const archived = context.archived
+  const dateFormat = new Intl.DateTimeFormat(locale === 'es' ? 'es' : 'en-US', {
+    dateStyle: 'medium',
+  })
+  const formatDate = (value: string) => {
+    if (!value) return labels.emptyValue
+    const parsed = new Date(value)
+    return Number.isNaN(parsed.getTime()) ? value : dateFormat.format(parsed)
+  }
+  const blank = (value: string) => (value.trim() === '' ? labels.emptyValue : value)
+
+  const builtinFields: FilterFieldDef[] = [
+    { key: 'displayName', label: labels.displayName, kind: 'text', choices: [] },
+    { key: 'email', label: labels.email, kind: 'text', choices: [] },
+    { key: 'phone', label: labels.phone, kind: 'text', choices: [] },
+    { key: 'notes', label: labels.notes, kind: 'text', choices: [] },
+    { key: 'createdAt', label: labels.createdAt, kind: 'date', choices: [] },
+    { key: 'updatedAt', label: labels.updatedAt, kind: 'date', choices: [] },
+  ]
+  const customFields: FilterFieldDef[] = context.fields.map((field: ClientField) => ({
+    key: field.id,
+    label: field.label,
+    kind: field.type,
+    choices: field.choices.map((choice) => ({ value: choice.value, label: choice.label })),
+  }))
+  const filterFields = [...builtinFields, ...customFields]
+  const selectedField = filterFields.find((field) => field.key === builderField) ?? builtinFields[0]
+  const selectedOps = opsForKind(selectedField.kind)
+  const effectiveOp = selectedOps.includes(builderOp) ? builderOp : selectedOps[0]
+  const opLabel = (op: string) =>
+    op === 'contains'
+      ? labels.opContains
+      : op === 'before'
+        ? labels.opBefore
+        : op === 'after'
+          ? labels.opAfter
+          : op === 'between'
+            ? labels.opBetween
+            : op === 'is_empty'
+              ? labels.opIsEmpty
+              : labels.opEquals
+  const fieldLabel = (key: string) =>
+    filterFields.find((field) => field.key === key)?.label ?? key
+  const filterValueLabel = (filter: { field: string; op: string; value: string }) => {
+    if (filter.op === 'is_empty') return labels.opIsEmpty
+    const def = filterFields.find((field) => field.key === filter.field)
+    if (def?.kind === 'yes_no') return filter.value === 'true' ? labels.yes : filter.value === 'false' ? labels.no : filter.value
+    if (def?.kind === 'single_choice') {
+      return filter.value
+        .split(',')
+        .map((part) => def.choices.find((choice) => choice.value === part)?.label ?? part)
+        .join(', ')
+    }
+    if (def?.kind === 'date' && filter.op === 'between') {
+      const [from = '', to = ''] = filter.value.split(',')
+      return `${formatDate(from)} ${labels.opBetween} ${formatDate(to)}`
+    }
+    return filter.value
+  }
+
+  const columnDefs: { key: string; label: string; render: (client: (typeof context.clients)[number]) => string }[] = [
+    { key: 'displayName', label: labels.displayName, render: (client) => client.displayName },
+    { key: 'email', label: labels.email, render: (client) => blank(client.email) },
+    { key: 'phone', label: labels.phone, render: (client) => blank(client.phone) },
+    { key: 'createdAt', label: labels.createdAt, render: (client) => formatDate(client.createdAt) },
+    { key: 'updatedAt', label: labels.updatedAt, render: (client) => formatDate(client.updatedAt) },
+    ...customFields.map((field) => ({
+      key: field.key,
+      label: field.label,
+      render: (client: (typeof context.clients)[number]) => {
+        const raw = client.customValues[field.key] ?? ''
+        if (field.kind === 'yes_no' && raw !== '') return raw === 'true' ? labels.yes : labels.no
+        return blank(raw)
+      },
+    })),
+  ]
+
+  function onAddFilter(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    const value = String(form.get('filter_value') ?? '').trim()
+    const valueTo = String(form.get('filter_value_to') ?? '').trim()
+    let filterValue = value
+    if (effectiveOp === 'between') {
+      if (!value || !valueTo) {
+        setBuilderError(labels.value)
+        return
+      }
+      filterValue = `${value},${valueTo}`
+    } else if (effectiveOp !== 'is_empty' && !value) {
+      setBuilderError(labels.value)
+      return
+    }
+    if (effectiveOp === 'is_empty') filterValue = ''
+    const next = [...(search.filter ?? []), `${selectedField.key}:${effectiveOp}:${filterValue}`]
+    if (next.length > 20) {
+      setBuilderError(labels.value)
+      return
+    }
+    setBuilderError(null)
+    window.location.href = hrefFor(pagePath, search, { filter: next, page: 1, archived: undefined })
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      <header className="flex flex-wrap items-start justify-between gap-4">
+        <h1 className="text-2xl font-bold">{labels.title}</h1>
+        {!isEmptyList && context.canCreate ? (
+          <a className="btn btn-primary min-h-11" href={`${pagePath}/new`}>
+            {labels.newClient}
+          </a>
+        ) : null}
+      </header>
+
+      {!isEmptyList && !context.canUpdate ? (
+        <p className="text-sm opacity-80">{labels.readOnly}</p>
+      ) : null}
+
+      {isEmptyList ? (
+        <section className="flex min-h-64 flex-col items-center justify-center gap-4 px-4 text-center">
+          <h2 className="text-xl font-semibold">{labels.emptyTitle}</h2>
+          <p>{labels.emptyDescription}</p>
+          {context.canCreate ? (
+            <a className="btn btn-primary min-h-11" href={`${pagePath}/new`}>
+              {labels.newClient}
+            </a>
+          ) : null}
+        </section>
+      ) : (
+        <>
+          <form
+            method="get"
+            action={pagePath}
+            className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-end"
+          >
+            <div>
+              <label htmlFor="client-search" className="block font-medium">
+                {labels.search}
+              </label>
+              <input
+                id="client-search"
+                name="q"
+                type="search"
+                defaultValue={search.q ?? ''}
+                placeholder={labels.searchPlaceholder}
+                className="input input-bordered mt-1 min-h-11 w-full sm:w-auto"
+              />
+            </div>
+            <div>
+              <span id="client-archived-label" className="block font-medium">
+                {labels.archivedLegend}
+              </span>
+              <div role="group" aria-labelledby="client-archived-label" className="join mt-1">
+                {(
+                  [
+                    ['active', labels.statusActive],
+                    ['archived', labels.statusArchived],
+                    ['all', labels.statusAll],
+                  ] as const
+                ).map(([value, label]) => (
+                  <a
+                    key={value}
+                    className={`btn join-item min-h-11 ${archived === value ? 'btn-primary' : 'btn-outline'}`}
+                    href={hrefFor(pagePath, search, { archived: value, page: 1, filter: search.filter?.filter((f) => !f.startsWith('archiveStatus:')) })}
+                    aria-pressed={archived === value}
+                  >
+                    {label}
+                    {value === 'archived' && context.archivedCount > 0 ? ` (${context.archivedCount})` : ''}
+                  </a>
+                ))}
+              </div>
+            </div>
+            {search.sort ? <input type="hidden" name="sort" value={search.sort} /> : null}
+            {search.order ? <input type="hidden" name="order" value={search.order} /> : null}
+            {archived !== 'active' ? <input type="hidden" name="archived" value={archived} /> : null}
+            {search.match ? <input type="hidden" name="match" value={search.match} /> : null}
+            {(search.filter ?? []).map((filter) => (
+              <input key={filter} type="hidden" name="filter" value={filter} />
+            ))}
+            {search.limit ? <input type="hidden" name="limit" value={String(search.limit)} /> : null}
+            <button type="submit" className="btn btn-outline min-h-11 w-full sm:w-auto">
+              {labels.search}
+            </button>
+            {search.q || hasFilters || archived !== 'active' ? (
+              <a className="link min-h-11 content-center" href={pagePath} onClick={() => undefined}>
+                {labels.clearFilters}
+              </a>
+            ) : null}
+          </form>
+
+          {archived === 'archived' ? <p className="text-sm opacity-80">{labels.viewingArchived}</p> : null}
+
+          {hasFilters ? (
+            <div className="flex flex-col gap-3">
+              <ul className="flex flex-wrap gap-2" aria-label={labels.addFilter}>
+                {filters.map((filter, index) => {
+                  const remaining = (search.filter ?? []).filter((_, i) => i !== index)
+                  return (
+                    <li key={`${filter.field}:${filter.op}:${filter.value}:${index}`} className="flex items-center gap-2">
+                      <span className="badge badge-outline gap-1 py-3">
+                        {fieldLabel(filter.field)} {opLabel(filter.op)} {filterValueLabel(filter)}
+                        <a
+                          className="link"
+                          href={hrefFor(pagePath, search, { filter: remaining.length > 0 ? remaining : undefined, page: 1 })}
+                          aria-label={`${labels.removeFilter}: ${fieldLabel(filter.field)}`}
+                        >
+                          ×
+                        </a>
+                      </span>
+                    </li>
+                  )
+                })}
+              </ul>
+              {filters.length > 1 ? (
+                <form method="get" action={pagePath} className="flex items-end gap-2">
+                  <div>
+                    <label htmlFor="client-match" className="block font-medium">
+                      {labels.operator}
+                    </label>
+                    <select
+                      id="client-match"
+                      name="match"
+                      defaultValue={context.match}
+                      className="select select-bordered mt-1 min-h-11"
+                    >
+                      <option value="all">{labels.matchAll}</option>
+                      <option value="any">{labels.matchAny}</option>
+                    </select>
+                  </div>
+                  {search.q ? <input type="hidden" name="q" value={search.q} /> : null}
+                  {search.sort ? <input type="hidden" name="sort" value={search.sort} /> : null}
+                  {search.order ? <input type="hidden" name="order" value={search.order} /> : null}
+                  {archived !== 'active' ? <input type="hidden" name="archived" value={archived} /> : null}
+                  {(search.filter ?? []).map((filter) => (
+                    <input key={filter} type="hidden" name="filter" value={filter} />
+                  ))}
+                  {search.limit ? <input type="hidden" name="limit" value={String(search.limit)} /> : null}
+                  <button type="submit" className="btn btn-outline min-h-11">
+                    {labels.search}
+                  </button>
+                </form>
+              ) : null}
+            </div>
+          ) : null}
+
+          <form onSubmit={onAddFilter} className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-end">
+            <div>
+              <label htmlFor="filter-field" className="block font-medium">
+                {labels.field}
+              </label>
+              <select
+                id="filter-field"
+                className="select select-bordered mt-1 min-h-11 w-full sm:w-auto"
+                value={selectedField.key}
+                onChange={(event) => {
+                  const next = filterFields.find((field) => field.key === event.target.value)
+                  setBuilderField(event.target.value)
+                  setBuilderOp(next ? opsForKind(next.kind)[0] : 'equals')
+                }}
+              >
+                {filterFields.map((field) => (
+                  <option key={field.key} value={field.key}>
+                    {field.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="filter-op" className="block font-medium">
+                {labels.operator}
+              </label>
+              <select
+                id="filter-op"
+                className="select select-bordered mt-1 min-h-11 w-full sm:w-auto"
+                value={effectiveOp}
+                onChange={(event) => setBuilderOp(event.target.value)}
+              >
+                {selectedOps.map((op) => (
+                  <option key={op} value={op}>
+                    {opLabel(op)}
+                  </option>
+                ))}
+              </select>
+            </div>
+            {effectiveOp !== 'is_empty' ? (
+              <div>
+                <label htmlFor="filter-value" className="block font-medium">
+                  {labels.value}
+                </label>
+                {selectedField.kind === 'yes_no' && effectiveOp === 'equals' ? (
+                  <select id="filter-value" name="filter_value" className="select select-bordered mt-1 min-h-11 w-full sm:w-auto" defaultValue="true">
+                    <option value="true">{labels.yes}</option>
+                    <option value="false">{labels.no}</option>
+                  </select>
+                ) : selectedField.kind === 'single_choice' && effectiveOp === 'equals' ? (
+                  <select id="filter-value" name="filter_value" className="select select-bordered mt-1 min-h-11 w-full sm:w-auto" defaultValue={selectedField.choices[0]?.value ?? ''}>
+                    {selectedField.choices.map((choice) => (
+                      <option key={choice.value} value={choice.value}>
+                        {choice.label}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    id="filter-value"
+                    name="filter_value"
+                    type={selectedField.kind === 'date' ? 'date' : selectedField.kind === 'number' ? 'number' : 'text'}
+                    step={selectedField.kind === 'number' ? 'any' : undefined}
+                    className="input input-bordered mt-1 min-h-11 w-full sm:w-auto"
+                  />
+                )}
+              </div>
+            ) : null}
+            {effectiveOp === 'between' ? (
+              <div>
+                <label htmlFor="filter-value-to" className="block font-medium">
+                  {labels.valueTo}
+                </label>
+                <input
+                  id="filter-value-to"
+                  name="filter_value_to"
+                  type={selectedField.kind === 'date' ? 'date' : selectedField.kind === 'number' ? 'number' : 'text'}
+                  step={selectedField.kind === 'number' ? 'any' : undefined}
+                  className="input input-bordered mt-1 min-h-11 w-full sm:w-auto"
+                />
+              </div>
+            ) : null}
+            <button type="submit" className="btn btn-outline min-h-11 w-full sm:w-auto">
+              {labels.addFilter}
+            </button>
+            {builderError ? (
+              <p role="alert" className="text-error">
+                {labels.value}
+              </p>
+            ) : null}
+          </form>
+
+          {context.clients.length === 0 ? (
+            context.total > 0 ? (
+              <p role="status" className="text-sm opacity-80">
+                {labels.rowsPastEnd.replace('{total}', String(context.total))}{' '}
+                <a className="link" href={hrefFor(pagePath, search, { page: 1 })}>
+                  {labels.firstPage}
+                </a>
+              </p>
+            ) : hasFilters || search.q ? (
+              <div role="status" className="text-sm opacity-80">
+                <p>{labels.noMatches}</p>
+                <a className="link" href={pagePath}>
+                  {labels.clearFilters}
+                </a>
+              </div>
+            ) : archived === 'archived' ? (
+              <p role="status" className="text-sm opacity-80">
+                {labels.noArchived}
+              </p>
+            ) : (
+              <div className="flex flex-col items-center gap-4 px-4 text-center">
+                <h2 className="text-xl font-semibold">{labels.emptyTitle}</h2>
+                <p>{labels.emptyDescription}</p>
+                {context.canCreate ? (
+                  <a className="btn btn-primary min-h-11" href={`${pagePath}/new`}>
+                    {labels.newClient}
+                  </a>
+                ) : null}
+              </div>
+            )
+          ) : (
+            <div className="overflow-x-auto rounded-box">
+              <table className="table w-full" aria-label={labels.title}>
+                <thead>
+                  <tr>
+                    {columnDefs.map((column) => {
+                      const active = search.sort === column.key
+                      const direction = active ? (search.order === 'desc' ? 'descending' : 'ascending') : undefined
+                      return (
+                        <th key={column.key} aria-sort={direction}>
+                          <a href={sortHref(pagePath, search, column.key)} aria-label={labels.sortBy.replace('{name}', column.label)}>
+                            {column.label}
+                            {active ? (search.order === 'desc' ? ' ↓' : ' ↑') : ''}
+                          </a>
+                        </th>
+                      )
+                    })}
+                  </tr>
+                </thead>
+                <tbody>
+                  {context.clients.map((client) => (
+                    <tr key={client.id}>
+                      {columnDefs.map((column, index) => (
+                        <td key={column.key}>
+                          {index === 0 ? (
+                            <a className="link" href={`${base}/clients/${client.id}`}>
+                              {column.render(client)}
+                            </a>
+                          ) : (
+                            column.render(client)
+                          )}
+                          {index === 0 && client.archivedAt ? (
+                            <span className="badge badge-outline ml-2">{labels.archived}</span>
+                          ) : null}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {context.total > 0 ? (
+            <nav className="flex flex-wrap items-center gap-3" aria-label={labels.title}>
+              {page > 1 ? (
+                <a className="btn btn-outline min-h-11" href={hrefFor(pagePath, search, { page: page - 1 })}>
+                  {labels.previous}
+                </a>
+              ) : (
+                <span className="btn btn-outline min-h-11 btn-disabled" aria-disabled="true">
+                  {labels.previous}
+                </span>
+              )}
+              <span role="status" className="text-sm">
+                {labels.pageOf.replace('{page}', String(page)).replace('{pages}', String(pageCount))}
+              </span>
+              {page < pageCount ? (
+                <a className="btn btn-outline min-h-11" href={hrefFor(pagePath, search, { page: page + 1 })}>
+                  {labels.next}
+                </a>
+              ) : (
+                <span className="btn btn-outline min-h-11 btn-disabled" aria-disabled="true">
+                  {labels.next}
+                </span>
+              )}
+              <form method="get" action={pagePath} className="ml-auto flex items-end gap-2">
+                <div>
+                  <label htmlFor="client-limit" className="block text-sm font-medium">
+                    {labels.pageSize}
+                  </label>
+                  <select id="client-limit" name="limit" defaultValue={String(limit)} className="select select-bordered mt-1 min-h-11">
+                    {[10, 25, 50, 100].map((size) => (
+                      <option key={size} value={size}>
+                        {size}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                {search.q ? <input type="hidden" name="q" value={search.q} /> : null}
+                {search.sort ? <input type="hidden" name="sort" value={search.sort} /> : null}
+                {search.order ? <input type="hidden" name="order" value={search.order} /> : null}
+                {archived !== 'active' ? <input type="hidden" name="archived" value={archived} /> : null}
+                {search.match ? <input type="hidden" name="match" value={search.match} /> : null}
+                {(search.filter ?? []).map((filter) => (
+                  <input key={filter} type="hidden" name="filter" value={filter} />
+                ))}
+                <button type="submit" className="btn btn-outline min-h-11">
+                  {labels.search}
+                </button>
+              </form>
+            </nav>
+          ) : null}
+        </>
+      )}
+    </div>
+  )
+}
