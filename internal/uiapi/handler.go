@@ -111,6 +111,9 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/home", h.workspaceHome)
 	}
 	mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings", h.workspaceSettingsLanding)
+	mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/general", h.workspaceGeneralSettings)
+	mux.HandleFunc("PATCH "+prefix+"/workspaces/{workspaceId}/settings/general", h.updateWorkspaceGeneralSettings)
+	mux.HandleFunc("PATCH "+prefix+"/workspaces/{workspaceId}/settings/general/notification-preferences", h.updateWorkspaceGeneralNotificationPreference)
 	mux.HandleFunc("PATCH "+prefix+"/account/locale", h.locale)
 	mux.HandleFunc("GET "+prefix+"/account", h.accountContext)
 	mux.HandleFunc("PATCH "+prefix+"/account", h.accountProfile)

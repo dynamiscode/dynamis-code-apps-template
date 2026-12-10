@@ -549,6 +549,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/settings/general": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getWorkspaceGeneralSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["updateWorkspaceGeneralSettings"];
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/general/notification-preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["updateWorkspaceGeneralNotificationPreference"];
+        trace?: never;
+    };
     "/intake/check": {
         parameters: {
             query?: never;
@@ -1032,6 +1064,25 @@ export interface components {
             role: string;
             permissions: string[];
             features: components["schemas"]["WorkspaceSettingsFeatures"];
+        };
+        WorkspaceGeneralSettings: {
+            workspaceId: number;
+            workspaceName: string;
+            role: string;
+            locale: string;
+            canRead: boolean;
+            canManage: boolean;
+            catalogEnabled: boolean;
+            notificationPreferences: components["schemas"]["NotificationPreference"][];
+        };
+        UpdateWorkspaceGeneralSettingsRequest: {
+            /** @enum {string} */
+            locale: "" | "en" | "es";
+        };
+        UpdateWorkspaceNotificationPreferenceRequest: {
+            /** @enum {string} */
+            notificationType: "security" | "workspace" | "system";
+            enabled: boolean;
         };
         PublicIntakeCheckRequest: {
             token: string;
@@ -2218,6 +2269,100 @@ export interface operations {
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getWorkspaceGeneralSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Workspace general settings facts from Go; locale and preferences are concealed without workspace:read */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceGeneralSettings"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    updateWorkspaceGeneralSettings: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateWorkspaceGeneralSettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated workspace general settings facts from Go */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceGeneralSettings"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    updateWorkspaceGeneralNotificationPreference: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateWorkspaceNotificationPreferenceRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated workspace general settings facts from Go */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceGeneralSettings"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };
     };
