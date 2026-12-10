@@ -2800,10 +2800,12 @@ export interface components {
             email: string;
             workspaceName: string;
             role: string;
-            workspaceId: string;
+            /** Format: int64 */
+            workspaceId: number;
         };
         InvitationContinuationAcceptResult: {
-            workspaceId: string;
+            /** Format: int64 */
+            workspaceId: number;
             notificationFailed: boolean;
         };
         ManagedContinuationRequest: {

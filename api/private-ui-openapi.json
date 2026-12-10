@@ -11266,7 +11266,8 @@
             "type": "string"
           },
           "workspaceId": {
-            "type": "string"
+            "type": "integer",
+            "format": "int64"
           }
         },
         "additionalProperties": false
@@ -11279,7 +11280,8 @@
         ],
         "properties": {
           "workspaceId": {
-            "type": "string"
+            "type": "integer",
+            "format": "int64"
           },
           "notificationFailed": {
             "type": "boolean"

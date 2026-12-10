@@ -10,10 +10,10 @@ import (
 )
 
 type invitationContinuationOffer struct {
-	Email         string               `json:"email"`
-	WorkspaceName string               `json:"workspaceName"`
-	Role          identity.Role        `json:"role"`
-	WorkspaceID   identity.WorkspaceID `json:"workspaceId"`
+	Email         string        `json:"email"`
+	WorkspaceName string        `json:"workspaceName"`
+	Role          identity.Role `json:"role"`
+	WorkspaceID   int64         `json:"workspaceId"`
 }
 
 type invitationContinuationBeginResult struct {
@@ -23,8 +23,8 @@ type invitationContinuationBeginResult struct {
 }
 
 type invitationContinuationAcceptResult struct {
-	WorkspaceID        identity.WorkspaceID `json:"workspaceId"`
-	NotificationFailed bool                 `json:"notificationFailed"`
+	WorkspaceID        int64 `json:"workspaceId"`
+	NotificationFailed bool  `json:"notificationFailed"`
 }
 
 type invitationContinuationInput struct {
@@ -133,7 +133,7 @@ func (h *Handler) invitationContinuationCheck(w http.ResponseWriter, r *http.Req
 	}
 	writeJSON(w, http.StatusOK, invitationContinuationOffer{
 		Email: invitation.Email, WorkspaceName: invitation.WorkspaceName,
-		Role: invitation.Role, WorkspaceID: invitation.WorkspaceID,
+		Role: invitation.Role, WorkspaceID: int64(invitation.WorkspaceID),
 	})
 }
 
@@ -166,7 +166,7 @@ func (h *Handler) invitationContinuationAccept(w http.ResponseWriter, r *http.Re
 	audit := identity.AuditContext{RequestID: requestID(r), SourceAddress: r.RemoteAddr}
 	workspaceID, err := h.identity.AcceptInvitationReturn(r.Context(), input.HandoffToken, input.HandoffBinding, session.UserID, audit)
 	if errors.Is(err, identity.ErrMembershipNotification) {
-		writeJSON(w, http.StatusOK, invitationContinuationAcceptResult{WorkspaceID: workspaceID, NotificationFailed: true})
+		writeJSON(w, http.StatusOK, invitationContinuationAcceptResult{WorkspaceID: int64(workspaceID), NotificationFailed: true})
 		return
 	}
 	if err != nil {
@@ -186,5 +186,5 @@ func (h *Handler) invitationContinuationAccept(w http.ResponseWriter, r *http.Re
 		}
 		return
 	}
-	writeJSON(w, http.StatusOK, invitationContinuationAcceptResult{WorkspaceID: workspaceID})
+	writeJSON(w, http.StatusOK, invitationContinuationAcceptResult{WorkspaceID: int64(workspaceID)})
 }

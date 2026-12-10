@@ -96,12 +96,12 @@ func TestInvitationContinuationCheckOfferAndSignedOut(t *testing.T) {
 		Email         string `json:"email"`
 		WorkspaceName string `json:"workspaceName"`
 		Role          string `json:"role"`
-		WorkspaceID   string `json:"workspaceId"`
+		WorkspaceID   int64  `json:"workspaceId"`
 	}
 	if err := json.Unmarshal(response.Body.Bytes(), &offer); err != nil {
 		t.Fatal(err)
 	}
-	if offer.Email != "invitee@example.com" || offer.WorkspaceName != "Workspace" || offer.Role != "admin" || offer.WorkspaceID != f.owner.WorkspaceID.String() {
+	if offer.Email != "invitee@example.com" || offer.WorkspaceName != "Workspace" || offer.Role != "admin" || offer.WorkspaceID != int64(f.owner.WorkspaceID) {
 		t.Fatalf("offer = %+v", offer)
 	}
 
@@ -167,13 +167,13 @@ func TestInvitationContinuationBeginAndAccept(t *testing.T) {
 		t.Fatalf("accept = %d %s", response.Code, response.Body.String())
 	}
 	var accepted struct {
-		WorkspaceID        string `json:"workspaceId"`
-		NotificationFailed bool   `json:"notificationFailed"`
+		WorkspaceID        int64 `json:"workspaceId"`
+		NotificationFailed bool  `json:"notificationFailed"`
 	}
 	if err := json.Unmarshal(response.Body.Bytes(), &accepted); err != nil {
 		t.Fatal(err)
 	}
-	if accepted.WorkspaceID != f.owner.WorkspaceID.String() || accepted.NotificationFailed {
+	if accepted.WorkspaceID != int64(f.owner.WorkspaceID) || accepted.NotificationFailed {
 		t.Fatalf("accepted = %+v", accepted)
 	}
 	if _, err := f.service.Authorize(ctx, session.UserID, f.owner.WorkspaceID, identity.WorkspaceRead); err != nil {
