@@ -183,7 +183,7 @@ export function AppShell({ shell, children }: { shell: ShellContext; children: R
     { href: '/account', label: labels.account! },
     { href: '/notifications', label: labels.notifications! },
     { href: '/account/language', label: labels.language! },
-    { href: '/security', label: labels.security! },
+    { href: '/account/security', label: labels.security! },
     { href: '/account/sessions', label: labels.sessions! },
   ]
 

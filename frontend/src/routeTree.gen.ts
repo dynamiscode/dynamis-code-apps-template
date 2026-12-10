@@ -17,6 +17,7 @@ import { Route as PasswordResetRouteImport } from './routes/password-reset'
 import { Route as SetupRouteImport } from './routes/setup'
 import { Route as AccountIndexRouteImport } from './routes/account/index'
 import { Route as AccountLanguageRouteImport } from './routes/account/language'
+import { Route as AccountSecurityRouteImport } from './routes/account/security'
 import { Route as AccountSessionsRouteImport } from './routes/account/sessions'
 import { Route as PasswordResetTokenRouteImport } from './routes/password-reset/$token'
 import { Route as WorkspacesWorkspaceIdRouteImport } from './routes/workspaces/$workspaceId'
@@ -63,6 +64,11 @@ const AccountLanguageRoute = AccountLanguageRouteImport.update({
   path: '/language',
   getParentRoute: () => AccountRouteRoute,
 } as any)
+const AccountSecurityRoute = AccountSecurityRouteImport.update({
+  id: '/security',
+  path: '/security',
+  getParentRoute: () => AccountRouteRoute,
+} as any)
 const AccountSessionsRoute = AccountSessionsRouteImport.update({
   id: '/sessions',
   path: '/sessions',
@@ -98,6 +104,7 @@ export interface FileRoutesByFullPath {
   '/password-reset': typeof PasswordResetRouteWithChildren
   '/setup': typeof SetupRoute
   '/account/language': typeof AccountLanguageRoute
+  '/account/security': typeof AccountSecurityRoute
   '/account/sessions': typeof AccountSessionsRoute
   '/password-reset/$token': typeof PasswordResetTokenRoute
   '/workspaces/$workspaceId': typeof WorkspacesWorkspaceIdRoute
@@ -112,6 +119,7 @@ export interface FileRoutesByTo {
   '/password-reset': typeof PasswordResetRouteWithChildren
   '/setup': typeof SetupRoute
   '/account/language': typeof AccountLanguageRoute
+  '/account/security': typeof AccountSecurityRoute
   '/account/sessions': typeof AccountSessionsRoute
   '/password-reset/$token': typeof PasswordResetTokenRoute
   '/workspaces/$workspaceId': typeof WorkspacesWorkspaceIdRoute
@@ -128,6 +136,7 @@ export interface FileRoutesById {
   '/password-reset': typeof PasswordResetRouteWithChildren
   '/setup': typeof SetupRoute
   '/account/language': typeof AccountLanguageRoute
+  '/account/security': typeof AccountSecurityRoute
   '/account/sessions': typeof AccountSessionsRoute
   '/password-reset/$token': typeof PasswordResetTokenRoute
   '/workspaces/$workspaceId': typeof WorkspacesWorkspaceIdRoute
@@ -145,6 +154,7 @@ export interface FileRouteTypes {
     | '/password-reset'
     | '/setup'
     | '/account/language'
+    | '/account/security'
     | '/account/sessions'
     | '/password-reset/$token'
     | '/workspaces/$workspaceId'
@@ -159,6 +169,7 @@ export interface FileRouteTypes {
     | '/password-reset'
     | '/setup'
     | '/account/language'
+    | '/account/security'
     | '/account/sessions'
     | '/password-reset/$token'
     | '/workspaces/$workspaceId'
@@ -174,6 +185,7 @@ export interface FileRouteTypes {
     | '/password-reset'
     | '/setup'
     | '/account/language'
+    | '/account/security'
     | '/account/sessions'
     | '/password-reset/$token'
     | '/workspaces/$workspaceId'
@@ -251,6 +263,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AccountLanguageRouteImport
       parentRoute: typeof AccountRouteRoute
     }
+    '/account/security': {
+      id: '/account/security'
+      path: '/security'
+      fullPath: '/account/security'
+      preLoaderRoute: typeof AccountSecurityRouteImport
+      parentRoute: typeof AccountRouteRoute
+    }
     '/account/sessions': {
       id: '/account/sessions'
       path: '/sessions'
@@ -291,6 +310,7 @@ declare module '@tanstack/react-router' {
 
 interface AccountRouteRouteChildren {
   AccountLanguageRoute: typeof AccountLanguageRoute
+  AccountSecurityRoute: typeof AccountSecurityRoute
   AccountSessionsRoute: typeof AccountSessionsRoute
   AccountIndexRoute: typeof AccountIndexRoute
   AccountVerifyEmailTokenRoute: typeof AccountVerifyEmailTokenRoute
@@ -298,6 +318,7 @@ interface AccountRouteRouteChildren {
 
 const AccountRouteRouteChildren: AccountRouteRouteChildren = {
   AccountLanguageRoute: AccountLanguageRoute,
+  AccountSecurityRoute: AccountSecurityRoute,
   AccountSessionsRoute: AccountSessionsRoute,
   AccountIndexRoute: AccountIndexRoute,
   AccountVerifyEmailTokenRoute: AccountVerifyEmailTokenRoute,
