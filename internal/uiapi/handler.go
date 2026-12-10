@@ -100,6 +100,8 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 	mux.HandleFunc("GET "+prefix+"/account", h.accountContext)
 	mux.HandleFunc("PATCH "+prefix+"/account", h.accountProfile)
 	mux.HandleFunc("PATCH "+prefix+"/account/notification-preferences", h.accountNotificationPreference)
+	mux.HandleFunc("GET "+prefix+"/account/sessions", h.accountSessions)
+	mux.HandleFunc("POST "+prefix+"/account/sessions/{sessionId}/revoke", h.accountSessionRevoke)
 	mux.HandleFunc(prefix+"/", func(w http.ResponseWriter, r *http.Request) {
 		writeProblem(w, http.StatusNotFound, "not-found", "The requested resource was not found.", requestID(r))
 	})
