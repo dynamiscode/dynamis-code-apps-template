@@ -71,6 +71,9 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/home", h.workspaceHome)
 	}
 	mux.HandleFunc("PATCH "+prefix+"/account/locale", h.locale)
+	mux.HandleFunc("GET "+prefix+"/account", h.accountContext)
+	mux.HandleFunc("PATCH "+prefix+"/account", h.accountProfile)
+	mux.HandleFunc("PATCH "+prefix+"/account/notification-preferences", h.accountNotificationPreference)
 	mux.HandleFunc(prefix+"/", func(w http.ResponseWriter, r *http.Request) {
 		writeProblem(w, http.StatusNotFound, "not-found", "The requested resource was not found.", requestID(r))
 	})

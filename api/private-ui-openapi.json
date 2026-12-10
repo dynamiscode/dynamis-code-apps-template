@@ -146,6 +146,50 @@
         }
       }
     },
+    "/account": {
+      "get": {
+        "operationId": "getAccount",
+        "security": [{ "ServiceCredential": [], "SessionCookie": [] }],
+        "responses": {
+          "200": { "description": "Authenticated account profile and notification preferences from Go", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AccountContext" } } } },
+          "401": { "$ref": "#/components/responses/Problem" }
+        }
+      },
+      "patch": {
+        "operationId": "updateAccount",
+        "security": [{ "ServiceCredential": [], "SessionCookie": [] }],
+        "parameters": [
+          { "name": "Origin", "in": "header", "required": true, "schema": { "type": "string" } },
+          { "name": "X-CSRF-Token", "in": "header", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/UpdateAccountRequest" } } } },
+        "responses": {
+          "200": { "description": "Updated account profile", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AccountUser" } } } },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/Problem" },
+          "422": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/account/notification-preferences": {
+      "patch": {
+        "operationId": "updateAccountNotificationPreference",
+        "security": [{ "ServiceCredential": [], "SessionCookie": [] }],
+        "parameters": [
+          { "name": "Origin", "in": "header", "required": true, "schema": { "type": "string" } },
+          { "name": "X-CSRF-Token", "in": "header", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/UpdateNotificationPreferenceRequest" } } } },
+        "responses": {
+          "204": { "description": "Notification preference updated" },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/Problem" },
+          "422": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
     "/workspaces/{workspaceId}/home": {
       "get": {
         "operationId": "getWorkspaceHome",
@@ -938,6 +982,58 @@
           "returnTo": {
             "type": "string"
           }
+        },
+        "additionalProperties": false
+      },
+      "AccountUser": {
+        "type": "object",
+        "required": ["id", "email", "displayName", "locale", "timezone", "theme"],
+        "properties": {
+          "id": { "type": "integer" },
+          "email": { "type": "string" },
+          "displayName": { "type": "string" },
+          "locale": { "type": "string" },
+          "timezone": { "type": "string" },
+          "theme": { "type": "string", "enum": ["system", "light", "dark"] }
+        },
+        "additionalProperties": false
+      },
+      "NotificationPreference": {
+        "type": "object",
+        "required": ["scope", "notificationType", "enabled"],
+        "properties": {
+          "scope": { "type": "string" },
+          "notificationType": { "type": "string" },
+          "enabled": { "type": "boolean" }
+        },
+        "additionalProperties": false
+      },
+      "AccountContext": {
+        "type": "object",
+        "required": ["user", "notificationPreferences"],
+        "properties": {
+          "user": { "$ref": "#/components/schemas/AccountUser" },
+          "notificationPreferences": { "type": "array", "items": { "$ref": "#/components/schemas/NotificationPreference" } }
+        },
+        "additionalProperties": false
+      },
+      "UpdateAccountRequest": {
+        "type": "object",
+        "required": ["displayName", "locale", "timezone", "theme"],
+        "properties": {
+          "displayName": { "type": "string", "maxLength": 120 },
+          "locale": { "type": "string", "enum": ["", "en", "es"] },
+          "timezone": { "type": "string" },
+          "theme": { "type": "string", "enum": ["system", "light", "dark"] }
+        },
+        "additionalProperties": false
+      },
+      "UpdateNotificationPreferenceRequest": {
+        "type": "object",
+        "required": ["notificationType", "enabled"],
+        "properties": {
+          "notificationType": { "type": "string", "enum": ["security", "workspace", "system"] },
+          "enabled": { "type": "boolean" }
         },
         "additionalProperties": false
       }
