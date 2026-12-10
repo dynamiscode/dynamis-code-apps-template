@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"strconv"
 
@@ -17,6 +18,12 @@ import (
 type fileCopyService interface {
 	Get(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, fileID appfiles.FileID) (appfiles.File, error)
 	Copy(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, sourceID appfiles.FileID, operationID string, audit identity.AuditContext) (appfiles.File, error)
+	Versions(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, fileID appfiles.FileID) ([]appfiles.FileVersion, error)
+	UploadBrowser(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, originalName string, source io.Reader, operationID string, versionOf appfiles.FileID, audit identity.AuditContext) (appfiles.File, error)
+	BrowserUnacknowledged(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID) (appfiles.FileID, appfiles.UploadStatus, error)
+	Open(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, fileID appfiles.FileID) (appfiles.File, io.ReadCloser, error)
+	CancelUpload(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, fileID appfiles.FileID) error
+	AcknowledgeBrowserOperation(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, fileID appfiles.FileID) error
 }
 
 type fileCopyContextJSON struct {

@@ -26,6 +26,9 @@ export type PrivateUIRequest = {
   sessionCookieOnly?: boolean
   origin?: string
   requestId?: string
+  // Multipart/streamed bodies (file version upload): fetch derives the
+  // Content-Type (with boundary) instead of forcing application/json.
+  rawBody?: boolean
   body?: BodyInit
 }
 
@@ -56,7 +59,7 @@ export async function privateUIFetch(input: PrivateUIRequest): Promise<Response>
   if (input.ownershipReauth) cookies.push(`ownership_reauth=${input.ownershipReauth}`)
   if (cookies.length > 0) headers.set('Cookie', cookies.join('; '))
   if (input.requestId) headers.set('X-Request-ID', input.requestId)
-  if (input.body !== undefined) headers.set('Content-Type', 'application/json')
+  if (input.body !== undefined && !input.rawBody) headers.set('Content-Type', 'application/json')
   if (input.method !== 'GET') {
     if (input.origin !== publicOrigin) throw new Error('Request origin does not match configured public origin')
     headers.set('Origin', input.origin)
