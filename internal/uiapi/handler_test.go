@@ -3,6 +3,7 @@ package uiapi
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -16,7 +17,7 @@ import (
 )
 
 func TestServiceCredentialRequiredAndResponsesArePrivate(t *testing.T) {
-	handler := New(nil, "service-secret", "https://app.example")
+	handler := New(nil, "service-secret", "https://app.example", "")
 	request := httptest.NewRequest(http.MethodGet, prefix+"/session", nil)
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, request)
@@ -32,7 +33,7 @@ func TestServiceCredentialRequiredAndResponsesArePrivate(t *testing.T) {
 }
 
 func TestMutationRequiresExactOrigin(t *testing.T) {
-	handler := New(nil, "service-secret", "https://app.example")
+	handler := New(nil, "service-secret", "https://app.example", "")
 	request := httptest.NewRequest(http.MethodPatch, prefix+"/account/locale", nil)
 	request.Header.Set("Authorization", "Bearer service-secret")
 	request.Header.Set("Origin", "https://app.example.attacker.test")
@@ -55,7 +56,7 @@ func TestLocaleMutationRequiresLiveSessionAndCSRF(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	handler := New(service, "service-secret", "https://app.example")
+	handler := New(service, "service-secret", "https://app.example", "")
 
 	request := httptest.NewRequest(http.MethodPatch, prefix+"/account/locale", strings.NewReader(`{"locale":"es"}`))
 	request.Header.Set("Authorization", "Bearer service-secret")
@@ -136,7 +137,7 @@ func TestShellContextReturnsProfileWorkspacesPermissionsAndCurrent(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	handler := New(service, "service-secret", "https://app.example")
+	handler := New(service, "service-secret", "https://app.example", "")
 	get := func(target string) *httptest.ResponseRecorder {
 		request := httptest.NewRequest(http.MethodGet, prefix+target, nil)
 		request.Header.Set("Authorization", "Bearer service-secret")
@@ -186,4 +187,129 @@ func testIdentity(t *testing.T) (*identity.Service, *sql.DB) {
 		t.Fatal(err)
 	}
 	return service, db
+}
+
+func setupRequest(t *testing.T, handler http.Handler, method, csrfHeader, csrfCookie, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	var reader *strings.Reader
+	if body != "" {
+		reader = strings.NewReader(body)
+	} else {
+		reader = strings.NewReader("")
+	}
+	request := httptest.NewRequest(method, prefix+"/setup", reader)
+	request.Header.Set("Authorization", "Bearer service-secret")
+	if method != http.MethodGet {
+		request.Header.Set("Origin", "https://app.example")
+	}
+	if csrfHeader != "" {
+		request.Header.Set("X-CSRF-Token", csrfHeader)
+	}
+	if csrfCookie != "" {
+		request.AddCookie(&http.Cookie{Name: "setup_csrf", Value: csrfCookie})
+	}
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	return response
+}
+
+func decodeJSON(t *testing.T, response *httptest.ResponseRecorder) map[string]any {
+	t.Helper()
+	var body map[string]any
+	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode %q: %v", response.Body.String(), err)
+	}
+	return body
+}
+
+const validSetupBody = `{"email":"owner@example.com","password":"owner-long-password","passwordConfirmation":"owner-long-password","workspaceName":"Alpha","workspaceLocale":"en"}`
+
+func TestSetupStatusAvailableWithCSRFToken(t *testing.T) {
+	service, _ := testIdentity(t)
+	handler := New(service, "service-secret", "https://app.example", "")
+	response := setupRequest(t, handler, http.MethodGet, "", "", "")
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200: %s", response.Code, response.Body.String())
+	}
+	body := decodeJSON(t, response)
+	if body["available"] != true || body["setupTokenRequired"] != false {
+		t.Fatalf("status body = %v, want available without token requirement", body)
+	}
+	if token, _ := body["csrfToken"].(string); token == "" {
+		t.Fatalf("csrfToken empty in %v", body)
+	}
+}
+
+func TestCreateFirstOwnerCompletesSetupAndSignsIn(t *testing.T) {
+	service, _ := testIdentity(t)
+	handler := New(service, "service-secret", "https://app.example", "")
+	status := decodeJSON(t, setupRequest(t, handler, http.MethodGet, "", "", ""))
+	csrf, _ := status["csrfToken"].(string)
+	response := setupRequest(t, handler, http.MethodPost, csrf, csrf, validSetupBody)
+	if response.Code != http.StatusCreated {
+		t.Fatalf("create status = %d, want 201: %s", response.Code, response.Body.String())
+	}
+	body := decodeJSON(t, response)
+	secret, _ := body["sessionSecret"].(string)
+	csrfSecret, _ := body["csrfSecret"].(string)
+	if secret == "" || csrfSecret == "" {
+		t.Fatalf("session secrets missing in %v", body)
+	}
+	if _, err := service.AuthenticateSession(context.Background(), secret); err != nil {
+		t.Fatalf("created session does not authenticate: %v", err)
+	}
+	// Second owner through the private API is blocked.
+	response = setupRequest(t, handler, http.MethodPost, csrf, csrf, validSetupBody)
+	if response.Code != http.StatusConflict {
+		t.Fatalf("second create status = %d, want 409: %s", response.Code, response.Body.String())
+	}
+	if got := decodeJSON(t, response)["code"]; got != "setup-unavailable" {
+		t.Fatalf("second create code = %v, want setup-unavailable", got)
+	}
+	status = decodeJSON(t, setupRequest(t, handler, http.MethodGet, "", "", ""))
+	if status["available"] != false || status["csrfToken"] != "" {
+		t.Fatalf("status after setup = %v, want unavailable without CSRF token", status)
+	}
+}
+
+func TestCreateFirstOwnerRejectsInvalidInputAndBadGuards(t *testing.T) {
+	service, _ := testIdentity(t)
+	handler := New(service, "service-secret", "https://app.example", "required-token")
+	status := decodeJSON(t, setupRequest(t, handler, http.MethodGet, "", "", ""))
+	if status["setupTokenRequired"] != true {
+		t.Fatalf("setupTokenRequired = %v, want true", status["setupTokenRequired"])
+	}
+	csrf, _ := status["csrfToken"].(string)
+
+	// Missing CSRF header.
+	if response := setupRequest(t, handler, http.MethodPost, "", csrf, validSetupBody); response.Code != http.StatusForbidden {
+		t.Fatalf("missing CSRF status = %d, want 403: %s", response.Code, response.Body.String())
+	}
+	// Mismatched CSRF cookie.
+	if response := setupRequest(t, handler, http.MethodPost, csrf, "other-token", validSetupBody); response.Code != http.StatusForbidden {
+		t.Fatalf("mismatched CSRF status = %d, want 403: %s", response.Code, response.Body.String())
+	}
+	// Wrong setup token (valid CSRF).
+	wrongToken := `{"email":"owner@example.com","password":"owner-long-password","passwordConfirmation":"owner-long-password","workspaceName":"Alpha","setupToken":"nope"}`
+	response := setupRequest(t, handler, http.MethodPost, csrf, csrf, wrongToken)
+	if response.Code != http.StatusForbidden || decodeJSON(t, response)["code"] != "setup-token-invalid" {
+		t.Fatalf("wrong setup token = %d %s, want 403 setup-token-invalid", response.Code, response.Body.String())
+	}
+	// Password mismatch (correct setup token).
+	mismatch := `{"email":"owner@example.com","password":"owner-long-password","passwordConfirmation":"different-password","workspaceName":"Alpha","setupToken":"required-token"}`
+	response = setupRequest(t, handler, http.MethodPost, csrf, csrf, mismatch)
+	if response.Code != http.StatusUnprocessableEntity || decodeJSON(t, response)["code"] != "password-mismatch" {
+		t.Fatalf("password mismatch = %d %s, want 422 password-mismatch", response.Code, response.Body.String())
+	}
+	// Invalid bootstrap input.
+	invalid := `{"email":"not-an-email","password":"short","passwordConfirmation":"short","workspaceName":"Alpha","setupToken":"required-token"}`
+	response = setupRequest(t, handler, http.MethodPost, csrf, csrf, invalid)
+	if response.Code != http.StatusUnprocessableEntity || decodeJSON(t, response)["code"] != "invalid-bootstrap" {
+		t.Fatalf("invalid bootstrap = %d %s, want 422 invalid-bootstrap", response.Code, response.Body.String())
+	}
+	// Valid request with the required token still succeeds.
+	withToken := strings.Replace(validSetupBody, `"workspaceLocale":"en"`, `"workspaceLocale":"en","setupToken":"required-token"`, 1)
+	if response := setupRequest(t, handler, http.MethodPost, csrf, csrf, withToken); response.Code != http.StatusCreated {
+		t.Fatalf("valid create status = %d, want 201: %s", response.Code, response.Body.String())
+	}
 }

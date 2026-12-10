@@ -52,6 +52,22 @@ export interface paths {
         patch: operations["setAccountLocale"];
         trace?: never;
     };
+    "/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getSetupStatus"];
+        put?: never;
+        post: operations["createFirstOwner"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -76,6 +92,31 @@ export interface components {
             locale: string;
             timezone: string;
             theme: string;
+        };
+        SetupStatus: {
+            available: boolean;
+            setupTokenRequired: boolean;
+            csrfToken: string;
+        };
+        CreateFirstOwnerRequest: {
+            email: string;
+            password: string;
+            passwordConfirmation: string;
+            workspaceName: string;
+            /** @enum {string} */
+            workspaceLocale?: "en" | "es";
+            setupToken?: string;
+            /** @enum {string} */
+            setupTokenFormat?: "plain" | "base64";
+        };
+        CreateFirstOwnerResponse: {
+            userId: number;
+            workspaceId: number;
+            sessionId: string;
+            /** Format: date-time */
+            expiresAt: string;
+            sessionSecret: string;
+            csrfSecret: string;
         };
         ShellContext: {
             user: components["schemas"]["ShellUser"];
@@ -188,6 +229,62 @@ export interface operations {
             };
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
+        };
+    };
+    getSetupStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description First-owner setup availability */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupStatus"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    createFirstOwner: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+                Cookie: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateFirstOwnerRequest"];
+            };
+        };
+        responses: {
+            /** @description First owner created; session secrets returned only to the BFF service */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateFirstOwnerResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
         };
     };
 }

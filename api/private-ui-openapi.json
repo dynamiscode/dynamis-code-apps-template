@@ -40,6 +40,36 @@
         "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["locale"], "properties": { "locale": { "type": "string", "enum": ["en", "es"] } }, "additionalProperties": false } } } },
         "responses": { "204": { "description": "Locale updated" }, "401": { "$ref": "#/components/responses/Problem" }, "403": { "$ref": "#/components/responses/Problem" } }
       }
+    },
+    "/setup": {
+      "get": {
+        "operationId": "getSetupStatus",
+        "security": [{ "ServiceCredential": [] }],
+        "responses": {
+          "200": { "description": "First-owner setup availability", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SetupStatus" } } } },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "500": { "$ref": "#/components/responses/Problem" }
+        }
+      },
+      "post": {
+        "operationId": "createFirstOwner",
+        "security": [{ "ServiceCredential": [] }],
+        "parameters": [
+          { "name": "Origin", "in": "header", "required": true, "schema": { "type": "string" } },
+          { "name": "X-CSRF-Token", "in": "header", "required": true, "schema": { "type": "string" } },
+          { "name": "Cookie", "in": "header", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CreateFirstOwnerRequest" } } } },
+        "responses": {
+          "201": { "description": "First owner created; session secrets returned only to the BFF service", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CreateFirstOwnerResponse" } } } },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/Problem" },
+          "409": { "$ref": "#/components/responses/Problem" },
+          "422": { "$ref": "#/components/responses/Problem" },
+          "500": { "$ref": "#/components/responses/Problem" }
+        }
+      }
     }
   },
   "components": {
@@ -51,6 +81,9 @@
       "Session": { "type": "object", "required": ["userId", "sessionId", "expiresAt"], "properties": { "userId": { "type": "integer" }, "sessionId": { "type": "string" }, "expiresAt": { "type": "string", "format": "date-time" } }, "additionalProperties": false },
       "ShellWorkspace": { "type": "object", "required": ["id", "name", "role", "locale", "permissions"], "properties": { "id": { "type": "integer" }, "name": { "type": "string" }, "role": { "type": "string" }, "locale": { "type": "string" }, "permissions": { "type": "array", "items": { "type": "string" } } }, "additionalProperties": false },
       "ShellUser": { "type": "object", "required": ["id", "email", "displayName", "locale", "timezone", "theme"], "properties": { "id": { "type": "integer" }, "email": { "type": "string" }, "displayName": { "type": "string" }, "locale": { "type": "string" }, "timezone": { "type": "string" }, "theme": { "type": "string" } }, "additionalProperties": false },
+      "SetupStatus": { "type": "object", "required": ["available", "setupTokenRequired", "csrfToken"], "properties": { "available": { "type": "boolean" }, "setupTokenRequired": { "type": "boolean" }, "csrfToken": { "type": "string" } }, "additionalProperties": false },
+      "CreateFirstOwnerRequest": { "type": "object", "required": ["email", "password", "passwordConfirmation", "workspaceName"], "properties": { "email": { "type": "string" }, "password": { "type": "string" }, "passwordConfirmation": { "type": "string" }, "workspaceName": { "type": "string" }, "workspaceLocale": { "type": "string", "enum": ["en", "es"] }, "setupToken": { "type": "string" }, "setupTokenFormat": { "type": "string", "enum": ["plain", "base64"] } }, "additionalProperties": false },
+      "CreateFirstOwnerResponse": { "type": "object", "required": ["userId", "workspaceId", "sessionId", "expiresAt", "sessionSecret", "csrfSecret"], "properties": { "userId": { "type": "integer" }, "workspaceId": { "type": "integer" }, "sessionId": { "type": "string" }, "expiresAt": { "type": "string", "format": "date-time" }, "sessionSecret": { "type": "string" }, "csrfSecret": { "type": "string" } }, "additionalProperties": false },
       "ShellContext": { "type": "object", "required": ["user", "sessionId", "expiresAt", "workspaces", "currentWorkspace", "currentWorkspaceId"], "properties": { "user": { "$ref": "#/components/schemas/ShellUser" }, "sessionId": { "type": "string" }, "expiresAt": { "type": "string", "format": "date-time" }, "workspaces": { "type": "array", "items": { "$ref": "#/components/schemas/ShellWorkspace" } }, "currentWorkspace": { "anyOf": [{ "$ref": "#/components/schemas/ShellWorkspace" }, { "type": "null" }] }, "currentWorkspaceId": { "anyOf": [{ "type": "integer" }, { "type": "null" }] } }, "additionalProperties": false },
       "Problem": { "type": "object", "required": ["type", "title", "status", "detail", "instance", "code", "requestId"], "properties": { "type": { "type": "string" }, "title": { "type": "string" }, "status": { "type": "integer" }, "detail": { "type": "string" }, "instance": { "type": "string" }, "code": { "type": "string" }, "requestId": { "type": "string" } }, "additionalProperties": false }
     },

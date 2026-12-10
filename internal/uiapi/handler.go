@@ -6,6 +6,7 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"slices"
 	"strconv"
@@ -18,16 +19,23 @@ import (
 const prefix = "/_internal/ui/v1"
 
 type Handler struct {
-	identity *identity.Service
-	secret   string
-	origin   string
+	identity       *identity.Service
+	secret         string
+	origin         string
+	setupTokenHash string
 }
 
-func New(auth *identity.Service, serviceCredential, publicOrigin string) http.Handler {
-	h := &Handler{identity: auth, secret: serviceCredential, origin: strings.TrimRight(publicOrigin, "/")}
+func New(auth *identity.Service, serviceCredential, publicOrigin, setupToken string) http.Handler {
+	setupTokenHash := ""
+	if strings.TrimSpace(setupToken) != "" {
+		setupTokenHash = identity.SecretHash(setupToken)
+	}
+	h := &Handler{identity: auth, secret: serviceCredential, origin: strings.TrimRight(publicOrigin, "/"), setupTokenHash: setupTokenHash}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET "+prefix+"/session", h.session)
 	mux.HandleFunc("GET "+prefix+"/shell-context", h.shellContext)
+	mux.HandleFunc("GET "+prefix+"/setup", h.setupStatus)
+	mux.HandleFunc("POST "+prefix+"/setup", h.createFirstOwner)
 	mux.HandleFunc("PATCH "+prefix+"/account/locale", h.locale)
 	mux.HandleFunc(prefix+"/", func(w http.ResponseWriter, r *http.Request) {
 		writeProblem(w, http.StatusNotFound, "not-found", "The requested resource was not found.", requestID(r))
@@ -218,6 +226,148 @@ func (h *Handler) locale(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// setupStatus reports whether first-owner setup is still available. When it
+// is, it also issues the double-submit CSRF token the browser must echo in
+// X-CSRF-Token on the create mutation. Unauthenticated: the service
+// credential plus the exact-origin middleware check guard this operation.
+func (h *Handler) setupStatus(w http.ResponseWriter, r *http.Request) {
+	if h.identity == nil {
+		writeProblem(w, http.StatusInternalServerError, "setup-status-failed", "Unable to load setup status.", requestID(r))
+		return
+	}
+	bootstrapped, err := h.identity.IsBootstrapped(r.Context())
+	if err != nil {
+		writeProblem(w, http.StatusInternalServerError, "setup-status-failed", "Unable to load setup status.", requestID(r))
+		return
+	}
+	if bootstrapped {
+		writeJSON(w, http.StatusOK, struct {
+			Available          bool   `json:"available"`
+			SetupTokenRequired bool   `json:"setupTokenRequired"`
+			CSRFToken          string `json:"csrfToken"`
+		}{Available: false, SetupTokenRequired: false, CSRFToken: ""})
+		return
+	}
+	token, err := newSetupCSRFToken()
+	if err != nil {
+		writeProblem(w, http.StatusInternalServerError, "setup-status-failed", "Unable to load setup status.", requestID(r))
+		return
+	}
+	writeJSON(w, http.StatusOK, struct {
+		Available          bool   `json:"available"`
+		SetupTokenRequired bool   `json:"setupTokenRequired"`
+		CSRFToken          string `json:"csrfToken"`
+	}{Available: true, SetupTokenRequired: h.setupTokenHash != "", CSRFToken: token})
+}
+
+func newSetupCSRFToken() (string, error) {
+	var value [32]byte
+	if _, err := rand.Read(value[:]); err != nil {
+		return "", err
+	}
+	return base64.RawURLEncoding.EncodeToString(value[:]), nil
+}
+
+func setupCSRFCookie(r *http.Request) (string, bool) {
+	for _, cookie := range r.Cookies() {
+		if cookie.Name == "setup_csrf" && cookie.Value != "" {
+			return cookie.Value, true
+		}
+	}
+	return "", false
+}
+
+// createFirstOwner runs the existing Go bootstrap exactly once. A completed
+// instance refuses with 409 here, and BootstrapFirstOwner's own guard is the
+// race-safe backstop. On success it creates a session and returns the raw
+// session/CSRF secrets only to the authenticated BFF service, which sets the
+// host-only browser cookies; the secrets never enter browser page data.
+func (h *Handler) createFirstOwner(w http.ResponseWriter, r *http.Request) {
+	if h.identity == nil {
+		writeProblem(w, http.StatusInternalServerError, "setup-failed", "Unable to complete setup.", requestID(r))
+		return
+	}
+	bootstrapped, err := h.identity.IsBootstrapped(r.Context())
+	if err != nil {
+		writeProblem(w, http.StatusInternalServerError, "setup-failed", "Unable to complete setup.", requestID(r))
+		return
+	}
+	if bootstrapped {
+		writeProblem(w, http.StatusConflict, "setup-unavailable", "Setup is already complete.", requestID(r))
+		return
+	}
+	csrfCookie, ok := setupCSRFCookie(r)
+	csrfHeader := r.Header.Get("X-CSRF-Token")
+	if !ok || csrfHeader == "" || subtle.ConstantTimeCompare([]byte(csrfHeader), []byte(csrfCookie)) != 1 {
+		writeProblem(w, http.StatusForbidden, "csrf-invalid", "A valid CSRF token is required.", requestID(r))
+		return
+	}
+	var input struct {
+		Email                string `json:"email"`
+		Password             string `json:"password"`
+		PasswordConfirmation string `json:"passwordConfirmation"`
+		WorkspaceName        string `json:"workspaceName"`
+		WorkspaceLocale      string `json:"workspaceLocale"`
+		SetupToken           string `json:"setupToken"`
+		SetupTokenFormat     string `json:"setupTokenFormat"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16384)).Decode(&input); err != nil {
+		writeProblem(w, http.StatusBadRequest, "invalid-request", "The request body is invalid.", requestID(r))
+		return
+	}
+	token := input.SetupToken
+	switch input.SetupTokenFormat {
+	case "", "plain":
+	case "base64":
+		decoded, err := base64.StdEncoding.Strict().DecodeString(token)
+		if err != nil || strings.ContainsAny(token, "\r\n") {
+			token = ""
+		} else {
+			token = string(decoded)
+		}
+	default:
+		token = ""
+	}
+	if h.setupTokenHash != "" && !identity.EqualSecretHash(token, h.setupTokenHash) {
+		writeProblem(w, http.StatusForbidden, "setup-token-invalid", "The setup token is invalid.", requestID(r))
+		return
+	}
+	if input.Password != input.PasswordConfirmation {
+		writeProblem(w, http.StatusUnprocessableEntity, "password-mismatch", "The passwords do not match.", requestID(r))
+		return
+	}
+	audit := identity.AuditContext{RequestID: requestID(r), SourceAddress: r.RemoteAddr}
+	result, err := h.identity.BootstrapFirstOwner(r.Context(), identity.BootstrapInput{
+		Email: input.Email, Password: input.Password, WorkspaceName: input.WorkspaceName,
+		WorkspaceLocale: input.WorkspaceLocale,
+	}, audit)
+	if errors.Is(err, identity.ErrAlreadyBootstrapped) {
+		writeProblem(w, http.StatusConflict, "setup-unavailable", "Setup is already complete.", requestID(r))
+		return
+	}
+	if errors.Is(err, identity.ErrInvalidBootstrap) {
+		writeProblem(w, http.StatusUnprocessableEntity, "invalid-bootstrap", "Enter a valid email, workspace name, and password.", requestID(r))
+		return
+	}
+	if err != nil {
+		writeProblem(w, http.StatusInternalServerError, "setup-failed", "Unable to complete setup.", requestID(r))
+		return
+	}
+	session, err := h.identity.CreateSession(r.Context(), result.UserID, "local", "", 0, audit)
+	if err != nil {
+		writeProblem(w, http.StatusInternalServerError, "setup-failed", "Unable to complete setup.", requestID(r))
+		return
+	}
+	writeJSON(w, http.StatusCreated, struct {
+		UserID        identity.UserID      `json:"userId"`
+		WorkspaceID   identity.WorkspaceID `json:"workspaceId"`
+		SessionID     string               `json:"sessionId"`
+		ExpiresAt     time.Time            `json:"expiresAt"`
+		SessionSecret string               `json:"sessionSecret"`
+		CSRFSecret    string               `json:"csrfSecret"`
+	}{result.UserID, result.WorkspaceID, session.ID, session.ExpiresAt, session.Secret, session.CSRFSecret})
 }
 
 func sessionSecret(r *http.Request) (string, bool) {
