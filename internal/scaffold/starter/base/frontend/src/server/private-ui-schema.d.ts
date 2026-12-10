@@ -1141,6 +1141,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/invitations/landing/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["checkInvitationLanding"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/invitations/landing/register": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["registerInvitationLanding"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2053,6 +2085,22 @@ export interface components {
         ManagedConnectionMutationResult: {
             /** @enum {string} */
             status: "applied" | "removed";
+        };
+        InvitationLandingCheckRequest: {
+            token: string;
+        };
+        InvitationLandingStatus: {
+            valid: boolean;
+            email?: string;
+            workspaceName?: string;
+            role?: string;
+            /** Format: date-time */
+            expiresAt?: string;
+            authenticated: boolean;
+        };
+        InvitationLandingRegisterResult: {
+            sent: boolean;
+            email: string;
         };
         InvitationContinuationBeginRequest: {
             token: string;
@@ -4444,6 +4492,68 @@ export interface operations {
             403: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
+        };
+    };
+    checkInvitationLanding: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvitationLandingCheckRequest"];
+            };
+        };
+        responses: {
+            /** @description Whether the invitation link is currently usable, plus the invited email, workspace, offered role, and whether the forwarded session is authenticated; checking never consumes it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitationLandingStatus"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    registerInvitationLanding: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvitationLandingCheckRequest"];
+            };
+        };
+        responses: {
+            /** @description Starts email verification for a new account and mails the proof link; the invitation secret never appears in the email or response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitationLandingRegisterResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
 }

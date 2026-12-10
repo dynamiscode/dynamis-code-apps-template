@@ -9,6 +9,9 @@ export type PrivateUIRequest = {
   path: string
   method: 'GET' | 'PATCH' | 'POST' | 'PUT' | 'DELETE'
   session?: string
+  // Forwarded as the session cookie without CSRF so an unauthenticated read
+  // can report whether the visitor holds a valid session (invitation landing).
+  optionalSession?: string
   csrf?: string
   setupCsrfCookie?: string
   unauthenticated?: boolean
@@ -39,6 +42,7 @@ export async function privateUIFetch(input: PrivateUIRequest): Promise<Response>
   })
   const cookies: string[] = []
   if (input.session) cookies.push(`session=${input.session}`)
+  if (input.optionalSession) cookies.push(`session=${input.optionalSession}`)
   if (input.setupCsrfCookie) cookies.push(`setup_csrf=${input.setupCsrfCookie}`)
   if (input.mfaChallenge) cookies.push(`mfa_challenge=${input.mfaChallenge}`)
   if (input.mfaCsrfCookie) cookies.push(`mfa_csrf=${input.mfaCsrfCookie}`)
