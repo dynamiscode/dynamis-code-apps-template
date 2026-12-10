@@ -1,0 +1,95 @@
+import { createServerFn } from '@tanstack/react-start'
+import { getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
+import type { IntakeValidationProblem, Problem, PublicIntakeStatus, PublicIntakeSubmitRequest } from './private-ui-types'
+import { privateUIFetch, readProblem } from './private-ui'
+
+// The intake token is a credential-like identifier: it travels only in the
+// JSON body between this server and Go, never in a URL query, log line, or
+// page data. The route reads it from its own path params in the component.
+// Both functions are POST so client-side navigation also keeps the token in
+// the body, and checking never disables the link.
+const publicOrigin = (globalThis as typeof globalThis & { process?: { env?: Record<string, string | undefined> } }).process?.env?.PUBLIC_ORIGIN
+export const loadPublicIntake = createServerFn({ method: 'POST' })
+  .validator((input: { token: string }) => input)
+  .handler(async ({ data }): Promise<PublicIntakeStatus> => {
+    setResponseHeader('Cache-Control', 'private, no-store')
+    // Checking never mutates and the caller is this server (the document
+    // request that runs the loader may carry no Origin); fall back to the
+    // configured public origin the Go middleware expects.
+    const response = await privateUIFetch({
+      path: '/_internal/ui/v1/intake/check',
+      method: 'POST',
+      unauthenticated: true,
+      origin: getRequestHeader('origin') ?? publicOrigin,
+      requestId: getRequestHeader('x-request-id'),
+      body: JSON.stringify({ token: data.token }),
+    })
+    if (!response.ok) {
+      const problem = await readProblem(response)
+      throw new Error(problem?.detail ?? 'Unable to load the form')
+    }
+    return (await response.json()) as PublicIntakeStatus
+  })
+
+export type IntakeFieldErrors = {
+  name?: string
+  phone?: string
+  email?: string
+  notes?: string
+  consent?: string
+}
+
+export type SubmitPublicIntakeOutcome =
+  | { outcome: 'submitted' }
+  | { outcome: 'unavailable' }
+  | { outcome: 'invalid'; detail: string; fields: IntakeFieldErrors }
+  | { outcome: 'capacity'; detail: string }
+  | { outcome: 'error'; detail: string | undefined }
+
+export const submitPublicIntake = createServerFn({ method: 'POST' })
+  .validator((input: PublicIntakeSubmitRequest) => input)
+  .handler(async ({ data }): Promise<SubmitPublicIntakeOutcome> => {
+    setResponseHeader('Cache-Control', 'private, no-store')
+    const response = await privateUIFetch({
+      path: '/_internal/ui/v1/intake/submit',
+      method: 'POST',
+      unauthenticated: true,
+      origin: getRequestHeader('origin'),
+      requestId: getRequestHeader('x-request-id'),
+      body: JSON.stringify({
+        token: data.token,
+        name: data.name,
+        phone: data.phone ?? '',
+        email: data.email ?? '',
+        notes: data.notes ?? '',
+        consent: data.consent,
+        website: data.website ?? '',
+      }),
+    })
+    if (response.ok) {
+      return { outcome: 'submitted' }
+    }
+    if (response.status === 422) {
+      const problem = (await response.json().catch(() => undefined)) as IntakeValidationProblem | undefined
+      return {
+        outcome: 'invalid',
+        detail: problem?.detail ?? 'Check your name, contact details, notes and consent, then try again.',
+        fields: (problem?.fields ?? {}) as IntakeFieldErrors,
+      }
+    }
+    const problem = (await response.json().catch(() => undefined)) as Problem | undefined
+    switch (problem?.code) {
+      case 'intake-unavailable':
+        return { outcome: 'unavailable' }
+      case 'intake-capacity':
+        return { outcome: 'capacity', detail: problem.detail }
+      case 'intake-invalid':
+        return {
+          outcome: 'invalid',
+          detail: problem.detail,
+          fields: {},
+        }
+      default:
+        return { outcome: 'error', detail: problem?.detail }
+    }
+  })

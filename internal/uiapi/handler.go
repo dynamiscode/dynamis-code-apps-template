@@ -18,6 +18,7 @@ import (
 	"example.com/dynamis-code/apps-template/internal/engagement"
 	"example.com/dynamis-code/apps-template/internal/i18n"
 	"example.com/dynamis-code/apps-template/internal/identity"
+	"example.com/dynamis-code/apps-template/internal/intake"
 	appmail "example.com/dynamis-code/apps-template/internal/platform/mail"
 )
 
@@ -27,6 +28,7 @@ type Handler struct {
 	identity       *identity.Service
 	home           *engagement.Service
 	oidc           *identity.OIDCRegistry
+	intake         *intake.Service
 	secret         string
 	origin         string
 	setupTokenHash string
@@ -95,6 +97,8 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 	mux.HandleFunc("POST "+prefix+"/auth/password-reset-token/complete", h.completePasswordReset)
 	mux.HandleFunc("POST "+prefix+"/account/verify-email/check", h.emailVerificationTokenCheck)
 	mux.HandleFunc("POST "+prefix+"/account/verify-email/complete", h.completeEmailVerification)
+	mux.HandleFunc("POST "+prefix+"/intake/check", h.publicIntakeCheck)
+	mux.HandleFunc("POST "+prefix+"/intake/submit", h.publicIntakeSubmit)
 	if eng != nil {
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/home", h.workspaceHome)
 	}
