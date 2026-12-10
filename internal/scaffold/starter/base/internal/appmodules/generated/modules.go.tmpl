@@ -84,6 +84,7 @@ func Compose(baseServices *base.Services{{if .Agent}}, agentConfig config.AgentC
 		uiapi.WithWorkspaceExport(coreServices.Portability),
 		uiapi.WithProvisioningPublicURL(baseServices.Config.PublicURL),
 		uiapi.WithCurrencySettings(coreServices.Currency),
+		uiapi.WithRoleDetail(baseServices.Identity),
 {{if .Files}}		uiapi.WithFiles(fileServices.Files),
 {{end}}{{if .Clients}}		uiapi.WithIntake(clientServices.Intake),
 		uiapi.WithNewClient(clientServices.Clients),
