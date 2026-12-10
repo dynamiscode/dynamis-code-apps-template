@@ -709,6 +709,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/features": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getManagedFeatures"];
+        put?: never;
+        post: operations["setManagedFeatureRestriction"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspaceId}/settings/managed-workspaces/presets/apply/{targetId}": {
         parameters: {
             query?: never;
@@ -1439,6 +1455,30 @@ export interface components {
             name: string;
             description: string;
             controls: components["schemas"]["ManagementPresetControls"];
+        };
+        ManagedFeaturesContext: {
+            workspaceId: number;
+            targetId: number;
+            targetName: string;
+            manager: boolean;
+            features: components["schemas"]["ManagedFeature"][];
+        };
+        ManagedFeature: {
+            name: string;
+            restricted: boolean;
+            direct: boolean;
+            revision: number;
+            restrictions: components["schemas"]["ManagedFeatureRestriction"][];
+        };
+        ManagedFeatureRestriction: {
+            managingWorkspaceId: number;
+            managingWorkspaceName: string;
+            direct: boolean;
+        };
+        SetManagedFeatureRestrictionRequest: {
+            feature: string;
+            restricted: boolean;
+            revision: number;
         };
         PresetApplyContext: {
             workspaceId: number;
@@ -3049,6 +3089,65 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getManagedFeatures: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                targetId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Installed features, restriction state, sources, and direct-control revisions for the target workspace */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedFeaturesContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    setManagedFeatureRestriction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                targetId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetManagedFeatureRestrictionRequest"];
+            };
+        };
+        responses: {
+            /** @description Refreshed feature restriction context after the direct manager change */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedFeaturesContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };
     };

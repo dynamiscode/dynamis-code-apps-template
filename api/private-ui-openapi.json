@@ -2649,6 +2649,123 @@
         }
       }
     },
+    "/workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/features": {
+      "get": {
+        "operationId": "getManagedFeatures",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "targetId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Installed features, restriction state, sources, and direct-control revisions for the target workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagedFeaturesContext"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "post": {
+        "operationId": "setManagedFeatureRestriction",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "targetId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetManagedFeatureRestrictionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Refreshed feature restriction context after the direct manager change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagedFeaturesContext"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/workspaces/{workspaceId}/settings/managed-workspaces/presets/apply/{targetId}": {
       "get": {
         "operationId": "getPresetApplyContext",
@@ -5498,6 +5615,108 @@
           },
           "controls": {
             "$ref": "#/components/schemas/ManagementPresetControls"
+          }
+        }
+      },
+      "ManagedFeaturesContext": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "targetId",
+          "targetName",
+          "manager",
+          "features"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "workspaceId": {
+            "type": "integer"
+          },
+          "targetId": {
+            "type": "integer"
+          },
+          "targetName": {
+            "type": "string"
+          },
+          "manager": {
+            "type": "boolean"
+          },
+          "features": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ManagedFeature"
+            }
+          }
+        }
+      },
+      "ManagedFeature": {
+        "type": "object",
+        "required": [
+          "name",
+          "restricted",
+          "direct",
+          "revision",
+          "restrictions"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "restricted": {
+            "type": "boolean"
+          },
+          "direct": {
+            "type": "boolean"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "restrictions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ManagedFeatureRestriction"
+            }
+          }
+        }
+      },
+      "ManagedFeatureRestriction": {
+        "type": "object",
+        "required": [
+          "managingWorkspaceId",
+          "managingWorkspaceName",
+          "direct"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "managingWorkspaceId": {
+            "type": "integer"
+          },
+          "managingWorkspaceName": {
+            "type": "string"
+          },
+          "direct": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SetManagedFeatureRestrictionRequest": {
+        "type": "object",
+        "required": [
+          "feature",
+          "restricted",
+          "revision"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "feature": {
+            "type": "string"
+          },
+          "restricted": {
+            "type": "boolean"
+          },
+          "revision": {
+            "type": "integer"
           }
         }
       },
