@@ -35,6 +35,8 @@ import { Route as WorkspacesWorkspaceIdSettingsIndexRouteImport } from './routes
 import { Route as WorkspacesWorkspaceIdSettingsDeletionRouteImport } from './routes/workspaces/$workspaceId/settings/deletion'
 import { Route as WorkspacesWorkspaceIdSettingsGeneralRouteImport } from './routes/workspaces/$workspaceId/settings/general'
 import { Route as WorkspacesWorkspaceIdSettingsManagedWorkspacesIndexRouteImport } from './routes/workspaces/$workspaceId/settings/managed-workspaces/index'
+import { Route as WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsRouteRouteImport } from './routes/workspaces/$workspaceId/settings/managed-workspaces/presets/route'
+import { Route as WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsIndexRouteImport } from './routes/workspaces/$workspaceId/settings/managed-workspaces/presets/index'
 import { Route as WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsApplyTargetIdRouteImport } from './routes/workspaces/$workspaceId/settings/managed-workspaces/presets/apply/$targetId'
 
 const IndexRoute = IndexRouteImport.update({
@@ -176,12 +178,26 @@ const WorkspacesWorkspaceIdSettingsManagedWorkspacesIndexRoute =
     path: '/managed-workspaces/',
     getParentRoute: () => WorkspacesWorkspaceIdSettingsRouteRoute,
   } as any)
+const WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsRouteRoute =
+  WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsRouteRouteImport.update({
+    id: '/managed-workspaces/presets',
+    path: '/managed-workspaces/presets',
+    getParentRoute: () => WorkspacesWorkspaceIdSettingsRouteRoute,
+  } as any)
+const WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsIndexRoute =
+  WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () =>
+      WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsRouteRoute,
+  } as any)
 const WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsApplyTargetIdRoute =
   WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsApplyTargetIdRouteImport.update(
     {
-      id: '/managed-workspaces/presets/apply/$targetId',
-      path: '/managed-workspaces/presets/apply/$targetId',
-      getParentRoute: () => WorkspacesWorkspaceIdSettingsRouteRoute,
+      id: '/apply/$targetId',
+      path: '/apply/$targetId',
+      getParentRoute: () =>
+        WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsRouteRoute,
     } as any,
   )
 
@@ -211,7 +227,9 @@ export interface FileRoutesByFullPath {
   '/workspaces/$workspaceId/settings/general': typeof WorkspacesWorkspaceIdSettingsGeneralRoute
   '/auth/oidc/$providerId/': typeof AuthOidcProviderIdIndexRoute
   '/workspaces/$workspaceId/settings/': typeof WorkspacesWorkspaceIdSettingsIndexRoute
+  '/workspaces/$workspaceId/settings/managed-workspaces/presets': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsRouteRouteWithChildren
   '/workspaces/$workspaceId/settings/managed-workspaces/': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesIndexRoute
+  '/workspaces/$workspaceId/settings/managed-workspaces/presets/': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsIndexRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/presets/apply/$targetId': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsApplyTargetIdRoute
 }
 export interface FileRoutesByTo {
@@ -238,6 +256,7 @@ export interface FileRoutesByTo {
   '/auth/oidc/$providerId': typeof AuthOidcProviderIdIndexRoute
   '/workspaces/$workspaceId/settings': typeof WorkspacesWorkspaceIdSettingsIndexRoute
   '/workspaces/$workspaceId/settings/managed-workspaces': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesIndexRoute
+  '/workspaces/$workspaceId/settings/managed-workspaces/presets': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsIndexRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/presets/apply/$targetId': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsApplyTargetIdRoute
 }
 export interface FileRoutesById {
@@ -267,7 +286,9 @@ export interface FileRoutesById {
   '/workspaces/$workspaceId/settings/general': typeof WorkspacesWorkspaceIdSettingsGeneralRoute
   '/auth/oidc/$providerId/': typeof AuthOidcProviderIdIndexRoute
   '/workspaces/$workspaceId/settings/': typeof WorkspacesWorkspaceIdSettingsIndexRoute
+  '/workspaces/$workspaceId/settings/managed-workspaces/presets': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsRouteRouteWithChildren
   '/workspaces/$workspaceId/settings/managed-workspaces/': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesIndexRoute
+  '/workspaces/$workspaceId/settings/managed-workspaces/presets/': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsIndexRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/presets/apply/$targetId': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsApplyTargetIdRoute
 }
 export interface FileRouteTypes {
@@ -298,7 +319,9 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/settings/general'
     | '/auth/oidc/$providerId/'
     | '/workspaces/$workspaceId/settings/'
+    | '/workspaces/$workspaceId/settings/managed-workspaces/presets'
     | '/workspaces/$workspaceId/settings/managed-workspaces/'
+    | '/workspaces/$workspaceId/settings/managed-workspaces/presets/'
     | '/workspaces/$workspaceId/settings/managed-workspaces/presets/apply/$targetId'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -325,6 +348,7 @@ export interface FileRouteTypes {
     | '/auth/oidc/$providerId'
     | '/workspaces/$workspaceId/settings'
     | '/workspaces/$workspaceId/settings/managed-workspaces'
+    | '/workspaces/$workspaceId/settings/managed-workspaces/presets'
     | '/workspaces/$workspaceId/settings/managed-workspaces/presets/apply/$targetId'
   id:
     | '__root__'
@@ -353,7 +377,9 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/settings/general'
     | '/auth/oidc/$providerId/'
     | '/workspaces/$workspaceId/settings/'
+    | '/workspaces/$workspaceId/settings/managed-workspaces/presets'
     | '/workspaces/$workspaceId/settings/managed-workspaces/'
+    | '/workspaces/$workspaceId/settings/managed-workspaces/presets/'
     | '/workspaces/$workspaceId/settings/managed-workspaces/presets/apply/$targetId'
   fileRoutesById: FileRoutesById
 }
@@ -558,12 +584,26 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesIndexRouteImport
       parentRoute: typeof WorkspacesWorkspaceIdSettingsRouteRoute
     }
+    '/workspaces/$workspaceId/settings/managed-workspaces/presets': {
+      id: '/workspaces/$workspaceId/settings/managed-workspaces/presets'
+      path: '/managed-workspaces/presets'
+      fullPath: '/workspaces/$workspaceId/settings/managed-workspaces/presets'
+      preLoaderRoute: typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsRouteRouteImport
+      parentRoute: typeof WorkspacesWorkspaceIdSettingsRouteRoute
+    }
+    '/workspaces/$workspaceId/settings/managed-workspaces/presets/': {
+      id: '/workspaces/$workspaceId/settings/managed-workspaces/presets/'
+      path: '/'
+      fullPath: '/workspaces/$workspaceId/settings/managed-workspaces/presets/'
+      preLoaderRoute: typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsIndexRouteImport
+      parentRoute: typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsRouteRoute
+    }
     '/workspaces/$workspaceId/settings/managed-workspaces/presets/apply/$targetId': {
       id: '/workspaces/$workspaceId/settings/managed-workspaces/presets/apply/$targetId'
-      path: '/managed-workspaces/presets/apply/$targetId'
+      path: '/apply/$targetId'
       fullPath: '/workspaces/$workspaceId/settings/managed-workspaces/presets/apply/$targetId'
       preLoaderRoute: typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsApplyTargetIdRouteImport
-      parentRoute: typeof WorkspacesWorkspaceIdSettingsRouteRoute
+      parentRoute: typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsRouteRoute
     }
   }
 }
@@ -600,12 +640,30 @@ const PasswordResetRouteWithChildren = PasswordResetRoute._addFileChildren(
   PasswordResetRouteChildren,
 )
 
+interface WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsRouteRouteChildren {
+  WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsIndexRoute: typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsIndexRoute
+  WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsApplyTargetIdRoute: typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsApplyTargetIdRoute
+}
+
+const WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsRouteRouteChildren: WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsRouteRouteChildren =
+  {
+    WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsIndexRoute:
+      WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsIndexRoute,
+    WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsApplyTargetIdRoute:
+      WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsApplyTargetIdRoute,
+  }
+
+const WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsRouteRouteWithChildren =
+  WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsRouteRoute._addFileChildren(
+    WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsRouteRouteChildren,
+  )
+
 interface WorkspacesWorkspaceIdSettingsRouteRouteChildren {
   WorkspacesWorkspaceIdSettingsDeletionRoute: typeof WorkspacesWorkspaceIdSettingsDeletionRoute
   WorkspacesWorkspaceIdSettingsGeneralRoute: typeof WorkspacesWorkspaceIdSettingsGeneralRoute
   WorkspacesWorkspaceIdSettingsIndexRoute: typeof WorkspacesWorkspaceIdSettingsIndexRoute
+  WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsRouteRoute: typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsRouteRouteWithChildren
   WorkspacesWorkspaceIdSettingsManagedWorkspacesIndexRoute: typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesIndexRoute
-  WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsApplyTargetIdRoute: typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsApplyTargetIdRoute
 }
 
 const WorkspacesWorkspaceIdSettingsRouteRouteChildren: WorkspacesWorkspaceIdSettingsRouteRouteChildren =
@@ -616,10 +674,10 @@ const WorkspacesWorkspaceIdSettingsRouteRouteChildren: WorkspacesWorkspaceIdSett
       WorkspacesWorkspaceIdSettingsGeneralRoute,
     WorkspacesWorkspaceIdSettingsIndexRoute:
       WorkspacesWorkspaceIdSettingsIndexRoute,
+    WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsRouteRoute:
+      WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsRouteRouteWithChildren,
     WorkspacesWorkspaceIdSettingsManagedWorkspacesIndexRoute:
       WorkspacesWorkspaceIdSettingsManagedWorkspacesIndexRoute,
-    WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsApplyTargetIdRoute:
-      WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsApplyTargetIdRoute,
   }
 
 const WorkspacesWorkspaceIdSettingsRouteRouteWithChildren =

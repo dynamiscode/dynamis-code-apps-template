@@ -122,6 +122,7 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 	mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/deletion/schedule", h.scheduleWorkspaceDeletion)
 	mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/deletion/cancel", h.cancelWorkspaceDeletion)
 	mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/managed-workspaces", h.managedWorkspacesOverview)
+	mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/managed-workspaces/presets", h.managementPresets)
 	mux.HandleFunc("PATCH "+prefix+"/account/locale", h.locale)
 	mux.HandleFunc("GET "+prefix+"/account", h.accountContext)
 	mux.HandleFunc("PATCH "+prefix+"/account", h.accountProfile)
