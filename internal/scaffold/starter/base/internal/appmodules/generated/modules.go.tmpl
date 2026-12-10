@@ -94,6 +94,7 @@ func Compose(baseServices *base.Services{{if .Agent}}, agentConfig config.AgentC
 		uiapi.WithClientFields(clientServices.Clients),
 		uiapi.WithNewEngagement(clientServices.Engagement, clientServices.Clients),
 		uiapi.WithEngagementsList(clientServices.Engagement),
+		uiapi.WithEngagementDetail(clientServices.Engagement, clientServices.Clients{{if .Files}}, fileServices.Files{{end}}),
 {{end}}{{if .Catalog}}		uiapi.WithCatalog(catalogServices.Catalog, coreServices.Currency),
 {{end}}{{if .Transactions}}		uiapi.WithPaymentMethods(transactionServices.Transactions),
 		uiapi.WithTransactionSettings(transactionServices.Transactions),

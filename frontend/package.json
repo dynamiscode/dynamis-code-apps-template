@@ -9,10 +9,15 @@
     "generate:private-ui-types": "openapi-typescript ../api/private-ui-openapi.json -o src/server/private-ui-schema.d.ts"
   },
   "dependencies": {
+    "@mdxeditor/editor": "4.6.2",
     "@tanstack/react-router": "1.171.0",
     "@tanstack/react-start": "1.170.1",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "react-markdown": "10.1.0",
+    "remark-gfm": "4.0.1",
+    "remark-parse": "11.0.0",
+    "unified": "11.0.5"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",

@@ -26,53 +26,56 @@ import (
 const prefix = "/_internal/ui/v1"
 
 type Handler struct {
-	identity              *identity.Service
-	home                  *engagement.Service
-	oidc                  *identity.OIDCRegistry
-	intake                *intake.Service
-	secret                string
-	origin                string
-	setupTokenHash        string
-	resetMailer           appmail.Sender
-	resetCatalog          *i18n.Catalog
-	resetPublicURL        string
-	presetMailer          appmail.Sender
-	presetCatalog         *i18n.Catalog
-	presetPublicURL       string
-	presetDeliveryEnabled bool
-	mcpResource           string
-	files                 fileCopyService
-	managedConnections    managedConnectionService
-	inviteMailer          appmail.Sender
-	inviteCatalog         *i18n.Catalog
-	invitePublicURL       string
-	webhooks              webhookService
-	workspaceEmail        workspaceEmailService
-	reminderAuthority     reminderAuthorityService
-	provisioningPublicURL string
-	workspaceExport       workspaceExportService
-	catalog               workspaceCatalogService
-	catalogCurrencies     workspaceCatalogCurrencies
-	paymentMethods        paymentMethodService
-	transactions          transactionService
-	txnClients            transactionClients
-	transactionSettings   transactionSettingsService
-	expenseCategories     expenseCategoryService
-	currencySettings      currencySettingsService
-	schedulingResources   schedulingResourcesService
-	schedulingBookings    schedulingBookingsService
-	schedulingClients     schedulingClientsService
-	schedulingCatalog     schedulingCatalogService
-	newClient             clientCreateService
-	clientsList           clientsListService
-	engagementsList       engagementsListService
-	clientDetail          clientDetailService
-	clientFields          clientFieldService
-	newEngagement         newEngagementCreateService
-	newEngagementClients  newEngagementClientsService
-	listViews             listViewService
-	listViewPrefs         *listprefs.Service
-	roleDetail            roleDetailService
+	identity                *identity.Service
+	home                    *engagement.Service
+	oidc                    *identity.OIDCRegistry
+	intake                  *intake.Service
+	secret                  string
+	origin                  string
+	setupTokenHash          string
+	resetMailer             appmail.Sender
+	resetCatalog            *i18n.Catalog
+	resetPublicURL          string
+	presetMailer            appmail.Sender
+	presetCatalog           *i18n.Catalog
+	presetPublicURL         string
+	presetDeliveryEnabled   bool
+	mcpResource             string
+	files                   fileCopyService
+	managedConnections      managedConnectionService
+	inviteMailer            appmail.Sender
+	inviteCatalog           *i18n.Catalog
+	invitePublicURL         string
+	webhooks                webhookService
+	workspaceEmail          workspaceEmailService
+	reminderAuthority       reminderAuthorityService
+	provisioningPublicURL   string
+	workspaceExport         workspaceExportService
+	catalog                 workspaceCatalogService
+	catalogCurrencies       workspaceCatalogCurrencies
+	paymentMethods          paymentMethodService
+	transactions            transactionService
+	txnClients              transactionClients
+	transactionSettings     transactionSettingsService
+	expenseCategories       expenseCategoryService
+	currencySettings        currencySettingsService
+	schedulingResources     schedulingResourcesService
+	schedulingBookings      schedulingBookingsService
+	schedulingClients       schedulingClientsService
+	schedulingCatalog       schedulingCatalogService
+	newClient               clientCreateService
+	clientsList             clientsListService
+	engagementsList         engagementsListService
+	engagementDetail        engagementDetailService
+	engagementDetailClients engagementDetailClients
+	engagementDetailFiles   engagementDetailFiles
+	clientDetail            clientDetailService
+	clientFields            clientFieldService
+	newEngagement           newEngagementCreateService
+	newEngagementClients    newEngagementClientsService
+	listViews               listViewService
+	listViewPrefs           *listprefs.Service
+	roleDetail              roleDetailService
 }
 
 // Option configures optional Handler dependencies.
@@ -357,6 +360,16 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 	if h.engagementsList != nil {
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/engagements", h.engagementsListContext)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/engagements/bulk-move", h.bulkMoveEngagements)
+	}
+	if h.engagementDetail != nil {
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/engagements/{engagementId}/detail", h.engagementDetailContext)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/engagements/{engagementId}/detail/name", h.setEngagementDetailName)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/engagements/{engagementId}/detail/notes", h.setEngagementDetailNotes)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/engagements/{engagementId}/detail/stage", h.moveEngagementDetail)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/engagements/{engagementId}/detail/next-action", h.setEngagementDetailNextAction)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/engagements/{engagementId}/detail/quote", h.setEngagementDetailQuote)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/engagements/{engagementId}/detail/agreement", h.setEngagementDetailAgreement)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/engagements/{engagementId}/detail/assignee", h.setEngagementDetailAssignee)
 	}
 	if h.clientDetail != nil {
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/detail", h.clientDetailContext)
