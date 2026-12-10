@@ -3013,6 +3013,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/settings/roles/{roleId}/detail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getRoleDetail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/roles/{roleId}/detail/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["previewRoleDetail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/roles/{roleId}/detail/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["applyRoleDetail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -5392,6 +5440,76 @@ export interface components {
         };
         ApplyListViewRequest: {
             q?: string;
+        };
+        RoleDetailGrant: {
+            permission: string;
+            conditions: string[];
+        };
+        RoleDetailRole: {
+            id: string;
+            name: string;
+            version: number;
+            parentIds: string[];
+            grants: components["schemas"]["RoleDetailGrant"][];
+        };
+        RoleDetailRoleOption: {
+            id: string;
+            name: string;
+        };
+        RoleDetailCatalogEntry: {
+            permission: string;
+            group: string;
+            action: string;
+            conditions: string[];
+        };
+        RoleDetailContext: {
+            workspaceId: number;
+            roleId: string;
+            role: components["schemas"]["RoleDetailRole"] | null;
+            roles: components["schemas"]["RoleDetailRoleOption"][];
+            catalog: components["schemas"]["RoleDetailCatalogEntry"][];
+            canCreate: boolean;
+            canUpdate: boolean;
+            canDelete: boolean;
+        };
+        RoleChangeRequest: {
+            /** @enum {string} */
+            kind: "create" | "update" | "delete";
+            expectedVersion: number;
+            name: string;
+            parentIds: string[];
+            grants: components["schemas"]["RoleDetailGrant"][];
+            search?: string;
+            page?: number;
+            previewToken?: string;
+            confirm?: boolean;
+        };
+        RoleDetailImpactMember: {
+            id: number;
+            email: string;
+            gains: string[];
+            losses: string[];
+            uncertain: boolean;
+            becomesRoleless: boolean;
+            becomesPermissionless: boolean;
+        };
+        RoleDetailImpactRole: {
+            id: string;
+            name: string;
+            gains: string[];
+            losses: string[];
+            uncertain: boolean;
+        };
+        RoleDetailImpact: {
+            previewToken: string;
+            members: components["schemas"]["RoleDetailImpactMember"][];
+            dependentRoles: components["schemas"]["RoleDetailImpactRole"][];
+            memberCount: number;
+            roleCount: number;
+            uncertain: boolean;
+        };
+        RoleDetailApplyResult: {
+            saved: boolean;
         };
     };
     responses: {
@@ -12151,6 +12269,108 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ListViewsContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getRoleDetail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                roleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Role editor facts from Go; role is null in create mode (roleId new) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleDetailContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    previewRoleDetail: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                roleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoleChangeRequest"];
+            };
+        };
+        responses: {
+            /** @description Impact preview with single-use preview token from Go */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleDetailImpact"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    applyRoleDetail: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                roleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoleChangeRequest"];
+            };
+        };
+        responses: {
+            /** @description Applied role change saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleDetailApplyResult"];
                 };
             };
             400: components["responses"]["Problem"];

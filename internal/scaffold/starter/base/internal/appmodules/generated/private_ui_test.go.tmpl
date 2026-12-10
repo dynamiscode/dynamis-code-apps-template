@@ -113,6 +113,18 @@ func TestPrivateUIComposition(t *testing.T) {
 		path := fmt.Sprintf("%s/workspaces/%d/lists/%s/views", prefix, workspaceID, omitted)
 		if response := request("GET", path, "", credential, "session="+session.SessionSecret, ""); response.Code == http.StatusOK { t.Fatalf("omitted %s views exposed", omitted) }
 	}
+	rolePath := settingsPath+"/roles/new/detail"
+	if response := request("GET", rolePath, "", credential, "session="+session.SessionSecret, ""); response.Code != http.StatusOK { t.Fatalf("role editor: %d %s", response.Code, response.Body.String()) }
+	roleDraft := `{"kind":"create","expectedVersion":0,"name":"Reviewer","parentIds":[],"grants":[{"permission":"clients:read","conditions":[]}]}`
+	preview := request("POST", rolePath+"/preview", roleDraft, credential, "session="+session.SessionSecret, session.CSRFSecret)
+	if preview.Code != http.StatusOK { t.Fatalf("role preview: %d %s", preview.Code, preview.Body.String()) }
+	var impact struct { PreviewToken string `json:"previewToken"` }
+	if err := json.Unmarshal(preview.Body.Bytes(), &impact); err != nil || impact.PreviewToken == "" { t.Fatalf("role preview token: %v", err) }
+	applyBody := fmt.Sprintf(`{"kind":"create","expectedVersion":0,"name":"Reviewer","parentIds":[],"grants":[{"permission":"clients:read","conditions":[]}],"previewToken":%q,"confirm":true}`, impact.PreviewToken)
+	if response := request("POST", rolePath+"/apply", applyBody, credential, "session="+session.SessionSecret, session.CSRFSecret); response.Code != http.StatusOK { t.Fatalf("role apply: %d %s", response.Code, response.Body.String()) }
+	list := request("GET", settingsPath+"/roles", "", credential, "session="+session.SessionSecret, "")
+	var roleList struct { Roles []struct { Name string `json:"name"` } `json:"roles"` }
+	if err := json.Unmarshal(list.Body.Bytes(), &roleList); list.Code != http.StatusOK || err != nil || len(roleList.Roles) != 1 || roleList.Roles[0].Name != "Reviewer" { t.Fatalf("saved role list: %d %s (%v)", list.Code, list.Body.String(), err) }
 {{if .Clients}}	if response := request("GET", fmt.Sprintf("%s/workspaces/%d/home", prefix, workspaceID), "", credential, "session="+session.SessionSecret, ""); response.Code != http.StatusOK { t.Fatalf("workspace home: %d %s", response.Code, response.Body.String()) }
 {{end}}{{if .Files}}
 	path := fmt.Sprintf("%s/workspaces/%d/files", prefix, workspaceID)

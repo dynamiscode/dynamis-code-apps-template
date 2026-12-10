@@ -77,6 +77,7 @@ import { Route as WorkspacesWorkspaceIdSettingsExportDownloadRouteImport } from 
 import { Route as WorkspacesWorkspaceIdSettingsFilesExportRouteImport } from './routes/workspaces/$workspaceId/settings/files/export'
 import { Route as WorkspacesWorkspaceIdSettingsManagedWorkspacesIndexRouteImport } from './routes/workspaces/$workspaceId/settings/managed-workspaces/index'
 import { Route as WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsRouteRouteImport } from './routes/workspaces/$workspaceId/settings/managed-workspaces/presets/route'
+import { Route as WorkspacesWorkspaceIdSettingsRolesRoleIdRouteImport } from './routes/workspaces/$workspaceId/settings/roles/$roleId'
 import { Route as WorkspacesWorkspaceIdSettingsTransactionsIndexRouteImport } from './routes/workspaces/$workspaceId/settings/transactions/index'
 import { Route as WorkspacesWorkspaceIdSettingsTransactionsCategoriesRouteImport } from './routes/workspaces/$workspaceId/settings/transactions/categories'
 import { Route as WorkspacesWorkspaceIdSettingsTransactionsPaymentMethodsRouteImport } from './routes/workspaces/$workspaceId/settings/transactions/payment-methods'
@@ -86,6 +87,7 @@ import { Route as WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdFeatures
 import { Route as WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdGrantsRouteImport } from './routes/workspaces/$workspaceId/settings/managed-workspaces/$targetId/grants'
 import { Route as WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdLimitsRouteImport } from './routes/workspaces/$workspaceId/settings/managed-workspaces/$targetId/limits'
 import { Route as WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsIndexRouteImport } from './routes/workspaces/$workspaceId/settings/managed-workspaces/presets/index'
+import { Route as WorkspacesWorkspaceIdSettingsRolesRoleIdFormRouteImport } from './routes/workspaces/$workspaceId/settings/roles/$roleId/form'
 import { Route as WorkspacesWorkspaceIdSettingsWebhooksWebhookIdDeliveriesRouteImport } from './routes/workspaces/$workspaceId/settings/webhooks/$webhookId/deliveries'
 import { Route as WorkspacesWorkspaceIdSettingsFilesExportFileIdDownloadRouteImport } from './routes/workspaces/$workspaceId/settings/files/export_.$fileId.download'
 import { Route as WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsApplyTargetIdRouteImport } from './routes/workspaces/$workspaceId/settings/managed-workspaces/presets/apply/$targetId'
@@ -478,6 +480,12 @@ const WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsRouteRoute =
     path: '/managed-workspaces/presets',
     getParentRoute: () => WorkspacesWorkspaceIdSettingsRouteRoute,
   } as any)
+const WorkspacesWorkspaceIdSettingsRolesRoleIdRoute =
+  WorkspacesWorkspaceIdSettingsRolesRoleIdRouteImport.update({
+    id: '/$roleId',
+    path: '/$roleId',
+    getParentRoute: () => WorkspacesWorkspaceIdSettingsRolesRoute,
+  } as any)
 const WorkspacesWorkspaceIdSettingsTransactionsIndexRoute =
   WorkspacesWorkspaceIdSettingsTransactionsIndexRouteImport.update({
     id: '/transactions/',
@@ -540,6 +548,12 @@ const WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsIndexRoute =
     path: '/',
     getParentRoute: () =>
       WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsRouteRoute,
+  } as any)
+const WorkspacesWorkspaceIdSettingsRolesRoleIdFormRoute =
+  WorkspacesWorkspaceIdSettingsRolesRoleIdFormRouteImport.update({
+    id: '/form',
+    path: '/form',
+    getParentRoute: () => WorkspacesWorkspaceIdSettingsRolesRoleIdRoute,
   } as any)
 const WorkspacesWorkspaceIdSettingsWebhooksWebhookIdDeliveriesRoute =
   WorkspacesWorkspaceIdSettingsWebhooksWebhookIdDeliveriesRouteImport.update({
@@ -625,7 +639,7 @@ export interface FileRoutesByFullPath {
   '/workspaces/$workspaceId/settings/members': typeof WorkspacesWorkspaceIdSettingsMembersRoute
   '/workspaces/$workspaceId/settings/ownership': typeof WorkspacesWorkspaceIdSettingsOwnershipRoute
   '/workspaces/$workspaceId/settings/provisioning': typeof WorkspacesWorkspaceIdSettingsProvisioningRoute
-  '/workspaces/$workspaceId/settings/roles': typeof WorkspacesWorkspaceIdSettingsRolesRoute
+  '/workspaces/$workspaceId/settings/roles': typeof WorkspacesWorkspaceIdSettingsRolesRouteWithChildren
   '/workspaces/$workspaceId/settings/tokens': typeof WorkspacesWorkspaceIdSettingsTokensRoute
   '/auth/oidc/$providerId/': typeof AuthOidcProviderIdIndexRoute
   '/workspaces/$workspaceId/clients/': typeof WorkspacesWorkspaceIdClientsIndexRoute
@@ -640,6 +654,7 @@ export interface FileRoutesByFullPath {
   '/workspaces/$workspaceId/settings/authorities/reminders': typeof WorkspacesWorkspaceIdSettingsAuthoritiesRemindersRoute
   '/workspaces/$workspaceId/settings/export/download': typeof WorkspacesWorkspaceIdSettingsExportDownloadRoute
   '/workspaces/$workspaceId/settings/files/export': typeof WorkspacesWorkspaceIdSettingsFilesExportRoute
+  '/workspaces/$workspaceId/settings/roles/$roleId': typeof WorkspacesWorkspaceIdSettingsRolesRoleIdRouteWithChildren
   '/workspaces/$workspaceId/settings/transactions/categories': typeof WorkspacesWorkspaceIdSettingsTransactionsCategoriesRoute
   '/workspaces/$workspaceId/settings/transactions/payment-methods': typeof WorkspacesWorkspaceIdSettingsTransactionsPaymentMethodsRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesIndexRoute
@@ -649,6 +664,7 @@ export interface FileRoutesByFullPath {
   '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/features': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdFeaturesRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/grants': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdGrantsRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/limits': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdLimitsRoute
+  '/workspaces/$workspaceId/settings/roles/$roleId/form': typeof WorkspacesWorkspaceIdSettingsRolesRoleIdFormRoute
   '/workspaces/$workspaceId/settings/webhooks/$webhookId/deliveries': typeof WorkspacesWorkspaceIdSettingsWebhooksWebhookIdDeliveriesRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/presets/': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsIndexRoute
   '/workspaces/$workspaceId/settings/files/export/$fileId/download': typeof WorkspacesWorkspaceIdSettingsFilesExportFileIdDownloadRoute
@@ -702,7 +718,7 @@ export interface FileRoutesByTo {
   '/workspaces/$workspaceId/settings/members': typeof WorkspacesWorkspaceIdSettingsMembersRoute
   '/workspaces/$workspaceId/settings/ownership': typeof WorkspacesWorkspaceIdSettingsOwnershipRoute
   '/workspaces/$workspaceId/settings/provisioning': typeof WorkspacesWorkspaceIdSettingsProvisioningRoute
-  '/workspaces/$workspaceId/settings/roles': typeof WorkspacesWorkspaceIdSettingsRolesRoute
+  '/workspaces/$workspaceId/settings/roles': typeof WorkspacesWorkspaceIdSettingsRolesRouteWithChildren
   '/workspaces/$workspaceId/settings/tokens': typeof WorkspacesWorkspaceIdSettingsTokensRoute
   '/auth/oidc/$providerId': typeof AuthOidcProviderIdIndexRoute
   '/workspaces/$workspaceId/clients': typeof WorkspacesWorkspaceIdClientsIndexRoute
@@ -716,6 +732,7 @@ export interface FileRoutesByTo {
   '/workspaces/$workspaceId/settings/authorities/reminders': typeof WorkspacesWorkspaceIdSettingsAuthoritiesRemindersRoute
   '/workspaces/$workspaceId/settings/export/download': typeof WorkspacesWorkspaceIdSettingsExportDownloadRoute
   '/workspaces/$workspaceId/settings/files/export': typeof WorkspacesWorkspaceIdSettingsFilesExportRoute
+  '/workspaces/$workspaceId/settings/roles/$roleId': typeof WorkspacesWorkspaceIdSettingsRolesRoleIdRouteWithChildren
   '/workspaces/$workspaceId/settings/transactions/categories': typeof WorkspacesWorkspaceIdSettingsTransactionsCategoriesRoute
   '/workspaces/$workspaceId/settings/transactions/payment-methods': typeof WorkspacesWorkspaceIdSettingsTransactionsPaymentMethodsRoute
   '/workspaces/$workspaceId/settings/managed-workspaces': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesIndexRoute
@@ -725,6 +742,7 @@ export interface FileRoutesByTo {
   '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/features': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdFeaturesRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/grants': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdGrantsRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/limits': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdLimitsRoute
+  '/workspaces/$workspaceId/settings/roles/$roleId/form': typeof WorkspacesWorkspaceIdSettingsRolesRoleIdFormRoute
   '/workspaces/$workspaceId/settings/webhooks/$webhookId/deliveries': typeof WorkspacesWorkspaceIdSettingsWebhooksWebhookIdDeliveriesRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/presets': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsIndexRoute
   '/workspaces/$workspaceId/settings/files/export/$fileId/download': typeof WorkspacesWorkspaceIdSettingsFilesExportFileIdDownloadRoute
@@ -785,7 +803,7 @@ export interface FileRoutesById {
   '/workspaces/$workspaceId/settings/members': typeof WorkspacesWorkspaceIdSettingsMembersRoute
   '/workspaces/$workspaceId/settings/ownership': typeof WorkspacesWorkspaceIdSettingsOwnershipRoute
   '/workspaces/$workspaceId/settings/provisioning': typeof WorkspacesWorkspaceIdSettingsProvisioningRoute
-  '/workspaces/$workspaceId/settings/roles': typeof WorkspacesWorkspaceIdSettingsRolesRoute
+  '/workspaces/$workspaceId/settings/roles': typeof WorkspacesWorkspaceIdSettingsRolesRouteWithChildren
   '/workspaces/$workspaceId/settings/tokens': typeof WorkspacesWorkspaceIdSettingsTokensRoute
   '/auth/oidc/$providerId/': typeof AuthOidcProviderIdIndexRoute
   '/workspaces/$workspaceId/clients/': typeof WorkspacesWorkspaceIdClientsIndexRoute
@@ -800,6 +818,7 @@ export interface FileRoutesById {
   '/workspaces/$workspaceId/settings/authorities/reminders': typeof WorkspacesWorkspaceIdSettingsAuthoritiesRemindersRoute
   '/workspaces/$workspaceId/settings/export_/download': typeof WorkspacesWorkspaceIdSettingsExportDownloadRoute
   '/workspaces/$workspaceId/settings/files/export': typeof WorkspacesWorkspaceIdSettingsFilesExportRoute
+  '/workspaces/$workspaceId/settings/roles/$roleId': typeof WorkspacesWorkspaceIdSettingsRolesRoleIdRouteWithChildren
   '/workspaces/$workspaceId/settings/transactions/categories': typeof WorkspacesWorkspaceIdSettingsTransactionsCategoriesRoute
   '/workspaces/$workspaceId/settings/transactions/payment-methods': typeof WorkspacesWorkspaceIdSettingsTransactionsPaymentMethodsRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesIndexRoute
@@ -809,6 +828,7 @@ export interface FileRoutesById {
   '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/features': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdFeaturesRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/grants': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdGrantsRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/limits': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdLimitsRoute
+  '/workspaces/$workspaceId/settings/roles/$roleId/form': typeof WorkspacesWorkspaceIdSettingsRolesRoleIdFormRoute
   '/workspaces/$workspaceId/settings/webhooks/$webhookId/deliveries': typeof WorkspacesWorkspaceIdSettingsWebhooksWebhookIdDeliveriesRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/presets/': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsIndexRoute
   '/workspaces/$workspaceId/settings/files/export_/$fileId/download': typeof WorkspacesWorkspaceIdSettingsFilesExportFileIdDownloadRoute
@@ -885,6 +905,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/settings/authorities/reminders'
     | '/workspaces/$workspaceId/settings/export/download'
     | '/workspaces/$workspaceId/settings/files/export'
+    | '/workspaces/$workspaceId/settings/roles/$roleId'
     | '/workspaces/$workspaceId/settings/transactions/categories'
     | '/workspaces/$workspaceId/settings/transactions/payment-methods'
     | '/workspaces/$workspaceId/settings/managed-workspaces/'
@@ -894,6 +915,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/features'
     | '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/grants'
     | '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/limits'
+    | '/workspaces/$workspaceId/settings/roles/$roleId/form'
     | '/workspaces/$workspaceId/settings/webhooks/$webhookId/deliveries'
     | '/workspaces/$workspaceId/settings/managed-workspaces/presets/'
     | '/workspaces/$workspaceId/settings/files/export/$fileId/download'
@@ -961,6 +983,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/settings/authorities/reminders'
     | '/workspaces/$workspaceId/settings/export/download'
     | '/workspaces/$workspaceId/settings/files/export'
+    | '/workspaces/$workspaceId/settings/roles/$roleId'
     | '/workspaces/$workspaceId/settings/transactions/categories'
     | '/workspaces/$workspaceId/settings/transactions/payment-methods'
     | '/workspaces/$workspaceId/settings/managed-workspaces'
@@ -970,6 +993,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/features'
     | '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/grants'
     | '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/limits'
+    | '/workspaces/$workspaceId/settings/roles/$roleId/form'
     | '/workspaces/$workspaceId/settings/webhooks/$webhookId/deliveries'
     | '/workspaces/$workspaceId/settings/managed-workspaces/presets'
     | '/workspaces/$workspaceId/settings/files/export/$fileId/download'
@@ -1044,6 +1068,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/settings/authorities/reminders'
     | '/workspaces/$workspaceId/settings/export_/download'
     | '/workspaces/$workspaceId/settings/files/export'
+    | '/workspaces/$workspaceId/settings/roles/$roleId'
     | '/workspaces/$workspaceId/settings/transactions/categories'
     | '/workspaces/$workspaceId/settings/transactions/payment-methods'
     | '/workspaces/$workspaceId/settings/managed-workspaces/'
@@ -1053,6 +1078,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/features'
     | '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/grants'
     | '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/limits'
+    | '/workspaces/$workspaceId/settings/roles/$roleId/form'
     | '/workspaces/$workspaceId/settings/webhooks/$webhookId/deliveries'
     | '/workspaces/$workspaceId/settings/managed-workspaces/presets/'
     | '/workspaces/$workspaceId/settings/files/export_/$fileId/download'
@@ -1560,6 +1586,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsRouteRouteImport
       parentRoute: typeof WorkspacesWorkspaceIdSettingsRouteRoute
     }
+    '/workspaces/$workspaceId/settings/roles/$roleId': {
+      id: '/workspaces/$workspaceId/settings/roles/$roleId'
+      path: '/$roleId'
+      fullPath: '/workspaces/$workspaceId/settings/roles/$roleId'
+      preLoaderRoute: typeof WorkspacesWorkspaceIdSettingsRolesRoleIdRouteImport
+      parentRoute: typeof WorkspacesWorkspaceIdSettingsRolesRoute
+    }
     '/workspaces/$workspaceId/settings/transactions/': {
       id: '/workspaces/$workspaceId/settings/transactions/'
       path: '/transactions'
@@ -1622,6 +1655,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/workspaces/$workspaceId/settings/managed-workspaces/presets/'
       preLoaderRoute: typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsIndexRouteImport
       parentRoute: typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsRouteRoute
+    }
+    '/workspaces/$workspaceId/settings/roles/$roleId/form': {
+      id: '/workspaces/$workspaceId/settings/roles/$roleId/form'
+      path: '/form'
+      fullPath: '/workspaces/$workspaceId/settings/roles/$roleId/form'
+      preLoaderRoute: typeof WorkspacesWorkspaceIdSettingsRolesRoleIdFormRouteImport
+      parentRoute: typeof WorkspacesWorkspaceIdSettingsRolesRoleIdRoute
     }
     '/workspaces/$workspaceId/settings/webhooks/$webhookId/deliveries': {
       id: '/workspaces/$workspaceId/settings/webhooks/$webhookId/deliveries'
@@ -1748,6 +1788,36 @@ const WorkspacesWorkspaceIdSettingsWebhooksRouteRouteWithChildren =
     WorkspacesWorkspaceIdSettingsWebhooksRouteRouteChildren,
   )
 
+interface WorkspacesWorkspaceIdSettingsRolesRoleIdRouteChildren {
+  WorkspacesWorkspaceIdSettingsRolesRoleIdFormRoute: typeof WorkspacesWorkspaceIdSettingsRolesRoleIdFormRoute
+}
+
+const WorkspacesWorkspaceIdSettingsRolesRoleIdRouteChildren: WorkspacesWorkspaceIdSettingsRolesRoleIdRouteChildren =
+  {
+    WorkspacesWorkspaceIdSettingsRolesRoleIdFormRoute:
+      WorkspacesWorkspaceIdSettingsRolesRoleIdFormRoute,
+  }
+
+const WorkspacesWorkspaceIdSettingsRolesRoleIdRouteWithChildren =
+  WorkspacesWorkspaceIdSettingsRolesRoleIdRoute._addFileChildren(
+    WorkspacesWorkspaceIdSettingsRolesRoleIdRouteChildren,
+  )
+
+interface WorkspacesWorkspaceIdSettingsRolesRouteChildren {
+  WorkspacesWorkspaceIdSettingsRolesRoleIdRoute: typeof WorkspacesWorkspaceIdSettingsRolesRoleIdRouteWithChildren
+}
+
+const WorkspacesWorkspaceIdSettingsRolesRouteChildren: WorkspacesWorkspaceIdSettingsRolesRouteChildren =
+  {
+    WorkspacesWorkspaceIdSettingsRolesRoleIdRoute:
+      WorkspacesWorkspaceIdSettingsRolesRoleIdRouteWithChildren,
+  }
+
+const WorkspacesWorkspaceIdSettingsRolesRouteWithChildren =
+  WorkspacesWorkspaceIdSettingsRolesRoute._addFileChildren(
+    WorkspacesWorkspaceIdSettingsRolesRouteChildren,
+  )
+
 interface WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsRouteRouteChildren {
   WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsIndexRoute: typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsIndexRoute
   WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsApplyTargetIdRoute: typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsApplyTargetIdRoute
@@ -1785,7 +1855,7 @@ interface WorkspacesWorkspaceIdSettingsRouteRouteChildren {
   WorkspacesWorkspaceIdSettingsMembersRoute: typeof WorkspacesWorkspaceIdSettingsMembersRoute
   WorkspacesWorkspaceIdSettingsOwnershipRoute: typeof WorkspacesWorkspaceIdSettingsOwnershipRoute
   WorkspacesWorkspaceIdSettingsProvisioningRoute: typeof WorkspacesWorkspaceIdSettingsProvisioningRoute
-  WorkspacesWorkspaceIdSettingsRolesRoute: typeof WorkspacesWorkspaceIdSettingsRolesRoute
+  WorkspacesWorkspaceIdSettingsRolesRoute: typeof WorkspacesWorkspaceIdSettingsRolesRouteWithChildren
   WorkspacesWorkspaceIdSettingsTokensRoute: typeof WorkspacesWorkspaceIdSettingsTokensRoute
   WorkspacesWorkspaceIdSettingsIndexRoute: typeof WorkspacesWorkspaceIdSettingsIndexRoute
   WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsRouteRoute: typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsRouteRouteWithChildren
@@ -1837,7 +1907,7 @@ const WorkspacesWorkspaceIdSettingsRouteRouteChildren: WorkspacesWorkspaceIdSett
     WorkspacesWorkspaceIdSettingsProvisioningRoute:
       WorkspacesWorkspaceIdSettingsProvisioningRoute,
     WorkspacesWorkspaceIdSettingsRolesRoute:
-      WorkspacesWorkspaceIdSettingsRolesRoute,
+      WorkspacesWorkspaceIdSettingsRolesRouteWithChildren,
     WorkspacesWorkspaceIdSettingsTokensRoute:
       WorkspacesWorkspaceIdSettingsTokensRoute,
     WorkspacesWorkspaceIdSettingsIndexRoute:
