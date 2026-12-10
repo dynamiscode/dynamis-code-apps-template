@@ -162,6 +162,8 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 	mux.HandleFunc("POST "+prefix+"/invitations/proof/check", h.invitationProofCheck)
 	mux.HandleFunc("POST "+prefix+"/invitations/proof/complete", h.invitationProofComplete)
 	mux.HandleFunc("POST "+prefix+"/managed-invitations/start", h.managedInvitationStart)
+	mux.HandleFunc("POST "+prefix+"/managed-invitations/proof/check", h.managedInvitationProofCheck)
+	mux.HandleFunc("POST "+prefix+"/managed-invitations/proof/complete", h.managedInvitationProofComplete)
 	mux.HandleFunc("POST "+prefix+"/invitations/landing/check", h.invitationLandingCheck)
 	mux.HandleFunc("POST "+prefix+"/invitations/landing/register", h.invitationLandingRegister)
 	mux.HandleFunc("POST "+prefix+"/invitations/continue/begin", h.invitationContinuationBegin)

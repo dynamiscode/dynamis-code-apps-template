@@ -308,6 +308,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/managed-invitations/proof/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["checkManagedInvitationProof"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/managed-invitations/proof/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["completeManagedInvitationProof"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/account": {
         parameters: {
             query?: never;
@@ -1645,6 +1677,27 @@ export interface components {
             binding?: string;
             /** Format: date-time */
             expiresAt?: string;
+        };
+        ManagedInvitationProofCheckRequest: {
+            token: string;
+        };
+        ManagedInvitationProofStatus: {
+            valid: boolean;
+            email?: string;
+        };
+        CompleteManagedInvitationProofRequest: {
+            token: string;
+            password: string;
+        };
+        CompleteManagedInvitationProofResponse: {
+            handoffToken: string;
+            binding: string;
+            /** Format: date-time */
+            handoffExpiresAt: string;
+            sessionSecret?: string;
+            csrfSecret?: string;
+            /** Format: date-time */
+            sessionExpiresAt?: string;
         };
         InvitationProofCheckRequest: {
             token: string;
@@ -3202,6 +3255,67 @@ export interface operations {
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    checkManagedInvitationProof: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManagedInvitationProofCheckRequest"];
+            };
+        };
+        responses: {
+            /** @description Whether the managed invitation proof token is currently usable without consuming it; unknown, expired, and used tokens report valid false with no email */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedInvitationProofStatus"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    completeManagedInvitationProof: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompleteManagedInvitationProofRequest"];
+            };
+        };
+        responses: {
+            /** @description Account created; continuation handoff and session secrets go to the BFF only. Session fields are empty when session creation fails, matching the legacy sign-in redirect with the continuation as return target */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompleteManagedInvitationProofResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };
     };
