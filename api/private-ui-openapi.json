@@ -2833,6 +2833,272 @@
           }
         }
       }
+    },
+    "/workspaces/{workspaceId}/settings/deletion": {
+      "get": {
+        "operationId": "getWorkspaceDeletionPreview",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Deletion preview and consequence facts from Go",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceDeletionPreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/settings/deletion/delete": {
+      "post": {
+        "operationId": "deleteWorkspace",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteWorkspaceRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Workspace deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteWorkspaceResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/settings/deletion/schedule": {
+      "post": {
+        "operationId": "scheduleWorkspaceDeletion",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScheduleWorkspaceDeletionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Workspace deletion scheduled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleWorkspaceDeletionResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/settings/deletion/cancel": {
+      "post": {
+        "operationId": "cancelWorkspaceDeletion",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Scheduled workspace deletion canceled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CancelWorkspaceDeletionResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -5063,6 +5329,204 @@
             "type": "string"
           }
         }
+      },
+      "WorkspaceDeletionChild": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "WorkspaceDeletionControl": {
+        "type": "object",
+        "required": [
+          "workspaceName",
+          "kind",
+          "resource",
+          "value",
+          "source",
+          "effect"
+        ],
+        "properties": {
+          "workspaceName": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "resource": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "effect": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "WorkspaceDeletionPreview": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "workspaceName",
+          "managerId",
+          "managerName",
+          "directChildren",
+          "recoveryDeadline",
+          "scheduledAt",
+          "consequenceToken",
+          "affectedControls",
+          "controlDetails"
+        ],
+        "properties": {
+          "workspaceId": {
+            "type": "integer"
+          },
+          "workspaceName": {
+            "type": "string"
+          },
+          "managerId": {
+            "type": "integer"
+          },
+          "managerName": {
+            "type": "string"
+          },
+          "directChildren": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceDeletionChild"
+            }
+          },
+          "recoveryDeadline": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "scheduledAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "consequenceToken": {
+            "type": "string"
+          },
+          "affectedControls": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "controlDetails": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceDeletionControl"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "DeleteWorkspaceRequest": {
+        "type": "object",
+        "required": [
+          "confirm",
+          "consequenceToken"
+        ],
+        "properties": {
+          "confirm": {
+            "type": "boolean"
+          },
+          "consequenceToken": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ScheduleWorkspaceDeletionRequest": {
+        "type": "object",
+        "required": [
+          "confirm",
+          "consequenceToken",
+          "at"
+        ],
+        "properties": {
+          "confirm": {
+            "type": "boolean"
+          },
+          "consequenceToken": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false
+      },
+      "DeleteWorkspaceResult": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "deleted"
+        ],
+        "properties": {
+          "workspaceId": {
+            "type": "integer"
+          },
+          "deleted": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ScheduleWorkspaceDeletionResult": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "scheduled",
+          "scheduledAt"
+        ],
+        "properties": {
+          "workspaceId": {
+            "type": "integer"
+          },
+          "scheduled": {
+            "type": "boolean"
+          },
+          "scheduledAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CancelWorkspaceDeletionResult": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "canceled"
+        ],
+        "properties": {
+          "workspaceId": {
+            "type": "integer"
+          },
+          "canceled": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
       }
     },
     "responses": {

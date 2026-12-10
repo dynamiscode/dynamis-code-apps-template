@@ -32,6 +32,7 @@ import { Route as WorkspacesWorkspaceIdSettingsRouteRouteImport } from './routes
 import { Route as AuthOidcProviderIdIndexRouteImport } from './routes/auth/oidc/$providerId/index'
 import { Route as AuthOidcProviderIdCallbackRouteImport } from './routes/auth/oidc/$providerId/callback'
 import { Route as WorkspacesWorkspaceIdSettingsIndexRouteImport } from './routes/workspaces/$workspaceId/settings/index'
+import { Route as WorkspacesWorkspaceIdSettingsDeletionRouteImport } from './routes/workspaces/$workspaceId/settings/deletion'
 import { Route as WorkspacesWorkspaceIdSettingsGeneralRouteImport } from './routes/workspaces/$workspaceId/settings/general'
 import { Route as WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsApplyTargetIdRouteImport } from './routes/workspaces/$workspaceId/settings/managed-workspaces/presets/apply/$targetId'
 
@@ -156,6 +157,12 @@ const WorkspacesWorkspaceIdSettingsIndexRoute =
     path: '/',
     getParentRoute: () => WorkspacesWorkspaceIdSettingsRouteRoute,
   } as any)
+const WorkspacesWorkspaceIdSettingsDeletionRoute =
+  WorkspacesWorkspaceIdSettingsDeletionRouteImport.update({
+    id: '/deletion',
+    path: '/deletion',
+    getParentRoute: () => WorkspacesWorkspaceIdSettingsRouteRoute,
+  } as any)
 const WorkspacesWorkspaceIdSettingsGeneralRoute =
   WorkspacesWorkspaceIdSettingsGeneralRouteImport.update({
     id: '/general',
@@ -193,6 +200,7 @@ export interface FileRoutesByFullPath {
   '/account/verify-email/$token': typeof AccountVerifyEmailTokenRoute
   '/workspaces/$workspaceId/': typeof WorkspacesWorkspaceIdIndexRoute
   '/auth/oidc/$providerId/callback': typeof AuthOidcProviderIdCallbackRoute
+  '/workspaces/$workspaceId/settings/deletion': typeof WorkspacesWorkspaceIdSettingsDeletionRoute
   '/workspaces/$workspaceId/settings/general': typeof WorkspacesWorkspaceIdSettingsGeneralRoute
   '/auth/oidc/$providerId/': typeof AuthOidcProviderIdIndexRoute
   '/workspaces/$workspaceId/settings/': typeof WorkspacesWorkspaceIdSettingsIndexRoute
@@ -217,6 +225,7 @@ export interface FileRoutesByTo {
   '/account/verify-email/$token': typeof AccountVerifyEmailTokenRoute
   '/workspaces/$workspaceId': typeof WorkspacesWorkspaceIdIndexRoute
   '/auth/oidc/$providerId/callback': typeof AuthOidcProviderIdCallbackRoute
+  '/workspaces/$workspaceId/settings/deletion': typeof WorkspacesWorkspaceIdSettingsDeletionRoute
   '/workspaces/$workspaceId/settings/general': typeof WorkspacesWorkspaceIdSettingsGeneralRoute
   '/auth/oidc/$providerId': typeof AuthOidcProviderIdIndexRoute
   '/workspaces/$workspaceId/settings': typeof WorkspacesWorkspaceIdSettingsIndexRoute
@@ -245,6 +254,7 @@ export interface FileRoutesById {
   '/account/verify-email/$token': typeof AccountVerifyEmailTokenRoute
   '/workspaces/$workspaceId/': typeof WorkspacesWorkspaceIdIndexRoute
   '/auth/oidc/$providerId/callback': typeof AuthOidcProviderIdCallbackRoute
+  '/workspaces/$workspaceId/settings/deletion': typeof WorkspacesWorkspaceIdSettingsDeletionRoute
   '/workspaces/$workspaceId/settings/general': typeof WorkspacesWorkspaceIdSettingsGeneralRoute
   '/auth/oidc/$providerId/': typeof AuthOidcProviderIdIndexRoute
   '/workspaces/$workspaceId/settings/': typeof WorkspacesWorkspaceIdSettingsIndexRoute
@@ -274,6 +284,7 @@ export interface FileRouteTypes {
     | '/account/verify-email/$token'
     | '/workspaces/$workspaceId/'
     | '/auth/oidc/$providerId/callback'
+    | '/workspaces/$workspaceId/settings/deletion'
     | '/workspaces/$workspaceId/settings/general'
     | '/auth/oidc/$providerId/'
     | '/workspaces/$workspaceId/settings/'
@@ -298,6 +309,7 @@ export interface FileRouteTypes {
     | '/account/verify-email/$token'
     | '/workspaces/$workspaceId'
     | '/auth/oidc/$providerId/callback'
+    | '/workspaces/$workspaceId/settings/deletion'
     | '/workspaces/$workspaceId/settings/general'
     | '/auth/oidc/$providerId'
     | '/workspaces/$workspaceId/settings'
@@ -325,6 +337,7 @@ export interface FileRouteTypes {
     | '/account/verify-email/$token'
     | '/workspaces/$workspaceId/'
     | '/auth/oidc/$providerId/callback'
+    | '/workspaces/$workspaceId/settings/deletion'
     | '/workspaces/$workspaceId/settings/general'
     | '/auth/oidc/$providerId/'
     | '/workspaces/$workspaceId/settings/'
@@ -511,6 +524,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspacesWorkspaceIdSettingsIndexRouteImport
       parentRoute: typeof WorkspacesWorkspaceIdSettingsRouteRoute
     }
+    '/workspaces/$workspaceId/settings/deletion': {
+      id: '/workspaces/$workspaceId/settings/deletion'
+      path: '/deletion'
+      fullPath: '/workspaces/$workspaceId/settings/deletion'
+      preLoaderRoute: typeof WorkspacesWorkspaceIdSettingsDeletionRouteImport
+      parentRoute: typeof WorkspacesWorkspaceIdSettingsRouteRoute
+    }
     '/workspaces/$workspaceId/settings/general': {
       id: '/workspaces/$workspaceId/settings/general'
       path: '/general'
@@ -561,6 +581,7 @@ const PasswordResetRouteWithChildren = PasswordResetRoute._addFileChildren(
 )
 
 interface WorkspacesWorkspaceIdSettingsRouteRouteChildren {
+  WorkspacesWorkspaceIdSettingsDeletionRoute: typeof WorkspacesWorkspaceIdSettingsDeletionRoute
   WorkspacesWorkspaceIdSettingsGeneralRoute: typeof WorkspacesWorkspaceIdSettingsGeneralRoute
   WorkspacesWorkspaceIdSettingsIndexRoute: typeof WorkspacesWorkspaceIdSettingsIndexRoute
   WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsApplyTargetIdRoute: typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsApplyTargetIdRoute
@@ -568,6 +589,8 @@ interface WorkspacesWorkspaceIdSettingsRouteRouteChildren {
 
 const WorkspacesWorkspaceIdSettingsRouteRouteChildren: WorkspacesWorkspaceIdSettingsRouteRouteChildren =
   {
+    WorkspacesWorkspaceIdSettingsDeletionRoute:
+      WorkspacesWorkspaceIdSettingsDeletionRoute,
     WorkspacesWorkspaceIdSettingsGeneralRoute:
       WorkspacesWorkspaceIdSettingsGeneralRoute,
     WorkspacesWorkspaceIdSettingsIndexRoute:
