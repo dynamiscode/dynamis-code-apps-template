@@ -52,3 +52,7 @@ export type SecurityRemoveRequest = components['schemas']['SecurityRemoveRequest
 export type PasskeyEnrollmentChallenge = components['schemas']['PasskeyEnrollmentChallenge']
 export type PasskeyCompleteRequest = components['schemas']['PasskeyCompleteRequest']
 export type PasskeyRemoveRequest = components['schemas']['PasskeyRemoveRequest']
+export type RecoverableWorkspace = components['schemas']['RecoverableWorkspace']
+export type RecoverableWorkspacesContext = components['schemas']['RecoverableWorkspacesContext']
+export type RestoreRecoverableWorkspaceRequest = components['schemas']['RestoreRecoverableWorkspaceRequest']
+export type RestoreRecoverableWorkspaceResult = components['schemas']['RestoreRecoverableWorkspaceResult']

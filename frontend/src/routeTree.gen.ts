@@ -21,6 +21,7 @@ import { Route as AccountSecurityRouteImport } from './routes/account/security'
 import { Route as AccountSessionsRouteImport } from './routes/account/sessions'
 import { Route as PasswordResetTokenRouteImport } from './routes/password-reset/$token'
 import { Route as WorkspacesWorkspaceIdRouteImport } from './routes/workspaces/$workspaceId'
+import { Route as WorkspacesRecoverableRouteImport } from './routes/workspaces/recoverable'
 import { Route as AccountVerifyEmailTokenRouteImport } from './routes/account/verify-email/$token'
 import { Route as AuthOidcProviderIdIndexRouteImport } from './routes/auth/oidc/$providerId/index'
 import { Route as AuthOidcProviderIdCallbackRouteImport } from './routes/auth/oidc/$providerId/callback'
@@ -85,6 +86,11 @@ const WorkspacesWorkspaceIdRoute = WorkspacesWorkspaceIdRouteImport.update({
   path: '/workspaces/$workspaceId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const WorkspacesRecoverableRoute = WorkspacesRecoverableRouteImport.update({
+  id: '/workspaces/recoverable',
+  path: '/workspaces/recoverable',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AccountVerifyEmailTokenRoute = AccountVerifyEmailTokenRouteImport.update({
   id: '/verify-email/$token',
   path: '/verify-email/$token',
@@ -114,6 +120,7 @@ export interface FileRoutesByFullPath {
   '/account/sessions': typeof AccountSessionsRoute
   '/password-reset/$token': typeof PasswordResetTokenRoute
   '/workspaces/$workspaceId': typeof WorkspacesWorkspaceIdRoute
+  '/workspaces/recoverable': typeof WorkspacesRecoverableRoute
   '/account/': typeof AccountIndexRoute
   '/account/verify-email/$token': typeof AccountVerifyEmailTokenRoute
   '/auth/oidc/$providerId/callback': typeof AuthOidcProviderIdCallbackRoute
@@ -130,6 +137,7 @@ export interface FileRoutesByTo {
   '/account/sessions': typeof AccountSessionsRoute
   '/password-reset/$token': typeof PasswordResetTokenRoute
   '/workspaces/$workspaceId': typeof WorkspacesWorkspaceIdRoute
+  '/workspaces/recoverable': typeof WorkspacesRecoverableRoute
   '/account': typeof AccountIndexRoute
   '/account/verify-email/$token': typeof AccountVerifyEmailTokenRoute
   '/auth/oidc/$providerId/callback': typeof AuthOidcProviderIdCallbackRoute
@@ -148,6 +156,7 @@ export interface FileRoutesById {
   '/account/sessions': typeof AccountSessionsRoute
   '/password-reset/$token': typeof PasswordResetTokenRoute
   '/workspaces/$workspaceId': typeof WorkspacesWorkspaceIdRoute
+  '/workspaces/recoverable': typeof WorkspacesRecoverableRoute
   '/account/': typeof AccountIndexRoute
   '/account/verify-email/$token': typeof AccountVerifyEmailTokenRoute
   '/auth/oidc/$providerId/callback': typeof AuthOidcProviderIdCallbackRoute
@@ -167,6 +176,7 @@ export interface FileRouteTypes {
     | '/account/sessions'
     | '/password-reset/$token'
     | '/workspaces/$workspaceId'
+    | '/workspaces/recoverable'
     | '/account/'
     | '/account/verify-email/$token'
     | '/auth/oidc/$providerId/callback'
@@ -183,6 +193,7 @@ export interface FileRouteTypes {
     | '/account/sessions'
     | '/password-reset/$token'
     | '/workspaces/$workspaceId'
+    | '/workspaces/recoverable'
     | '/account'
     | '/account/verify-email/$token'
     | '/auth/oidc/$providerId/callback'
@@ -200,6 +211,7 @@ export interface FileRouteTypes {
     | '/account/sessions'
     | '/password-reset/$token'
     | '/workspaces/$workspaceId'
+    | '/workspaces/recoverable'
     | '/account/'
     | '/account/verify-email/$token'
     | '/auth/oidc/$providerId/callback'
@@ -214,6 +226,7 @@ export interface RootRouteChildren {
   PasswordResetRoute: typeof PasswordResetRouteWithChildren
   SetupRoute: typeof SetupRoute
   WorkspacesWorkspaceIdRoute: typeof WorkspacesWorkspaceIdRoute
+  WorkspacesRecoverableRoute: typeof WorkspacesRecoverableRoute
   AuthOidcProviderIdCallbackRoute: typeof AuthOidcProviderIdCallbackRoute
   AuthOidcProviderIdIndexRoute: typeof AuthOidcProviderIdIndexRoute
 }
@@ -304,6 +317,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspacesWorkspaceIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/workspaces/recoverable': {
+      id: '/workspaces/recoverable'
+      path: '/workspaces/recoverable'
+      fullPath: '/workspaces/recoverable'
+      preLoaderRoute: typeof WorkspacesRecoverableRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/account/verify-email/$token': {
       id: '/account/verify-email/$token'
       path: '/verify-email/$token'
@@ -368,6 +388,7 @@ const rootRouteChildren: RootRouteChildren = {
   PasswordResetRoute: PasswordResetRouteWithChildren,
   SetupRoute: SetupRoute,
   WorkspacesWorkspaceIdRoute: WorkspacesWorkspaceIdRoute,
+  WorkspacesRecoverableRoute: WorkspacesRecoverableRoute,
   AuthOidcProviderIdCallbackRoute: AuthOidcProviderIdCallbackRoute,
   AuthOidcProviderIdIndexRoute: AuthOidcProviderIdIndexRoute,
 }
