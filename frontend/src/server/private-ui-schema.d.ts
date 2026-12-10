@@ -212,6 +212,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/invitations/proof/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["checkInvitationProof"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/invitations/proof/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["completeInvitationProof"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/account": {
         parameters: {
             query?: never;
@@ -1091,6 +1123,25 @@ export interface components {
         };
         CompleteEmailVerificationResponse: {
             completed: boolean;
+        };
+        InvitationProofCheckRequest: {
+            token: string;
+        };
+        InvitationProofStatus: {
+            valid: boolean;
+            email?: string;
+        };
+        CompleteInvitationProofRequest: {
+            token: string;
+            password: string;
+        };
+        CompleteInvitationProofResponse: {
+            workspaceId: string;
+            sessionSecret: string;
+            csrfSecret: string;
+            /** Format: date-time */
+            expiresAt: string;
+            notificationFailed: boolean;
         };
         AccountUser: {
             id: number;
@@ -2064,6 +2115,67 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CompleteEmailVerificationResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    checkInvitationProof: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvitationProofCheckRequest"];
+            };
+        };
+        responses: {
+            /** @description Whether the invitation proof token is currently usable and the invited email; checking never consumes it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitationProofStatus"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    completeInvitationProof: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompleteInvitationProofRequest"];
+            };
+        };
+        responses: {
+            /** @description Invited account created, invitation accepted, session opened, and the proof token consumed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompleteInvitationProofResponse"];
                 };
             };
             400: components["responses"]["Problem"];
