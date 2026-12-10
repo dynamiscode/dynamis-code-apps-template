@@ -35,6 +35,7 @@ import { Route as AuthOidcProviderIdCallbackRouteImport } from './routes/auth/oi
 import { Route as WorkspacesWorkspaceIdSettingsIndexRouteImport } from './routes/workspaces/$workspaceId/settings/index'
 import { Route as WorkspacesWorkspaceIdSettingsDeletionRouteImport } from './routes/workspaces/$workspaceId/settings/deletion'
 import { Route as WorkspacesWorkspaceIdSettingsGeneralRouteImport } from './routes/workspaces/$workspaceId/settings/general'
+import { Route as WorkspacesWorkspaceIdSettingsMembersRouteImport } from './routes/workspaces/$workspaceId/settings/members'
 import { Route as WorkspacesWorkspaceIdFilesFileIdCopyRouteImport } from './routes/workspaces/$workspaceId/files/$fileId/copy'
 import { Route as WorkspacesWorkspaceIdSettingsManagedWorkspacesIndexRouteImport } from './routes/workspaces/$workspaceId/settings/managed-workspaces/index'
 import { Route as WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsRouteRouteImport } from './routes/workspaces/$workspaceId/settings/managed-workspaces/presets/route'
@@ -184,6 +185,12 @@ const WorkspacesWorkspaceIdSettingsGeneralRoute =
     path: '/general',
     getParentRoute: () => WorkspacesWorkspaceIdSettingsRouteRoute,
   } as any)
+const WorkspacesWorkspaceIdSettingsMembersRoute =
+  WorkspacesWorkspaceIdSettingsMembersRouteImport.update({
+    id: '/members',
+    path: '/members',
+    getParentRoute: () => WorkspacesWorkspaceIdSettingsRouteRoute,
+  } as any)
 const WorkspacesWorkspaceIdFilesFileIdCopyRoute =
   WorkspacesWorkspaceIdFilesFileIdCopyRouteImport.update({
     id: '/files/$fileId/copy',
@@ -285,6 +292,7 @@ export interface FileRoutesByFullPath {
   '/auth/oidc/$providerId/callback': typeof AuthOidcProviderIdCallbackRoute
   '/workspaces/$workspaceId/settings/deletion': typeof WorkspacesWorkspaceIdSettingsDeletionRoute
   '/workspaces/$workspaceId/settings/general': typeof WorkspacesWorkspaceIdSettingsGeneralRoute
+  '/workspaces/$workspaceId/settings/members': typeof WorkspacesWorkspaceIdSettingsMembersRoute
   '/auth/oidc/$providerId/': typeof AuthOidcProviderIdIndexRoute
   '/workspaces/$workspaceId/settings/': typeof WorkspacesWorkspaceIdSettingsIndexRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/presets': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsRouteRouteWithChildren
@@ -320,6 +328,7 @@ export interface FileRoutesByTo {
   '/auth/oidc/$providerId/callback': typeof AuthOidcProviderIdCallbackRoute
   '/workspaces/$workspaceId/settings/deletion': typeof WorkspacesWorkspaceIdSettingsDeletionRoute
   '/workspaces/$workspaceId/settings/general': typeof WorkspacesWorkspaceIdSettingsGeneralRoute
+  '/workspaces/$workspaceId/settings/members': typeof WorkspacesWorkspaceIdSettingsMembersRoute
   '/auth/oidc/$providerId': typeof AuthOidcProviderIdIndexRoute
   '/workspaces/$workspaceId/settings': typeof WorkspacesWorkspaceIdSettingsIndexRoute
   '/workspaces/$workspaceId/files/$fileId/copy': typeof WorkspacesWorkspaceIdFilesFileIdCopyRoute
@@ -358,6 +367,7 @@ export interface FileRoutesById {
   '/auth/oidc/$providerId/callback': typeof AuthOidcProviderIdCallbackRoute
   '/workspaces/$workspaceId/settings/deletion': typeof WorkspacesWorkspaceIdSettingsDeletionRoute
   '/workspaces/$workspaceId/settings/general': typeof WorkspacesWorkspaceIdSettingsGeneralRoute
+  '/workspaces/$workspaceId/settings/members': typeof WorkspacesWorkspaceIdSettingsMembersRoute
   '/auth/oidc/$providerId/': typeof AuthOidcProviderIdIndexRoute
   '/workspaces/$workspaceId/settings/': typeof WorkspacesWorkspaceIdSettingsIndexRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/presets': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsRouteRouteWithChildren
@@ -398,6 +408,7 @@ export interface FileRouteTypes {
     | '/auth/oidc/$providerId/callback'
     | '/workspaces/$workspaceId/settings/deletion'
     | '/workspaces/$workspaceId/settings/general'
+    | '/workspaces/$workspaceId/settings/members'
     | '/auth/oidc/$providerId/'
     | '/workspaces/$workspaceId/settings/'
     | '/workspaces/$workspaceId/settings/managed-workspaces/presets'
@@ -433,6 +444,7 @@ export interface FileRouteTypes {
     | '/auth/oidc/$providerId/callback'
     | '/workspaces/$workspaceId/settings/deletion'
     | '/workspaces/$workspaceId/settings/general'
+    | '/workspaces/$workspaceId/settings/members'
     | '/auth/oidc/$providerId'
     | '/workspaces/$workspaceId/settings'
     | '/workspaces/$workspaceId/files/$fileId/copy'
@@ -470,6 +482,7 @@ export interface FileRouteTypes {
     | '/auth/oidc/$providerId/callback'
     | '/workspaces/$workspaceId/settings/deletion'
     | '/workspaces/$workspaceId/settings/general'
+    | '/workspaces/$workspaceId/settings/members'
     | '/auth/oidc/$providerId/'
     | '/workspaces/$workspaceId/settings/'
     | '/workspaces/$workspaceId/settings/managed-workspaces/presets'
@@ -686,6 +699,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspacesWorkspaceIdSettingsGeneralRouteImport
       parentRoute: typeof WorkspacesWorkspaceIdSettingsRouteRoute
     }
+    '/workspaces/$workspaceId/settings/members': {
+      id: '/workspaces/$workspaceId/settings/members'
+      path: '/members'
+      fullPath: '/workspaces/$workspaceId/settings/members'
+      preLoaderRoute: typeof WorkspacesWorkspaceIdSettingsMembersRouteImport
+      parentRoute: typeof WorkspacesWorkspaceIdSettingsRouteRoute
+    }
     '/workspaces/$workspaceId/files/$fileId/copy': {
       id: '/workspaces/$workspaceId/files/$fileId/copy'
       path: '/files/$fileId/copy'
@@ -815,6 +835,7 @@ const WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsRouteRouteWithChildre
 interface WorkspacesWorkspaceIdSettingsRouteRouteChildren {
   WorkspacesWorkspaceIdSettingsDeletionRoute: typeof WorkspacesWorkspaceIdSettingsDeletionRoute
   WorkspacesWorkspaceIdSettingsGeneralRoute: typeof WorkspacesWorkspaceIdSettingsGeneralRoute
+  WorkspacesWorkspaceIdSettingsMembersRoute: typeof WorkspacesWorkspaceIdSettingsMembersRoute
   WorkspacesWorkspaceIdSettingsIndexRoute: typeof WorkspacesWorkspaceIdSettingsIndexRoute
   WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsRouteRoute: typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsRouteRouteWithChildren
   WorkspacesWorkspaceIdSettingsManagedWorkspacesIndexRoute: typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesIndexRoute
@@ -830,6 +851,8 @@ const WorkspacesWorkspaceIdSettingsRouteRouteChildren: WorkspacesWorkspaceIdSett
       WorkspacesWorkspaceIdSettingsDeletionRoute,
     WorkspacesWorkspaceIdSettingsGeneralRoute:
       WorkspacesWorkspaceIdSettingsGeneralRoute,
+    WorkspacesWorkspaceIdSettingsMembersRoute:
+      WorkspacesWorkspaceIdSettingsMembersRoute,
     WorkspacesWorkspaceIdSettingsIndexRoute:
       WorkspacesWorkspaceIdSettingsIndexRoute,
     WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsRouteRoute:

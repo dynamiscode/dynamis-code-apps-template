@@ -1077,6 +1077,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/settings/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getWorkspaceMembers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/members/role": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["changeWorkspaceMemberRole"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/members/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["removeWorkspaceMember"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1979,6 +2027,44 @@ export interface components {
         ManagedConnectionMutationResult: {
             /** @enum {string} */
             status: "applied" | "removed";
+        };
+        WorkspaceMember: {
+            id: number;
+            userId: number;
+            email: string;
+            role: string;
+            createdAt: string;
+            workspaceRoles: string[];
+        };
+        WorkspaceMembersContext: {
+            workspaceId: number;
+            currentUserId: number;
+            currentRole: string;
+            blind: boolean;
+            members: components["schemas"]["WorkspaceMember"][];
+            total: number;
+            page: number;
+            limit: number;
+            canDelete: boolean;
+            canTransfer: boolean;
+            canAssignWorkspaceRoles: boolean;
+            /** @enum {string} */
+            pendingOwnership: "" | "outgoing" | "incoming";
+        };
+        UpdateWorkspaceMemberRoleRequest: {
+            memberId: number;
+            /** @enum {string} */
+            role: "admin" | "member";
+            confirm: boolean;
+        };
+        RemoveWorkspaceMemberRequest: {
+            memberId: number;
+            confirm: boolean;
+        };
+        MemberActionResult: {
+            ok: boolean;
+            notificationWarning: boolean;
+            removedSelf: boolean;
         };
     };
     responses: {
@@ -4221,6 +4307,109 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getWorkspaceMembers: {
+        parameters: {
+            query?: {
+                q?: string;
+                email?: string;
+                role?: "owner" | "admin" | "member";
+                sort?: "email" | "-email" | "role" | "-role" | "created_at" | "-created_at";
+                page?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Workspace members from Go; blind removal-only view without members:read */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceMembersContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    changeWorkspaceMemberRole: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateWorkspaceMemberRoleRequest"];
+            };
+        };
+        responses: {
+            /** @description Member role changed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberActionResult"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    removeWorkspaceMember: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemoveWorkspaceMemberRequest"];
+            };
+        };
+        responses: {
+            /** @description Member removed (blind removal state is also a success) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberActionResult"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };
     };
