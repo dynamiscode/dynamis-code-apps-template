@@ -709,6 +709,22 @@ export interface paths {
         patch: operations["updateWorkspaceGeneralSettings"];
         trace?: never;
     };
+    "/workspaces/{workspaceId}/settings/reminder-authority": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getWorkspaceReminderAuthority"];
+        put?: never;
+        post: operations["updateWorkspaceReminderAuthority"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspaceId}/settings/general/notification-preferences": {
         parameters: {
             query?: never;
@@ -2088,6 +2104,22 @@ export interface components {
         UpdateWorkspaceGeneralSettingsRequest: {
             /** @enum {string} */
             locale: "" | "en" | "es";
+        };
+        ReminderAuthorityToken: {
+            id: string;
+            name: string;
+        };
+        ReminderAuthorityContext: {
+            workspaceId: number;
+            /** @enum {string} */
+            status: "disabled" | "invalid" | "enabled";
+            failedDeliveries: boolean;
+            tokens: components["schemas"]["ReminderAuthorityToken"][];
+        };
+        UpdateReminderAuthorityRequest: {
+            /** @enum {string} */
+            action: "save" | "clear";
+            tokenId?: string;
         };
         UpdateWorkspaceNotificationPreferenceRequest: {
             /** @enum {string} */
@@ -4373,6 +4405,68 @@ export interface operations {
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getWorkspaceReminderAuthority: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Reminder delivery facts from Go: reminder status, failed-delivery flag, and the caller's active API token choices */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReminderAuthorityContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    updateWorkspaceReminderAuthority: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateReminderAuthorityRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated reminder delivery facts from Go */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReminderAuthorityContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };
