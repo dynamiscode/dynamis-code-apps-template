@@ -12,12 +12,11 @@ import (
 	"example.com/dynamis-code/apps-template/internal/intake"
 	"example.com/dynamis-code/apps-template/internal/jobs"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
-	"example.com/dynamis-code/apps-template/internal/scheduling"
 )
 
 func TestIntegrationAuthoritySettings(t *testing.T) {
 	_, db, auth, _, workspace, owner, handler := webhookWebTest(t)
-	handler.EnableScheduling(scheduling.NewService(db, auth))
+	configureTestReminderUI(handler, db, auth)
 	handler.EnableIntake(intake.NewService(db, config.SQLite, auth))
 	routes := handler.Routes()
 	ctx := context.Background()
@@ -79,7 +78,7 @@ func TestIntegrationAuthoritySettings(t *testing.T) {
 
 func TestWriteOnlyIntegrationAuthorityConcealsOtherTokens(t *testing.T) {
 	_, db, auth, _, workspace, owner, handler := webhookWebTest(t)
-	handler.EnableScheduling(scheduling.NewService(db, auth))
+	configureTestReminderUI(handler, db, auth)
 	handler.EnableIntake(intake.NewService(db, config.SQLite, auth))
 	routes := handler.Routes()
 	ctx := context.Background()

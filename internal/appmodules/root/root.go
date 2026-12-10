@@ -1,0 +1,130 @@
+package root
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"time"
+
+	"example.com/dynamis-code/apps-template/internal/appmodules/agent"
+	"example.com/dynamis-code/apps-template/internal/appmodules/base"
+	"example.com/dynamis-code/apps-template/internal/appmodules/catalog"
+	catalogclients "example.com/dynamis-code/apps-template/internal/appmodules/catalog/clients"
+	catalogclientmigrations "example.com/dynamis-code/apps-template/internal/appmodules/catalog/clients/migrations"
+	catalogmigrations "example.com/dynamis-code/apps-template/internal/appmodules/catalog/migrations"
+	clientmodule "example.com/dynamis-code/apps-template/internal/appmodules/clients"
+	clientmigrations "example.com/dynamis-code/apps-template/internal/appmodules/clients/migrations"
+	"example.com/dynamis-code/apps-template/internal/appmodules/core"
+	coremigrations "example.com/dynamis-code/apps-template/internal/appmodules/core/migrations"
+	"example.com/dynamis-code/apps-template/internal/appmodules/files"
+	filemigrations "example.com/dynamis-code/apps-template/internal/appmodules/files/migrations"
+	"example.com/dynamis-code/apps-template/internal/appmodules/rootweb"
+	"example.com/dynamis-code/apps-template/internal/appmodules/transactions"
+	transactionmigrations "example.com/dynamis-code/apps-template/internal/appmodules/transactions/migrations"
+	"example.com/dynamis-code/apps-template/internal/bootstrap"
+	"example.com/dynamis-code/apps-template/internal/platform/database"
+)
+
+type handlerSlot struct{ handler http.Handler }
+
+func (slot *handlerSlot) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
+	slot.handler.ServeHTTP(writer, request)
+}
+
+func Plan() bootstrap.Plan {
+	slot := &handlerSlot{}
+	return bootstrap.Plan{
+		Migrations: []database.MigrationSource{
+			coremigrations.Migrations(), filemigrations.Migrations(), clientmigrations.Migrations(), catalogmigrations.Migrations(),
+			catalogclientmigrations.Migrations(), transactionmigrations.Migrations(),
+		},
+		Compose:     func(shared *base.Services) error { return compose(shared, slot) },
+		RootHandler: slot,
+	}
+}
+
+func compose(shared *base.Services, slot *handlerSlot) error {
+	coreServices, err := core.Compose(shared)
+	if err != nil {
+		return err
+	}
+	fileServices, err := files.Compose(shared)
+	if err != nil {
+		return err
+	}
+	clientServices, err := clientmodule.Compose(shared, coreServices)
+	if err != nil {
+		return err
+	}
+	files.AttachEngagement(clientServices.Engagement, fileServices.Files)
+	catalogServices, err := catalog.Compose(shared)
+	if err != nil {
+		return err
+	}
+	catalogClientScheduling, err := catalogclients.Compose(shared, coreServices, catalogServices, clientServices)
+	if err != nil {
+		return err
+	}
+	scheduleList := catalog.NewScheduleListAdapter(catalogServices.Scheduling)
+	if catalogClientScheduling != nil {
+		scheduleList = catalogclients.NewScheduleListAdapter(catalogClientScheduling)
+	}
+	if err := catalog.Register(shared, catalogServices, scheduleList); err != nil {
+		return fmt.Errorf("compose Catalog HTTP: %w", err)
+	}
+	transactionServices, err := transactions.Compose(shared)
+	if err != nil {
+		return err
+	}
+	agentServices, err := agent.Compose(shared, coreServices)
+	if err != nil {
+		return err
+	}
+	if err := agent.ComposeClients(agentServices, clientServices.Clients); err != nil {
+		return err
+	}
+	if err := agent.ComposeTransactions(agentServices, transactionServices.Transactions); err != nil {
+		return err
+	}
+	if err := agent.Register(shared, agentServices); err != nil {
+		return err
+	}
+	handler, err := rootweb.Handler(shared, coreServices, fileServices, clientServices, catalogServices, catalogClientScheduling, transactionServices)
+	if err != nil {
+		return fmt.Errorf("compose root web: %w", err)
+	}
+	slot.handler = handler
+	return shared.RegisterWorker(workspaceLifecycleWorker(shared, fileServices.Files))
+}
+func workspaceLifecycleWorker(shared *base.Services, fileService interface {
+	CleanupExpiredWorkspaces(context.Context) error
+}) base.Worker {
+	return func(ctx context.Context) {
+		ticker := time.NewTicker(time.Minute)
+		defer ticker.Stop()
+		for {
+			for _, task := range []struct {
+				name string
+				run  func(context.Context) error
+			}{
+				{"process scheduled workspace deletions", shared.Identity.ProcessScheduledWorkspaceDeletions},
+				{"warn expiring workspace recoveries", shared.Identity.WarnExpiringWorkspaceRecoveries},
+				{"begin expired workspace cleanup", shared.Identity.BeginExpiredWorkspaceCleanup},
+				{"clean deleted workspaces", fileService.CleanupExpiredWorkspaces},
+				{"finalize expired workspace cleanup", shared.Identity.FinalizeExpiredWorkspaceCleanup},
+			} {
+				if ctx.Err() != nil {
+					return
+				}
+				if err := task.run(ctx); err != nil && ctx.Err() == nil {
+					shared.Logger.ErrorContext(ctx, task.name, "error", err)
+				}
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+			}
+		}
+	}
+}

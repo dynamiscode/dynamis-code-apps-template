@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"database/sql"
 	"net/http"
 	"net/url"
 	"strings"
@@ -15,14 +16,19 @@ import (
 	"example.com/dynamis-code/apps-template/internal/listprefs"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 	"example.com/dynamis-code/apps-template/internal/scheduling"
+	catalogscheduling "example.com/dynamis-code/apps-template/internal/scheduling/catalog"
+	catalogclients "example.com/dynamis-code/apps-template/internal/scheduling/catalog/clients"
 )
 
 func TestSchedulingBookingWeb(t *testing.T) {
 	ctx := context.Background()
 	h, auth, workspace, owner, db := testWebWithMFARawDB(t, 2, false)
 	s := scheduling.NewService(db, auth)
-	c := catalog.NewService(db, auth, nil)
+	c := testCatalogService(db, auth)
+	bookings := catalogscheduling.NewService(db, auth)
+	withClients := catalogclients.NewService(db, auth, bookings)
 	h.EnableScheduling(s)
+	h.ConfigureSchedulingUI(testSchedulingUI(bookings, withClients))
 	h.EnableCatalog(c)
 	es := engagement.NewService(db, config.SQLite, auth)
 	h.EnableEngagement(es)
@@ -94,12 +100,13 @@ func TestSchedulingBookingWeb(t *testing.T) {
 	if engagementPage.Code != http.StatusOK || !strings.Contains(engagementPage.Body.String(), "Visit") || !strings.Contains(engagementPage.Body.String(), "2026-11-23 09:00") {
 		t.Errorf("engagement bookings: %d %s", engagementPage.Code, engagementPage.Body)
 	}
-	bookings, _, err := s.Schedule(ctx, actor, workspace, r.ID)
-	if err != nil || len(bookings) != 1 {
-		t.Fatalf("bookings: %v %v", bookings, err)
+	bookingRows, _, err := bookings.Schedule(ctx, actor, workspace, r.ID)
+	if err != nil || len(bookingRows) != 1 {
+		t.Fatalf("bookings: %v %v", bookingRows, err)
 	}
-	statusPath := path + "/" + r.ID.String() + "/bookings/" + bookings[0].ID.String() + "/status"
-	movePath := path + "/" + r.ID.String() + "/bookings/" + bookings[0].ID.String() + "/move"
+	bookingID := bookingRows[0].ID
+	statusPath := path + "/" + r.ID.String() + "/bookings/" + bookingID.String() + "/status"
+	movePath := path + "/" + r.ID.String() + "/bookings/" + bookingID.String() + "/move"
 	if !strings.Contains(page.Body.String(), `data-inline-saved="2026-11-23T09:00"`) {
 		t.Fatalf("missing inline booking start: %s", page.Body)
 	}
@@ -117,7 +124,7 @@ func TestSchedulingBookingWeb(t *testing.T) {
 			t.Fatalf("move form missing %q: %s", want, moveForm)
 		}
 	}
-	engagementPath := path + "/bookings/" + bookings[0].ID.String() + "/engagement"
+	engagementPath := path + "/bookings/" + bookingID.String() + "/engagement"
 	engagementFormStart := strings.Index(page.Body.String(), `action="`+engagementPath+`"`)
 	if engagementFormStart < 0 {
 		t.Fatal("missing engagement form")
@@ -229,6 +236,9 @@ func TestSchedulingReadOnlyWeb(t *testing.T) {
 	ctx := context.Background()
 	h, auth, workspace, owner, db := testWebWithMFARawDB(t, 2, false)
 	h.EnableScheduling(scheduling.NewService(db, auth))
+	bookings := catalogscheduling.NewService(db, auth)
+	withClients := catalogclients.NewService(db, auth, bookings)
+	h.ConfigureSchedulingUI(testSchedulingUI(bookings, withClients))
 	actor, err := auth.Authorize(ctx, owner.UserID, workspace, identity.InvitationsManage)
 	if err != nil {
 		t.Fatal(err)
@@ -241,15 +251,15 @@ func TestSchedulingReadOnlyWeb(t *testing.T) {
 		t.Fatal(err)
 	}
 	duration := 60
-	entry, err := catalog.NewService(db, auth, nil).Create(ctx, actor, workspace, "Visit", &duration, []catalog.PriceOption{{Mode: "manual", Currency: "USD", Variant: "Standard"}})
+	entry, err := testCatalogService(db, auth).Create(ctx, actor, workspace, "Visit", &duration, []catalog.PriceOption{{Mode: "manual", Currency: "USD", Variant: "Standard"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	booking, err := scheduling.NewService(db, auth).Book(ctx, actor, workspace, resource.ID, entry.ID, time.Date(2026, 11, 23, 9, 0, 0, 0, time.UTC))
+	booking, err := bookings.Book(ctx, actor, workspace, resource.ID, entry.ID, time.Date(2026, 11, 23, 9, 0, 0, 0, time.UTC))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := scheduling.NewService(db, auth).MoveBooking(ctx, actor, workspace, resource.ID, booking.ID, time.Date(2026, 11, 23, 10, 0, 0, 0, time.UTC)); err != nil {
+	if err := bookings.MoveBooking(ctx, actor, workspace, resource.ID, booking.ID, time.Date(2026, 11, 23, 10, 0, 0, 0, time.UTC)); err != nil {
 		t.Fatal(err)
 	}
 	roleID := fixtureWorkspaceRole(t, auth, actor, identity.WorkspaceRead, "scheduling_resources:read", "working_hours:read", "bookings:read")
@@ -354,4 +364,55 @@ func TestSchedulingWriteOnlyCreateWeb(t *testing.T) {
 	if err != nil || len(resources) == 0 || resources[0].Name != "Changed" {
 		t.Fatalf("blind update did not persist: %+v %v", resources, err)
 	}
+}
+func testSchedulingUI(bookings *catalogscheduling.Service, withClients *catalogclients.Service) SchedulingUI {
+	return SchedulingUI{
+		Schedule: func(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, resource scheduling.ResourceID) ([]SchedulingBooking, string, error) {
+			values, zone, err := withClients.Schedule(ctx, actor, workspace, resource)
+			if err != nil {
+				return nil, zone, err
+			}
+			result := make([]SchedulingBooking, 0, len(values))
+			for _, booking := range values {
+				result = append(result, SchedulingBooking{ID: booking.ID, Start: booking.Start, End: booking.End, EntryName: booking.EntryName, Status: booking.Status, EngagementID: booking.EngagementID})
+			}
+			return result, zone, nil
+		},
+		BookingHistory:   bookings.BookingHistory,
+		SetBookingStatus: bookings.SetBookingStatus,
+		Book: func(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, resource scheduling.ResourceID, entry catalog.EntryID, start time.Time, link *engagement.ID) error {
+			_, err := withClients.BookWithEngagement(ctx, actor, workspace, resource, entry, start, link)
+			return err
+		},
+		MoveBooking: bookings.MoveBooking,
+		EngagementOptions: func(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID) ([]SchedulingEngagementOption, error) {
+			values, err := withClients.EngagementOptions(ctx, actor, workspace)
+			if err != nil {
+				return nil, err
+			}
+			result := make([]SchedulingEngagementOption, 0, len(values))
+			for _, option := range values {
+				result = append(result, SchedulingEngagementOption{ID: option.ID, Label: option.Label, ClientURL: "/workspaces/" + workspace.String() + "/clients/" + option.ClientID.String()})
+			}
+			return result, nil
+		},
+		SetEngagement: withClients.SetEngagement,
+	}
+}
+
+func configureTestReminderUI(handler *Handler, db *sql.DB, auth *identity.Service) *catalogclients.Service {
+	service := catalogclients.NewService(db, auth, catalogscheduling.NewService(db, auth))
+	handler.ConfigureSchedulingUI(SchedulingUI{
+		SetReminderAuthority: service.SetReminderAuthority,
+		ReminderStatus: func(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID) (ReminderAuthorityStatus, error) {
+			status, err := service.ReminderStatus(ctx, actor, workspace)
+			return ReminderAuthorityStatus{Configured: status.Configured, Enabled: status.Enabled, FailedDeliveries: status.FailedDeliveries}, err
+		},
+	})
+	return service
+}
+func testCatalogService(db *sql.DB, auth *identity.Service) *catalog.Service {
+	return catalog.NewService(db, auth, func(ctx context.Context, tx *sql.Tx, workspace identity.WorkspaceID, entry catalog.EntryID) (bool, error) {
+		return catalogscheduling.EntryInUse(ctx, tx, workspace, int64(entry))
+	})
 }

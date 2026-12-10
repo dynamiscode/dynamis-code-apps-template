@@ -8,13 +8,11 @@ import (
 	"time"
 
 	"example.com/dynamis-code/apps-template/internal/identity"
-	"example.com/dynamis-code/apps-template/internal/scheduling"
 )
 
 func TestReminderAuthorityStatus(t *testing.T) {
 	_, db, auth, _, workspace, owner, handler := webhookWebTest(t)
-	service := scheduling.NewService(db, auth)
-	handler.EnableScheduling(service)
+	service := configureTestReminderUI(handler, db, auth)
 	ctx := context.Background()
 	principal := mustPrincipal(t, auth, owner.UserID, workspace, identity.WorkspaceUpdate)
 	token, err := auth.CreateAPIToken(ctx, principal, "private credential", []identity.Permission{"bookings:read", "engagements:read", "clients:read"}, nil, identity.AuditContext{})

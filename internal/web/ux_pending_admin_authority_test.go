@@ -11,12 +11,11 @@ import (
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/intake"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
-	"example.com/dynamis-code/apps-template/internal/scheduling"
 )
 
 func TestAdminAuthorityRejectsRevokedSelection(t *testing.T) {
 	_, db, auth, _, workspace, owner, handler := webhookWebTest(t)
-	handler.EnableScheduling(scheduling.NewService(db, auth))
+	configureTestReminderUI(handler, db, auth)
 	handler.EnableIntake(intake.NewService(db, config.SQLite, auth))
 	routes := handler.Routes()
 	ctx := context.Background()
@@ -75,7 +74,7 @@ func TestAdminAuthorityRejectsRevokedSelection(t *testing.T) {
 
 func TestAdminAuthorityPermissionsAndNativeForms(t *testing.T) {
 	_, db, auth, _, workspace, owner, handler := webhookWebTest(t)
-	handler.EnableScheduling(scheduling.NewService(db, auth))
+	configureTestReminderUI(handler, db, auth)
 	handler.EnableIntake(intake.NewService(db, config.SQLite, auth))
 	routes := handler.Routes()
 	session, err := auth.CreateSession(context.Background(), owner.UserID, "local", "", time.Hour, identity.AuditContext{})
@@ -109,7 +108,7 @@ func TestAdminAuthorityPermissionsAndNativeForms(t *testing.T) {
 
 func TestAdminAuthoritySaveFailureRetainsSelection(t *testing.T) {
 	_, db, auth, _, workspace, owner, handler := webhookWebTest(t)
-	handler.EnableScheduling(scheduling.NewService(db, auth))
+	configureTestReminderUI(handler, db, auth)
 	handler.EnableIntake(intake.NewService(db, config.SQLite, auth))
 	routes := handler.Routes()
 	ctx := context.Background()

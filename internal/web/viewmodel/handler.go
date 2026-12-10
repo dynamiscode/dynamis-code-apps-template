@@ -7,14 +7,22 @@ import (
 	appfiles "example.com/dynamis-code/apps-template/internal/files"
 	"example.com/dynamis-code/apps-template/internal/i18n"
 	"example.com/dynamis-code/apps-template/internal/identity"
-	"example.com/dynamis-code/apps-template/internal/scheduling"
+	catalogscheduling "example.com/dynamis-code/apps-template/internal/scheduling/catalog"
 	"example.com/dynamis-code/apps-template/internal/transactions"
 	"example.com/dynamis-code/apps-template/internal/webhooks"
 	"example.com/dynamis-code/apps-template/internal/workspaceemail"
+	"time"
 )
 
 type TimelineDraft struct {
 	Type, Channel, Text, Corrects string
+}
+type SchedulingBooking struct {
+	ID           catalogscheduling.BookingID
+	Start, End   time.Time
+	EntryName    string
+	Status       catalogscheduling.BookingStatus
+	EngagementID *engagement.ID
 }
 
 type PageData struct {
@@ -48,7 +56,7 @@ type PageData struct {
 	ClientListEmpty            bool
 	Client                     clients.Client
 	Engagements                []engagement.Engagement
-	EngagementBookings         map[engagement.ID][]scheduling.Booking
+	EngagementBookings         map[engagement.ID][]SchedulingBooking
 	Activity                   []engagement.ActivityEntry
 	ActivityPrevious           string
 	ActivityNext               string

@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strconv"
@@ -12,10 +13,37 @@ import (
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 	"example.com/dynamis-code/apps-template/internal/scheduling"
+	catalogscheduling "example.com/dynamis-code/apps-template/internal/scheduling/catalog"
 	"example.com/dynamis-code/apps-template/internal/web/viewmodel"
 )
 
+type SchedulingBooking = viewmodel.SchedulingBooking
+
+type SchedulingEngagementOption struct {
+	ID        engagement.ID
+	Label     string
+	ClientURL string
+}
+
+type ReminderAuthorityStatus struct {
+	Configured, Enabled, FailedDeliveries bool
+}
+
+type SchedulingUI struct {
+	Schedule             func(context.Context, identity.Principal, identity.WorkspaceID, scheduling.ResourceID) ([]SchedulingBooking, string, error)
+	BookingHistory       func(context.Context, identity.Principal, identity.WorkspaceID, scheduling.ResourceID, catalogscheduling.BookingID) ([]catalogscheduling.BookingMove, error)
+	SetBookingStatus     func(context.Context, identity.Principal, identity.WorkspaceID, scheduling.ResourceID, catalogscheduling.BookingID, catalogscheduling.BookingStatus) error
+	Book                 func(context.Context, identity.Principal, identity.WorkspaceID, scheduling.ResourceID, catalog.EntryID, time.Time, *engagement.ID) error
+	MoveBooking          func(context.Context, identity.Principal, identity.WorkspaceID, scheduling.ResourceID, catalogscheduling.BookingID, time.Time) error
+	EngagementOptions    func(context.Context, identity.Principal, identity.WorkspaceID) ([]SchedulingEngagementOption, error)
+	SetEngagement        func(context.Context, identity.Principal, identity.WorkspaceID, catalogscheduling.BookingID, *engagement.ID) error
+	SetReminderAuthority func(context.Context, identity.Principal, identity.WorkspaceID, identity.UserID, identity.APITokenID) error
+	ReminderStatus       func(context.Context, identity.Principal, identity.WorkspaceID) (ReminderAuthorityStatus, error)
+}
+
 func (h *Handler) EnableScheduling(s *scheduling.Service) { h.scheduling = s }
+
+func (h *Handler) ConfigureSchedulingUI(ui SchedulingUI) { h.schedulingUI = ui }
 
 func (h *Handler) schedulingPrincipal(w http.ResponseWriter, r *http.Request) (identity.Principal, bool) {
 	if err := r.ParseForm(); err != nil {
@@ -34,7 +62,7 @@ func (h *Handler) schedulingPrincipal(w http.ResponseWriter, r *http.Request) (i
 }
 
 func (h *Handler) schedulingBookingStatus(w http.ResponseWriter, r *http.Request) {
-	if h.scheduling == nil {
+	if h.schedulingUI.SetBookingStatus == nil {
 		h.renderError(w, http.StatusNotFound)
 		return
 	}
@@ -43,16 +71,16 @@ func (h *Handler) schedulingBookingStatus(w http.ResponseWriter, r *http.Request
 		return
 	}
 	workspace := identity.ParseWorkspaceIDOrZero(r.PathValue("workspaceId"))
-	err := h.scheduling.SetBookingStatus(r.Context(), principal, workspace, scheduling.ParseResourceID(r.PathValue("resourceId")), scheduling.ParseBookingID(r.PathValue("bookingId")), scheduling.BookingStatus(r.FormValue("status")))
-	if (errors.Is(err, scheduling.ErrNotFound) || errors.Is(err, scheduling.ErrInvalidTransition)) && !principal.Permissions["bookings:read"] {
+	err := h.schedulingUI.SetBookingStatus(r.Context(), principal, workspace, scheduling.ParseResourceID(r.PathValue("resourceId")), catalogscheduling.ParseBookingID(r.PathValue("bookingId")), catalogscheduling.BookingStatus(r.FormValue("status")))
+	if (errors.Is(err, catalogscheduling.ErrNotFound) || errors.Is(err, catalogscheduling.ErrInvalidTransition)) && !principal.Permissions["bookings:read"] {
 		err = nil
 	}
 	switch {
 	case errors.Is(err, identity.ErrForbidden):
 		h.renderError(w, http.StatusForbidden)
-	case errors.Is(err, scheduling.ErrNotFound):
+	case errors.Is(err, catalogscheduling.ErrNotFound):
 		h.renderError(w, http.StatusNotFound)
-	case errors.Is(err, scheduling.ErrInvalidTransition):
+	case errors.Is(err, catalogscheduling.ErrInvalidTransition):
 		h.renderError(w, http.StatusConflict)
 	case err != nil:
 		h.renderError(w, http.StatusInternalServerError)
@@ -94,31 +122,36 @@ func (h *Handler) renderScheduling(w http.ResponseWriter, r *http.Request, statu
 			return
 		}
 	}
-	bookings := make(map[scheduling.ResourceID][]scheduling.Booking, len(resources))
-	history := make(map[scheduling.BookingID][]scheduling.BookingMove)
-	for _, resource := range resources {
-		bookings[resource.ID], _, err = h.scheduling.Schedule(r.Context(), principal, workspace, resource.ID)
-		if errors.Is(err, identity.ErrForbidden) {
-			break
-		}
-		if err != nil {
-			h.renderError(w, http.StatusInternalServerError)
-			return
-		}
-		for _, booking := range bookings[resource.ID] {
-			history[booking.ID], err = h.scheduling.BookingHistory(r.Context(), principal, workspace, resource.ID, booking.ID)
+	bookings := make(map[scheduling.ResourceID][]SchedulingBooking, len(resources))
+	history := make(map[catalogscheduling.BookingID][]catalogscheduling.BookingMove)
+	if h.schedulingUI.Schedule != nil {
+		for _, resource := range resources {
+			bookings[resource.ID], _, err = h.schedulingUI.Schedule(r.Context(), principal, workspace, resource.ID)
+			if errors.Is(err, identity.ErrForbidden) {
+				break
+			}
 			if err != nil {
 				h.renderError(w, http.StatusInternalServerError)
 				return
 			}
+			if h.schedulingUI.BookingHistory == nil {
+				continue
+			}
+			for _, booking := range bookings[resource.ID] {
+				history[booking.ID], err = h.schedulingUI.BookingHistory(r.Context(), principal, workspace, resource.ID, booking.ID)
+				if err != nil {
+					h.renderError(w, http.StatusInternalServerError)
+					return
+				}
+			}
 		}
 	}
 	var entries []catalog.Entry
-	var engagements []scheduling.EngagementOption
+	var engagements []SchedulingEngagementOption
 	engagementPlan, engagementErr := h.identity.PlanResourceAccess(r.Context(), principal, workspace, "engagements:read")
 	canChangeEngagement := engagementErr == nil && engagementPlan.Allows(identity.ResourceAttributes{})
-	if h.engagement != nil {
-		engagements, err = h.scheduling.EngagementOptions(r.Context(), principal, workspace)
+	if h.schedulingUI.EngagementOptions != nil {
+		engagements, err = h.schedulingUI.EngagementOptions(r.Context(), principal, workspace)
 		if err != nil && !errors.Is(err, identity.ErrForbidden) {
 			h.renderError(w, http.StatusInternalServerError)
 			return
@@ -200,33 +233,40 @@ func (h *Handler) schedulingBook(w http.ResponseWriter, r *http.Request) {
 	raw := r.FormValue("start")
 	start, err := time.ParseInLocation("2006-01-02T15:04", raw, location)
 	if err == nil && start.Format("2006-01-02T15:04") != raw {
-		err = scheduling.ErrInvalidInput
+		err = catalogscheduling.ErrInvalidInput
 	}
+	resource := scheduling.ParseResourceID(r.PathValue("resourceId"))
 	if err == nil {
 		if strings.HasSuffix(r.URL.Path, "/move") {
-			err = h.scheduling.MoveBooking(r.Context(), principal, workspace, scheduling.ParseResourceID(r.PathValue("resourceId")), scheduling.ParseBookingID(r.PathValue("bookingId")), start)
+			if h.schedulingUI.MoveBooking == nil {
+				err = catalogscheduling.ErrNotFound
+			} else {
+				err = h.schedulingUI.MoveBooking(r.Context(), principal, workspace, resource, catalogscheduling.ParseBookingID(r.PathValue("bookingId")), start)
+			}
+		} else if h.schedulingUI.Book == nil {
+			err = catalogscheduling.ErrNotFound
 		} else {
-			_, err = h.scheduling.BookWithEngagement(r.Context(), principal, workspace, scheduling.ParseResourceID(r.PathValue("resourceId")), catalog.ParseEntryID(r.FormValue("entry_id")), start, webEngagementID(r.FormValue("engagement_id")))
+			err = h.schedulingUI.Book(r.Context(), principal, workspace, resource, catalog.ParseEntryID(r.FormValue("entry_id")), start, webEngagementID(r.FormValue("engagement_id")))
 		}
 	}
 	switch {
 	case errors.Is(err, identity.ErrForbidden):
 		h.renderError(w, http.StatusForbidden)
-	case errors.Is(err, scheduling.ErrNotFound):
+	case errors.Is(err, catalogscheduling.ErrNotFound):
 		h.renderError(w, http.StatusNotFound)
-	case errors.Is(err, scheduling.ErrInvalidTransition):
+	case errors.Is(err, catalogscheduling.ErrInvalidTransition):
 		h.renderError(w, http.StatusConflict)
 	case err == nil:
 		h.redirect(w, r, "/workspaces/"+workspace.String()+"/scheduling")
-	case errors.Is(err, scheduling.ErrNoDuration), errors.Is(err, scheduling.ErrOutsideHours), errors.Is(err, scheduling.ErrOverlap), errors.Is(err, scheduling.ErrInvalidInput):
+	case errors.Is(err, catalogscheduling.ErrNoDuration), errors.Is(err, catalogscheduling.ErrOutsideHours), errors.Is(err, catalogscheduling.ErrOverlap), errors.Is(err, catalogscheduling.ErrInvalidInput):
 		key := "invalid_booking"
-		if errors.Is(err, scheduling.ErrNoDuration) {
+		if errors.Is(err, catalogscheduling.ErrNoDuration) {
 			key = "no_duration"
 		}
-		if errors.Is(err, scheduling.ErrOutsideHours) {
+		if errors.Is(err, catalogscheduling.ErrOutsideHours) {
 			key = "outside_hours"
 		}
-		if errors.Is(err, scheduling.ErrOverlap) {
+		if errors.Is(err, catalogscheduling.ErrOverlap) {
 			key = "overlap"
 		}
 		r.Form.Set("booking_error", key)
@@ -250,7 +290,7 @@ func webEngagementID(raw string) *engagement.ID {
 }
 
 func (h *Handler) schedulingSetEngagement(w http.ResponseWriter, r *http.Request) {
-	if h.scheduling == nil {
+	if h.schedulingUI.SetEngagement == nil {
 		h.renderError(w, http.StatusNotFound)
 		return
 	}
@@ -259,16 +299,16 @@ func (h *Handler) schedulingSetEngagement(w http.ResponseWriter, r *http.Request
 		return
 	}
 	workspace := identity.ParseWorkspaceIDOrZero(r.PathValue("workspaceId"))
-	err := h.scheduling.SetEngagement(r.Context(), actor, workspace, scheduling.ParseBookingID(r.PathValue("bookingId")), webEngagementID(r.FormValue("engagement_id")))
-	if errors.Is(err, scheduling.ErrNotFound) && !actor.Permissions["bookings:read"] {
+	err := h.schedulingUI.SetEngagement(r.Context(), actor, workspace, catalogscheduling.ParseBookingID(r.PathValue("bookingId")), webEngagementID(r.FormValue("engagement_id")))
+	if errors.Is(err, catalogscheduling.ErrNotFound) && !actor.Permissions["bookings:read"] {
 		err = nil
 	}
 	switch {
 	case errors.Is(err, identity.ErrForbidden):
 		h.renderError(w, http.StatusForbidden)
-	case errors.Is(err, scheduling.ErrNotFound):
+	case errors.Is(err, catalogscheduling.ErrNotFound):
 		h.renderError(w, http.StatusNotFound)
-	case errors.Is(err, scheduling.ErrInvalidInput):
+	case errors.Is(err, catalogscheduling.ErrInvalidInput):
 		h.renderError(w, http.StatusUnprocessableEntity)
 	case err != nil:
 		h.renderError(w, http.StatusInternalServerError)

@@ -34,7 +34,7 @@ func (h *Handler) intakeEmailAuthorityMutation(w http.ResponseWriter, r *http.Re
 }
 
 func (h *Handler) authorityPage(w http.ResponseWriter, r *http.Request, intake bool) {
-	if (intake && h.intake == nil) || (!intake && h.scheduling == nil) {
+	if (intake && h.intake == nil) || (!intake && h.schedulingUI.ReminderStatus == nil) {
 		h.renderError(w, http.StatusNotFound)
 		return
 	}
@@ -51,7 +51,7 @@ func (h *Handler) authorityPage(w http.ResponseWriter, r *http.Request, intake b
 }
 
 func (h *Handler) authorityMutation(w http.ResponseWriter, r *http.Request, intake bool) {
-	if (intake && h.intake == nil) || (!intake && h.scheduling == nil) {
+	if (intake && h.intake == nil) || (!intake && h.schedulingUI.SetReminderAuthority == nil) {
 		h.renderError(w, http.StatusNotFound)
 		return
 	}
@@ -95,7 +95,7 @@ func (h *Handler) authorityMutation(w http.ResponseWriter, r *http.Request, inta
 	if intake {
 		err = h.intake.SetIntakeEmailAuthority(r.Context(), principal, workspace, token)
 	} else {
-		err = h.scheduling.SetReminderAuthority(r.Context(), principal, workspace, user, token)
+		err = h.schedulingUI.SetReminderAuthority(r.Context(), principal, workspace, user, token)
 	}
 	if err != nil {
 		if errors.Is(err, identity.ErrForbidden) || errors.Is(err, identity.ErrNotFound) {
@@ -140,7 +140,7 @@ func (h *Handler) renderAuthority(w http.ResponseWriter, r *http.Request, princi
 		page.Retried = r.URL.Query().Get("retried") == "1"
 		page.RetryFailed = status == http.StatusUnprocessableEntity && r.FormValue("action") == "retry"
 	} else {
-		reminder, err := h.scheduling.ReminderStatus(r.Context(), principal, principal.WorkspaceID)
+		reminder, err := h.schedulingUI.ReminderStatus(r.Context(), principal, principal.WorkspaceID)
 		if err != nil {
 			h.renderError(w, http.StatusInternalServerError)
 			return

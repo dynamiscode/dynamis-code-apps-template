@@ -50,6 +50,7 @@ type Handler struct {
 	currencyService *currency.Service
 	transactions    *transactions.Service
 	scheduling      *scheduling.Service
+	schedulingUI    SchedulingUI
 	clients         *clients.Service
 	engagement      *engagement.Service
 	intake          *intake.Service

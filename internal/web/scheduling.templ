@@ -2,6 +2,7 @@ package web
 
 import "example.com/dynamis-code/apps-template/internal/identity"
 import "example.com/dynamis-code/apps-template/internal/scheduling"
+import catalogscheduling "example.com/dynamis-code/apps-template/internal/scheduling/catalog"
 import "example.com/dynamis-code/apps-template/internal/catalog"
 import molecules "example.com/dynamis-code/apps-template/internal/web/components/molecules"
 import templates "example.com/dynamis-code/apps-template/internal/web/components/templates"
@@ -37,7 +38,7 @@ templ schedulingUser(data viewmodel.PageData, members []identity.MemberSummary, 
  }
 }
 
-templ schedulingEngagement(data viewmodel.PageData, options []scheduling.EngagementOption, selected, id string) {
+templ schedulingEngagement(data viewmodel.PageData, options []SchedulingEngagementOption, selected, id string) {
  @molecules.EntryField(molecules.EntryFieldProps{ID: id, Label: data.T("scheduling.engagement"), Value: selected, SearchLabel: data.T("ui.search")}) {
   <select id={ id } class="select select-bordered" name="engagement_id" data-entry-picker>
    <option value="">{ data.T("scheduling.no_engagement") }</option>
@@ -48,7 +49,7 @@ templ schedulingEngagement(data viewmodel.PageData, options []scheduling.Engagem
  }
 }
 
-templ schedulingPage(data viewmodel.PageData, resources []scheduling.Resource, zone string, members []identity.MemberSummary, bookings map[scheduling.ResourceID][]scheduling.Booking, history map[scheduling.BookingID][]scheduling.BookingMove, entries []catalog.Entry, engagements []scheduling.EngagementOption, principal identity.Principal, canChangeEngagement bool, invalid bool, draft schedulingDraft) {
+templ schedulingPage(data viewmodel.PageData, resources []scheduling.Resource, zone string, members []identity.MemberSummary, bookings map[scheduling.ResourceID][]SchedulingBooking, history map[catalogscheduling.BookingID][]catalogscheduling.BookingMove, entries []catalog.Entry, engagements []SchedulingEngagementOption, principal identity.Principal, canChangeEngagement bool, invalid bool, draft schedulingDraft) {
  @templates.DashboardShell(data, templates.DashboardHome) {
   @molecules.PageHeading(data.T("scheduling.title"), "")
   if data.Saved {
@@ -126,7 +127,7 @@ templ schedulingPage(data viewmodel.PageData, resources []scheduling.Resource, z
        <ul>
         for _, booking := range bookings[resource.ID] {
          <li>
-          if principal.Permissions["bookings:update"] && principal.Permissions["working_hours:read"] && booking.Status != scheduling.BookingCancelled && booking.Status != scheduling.BookingNoShow {
+          if principal.Permissions["bookings:update"] && principal.Permissions["working_hours:read"] && booking.Status != catalogscheduling.BookingCancelled && booking.Status != catalogscheduling.BookingNoShow {
            {{ savedStart := booking.Start.Format("2006-01-02T15:04") }}
            {{ moveStart := savedStart }}
            {{ moveDraft := draft.action == "move" && draft.bookingID == booking.ID.String() }}
@@ -164,9 +165,9 @@ templ schedulingPage(data viewmodel.PageData, resources []scheduling.Resource, z
           }
           for _, option := range engagements {
            if booking.EngagementID != nil && *booking.EngagementID == option.ID {
-            <a class="btn btn-outline btn-sm h-auto min-h-8 max-w-full whitespace-normal break-words" href={ templ.SafeURL("/workspaces/"+data.Workspace.ID.String()+"/clients/"+option.ClientID.String()) }>{ option.Label }</a>
+            <a class="btn btn-outline btn-sm h-auto min-h-8 max-w-full whitespace-normal break-words" href={ templ.SafeURL(option.ClientURL) }>{ option.Label }</a>
            }
-          }
+           }
           if principal.Permissions["bookings:update"] && canChangeEngagement && len(engagements) > 0 {
            <form method="post" action={ templ.SafeURL("/workspaces/"+data.Workspace.ID.String()+"/scheduling/bookings/"+booking.ID.String()+"/engagement") } data-confirm-select>
             <input type="hidden" name="csrf" value={ data.CSRF }/>
@@ -179,7 +180,7 @@ templ schedulingPage(data viewmodel.PageData, resources []scheduling.Resource, z
             @confirmSelectDialog(data, data.T("scheduling.engagement"))
            </form>
           }
-          if principal.Permissions["bookings:update"] && booking.Status == scheduling.BookingBooked {
+          if principal.Permissions["bookings:update"] && booking.Status == catalogscheduling.BookingBooked {
            <form method="post" action={ templ.SafeURL("/workspaces/"+data.Workspace.ID.String()+"/scheduling/"+resource.ID.String()+"/bookings/"+booking.ID.String()+"/status") } class="flex flex-wrap gap-2">
             <input type="hidden" name="csrf" value={ data.CSRF }/>
             <button class="btn btn-sm" name="status" value="done">{ data.T("scheduling.done") }</button>
