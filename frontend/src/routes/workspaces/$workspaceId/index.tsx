@@ -1,6 +1,6 @@
 import { createFileRoute, getRouteApi } from '@tanstack/react-router'
-import type { HomeActivity, WorkspaceHome } from '../../server/private-ui-types'
-import { loadWorkspaceHome } from '../../server/workspace-home'
+import type { HomeActivity, WorkspaceHome } from '../../../server/private-ui-types'
+import { loadWorkspaceHome } from '../../../server/workspace-home'
 
 type Locale = 'en' | 'es'
 
@@ -33,7 +33,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
 
 const rootApi = getRouteApi('__root__')
 
-export const Route = createFileRoute('/workspaces/$workspaceId')({
+export const Route = createFileRoute('/workspaces/$workspaceId/')({
   loader: ({ params }) => {
     const workspaceId = Number(params.workspaceId)
     if (!Number.isInteger(workspaceId) || workspaceId <= 0) return Promise.resolve({ status: 'denied' as const })
