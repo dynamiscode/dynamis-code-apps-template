@@ -1,6 +1,8 @@
 import { createFileRoute } from '@tanstack/react-router'
+import { loadCurrentSession } from '../server/session'
 
 export const Route = createFileRoute('/')({
+  loader: () => loadCurrentSession(),
   component: Home,
 })
 

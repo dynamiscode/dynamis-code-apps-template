@@ -1,0 +1,87 @@
+# Private UI API contract
+
+**Status:** Accepted target design. Not implemented.
+
+This contract defines the TanStack-to-Go trust boundary, session forwarding, CSRF handling, and shared HTTP behavior. Page-specific resource and command schemas belong in the separate OpenAPI contract as the route tickets define them.
+
+## Keep the Go API private
+
+TanStack Start is the only public browser origin. The Go UI API uses `/_internal/ui/v1` and is reachable only through the deployment's private service network. A path prefix does not make an API private.
+
+Every TanStack-to-Go request carries a separate service credential:
+
+```http
+Authorization: Bearer <tanstack-service-credential>
+```
+
+Use a high-entropy credential for each environment. Keep it in server-side configuration, never in browser data or logs. Require both private network access and this credential, including for login and other unauthenticated-user operations. Do not use mTLS in the baseline.
+
+Keep the existing public REST API at `/api/v1` unchanged. Store the target private OpenAPI document at `api/private-ui-openapi.json`. Generate TypeScript types from that document. Keep Go handlers handwritten and use a small server-only TanStack fetch adapter; do not generate a full client.
+
+The private API accepts JSON. It does not enable browser CORS. TanStack server functions call it from the server, not from the browser.
+
+## Forward Go-owned sessions
+
+Go creates random session and CSRF secrets. It stores only their SHA-256 hashes. Go remains authoritative for session expiry, revocation, identity, current workspace membership, and permission checks. Do not send signed user, workspace, role, or permission claims from TanStack.
+
+The current Go session policy has a 24-hour default lifetime, a 30-day maximum, and a limit of 10 active sessions per user. Keep those limits. Go returns the actual `expiresAt`; TanStack does not extend it or implement sliding renewal.
+
+After local login, MFA completion, or OIDC callback, Go returns the raw session and CSRF secrets only to the authenticated TanStack service over the private API. The response is `no-store`. TanStack consumes the values and sets these browser cookies:
+
+| Cookie | Value | Flags |
+| --- | --- | --- |
+| `__Host-session` | Go-issued opaque session secret | `Secure; HttpOnly; SameSite=Lax; Path=/`; no `Domain` |
+| `__Host-csrf` | Go-issued session-bound CSRF secret | `Secure; HttpOnly; SameSite=Lax; Path=/`; no `Domain` |
+
+Set each cookie expiry no later than Go's `expiresAt`. Never serialize either secret in a server-function result, page data, or browser response body. The `__Host-` prefix requires `Secure`, `Path=/`, and no `Domain` attribute.
+
+For an authenticated Go request, TanStack forwards only the session cookie:
+
+```http
+Cookie: session=<opaque-session-secret>
+```
+
+Do not forward the browser's complete `Cookie` header. Do not send the browser cookie to the public Go API. The private API must authenticate the service credential and the Go session independently.
+
+For logout, Go revokes the current session. TanStack clears both browser cookies even if Go reports that the session has already expired or been revoked.
+
+## Verify CSRF on every mutation
+
+Private UI API resource `GET`, `HEAD`, and `OPTIONS` operations are read-only. OIDC initiation and callback are separate protocol routes. They may create or consume short-lived transaction state and rely on Go's state, nonce, and PKCE checks. Every authenticated `POST`, `PUT`, `PATCH`, or `DELETE` requires a CSRF token.
+
+TanStack reads `__Host-csrf` on the server and includes its value in authenticated SSR loader data. The React client sends that value explicitly in `X-CSRF-Token` for each mutation. TanStack requires the request `Origin` to match the configured public origin exactly, then forwards the explicit header to Go:
+
+```http
+X-CSRF-Token: <session-bound-csrf-secret>
+```
+
+Go verifies the token against the current session's stored hash. TanStack must not copy the CSRF cookie into the request header automatically. Doing so would make a cross-site request appear to carry a token supplied by the user.
+
+Require the exact configured origin for unauthenticated state-changing browser requests, including login. OIDC uses Go-owned state, nonce, PKCE, and short-lived flow cookies. SameSite cookies are defense in depth, not a replacement for origin and token checks.
+
+## Authorize every private operation in Go
+
+For every request, Go authenticates the service credential, validates the opaque session when present, and evaluates current identity, membership, and permissions. A permission change or session revocation takes effect on the next request. A workspace ID or user ID in a request selects a resource; it does not grant access to that resource.
+
+Protect each TanStack server function that reads or mutates private data. A route guard can improve navigation, but it does not protect the server-function endpoint.
+
+TanStack proxies local login, MFA, OIDC initiation, and OIDC callbacks. Go owns credential checks, MFA challenges, OIDC state and PKCE validation, and session creation. TanStack forwards Go's approved provider redirect and required short-lived flow cookies. The callback may return only to a safe same-origin route. The browser never calls Go directly and never sees the Go service address.
+
+## Return JSON and preserve Go errors
+
+Use JSON for successful resource responses and `application/problem+json` for errors. Reuse RFC 9457 Problem Details with the existing `type`, `status`, `detail`, `instance`, `code`, and `requestId` fields. The BFF preserves Go's status and problem body.
+
+- On an authenticated operation, `401` means the session is missing, expired, or revoked. Clear both cookies. SSR pages redirect to sign-in; server functions return `401`.
+- Login and MFA credential or challenge failures do not clear an existing session. Render the relevant authentication error.
+- `403` means CSRF validation or authorization failed. Do not clear a valid session.
+- Preserve Go's `404` concealment and all other conflict, validation, and dependency error codes.
+
+Set `Cache-Control: private, no-store` on authenticated API responses, authenticated SSR responses, and authentication responses. Never log cookies, CSRF values, session secrets, service credentials, passwords, or authorization headers. Preserve or generate `X-Request-ID` for correlation.
+
+## Stream protected data through the BFF
+
+Go authorizes file downloads and event streams. TanStack forwards their response streams without buffering the full body. Go sets the content headers and filters events. Protected streams use `private, no-store`; the browser does not access the Go service directly.
+
+## Minimum implementation proof
+
+Use focused behavior checks for service-auth rejection, expired or revoked sessions, missing or invalid CSRF, current-permission changes, signed-out SSR, and one representative BFF mutation. Do not add a page-by-page end-to-end suite.

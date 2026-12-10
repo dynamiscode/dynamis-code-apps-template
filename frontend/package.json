@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "vite build",
-    "start": "node .output/server/index.mjs"
+    "start": "node .output/server/index.mjs",
+    "generate:private-ui-types": "openapi-typescript ../api/private-ui-openapi.json -o src/server/private-ui-schema.d.ts"
   },
   "dependencies": {
     "@tanstack/react-router": "1.171.0",
@@ -15,6 +16,7 @@
   },
   "devDependencies": {
     "@vitejs/plugin-react": "6.3.1",
+    "openapi-typescript": "7.13.0",
     "vite": "8.4.2"
   }
 }

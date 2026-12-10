@@ -1,0 +1,41 @@
+{
+  "openapi": "3.1.0",
+  "info": { "title": "Dynamis private UI API", "version": "1.0.0" },
+  "servers": [{ "url": "/_internal/ui/v1" }],
+  "security": [{ "ServiceCredential": [] }],
+  "paths": {
+    "/session": {
+      "get": {
+        "operationId": "getCurrentSession",
+        "security": [{ "ServiceCredential": [], "SessionCookie": [] }],
+        "responses": {
+          "200": { "description": "Current authenticated session", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Session" } } } },
+          "401": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/account/locale": {
+      "patch": {
+        "operationId": "setAccountLocale",
+        "security": [{ "ServiceCredential": [], "SessionCookie": [] }],
+        "parameters": [
+          { "name": "Origin", "in": "header", "required": true, "schema": { "type": "string" } },
+          { "name": "X-CSRF-Token", "in": "header", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["locale"], "properties": { "locale": { "type": "string", "enum": ["en", "es"] } }, "additionalProperties": false } } } },
+        "responses": { "204": { "description": "Locale updated" }, "401": { "$ref": "#/components/responses/Problem" }, "403": { "$ref": "#/components/responses/Problem" } }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "ServiceCredential": { "type": "http", "scheme": "bearer" },
+      "SessionCookie": { "type": "apiKey", "in": "cookie", "name": "session" }
+    },
+    "schemas": {
+      "Session": { "type": "object", "required": ["userId", "sessionId", "expiresAt"], "properties": { "userId": { "type": "integer" }, "sessionId": { "type": "string" }, "expiresAt": { "type": "string", "format": "date-time" } }, "additionalProperties": false },
+      "Problem": { "type": "object", "required": ["type", "title", "status", "detail", "instance", "code", "requestId"], "properties": { "type": { "type": "string" }, "title": { "type": "string" }, "status": { "type": "integer" }, "detail": { "type": "string" }, "instance": { "type": "string" }, "code": { "type": "string" }, "requestId": { "type": "string" } }, "additionalProperties": false }
+    },
+    "responses": { "Problem": { "description": "RFC 9457 problem details", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } } }
+  }
+}

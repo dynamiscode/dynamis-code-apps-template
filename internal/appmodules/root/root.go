@@ -24,6 +24,7 @@ import (
 	"example.com/dynamis-code/apps-template/internal/bootstrap"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 	"example.com/dynamis-code/apps-template/internal/platform/database"
+	"example.com/dynamis-code/apps-template/internal/uiapi"
 )
 
 type handlerSlot struct{ handler http.Handler }
@@ -94,7 +95,10 @@ func compose(shared *base.Services, slot *handlerSlot, cfg config.RootConfig) er
 	if err != nil {
 		return fmt.Errorf("compose root web: %w", err)
 	}
-	slot.handler = handler
+	mux := http.NewServeMux()
+	mux.Handle("/_internal/ui/v1/", uiapi.New(shared.Identity, cfg.PrivateUIServiceCredential, cfg.PublicURL))
+	mux.Handle("/", handler)
+	slot.handler = mux
 	return shared.RegisterWorker(workspaceLifecycleWorker(shared, fileServices.Files))
 }
 func workspaceLifecycleWorker(shared *base.Services, fileService interface {

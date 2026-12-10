@@ -1,12 +1,16 @@
 package config
 
-import "os"
+import (
+	"os"
+	"strings"
+)
 
 type RootConfig struct {
 	Config
 	AgentConfig
 	FilesConfig
 	ClientsConfig
+	PrivateUIServiceCredential string
 }
 
 func Load() (RootConfig, error) {
@@ -34,5 +38,6 @@ func LoadRootFrom(lookup LookupEnv) (RootConfig, error) {
 	}
 	return RootConfig{
 		Config: shared, AgentConfig: agent, FilesConfig: files, ClientsConfig: clients,
+		PrivateUIServiceCredential: strings.TrimSpace(valueOrDefault(lookup, "PRIVATE_UI_SERVICE_CREDENTIAL", "")),
 	}, nil
 }
