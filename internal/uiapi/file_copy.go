@@ -26,6 +26,7 @@ type fileCopyService interface {
 	AcknowledgeBrowserOperation(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, fileID appfiles.FileID) error
 	ListOwnerExportPage(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, input appfiles.ListInput) (appfiles.Page, error)
 	OpenOwnerExport(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, fileID appfiles.FileID) (appfiles.File, io.ReadCloser, error)
+	ListPage(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, input appfiles.ListInput) (appfiles.Page, error)
 }
 
 type fileCopyContextJSON struct {

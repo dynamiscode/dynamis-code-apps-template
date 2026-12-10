@@ -35,6 +35,20 @@ type fakeFileCopy struct {
 	ackErr          error
 	cancelledID     appfiles.FileID
 	acknowledgedID  appfiles.FileID
+	listErr         error
+	listInput       appfiles.ListInput
+}
+
+func (f *fakeFileCopy) ListPage(_ context.Context, _ identity.Principal, _ identity.WorkspaceID, input appfiles.ListInput) (appfiles.Page, error) {
+	f.listInput = input
+	if f.listErr != nil {
+		return appfiles.Page{}, f.listErr
+	}
+	mimeTwo := "text/plain"
+	return appfiles.Page{Total: 2, Files: []appfiles.File{
+		{ID: 8, OriginalName: "report.txt", Size: 11, DetectedMIME: &mimeTwo, Status: appfiles.Ready, CreatedAt: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)},
+		{ID: 9, OriginalName: "photo.png", Size: 42, Status: appfiles.Ready, CreatedAt: time.Date(2026, 1, 1, 3, 4, 5, 0, time.UTC)},
+	}}, nil
 }
 
 func (f *fakeFileCopy) ListOwnerExportPage(_ context.Context, _ identity.Principal, _ identity.WorkspaceID, input appfiles.ListInput) (appfiles.Page, error) {
