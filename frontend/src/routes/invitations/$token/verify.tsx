@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import { completeInvitationProof, loadInvitationProof } from '../../../server/invitation-proof'
-import { handleNativeInvitationProof } from '../../../server/native-invitation-proof'
 
 const unavailableMessage =
   'This invitation link is unavailable. It may have expired, been revoked, or already been used. The inviter\'s authority or the offered roles may also have changed. Ask the inviter to review the access and send a new invitation.'
 
 export const Route = createFileRoute('/invitations/$token/verify')({
-  server: { handlers: { POST: ({ request, params }) => handleNativeInvitationProof(request, params.token, false) } },
+  // Keep the private API adapter out of the client bundle.
+  server: { handlers: { POST: async ({ request, params }) => (await import('../../../server/native-invitation-proof')).handleNativeInvitationProof(request, params.token, false) } },
   loader: ({ params }) => loadInvitationProof({ data: { token: params.token } }),
   head: () => ({ meta: [{ title: 'Workspace invitation' }] }),
   component: InvitationProofPage,

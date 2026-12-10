@@ -4,7 +4,6 @@ import {
   acceptOwnership,
   beginOwnershipOIDC,
   cancelOwnership,
-  handleOwnershipForm,
   leaveWorkspace,
   loadOwnershipContext,
   proposeOwnership,
@@ -78,7 +77,8 @@ const LABELS: Record<Locale, Record<string, string>> = {
 const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/ownership')({
-  server: { handlers: { POST: ({ request, params }) => handleOwnershipForm(request, Number(params.workspaceId)) } },
+  // A static import of the native handler exposes server-only dependencies to the client bundle.
+  server: { handlers: { POST: async ({ request, params }) => (await import('../../../../server/ownership')).handleOwnershipForm(request, Number(params.workspaceId)) } },
   head: () => ({ meta: [{ title: 'Ownership and membership' }] }),
   validateSearch: (search: Record<string, unknown>) => ({
     memberId: typeof search.memberId === 'string' ? search.memberId : typeof search.member_id === 'string' ? search.member_id : undefined,

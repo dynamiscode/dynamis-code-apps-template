@@ -1,3 +1,4 @@
+import { createServerOnlyFn } from '@tanstack/react-start'
 import { getCookies } from '@tanstack/react-start/server'
 import { privateUIFetch, publicOrigin, readProblem } from './private-ui'
 import type { RecoveryCodesResult, TOTPEnrollment } from './private-ui-types'
@@ -6,7 +7,7 @@ import { clearSessionCookies } from './session'
 const escape = (value: string) => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;')
 const hidden = (name: string, value: string) => `<input type="hidden" name="${escape(name)}" value="${escape(value)}">`
 
-export async function handleSecurityForm(request: Request): Promise<Response> {
+export const handleSecurityForm = createServerOnlyFn(async (request: Request): Promise<Response> => {
   const cookies = getCookies()
   const session = cookies['__Host-session']
   const redirect = (location: string) => new Response(null, { status: 303, headers: { Location: location, 'Cache-Control': 'private, no-store' } })
@@ -62,4 +63,4 @@ export async function handleSecurityForm(request: Request): Promise<Response> {
   }
   const result = (await response.json()) as RecoveryCodesResult
   return page(`<h2>Recovery codes</h2><p>Store these codes safely. Each code can only be used once.</p><ul>${result.recoveryCodes.map((code) => `<li><code>${escape(code)}</code></li>`).join('')}</ul>`)
-}
+})

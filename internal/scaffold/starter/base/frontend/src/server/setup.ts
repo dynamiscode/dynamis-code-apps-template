@@ -1,4 +1,4 @@
-import { createServerFn } from '@tanstack/react-start'
+import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { deleteCookie, getCookies, getRequestHeader, setCookie, setResponseHeader } from '@tanstack/react-start/server'
 import type { CreateFirstOwnerRequest, CreateFirstOwnerResponse, Problem, SetupStatus } from './private-ui-types'
 import { privateUIFetch, publicOrigin, readProblem } from './private-ui'
@@ -36,7 +36,7 @@ export type CreateFirstOwnerInput = CreateFirstOwnerRequest & { csrf: string }
 
 export type CreateFirstOwnerResult = { status: number; problem: Problem | null }
 
-async function submitFirstOwner(data: CreateFirstOwnerInput): Promise<CreateFirstOwnerResult> {
+const submitFirstOwner = createServerOnlyFn(async (data: CreateFirstOwnerInput): Promise<CreateFirstOwnerResult> => {
     setResponseHeader('Cache-Control', 'private, no-store')
     const { csrf, ...body } = data
     const response = await privateUIFetch({
@@ -65,13 +65,13 @@ async function submitFirstOwner(data: CreateFirstOwnerInput): Promise<CreateFirs
       return { status: response.status, problem: null }
     }
     return { status: response.status, problem: (await readProblem(response)) ?? null }
-}
+})
 
 export const createFirstOwner = createServerFn({ method: 'POST' })
   .validator((input: CreateFirstOwnerInput) => input)
   .handler(async ({ data }) => submitFirstOwner(data))
 
-export async function handleSetupForm(request: Request): Promise<Response> {
+export const handleSetupForm = createServerOnlyFn(async (request: Request): Promise<Response> => {
   const redirect = (location: string) => new Response(null, {
     status: 303,
     headers: { Location: location, 'Cache-Control': 'private, no-store' },
@@ -114,4 +114,4 @@ export async function handleSetupForm(request: Request): Promise<Response> {
   } catch {
     return redirect('/setup?error=invalid')
   }
-}
+})

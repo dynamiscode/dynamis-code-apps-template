@@ -1,4 +1,4 @@
-import { createServerFn } from '@tanstack/react-start'
+import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type { Problem, UpdateWorkspaceEmailSettingsRequest, WorkspaceEmailSettings } from './private-ui-types'
 import { privateUIFetch, publicOrigin, readProblem } from './private-ui'
@@ -57,7 +57,7 @@ export const updateWorkspaceEmailSettings = createServerFn({ method: 'POST' })
     return { status: response.status, email: (await response.json()) as WorkspaceEmailSettings, problem: null }
   })
 
-export async function handleWorkspaceEmailForm(request: Request, workspaceId: number): Promise<Response> {
+export const handleWorkspaceEmailForm = createServerOnlyFn(async (request: Request, workspaceId: number): Promise<Response> => {
   const base = `/workspaces/${workspaceId}/settings/email`
   const cookies = getCookies()
   if (!publicOrigin || request.headers.get('origin') !== publicOrigin) return new Response('Forbidden', { status: 403, headers: { 'Cache-Control': 'private, no-store' } })
@@ -88,4 +88,4 @@ export async function handleWorkspaceEmailForm(request: Request, workspaceId: nu
   const code = problem?.code ?? 'failed'
   const query = response.ok ? 'saved=1' : `error=${encodeURIComponent(code)}`
   return new Response(null, { status: 303, headers: { Location: `${base}?${query}`, 'Cache-Control': 'private, no-store' } })
-}
+})

@@ -1,4 +1,4 @@
-import { createServerFn } from '@tanstack/react-start'
+import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { deleteCookie, getCookies, getRequestHeader, setCookie, setResponseHeader } from '@tanstack/react-start/server'
 import type {
   OwnershipMutationResult,
@@ -47,7 +47,7 @@ export const loadOwnershipContext = createServerFn({ method: 'GET' })
 export type OwnershipOutcome =
   | { status: number; result: OwnershipMutationResult | null; problem: Problem | null }
 
-async function ownershipPost(path: string, csrf: string, body: string | undefined): Promise<OwnershipOutcome> {
+const ownershipPost = createServerOnlyFn(async (path: string, csrf: string, body: string | undefined): Promise<OwnershipOutcome> => {
   setResponseHeader('Cache-Control', 'private, no-store')
   const cookies = getCookies()
   const response = await privateUIFetch({
@@ -66,7 +66,7 @@ async function ownershipPost(path: string, csrf: string, body: string | undefine
   // The OIDC proof is single-use; drop it once Go has consumed it.
   deleteCookie('ownership_reauth', { path: '/', secure: true, httpOnly: true, sameSite: 'lax' })
   return { status: response.status, result, problem: null }
-}
+})
 
 type MutationInput = { workspaceId: number; confirm: boolean; csrf: string; password?: string }
 
@@ -117,7 +117,7 @@ function isHttpRedirect(value: string): boolean {
 // instead of establishing a session.
 type OIDCInput = { workspaceId: number; operation: 'propose' | 'accept'; memberId?: number; csrf: string }
 
-async function startOwnershipOIDC(data: OIDCInput): Promise<OwnershipOIDCOutcome> {
+const startOwnershipOIDC = createServerOnlyFn(async (data: OIDCInput): Promise<OwnershipOIDCOutcome> => {
     setResponseHeader('Cache-Control', 'private, no-store')
     const cookies = getCookies()
     const response = await privateUIFetch({
@@ -147,13 +147,13 @@ async function startOwnershipOIDC(data: OIDCInput): Promise<OwnershipOIDCOutcome
     setCookie('oidc_nonce', begin.nonce, options)
     setCookie('oidc_return', begin.returnTo, options)
     return { outcome: 'redirect', authorizeUrl: begin.authorizeUrl }
-}
+})
 
 export const beginOwnershipOIDC = createServerFn({ method: 'POST' })
   .validator((input: OIDCInput) => input)
   .handler(async ({ data }) => startOwnershipOIDC(data))
 
-export async function handleOwnershipForm(request: Request, workspaceId: number): Promise<Response> {
+export const handleOwnershipForm = createServerOnlyFn(async (request: Request, workspaceId: number): Promise<Response> => {
   const base = `/workspaces/${workspaceId}/settings/ownership`
   const cookies = getCookies()
   const headers = { 'Cache-Control': 'private, no-store' }
@@ -181,4 +181,4 @@ export async function handleOwnershipForm(request: Request, workspaceId: number)
   if (action === 'leave') return redirectTo('/?membership=left')
   if (action === 'cancel') return redirectTo(`${base}?cancelled=1`)
   return redirectTo(`${base}${result.result.notificationFailed ? '?notificationFailed=1' : ''}`)
-}
+})

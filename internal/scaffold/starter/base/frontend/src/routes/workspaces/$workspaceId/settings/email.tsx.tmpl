@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, useRouter } from '@tanstack/react-router'
-import { handleWorkspaceEmailForm, loadWorkspaceEmailSettings, updateWorkspaceEmailSettings } from '../../../../server/workspace-email'
+import { loadWorkspaceEmailSettings, updateWorkspaceEmailSettings } from '../../../../server/workspace-email'
 
 type Locale = 'en' | 'es'
 type Provider = 'smtp' | 'resend' | 'postmark'
@@ -91,7 +91,8 @@ const LABELS: Record<Locale, Record<string, string>> = {
 const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/email')({
-  server: { handlers: { POST: ({ request, params }) => handleWorkspaceEmailForm(request, Number(params.workspaceId)) } },
+  // A static import of the native handler exposes server-only dependencies to the client bundle.
+  server: { handlers: { POST: async ({ request, params }) => (await import('../../../../server/workspace-email')).handleWorkspaceEmailForm(request, Number(params.workspaceId)) } },
   validateSearch: (search: Record<string, unknown>) => ({
     saved: search.saved === '1',
     error: typeof search.error === 'string' ? search.error : undefined,

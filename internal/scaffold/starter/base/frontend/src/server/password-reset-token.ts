@@ -1,4 +1,4 @@
-import { createServerFn } from '@tanstack/react-start'
+import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type { CompletePasswordResetRequest, PasswordResetTokenStatus } from './private-ui-types'
 import { privateUIFetch, readProblem } from './private-ui'
@@ -69,7 +69,7 @@ export const completePasswordReset = createServerFn({ method: 'POST' })
     }
   })
 
-export async function handlePasswordResetTokenForm(request: Request, token: string): Promise<Response> {
+export const handlePasswordResetTokenForm = createServerOnlyFn(async (request: Request, token: string): Promise<Response> => {
   let state = 'error'
   try {
     const form = await request.formData()
@@ -109,4 +109,4 @@ export async function handlePasswordResetTokenForm(request: Request, token: stri
       'Referrer-Policy': 'no-referrer',
     },
   })
-}
+})

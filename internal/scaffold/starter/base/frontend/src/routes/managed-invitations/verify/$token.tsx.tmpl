@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import { completeManagedInvitationProof, loadManagedInvitationProof } from '../../../server/managed-invitation-proof'
-import { handleNativeInvitationProof } from '../../../server/native-invitation-proof'
 
 const unavailableMessage =
   'This invitation is unavailable. Ask the sender for a new invitation.'
@@ -9,7 +8,8 @@ const failedMessage =
   'The account could not be created. The link may have expired or the account may already exist.'
 
 export const Route = createFileRoute('/managed-invitations/verify/$token')({
-  server: { handlers: { POST: ({ request, params }) => handleNativeInvitationProof(request, params.token, true) } },
+  // Keep the private API adapter out of the client bundle.
+  server: { handlers: { POST: async ({ request, params }) => (await import('../../../server/native-invitation-proof')).handleNativeInvitationProof(request, params.token, true) } },
   loader: ({ params }) => loadManagedInvitationProof({ data: { token: params.token } }),
   head: () => ({ meta: [{ title: 'Workspace invitation' }] }),
   component: ManagedInvitationProofPage,
