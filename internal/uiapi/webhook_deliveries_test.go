@@ -22,6 +22,16 @@ func (f fakeWebhookDeliveries) List(_ context.Context, _ identity.Principal, _ i
 	return []webhooks.Webhook{f.webhook}, nil
 }
 
+func (f fakeWebhookDeliveries) SecretKeyConfigured() bool { return true }
+func (f fakeWebhookDeliveries) Create(context.Context, identity.Principal, identity.WorkspaceID, webhooks.CreateInput, identity.AuditContext) (webhooks.NewWebhook, error) {
+	return webhooks.NewWebhook{}, nil
+}
+func (f fakeWebhookDeliveries) Delete(context.Context, identity.Principal, identity.WorkspaceID, webhooks.WebhookID, identity.AuditContext) error {
+	return nil
+}
+func (f fakeWebhookDeliveries) RotateSecret(context.Context, identity.Principal, identity.WorkspaceID, webhooks.WebhookID, identity.AuditContext) (string, error) {
+	return "", nil
+}
 func (f fakeWebhookDeliveries) ListDeliveries(_ context.Context, _ identity.Principal, _ identity.WorkspaceID, id webhooks.WebhookID) ([]webhooks.Delivery, error) {
 	if id != f.webhook.ID {
 		return nil, webhooks.ErrNotFound

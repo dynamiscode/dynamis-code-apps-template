@@ -123,7 +123,7 @@ export const loadInvitationContinuation = createServerFn({ method: 'GET' }).hand
 )
 
 export type AcceptInvitationContinuationOutcome =
-  | { outcome: 'accepted'; workspaceId: string; notificationFailed: boolean }
+  | { outcome: 'accepted'; workspaceId: number; notificationFailed: boolean }
   | { outcome: 'signed-out' }
   | { outcome: 'unavailable' }
   | { outcome: 'refused'; code: string; detail: string | undefined }

@@ -136,7 +136,7 @@ function InvitationContinuationPage() {
       switch (result.outcome) {
         case 'accepted':
           if (result.notificationFailed) {
-            setNotice(result.workspaceId)
+            setNotice(String(result.workspaceId))
             return
           }
           window.location.href = `/workspaces/${encodeURIComponent(result.workspaceId)}`

@@ -1,7 +1,6 @@
 package uiapi
 
 import (
-	"context"
 	"errors"
 	"net/http"
 	"strconv"
@@ -9,18 +8,6 @@ import (
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/webhooks"
 )
-
-type webhookDeliveryService interface {
-	List(context.Context, identity.Principal, identity.WorkspaceID) ([]webhooks.Webhook, error)
-	ListDeliveries(context.Context, identity.Principal, identity.WorkspaceID, webhooks.WebhookID) ([]webhooks.Delivery, error)
-}
-
-// WithWebhooks enables the webhook delivery history read backed by the
-// webhooks service. Without it the operation stays unavailable (404),
-// matching the legacy page when no webhook service is composed.
-func WithWebhooks(service webhookDeliveryService) Option {
-	return func(h *Handler) { h.webhooks = service }
-}
 
 type webhookDeliveryJSON struct {
 	ID             int64  `json:"id"`

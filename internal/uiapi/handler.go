@@ -42,10 +42,10 @@ type Handler struct {
 	mcpResource           string
 	files                 fileCopyService
 	managedConnections    managedConnectionService
-	webhooks              webhookDeliveryService
 	inviteMailer          appmail.Sender
 	inviteCatalog         *i18n.Catalog
 	invitePublicURL       string
+	webhooks              webhookService
 }
 
 // Option configures optional Handler dependencies.
@@ -119,6 +119,13 @@ func WithInvitationDelivery(mailer appmail.Sender, catalog *i18n.Catalog, public
 func WithManagedConnections(service managedConnectionService) Option {
 	return func(h *Handler) { h.managedConnections = service }
 }
+
+// WithWebhooks enables the workspace webhook operations backed by the
+// legacy webhook service. Without it the operations stay unavailable (404),
+// matching the legacy page registration.
+func WithWebhooks(service webhookService) Option {
+	return func(h *Handler) { h.webhooks = service }
+}
 func New(auth *identity.Service, serviceCredential, publicOrigin string, opts ...Option) http.Handler {
 	return newHandler(auth, nil, serviceCredential, publicOrigin, opts)
 }
@@ -155,6 +162,11 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 	mux.HandleFunc("POST "+prefix+"/invitations/proof/check", h.invitationProofCheck)
 	mux.HandleFunc("POST "+prefix+"/invitations/proof/complete", h.invitationProofComplete)
 	mux.HandleFunc("POST "+prefix+"/managed-invitations/start", h.managedInvitationStart)
+	mux.HandleFunc("POST "+prefix+"/managed-invitations/proof/check", h.managedInvitationProofCheck)
+	mux.HandleFunc("POST "+prefix+"/managed-invitations/proof/complete", h.managedInvitationProofComplete)
+	mux.HandleFunc("POST "+prefix+"/managed-invitations/continue/check", h.managedContinuationCheck)
+	mux.HandleFunc("POST "+prefix+"/managed-invitations/continue/accept", h.managedContinuationAccept)
+	mux.HandleFunc("POST "+prefix+"/managed-invitations/continue/decline", h.managedContinuationDecline)
 	mux.HandleFunc("POST "+prefix+"/invitations/landing/check", h.invitationLandingCheck)
 	mux.HandleFunc("POST "+prefix+"/invitations/landing/register", h.invitationLandingRegister)
 	mux.HandleFunc("POST "+prefix+"/invitations/continue/begin", h.invitationContinuationBegin)
@@ -178,11 +190,24 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 	mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/invitations/create", h.createWorkspaceInvitation)
 	mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/invitations/resend", h.resendWorkspaceInvitation)
 	mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/invitations/revoke", h.revokeWorkspaceInvitation)
+	mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/tokens", h.workspaceAPITokens)
+	mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/tokens/create", h.createWorkspaceAPIToken)
+	mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/tokens/revoke", h.revokeWorkspaceAPIToken)
+	if h.webhooks != nil {
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/webhooks", h.workspaceWebhooks)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/webhooks/create", h.createWebhook)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/webhooks/{webhookId}/rotate", h.rotateWebhookSecret)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/webhooks/{webhookId}/delete", h.deleteWebhook)
+	}
 	mux.HandleFunc("PATCH "+prefix+"/workspaces/{workspaceId}/settings/general", h.updateWorkspaceGeneralSettings)
 	mux.HandleFunc("PATCH "+prefix+"/workspaces/{workspaceId}/settings/general/notification-preferences", h.updateWorkspaceGeneralNotificationPreference)
 	mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/members", h.workspaceMembers)
 	mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/members/role", h.changeMemberRole)
 	mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/members/remove", h.removeMember)
+	mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/member-tokens", h.workspaceMemberTokens)
+	mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/member-tokens/create", h.createWorkspaceMemberToken)
+	mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/member-tokens/update", h.updateWorkspaceMemberToken)
+	mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/member-tokens/revoke", h.revokeWorkspaceMemberToken)
 	mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/managed-workspaces/presets/apply/{targetId}", h.presetApplyContext)
 	mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/managed-workspaces/presets/apply/{targetId}/preview", h.presetApplyPreview)
 	mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/managed-workspaces/presets/apply/{targetId}/apply", h.presetApply)

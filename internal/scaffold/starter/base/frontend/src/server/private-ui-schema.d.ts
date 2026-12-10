@@ -308,6 +308,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/managed-invitations/proof/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["checkManagedInvitationProof"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/managed-invitations/proof/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["completeManagedInvitationProof"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/account": {
         parameters: {
             query?: never;
@@ -1301,6 +1333,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/settings/member-tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getWorkspaceMemberTokens"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/member-tokens/create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createWorkspaceMemberToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/member-tokens/update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["updateWorkspaceMemberToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/member-tokens/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["revokeWorkspaceMemberToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/invitations/landing/check": {
         parameters: {
             query?: never;
@@ -1391,6 +1487,166 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["revokeWorkspaceInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getWorkspaceAPITokens"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/tokens/create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createWorkspaceAPIToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/tokens/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["revokeWorkspaceAPIToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/managed-invitations/continue/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["checkManagedInvitationContinuation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/managed-invitations/continue/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["acceptManagedInvitationContinuation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/managed-invitations/continue/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["declineManagedInvitationContinuation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/webhooks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getWorkspaceWebhooks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/webhooks/create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createWorkspaceWebhook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/webhooks/{webhookId}/rotate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["rotateWorkspaceWebhookSecret"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/webhooks/{webhookId}/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["deleteWorkspaceWebhook"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1597,6 +1853,27 @@ export interface components {
             binding?: string;
             /** Format: date-time */
             expiresAt?: string;
+        };
+        ManagedInvitationProofCheckRequest: {
+            token: string;
+        };
+        ManagedInvitationProofStatus: {
+            valid: boolean;
+            email?: string;
+        };
+        CompleteManagedInvitationProofRequest: {
+            token: string;
+            password: string;
+        };
+        CompleteManagedInvitationProofResponse: {
+            handoffToken: string;
+            binding: string;
+            /** Format: date-time */
+            handoffExpiresAt: string;
+            sessionSecret?: string;
+            csrfSecret?: string;
+            /** Format: date-time */
+            sessionExpiresAt?: string;
         };
         InvitationProofCheckRequest: {
             token: string;
@@ -2418,6 +2695,48 @@ export interface components {
             notificationWarning: boolean;
             removedSelf: boolean;
         };
+        MemberToken: {
+            id: number;
+            name: string;
+            scopes: string[];
+            createdAt: string;
+            expiresAt: string;
+            revokedAt: string;
+        };
+        MemberTokenMember: {
+            id: number;
+            email: string;
+            role: string;
+        };
+        WorkspaceMemberTokensContext: {
+            workspaceId: number;
+            currentUserId: number;
+            blind: boolean;
+            members: components["schemas"]["MemberTokenMember"][];
+            selectedMemberId: number;
+            tokens: components["schemas"]["MemberToken"][];
+        };
+        CreateMemberTokenRequest: {
+            memberId: number;
+            name: string;
+            scopes: string;
+            expiresAt: string;
+        };
+        UpdateMemberTokenScopesRequest: {
+            memberId: number;
+            tokenId: number;
+            scopes: string;
+        };
+        RevokeMemberTokenRequest: {
+            memberId: number;
+            tokenId: number;
+        };
+        MemberTokenActionResult: {
+            ok: boolean;
+            processed: boolean;
+            secret: string;
+            token: components["schemas"]["MemberToken"] | null;
+        };
         InvitationLandingCheckRequest: {
             token: string;
         };
@@ -2492,6 +2811,58 @@ export interface components {
                 [key: string]: string;
             };
         };
+        WorkspaceAPITokenItem: {
+            id: string;
+            name: string;
+            scopes: string[];
+            /** @enum {string} */
+            status: "active" | "revoked" | "expired";
+            /** Format: date-time */
+            createdAt: string;
+            expiresAt?: string | null;
+            lastUsedAt?: string | null;
+            revokedAt?: string | null;
+        };
+        WorkspaceAPITokenScope: {
+            permission: string;
+            group: string;
+            action: string;
+        };
+        WorkspaceAPITokensContext: {
+            workspaceId: number;
+            workspaceName: string;
+            role: string;
+            tokens: components["schemas"]["WorkspaceAPITokenItem"][];
+            scopes: components["schemas"]["WorkspaceAPITokenScope"][];
+        };
+        CreateWorkspaceAPITokenRequest: {
+            name: string;
+            scopes: string[];
+            /** Format: date */
+            expiresAt?: string;
+        };
+        RevokeWorkspaceAPITokenRequest: {
+            tokenId: string;
+            confirm: boolean;
+        };
+        WorkspaceAPITokenResult: {
+            tokenId: string;
+            name?: string;
+            secret?: string;
+            revoked?: boolean;
+        };
+        WorkspaceAPITokenValidationProblem: {
+            type: string;
+            title: string;
+            status: number;
+            detail: string;
+            instance: string;
+            code: string;
+            requestId: string;
+            fields: {
+                [key: string]: string;
+            };
+        };
         InvitationContinuationBeginRequest: {
             token: string;
         };
@@ -2509,11 +2880,83 @@ export interface components {
             email: string;
             workspaceName: string;
             role: string;
-            workspaceId: string;
+            /** Format: int64 */
+            workspaceId: number;
         };
         InvitationContinuationAcceptResult: {
-            workspaceId: string;
+            /** Format: int64 */
+            workspaceId: number;
             notificationFailed: boolean;
+        };
+        ManagedContinuationRequest: {
+            handoffToken: string;
+            handoffBinding: string;
+        };
+        ManagedContinuationAcceptRequest: {
+            handoffToken: string;
+            handoffBinding: string;
+            name: string;
+            locale: string;
+        };
+        ManagedContinuationOffer: {
+            available: boolean;
+            email?: string;
+            managingWorkspaceName?: string;
+            grants?: components["schemas"]["ManagementGrants"];
+            controls?: components["schemas"]["ManagementPresetControls"];
+            connection?: components["schemas"]["PresetConnectionSummary"];
+            modeEnabled: boolean;
+        };
+        ManagedContinuationAcceptResult: {
+            /** Format: int64 */
+            workspaceId: number;
+        };
+        ManagedContinuationDeclineResult: {
+            declined: boolean;
+        };
+        WorkspaceWebhookItem: {
+            id: string;
+            workspaceId?: number;
+            name: string;
+            url: string;
+            events: string[];
+            /** Format: date-time */
+            createdAt: string;
+            authorityStatus?: string;
+        };
+        WorkspaceWebhookToken: {
+            id: string;
+            name: string;
+        };
+        WorkspaceWebhooksContext: {
+            workspaceId: number;
+            canCreate: boolean;
+            canRead: boolean;
+            canDelete: boolean;
+            canRotate: boolean;
+            secretKeyConfigured: boolean;
+            supportedEvents: string[];
+            webhooks: components["schemas"]["WorkspaceWebhookItem"][];
+            tokens: components["schemas"]["WorkspaceWebhookToken"][];
+        };
+        CreateWorkspaceWebhookRequest: {
+            name: string;
+            url: string;
+            events: string[];
+            tokenId: string;
+        };
+        CreateWorkspaceWebhookResult: {
+            webhook: components["schemas"]["WorkspaceWebhookItem"];
+            secret: string;
+        };
+        RotateWorkspaceWebhookSecretResult: {
+            secret: string;
+        };
+        DeleteWorkspaceWebhookRequest: {
+            confirm: boolean;
+        };
+        DeleteWorkspaceWebhookResult: {
+            deleted: boolean;
         };
         WebhookDelivery: {
             id: number;
@@ -3130,6 +3573,67 @@ export interface operations {
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    checkManagedInvitationProof: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManagedInvitationProofCheckRequest"];
+            };
+        };
+        responses: {
+            /** @description Whether the managed invitation proof token is currently usable without consuming it; unknown, expired, and used tokens report valid false with no email */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedInvitationProofStatus"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    completeManagedInvitationProof: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompleteManagedInvitationProofRequest"];
+            };
+        };
+        responses: {
+            /** @description Account created; continuation handoff and session secrets go to the BFF only. Session fields are empty when session creation fails, matching the legacy sign-in redirect with the continuation as return target */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompleteManagedInvitationProofResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };
     };
@@ -5242,6 +5746,134 @@ export interface operations {
             500: components["responses"]["Problem"];
         };
     };
+    getWorkspaceMemberTokens: {
+        parameters: {
+            query?: {
+                member_id?: number;
+            };
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Member tokens for the selected eligible member; blind write-only view without members:read */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceMemberTokensContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    createWorkspaceMemberToken: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateMemberTokenRequest"];
+            };
+        };
+        responses: {
+            /** @description Member token created; the secret is returned once here only (empty in the blind state) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberTokenActionResult"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    updateWorkspaceMemberToken: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateMemberTokenScopesRequest"];
+            };
+        };
+        responses: {
+            /** @description Member token scopes updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberTokenActionResult"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    revokeWorkspaceMemberToken: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RevokeMemberTokenRequest"];
+            };
+        };
+        responses: {
+            /** @description Member token revoked */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberTokenActionResult"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
     checkInvitationLanding: {
         parameters: {
             query?: never;
@@ -5433,6 +6065,333 @@ export interface operations {
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getWorkspaceAPITokens: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description API tokens facts from Go */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceAPITokensContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    createWorkspaceAPIToken: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateWorkspaceAPITokenRequest"];
+            };
+        };
+        responses: {
+            /** @description Workspace API token created */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceAPITokenResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    revokeWorkspaceAPIToken: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RevokeWorkspaceAPITokenRequest"];
+            };
+        };
+        responses: {
+            /** @description Workspace API token revoked */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceAPITokenResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    checkManagedInvitationContinuation: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                session?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManagedContinuationRequest"];
+            };
+        };
+        responses: {
+            /** @description Whether the signed-in session may review the managed invitation offer; available=false is the identity-required state with no offer detail */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedContinuationOffer"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    acceptManagedInvitationContinuation: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                session?: string;
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManagedContinuationAcceptRequest"];
+            };
+        };
+        responses: {
+            /** @description Managed workspace created for the invitee; the handoff is consumed exactly once */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedContinuationAcceptResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    declineManagedInvitationContinuation: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                session?: string;
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManagedContinuationRequest"];
+            };
+        };
+        responses: {
+            /** @description Invitation declined and its handoffs consumed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedContinuationDeclineResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getWorkspaceWebhooks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Webhook administration facts from Go */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceWebhooksContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    createWorkspaceWebhook: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateWorkspaceWebhookRequest"];
+            };
+        };
+        responses: {
+            /** @description Workspace webhook created; the secret is shown only in this response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateWorkspaceWebhookResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    rotateWorkspaceWebhookSecret: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                webhookId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Replacement webhook secret, shown only in this response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RotateWorkspaceWebhookSecretResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    deleteWorkspaceWebhook: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                webhookId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeleteWorkspaceWebhookRequest"];
+            };
+        };
+        responses: {
+            /** @description Workspace webhook deleted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeleteWorkspaceWebhookResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };
