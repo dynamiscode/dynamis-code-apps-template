@@ -12,8 +12,8 @@ import { clearSessionCookies } from './session'
 // and carried only in HttpOnly cookies between the BFF and the browser; it
 // travels to Go in POST JSON bodies, never in a URL or query. Both cookies
 // stop here: accepted, consumed, or stale handoffs are cleared server-side.
-const invitationHandoffCookie = 'invitation_handoff'
-const invitationHandoffBindingCookie = 'invitation_handoff_binding'
+const invitationHandoffCookie = '__Host-invitation-handoff'
+const invitationHandoffBindingCookie = '__Host-invitation-handoff-binding'
 
 const handoffCookieOptions = {
   path: '/',
