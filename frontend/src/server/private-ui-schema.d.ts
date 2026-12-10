@@ -1941,6 +1941,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/transactions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getWorkspaceTransactions"];
+        put?: never;
+        post: operations["createWorkspaceTransaction"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/transactions/{entryId}/void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["voidWorkspaceTransaction"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/transactions/{entryId}/update-field": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["updateWorkspaceTransactionField"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3389,6 +3437,116 @@ export interface components {
             workspaceId: number;
             workspaceName: string;
             canExport: boolean;
+        };
+        TransactionEntry: {
+            id: string;
+            revision: number;
+            description: string;
+            /** @enum {string} */
+            direction: "in" | "out";
+            amountMinor: number;
+            amountFormatted: string;
+            currency: string;
+            paymentMethod: string;
+            paymentMethodName: string;
+            occurredOn: string;
+            clientId: string;
+            clientName: string;
+            categoryId: string;
+            categoryName: string;
+            note: string;
+            createdBy: number;
+            authorName: string;
+            createdAt: string;
+            voidedBy: number;
+            voiderName: string;
+            voidedAt: string;
+            voidReason: string;
+            replacesEntryId: string;
+            refundOfEntryId: string;
+            refundCount: number;
+            canUpdate: boolean;
+            canVoid: boolean;
+            detailOnly: boolean;
+        };
+        TransactionCurrency: {
+            code: string;
+            decimals: number;
+            default: boolean;
+            usable: boolean;
+        };
+        TransactionMethod: {
+            id: string;
+            name: string;
+            enabled: boolean;
+        };
+        TransactionCategory: {
+            id: string;
+            name: string;
+            archived: boolean;
+        };
+        TransactionClientOption: {
+            id: string;
+            name: string;
+        };
+        TransactionsContext: {
+            workspaceId: number;
+            /** @enum {string} */
+            mode: "full" | "create-only";
+            locale: string;
+            entries: components["schemas"]["TransactionEntry"][];
+            total: number;
+            page: number;
+            limit: number;
+            canRead: boolean;
+            canCreate: boolean;
+            detail: components["schemas"]["TransactionEntry"] | null;
+            detailSource: components["schemas"]["TransactionEntry"] | null;
+            detailAvailable: boolean;
+            today: string;
+            defaultCurrency: string;
+            currencies: components["schemas"]["TransactionCurrency"][];
+            methods: components["schemas"]["TransactionMethod"][];
+            filterMethods: components["schemas"]["TransactionMethod"][];
+            categories: components["schemas"]["TransactionCategory"][];
+            clientOptions: components["schemas"]["TransactionClientOption"][];
+            clientPage: number;
+            clientTotal: number;
+        };
+        CreateTransactionRequest: {
+            description: string;
+            /** @enum {string} */
+            direction: "in" | "out";
+            amount: string;
+            /** @enum {string} */
+            amountMode?: "decimal" | "minor";
+            amountLocale?: string;
+            currency: string;
+            paymentMethod: string;
+            occurredOn?: string;
+            clientId?: string;
+            categoryId?: string;
+            note?: string;
+            replacesEntryId?: string;
+            refundOfEntryId?: string;
+        };
+        VoidTransactionRequest: {
+            reason: string;
+            /** @enum {string} */
+            kind: "refund" | "non_refund";
+            confirm: boolean;
+        };
+        UpdateTransactionFieldRequest: {
+            version: number;
+            field: string;
+            value: string;
+            locale?: string;
+            /** @enum {string} */
+            kind: "refund" | "non_refund";
+        };
+        TransactionActionResult: {
+            ok: boolean;
+            entry: components["schemas"]["TransactionEntry"] | null;
         };
     };
     responses: {
@@ -7494,6 +7652,158 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getWorkspaceTransactions: {
+        parameters: {
+            query?: {
+                q?: string;
+                direction?: "in" | "out";
+                payment_method?: string;
+                category_id?: string;
+                client_id?: string;
+                entry_id?: string;
+                refund_of_entry_id?: string;
+                from?: string;
+                to?: string;
+                sort?: "date" | "direction" | "amount" | "method" | "category" | "client" | "note" | "status";
+                order?: "asc" | "desc";
+                page?: number;
+                limit?: number;
+                details?: string;
+                client_q?: string;
+                client_page?: number;
+            };
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Transactions list, detail entry, and create-form facts from Go (create-only form without transactions:read) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransactionsContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    createWorkspaceTransaction: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateTransactionRequest"];
+            };
+        };
+        responses: {
+            /** @description Transaction recorded (entry is null when the creator cannot read it back) */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransactionActionResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    voidWorkspaceTransaction: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                entryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VoidTransactionRequest"];
+            };
+        };
+        responses: {
+            /** @description Transaction voided */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransactionActionResult"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    updateWorkspaceTransactionField: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                entryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateTransactionFieldRequest"];
+            };
+        };
+        responses: {
+            /** @description Transaction field updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransactionActionResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };
     };

@@ -51,6 +51,8 @@ type Handler struct {
 	provisioningPublicURL string
 	workspaceExport       workspaceExportService
 	paymentMethods        paymentMethodService
+	transactions          transactionService
+	txnClients            transactionClients
 }
 
 // Option configures optional Handler dependencies.
@@ -260,6 +262,12 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 	if h.paymentMethods != nil {
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/transactions/payment-methods", h.workspacePaymentMethods)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/transactions/payment-methods", h.saveWorkspacePaymentMethod)
+	}
+	if h.transactions != nil {
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/transactions", h.transactionsListContext)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/transactions", h.createTransaction)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/transactions/{entryId}/void", h.voidTransaction)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/transactions/{entryId}/update-field", h.updateTransactionField)
 	}
 	mux.HandleFunc("PATCH "+prefix+"/workspaces/{workspaceId}/settings/general", h.updateWorkspaceGeneralSettings)
 	mux.HandleFunc("PATCH "+prefix+"/workspaces/{workspaceId}/settings/general/notification-preferences", h.updateWorkspaceGeneralNotificationPreference)
