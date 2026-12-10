@@ -7,9 +7,10 @@ export type OIDCInitiationOutcome =
   | { outcome: 'redirect'; authorizeUrl: string }
   | { outcome: 'unavailable' }
 
-// Cookie names mirror the legacy Go oidc_* flow cookies under the BFF
-// __Host- prefix. The callback handoff (DCS-357) forwards these values to
-// Go as oidc_browser/oidc_state/oidc_verifier/oidc_nonce/oidc_return_to.
+// Cookie names follow the DCS-357 callback contract in
+// docs/private-ui-api.md: oidc_flow/oidc_browser/oidc_state/oidc_verifier/
+// oidc_nonce/oidc_return, set beside each other at transaction expiry. The
+// callback forwards them to Go and clears them on completion.
 const flowCookie = (name: string, value: string, expires: Date) =>
   setCookie(name, value, { path: '/', secure: true, httpOnly: true, sameSite: 'lax', expires })
 
@@ -36,7 +37,7 @@ export const beginOIDCInitiation = createServerFn({ method: 'GET' })
     const response = await privateUIFetch({
       path: `/_internal/ui/v1/auth/oidc/${encodeURIComponent(data.providerId)}${query.size ? `?${query}` : ''}`,
       method: 'GET',
-      oidcBrowser: getCookies()['__Host-oidc-browser'],
+      oidcBrowser: getCookies()['oidc_browser'],
       requestId: getRequestHeader('x-request-id'),
     })
     if (!response.ok) return { outcome: 'unavailable' }
@@ -53,11 +54,11 @@ export const beginOIDCInitiation = createServerFn({ method: 'GET' })
       return { outcome: 'unavailable' }
     }
     const expires = new Date(begin.expiresAt)
-    flowCookie('__Host-oidc-browser', begin.browserSession, expires)
-    flowCookie('__Host-oidc-flow', 'login', expires)
-    flowCookie('__Host-oidc-state', begin.state, expires)
-    flowCookie('__Host-oidc-verifier', begin.pkceVerifier, expires)
-    flowCookie('__Host-oidc-nonce', begin.nonce, expires)
-    flowCookie('__Host-oidc-return-to', begin.returnTo, expires)
+    flowCookie('oidc_browser', begin.browserSession, expires)
+    flowCookie('oidc_flow', 'login', expires)
+    flowCookie('oidc_state', begin.state, expires)
+    flowCookie('oidc_verifier', begin.pkceVerifier, expires)
+    flowCookie('oidc_nonce', begin.nonce, expires)
+    flowCookie('oidc_return', begin.returnTo, expires)
     return { outcome: 'redirect', authorizeUrl: begin.authorizeUrl }
   })

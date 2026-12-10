@@ -123,6 +123,7 @@
                   "locale": {
                     "type": "string",
                     "enum": [
+                      "",
                       "en",
                       "es"
                     ]
@@ -136,6 +137,9 @@
         "responses": {
           "204": {
             "description": "Locale updated"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
           },
           "401": {
             "$ref": "#/components/responses/Problem"
@@ -345,6 +349,56 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/SignInRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Session established, or MFA challenge handoff; secrets only for the BFF",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/auth/oidc-callback": {
+      "post": {
+        "operationId": "completeOIDCCallback",
+        "description": "Completes one login-purpose OIDC transaction. The BFF forwards the provider code/state in the JSON body plus the short-lived oidc_flow/oidc_browser/oidc_state/oidc_verifier/oidc_nonce cookies set at initiation, and the state-bound return target from initiation. Go compares state against its cookie, exchanges the code, and either establishes the Go-owned session or hands off an MFA challenge. Every provider-side failure is the same generic 401 problem; code/state are never logged.",
+        "parameters": [
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OIDCCallbackRequest"
               }
             }
           }
@@ -1070,6 +1124,96 @@
           }
         }
       }
+    },
+    "/account/sessions": {
+      "get": {
+        "operationId": "listAccountSessions",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current user's non-revoked sessions with the current session marked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountSessionsContext"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/account/sessions/{sessionId}/revoke": {
+      "post": {
+        "operationId": "revokeAccountSession",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "sessionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Session revoked; currentSessionRevoked flags revoking the caller's own session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevokeSessionResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1603,6 +1747,31 @@
         },
         "additionalProperties": false
       },
+      "OIDCCallbackRequest": {
+        "type": "object",
+        "required": [
+          "providerId",
+          "state"
+        ],
+        "properties": {
+          "providerId": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "returnTo": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "SignInContext": {
         "type": "object",
         "required": [
@@ -2019,6 +2188,82 @@
         "properties": {
           "workspaceId": {
             "type": "integer"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AccountSession": {
+        "type": "object",
+        "required": [
+          "id",
+          "authMethod",
+          "oidcProviderId",
+          "createdAt",
+          "expiresAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "authMethod": {
+            "type": "string",
+            "enum": [
+              "local",
+              "oidc"
+            ]
+          },
+          "oidcProviderId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AccountSessionsContext": {
+        "type": "object",
+        "required": [
+          "currentSessionId",
+          "sessions"
+        ],
+        "properties": {
+          "currentSessionId": {
+            "type": "string"
+          },
+          "sessions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccountSession"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "RevokeSessionResult": {
+        "type": "object",
+        "required": [
+          "revokedSessionId",
+          "currentSessionRevoked"
+        ],
+        "properties": {
+          "revokedSessionId": {
+            "type": "string"
+          },
+          "currentSessionRevoked": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false

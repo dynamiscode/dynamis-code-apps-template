@@ -128,6 +128,47 @@ func TestLocaleMutationRequiresLiveSessionAndCSRF(t *testing.T) {
 		t.Fatalf("revoked session status = %d, want 401", response.Code)
 	}
 }
+func TestLocaleAutomaticClearsExplicitAndInvalidRejected(t *testing.T) {
+	service, _ := testIdentity(t)
+	ctx := context.Background()
+	owner, err := service.BootstrapFirstOwner(ctx, identity.BootstrapInput{
+		Email: "owner@example.com", Password: "owner-long-password", WorkspaceName: "Workspace",
+	}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := service.CreateSession(ctx, owner.UserID, "local", "", time.Hour, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := New(service, "service-secret", "https://app.example")
+	patch := func(body string) *httptest.ResponseRecorder {
+		request := httptest.NewRequest(http.MethodPatch, prefix+"/account/locale", strings.NewReader(body))
+		request.Header.Set("Authorization", "Bearer service-secret")
+		request.Header.Set("Origin", "https://app.example")
+		request.Header.Set("X-CSRF-Token", session.CSRFSecret)
+		request.AddCookie(&http.Cookie{Name: "session", Value: session.Secret})
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, request)
+		return response
+	}
+	if response := patch(`{"locale":"es"}`); response.Code != http.StatusNoContent {
+		t.Fatalf("set es status = %d, want 204", response.Code)
+	}
+	response := patch(`{"locale":"fr"}`)
+	if response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), "invalid-locale") {
+		t.Fatalf("invalid locale status = %d body = %s, want 400 invalid-locale", response.Code, response.Body.String())
+	}
+	if locale, _ := service.GetUserLocale(ctx, owner.UserID); locale != "es" {
+		t.Fatalf("locale after rejected value = %q, want unchanged es", locale)
+	}
+	if response := patch(`{"locale":""}`); response.Code != http.StatusNoContent {
+		t.Fatalf("automatic status = %d, want 204", response.Code)
+	}
+	if locale, _ := service.GetUserLocale(ctx, owner.UserID); locale != "" {
+		t.Fatalf("locale after automatic = %q, want cleared", locale)
+	}
+}
 
 func TestShellContextReturnsProfileWorkspacesPermissionsAndCurrent(t *testing.T) {
 	service, _ := testIdentity(t)
