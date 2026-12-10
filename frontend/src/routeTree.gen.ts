@@ -22,6 +22,7 @@ import { Route as AccountSecurityRouteImport } from './routes/account/security'
 import { Route as AccountSessionsRouteImport } from './routes/account/sessions'
 import { Route as AdminWorkspaceAllowancesRouteImport } from './routes/admin/workspace-allowances'
 import { Route as IntakeTokenRouteImport } from './routes/intake/$token'
+import { Route as ManagedInvitationsTokenRouteImport } from './routes/managed-invitations/$token'
 import { Route as OauthAuthorizeRouteImport } from './routes/oauth/authorize'
 import { Route as PasswordResetTokenRouteImport } from './routes/password-reset/$token'
 import { Route as WorkspacesWorkspaceIdRouteRouteImport } from './routes/workspaces/$workspaceId/route'
@@ -111,6 +112,11 @@ const AdminWorkspaceAllowancesRoute =
 const IntakeTokenRoute = IntakeTokenRouteImport.update({
   id: '/intake/$token',
   path: '/intake/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ManagedInvitationsTokenRoute = ManagedInvitationsTokenRouteImport.update({
+  id: '/managed-invitations/$token',
+  path: '/managed-invitations/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
 const OauthAuthorizeRoute = OauthAuthorizeRouteImport.update({
@@ -281,6 +287,7 @@ export interface FileRoutesByFullPath {
   '/account/sessions': typeof AccountSessionsRoute
   '/admin/workspace-allowances': typeof AdminWorkspaceAllowancesRoute
   '/intake/$token': typeof IntakeTokenRoute
+  '/managed-invitations/$token': typeof ManagedInvitationsTokenRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/password-reset/$token': typeof PasswordResetTokenRoute
   '/workspaces/recoverable': typeof WorkspacesRecoverableRoute
@@ -318,6 +325,7 @@ export interface FileRoutesByTo {
   '/account/sessions': typeof AccountSessionsRoute
   '/admin/workspace-allowances': typeof AdminWorkspaceAllowancesRoute
   '/intake/$token': typeof IntakeTokenRoute
+  '/managed-invitations/$token': typeof ManagedInvitationsTokenRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/password-reset/$token': typeof PasswordResetTokenRoute
   '/workspaces/recoverable': typeof WorkspacesRecoverableRoute
@@ -356,6 +364,7 @@ export interface FileRoutesById {
   '/account/sessions': typeof AccountSessionsRoute
   '/admin/workspace-allowances': typeof AdminWorkspaceAllowancesRoute
   '/intake/$token': typeof IntakeTokenRoute
+  '/managed-invitations/$token': typeof ManagedInvitationsTokenRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/password-reset/$token': typeof PasswordResetTokenRoute
   '/workspaces/recoverable': typeof WorkspacesRecoverableRoute
@@ -397,6 +406,7 @@ export interface FileRouteTypes {
     | '/account/sessions'
     | '/admin/workspace-allowances'
     | '/intake/$token'
+    | '/managed-invitations/$token'
     | '/oauth/authorize'
     | '/password-reset/$token'
     | '/workspaces/recoverable'
@@ -434,6 +444,7 @@ export interface FileRouteTypes {
     | '/account/sessions'
     | '/admin/workspace-allowances'
     | '/intake/$token'
+    | '/managed-invitations/$token'
     | '/oauth/authorize'
     | '/password-reset/$token'
     | '/workspaces/recoverable'
@@ -471,6 +482,7 @@ export interface FileRouteTypes {
     | '/account/sessions'
     | '/admin/workspace-allowances'
     | '/intake/$token'
+    | '/managed-invitations/$token'
     | '/oauth/authorize'
     | '/password-reset/$token'
     | '/workspaces/recoverable'
@@ -508,6 +520,7 @@ export interface RootRouteChildren {
   WorkspacesWorkspaceIdRouteRoute: typeof WorkspacesWorkspaceIdRouteRouteWithChildren
   AdminWorkspaceAllowancesRoute: typeof AdminWorkspaceAllowancesRoute
   IntakeTokenRoute: typeof IntakeTokenRoute
+  ManagedInvitationsTokenRoute: typeof ManagedInvitationsTokenRoute
   OauthAuthorizeRoute: typeof OauthAuthorizeRoute
   WorkspacesRecoverableRoute: typeof WorkspacesRecoverableRoute
   InvitationsTokenVerifyRoute: typeof InvitationsTokenVerifyRoute
@@ -606,6 +619,13 @@ declare module '@tanstack/react-router' {
       path: '/intake/$token'
       fullPath: '/intake/$token'
       preLoaderRoute: typeof IntakeTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/managed-invitations/$token': {
+      id: '/managed-invitations/$token'
+      path: '/managed-invitations/$token'
+      fullPath: '/managed-invitations/$token'
+      preLoaderRoute: typeof ManagedInvitationsTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/oauth/authorize': {
@@ -905,6 +925,7 @@ const rootRouteChildren: RootRouteChildren = {
   WorkspacesWorkspaceIdRouteRoute: WorkspacesWorkspaceIdRouteRouteWithChildren,
   AdminWorkspaceAllowancesRoute: AdminWorkspaceAllowancesRoute,
   IntakeTokenRoute: IntakeTokenRoute,
+  ManagedInvitationsTokenRoute: ManagedInvitationsTokenRoute,
   OauthAuthorizeRoute: OauthAuthorizeRoute,
   WorkspacesRecoverableRoute: WorkspacesRecoverableRoute,
   InvitationsTokenVerifyRoute: InvitationsTokenVerifyRoute,

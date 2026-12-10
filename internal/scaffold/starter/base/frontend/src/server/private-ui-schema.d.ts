@@ -244,6 +244,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/managed-invitations/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["startManagedInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/account": {
         parameters: {
             query?: never;
@@ -1299,6 +1315,16 @@ export interface components {
         };
         CompleteEmailVerificationResponse: {
             completed: boolean;
+        };
+        ManagedInvitationStartRequest: {
+            token: string;
+        };
+        ManagedInvitationStartStatus: {
+            valid: boolean;
+            handoffToken?: string;
+            binding?: string;
+            /** Format: date-time */
+            expiresAt?: string;
         };
         InvitationProofCheckRequest: {
             token: string;
@@ -2536,6 +2562,36 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    startManagedInvitation: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManagedInvitationStartRequest"];
+            };
+        };
+        responses: {
+            /** @description Whether the managed invitation secret is currently usable; a usable secret opens a return handoff for the BFF cookies and never consumes the invitation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedInvitationStartStatus"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };
     };
