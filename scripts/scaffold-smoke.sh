@@ -82,6 +82,12 @@ if grep -q '"/api/v1/workspaces/{workspaceId}/clients' "$work/minimal-openapi.js
   echo "minimal app exposes Clients routes" >&2
   exit 1
 fi
+if grep -q '"/api/v1/workspaces/{workspaceId}/files' "$work/minimal-openapi.json" ||
+  grep -q '"/api/v1/workspaces/{workspaceId}/catalog' "$work/minimal-openapi.json" ||
+  grep -q '"/api/v1/workspaces/{workspaceId}/transactions' "$work/minimal-openapi.json"; then
+  echo "minimal app exposes optional capability routes" >&2
+  exit 1
+fi
 kill "$go_pid"
 wait "$go_pid" 2>/dev/null || true
 go_pid=
@@ -99,6 +105,8 @@ go_pid=
 start_go full 8082
 grep -q '"/api/v1/workspaces/{workspaceId}/clients' "$work/full-openapi.json"
 grep -q '"/api/v1/workspaces/{workspaceId}/transactions' "$work/full-openapi.json"
+grep -q '"/api/v1/workspaces/{workspaceId}/files' "$work/full-openapi.json"
+grep -q '"/api/v1/workspaces/{workspaceId}/catalog' "$work/full-openapi.json"
 grep -q 'listSchedulingBookings' "$work/full-openapi.json"
 grep -q 'setSchedulingEngagement' "$work/full-openapi.json"
 kill "$go_pid"
