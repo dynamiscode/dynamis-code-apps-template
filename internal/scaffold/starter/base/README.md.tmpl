@@ -21,6 +21,12 @@ npm run dev
 
 Build with `npm run build`. Start the production server with `npm start`.
 
+## UI components
+
+The frontend uses shadcn/ui's local component setup with Tailwind CSS and Vercel UI SDK primitives. The generated `Toggle` is a standalone SSR-safe example: it renders a native button with a stable accessible name and `aria-pressed`. Tab moves focus to it; Enter and Space toggle its pressed state. Its focus ring is visible, and the pressed state is styled without relying on color alone.
+
+`@ui-sdk/core` and `@ui-sdk/react` are both pinned to `0.1.0-beta.24`. Upgrade them together only after reviewing the upstream release notes and peer dependencies, then rerun the frontend install, build, SSR, keyboard, and accessibility checks. Beta versions do not imply compatibility between releases.
+
 ## Update from the template
 
 `template.lock` records the source URL, semantic version, full commit, generation time, and selected capabilities. It records provenance; it does not verify a remote release.
