@@ -1,20 +1,106 @@
+import { useMemo, useState } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import { Alert, Badge, Button, Checkbox, FieldError, Icon, Input, Label, Link, Progress, Radio, Select, Skeleton, Switch } from '../components/ui/atoms'
+import { ActionMenu, ConfirmationDialog, EmptyState, FieldGroup, FormActionBar, PageHeading, Pagination, ResponsiveDataView, SearchFilterBar, Toast } from '../components/ui/composed'
 import { Toggle } from '../components/ui/toggle'
 
 export const Route = createFileRoute('/')({
   component: Home,
 })
+const exampleRows = [
+  { id: 'EX-01', name: 'Example record one', status: 'Active' },
+  { id: 'EX-02', name: 'Example record two', status: 'Complete' },
+  { id: 'EX-03', name: 'Example record three', status: 'Paused' },
+  { id: 'EX-04', name: 'Example record four', status: 'Active' },
+  { id: 'EX-05', name: 'Example record five', status: 'Complete' },
+]
+
 
 function Home() {
+  const [query, setQuery] = useState('')
+  const [status, setStatus] = useState('all')
+  const [page, setPage] = useState(1)
+  const [confirmOpen, setConfirmOpen] = useState(false)
+  const [toastMessage, setToastMessage] = useState('')
+  const [workspaceName, setWorkspaceName] = useState('Example workspace')
+  const filteredRows = useMemo(() => exampleRows.filter(row =>
+    (status === 'all' || row.status.toLowerCase() === status) && row.name.toLowerCase().includes(query.trim().toLowerCase()),
+  ), [query, status])
+  const pageCount = Math.max(1, Math.ceil(filteredRows.length / 2))
+  const visibleRows = filteredRows.slice((page - 1) * 2, page * 2)
+  const showNotice = (message: string) => setToastMessage(message)
+  const resetFilters = () => {
+    setQuery('')
+    setStatus('all')
+    setPage(1)
+    showNotice('Search and filters cleared.')
+  }
   return <>
     <a className="cue-skip-link" href="#main-content">Skip to main content</a>
     <header className="cue-shell">
       <div className="cue-shell__inner">Cue Ledger</div>
     </header>
     <main className="starter" id="main-content" tabIndex={-1}>
-      <h1>Clear signals for daily work</h1>
+      <PageHeading title="Clear signals for daily work" description="Reusable patterns for managing records, forms, and feedback." actions={
+        <ActionMenu items={[
+          { label: 'Show confirmation dialog', onSelect: () => setConfirmOpen(true) },
+          { label: 'Show notification', onSelect: () => showNotice('Example notification shown.') },
+        ]} />
+      } />
       <p className="cue-intro">A compact visual language for priority, due work, and workspace context.</p>
+      <section className="composed-showcase" aria-labelledby="composed-heading">
+        <h2 id="composed-heading">Composed patterns</h2>
+        <p className="cue-example__caption">Synthetic example records demonstrate behavior; no application data is used.</p>
+        <form className="composed-form" onSubmit={event => { event.preventDefault(); showNotice('Example settings saved.') }}>
+          <FieldGroup legend="Workspace details" description="Field groups keep related controls together.">
+            <div className="atom-field">
+              <Label htmlFor="example-workspace-name">Workspace name</Label>
+              <Input id="example-workspace-name" value={workspaceName} onChange={event => setWorkspaceName(event.currentTarget.value)} />
+            </div>
+            <div className="atom-field">
+              <Label htmlFor="example-workspace-note">Description</Label>
+              <Input id="example-workspace-note" placeholder="Add an optional description" />
+            </div>
+          </FieldGroup>
+          <FormActionBar>
+            <Button type="submit">Save example</Button>
+            <Button type="button" variant="secondary" onClick={() => setWorkspaceName('Example workspace')}>Reset</Button>
+          </FormActionBar>
+        </form>
+        <section className="composed-records" aria-labelledby="records-heading">
+          <div className="composed-section-heading">
+            <div><h3 id="records-heading">Example records</h3><p>Search, filter, and move through a small synthetic list.</p></div>
+            <ActionMenu label="List actions" items={[
+              { label: 'Show confirmation dialog', onSelect: () => setConfirmOpen(true) },
+              { label: 'Show notification', onSelect: () => showNotice('List action selected.') },
+            ]} />
+          </div>
+          <SearchFilterBar query={query} searchLabel="Search example records" onQueryChange={value => { setQuery(value); setPage(1) }} filterLabel="Status" filterValue={status} onFilterChange={value => { setStatus(value); setPage(1) }} filterOptions={[
+            { value: 'all', label: 'All statuses' },
+            { value: 'active', label: 'Active' },
+            { value: 'complete', label: 'Complete' },
+            { value: 'paused', label: 'Paused' },
+          ]} />
+          <p className="composed-result-count" aria-live="polite">{filteredRows.length} {filteredRows.length === 1 ? 'record' : 'records'} found</p>
+          {visibleRows.length > 0 ? <>
+            <ResponsiveDataView caption="Synthetic example records" rows={visibleRows} rowKey={row => row.id} cardTitle={row => row.name} cardDetails={row => <>
+              <div><dt>Status</dt><dd>{row.status}</dd></div>
+              <div><dt>Reference</dt><dd>{row.id}</dd></div>
+            </>} columns={[
+              { key: 'name', header: 'Record', render: row => <strong>{row.name}</strong> },
+              { key: 'status', header: 'Status', render: row => <Badge tone={row.status === 'Complete' ? 'success' : 'neutral'}>{row.status}</Badge> },
+              { key: 'reference', header: 'Reference', render: row => row.id },
+              { key: 'actions', header: 'Actions', render: row => <ActionMenu label={`Actions for ${row.name}`} items={[
+                { label: 'Copy reference', onSelect: () => showNotice(`${row.id} selected.`) },
+                { label: 'Show confirmation dialog', onSelect: () => setConfirmOpen(true) },
+              ]} /> },
+            ]} />
+            <Pagination page={page} pageCount={pageCount} onPageChange={setPage} />
+          </> : <EmptyState title="No matching records" description="Try a different search or clear the selected filters." action={<Button variant="secondary" onClick={resetFilters}>Clear search and filters</Button>} />}
+        </section>
+        <ConfirmationDialog open={confirmOpen} title="Clear search and filters?" description="This resets the current search and status filter. Your example records stay unchanged." confirmLabel="Clear filters" onConfirm={resetFilters} onOpenChange={setConfirmOpen} />
+        {toastMessage && <Toast message={toastMessage} onDismiss={() => setToastMessage('')} />}
+      </section>
       <section aria-labelledby="palette-heading">
         <h2 id="palette-heading">Color tokens</h2>
         <dl className="cue-palette" id="cue-palette">
