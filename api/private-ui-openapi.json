@@ -12830,6 +12830,147 @@
           }
         }
       }
+    },
+    "/workspaces/{workspaceId}/engagements/board": {
+      "get": {
+        "operationId": "getEngagementBoard",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "schema": {
+              "type": "integer"
+            },
+            "required": true
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "open",
+                "won",
+                "lost"
+              ]
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Engagement board stage columns with totals and move targets (engagements:read holders only)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EngagementBoardContext"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/engagements/board/move": {
+      "post": {
+        "operationId": "moveEngagementBoardItem",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EngagementBoardMoveRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Engagement moved to the target stage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EngagementBoardMoveResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -21787,6 +21928,155 @@
           }
         },
         "additionalProperties": false
+      },
+      "EngagementBoardStage": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "archived"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "archived": {
+            "type": "boolean"
+          }
+        }
+      },
+      "EngagementBoardItem": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "clientId",
+          "clientName",
+          "stageId",
+          "canUpdate"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "clientId": {
+            "type": "string"
+          },
+          "clientName": {
+            "type": "string"
+          },
+          "stageId": {
+            "type": "string"
+          },
+          "canUpdate": {
+            "type": "boolean"
+          }
+        }
+      },
+      "EngagementBoardColumn": {
+        "type": "object",
+        "required": [
+          "stage",
+          "engagements",
+          "total"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "stage": {
+            "$ref": "#/components/schemas/EngagementBoardStage"
+          },
+          "engagements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EngagementBoardItem"
+            }
+          },
+          "total": {
+            "type": "integer"
+          }
+        }
+      },
+      "EngagementBoardContext": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "kind",
+          "columns",
+          "moveTargets"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "workspaceId": {
+            "type": "integer"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EngagementBoardColumn"
+            }
+          },
+          "moveTargets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EngagementBoardStage"
+            }
+          }
+        }
+      },
+      "EngagementBoardMoveRequest": {
+        "type": "object",
+        "required": [
+          "engagementId",
+          "stageId",
+          "expectedStageId"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "engagementId": {
+            "type": "string"
+          },
+          "stageId": {
+            "type": "string"
+          },
+          "expectedStageId": {
+            "type": "string"
+          }
+        }
+      },
+      "EngagementBoardMoveResult": {
+        "type": "object",
+        "required": [
+          "engagementId",
+          "stageId",
+          "saved"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "engagementId": {
+            "type": "string"
+          },
+          "stageId": {
+            "type": "string"
+          },
+          "saved": {
+            "type": "boolean"
+          }
+        }
       }
     },
     "responses": {
