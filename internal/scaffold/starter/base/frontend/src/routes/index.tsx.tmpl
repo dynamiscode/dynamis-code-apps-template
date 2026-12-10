@@ -1,4 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
+import { Alert, Badge, Button, Checkbox, FieldError, Icon, Input, Label, Link, Progress, Radio, Select, Skeleton, Switch } from '../components/ui/atoms'
 import { Toggle } from '../components/ui/toggle'
 
 export const Route = createFileRoute('/')({
@@ -53,9 +54,90 @@ function Home() {
           <span className="cue-status"><span className="cue-status__shape" aria-hidden="true" />Overdue</span>
         </div>
       </section>
-      <section aria-labelledby="toggle-heading">
-        <h2 id="toggle-heading">UI SDK example</h2>
-        <Toggle>Pin</Toggle>
+      <section aria-labelledby="atoms-heading" className="atom-showcase">
+        <h2 id="atoms-heading">Interface primitives</h2>
+        <p className="cue-example__caption">Native controls with shared Cue Ledger styling.</p>
+        <div className="atom-grid">
+          <div className="atom-group">
+            <h3>Buttons and links</h3>
+            <div className="atom-row">
+              <Button>Save changes</Button>
+              <Button variant="secondary">Cancel</Button>
+              <Button variant="danger">Delete</Button>
+              <Button variant="quiet">More</Button>
+            </div>
+            <div className="atom-row">
+              <Button disabled>Unavailable</Button>
+              <Button loading>Saving</Button>
+              <Link href="#atoms-heading">Read details <Icon name="arrow" aria-hidden="true" /></Link>
+            </div>
+          </div>
+          <div className="atom-group">
+            <h3>Text fields</h3>
+            <div className="atom-fields">
+              <div className="atom-field">
+                <Label htmlFor="workspace-name">Workspace name</Label>
+                <Input id="workspace-name" name="workspaceName" placeholder="Enter a name" />
+              </div>
+              <div className="atom-field">
+                <Label htmlFor="work-email">Email address</Label>
+                <Input id="work-email" name="email" type="email" value="invalid-address" readOnly aria-invalid="true" aria-describedby="email-error" />
+                <FieldError id="email-error">Enter a valid email address.</FieldError>
+              </div>
+              <div className="atom-field">
+                <Label htmlFor="team-select">Team</Label>
+                <Select id="team-select" name="team" defaultValue="">
+                  <option value="" disabled>Choose a team</option>
+                  <option value="design">Design</option>
+                  <option value="engineering">Engineering</option>
+                </Select>
+              </div>
+            </div>
+          </div>
+          <div className="atom-group">
+            <h3>Choices</h3>
+            <div className="atom-choice-list">
+              <Label className="atom-choice"><Checkbox name="updates" defaultChecked /> Send product updates</Label>
+              <Label className="atom-choice"><Checkbox name="disabledChoice" disabled /> Unavailable option</Label>
+              <fieldset className="atom-fieldset">
+                <legend>Notification frequency</legend>
+                <Label className="atom-choice"><Radio name="frequency" value="daily" defaultChecked /> Daily</Label>
+                <Label className="atom-choice"><Radio name="frequency" value="weekly" /> Weekly</Label>
+              </fieldset>
+              <Label className="atom-choice atom-switch-choice"><Switch name="reminders" defaultChecked /> Reminders on</Label>
+            </div>
+          </div>
+          <div className="atom-group">
+            <h3>Status and feedback</h3>
+            <div className="atom-row">
+              <Badge>Draft</Badge>
+              <Badge tone="priority">Priority</Badge>
+              <Badge tone="overdue">Overdue</Badge>
+              <Badge tone="success">Complete</Badge>
+            </div>
+            <div className="atom-alerts">
+              <Alert tone="info"><Icon name="calendar" aria-hidden="true" /> Schedule updated.</Alert>
+              <Alert tone="warning"><Icon name="alert" aria-hidden="true" /> Review the selected date.</Alert>
+            </div>
+          </div>
+          <div className="atom-group">
+            <h3>Loading and progress</h3>
+            <p className="atom-loading-label">Loading workspace details</p>
+            <Skeleton className="atom-skeleton--title" />
+            <Skeleton className="atom-skeleton--line" />
+            <Label className="atom-progress-label" htmlFor="setup-progress">Setup progress <span>60%</span></Label>
+            <Progress id="setup-progress" aria-label="Setup progress" value={60} max={100} />
+          </div>
+          <div className="atom-group">
+            <h3>Icon and SDK toggle</h3>
+            <div className="atom-row">
+              <Icon className="atom-demo-icon" name="search" aria-hidden="true" />
+              <Icon className="atom-demo-icon" name="check" aria-hidden="true" />
+              <Toggle>Pin</Toggle>
+            </div>
+            <p className="cue-example__caption">Icons are decorative here; adjacent labels carry meaning.</p>
+          </div>
+        </div>
       </section>
     </main>
   </>

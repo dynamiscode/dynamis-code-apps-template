@@ -1,0 +1,82 @@
+import type { ButtonHTMLAttributes, ComponentProps, ReactNode, SVGProps } from 'react'
+
+type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'quiet'
+
+const buttonVariants = {
+  primary: 'btn atom-button atom-button--primary',
+  secondary: 'btn atom-button atom-button--secondary',
+  danger: 'btn atom-button atom-button--danger',
+  quiet: 'btn atom-button atom-button--quiet',
+} satisfies Record<ButtonVariant, string>
+
+export function Button({ variant = 'primary', loading = false, className = '', disabled, children, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: ButtonVariant; loading?: boolean }) {
+  return <button {...props} className={`${buttonVariants[variant]} ${className}`} disabled={disabled || loading} aria-busy={loading || undefined}>
+    {loading && <Icon name="loader" aria-hidden="true" className="atom-spinner" />}{children}
+  </button>
+}
+
+export function Link({ className = '', ...props }: ComponentProps<'a'>) {
+  return <a {...props} className={`link atom-link ${className}`} />
+}
+
+export function Label({ className = '', ...props }: ComponentProps<'label'>) {
+  return <label {...props} className={`atom-label ${className}`} />
+}
+
+export function Input({ className = '', 'aria-invalid': invalid, ...props }: ComponentProps<'input'>) {
+  return <input {...props} aria-invalid={invalid || undefined} className={`input atom-control ${invalid ? 'atom-control--invalid' : ''} ${className}`} />
+}
+
+export function Select({ className = '', 'aria-invalid': invalid, ...props }: ComponentProps<'select'>) {
+  return <select {...props} aria-invalid={invalid || undefined} className={`select atom-control atom-select ${invalid ? 'atom-control--invalid' : ''} ${className}`} />
+}
+
+export function Checkbox({ className = '', ...props }: ComponentProps<'input'>) {
+  return <input {...props} type="checkbox" className={`checkbox atom-check atom-checkbox ${className}`} />
+}
+
+export function Radio({ className = '', ...props }: ComponentProps<'input'>) {
+  return <input {...props} type="radio" className={`radio atom-check atom-radio ${className}`} />
+}
+
+export function Switch({ className = '', ...props }: ComponentProps<'input'>) {
+  return <input {...props} type="checkbox" role="switch" className={`toggle atom-switch ${className}`} />
+}
+
+export function FieldError({ className = '', ...props }: ComponentProps<'p'>) {
+  return <p {...props} role="alert" className={`atom-field-error ${className}`} />
+}
+
+type BadgeTone = 'neutral' | 'priority' | 'overdue' | 'success'
+
+export function Badge({ tone = 'neutral', className = '', ...props }: ComponentProps<'span'> & { tone?: BadgeTone }) {
+  return <span {...props} className={`badge atom-badge atom-badge--${tone} ${className}`} />
+}
+
+type AlertTone = 'info' | 'success' | 'warning' | 'error'
+
+export function Alert({ tone = 'info', className = '', ...props }: ComponentProps<'div'> & { tone?: AlertTone }) {
+  return <div {...props} role="alert" className={`alert atom-alert atom-alert--${tone} ${className}`} />
+}
+
+export function Skeleton({ className = '', ...props }: ComponentProps<'div'>) {
+  return <div {...props} aria-hidden="true" className={`skeleton atom-skeleton ${className}`} />
+}
+
+export function Progress({ className = '', ...props }: ComponentProps<'progress'>) {
+  return <progress {...props} className={`progress atom-progress ${className}`} />
+}
+
+type IconName = 'check' | 'alert' | 'arrow' | 'loader' | 'calendar' | 'search'
+const iconPaths: Record<IconName, ReactNode> = {
+  check: <path d="m5 12 4 4L19 6" />,
+  alert: <><path d="M12 9v4" /><path d="M12 17h.01" /><path d="M10.3 3.9 2.5 17.4A2 2 0 0 0 4.2 20h15.6a2 2 0 0 0 1.7-2.6L13.7 3.9a2 2 0 0 0-3.4 0Z" /></>,
+  arrow: <><path d="M5 12h14" /><path d="m12 5 7 7-7 7" /></>,
+  loader: <><path d="M12 2v4" /><path d="m16.2 7.8 2.8-2.8" /><path d="M18 12h4" /><path d="m16.2 16.2 2.8 2.8" /><path d="M12 18v4" /><path d="m4.9 19.1 2.8-2.8" /><path d="M2 12h4" /><path d="m4.9 4.9 2.8 2.8" /></>,
+  calendar: <><rect width="18" height="18" x="3" y="4" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" /></>,
+  search: <><circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" /></>,
+}
+
+export function Icon({ name, ...props }: SVGProps<SVGSVGElement> & { name: IconName }) {
+  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" focusable="false" {...props}>{iconPaths[name]}</svg>
+}

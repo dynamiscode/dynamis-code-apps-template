@@ -362,3 +362,190 @@ body {
     transition-duration: 0.01ms !important;
   }
 }
+
+.atom-showcase .atom-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.5rem 2rem;
+}
+
+.atom-group {
+  min-width: 0;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--border-color);
+}
+
+.atom-group h3 {
+  margin: 0 0 0.75rem;
+  font-size: 1rem;
+  line-height: 1.35;
+}
+
+.atom-row,
+.atom-alerts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.atom-row + .atom-row,
+.atom-alerts {
+  margin-top: 0.75rem;
+}
+
+.atom-button {
+  min-height: 2.75rem;
+  gap: 0.45rem;
+  border: 1px solid transparent;
+  border-radius: 0.25rem;
+  padding: 0.45rem 0.75rem;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.atom-button--primary { background: var(--cue-shell); color: var(--cue-surface); }
+.atom-button--secondary { border-color: var(--cue-shell); background: var(--cue-surface); color: var(--cue-shell); }
+.atom-button--danger { background: var(--cue-overdue); color: var(--cue-overdue-ink); }
+.atom-button--quiet { background: transparent; color: var(--cue-shell); }
+.atom-button:hover:not(:disabled) { filter: brightness(0.92); }
+.atom-button:active:not(:disabled) { transform: translateY(1px); }
+.atom-button:disabled { border-color: var(--cue-rule); background: var(--cue-hover); color: var(--cue-muted); cursor: not-allowed; }
+
+.atom-spinner {
+  width: 1rem;
+  height: 1rem;
+  animation: atom-spin 1s linear infinite;
+}
+
+@keyframes atom-spin { to { transform: rotate(360deg); } }
+
+.atom-link {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--cue-shell);
+  font-weight: 600;
+  text-underline-offset: 0.15em;
+  text-decoration-thickness: 0.08em;
+}
+
+.atom-link svg { width: 1rem; height: 1rem; }
+
+.atom-fields,
+.atom-choice-list {
+  display: grid;
+  gap: 0.8rem;
+}
+
+.atom-field { display: grid; gap: 0.35rem; }
+.atom-label { font-weight: 600; }
+.atom-control {
+  width: 100%;
+  min-height: 2.75rem;
+  border: 1px solid var(--cue-rule);
+  border-radius: 0.25rem;
+  padding: 0.45rem 0.65rem;
+  background: var(--cue-surface);
+  color: var(--cue-ink);
+  font: inherit;
+}
+.atom-control::placeholder { color: var(--cue-muted); opacity: 1; }
+.atom-control:disabled { border-color: var(--cue-rule); background: var(--cue-hover); color: var(--cue-muted); }
+.atom-control--invalid { border-color: var(--cue-overdue); border-width: 2px; }
+.atom-field-error { margin: 0; color: #9b2018; font-size: 0.875rem; font-weight: 600; }
+
+.atom-check {
+  width: 1.2rem;
+  height: 1.2rem;
+  flex: 0 0 auto;
+  accent-color: var(--cue-shell);
+  cursor: pointer;
+}
+.atom-check:disabled { cursor: not-allowed; }
+.atom-choice { display: inline-flex; min-height: 2.75rem; align-items: center; gap: 0.55rem; cursor: pointer; }
+.atom-choice:has(input:disabled) { color: var(--cue-muted); cursor: not-allowed; }
+.atom-fieldset { display: grid; gap: 0.2rem; margin: 0; border: 0; padding: 0; }
+.atom-fieldset legend { margin-bottom: 0.25rem; font-weight: 600; }
+
+.atom-switch {
+  width: 2.8rem;
+  height: 1.6rem;
+  border: 1px solid var(--cue-rule);
+  border-radius: 999px;
+  appearance: none;
+  background: var(--cue-hover);
+  cursor: pointer;
+}
+.atom-switch::before {
+  display: block;
+  width: 1.1rem;
+  height: 1.1rem;
+  margin: 0.18rem;
+  border-radius: 50%;
+  background: var(--cue-muted);
+  content: "";
+  transition: transform 120ms ease-out, background-color 120ms ease-out;
+}
+.atom-switch:checked { border-color: var(--cue-shell); background: var(--cue-shell); }
+.atom-switch:checked::before { background: var(--cue-surface); transform: translateX(1.15rem); }
+.atom-switch:disabled { cursor: not-allowed; opacity: 0.65; }
+
+.atom-badge {
+  min-height: 1.6rem;
+  border: 1px solid currentColor;
+  border-radius: 0.25rem;
+  padding: 0.15rem 0.45rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.atom-badge--neutral { background: var(--cue-surface); color: var(--cue-ink); }
+.atom-badge--priority { border-color: #9a6800; background: var(--cue-priority); color: #382600; }
+.atom-badge--overdue { border-color: #9b2018; background: #fff0ef; color: #7b1912; }
+.atom-badge--success { border-color: #176b3a; background: #edf8f0; color: #14572f; }
+
+.atom-alert {
+  display: flex;
+  width: 100%;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: 0.55rem;
+  border: 1px solid currentColor;
+  border-radius: 0.25rem;
+  padding: 0.55rem 0.7rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.atom-alert svg { width: 1.1rem; height: 1.1rem; flex: 0 0 auto; }
+.atom-alert--info { background: #e8effa; color: #18304b; }
+.atom-alert--success { background: #edf8f0; color: #14572f; }
+.atom-alert--warning { background: #fff8db; color: #694600; }
+.atom-alert--error { background: #fff0ef; color: #7b1912; }
+
+.atom-loading-label { margin: 0 0 0.5rem; font-weight: 600; }
+.atom-skeleton { border-radius: 0.2rem; background: #d3dde1; }
+.atom-skeleton--title { width: 42%; height: 1.1rem; margin-bottom: 0.45rem; }
+.atom-skeleton--line { width: 82%; height: 0.8rem; }
+.atom-progress-label { display: flex; justify-content: space-between; margin-top: 1rem; }
+.atom-progress { display: block; width: 100%; height: 0.65rem; margin-top: 0.35rem; accent-color: var(--cue-shell); }
+.atom-demo-icon { width: 1.35rem; height: 1.35rem; color: var(--cue-shell); }
+
+*:focus-visible {
+  outline: 2px solid var(--cue-surface);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px var(--ring);
+}
+
+@media (max-width: 38rem) {
+  .atom-showcase .atom-grid { grid-template-columns: minmax(0, 1fr); gap: 1.2rem; }
+  .atom-row { gap: 0.5rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .atom-spinner { animation: none; }
+  .atom-switch::before { transition: none; }
+}
