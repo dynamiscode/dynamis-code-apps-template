@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import { loadInvitationLanding, sendInvitationVerification } from '../../server/invitation-landing'
+import { beginInvitationContinuation } from '../../server/invitation-continuation'
 
 const unavailableMessage =
   'This invitation link is unavailable. It may have expired, been revoked, or already been used. The inviter\'s authority or the offered roles may also have changed. Ask the inviter to review the access and send a new invitation.'
@@ -46,12 +47,51 @@ function InvitationLandingPage() {
 }
 
 function AuthenticatedNextStep() {
+  const { token } = Route.useParams()
+  const [error, setError] = useState<string | null>(null)
+  const [unavailable, setUnavailable] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const errorRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (error) errorRef.current?.focus()
+  }, [error])
+
+  async function onAccept() {
+    setBusy(true)
+    setError(null)
+    try {
+      const result = await beginInvitationContinuation({ data: { token } })
+      if (result.outcome === 'begun') {
+        window.location.assign('/invitations/continue')
+        return
+      }
+      if (result.outcome === 'token_invalid') {
+        setUnavailable(true)
+        return
+      }
+      setError(result.detail ?? 'Unable to continue. Please try again.')
+    } catch {
+      setError('Unable to continue. Please try again.')
+    }
+    setBusy(false)
+  }
+
+  if (unavailable) {
+    return <Unavailable />
+  }
+
   return (
     <div className="mt-6">
+      {error ? (
+        <div ref={errorRef} role="alert" tabIndex={-1} className="alert alert-error mb-4">
+          <span>{error}</span>
+        </div>
+      ) : null}
       <p>
-        <a className="btn btn-primary min-h-11 w-full" href="/invitations/continue">
+        <button type="button" className="btn btn-primary min-h-11 w-full" disabled={busy} onClick={onAccept}>
           Accept invitation
-        </a>
+        </button>
       </p>
       <p className="mt-4">
         <a className="link" href="/account">
@@ -61,6 +101,7 @@ function AuthenticatedNextStep() {
     </div>
   )
 }
+
 
 function UnauthenticatedNextSteps({ email }: { email: string }) {
   const { token } = Route.useParams()
