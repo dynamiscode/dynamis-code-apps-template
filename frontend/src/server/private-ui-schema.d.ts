@@ -1941,6 +1941,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/clients/new": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getNewClientContext"];
+        put?: never;
+        post: operations["createNewClient"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspaceId}/catalog/{entryId}/edit": {
         parameters: {
             query?: never;
@@ -3711,6 +3727,46 @@ export interface components {
             code: string;
             decimals: number;
             default: boolean;
+        };
+        NewClientField: {
+            id: string;
+            label: string;
+            type: string;
+        };
+        NewClientContext: {
+            workspaceId: number;
+            canReadClients: boolean;
+            canManageFields: boolean;
+            fields: components["schemas"]["NewClientField"][];
+        };
+        CreatedClient: {
+            id: string;
+            displayName: string;
+            email: string;
+            phone: string;
+            notes: string;
+            possibleDuplicate: boolean;
+        };
+        CreateNewClientRequest: {
+            displayName: string;
+            email: string;
+            phone: string;
+            notes: string;
+        };
+        CreateNewClientResult: {
+            client: components["schemas"]["CreatedClient"];
+        };
+        NewClientValidationProblem: {
+            type: string;
+            title: string;
+            status: number;
+            detail: string;
+            instance: string;
+            code: string;
+            requestId: string;
+            fields?: {
+                [key: string]: string;
+            };
         };
         WorkspaceCatalogContext: {
             workspaceId: number;
@@ -8082,6 +8138,68 @@ export interface operations {
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getNewClientContext: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description New client facts from Go */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewClientContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    createNewClient: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateNewClientRequest"];
+            };
+        };
+        responses: {
+            /** @description Client created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateNewClientResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["schemas"]["NewClientValidationProblem"];
             500: components["responses"]["Problem"];
         };
     };

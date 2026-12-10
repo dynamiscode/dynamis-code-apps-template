@@ -8116,6 +8116,129 @@
         }
       }
     },
+    "/workspaces/{workspaceId}/clients/new": {
+      "get": {
+        "operationId": "getNewClientContext",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "New client facts from Go",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewClientContext"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createNewClient",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateNewClientRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Client created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateNewClientResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/schemas/NewClientValidationProblem"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/workspaces/{workspaceId}/catalog/{entryId}/edit": {
       "post": {
         "operationId": "updateWorkspaceCatalogEntry",
@@ -15817,6 +15940,126 @@
             "type": "boolean"
           }
         }
+      },
+      "NewClientField": {
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "type"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "NewClientContext": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "canReadClients",
+          "canManageFields",
+          "fields"
+        ],
+        "properties": {
+          "workspaceId": {"type": "integer"},
+          "canReadClients": {"type": "boolean"},
+          "canManageFields": {"type": "boolean"},
+          "fields": {"type": "array", "items": {"$ref": "#/components/schemas/NewClientField"}}
+        }
+      },
+      "CreatedClient": {
+        "type": "object",
+        "required": [
+          "id",
+          "displayName",
+          "email",
+          "phone",
+          "notes",
+          "possibleDuplicate"
+        ],
+        "properties": {
+          "id": {"type": "string"},
+          "displayName": {"type": "string"},
+          "email": {"type": "string"},
+          "phone": {"type": "string"},
+          "notes": {"type": "string"},
+          "possibleDuplicate": {"type": "boolean"}
+        }
+      },
+      "CreateNewClientRequest": {
+        "type": "object",
+        "required": [
+          "displayName",
+          "email",
+          "phone",
+          "notes"
+        ],
+        "properties": {
+          "displayName": {"type": "string"},
+          "email": {"type": "string"},
+          "phone": {"type": "string"},
+          "notes": {"type": "string"}
+        }
+      },
+      "CreateNewClientResult": {
+        "type": "object",
+        "required": [
+          "client"
+        ],
+        "properties": {
+          "client": {"$ref": "#/components/schemas/CreatedClient"}
+        }
+      },
+      "NewClientValidationProblem": {
+        "type": "object",
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "code",
+          "requestId"
+        ],
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "fields": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
       },
       "WorkspaceCatalogContext": {
         "type": "object",
