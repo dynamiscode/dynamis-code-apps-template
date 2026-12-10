@@ -49,9 +49,10 @@ func TestSSRSignInNative(t *testing.T) {
 					} else {
 						call(t, tab, network.SetCacheDisabled, network.SetCacheDisabledParams{CacheDisabled: true})
 						call(t, tab, network.SetBlockedURLs, network.SetBlockedURLsParams{URLPatterns: []*network.BlockPattern{
-							{URLPattern: "*/@vite/*", Block: true}, {URLPattern: "*/@react-refresh*", Block: true},
-							{URLPattern: "*/src/*", Block: true}, {URLPattern: "*/node_modules/*", Block: true},
-							{URLPattern: "*.js*", Block: true}, {URLPattern: "*.tsx*", Block: true},
+							{URLPattern: origin + "/@vite/*", Block: true},
+							{URLPattern: origin + "/@react-refresh", Block: true},
+							{URLPattern: origin + "/src/*", Block: true},
+							{URLPattern: origin + "/node_modules/*", Block: true},
 						}})
 					}
 					run(t, tab, chromedp.Navigate(origin+"/login"))
@@ -150,7 +151,7 @@ func startSSRSignInApp(t *testing.T, app string) string {
 		"BOOTSTRAP_ADMIN_WORKSPACE=Browser fixture",
 		"PRIVATE_UI_SERVICE_CREDENTIAL="+credential, "GO_UI_SERVICE_TOKEN="+credential)
 	startSSRProcess(t, server, backend+"/health/ready")
-	frontend := exec.Command(filepath.Join(appDir, "frontend", "node_modules", ".bin", "vite"), "--host", "127.0.0.1", "--port", fmt.Sprint(frontendPort), "--strictPort")
+	frontend := exec.Command(filepath.Join(appDir, "frontend", "node_modules", ".bin", "vite"), "--host", "127.0.0.1", "--port", fmt.Sprint(frontendPort), "--strictPort", "--bypass-lock")
 	frontend.Dir = filepath.Join(appDir, "frontend")
 	frontend.Env = append(os.Environ(), "PRIVATE_UI_API_URL="+backend, "PRIVATE_UI_SERVICE_CREDENTIAL="+credential,
 		"GO_UI_API_URL="+backend, "GO_UI_SERVICE_TOKEN="+credential, "PUBLIC_ORIGIN="+origin)
