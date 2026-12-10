@@ -1925,6 +1925,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/settings/transactions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getTransactionSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3353,6 +3369,18 @@ export interface components {
             workspaceId: number;
             workspaceName: string;
             canExport: boolean;
+        };
+        TransactionSettingsContext: {
+            workspaceId: number;
+            workspaceName: string;
+            transactionsEnabled: boolean;
+            canReadMethods: boolean;
+            canCreateMethod: boolean;
+            canUpdateMethod: boolean;
+            canReadCategories: boolean;
+            canCreateCategory: boolean;
+            canUpdateCategory: boolean;
+            canArchiveCategory: boolean;
         };
     };
     responses: {
@@ -7383,6 +7411,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": string;
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getTransactionSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Transaction settings overview facts for a workspace member with a payment-method or expense-category permission */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransactionSettingsContext"];
                 };
             };
             400: components["responses"]["Problem"];

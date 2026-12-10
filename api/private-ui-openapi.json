@@ -7995,6 +7995,54 @@
           }
         }
       }
+    },
+    "/workspaces/{workspaceId}/settings/transactions": {
+      "get": {
+        "operationId": "getTransactionSettings",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Transaction settings overview facts for a workspace member with a payment-method or expense-category permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransactionSettingsContext"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -13759,6 +13807,53 @@
             "type": "string"
           },
           "canExport": {
+            "type": "boolean"
+          }
+        }
+      },
+      "TransactionSettingsContext": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "workspaceName",
+          "transactionsEnabled",
+          "canReadMethods",
+          "canCreateMethod",
+          "canUpdateMethod",
+          "canReadCategories",
+          "canCreateCategory",
+          "canUpdateCategory",
+          "canArchiveCategory"
+        ],
+        "properties": {
+          "workspaceId": {
+            "type": "integer"
+          },
+          "workspaceName": {
+            "type": "string"
+          },
+          "transactionsEnabled": {
+            "type": "boolean"
+          },
+          "canReadMethods": {
+            "type": "boolean"
+          },
+          "canCreateMethod": {
+            "type": "boolean"
+          },
+          "canUpdateMethod": {
+            "type": "boolean"
+          },
+          "canReadCategories": {
+            "type": "boolean"
+          },
+          "canCreateCategory": {
+            "type": "boolean"
+          },
+          "canUpdateCategory": {
+            "type": "boolean"
+          },
+          "canArchiveCategory": {
             "type": "boolean"
           }
         }

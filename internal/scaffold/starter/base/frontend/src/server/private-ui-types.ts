@@ -160,6 +160,7 @@ export type ManagedConnectionsContext = components['schemas']['ManagedConnection
 export type WebhookDelivery = components['schemas']['WebhookDelivery']
 export type WebhookDeliveriesContext = components['schemas']['WebhookDeliveriesContext']
 export type WorkspaceExportSettingsContext = components['schemas']['WorkspaceExportSettingsContext']
+export type TransactionSettingsContext = components['schemas']['TransactionSettingsContext']
 export type IntakeEmailToken = components['schemas']['IntakeEmailToken']
 export type IntakeEmailAuthorityContext = components['schemas']['IntakeEmailAuthorityContext']
 export type UpdateIntakeEmailAuthorityRequest = components['schemas']['UpdateIntakeEmailAuthorityRequest']
