@@ -3,11 +3,13 @@ package scaffold
 import (
 	"context"
 	"encoding/json"
+	"go/ast"
 	"go/parser"
 	"go/token"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -166,6 +168,59 @@ func TestGenerateComposesOnlySelectedBackendModules(t *testing.T) {
 		if err != nil {
 			t.Fatalf("composition for %s: %v", selected, err)
 		}
+
+		startup, err := os.ReadFile(filepath.Join(destination, "cmd/server/main.go"))
+		if err != nil {
+			t.Fatalf("startup for %s: %v", selected, err)
+		}
+		if !strings.Contains(string(startup), "config.LoadSharedFrom(os.LookupEnv)") {
+			t.Errorf("%s does not load shared configuration", selected)
+		}
+		for _, loader := range []struct {
+			id   CapabilityID
+			call string
+		}{
+			{CapabilityAgent, "config.LoadAgentFrom"},
+			{CapabilityFiles, "config.LoadFilesFrom"},
+			{CapabilityClients, "config.LoadClientsFrom"},
+		} {
+			got := strings.Contains(string(startup), loader.call)
+			want := slices.Contains(selected, loader.id)
+			if got != want {
+				t.Errorf("%s startup includes %s = %t, want %t", selected, loader.call, got, want)
+			}
+		}
+		if strings.Contains(string(startup), "config.LoadRootFrom") ||
+			strings.Contains(string(startup), "config.LoadFrom(") ||
+			strings.Contains(string(startup), "config.Load()") {
+			t.Errorf("%s startup references root-only configuration loading", selected)
+		}
+		if slices.Contains(selected, CapabilityAgent) && !strings.Contains(string(startup), "config.LoadAgentFrom(os.LookupEnv, cfg.PublicURL)") {
+			t.Errorf("%s Agent loader does not receive shared PublicURL", selected)
+		}
+
+		for _, configAsset := range []struct {
+			id   CapabilityID
+			path string
+			base bool
+		}{
+			{CapabilityCore, "internal/platform/config/config.go", true},
+			{CapabilityAgent, "internal/platform/config/agent_config.go", false},
+			{CapabilityFiles, "internal/platform/config/files_config.go", false},
+			{CapabilityClients, "internal/platform/config/clients_config.go", false},
+		} {
+			_, err := os.Stat(filepath.Join(destination, configAsset.path))
+			want := configAsset.base || slices.Contains(selected, configAsset.id)
+			if want && err != nil {
+				t.Errorf("%s missing selected config asset %s: %v", selected, configAsset.path, err)
+			}
+			if !want && !os.IsNotExist(err) {
+				t.Errorf("%s includes omitted config asset %s: %v", selected, configAsset.path, err)
+			}
+		}
+		if _, err := os.Stat(filepath.Join(destination, "internal/platform/config/root_config.go")); !os.IsNotExist(err) {
+			t.Errorf("%s includes root-only configuration aggregate: %v", selected, err)
+		}
 		for _, id := range []CapabilityID{
 			CapabilityAgent, CapabilityFiles, CapabilityClients, CapabilityCatalog, CapabilityTransactions,
 		} {
@@ -207,22 +262,52 @@ func TestGenerateComposesOnlySelectedBackendModules(t *testing.T) {
 				t.Errorf("%s includes omitted adapter %s: %v", selected, adapter.path, err)
 			}
 		}
-		if slices.Contains(selected, CapabilityAgent) {
-			agentStart := strings.Index(string(composition), "agent.Compose(baseServices, coreServices)")
+		for _, adapter := range []struct {
+			id   CapabilityID
+			path string
+		}{
+			{CapabilityClients, "internal/mcpserver/clients.go"},
+			{CapabilityTransactions, "internal/mcpserver/transactions.go"},
+		} {
+			want := slices.Contains(selected, adapter.id)
+			_, err := os.Stat(filepath.Join(destination, adapter.path))
+			if want && err != nil {
+				t.Errorf("%s missing selected adapter %s: %v", selected, adapter.path, err)
+			}
+			if !want && !os.IsNotExist(err) {
+				t.Errorf("%s includes omitted adapter %s: %v", selected, adapter.path, err)
+			}
+		}
+		agentSelected := slices.Contains(selected, CapabilityAgent)
+		wantAgentRegistrations := 0
+		if agentSelected {
+			wantAgentRegistrations = 1
+		}
+		if got := strings.Count(string(composition), "agent.Register(baseServices, agentServices)"); got != wantAgentRegistrations {
+			t.Errorf("%s Agent registration count = %d, want %d", selected, got, wantAgentRegistrations)
+		}
+		if agentSelected {
+			agentStart := strings.Index(string(composition), "agent.Compose(baseServices, coreServices, agentConfig)")
 			agentEnd := strings.Index(string(composition), "agent.Register(baseServices, agentServices)")
 			if agentStart < 0 || agentEnd < agentStart {
 				t.Errorf("%s composition does not register Agent after its base service", selected)
-			}
-			for _, adapter := range []struct {
-				id   CapabilityID
-				call string
-			}{
-				{CapabilityClients, "agent.ComposeClients"},
-				{CapabilityTransactions, "agent.ComposeTransactions"},
-			} {
-				index := strings.Index(string(composition), adapter.call)
-				if slices.Contains(selected, adapter.id) && (index < agentStart || index > agentEnd) {
-					t.Errorf("%s composes %s outside Agent registration", selected, adapter.call)
+			} else {
+				cursor := agentStart
+				for _, adapter := range []struct {
+					id   CapabilityID
+					call string
+				}{
+					{CapabilityClients, "agent.ComposeClients"},
+					{CapabilityTransactions, "agent.ComposeTransactions"},
+				} {
+					if !slices.Contains(selected, adapter.id) {
+						continue
+					}
+					index := strings.Index(string(composition), adapter.call)
+					if index <= cursor || index >= agentEnd {
+						t.Errorf("%s composes %s outside the Agent adapter order", selected, adapter.call)
+					}
+					cursor = index
 				}
 			}
 		}
@@ -230,7 +315,7 @@ func TestGenerateComposesOnlySelectedBackendModules(t *testing.T) {
 		if got := strings.Contains(string(composition), "catalogclients.Compose"); got != hasClientsCatalog {
 			t.Errorf("%s composition includes Clients/Catalog adapter = %t, want %t", selected, got, hasClientsCatalog)
 		}
-		if got := strings.Contains(string(composition), "catalogclients.Migrations()"); got != hasClientsCatalog {
+		if got := strings.Contains(string(composition), "catalogclientmigrations.Migrations()"); got != hasClientsCatalog {
 			t.Errorf("%s migration plan includes Clients/Catalog source = %t, want %t", selected, got, hasClientsCatalog)
 		}
 		hasCatalog := slices.Contains(selected, CapabilityCatalog)
@@ -283,7 +368,8 @@ func TestGenerateComposesOnlySelectedBackendModules(t *testing.T) {
 			{CapabilityFiles, "internal/files", false},
 			{CapabilityClients, "internal/clients", false},
 			{CapabilityClients, "internal/engagement", false},
-			{CapabilityClients, "internal/appctl", false},
+			{CapabilityAgent, "internal/appctl", false},
+			{CapabilityAgent, "cmd/appctl/main.go", false},
 			{CapabilityCatalog, "internal/catalog", false},
 			{CapabilityTransactions, "internal/transactions", false},
 			{CapabilityCore, "internal/scheduling", true},
@@ -323,43 +409,163 @@ func TestGenerateOmitsOptionalCapabilityFilesAndReferences(t *testing.T) {
 	if err := Generate(context.Background(), validInput(destination)); err != nil {
 		t.Fatal(err)
 	}
-	omitted := []string{"agent", "files", "clients", "catalog", "transactions"}
-	err := filepath.WalkDir(destination, func(path string, entry os.DirEntry, err error) error {
-		if err != nil {
-			return err
+
+	omittedPaths := []string{
+		"cmd/appctl",
+		"internal/appctl",
+		"internal/appmodules/agent",
+		"internal/appmodules/files",
+		"internal/appmodules/clients",
+		"internal/appmodules/catalog",
+		"internal/appmodules/transactions",
+		"internal/mcpserver",
+		"internal/files",
+		"internal/clients",
+		"internal/catalog",
+		"internal/engagement",
+		"internal/intake",
+		"internal/transactions",
+		"internal/scheduling/catalog",
+		"internal/httpapi/files",
+		"internal/httpapi/clients",
+		"internal/httpapi/catalog",
+		"internal/httpapi/transactions",
+		"internal/notifications",
+		"internal/platform/config/agent_config.go",
+		"internal/platform/config/files_config.go",
+		"internal/platform/config/clients_config.go",
+		"internal/platform/config/root_config.go",
+		"internal/platform/database/migrate_embedded.go",
+		"internal/platform/database/migrations",
+		"internal/appmodules/root",
+		"internal/appmodules/rootweb",
+		"internal/web",
+	}
+	for _, relative := range omittedPaths {
+		path := filepath.Join(destination, filepath.FromSlash(relative))
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Errorf("omitted asset %s exists: %v", relative, err)
 		}
-		if entry.IsDir() {
-			return nil
+	}
+
+	configPath := filepath.Join(destination, "internal", "platform", "config", "config.go")
+	configAST, configErr := parser.ParseFile(token.NewFileSet(), configPath, nil, 0)
+	if configErr != nil {
+		t.Fatal(configErr)
+	}
+	foundSharedConfig := false
+	for _, declaration := range configAST.Decls {
+		group, ok := declaration.(*ast.GenDecl)
+		if !ok || group.Tok != token.TYPE {
+			continue
 		}
-		coreCurrencyMigration := strings.Contains(
-			filepath.ToSlash(path),
-			"/internal/appmodules/core/migrations/",
-		)
-		if filepath.Base(path) == "package-lock.json" {
-			return nil
-		}
-		switch filepath.Ext(path) {
-		case ".go", ".json", ".mod", ".ts", ".tsx":
-		default:
-			return nil
-		}
-		content, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		contentText := strings.ToLower(string(content))
-		for _, name := range omitted {
-			if name == "catalog" && coreCurrencyMigration {
+		for _, spec := range group.Specs {
+			typeSpec, ok := spec.(*ast.TypeSpec)
+			if !ok || typeSpec.Name.Name != "Config" {
 				continue
 			}
-			if strings.Contains(contentText, name) {
-				t.Errorf("omitted capability %s remains referenced in %s", name, path)
+			shared, ok := typeSpec.Type.(*ast.StructType)
+			if !ok {
+				continue
+			}
+			foundSharedConfig = true
+			for _, field := range shared.Fields.List {
+				for _, name := range field.Names {
+					if slices.Contains([]string{"MCP", "Storage", "ClientFieldsMaxPerWorkspace"}, name.Name) {
+						t.Errorf("shared Config retains optional field %s", name.Name)
+					}
+				}
+			}
+		}
+	}
+	if !foundSharedConfig {
+		t.Fatal("shared config asset has no Config struct")
+	}
+	sharedConfig, configErr := os.ReadFile(configPath)
+	if configErr != nil {
+		t.Fatal(configErr)
+	}
+	for _, optionalEnv := range []string{"MCP_OAUTH_ENABLED", "STORAGE_DRIVER", "CLIENT_FIELDS_MAX_PER_WORKSPACE"} {
+		if strings.Contains(string(sharedConfig), optionalEnv) {
+			t.Errorf("shared config retains optional environment reference %s", optionalEnv)
+		}
+	}
+
+	for _, schema := range []string{"files", "clients", "catalog", "transactions", "clients_catalog"} {
+		path := filepath.Join(destination, "api", "modules", schema+".json")
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Errorf("omitted API schema %s exists: %v", schema, err)
+		}
+	}
+
+	optionalImports := []string{
+		"/internal/appmodules/agent",
+		"/internal/appmodules/files",
+		"/internal/appmodules/clients",
+		"/internal/appmodules/catalog",
+		"/internal/appmodules/transactions",
+		"/internal/mcpserver",
+		"/internal/files",
+		"/internal/clients",
+		"/internal/catalog",
+		"/internal/engagement",
+		"/internal/intake",
+		"/internal/transactions",
+		"/internal/scheduling/catalog",
+		"/internal/httpapi/files",
+		"/internal/httpapi/clients",
+		"/internal/httpapi/catalog",
+		"/internal/httpapi/transactions",
+		"/internal/notifications",
+	}
+	err := filepath.WalkDir(destination, func(path string, entry os.DirEntry, err error) error {
+		if err != nil || entry.IsDir() || filepath.Ext(path) != ".go" {
+			return err
+		}
+		file, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.ImportsOnly)
+		if err != nil {
+			return err
+		}
+		for _, spec := range file.Imports {
+			importPath, err := strconv.Unquote(spec.Path.Value)
+			if err != nil {
+				return err
+			}
+			for _, prefix := range optionalImports {
+				if strings.Contains(importPath, prefix) {
+					t.Errorf("omitted import %q remains in %s", importPath, path)
+				}
 			}
 		}
 		return nil
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+
+	var coreSchema struct {
+		Paths map[string]json.RawMessage `json:"paths"`
+	}
+	content, err := os.ReadFile(filepath.Join(destination, "api", "modules", "core.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(content, &coreSchema); err != nil {
+		t.Fatal(err)
+	}
+	optionalRoutes := []string{
+		"/api/v1/workspaces/{workspaceId}/files",
+		"/api/v1/workspaces/{workspaceId}/clients",
+		"/api/v1/workspaces/{workspaceId}/catalog",
+		"/api/v1/workspaces/{workspaceId}/transactions",
+		"/api/v1/workspaces/{workspaceId}/scheduling/resources/{resourceId}/bookings",
+	}
+	for path := range coreSchema.Paths {
+		for _, prefix := range optionalRoutes {
+			if path == prefix || strings.HasPrefix(path, prefix+"/") {
+				t.Errorf("omitted route %s remains in Core schema", path)
+			}
+		}
 	}
 }
 

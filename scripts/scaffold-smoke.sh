@@ -23,8 +23,24 @@ generate() {
 generate "$work/minimal" Core,Identity
 generate "$work/files-only" Core,Identity,Files
 generate "$work/catalog-only" Core,Identity,Catalog
-generate "$work/heavy" Core,Identity,Agent,Clients,Transactions
+generate "$work/agent-only" Core,Identity,Agent
+generate "$work/agent-clients" Core,Identity,Agent,Clients
+generate "$work/clients-catalog" Core,Identity,Agent,Clients,Catalog
+generate "$work/transactions" Core,Identity,Agent,Clients,Transactions
 generate "$work/full" Core,Identity,Agent,Files,Clients,Catalog,Transactions
+
+for adapter in clients transactions; do
+  test ! -e "$work/agent-only/internal/appmodules/agent/$adapter.go"
+  test ! -e "$work/agent-only/internal/mcpserver/$adapter.go"
+done
+test -e "$work/agent-clients/internal/appmodules/agent/clients.go"
+test -e "$work/agent-clients/internal/mcpserver/clients.go"
+test ! -e "$work/agent-clients/internal/appmodules/agent/transactions.go"
+test ! -e "$work/agent-clients/internal/mcpserver/transactions.go"
+for adapter in clients transactions; do
+  test -e "$work/transactions/internal/appmodules/agent/$adapter.go"
+  test -e "$work/transactions/internal/mcpserver/$adapter.go"
+done
 
 for path in \
   internal/appmodules/agent \
@@ -45,7 +61,7 @@ do
   test ! -e "$work/minimal/$path"
 done
 
-for app in minimal files-only catalog-only heavy full; do
+for app in minimal files-only catalog-only agent-only agent-clients clients-catalog transactions full; do
   (
     cd "$work/$app"
     go build ./cmd/...
@@ -76,39 +92,115 @@ start_go() {
   exit 1
 }
 
+expect_route_status() {
+  app=$1
+  port=$2
+  method=$3
+  route=$4
+  expected=$5
+  actual=$(curl --silent --show-error --output "$work/$app-route-response" \
+    --write-out '%{http_code}' --max-time 5 -X "$method" \
+    "http://127.0.0.1:$port$route")
+  if [ "$actual" != "$expected" ]; then
+    echo "$app $method $route returned HTTP $actual, want $expected" >&2
+    exit 1
+  fi
+}
+
 start_go minimal 8080
 grep -q '"paths"' "$work/minimal-openapi.json"
-if grep -q '"/api/v1/workspaces/{workspaceId}/clients' "$work/minimal-openapi.json"; then
-  echo "minimal app exposes Clients routes" >&2
-  exit 1
-fi
-if grep -q '"/api/v1/workspaces/{workspaceId}/files' "$work/minimal-openapi.json" ||
+if grep -q '"/api/v1/workspaces/{workspaceId}/clients' "$work/minimal-openapi.json" ||
+  grep -q '"/api/v1/workspaces/{workspaceId}/files' "$work/minimal-openapi.json" ||
   grep -q '"/api/v1/workspaces/{workspaceId}/catalog' "$work/minimal-openapi.json" ||
   grep -q '"/api/v1/workspaces/{workspaceId}/transactions' "$work/minimal-openapi.json"; then
   echo "minimal app exposes optional capability routes" >&2
   exit 1
 fi
+expect_route_status minimal 8080 PATCH "/api/v1/workspaces/test-workspace/clients" 404
+expect_route_status minimal 8080 POST /mcp 404
 kill "$go_pid"
 wait "$go_pid" 2>/dev/null || true
 go_pid=
 
-start_go heavy 8081
-grep -q '"/api/v1/workspaces/{workspaceId}/clients' "$work/heavy-openapi.json"
-if grep -q 'listSchedulingBookings' "$work/heavy-openapi.json" || grep -q 'setSchedulingEngagement' "$work/heavy-openapi.json"; then
-  echo "Clients without Catalog exposes Catalog scheduling operations" >&2
+start_go agent-only 8081
+if grep -q '"/api/v1/workspaces/{workspaceId}/clients' "$work/agent-only-openapi.json" ||
+  grep -q '"/api/v1/workspaces/{workspaceId}/transactions' "$work/agent-only-openapi.json"; then
+  echo "Agent-only app exposes omitted Clients or Transactions routes" >&2
   exit 1
 fi
+expect_route_status agent-only 8081 POST /mcp 401
+expect_route_status agent-only 8081 PATCH "/api/v1/workspaces/test-workspace/clients" 404
 kill "$go_pid"
 wait "$go_pid" 2>/dev/null || true
 go_pid=
 
-start_go full 8082
+start_go agent-clients 8082
+grep -q '"/api/v1/workspaces/{workspaceId}/clients' "$work/agent-clients-openapi.json"
+if grep -q '"/api/v1/workspaces/{workspaceId}/transactions' "$work/agent-clients-openapi.json"; then
+  echo "Agent+Clients app exposes omitted Transactions routes" >&2
+  exit 1
+fi
+expect_route_status agent-clients 8082 PATCH "/api/v1/workspaces/test-workspace/clients" 405
+expect_route_status agent-clients 8082 PATCH "/api/v1/workspaces/test-workspace/transactions/entries" 404
+kill "$go_pid"
+wait "$go_pid" 2>/dev/null || true
+go_pid=
+start_go files-only 8087
+grep -q '"/api/v1/workspaces/{workspaceId}/files' "$work/files-only-openapi.json"
+expect_route_status files-only 8087 PATCH "/api/v1/workspaces/test-workspace/files" 405
+expect_route_status files-only 8087 PATCH "/api/v1/workspaces/test-workspace/clients" 404
+kill "$go_pid"
+wait "$go_pid" 2>/dev/null || true
+go_pid=
+
+start_go catalog-only 8083
+grep -q '"/api/v1/workspaces/{workspaceId}/catalog' "$work/catalog-only-openapi.json"
+grep -q 'listSchedulingBookings' "$work/catalog-only-openapi.json"
+if grep -q '"/api/v1/workspaces/{workspaceId}/clients' "$work/catalog-only-openapi.json" ||
+  grep -q 'setSchedulingEngagement' "$work/catalog-only-openapi.json"; then
+  echo "Catalog-only app exposes Clients or composite scheduling routes" >&2
+  exit 1
+fi
+expect_route_status catalog-only 8083 PATCH "/api/v1/workspaces/test-workspace/catalog" 405
+expect_route_status catalog-only 8083 PATCH "/api/v1/workspaces/test-workspace/clients" 404
+kill "$go_pid"
+wait "$go_pid" 2>/dev/null || true
+go_pid=
+
+start_go clients-catalog 8084
+grep -q '"/api/v1/workspaces/{workspaceId}/clients' "$work/clients-catalog-openapi.json"
+grep -q 'listSchedulingBookings' "$work/clients-catalog-openapi.json"
+grep -q 'setSchedulingEngagement' "$work/clients-catalog-openapi.json"
+expect_route_status clients-catalog 8084 PATCH "/api/v1/workspaces/test-workspace/clients" 405
+kill "$go_pid"
+wait "$go_pid" 2>/dev/null || true
+go_pid=
+
+start_go transactions 8085
+grep -q '"/api/v1/workspaces/{workspaceId}/clients' "$work/transactions-openapi.json"
+grep -q '"/api/v1/workspaces/{workspaceId}/transactions' "$work/transactions-openapi.json"
+if grep -q 'listSchedulingBookings' "$work/transactions-openapi.json" ||
+  grep -q 'setSchedulingEngagement' "$work/transactions-openapi.json"; then
+  echo "Transactions app without Catalog exposes Catalog scheduling operations" >&2
+  exit 1
+fi
+expect_route_status transactions 8085 PATCH "/api/v1/workspaces/test-workspace/transactions/entries" 405
+expect_route_status transactions 8085 PATCH "/api/v1/workspaces/test-workspace/catalog" 404
+kill "$go_pid"
+wait "$go_pid" 2>/dev/null || true
+go_pid=
+
+start_go full 8086
 grep -q '"/api/v1/workspaces/{workspaceId}/clients' "$work/full-openapi.json"
 grep -q '"/api/v1/workspaces/{workspaceId}/transactions' "$work/full-openapi.json"
 grep -q '"/api/v1/workspaces/{workspaceId}/files' "$work/full-openapi.json"
 grep -q '"/api/v1/workspaces/{workspaceId}/catalog' "$work/full-openapi.json"
 grep -q 'listSchedulingBookings' "$work/full-openapi.json"
 grep -q 'setSchedulingEngagement' "$work/full-openapi.json"
+expect_route_status full 8086 PATCH "/api/v1/workspaces/test-workspace/files" 405
+expect_route_status full 8086 PATCH "/api/v1/workspaces/test-workspace/clients" 405
+expect_route_status full 8086 PATCH "/api/v1/workspaces/test-workspace/catalog" 405
+expect_route_status full 8086 PATCH "/api/v1/workspaces/test-workspace/transactions/entries" 405
 kill "$go_pid"
 wait "$go_pid" 2>/dev/null || true
 go_pid=

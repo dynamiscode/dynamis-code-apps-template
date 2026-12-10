@@ -43,6 +43,14 @@ var capabilityCompositions = []capabilityComposition{
 		requires:  []CapabilityID{CapabilityClients, CapabilityCatalog},
 		assetTree: "starter/compositions/clients-catalog/app",
 	},
+	{
+		requires:  []CapabilityID{CapabilityAgent, CapabilityClients},
+		assetTree: "starter/compositions/agent-clients/app",
+	},
+	{
+		requires:  []CapabilityID{CapabilityAgent, CapabilityTransactions},
+		assetTree: "starter/compositions/agent-transactions/app",
+	},
 }
 
 func knownCapability(id CapabilityID) bool {

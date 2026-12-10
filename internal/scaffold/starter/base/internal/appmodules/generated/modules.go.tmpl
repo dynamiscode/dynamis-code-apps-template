@@ -3,17 +3,24 @@ package generated
 import (
 	"{{.Module}}/internal/appmodules/base"
 	"{{.Module}}/internal/bootstrap"
-	"{{.Module}}/internal/platform/database"
+{{if or .Agent .Files .Clients}}	"{{.Module}}/internal/platform/config"
+{{end}}	"{{.Module}}/internal/platform/database"
 	"{{.Module}}/internal/appmodules/core"
+	coremigrations "{{.Module}}/internal/appmodules/core/migrations"
 {{if .Agent}}	"{{.Module}}/internal/appmodules/agent"
 {{end}}{{if .Clients}}	"{{.Module}}/internal/appmodules/clients"
+	clientsmigrations "{{.Module}}/internal/appmodules/clients/migrations"
 {{end}}{{if .Catalog}}	"{{.Module}}/internal/appmodules/catalog"
+	catalogmigrations "{{.Module}}/internal/appmodules/catalog/migrations"
 {{end}}{{if and .Clients .Catalog}}	catalogclients "{{.Module}}/internal/appmodules/catalog/clients"
+	catalogclientmigrations "{{.Module}}/internal/appmodules/catalog/clients/migrations"
 {{end}}{{if .Files}}	"{{.Module}}/internal/appmodules/files"
+	filesmigrations "{{.Module}}/internal/appmodules/files/migrations"
 {{end}}{{if .Transactions}}	"{{.Module}}/internal/appmodules/transactions"
+	transactionmigrations "{{.Module}}/internal/appmodules/transactions/migrations"
 {{end}})
 
-func Compose(baseServices *base.Services) error {
+func Compose(baseServices *base.Services{{if .Agent}}, agentConfig config.AgentConfig{{end}}{{if .Files}}, filesConfig config.FilesConfig{{end}}{{if .Clients}}, clientsConfig config.ClientsConfig{{end}}) error {
 {{if .Catalog}}	catalogServices, err := catalog.Compose(baseServices)
 	if err != nil {
 		return err
@@ -25,20 +32,18 @@ func Compose(baseServices *base.Services) error {
 	if err != nil {
 		return err
 	}
-{{if .Files}}{{if .Clients}}	fileServices, err := files.Compose(baseServices)
+{{if .Files}}{{if .Clients}}	fileServices, err := files.Compose(baseServices, filesConfig)
 	if err != nil {
 		return err
 	}
-{{else}}	if _, err := files.Compose(baseServices); err != nil {
+{{else}}	if _, err := files.Compose(baseServices, filesConfig); err != nil {
 		return err
 	}
-{{end}}{{end}}{{if .Clients}}	clientServices, err := clients.Compose(baseServices, coreServices)
+{{end}}{{end}}{{if .Clients}}	clientServices, err := clients.Compose(baseServices, coreServices, clientsConfig)
 	if err != nil {
 		return err
 	}
-{{if .Files}}	if err := files.AttachEngagement(clientServices.Engagement, fileServices.Files); err != nil {
-		return err
-	}
+{{if .Files}}	files.AttachEngagement(clientServices.Engagement, fileServices.Files)
 {{end}}{{end}}{{if and .Clients .Catalog}}	clientCatalogScheduling, err := catalogclients.Compose(baseServices, coreServices, catalogServices, clientServices)
 	if err != nil {
 		return err
@@ -53,7 +58,7 @@ func Compose(baseServices *base.Services) error {
 	if err != nil {
 		return err
 	}
-{{end}}{{if .Agent}}	agentServices, err := agent.Compose(baseServices, coreServices)
+{{end}}{{if .Agent}}	agentServices, err := agent.Compose(baseServices, coreServices, agentConfig)
 	if err != nil {
 		return err
 	}
@@ -69,16 +74,18 @@ func Compose(baseServices *base.Services) error {
 {{end}}	return nil
 }
 
-func Plan() bootstrap.Plan {
+func Plan({{if .Agent}}agentConfig config.AgentConfig{{end}}{{if .Files}}{{if .Agent}}, {{end}}filesConfig config.FilesConfig{{end}}{{if .Clients}}{{if or .Agent .Files}}, {{end}}clientsConfig config.ClientsConfig{{end}}) bootstrap.Plan {
 	return bootstrap.Plan{
 		Migrations: []database.MigrationSource{
-			core.Migrations(),
-{{if .Catalog}}			catalog.Migrations(),
-{{end}}{{if .Files}}			files.Migrations(),
-{{end}}{{if .Clients}}			clients.Migrations(),
-{{end}}{{if and .Clients .Catalog}}			catalogclients.Migrations(),
-{{end}}{{if .Transactions}}			transactions.Migrations(),
+			coremigrations.Migrations(),
+{{if .Catalog}}			catalogmigrations.Migrations(),
+{{end}}{{if .Files}}			filesmigrations.Migrations(),
+{{end}}{{if .Clients}}			clientsmigrations.Migrations(),
+{{end}}{{if and .Clients .Catalog}}			catalogclientmigrations.Migrations(),
+{{end}}{{if .Transactions}}			transactionmigrations.Migrations(),
 {{end}}		},
-		Compose: Compose,
+		Compose: func(baseServices *base.Services) error {
+			return Compose(baseServices{{if .Agent}}, agentConfig{{end}}{{if .Files}}, filesConfig{{end}}{{if .Clients}}, clientsConfig{{end}})
+		},
 	}
 }
