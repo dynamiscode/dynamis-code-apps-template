@@ -2133,6 +2133,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/settings/engagement-stages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getEngagementStages"];
+        put?: never;
+        post: operations["createEngagementStage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/engagement-stages/label": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["setEngagementStageLabel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/engagement-stages/reorder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["reorderEngagementStages"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/engagement-stages/{stageId}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["archiveEngagementStage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspaceId}/transactions": {
         parameters: {
             query?: never;
@@ -3771,6 +3835,71 @@ export interface components {
             saved: boolean;
         };
         ExpenseCategoryValidationProblem: {
+            type: string;
+            title: string;
+            status: number;
+            detail: string;
+            instance: string;
+            code: string;
+            requestId: string;
+            fields: {
+                [key: string]: string;
+            };
+        };
+        EngagementStageItem: {
+            id: string;
+            name: string;
+            /** @enum {string} */
+            kind: "open" | "won" | "lost";
+            archived: boolean;
+        };
+        EngagementStagesContext: {
+            workspaceId: number;
+            label: string;
+            canCreate: boolean;
+            canUpdate: boolean;
+            canArchive: boolean;
+            canManageLabel: boolean;
+            stages: components["schemas"]["EngagementStageItem"][];
+            snapshot: string;
+        };
+        CreateEngagementStageRequest: {
+            name: string;
+            /** @enum {string} */
+            kind: "open" | "won" | "lost";
+        };
+        EngagementStageResult: {
+            stage?: components["schemas"]["EngagementStageItem"] | null;
+            saved: boolean;
+        };
+        SetEngagementStageLabelRequest: {
+            label: string;
+        };
+        EngagementStageLabelResult: {
+            saved: boolean;
+            label: string;
+        };
+        ReorderEngagementStagesRequest: {
+            stageId: string;
+            /** @enum {string} */
+            kind: "open" | "won" | "lost";
+            beforeId: string;
+            snapshot: string;
+            confirmMove: boolean;
+            count: number;
+        };
+        ReorderEngagementStagesResult: {
+            saved: boolean;
+            confirmationRequired: boolean;
+            stage?: components["schemas"]["EngagementStageItem"] | null;
+            newKind: string;
+            count: number;
+            beforeId: string;
+        };
+        ArchiveEngagementStageRequest: {
+            confirm: boolean;
+        };
+        EngagementStageValidationProblem: {
             type: string;
             title: string;
             status: number;
@@ -8453,6 +8582,188 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ChangeExpenseCategoryResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getEngagementStages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Engagement stage facts from Go */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EngagementStagesContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    createEngagementStage: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateEngagementStageRequest"];
+            };
+        };
+        responses: {
+            /** @description Engagement stage created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EngagementStageResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            /** @description Invalid stage */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EngagementStageValidationProblem"];
+                };
+            };
+            500: components["responses"]["Problem"];
+        };
+    };
+    setEngagementStageLabel: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetEngagementStageLabelRequest"];
+            };
+        };
+        responses: {
+            /** @description Engagement label saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EngagementStageLabelResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            /** @description Invalid label */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EngagementStageValidationProblem"];
+                };
+            };
+            500: components["responses"]["Problem"];
+        };
+    };
+    reorderEngagementStages: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReorderEngagementStagesRequest"];
+            };
+        };
+        responses: {
+            /** @description Engagement stages reordered or confirmation required */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReorderEngagementStagesResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    archiveEngagementStage: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                stageId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArchiveEngagementStageRequest"];
+            };
+        };
+        responses: {
+            /** @description Engagement stage archived */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EngagementStageResult"];
                 };
             };
             400: components["responses"]["Problem"];

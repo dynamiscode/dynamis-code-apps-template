@@ -43,6 +43,7 @@ import { Route as WorkspacesWorkspaceIdSettingsIndexRouteImport } from './routes
 import { Route as WorkspacesWorkspaceIdSettingsAuditRouteImport } from './routes/workspaces/$workspaceId/settings/audit'
 import { Route as WorkspacesWorkspaceIdSettingsDeletionRouteImport } from './routes/workspaces/$workspaceId/settings/deletion'
 import { Route as WorkspacesWorkspaceIdSettingsEmailRouteImport } from './routes/workspaces/$workspaceId/settings/email'
+import { Route as WorkspacesWorkspaceIdSettingsEngagementStagesRouteImport } from './routes/workspaces/$workspaceId/settings/engagement-stages'
 import { Route as WorkspacesWorkspaceIdSettingsExportRouteImport } from './routes/workspaces/$workspaceId/settings/export'
 import { Route as WorkspacesWorkspaceIdSettingsGeneralRouteImport } from './routes/workspaces/$workspaceId/settings/general'
 import { Route as WorkspacesWorkspaceIdSettingsInvitationsRouteImport } from './routes/workspaces/$workspaceId/settings/invitations'
@@ -253,6 +254,12 @@ const WorkspacesWorkspaceIdSettingsEmailRoute =
   WorkspacesWorkspaceIdSettingsEmailRouteImport.update({
     id: '/email',
     path: '/email',
+    getParentRoute: () => WorkspacesWorkspaceIdSettingsRouteRoute,
+  } as any)
+const WorkspacesWorkspaceIdSettingsEngagementStagesRoute =
+  WorkspacesWorkspaceIdSettingsEngagementStagesRouteImport.update({
+    id: '/engagement-stages',
+    path: '/engagement-stages',
     getParentRoute: () => WorkspacesWorkspaceIdSettingsRouteRoute,
   } as any)
 const WorkspacesWorkspaceIdSettingsExportRoute =
@@ -473,6 +480,7 @@ export interface FileRoutesByFullPath {
   '/workspaces/$workspaceId/settings/audit': typeof WorkspacesWorkspaceIdSettingsAuditRoute
   '/workspaces/$workspaceId/settings/deletion': typeof WorkspacesWorkspaceIdSettingsDeletionRoute
   '/workspaces/$workspaceId/settings/email': typeof WorkspacesWorkspaceIdSettingsEmailRoute
+  '/workspaces/$workspaceId/settings/engagement-stages': typeof WorkspacesWorkspaceIdSettingsEngagementStagesRoute
   '/workspaces/$workspaceId/settings/export': typeof WorkspacesWorkspaceIdSettingsExportRoute
   '/workspaces/$workspaceId/settings/general': typeof WorkspacesWorkspaceIdSettingsGeneralRoute
   '/workspaces/$workspaceId/settings/invitations': typeof WorkspacesWorkspaceIdSettingsInvitationsRoute
@@ -533,6 +541,7 @@ export interface FileRoutesByTo {
   '/workspaces/$workspaceId/settings/audit': typeof WorkspacesWorkspaceIdSettingsAuditRoute
   '/workspaces/$workspaceId/settings/deletion': typeof WorkspacesWorkspaceIdSettingsDeletionRoute
   '/workspaces/$workspaceId/settings/email': typeof WorkspacesWorkspaceIdSettingsEmailRoute
+  '/workspaces/$workspaceId/settings/engagement-stages': typeof WorkspacesWorkspaceIdSettingsEngagementStagesRoute
   '/workspaces/$workspaceId/settings/export': typeof WorkspacesWorkspaceIdSettingsExportRoute
   '/workspaces/$workspaceId/settings/general': typeof WorkspacesWorkspaceIdSettingsGeneralRoute
   '/workspaces/$workspaceId/settings/invitations': typeof WorkspacesWorkspaceIdSettingsInvitationsRoute
@@ -597,6 +606,7 @@ export interface FileRoutesById {
   '/workspaces/$workspaceId/settings/audit': typeof WorkspacesWorkspaceIdSettingsAuditRoute
   '/workspaces/$workspaceId/settings/deletion': typeof WorkspacesWorkspaceIdSettingsDeletionRoute
   '/workspaces/$workspaceId/settings/email': typeof WorkspacesWorkspaceIdSettingsEmailRoute
+  '/workspaces/$workspaceId/settings/engagement-stages': typeof WorkspacesWorkspaceIdSettingsEngagementStagesRoute
   '/workspaces/$workspaceId/settings/export': typeof WorkspacesWorkspaceIdSettingsExportRoute
   '/workspaces/$workspaceId/settings/general': typeof WorkspacesWorkspaceIdSettingsGeneralRoute
   '/workspaces/$workspaceId/settings/invitations': typeof WorkspacesWorkspaceIdSettingsInvitationsRoute
@@ -663,6 +673,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/settings/audit'
     | '/workspaces/$workspaceId/settings/deletion'
     | '/workspaces/$workspaceId/settings/email'
+    | '/workspaces/$workspaceId/settings/engagement-stages'
     | '/workspaces/$workspaceId/settings/export'
     | '/workspaces/$workspaceId/settings/general'
     | '/workspaces/$workspaceId/settings/invitations'
@@ -723,6 +734,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/settings/audit'
     | '/workspaces/$workspaceId/settings/deletion'
     | '/workspaces/$workspaceId/settings/email'
+    | '/workspaces/$workspaceId/settings/engagement-stages'
     | '/workspaces/$workspaceId/settings/export'
     | '/workspaces/$workspaceId/settings/general'
     | '/workspaces/$workspaceId/settings/invitations'
@@ -786,6 +798,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/settings/audit'
     | '/workspaces/$workspaceId/settings/deletion'
     | '/workspaces/$workspaceId/settings/email'
+    | '/workspaces/$workspaceId/settings/engagement-stages'
     | '/workspaces/$workspaceId/settings/export'
     | '/workspaces/$workspaceId/settings/general'
     | '/workspaces/$workspaceId/settings/invitations'
@@ -1079,6 +1092,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspacesWorkspaceIdSettingsEmailRouteImport
       parentRoute: typeof WorkspacesWorkspaceIdSettingsRouteRoute
     }
+    '/workspaces/$workspaceId/settings/engagement-stages': {
+      id: '/workspaces/$workspaceId/settings/engagement-stages'
+      path: '/engagement-stages'
+      fullPath: '/workspaces/$workspaceId/settings/engagement-stages'
+      preLoaderRoute: typeof WorkspacesWorkspaceIdSettingsEngagementStagesRouteImport
+      parentRoute: typeof WorkspacesWorkspaceIdSettingsRouteRoute
+    }
     '/workspaces/$workspaceId/settings/export': {
       id: '/workspaces/$workspaceId/settings/export'
       path: '/export'
@@ -1354,6 +1374,7 @@ interface WorkspacesWorkspaceIdSettingsRouteRouteChildren {
   WorkspacesWorkspaceIdSettingsAuditRoute: typeof WorkspacesWorkspaceIdSettingsAuditRoute
   WorkspacesWorkspaceIdSettingsDeletionRoute: typeof WorkspacesWorkspaceIdSettingsDeletionRoute
   WorkspacesWorkspaceIdSettingsEmailRoute: typeof WorkspacesWorkspaceIdSettingsEmailRoute
+  WorkspacesWorkspaceIdSettingsEngagementStagesRoute: typeof WorkspacesWorkspaceIdSettingsEngagementStagesRoute
   WorkspacesWorkspaceIdSettingsExportRoute: typeof WorkspacesWorkspaceIdSettingsExportRoute
   WorkspacesWorkspaceIdSettingsGeneralRoute: typeof WorkspacesWorkspaceIdSettingsGeneralRoute
   WorkspacesWorkspaceIdSettingsInvitationsRoute: typeof WorkspacesWorkspaceIdSettingsInvitationsRoute
@@ -1387,6 +1408,8 @@ const WorkspacesWorkspaceIdSettingsRouteRouteChildren: WorkspacesWorkspaceIdSett
       WorkspacesWorkspaceIdSettingsDeletionRoute,
     WorkspacesWorkspaceIdSettingsEmailRoute:
       WorkspacesWorkspaceIdSettingsEmailRoute,
+    WorkspacesWorkspaceIdSettingsEngagementStagesRoute:
+      WorkspacesWorkspaceIdSettingsEngagementStagesRoute,
     WorkspacesWorkspaceIdSettingsExportRoute:
       WorkspacesWorkspaceIdSettingsExportRoute,
     WorkspacesWorkspaceIdSettingsGeneralRoute:
