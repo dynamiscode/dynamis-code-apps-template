@@ -26,7 +26,7 @@ go run ./cmd/scaffold \
 export GO_UI_SERVICE_TOKEN="$(openssl rand -hex 32)"
 export PUBLIC_ORIGIN="http://127.0.0.1:$port"
 export PUBLIC_HTTP_BIND="127.0.0.1:$port"
-export HTTP_SECURE=false
+export HTTP_SECURE=true
 compose config --quiet
 compose up --build -d
 
@@ -56,10 +56,12 @@ test "$status" = 405
 status=$(curl --silent --show-error --output "$work/mcp" --write-out '%{http_code}' \
   --max-time 5 -X POST "http://127.0.0.1:$port/mcp")
 test "$status" = 401
-if compose port go 8081 >/dev/null 2>&1 || compose port frontend 3000 >/dev/null 2>&1; then
-  echo 'Go or frontend port was published to the host' >&2
-  exit 1
-fi
+for service in go frontend; do
+  id=$(compose ps -q "$service")
+  test -n "$id"
+  published=$(docker inspect --format '{{range $port, $bindings := .HostConfig.PortBindings}}{{range $bindings}}{{if .HostPort}}{{.HostPort}}{{end}}{{end}}{{end}}' "$id")
+  test -z "$published" || { echo "$service port was published to the host" >&2; exit 1; }
+done
 
 compose stop --timeout 20 edge frontend
 compose exec -T go wget -q -T 2 -O /dev/null http://127.0.0.1:8081/health/ready

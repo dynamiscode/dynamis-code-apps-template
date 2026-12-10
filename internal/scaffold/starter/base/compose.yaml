@@ -8,7 +8,7 @@ services:
         required: false
     environment:
       HTTP_ADDRESS: 0.0.0.0:8081
-      HTTP_SECURE: ${HTTP_SECURE:-false}
+      HTTP_SECURE: ${HTTP_SECURE:-true}
       SQLITE_PATH: /data/app.db
       APP_PUBLIC_URL: ${PUBLIC_ORIGIN:-http://localhost:8080}
       GO_UI_SERVICE_TOKEN: ${GO_UI_SERVICE_TOKEN:?Set a unique GO_UI_SERVICE_TOKEN for this environment}
@@ -40,6 +40,7 @@ services:
       PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-http://localhost:8080}
     networks:
       - private-bff
+      - edge-ui
       - outbound
     depends_on:
       go:
@@ -60,6 +61,7 @@ services:
       - "${PUBLIC_HTTP_BIND:-127.0.0.1:8080}:8080"
     networks:
       - public-api
+      - edge-ui
     depends_on:
       go:
         condition: service_healthy
@@ -75,6 +77,8 @@ services:
 networks:
   public-api: {}
   private-bff:
+    internal: true
+  edge-ui:
     internal: true
   outbound: {}
 
