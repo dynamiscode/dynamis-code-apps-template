@@ -486,50 +486,6 @@
         }
       }
     },
-    "/api/v1/workspaces/{workspaceId}/roles/catalog": {
-      "get": {
-        "operationId": "listWorkspaceRoleCatalog",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/WorkspaceId"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Available actions and supported conditions",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": [
-                    "catalog"
-                  ],
-                  "properties": {
-                    "catalog": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/RoleCatalogEntry"
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Problem"
-          },
-          "403": {
-            "$ref": "#/components/responses/Problem"
-          }
-        }
-      }
-    },
     "/api/v1/workspaces/{workspaceId}/scheduling/resources/{resourceId}/bookings": {
       "get": {
         "operationId": "listSchedulingBookings",
@@ -1025,32 +981,6 @@
           },
           "requestId": {
             "type": "string"
-          }
-        }
-      },
-      "RoleCatalogEntry": {
-        "type": "object",
-        "required": [
-          "permission",
-          "group",
-          "action",
-          "supportedConditions"
-        ],
-        "properties": {
-          "permission": {
-            "type": "string"
-          },
-          "group": {
-            "type": "string"
-          },
-          "action": {
-            "type": "string"
-          },
-          "supportedConditions": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
           }
         }
       },

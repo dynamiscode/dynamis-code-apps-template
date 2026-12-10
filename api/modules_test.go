@@ -76,3 +76,43 @@ func TestSchedulingAPIRequiresCatalogAndCompositeSelection(t *testing.T) {
 		t.Fatal("Clients+Catalog composition missing the scheduling engagement route")
 	}
 }
+
+func TestRoleCatalogBelongsToCore(t *testing.T) {
+	const path = "/api/v1/workspaces/{workspaceId}/roles/catalog"
+	readDocument := func(modules ...string) struct {
+		Paths      map[string]json.RawMessage `json:"paths"`
+		Components struct {
+			Schemas map[string]json.RawMessage `json:"schemas"`
+		} `json:"components"`
+	} {
+		t.Helper()
+		raw, err := Compose(modules...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var document struct {
+			Paths      map[string]json.RawMessage `json:"paths"`
+			Components struct {
+				Schemas map[string]json.RawMessage `json:"schemas"`
+			} `json:"components"`
+		}
+		if err := json.Unmarshal(raw, &document); err != nil {
+			t.Fatal(err)
+		}
+		return document
+	}
+	core := readDocument("core")
+	if _, ok := core.Paths[path]; !ok {
+		t.Fatal("Core composition is missing the role catalog route")
+	}
+	if _, ok := core.Components.Schemas["RoleCatalogEntry"]; !ok {
+		t.Fatal("Core composition is missing RoleCatalogEntry")
+	}
+	catalog := readDocument("catalog")
+	if _, ok := catalog.Paths[path]; ok {
+		t.Fatal("Catalog composition contains the Core role catalog route")
+	}
+	if _, ok := catalog.Components.Schemas["RoleCatalogEntry"]; ok {
+		t.Fatal("Catalog composition contains the Core RoleCatalogEntry schema")
+	}
+}
