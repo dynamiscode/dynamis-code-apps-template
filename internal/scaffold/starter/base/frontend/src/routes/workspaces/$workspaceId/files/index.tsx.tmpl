@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
-import { downloadFile, loadFiles, uploadFile } from '../../../../server/files'
+import { loadFiles, uploadFile } from '../../../../server/files'
 import { acknowledgeFileUpload, cancelFileUpload } from '../../../../server/file-versions'
 import { loadWorkspaceListViews, resolveDefaultListView } from '../../../../server/list-views'
 import { ListViewSwitcher } from '../../../../components/ListViewSwitcher'
@@ -214,7 +214,6 @@ function FilesPage() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
-  const [downloading, setDownloading] = useState<string | null>(null)
   const [columnPrefs, setColumnPrefs] = useState<Pick<ListViewsContext, 'visible' | 'order'> | null>(
     saved?.status === 'ok' ? saved.views : null,
   )
@@ -340,37 +339,6 @@ function FilesPage() {
     }
   }
 
-  async function download(fileId: string, fallbackName: string) {
-    if (downloading) return
-    setDownloading(fileId)
-    setError(null)
-    try {
-      const response = await downloadFile({ data: { workspaceId, fileId } })
-      if (response.status === 401) {
-        window.location.href = `/login?return_to=${encodeURIComponent(pagePath)}`
-        return
-      }
-      if (!response.ok) {
-        setError(labels.unknown)
-        return
-      }
-      const disposition = response.headers.get('content-disposition') ?? ''
-      const match = /filename="?([^"]+)"?/.exec(disposition)
-      const blob = await response.blob()
-      const url = URL.createObjectURL(blob)
-      const anchor = document.createElement('a')
-      anchor.href = url
-      anchor.download = match?.[1] ?? fallbackName
-      document.body.appendChild(anchor)
-      anchor.click()
-      anchor.remove()
-      URL.revokeObjectURL(url)
-    } catch {
-      setError(labels.unknown)
-    } finally {
-      setDownloading(null)
-    }
-  }
 
   const columns = [
     { key: 'original_name', label: labels.name },
@@ -438,22 +406,28 @@ function FilesPage() {
               <p>{recoveryText}</p>
               {recovery.state === 'pending' ? (
                 <div className="flex flex-wrap gap-3">
-                  <button type="button" className="btn min-h-11" disabled={busy} onClick={() => void router.invalidate()}>
-                    {labels.checkUpload}
-                  </button>
-                  <button type="button" className="btn min-h-11" disabled={busy} onClick={() => void act('cancel')}>
-                    {labels.cancelUpload}
-                  </button>
+                  <a className="btn min-h-11" href={pagePath}>{labels.checkUpload}</a>
+                  <form method="post" action={`${pagePath}/actions`} onSubmit={(event) => { event.preventDefault(); void act('cancel') {{"}}"}}>
+                    <input type="hidden" name="csrf" value={csrf} />
+                    <input type="hidden" name="fileId" value={recovery.fileId} />
+                    <input type="hidden" name="action" value="cancel" />
+                    <button type="submit" className="btn min-h-11" disabled={busy}>{labels.cancelUpload}</button>
+                  </form>
                 </div>
               ) : (
-                <button type="button" className="btn min-h-11 self-start" disabled={busy} onClick={() => void act('acknowledge')}>
-                  {labels.done}
-                </button>
+                <form method="post" action={`${pagePath}/actions`} onSubmit={(event) => { event.preventDefault(); void act('acknowledge') {{"}}"}}>
+                  <input type="hidden" name="csrf" value={csrf} />
+                  <input type="hidden" name="fileId" value={recovery.fileId} />
+                  <input type="hidden" name="action" value="acknowledge" />
+                  <button type="submit" className="btn min-h-11 self-start" disabled={busy}>{labels.done}</button>
+                </form>
               )}
             </div>
           ) : null}
 
-          <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-3">
+          <form method="post" action={`${pagePath}/actions`} encType="multipart/form-data" onSubmit={(event) => void submit(event)} className="flex flex-col gap-3">
+            <input type="hidden" name="csrf" value={csrf} />
+            <input type="hidden" name="operationId" value={context.operationId ?? ''} />
             <label htmlFor="file-upload" className="font-bold">{labels.choose}</label>
             <input id="file-upload" name="file" type="file" required className="file-input file-input-bordered w-full max-w-lg" disabled={busy} />
             {busy ? (
@@ -567,15 +541,9 @@ function FilesPage() {
                       ))}
                       <td>
                         <div className="flex flex-wrap gap-2">
-                          <button
-                            type="button"
-                            className="btn btn-outline min-h-11"
-                            disabled={downloading !== null}
-                            aria-label={`${labels.download}: ${file.name}`}
-                            onClick={() => void download(file.id, file.name)}
-                          >
+                          <a className="btn btn-outline min-h-11" href={`${pagePath}/${encodeURIComponent(file.id)}/download`} aria-label={`${labels.download}: ${file.name}`}>
                             {labels.download}
-                          </button>
+                          </a>
                           <a className="btn btn-ghost min-h-11 content-center" href={`${pagePath}/${encodeURIComponent(file.id)}/versions`}>
                             {labels.versions}
                           </a>

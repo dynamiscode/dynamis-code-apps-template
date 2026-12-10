@@ -52,6 +52,7 @@ import { Route as WorkspacesWorkspaceIdEngagementsActionsRouteImport } from './r
 import { Route as WorkspacesWorkspaceIdEngagementsBoardRouteImport } from './routes/workspaces/$workspaceId/engagements/board'
 import { Route as WorkspacesWorkspaceIdEngagementsNewRouteImport } from './routes/workspaces/$workspaceId/engagements/new'
 import { Route as WorkspacesWorkspaceIdFilesIndexRouteImport } from './routes/workspaces/$workspaceId/files/index'
+import { Route as WorkspacesWorkspaceIdFilesActionsRouteImport } from './routes/workspaces/$workspaceId/files/actions'
 import { Route as WorkspacesWorkspaceIdSettingsIndexRouteImport } from './routes/workspaces/$workspaceId/settings/index'
 import { Route as WorkspacesWorkspaceIdSettingsAuditRouteImport } from './routes/workspaces/$workspaceId/settings/audit'
 import { Route as WorkspacesWorkspaceIdSettingsClientFieldsRouteImport } from './routes/workspaces/$workspaceId/settings/client-fields'
@@ -72,6 +73,7 @@ import { Route as WorkspacesWorkspaceIdSettingsTokensRouteImport } from './route
 import { Route as WorkspacesWorkspaceIdSettingsWebhooksRouteRouteImport } from './routes/workspaces/$workspaceId/settings/webhooks/route'
 import { Route as WorkspacesWorkspaceIdEngagementsActionsRecoveryStyleRouteImport } from './routes/workspaces/$workspaceId/engagements/actions_.recovery-style'
 import { Route as WorkspacesWorkspaceIdFilesFileIdCopyRouteImport } from './routes/workspaces/$workspaceId/files/$fileId/copy'
+import { Route as WorkspacesWorkspaceIdFilesFileIdDownloadRouteImport } from './routes/workspaces/$workspaceId/files/$fileId/download'
 import { Route as WorkspacesWorkspaceIdFilesFileIdVersionsRouteImport } from './routes/workspaces/$workspaceId/files/$fileId/versions'
 import { Route as WorkspacesWorkspaceIdListsListViewsRouteImport } from './routes/workspaces/$workspaceId/lists/$list/views'
 import { Route as WorkspacesWorkspaceIdSettingsAuthoritiesIntakeEmailRouteImport } from './routes/workspaces/$workspaceId/settings/authorities/intake-email'
@@ -333,6 +335,12 @@ const WorkspacesWorkspaceIdFilesIndexRoute =
     path: '/files/',
     getParentRoute: () => WorkspacesWorkspaceIdRouteRoute,
   } as any)
+const WorkspacesWorkspaceIdFilesActionsRoute =
+  WorkspacesWorkspaceIdFilesActionsRouteImport.update({
+    id: '/files/actions',
+    path: '/files/actions',
+    getParentRoute: () => WorkspacesWorkspaceIdRouteRoute,
+  } as any)
 const WorkspacesWorkspaceIdSettingsIndexRoute =
   WorkspacesWorkspaceIdSettingsIndexRouteImport.update({
     id: '/',
@@ -451,6 +459,12 @@ const WorkspacesWorkspaceIdFilesFileIdCopyRoute =
   WorkspacesWorkspaceIdFilesFileIdCopyRouteImport.update({
     id: '/files/$fileId/copy',
     path: '/files/$fileId/copy',
+    getParentRoute: () => WorkspacesWorkspaceIdRouteRoute,
+  } as any)
+const WorkspacesWorkspaceIdFilesFileIdDownloadRoute =
+  WorkspacesWorkspaceIdFilesFileIdDownloadRouteImport.update({
+    id: '/files/$fileId/download',
+    path: '/files/$fileId/download',
     getParentRoute: () => WorkspacesWorkspaceIdRouteRoute,
   } as any)
 const WorkspacesWorkspaceIdFilesFileIdVersionsRoute =
@@ -648,6 +662,7 @@ export interface FileRoutesByFullPath {
   '/workspaces/$workspaceId/engagements/actions': typeof WorkspacesWorkspaceIdEngagementsActionsRoute
   '/workspaces/$workspaceId/engagements/board': typeof WorkspacesWorkspaceIdEngagementsBoardRoute
   '/workspaces/$workspaceId/engagements/new': typeof WorkspacesWorkspaceIdEngagementsNewRoute
+  '/workspaces/$workspaceId/files/actions': typeof WorkspacesWorkspaceIdFilesActionsRoute
   '/workspaces/$workspaceId/settings/audit': typeof WorkspacesWorkspaceIdSettingsAuditRoute
   '/workspaces/$workspaceId/settings/client-fields': typeof WorkspacesWorkspaceIdSettingsClientFieldsRoute
   '/workspaces/$workspaceId/settings/currencies': typeof WorkspacesWorkspaceIdSettingsCurrenciesRoute
@@ -672,6 +687,7 @@ export interface FileRoutesByFullPath {
   '/workspaces/$workspaceId/settings/managed-workspaces/presets': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsRouteRouteWithChildren
   '/workspaces/$workspaceId/engagements/actions/recovery-style': typeof WorkspacesWorkspaceIdEngagementsActionsRecoveryStyleRoute
   '/workspaces/$workspaceId/files/$fileId/copy': typeof WorkspacesWorkspaceIdFilesFileIdCopyRoute
+  '/workspaces/$workspaceId/files/$fileId/download': typeof WorkspacesWorkspaceIdFilesFileIdDownloadRoute
   '/workspaces/$workspaceId/files/$fileId/versions': typeof WorkspacesWorkspaceIdFilesFileIdVersionsRoute
   '/workspaces/$workspaceId/lists/$list/views': typeof WorkspacesWorkspaceIdListsListViewsRoute
   '/workspaces/$workspaceId/settings/authorities/intake-email': typeof WorkspacesWorkspaceIdSettingsAuthoritiesIntakeEmailRoute
@@ -730,6 +746,7 @@ export interface FileRoutesByTo {
   '/workspaces/$workspaceId/engagements/actions': typeof WorkspacesWorkspaceIdEngagementsActionsRoute
   '/workspaces/$workspaceId/engagements/board': typeof WorkspacesWorkspaceIdEngagementsBoardRoute
   '/workspaces/$workspaceId/engagements/new': typeof WorkspacesWorkspaceIdEngagementsNewRoute
+  '/workspaces/$workspaceId/files/actions': typeof WorkspacesWorkspaceIdFilesActionsRoute
   '/workspaces/$workspaceId/settings/audit': typeof WorkspacesWorkspaceIdSettingsAuditRoute
   '/workspaces/$workspaceId/settings/client-fields': typeof WorkspacesWorkspaceIdSettingsClientFieldsRoute
   '/workspaces/$workspaceId/settings/currencies': typeof WorkspacesWorkspaceIdSettingsCurrenciesRoute
@@ -753,6 +770,7 @@ export interface FileRoutesByTo {
   '/workspaces/$workspaceId/settings': typeof WorkspacesWorkspaceIdSettingsIndexRoute
   '/workspaces/$workspaceId/engagements/actions/recovery-style': typeof WorkspacesWorkspaceIdEngagementsActionsRecoveryStyleRoute
   '/workspaces/$workspaceId/files/$fileId/copy': typeof WorkspacesWorkspaceIdFilesFileIdCopyRoute
+  '/workspaces/$workspaceId/files/$fileId/download': typeof WorkspacesWorkspaceIdFilesFileIdDownloadRoute
   '/workspaces/$workspaceId/files/$fileId/versions': typeof WorkspacesWorkspaceIdFilesFileIdVersionsRoute
   '/workspaces/$workspaceId/lists/$list/views': typeof WorkspacesWorkspaceIdListsListViewsRoute
   '/workspaces/$workspaceId/settings/authorities/intake-email': typeof WorkspacesWorkspaceIdSettingsAuthoritiesIntakeEmailRoute
@@ -818,6 +836,7 @@ export interface FileRoutesById {
   '/workspaces/$workspaceId/engagements/actions': typeof WorkspacesWorkspaceIdEngagementsActionsRoute
   '/workspaces/$workspaceId/engagements/board': typeof WorkspacesWorkspaceIdEngagementsBoardRoute
   '/workspaces/$workspaceId/engagements/new': typeof WorkspacesWorkspaceIdEngagementsNewRoute
+  '/workspaces/$workspaceId/files/actions': typeof WorkspacesWorkspaceIdFilesActionsRoute
   '/workspaces/$workspaceId/settings/audit': typeof WorkspacesWorkspaceIdSettingsAuditRoute
   '/workspaces/$workspaceId/settings/client-fields': typeof WorkspacesWorkspaceIdSettingsClientFieldsRoute
   '/workspaces/$workspaceId/settings/currencies': typeof WorkspacesWorkspaceIdSettingsCurrenciesRoute
@@ -842,6 +861,7 @@ export interface FileRoutesById {
   '/workspaces/$workspaceId/settings/managed-workspaces/presets': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsRouteRouteWithChildren
   '/workspaces/$workspaceId/engagements/actions_/recovery-style': typeof WorkspacesWorkspaceIdEngagementsActionsRecoveryStyleRoute
   '/workspaces/$workspaceId/files/$fileId/copy': typeof WorkspacesWorkspaceIdFilesFileIdCopyRoute
+  '/workspaces/$workspaceId/files/$fileId/download': typeof WorkspacesWorkspaceIdFilesFileIdDownloadRoute
   '/workspaces/$workspaceId/files/$fileId/versions': typeof WorkspacesWorkspaceIdFilesFileIdVersionsRoute
   '/workspaces/$workspaceId/lists/$list/views': typeof WorkspacesWorkspaceIdListsListViewsRoute
   '/workspaces/$workspaceId/settings/authorities/intake-email': typeof WorkspacesWorkspaceIdSettingsAuthoritiesIntakeEmailRoute
@@ -908,6 +928,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/engagements/actions'
     | '/workspaces/$workspaceId/engagements/board'
     | '/workspaces/$workspaceId/engagements/new'
+    | '/workspaces/$workspaceId/files/actions'
     | '/workspaces/$workspaceId/settings/audit'
     | '/workspaces/$workspaceId/settings/client-fields'
     | '/workspaces/$workspaceId/settings/currencies'
@@ -932,6 +953,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/settings/managed-workspaces/presets'
     | '/workspaces/$workspaceId/engagements/actions/recovery-style'
     | '/workspaces/$workspaceId/files/$fileId/copy'
+    | '/workspaces/$workspaceId/files/$fileId/download'
     | '/workspaces/$workspaceId/files/$fileId/versions'
     | '/workspaces/$workspaceId/lists/$list/views'
     | '/workspaces/$workspaceId/settings/authorities/intake-email'
@@ -990,6 +1012,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/engagements/actions'
     | '/workspaces/$workspaceId/engagements/board'
     | '/workspaces/$workspaceId/engagements/new'
+    | '/workspaces/$workspaceId/files/actions'
     | '/workspaces/$workspaceId/settings/audit'
     | '/workspaces/$workspaceId/settings/client-fields'
     | '/workspaces/$workspaceId/settings/currencies'
@@ -1013,6 +1036,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/settings'
     | '/workspaces/$workspaceId/engagements/actions/recovery-style'
     | '/workspaces/$workspaceId/files/$fileId/copy'
+    | '/workspaces/$workspaceId/files/$fileId/download'
     | '/workspaces/$workspaceId/files/$fileId/versions'
     | '/workspaces/$workspaceId/lists/$list/views'
     | '/workspaces/$workspaceId/settings/authorities/intake-email'
@@ -1077,6 +1101,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/engagements/actions'
     | '/workspaces/$workspaceId/engagements/board'
     | '/workspaces/$workspaceId/engagements/new'
+    | '/workspaces/$workspaceId/files/actions'
     | '/workspaces/$workspaceId/settings/audit'
     | '/workspaces/$workspaceId/settings/client-fields'
     | '/workspaces/$workspaceId/settings/currencies'
@@ -1101,6 +1126,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/settings/managed-workspaces/presets'
     | '/workspaces/$workspaceId/engagements/actions_/recovery-style'
     | '/workspaces/$workspaceId/files/$fileId/copy'
+    | '/workspaces/$workspaceId/files/$fileId/download'
     | '/workspaces/$workspaceId/files/$fileId/versions'
     | '/workspaces/$workspaceId/lists/$list/views'
     | '/workspaces/$workspaceId/settings/authorities/intake-email'
@@ -1450,6 +1476,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspacesWorkspaceIdFilesIndexRouteImport
       parentRoute: typeof WorkspacesWorkspaceIdRouteRoute
     }
+    '/workspaces/$workspaceId/files/actions': {
+      id: '/workspaces/$workspaceId/files/actions'
+      path: '/files/actions'
+      fullPath: '/workspaces/$workspaceId/files/actions'
+      preLoaderRoute: typeof WorkspacesWorkspaceIdFilesActionsRouteImport
+      parentRoute: typeof WorkspacesWorkspaceIdRouteRoute
+    }
     '/workspaces/$workspaceId/settings/': {
       id: '/workspaces/$workspaceId/settings/'
       path: '/'
@@ -1588,6 +1621,13 @@ declare module '@tanstack/react-router' {
       path: '/files/$fileId/copy'
       fullPath: '/workspaces/$workspaceId/files/$fileId/copy'
       preLoaderRoute: typeof WorkspacesWorkspaceIdFilesFileIdCopyRouteImport
+      parentRoute: typeof WorkspacesWorkspaceIdRouteRoute
+    }
+    '/workspaces/$workspaceId/files/$fileId/download': {
+      id: '/workspaces/$workspaceId/files/$fileId/download'
+      path: '/files/$fileId/download'
+      fullPath: '/workspaces/$workspaceId/files/$fileId/download'
+      preLoaderRoute: typeof WorkspacesWorkspaceIdFilesFileIdDownloadRouteImport
       parentRoute: typeof WorkspacesWorkspaceIdRouteRoute
     }
     '/workspaces/$workspaceId/files/$fileId/versions': {
@@ -2024,8 +2064,10 @@ interface WorkspacesWorkspaceIdRouteRouteChildren {
   WorkspacesWorkspaceIdSchedulingRoute: typeof WorkspacesWorkspaceIdSchedulingRoute
   WorkspacesWorkspaceIdTransactionsRoute: typeof WorkspacesWorkspaceIdTransactionsRoute
   WorkspacesWorkspaceIdIndexRoute: typeof WorkspacesWorkspaceIdIndexRoute
+  WorkspacesWorkspaceIdFilesActionsRoute: typeof WorkspacesWorkspaceIdFilesActionsRoute
   WorkspacesWorkspaceIdFilesIndexRoute: typeof WorkspacesWorkspaceIdFilesIndexRoute
   WorkspacesWorkspaceIdFilesFileIdCopyRoute: typeof WorkspacesWorkspaceIdFilesFileIdCopyRoute
+  WorkspacesWorkspaceIdFilesFileIdDownloadRoute: typeof WorkspacesWorkspaceIdFilesFileIdDownloadRoute
   WorkspacesWorkspaceIdFilesFileIdVersionsRoute: typeof WorkspacesWorkspaceIdFilesFileIdVersionsRoute
   WorkspacesWorkspaceIdListsListViewsRoute: typeof WorkspacesWorkspaceIdListsListViewsRoute
 }
@@ -2043,9 +2085,13 @@ const WorkspacesWorkspaceIdRouteRouteChildren: WorkspacesWorkspaceIdRouteRouteCh
     WorkspacesWorkspaceIdTransactionsRoute:
       WorkspacesWorkspaceIdTransactionsRoute,
     WorkspacesWorkspaceIdIndexRoute: WorkspacesWorkspaceIdIndexRoute,
+    WorkspacesWorkspaceIdFilesActionsRoute:
+      WorkspacesWorkspaceIdFilesActionsRoute,
     WorkspacesWorkspaceIdFilesIndexRoute: WorkspacesWorkspaceIdFilesIndexRoute,
     WorkspacesWorkspaceIdFilesFileIdCopyRoute:
       WorkspacesWorkspaceIdFilesFileIdCopyRoute,
+    WorkspacesWorkspaceIdFilesFileIdDownloadRoute:
+      WorkspacesWorkspaceIdFilesFileIdDownloadRoute,
     WorkspacesWorkspaceIdFilesFileIdVersionsRoute:
       WorkspacesWorkspaceIdFilesFileIdVersionsRoute,
     WorkspacesWorkspaceIdListsListViewsRoute:

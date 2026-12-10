@@ -29,6 +29,7 @@ export type PrivateUIRequest = {
   // Multipart/streamed bodies (file version upload): fetch derives the
   // Content-Type (with boundary) instead of forcing application/json.
   rawBody?: boolean
+  nativeMultipart?: string
   body?: BodyInit
 }
 
@@ -60,6 +61,10 @@ export async function privateUIFetch(input: PrivateUIRequest): Promise<Response>
   if (cookies.length > 0) headers.set('Cookie', cookies.join('; '))
   if (input.requestId) headers.set('X-Request-ID', input.requestId)
   if (input.body !== undefined && !input.rawBody) headers.set('Content-Type', 'application/json')
+  if (input.nativeMultipart) {
+    headers.set('Content-Type', input.nativeMultipart)
+    headers.set('X-UI-Native-Form', '1')
+  }
   if (input.method !== 'GET') {
     if (input.origin !== publicOrigin) throw new Error('Request origin does not match configured public origin')
     headers.set('Origin', input.origin)
@@ -87,13 +92,15 @@ export async function privateUIFetch(input: PrivateUIRequest): Promise<Response>
 
   const url = new URL(input.path, baseURL)
   if (url.origin !== new URL(baseURL).origin) throw new Error('Private UI API path escaped configured service')
-  return fetch(url, {
+  const options: RequestInit & { duplex?: 'half' } = {
     method: input.method,
     headers,
     body: input.body,
     cache: 'no-store',
     redirect: 'manual',
-  })
+  }
+  if (input.nativeMultipart) options.duplex = 'half'
+  return fetch(url, options)
 }
 
 export async function readProblem(response: Response): Promise<Problem | undefined> {

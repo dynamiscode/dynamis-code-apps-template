@@ -1,8 +1,12 @@
 package uiapi
 
 import (
+	"bytes"
 	"fmt"
+	"io"
+	"mime/multipart"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -94,6 +98,49 @@ func TestFilesListUploadAndErrors(t *testing.T) {
 	response = oversize.uploadRequest(path, body, contentType, oversize.secret, oversize.csrf)
 	if response.Code != http.StatusRequestEntityTooLarge || decodeJSON(t, response)["code"] != "file-oversize" {
 		t.Fatalf("oversize status = %d: %s", response.Code, response.Body.String())
+	}
+}
+
+func TestFilesNativeUploadRequiresFormCSRF(t *testing.T) {
+	f := newFileCopyFixture(t, &fakeFileCopy{})
+	for _, tc := range []struct {
+		name, token string
+		want        int
+	}{{"missing", "", http.StatusForbidden}, {"invalid", "wrong", http.StatusForbidden}, {"valid", f.csrf, http.StatusOK}} {
+		t.Run(tc.name, func(t *testing.T) {
+			var body bytes.Buffer
+			form := multipart.NewWriter(&body)
+			if tc.token != "" {
+				if err := form.WriteField("csrf", tc.token); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := form.WriteField("operationId", "native-op"); err != nil {
+				t.Fatal(err)
+			}
+			part, err := form.CreateFormFile("file", "notes.txt")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := io.WriteString(part, "hello"); err != nil {
+				t.Fatal(err)
+			}
+			if err := form.Close(); err != nil {
+				t.Fatal(err)
+			}
+			request := httptest.NewRequest(http.MethodPost, prefix+filesListPath(f), &body)
+			request.Header.Set("Authorization", "Bearer service-secret")
+			request.Header.Set("Origin", "https://app.example")
+			request.Header.Set("Content-Type", form.FormDataContentType())
+			request.Header.Set("X-CSRF-Token", f.csrf)
+			request.Header.Set("X-UI-Native-Form", "1")
+			request.AddCookie(&http.Cookie{Name: "session", Value: f.secret})
+			response := httptest.NewRecorder()
+			f.handler.ServeHTTP(response, request)
+			if response.Code != tc.want {
+				t.Fatalf("status = %d, want %d: %s", response.Code, tc.want, response.Body.String())
+			}
+		})
 	}
 }
 

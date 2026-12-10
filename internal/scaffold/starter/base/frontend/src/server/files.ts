@@ -87,25 +87,3 @@ export const uploadFile = createServerFn({ method: 'POST' })
     if (!response.ok) return { status: response.status, result: null, problem: (await readProblem(response)) ?? null }
     return { status: response.status, result: (await response.json()) as FileVersionUploadResult, problem: null }
   })
-
-// Go authorizes and streams the body; the BFF forwards the stream back
-// without buffering it into memory on the server.
-export const downloadFile = createServerFn({ method: 'GET' })
-  .validator((input: { workspaceId: number; fileId: string }) => input)
-  .handler(async ({ data }): Promise<Response> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
-    const response = await privateUIFetch({
-      path: `${filesPath(data.workspaceId)}/${encodeURIComponent(data.fileId)}/content`,
-      method: 'GET',
-      session: getCookies()['__Host-session'],
-      requestId: getRequestHeader('x-request-id'),
-    })
-    if (response.status === 401) clearSessionCookies()
-    const headers = new Headers()
-    for (const name of ['content-type', 'content-disposition', 'content-length']) {
-      const value = response.headers.get(name)
-      if (value) headers.set(name, value)
-    }
-    headers.set('Cache-Control', 'private, no-store')
-    return new Response(response.body, { status: response.status, headers })
-  })
