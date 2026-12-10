@@ -22,7 +22,7 @@ import { Route as AccountSessionsRouteImport } from './routes/account/sessions'
 import { Route as PasswordResetTokenRouteImport } from './routes/password-reset/$token'
 import { Route as WorkspacesWorkspaceIdRouteImport } from './routes/workspaces/$workspaceId'
 import { Route as AccountVerifyEmailTokenRouteImport } from './routes/account/verify-email/$token'
-import { Route as AuthOidcProviderIdRouteImport } from './routes/auth/oidc/$providerId'
+import { Route as AuthOidcProviderIdIndexRouteImport } from './routes/auth/oidc/$providerId/index'
 import { Route as AuthOidcProviderIdCallbackRouteImport } from './routes/auth/oidc/$providerId/callback'
 
 const IndexRoute = IndexRouteImport.update({
@@ -90,16 +90,16 @@ const AccountVerifyEmailTokenRoute = AccountVerifyEmailTokenRouteImport.update({
   path: '/verify-email/$token',
   getParentRoute: () => AccountRouteRoute,
 } as any)
-const AuthOidcProviderIdRoute = AuthOidcProviderIdRouteImport.update({
-  id: '/auth/oidc/$providerId',
-  path: '/auth/oidc/$providerId',
+const AuthOidcProviderIdIndexRoute = AuthOidcProviderIdIndexRouteImport.update({
+  id: '/auth/oidc/$providerId/',
+  path: '/auth/oidc/$providerId/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthOidcProviderIdCallbackRoute =
   AuthOidcProviderIdCallbackRouteImport.update({
-    id: '/callback',
-    path: '/callback',
-    getParentRoute: () => AuthOidcProviderIdRoute,
+    id: '/auth/oidc/$providerId/callback',
+    path: '/auth/oidc/$providerId/callback',
+    getParentRoute: () => rootRouteImport,
   } as any)
 
 export interface FileRoutesByFullPath {
@@ -116,8 +116,8 @@ export interface FileRoutesByFullPath {
   '/workspaces/$workspaceId': typeof WorkspacesWorkspaceIdRoute
   '/account/': typeof AccountIndexRoute
   '/account/verify-email/$token': typeof AccountVerifyEmailTokenRoute
-  '/auth/oidc/$providerId': typeof AuthOidcProviderIdRouteWithChildren
   '/auth/oidc/$providerId/callback': typeof AuthOidcProviderIdCallbackRoute
+  '/auth/oidc/$providerId/': typeof AuthOidcProviderIdIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -132,8 +132,8 @@ export interface FileRoutesByTo {
   '/workspaces/$workspaceId': typeof WorkspacesWorkspaceIdRoute
   '/account': typeof AccountIndexRoute
   '/account/verify-email/$token': typeof AccountVerifyEmailTokenRoute
-  '/auth/oidc/$providerId': typeof AuthOidcProviderIdRouteWithChildren
   '/auth/oidc/$providerId/callback': typeof AuthOidcProviderIdCallbackRoute
+  '/auth/oidc/$providerId': typeof AuthOidcProviderIdIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -150,8 +150,8 @@ export interface FileRoutesById {
   '/workspaces/$workspaceId': typeof WorkspacesWorkspaceIdRoute
   '/account/': typeof AccountIndexRoute
   '/account/verify-email/$token': typeof AccountVerifyEmailTokenRoute
-  '/auth/oidc/$providerId': typeof AuthOidcProviderIdRouteWithChildren
   '/auth/oidc/$providerId/callback': typeof AuthOidcProviderIdCallbackRoute
+  '/auth/oidc/$providerId/': typeof AuthOidcProviderIdIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -169,8 +169,8 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId'
     | '/account/'
     | '/account/verify-email/$token'
-    | '/auth/oidc/$providerId'
     | '/auth/oidc/$providerId/callback'
+    | '/auth/oidc/$providerId/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -185,8 +185,8 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId'
     | '/account'
     | '/account/verify-email/$token'
-    | '/auth/oidc/$providerId'
     | '/auth/oidc/$providerId/callback'
+    | '/auth/oidc/$providerId'
   id:
     | '__root__'
     | '/'
@@ -202,8 +202,8 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId'
     | '/account/'
     | '/account/verify-email/$token'
-    | '/auth/oidc/$providerId'
     | '/auth/oidc/$providerId/callback'
+    | '/auth/oidc/$providerId/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -214,7 +214,8 @@ export interface RootRouteChildren {
   PasswordResetRoute: typeof PasswordResetRouteWithChildren
   SetupRoute: typeof SetupRoute
   WorkspacesWorkspaceIdRoute: typeof WorkspacesWorkspaceIdRoute
-  AuthOidcProviderIdRoute: typeof AuthOidcProviderIdRouteWithChildren
+  AuthOidcProviderIdCallbackRoute: typeof AuthOidcProviderIdCallbackRoute
+  AuthOidcProviderIdIndexRoute: typeof AuthOidcProviderIdIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -310,19 +311,19 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AccountVerifyEmailTokenRouteImport
       parentRoute: typeof AccountRouteRoute
     }
-    '/auth/oidc/$providerId': {
-      id: '/auth/oidc/$providerId'
+    '/auth/oidc/$providerId/': {
+      id: '/auth/oidc/$providerId/'
       path: '/auth/oidc/$providerId'
-      fullPath: '/auth/oidc/$providerId'
-      preLoaderRoute: typeof AuthOidcProviderIdRouteImport
+      fullPath: '/auth/oidc/$providerId/'
+      preLoaderRoute: typeof AuthOidcProviderIdIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/auth/oidc/$providerId/callback': {
       id: '/auth/oidc/$providerId/callback'
-      path: '/callback'
+      path: '/auth/oidc/$providerId/callback'
       fullPath: '/auth/oidc/$providerId/callback'
       preLoaderRoute: typeof AuthOidcProviderIdCallbackRouteImport
-      parentRoute: typeof AuthOidcProviderIdRoute
+      parentRoute: typeof rootRouteImport
     }
   }
 }
@@ -359,17 +360,6 @@ const PasswordResetRouteWithChildren = PasswordResetRoute._addFileChildren(
   PasswordResetRouteChildren,
 )
 
-interface AuthOidcProviderIdRouteChildren {
-  AuthOidcProviderIdCallbackRoute: typeof AuthOidcProviderIdCallbackRoute
-}
-
-const AuthOidcProviderIdRouteChildren: AuthOidcProviderIdRouteChildren = {
-  AuthOidcProviderIdCallbackRoute: AuthOidcProviderIdCallbackRoute,
-}
-
-const AuthOidcProviderIdRouteWithChildren =
-  AuthOidcProviderIdRoute._addFileChildren(AuthOidcProviderIdRouteChildren)
-
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AccountRouteRoute: AccountRouteRouteWithChildren,
@@ -378,7 +368,8 @@ const rootRouteChildren: RootRouteChildren = {
   PasswordResetRoute: PasswordResetRouteWithChildren,
   SetupRoute: SetupRoute,
   WorkspacesWorkspaceIdRoute: WorkspacesWorkspaceIdRoute,
-  AuthOidcProviderIdRoute: AuthOidcProviderIdRouteWithChildren,
+  AuthOidcProviderIdCallbackRoute: AuthOidcProviderIdCallbackRoute,
+  AuthOidcProviderIdIndexRoute: AuthOidcProviderIdIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
