@@ -1,13 +1,14 @@
 import { createServerFn } from '@tanstack/react-start'
 import { deleteCookie, getCookies, getRequestHeader, setCookie, setResponseHeader } from '@tanstack/react-start/server'
-import type { OIDCCallbackRequest, SignInResult } from './private-ui-types'
+import type { OIDCCallbackRequest, OIDCOwnershipCallbackResult, SignInResult } from './private-ui-types'
 import { privateUIFetch, publicOrigin } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type OIDCCallbackOutcome =
   | { outcome: 'signed_in'; returnTo: string }
   | { outcome: 'mfa_required'; returnTo: string }
-  | { outcome: 'error' }
+  | { outcome: 'ownership_reauthenticated'; returnTo: string }
+  | { outcome: 'error'; returnTo?: string }
 
 const flowCookieOptions = { path: '/', secure: true, httpOnly: true, sameSite: 'lax' as const }
 
@@ -30,6 +31,28 @@ export const completeOIDCCallback = createServerFn({ method: 'POST' })
   .handler(async ({ data }): Promise<OIDCCallbackOutcome> => {
     setResponseHeader('Cache-Control', 'private, no-store')
     const cookies = getCookies()
+    if (cookies['oidc_flow'] === 'ownership') {
+      const returnTo = cookies['oidc_return']
+      const ownershipResponse = await privateUIFetch({
+        path: '/_internal/ui/v1/auth/oidc-ownership-callback',
+        method: 'POST',
+        session: cookies['__Host-session'],
+        sessionCookieOnly: true,
+        oidcFlow: cookies['oidc_flow'],
+        oidcState: cookies['oidc_state'],
+        oidcVerifier: cookies['oidc_verifier'],
+        oidcNonce: cookies['oidc_nonce'],
+        origin: publicOrigin,
+        requestId: getRequestHeader('x-request-id'),
+        body: JSON.stringify({ code: data.code ?? '', state: data.state ?? '', error: data.error }),
+      })
+      clearOIDCCookies()
+      if (!ownershipResponse.ok) return { outcome: 'error', returnTo }
+      const proof = (await ownershipResponse.json()) as OIDCOwnershipCallbackResult
+      if (!proof.proof || !proof.expiresAt) return { outcome: 'error', returnTo }
+      setCookie('ownership_reauth', proof.proof, { ...flowCookieOptions, expires: new Date(proof.expiresAt) })
+      return { outcome: 'ownership_reauthenticated', returnTo: returnTo ?? '/' }
+    }
     const body: OIDCCallbackRequest = {
       providerId: data.providerId,
       code: data.code,
