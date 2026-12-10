@@ -64,6 +64,8 @@ type Handler struct {
 	schedulingCatalog     schedulingCatalogService
 	newClient             clientCreateService
 	clientsList           clientsListService
+	clientDetail          clientDetailService
+	clientFields          clientFieldService
 }
 
 // Option configures optional Handler dependencies.
@@ -276,6 +278,7 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 	if h.newClient != nil {
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/clients/new", h.newClientContext)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/clients/new", h.createNewClient)
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/clients/result", h.clientWriteResultContext)
 	}
 	mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings", h.workspaceSettingsLanding)
 	if h.intake != nil {
@@ -335,6 +338,16 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 	if h.clientsList != nil {
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/clients", h.clientsListContext)
 	}
+	if h.clientDetail != nil {
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/detail", h.clientDetailContext)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/detail", h.updateClientDetail)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/detail/field", h.updateClientField)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/detail/values/{fieldId}", h.setClientValueDetail)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/detail/values/{fieldId}/clear", h.clearClientValueDetail)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/detail/timeline", h.addClientTimelineEntryDetail)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/detail/archive", h.archiveClientDetail)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/detail/unarchive", h.unarchiveClientDetail)
+	}
 	mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/audit", h.workspaceAuditHistory)
 	if h.transactionSettings != nil {
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/transactions", h.workspaceTransactionSettings)
@@ -344,6 +357,15 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/transactions/categories", h.createExpenseCategory)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/transactions/categories/{categoryId}/rename", h.renameExpenseCategory)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/transactions/categories/{categoryId}/archive", h.archiveExpenseCategory)
+	}
+	if h.clientFields != nil {
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/client-fields", h.clientFieldsContext)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/client-fields", h.createClientField)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/client-fields/{fieldId}/archive", h.archiveClientField)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/client-fields/{fieldId}/restore", h.restoreClientField)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/client-fields/{fieldId}/delete", h.deleteClientField)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/client-fields/{fieldId}/options", h.createClientFieldOption)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/client-fields/{fieldId}/options/{optionId}/delete", h.deleteClientFieldOption)
 	}
 	if h.currencySettings != nil {
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/currencies", h.workspaceCurrencySettings)
