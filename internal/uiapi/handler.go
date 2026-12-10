@@ -50,6 +50,7 @@ type Handler struct {
 	reminderAuthority     reminderAuthorityService
 	provisioningPublicURL string
 	workspaceExport       workspaceExportService
+	expenseCategories     expenseCategoryService
 }
 
 // Option configures optional Handler dependencies.
@@ -248,6 +249,12 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 	if h.workspaceExport != nil {
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/export", h.workspaceExportSettings)
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/export/download", h.workspaceExportDownload)
+	}
+	if h.expenseCategories != nil {
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/transactions/categories", h.expenseCategoriesContext)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/transactions/categories", h.createExpenseCategory)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/transactions/categories/{categoryId}/rename", h.renameExpenseCategory)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/transactions/categories/{categoryId}/archive", h.archiveExpenseCategory)
 	}
 	mux.HandleFunc("PATCH "+prefix+"/workspaces/{workspaceId}/settings/general", h.updateWorkspaceGeneralSettings)
 	mux.HandleFunc("PATCH "+prefix+"/workspaces/{workspaceId}/settings/general/notification-preferences", h.updateWorkspaceGeneralNotificationPreference)
