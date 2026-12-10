@@ -52,6 +52,22 @@ export interface paths {
         patch: operations["setAccountLocale"];
         trace?: never;
     };
+    "/workspaces/{workspaceId}/home": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getWorkspaceHome"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -94,6 +110,46 @@ export interface components {
             instance: string;
             code: string;
             requestId: string;
+        };
+        HomeAction: {
+            clientId: string;
+            clientName: string;
+            engagementId: string;
+            engagementName: string;
+            text: string;
+            dueDate: string;
+            overdue: boolean;
+        };
+        HomeStage: {
+            id: string;
+            name: string;
+            count: number | null;
+        };
+        HomeActivity: {
+            /** @enum {string} */
+            kind: "client_timeline" | "engagement_move";
+            clientId: string | null;
+            clientName: string;
+            engagementId: string | null;
+            engagementName: string;
+            type: string;
+            text: string;
+            fromStageName: string;
+            toStageName: string;
+            createdAt: string;
+        };
+        WorkspaceHome: {
+            workspaceId: number;
+            workspaceName: string;
+            permissions: string[];
+            overdueCount: number;
+            todayCount: number;
+            actionsAvailable: boolean;
+            dueActions: components["schemas"]["HomeAction"][];
+            stagesAvailable: boolean;
+            stages: components["schemas"]["HomeStage"][];
+            activityAvailable: boolean;
+            activity: components["schemas"]["HomeActivity"][];
         };
     };
     responses: {
@@ -188,6 +244,32 @@ export interface operations {
             };
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
+        };
+    };
+    getWorkspaceHome: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Workspace resume dashboard from Go */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceHome"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
         };
     };
 }
