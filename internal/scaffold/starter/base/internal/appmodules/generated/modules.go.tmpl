@@ -1,0 +1,78 @@
+package generated
+
+import (
+	"{{.Module}}/internal/appmodules/base"
+	"{{.Module}}/internal/bootstrap"
+	"{{.Module}}/internal/platform/database"
+	"{{.Module}}/internal/appmodules/core"
+{{if .Agent}}	"{{.Module}}/internal/appmodules/agent"
+{{end}}{{if .Clients}}	"{{.Module}}/internal/appmodules/clients"
+{{end}}{{if .Catalog}}	"{{.Module}}/internal/appmodules/catalog"
+{{end}}{{if and .Clients .Catalog}}	catalogclients "{{.Module}}/internal/appmodules/catalog/clients"
+{{end}}{{if .Files}}	"{{.Module}}/internal/appmodules/files"
+{{end}}{{if .Transactions}}	"{{.Module}}/internal/appmodules/transactions"
+{{end}})
+
+func Compose(baseServices *base.Services) error {
+{{if .Catalog}}{{if .Clients}}	catalogServices, err := catalog.Compose(baseServices)
+	if err != nil {
+		return err
+	}
+{{else}}	if _, err := catalog.Compose(baseServices); err != nil {
+		return err
+	}
+{{end}}{{end}}{{if .Agent}}	coreServices, err := core.Compose(baseServices)
+{{else}}	_, err := core.Compose(baseServices)
+{{end}}	if err != nil {
+		return err
+	}
+{{if .Files}}{{if .Clients}}	fileServices, err := files.Compose(baseServices)
+	if err != nil {
+		return err
+	}
+{{else}}	if _, err := files.Compose(baseServices); err != nil {
+		return err
+	}
+{{end}}{{end}}{{if .Clients}}	clientServices, err := clients.Compose(baseServices, coreServices)
+	if err != nil {
+		return err
+	}
+{{if .Files}}	if err := files.AttachEngagement(clientServices.Engagement, fileServices.Files); err != nil {
+		return err
+	}
+{{end}}{{end}}{{if and .Clients .Catalog}}	if _, err := catalogclients.Compose(baseServices, coreServices, catalogServices, clientServices); err != nil {
+		return err
+	}
+{{end}}{{if .Transactions}}	transactionServices, err := transactions.Compose(baseServices)
+	if err != nil {
+		return err
+	}
+{{end}}{{if .Agent}}	agentServices, err := agent.Compose(baseServices, coreServices)
+	if err != nil {
+		return err
+	}
+{{if .Clients}}	if err := agent.ComposeClients(agentServices, clientServices.Clients); err != nil {
+		return err
+	}
+{{end}}{{if .Transactions}}	if err := agent.ComposeTransactions(agentServices, transactionServices.Transactions); err != nil {
+		return err
+	}
+{{end}}	if err := agent.Register(baseServices, agentServices); err != nil {
+		return err
+	}
+{{end}}	return nil
+}
+
+func Plan() bootstrap.Plan {
+	return bootstrap.Plan{
+		Migrations: []database.MigrationSource{
+			core.Migrations(),
+{{if .Catalog}}			catalog.Migrations(),
+{{end}}{{if .Files}}			files.Migrations(),
+{{end}}{{if .Clients}}			clients.Migrations(),
+{{end}}{{if and .Clients .Catalog}}			catalogclients.Migrations(),
+{{end}}{{if .Transactions}}			transactions.Migrations(),
+{{end}}		},
+		Compose: Compose,
+	}
+}

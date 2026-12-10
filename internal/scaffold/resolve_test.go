@@ -5,25 +5,40 @@ import (
 	"testing"
 )
 
-func TestSupportedSelectionsRespectCapabilityDependencies(t *testing.T) {
-	for _, selected := range supportedSelections() {
-		set := make(map[CapabilityID]bool, len(selected))
-		for _, id := range selected {
-			set[id] = true
+func TestResolveAllCapabilityCombinations(t *testing.T) {
+	optional := []CapabilityID{
+		CapabilityAgent, CapabilityFiles, CapabilityClients, CapabilityCatalog, CapabilityTransactions,
+	}
+	validCount := 0
+	for mask := range 1 << len(optional) {
+		requested := []CapabilityID{CapabilityCore, CapabilityIdentity}
+		selected := make(map[CapabilityID]bool, len(optional))
+		for index, id := range optional {
+			if mask&(1<<index) != 0 {
+				requested = append(requested, id)
+				selected[id] = true
+			}
 		}
-		for _, definition := range capabilityCatalog {
-			if !set[definition.id] {
-				continue
+		wantValid := (!selected[CapabilityClients] || selected[CapabilityAgent]) &&
+			(!selected[CapabilityTransactions] || selected[CapabilityClients])
+		got, err := resolve(requested)
+		if !wantValid {
+			if err == nil {
+				t.Errorf("resolve(%v) accepted a selection with missing dependencies", requested)
 			}
-			for _, dependency := range definition.requires {
-				if !set[dependency] {
-					t.Errorf("selection %v omits dependency %s required by %s", selected, dependency, definition.id)
-				}
-			}
+			continue
+		}
+		validCount++
+		if err != nil {
+			t.Errorf("resolve(%v): %v", requested, err)
+			continue
+		}
+		if !reflect.DeepEqual(got, selection(requested)) {
+			t.Errorf("resolve(%v) = %v, want canonical selection %v", requested, got, requested)
 		}
 	}
-	if got := len(supportedSelections()); got != 16 {
-		t.Fatalf("supported selection count = %d, want 16", got)
+	if validCount != 16 {
+		t.Fatalf("supported selection count = %d, want 16", validCount)
 	}
 }
 

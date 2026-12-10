@@ -1,15 +1,28 @@
 package main
 
 import (
-	"fmt"
-	"log"
-	"net/http"
+	"context"
+	"log/slog"
+	"os"
+	"os/signal"
+	"syscall"
+
+	"{{.Module}}/internal/appmodules/generated"
+	"{{.Module}}/internal/bootstrap"
+	"{{.Module}}/internal/platform/config"
 )
 
 func main() {
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /", func(w http.ResponseWriter, _ *http.Request) {
-		fmt.Fprintln(w, "Go service is running")
-	})
-	log.Fatal(http.ListenAndServe(":8080", mux))
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	cfg, err := config.Load()
+	if err != nil {
+		slog.Error("configuration invalid", "error", err)
+		os.Exit(1)
+	}
+	if err := bootstrap.Run(ctx, cfg, generated.Plan()); err != nil {
+		slog.Error("application stopped", "error", err)
+		os.Exit(1)
+	}
 }

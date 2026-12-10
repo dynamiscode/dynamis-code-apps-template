@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -36,7 +37,7 @@ func TestGenerateCreatesIndependentServicesAndRecordsSelection(t *testing.T) {
 			t.Errorf("generated file %s: %v", path, err)
 		}
 	}
-	for _, path := range []string{"internal/web", "cmd/template-init", "go.work"} {
+	for _, path := range []string{"internal/web", "templates", "cmd/template-init", "go.work", "internal/appmodules/root", "internal/appmodules/rootweb"} {
 		if _, err := os.Stat(filepath.Join(destination, path)); !os.IsNotExist(err) {
 			t.Errorf("legacy or cross-service path %s exists", path)
 		}
@@ -63,6 +64,144 @@ func TestGenerateCreatesIndependentServicesAndRecordsSelection(t *testing.T) {
 		}
 	}
 }
+func TestGenerateComposesOnlySelectedBackendModules(t *testing.T) {
+	for _, selected := range supportedSelections() {
+		destination := filepath.Join(t.TempDir(), selected.String())
+		input := validInput(destination)
+		input.Capabilities = selected
+		if err := Generate(context.Background(), input); err != nil {
+			t.Fatalf("Generate(%s): %v", selected, err)
+		}
+
+		composition, err := os.ReadFile(filepath.Join(destination, "internal/appmodules/generated/modules.go"))
+		if err != nil {
+			t.Fatalf("composition for %s: %v", selected, err)
+		}
+		for _, id := range []CapabilityID{
+			CapabilityAgent, CapabilityFiles, CapabilityClients, CapabilityCatalog, CapabilityTransactions,
+		} {
+			modulePath := "appmodules/" + strings.ToLower(string(id))
+			included := strings.Contains(string(composition), modulePath)
+			expected := slices.Contains(selected, id)
+			if included != expected {
+				t.Errorf("%s composition includes %s = %t, want %t", selected, modulePath, included, expected)
+			}
+		}
+		hasEngagementFiles := slices.Contains(selected, CapabilityClients) && slices.Contains(selected, CapabilityFiles)
+		if hasEngagementFiles != strings.Contains(string(composition), "files.AttachEngagement") {
+			t.Errorf("%s composition Files/Engagement integration = %t, want %t", selected, strings.Contains(string(composition), "files.AttachEngagement"), hasEngagementFiles)
+		}
+		_, attachmentErr := os.Stat(filepath.Join(destination, "internal/appmodules/files/clients_engagement.go"))
+		if hasEngagementFiles && attachmentErr != nil {
+			t.Errorf("%s missing Files/Engagement adapter: %v", selected, attachmentErr)
+		}
+		if !hasEngagementFiles && !os.IsNotExist(attachmentErr) {
+			t.Errorf("%s has Files/Engagement adapter without both capabilities: %v", selected, attachmentErr)
+		}
+		for _, adapter := range []struct {
+			id   CapabilityID
+			call string
+			path string
+		}{
+			{CapabilityClients, "agent.ComposeClients", "internal/appmodules/agent/clients.go"},
+			{CapabilityTransactions, "agent.ComposeTransactions", "internal/appmodules/agent/transactions.go"},
+		} {
+			want := slices.Contains(selected, adapter.id)
+			if got := strings.Contains(string(composition), adapter.call); got != want {
+				t.Errorf("%s composition includes %s = %t, want %t", selected, adapter.call, got, want)
+			}
+			_, err := os.Stat(filepath.Join(destination, adapter.path))
+			if want && err != nil {
+				t.Errorf("%s missing selected adapter %s: %v", selected, adapter.path, err)
+			}
+			if !want && !os.IsNotExist(err) {
+				t.Errorf("%s includes omitted adapter %s: %v", selected, adapter.path, err)
+			}
+		}
+		if slices.Contains(selected, CapabilityAgent) {
+			agentStart := strings.Index(string(composition), "agent.Compose(baseServices, coreServices)")
+			agentEnd := strings.Index(string(composition), "agent.Register(baseServices, agentServices)")
+			if agentStart < 0 || agentEnd < agentStart {
+				t.Errorf("%s composition does not register Agent after its base service", selected)
+			}
+			for _, adapter := range []struct {
+				id   CapabilityID
+				call string
+			}{
+				{CapabilityClients, "agent.ComposeClients"},
+				{CapabilityTransactions, "agent.ComposeTransactions"},
+			} {
+				index := strings.Index(string(composition), adapter.call)
+				if slices.Contains(selected, adapter.id) && (index < agentStart || index > agentEnd) {
+					t.Errorf("%s composes %s outside Agent registration", selected, adapter.call)
+				}
+			}
+		}
+		hasClientsCatalog := slices.Contains(selected, CapabilityClients) && slices.Contains(selected, CapabilityCatalog)
+		if got := strings.Contains(string(composition), "catalogclients.Compose"); got != hasClientsCatalog {
+			t.Errorf("%s composition includes Clients/Catalog adapter = %t, want %t", selected, got, hasClientsCatalog)
+		}
+		if got := strings.Contains(string(composition), "catalogclients.Migrations()"); got != hasClientsCatalog {
+			t.Errorf("%s migration plan includes Clients/Catalog source = %t, want %t", selected, got, hasClientsCatalog)
+		}
+		for _, path := range []string{
+			"api/modules/clients_catalog.json",
+			"internal/appmodules/catalog/clients",
+			"internal/appmodules/catalog/clients/migrations",
+			"internal/httpapi/catalog/clients",
+			"internal/scheduling/catalog/clients",
+		} {
+			_, err := os.Stat(filepath.Join(destination, path))
+			if hasClientsCatalog && err != nil {
+				t.Errorf("%s missing Clients/Catalog asset %s: %v", selected, path, err)
+			}
+			if !hasClientsCatalog && !os.IsNotExist(err) {
+				t.Errorf("%s includes Clients/Catalog asset %s without both capabilities: %v", selected, path, err)
+			}
+		}
+		for _, asset := range []struct {
+			id     CapabilityID
+			path   string
+			always bool
+		}{
+			{CapabilityCore, "internal/appmodules/base", true},
+			{CapabilityIdentity, "internal/identity", true},
+			{CapabilityCore, "internal/appmodules/core", true},
+			{CapabilityCore, "internal/bootstrap", true},
+			{CapabilityCore, "internal/platform/database", true},
+			{CapabilityCore, "internal/httpapi", true},
+			{CapabilityAgent, "internal/appmodules/agent", false},
+			{CapabilityFiles, "internal/appmodules/files", false},
+			{CapabilityClients, "internal/appmodules/clients", false},
+			{CapabilityCatalog, "internal/appmodules/catalog", false},
+			{CapabilityCatalog, "internal/scheduling/catalog", false},
+			{CapabilityTransactions, "internal/appmodules/transactions", false},
+			{CapabilityCore, "api/modules/core.json", true},
+			{CapabilityFiles, "api/modules/files.json", false},
+			{CapabilityClients, "api/modules/clients.json", false},
+			{CapabilityCatalog, "api/modules/catalog.json", false},
+			{CapabilityTransactions, "api/modules/transactions.json", false},
+			{CapabilityFiles, "internal/httpapi/files", false},
+			{CapabilityClients, "internal/httpapi/clients", false},
+			{CapabilityCatalog, "internal/httpapi/catalog", false},
+			{CapabilityTransactions, "internal/httpapi/transactions", false},
+			{CapabilityCore, "internal/appmodules/core/migrations", true},
+			{CapabilityFiles, "internal/appmodules/files/migrations", false},
+			{CapabilityClients, "internal/appmodules/clients/migrations", false},
+			{CapabilityCatalog, "internal/appmodules/catalog/migrations", false},
+			{CapabilityTransactions, "internal/appmodules/transactions/migrations", false},
+		} {
+			_, err := os.Stat(filepath.Join(destination, asset.path))
+			want := asset.always || slices.Contains(selected, asset.id)
+			if want && err != nil {
+				t.Errorf("%s missing selected asset %s: %v", selected, asset.path, err)
+			}
+			if !want && !os.IsNotExist(err) {
+				t.Errorf("%s includes omitted asset %s: %v", selected, asset.path, err)
+			}
+		}
+	}
+}
 
 func TestGenerateOmitsOptionalCapabilityFilesAndReferences(t *testing.T) {
 	destination := filepath.Join(t.TempDir(), "core")
@@ -70,16 +209,6 @@ func TestGenerateOmitsOptionalCapabilityFilesAndReferences(t *testing.T) {
 		t.Fatal(err)
 	}
 	omitted := []string{"agent", "files", "clients", "catalog", "transactions"}
-	for _, name := range omitted {
-		for _, path := range []string{
-			filepath.Join("internal", "capabilities", name),
-			filepath.Join("capabilities", name),
-		} {
-			if _, err := os.Stat(filepath.Join(destination, path)); !os.IsNotExist(err) {
-				t.Errorf("omitted capability path %s exists: %v", path, err)
-			}
-		}
-	}
 	err := filepath.WalkDir(destination, func(path string, entry os.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -87,6 +216,10 @@ func TestGenerateOmitsOptionalCapabilityFilesAndReferences(t *testing.T) {
 		if entry.IsDir() {
 			return nil
 		}
+		coreCurrencyMigration := strings.Contains(
+			filepath.ToSlash(path),
+			"/internal/appmodules/core/migrations/",
+		)
 		if filepath.Base(path) == "package-lock.json" {
 			return nil
 		}
@@ -99,8 +232,12 @@ func TestGenerateOmitsOptionalCapabilityFilesAndReferences(t *testing.T) {
 		if err != nil {
 			return err
 		}
+		contentText := strings.ToLower(string(content))
 		for _, name := range omitted {
-			if strings.Contains(strings.ToLower(string(content)), name) {
+			if name == "catalog" && coreCurrencyMigration {
+				continue
+			}
+			if strings.Contains(contentText, name) {
 				t.Errorf("omitted capability %s remains referenced in %s", name, path)
 			}
 		}

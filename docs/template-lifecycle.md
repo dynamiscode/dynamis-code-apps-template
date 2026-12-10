@@ -21,6 +21,15 @@ require `Identity`. `Clients` requires `Identity` and `Agent`. `Transactions`
 requires `Identity` and `Clients`. `CompanySite` and `Integrations` are not
 selectable. The resolver rejects missing dependencies instead of adding them.
 
+Generated applications include selected Go services, REST or agent adapters,
+workers, migrations, and OpenAPI fragments. Agent adds MCP. Clients adds client
+services, REST routes, and REST-only CLI commands. Files adds file storage.
+With Clients, Files also adds file-backed Engagement agreements. Catalog adds
+catalog services and scheduling bookings. Clients with Catalog adds Engagement
+links to bookings. Transactions adds audited money-in and money-out behavior.
+Core retains resource and hours scheduling plus currency defaults when Catalog
+or Transactions is absent.
+
 The generated repository keeps the Go module at its root and the TanStack Start
 service in `frontend/`. Build and start the Go service with `go build ./cmd/...`
 and `go run ./cmd/server`. Build and start the frontend from `frontend/` with
@@ -77,6 +86,12 @@ Add new SQL files under `internal/platform/database/migrations/` using this file
 The stream is `template` or `company`. Template releases add only `template`
 migrations. Applications add company migrations only to the `company` stream.
 This ownership rule is enforced by review, not database permissions.
+Generated module assets mirror template migrations and review metadata under
+`internal/appmodules/<module>/migrations/`. Preserve each migration's ID and
+exact SQL bytes in both locations. Plans always include Core and include
+optional module sources only when selected. Scheduling resources and hours
+belong to Core, bookings and moves to Catalog, and booking-Engagement links to
+Clients+Catalog.
 
 The timestamp is a valid UTC date and time in `YYYYMMDDHHMMSS` format, with
 exactly 14 ASCII digits. Generate a random UUID for each migration and write it

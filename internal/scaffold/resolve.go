@@ -48,7 +48,7 @@ func supportedSelections() []selection {
 		}
 	}
 	selections := make([]selection, 0, 1<<len(optional))
-	for mask := 0; mask < 1<<len(optional); mask++ {
+	for mask := range 1 << len(optional) {
 		requested := []CapabilityID{CapabilityCore, CapabilityIdentity}
 		for index, id := range optional {
 			if mask&(1<<index) != 0 {

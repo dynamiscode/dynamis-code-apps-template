@@ -26,6 +26,15 @@ type Input struct {
 	Capabilities                             []CapabilityID
 }
 
+type templateData struct {
+	Input
+	Agent        bool
+	Files        bool
+	Clients      bool
+	Catalog      bool
+	Transactions bool
+}
+
 type templateLock struct {
 	Template struct {
 		Source  string `json:"source"`
@@ -112,6 +121,21 @@ func validateInput(input Input) error {
 }
 
 func materialize(ctx context.Context, destination string, input Input, selected selection) error {
+	data := templateData{Input: input}
+	for _, id := range selected {
+		switch id {
+		case CapabilityAgent:
+			data.Agent = true
+		case CapabilityFiles:
+			data.Files = true
+		case CapabilityClients:
+			data.Clients = true
+		case CapabilityCatalog:
+			data.Catalog = true
+		case CapabilityTransactions:
+			data.Transactions = true
+		}
+	}
 	if err := fs.WalkDir(starter, "starter/base", func(source string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
@@ -127,24 +151,24 @@ func materialize(ctx context.Context, destination string, input Input, selected 
 			return err
 		}
 		target := strings.TrimPrefix(source, "starter/base/")
-		return writeAsset(destination, target, content, input)
+		return writeAsset(destination, target, content, data)
 	}); err != nil {
 		return err
 	}
 	for _, id := range selected {
-		for _, asset := range capabilityCatalogAssets(id) {
-			if err := ctx.Err(); err != nil {
-				return err
-			}
-			content, err := starter.ReadFile(asset.source)
-			if err != nil {
-				return err
-			}
-			if err := writeAsset(destination, asset.target, content, input); err != nil {
-				return err
-			}
+		sourceRoot := capabilityTreeFor(id)
+		if sourceRoot == "" {
+			continue
 		}
-		if err := ctx.Err(); err != nil {
+		if err := copyStarterTree(ctx, destination, sourceRoot, data); err != nil {
+			return err
+		}
+	}
+	for _, composition := range capabilityCompositions {
+		if !selectionIncludes(selected, composition.requires) {
+			continue
+		}
+		if err := copyStarterTree(ctx, destination, composition.assetTree, data); err != nil {
 			return err
 		}
 	}
@@ -162,16 +186,27 @@ func materialize(ctx context.Context, destination string, input Input, selected 
 	return writeJSON(filepath.Join(destination, "template.lock"), lock)
 }
 
-func capabilityCatalogAssets(id CapabilityID) []starterAsset {
-	for _, definition := range capabilityCatalog {
-		if definition.id == id {
-			return definition.assets
+func copyStarterTree(ctx context.Context, destination, sourceRoot string, data templateData) error {
+	return fs.WalkDir(starter, sourceRoot, func(source string, entry fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
 		}
-	}
-	return nil
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if entry.IsDir() {
+			return nil
+		}
+		content, err := starter.ReadFile(source)
+		if err != nil {
+			return err
+		}
+		target := strings.TrimPrefix(source, sourceRoot+"/")
+		return writeAsset(destination, target, content, data)
+	})
 }
 
-func writeAsset(root, target string, content []byte, input Input) error {
+func writeAsset(root, target string, content []byte, data templateData) error {
 	text := string(content)
 	if strings.HasSuffix(target, ".tmpl") {
 		tmpl, err := template.New(filepath.Base(target)).Option("missingkey=error").Parse(text)
@@ -179,7 +214,7 @@ func writeAsset(root, target string, content []byte, input Input) error {
 			return err
 		}
 		var rendered strings.Builder
-		if err := tmpl.Execute(&rendered, input); err != nil {
+		if err := tmpl.Execute(&rendered, data); err != nil {
 			return err
 		}
 		text = rendered.String()
