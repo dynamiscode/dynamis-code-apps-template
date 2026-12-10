@@ -1701,22 +1701,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/workspaces/{workspaceId}/settings/transactions/payment-methods": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["getWorkspacePaymentMethods"];
-        put?: never;
-        post: operations["saveWorkspacePaymentMethod"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/workspaces/{workspaceId}/settings/webhooks/create": {
         parameters: {
             query?: never;
@@ -1935,6 +1919,214 @@ export interface paths {
         get: operations["downloadWorkspaceExport"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getWorkspaceCatalog"];
+        put?: never;
+        post: operations["createWorkspaceCatalogEntry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/catalog/{entryId}/edit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["updateWorkspaceCatalogEntry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/catalog/{entryId}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["archiveWorkspaceCatalogEntry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/catalog/{entryId}/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["deleteWorkspaceCatalogEntry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/catalog/{entryId}/prices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["addWorkspaceCatalogPrice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/catalog/{entryId}/prices/{priceId}/edit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["updateWorkspaceCatalogPrice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/catalog/{entryId}/prices/{priceId}/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["deleteWorkspaceCatalogPrice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/transactions/payment-methods": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getWorkspacePaymentMethods"];
+        put?: never;
+        post: operations["saveWorkspacePaymentMethod"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getWorkspaceAuditHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/transactions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getTransactionSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/transactions/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getExpenseCategories"];
+        put?: never;
+        post: operations["createExpenseCategory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/transactions/categories/{categoryId}/rename": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["renameExpenseCategory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/transactions/categories/{categoryId}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["archiveExpenseCategory"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3322,26 +3514,6 @@ export interface components {
             webhooks: components["schemas"]["WorkspaceWebhookItem"][];
             tokens: components["schemas"]["WorkspaceWebhookToken"][];
         };
-        WorkspacePaymentMethod: {
-            id: string;
-            name: string;
-            enabled: boolean;
-        };
-        WorkspacePaymentMethodsContext: {
-            workspaceId: number;
-            canRead: boolean;
-            canCreate: boolean;
-            canUpdate: boolean;
-            methods: components["schemas"]["WorkspacePaymentMethod"][];
-        };
-        SaveWorkspacePaymentMethodRequest: {
-            id?: string;
-            name: string;
-            enabled: boolean;
-        };
-        SaveWorkspacePaymentMethodResult: {
-            method: components["schemas"]["WorkspacePaymentMethod"];
-        };
         CreateWorkspaceWebhookRequest: {
             name: string;
             url: string;
@@ -3437,6 +3609,178 @@ export interface components {
             workspaceId: number;
             workspaceName: string;
             canExport: boolean;
+        };
+        CatalogPrice: {
+            id: string;
+            revision: number;
+            mode: string;
+            amount?: string | null;
+            currency: string;
+            variant: string;
+            eligibility: string;
+        };
+        CatalogEntry: {
+            id: string;
+            name: string;
+            durationMinutes?: number | null;
+            revision: number;
+            archived: boolean;
+            prices: components["schemas"]["CatalogPrice"][];
+        };
+        CatalogCurrency: {
+            code: string;
+            decimals: number;
+            default: boolean;
+        };
+        WorkspaceCatalogContext: {
+            workspaceId: number;
+            catalogEnabled: boolean;
+            canRead: boolean;
+            canCreate: boolean;
+            canUpdate: boolean;
+            canArchive: boolean;
+            canRestore: boolean;
+            canDelete: boolean;
+            canPriceCreate: boolean;
+            canPriceUpdate: boolean;
+            canPriceDelete: boolean;
+            entries: components["schemas"]["CatalogEntry"][];
+            currencies: components["schemas"]["CatalogCurrency"][];
+        };
+        CatalogPriceInput: {
+            mode?: string;
+            amount?: string | null;
+            currency?: string;
+            variant?: string;
+            eligibility?: string;
+        };
+        CreateCatalogEntryRequest: {
+            name: string;
+            durationMinutes?: number | null;
+            price: components["schemas"]["CatalogPriceInput"];
+        };
+        UpdateCatalogEntryRequest: {
+            name: string;
+            durationMinutes?: number | null;
+            revision: number;
+        };
+        ArchiveCatalogEntryRequest: {
+            archived: boolean;
+        };
+        DeleteCatalogEntryRequest: {
+            confirm: boolean;
+        };
+        UpdateCatalogPriceRequest: {
+            mode?: string;
+            amount?: string | null;
+            currency?: string;
+            variant?: string;
+            eligibility?: string;
+            revision: number;
+        };
+        DeleteCatalogPriceRequest: Record<string, never>;
+        CatalogEntryResult: {
+            entry: components["schemas"]["CatalogEntry"];
+        };
+        CatalogPriceResult: {
+            price: components["schemas"]["CatalogPrice"];
+        };
+        UpdateCatalogEntryResult: {
+            updated: boolean;
+        };
+        ArchiveCatalogEntryResult: {
+            archived: boolean;
+        };
+        DeleteCatalogEntryResult: {
+            deleted: boolean;
+        };
+        UpdateCatalogPriceResult: {
+            updated: boolean;
+        };
+        DeleteCatalogPriceResult: {
+            deleted: boolean;
+        };
+        WorkspacePaymentMethod: {
+            id: string;
+            name: string;
+            enabled: boolean;
+        };
+        WorkspacePaymentMethodsContext: {
+            workspaceId: number;
+            canRead: boolean;
+            canCreate: boolean;
+            canUpdate: boolean;
+            methods: components["schemas"]["WorkspacePaymentMethod"][];
+        };
+        SaveWorkspacePaymentMethodRequest: {
+            id?: string;
+            name: string;
+            enabled: boolean;
+        };
+        SaveWorkspacePaymentMethodResult: {
+            method: components["schemas"]["WorkspacePaymentMethod"];
+        };
+        AuditHistoryEvent: {
+            createdAt: string;
+            eventType: string;
+            actorUserId: number;
+            actorEmail: string;
+            authMethod: string;
+            action: string;
+            outcome: string;
+            targetType: string;
+            targetLabel: string;
+            categoryName: string;
+            categoryPreviousName: string;
+            categoryNewName: string;
+        };
+        AuditHistoryContext: {
+            workspaceId: number;
+            events: components["schemas"]["AuditHistoryEvent"][];
+        };
+        TransactionSettingsContext: {
+            workspaceId: number;
+            workspaceName: string;
+            transactionsEnabled: boolean;
+            canReadMethods: boolean;
+            canCreateMethod: boolean;
+            canUpdateMethod: boolean;
+            canReadCategories: boolean;
+            canCreateCategory: boolean;
+            canUpdateCategory: boolean;
+            canArchiveCategory: boolean;
+        };
+        ExpenseCategoryItem: {
+            id: string;
+            name: string;
+            archived: boolean;
+        };
+        ExpenseCategoriesContext: {
+            workspaceId: number;
+            canRead: boolean;
+            canCreate: boolean;
+            canUpdate: boolean;
+            canArchive: boolean;
+            categories: components["schemas"]["ExpenseCategoryItem"][];
+        };
+        ChangeExpenseCategoryRequest: {
+            name: string;
+        };
+        ChangeExpenseCategoryResult: {
+            category?: components["schemas"]["ExpenseCategoryItem"] | null;
+            saved: boolean;
+        };
+        ExpenseCategoryValidationProblem: {
+            type: string;
+            title: string;
+            status: number;
+            detail: string;
+            instance: string;
+            code: string;
+            requestId: string;
+            fields: {
+                [key: string]: string;
+            };
         };
         TransactionEntry: {
             id: string;
@@ -7137,75 +7481,6 @@ export interface operations {
             500: components["responses"]["Problem"];
         };
     };
-    getWorkspacePaymentMethods: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workspaceId: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Payment method administration facts from Go */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkspacePaymentMethodsContext"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    saveWorkspacePaymentMethod: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SaveWorkspacePaymentMethodRequest"];
-            };
-        };
-        responses: {
-            /** @description Payment method updated, or a concealed blind-writer success with a null method */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SaveWorkspacePaymentMethodResult"];
-                };
-            };
-            /** @description Payment method created */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SaveWorkspacePaymentMethodResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
     createWorkspaceWebhook: {
         parameters: {
             query?: never;
@@ -7646,6 +7921,538 @@ export interface operations {
                 };
                 content: {
                     "application/json": string;
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getWorkspaceCatalog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Workspace catalog facts from Go */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceCatalogContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    createWorkspaceCatalogEntry: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateCatalogEntryRequest"];
+            };
+        };
+        responses: {
+            /** @description Catalog entry created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogEntryResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    updateWorkspaceCatalogEntry: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                entryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateCatalogEntryRequest"];
+            };
+        };
+        responses: {
+            /** @description Catalog entry updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdateCatalogEntryResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    archiveWorkspaceCatalogEntry: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                entryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArchiveCatalogEntryRequest"];
+            };
+        };
+        responses: {
+            /** @description Catalog entry archive state updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArchiveCatalogEntryResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    deleteWorkspaceCatalogEntry: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                entryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeleteCatalogEntryRequest"];
+            };
+        };
+        responses: {
+            /** @description Catalog entry deleted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeleteCatalogEntryResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    addWorkspaceCatalogPrice: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                entryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogPriceInput"];
+            };
+        };
+        responses: {
+            /** @description Catalog price added */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogPriceResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    updateWorkspaceCatalogPrice: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                entryId: string;
+                priceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateCatalogPriceRequest"];
+            };
+        };
+        responses: {
+            /** @description Catalog price updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdateCatalogPriceResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    deleteWorkspaceCatalogPrice: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                entryId: string;
+                priceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeleteCatalogPriceRequest"];
+            };
+        };
+        responses: {
+            /** @description Catalog price deleted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeleteCatalogPriceResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getWorkspacePaymentMethods: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Payment method administration facts from Go */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspacePaymentMethodsContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    saveWorkspacePaymentMethod: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveWorkspacePaymentMethodRequest"];
+            };
+        };
+        responses: {
+            /** @description Payment method updated, or a concealed blind-writer success with a null method */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SaveWorkspacePaymentMethodResult"];
+                };
+            };
+            /** @description Payment method created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SaveWorkspacePaymentMethodResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getWorkspaceAuditHistory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Bounded newest-first audit history for an audit:read holder; actor emails only when the caller can read members */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditHistoryContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getTransactionSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Transaction settings overview facts for a workspace member with a payment-method or expense-category permission */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransactionSettingsContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getExpenseCategories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Expense category facts from Go */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpenseCategoriesContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    createExpenseCategory: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                categoryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeExpenseCategoryRequest"];
+            };
+        };
+        responses: {
+            /** @description Expense category created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangeExpenseCategoryResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["schemas"]["ExpenseCategoryValidationProblem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    renameExpenseCategory: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                categoryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeExpenseCategoryRequest"];
+            };
+        };
+        responses: {
+            /** @description Expense category renamed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangeExpenseCategoryResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["schemas"]["ExpenseCategoryValidationProblem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    archiveExpenseCategory: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                categoryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Expense category archived */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangeExpenseCategoryResult"];
                 };
             };
             400: components["responses"]["Problem"];
