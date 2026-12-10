@@ -17,6 +17,7 @@ import { Route as PasswordResetRouteImport } from './routes/password-reset'
 import { Route as SetupRouteImport } from './routes/setup'
 import { Route as PasswordResetTokenRouteImport } from './routes/password-reset/$token'
 import { Route as WorkspacesWorkspaceIdRouteImport } from './routes/workspaces/$workspaceId'
+import { Route as AuthOidcProviderIdCallbackRouteImport } from './routes/auth/oidc/$providerId/callback'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -58,6 +59,12 @@ const WorkspacesWorkspaceIdRoute = WorkspacesWorkspaceIdRouteImport.update({
   path: '/workspaces/$workspaceId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AuthOidcProviderIdCallbackRoute =
+  AuthOidcProviderIdCallbackRouteImport.update({
+    id: '/auth/oidc/$providerId/callback',
+    path: '/auth/oidc/$providerId/callback',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -68,6 +75,7 @@ export interface FileRoutesByFullPath {
   '/setup': typeof SetupRoute
   '/password-reset/$token': typeof PasswordResetTokenRoute
   '/workspaces/$workspaceId': typeof WorkspacesWorkspaceIdRoute
+  '/auth/oidc/$providerId/callback': typeof AuthOidcProviderIdCallbackRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -78,6 +86,7 @@ export interface FileRoutesByTo {
   '/setup': typeof SetupRoute
   '/password-reset/$token': typeof PasswordResetTokenRoute
   '/workspaces/$workspaceId': typeof WorkspacesWorkspaceIdRoute
+  '/auth/oidc/$providerId/callback': typeof AuthOidcProviderIdCallbackRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -89,6 +98,7 @@ export interface FileRoutesById {
   '/setup': typeof SetupRoute
   '/password-reset/$token': typeof PasswordResetTokenRoute
   '/workspaces/$workspaceId': typeof WorkspacesWorkspaceIdRoute
+  '/auth/oidc/$providerId/callback': typeof AuthOidcProviderIdCallbackRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -101,6 +111,7 @@ export interface FileRouteTypes {
     | '/setup'
     | '/password-reset/$token'
     | '/workspaces/$workspaceId'
+    | '/auth/oidc/$providerId/callback'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -111,6 +122,7 @@ export interface FileRouteTypes {
     | '/setup'
     | '/password-reset/$token'
     | '/workspaces/$workspaceId'
+    | '/auth/oidc/$providerId/callback'
   id:
     | '__root__'
     | '/'
@@ -121,6 +133,7 @@ export interface FileRouteTypes {
     | '/setup'
     | '/password-reset/$token'
     | '/workspaces/$workspaceId'
+    | '/auth/oidc/$providerId/callback'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -131,6 +144,7 @@ export interface RootRouteChildren {
   PasswordResetRoute: typeof PasswordResetRouteWithChildren
   SetupRoute: typeof SetupRoute
   WorkspacesWorkspaceIdRoute: typeof WorkspacesWorkspaceIdRoute
+  AuthOidcProviderIdCallbackRoute: typeof AuthOidcProviderIdCallbackRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -191,6 +205,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspacesWorkspaceIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/auth/oidc/$providerId/callback': {
+      id: '/auth/oidc/$providerId/callback'
+      path: '/auth/oidc/$providerId/callback'
+      fullPath: '/auth/oidc/$providerId/callback'
+      preLoaderRoute: typeof AuthOidcProviderIdCallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -214,6 +235,7 @@ const rootRouteChildren: RootRouteChildren = {
   PasswordResetRoute: PasswordResetRouteWithChildren,
   SetupRoute: SetupRoute,
   WorkspacesWorkspaceIdRoute: WorkspacesWorkspaceIdRoute,
+  AuthOidcProviderIdCallbackRoute: AuthOidcProviderIdCallbackRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

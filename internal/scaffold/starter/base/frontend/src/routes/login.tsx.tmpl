@@ -6,6 +6,7 @@ import { loadSignInContext, signIn } from '../server/sign-in'
 const MFA_ENDED_ERROR =
   'The verification attempt ended. It may have expired or had too many failed attempts. Sign in again to retry.'
 const GENERIC_ERROR = 'The email or password is invalid.'
+const OIDC_ERROR = 'The identity provider sign-in could not be completed.'
 
 // Defense in depth before any full-page navigation: Go already sanitizes
 // return targets, but the browser rechecks that only a local path is used.
@@ -29,31 +30,34 @@ export const Route = createFileRoute('/login')({
   validateSearch: (search: Record<string, unknown>) => ({
     return_to: typeof search.return_to === 'string' ? search.return_to : undefined,
     mfa: typeof search.mfa === 'string' ? search.mfa : undefined,
+    oidc: typeof search.oidc === 'string' ? search.oidc : undefined,
   }),
-  loaderDeps: ({ search }) => ({ returnTo: search.return_to, mfa: search.mfa }),
+  loaderDeps: ({ search }) => ({ returnTo: search.return_to, mfa: search.mfa, oidc: search.oidc }),
   loader: async ({ deps }) => {
     const { shell } = await loadShellContext({ data: {} })
     if (shell) throw redirect({ href: safeReturnTo(deps.returnTo) })
     const context = await loadSignInContext({ data: { returnTo: deps.returnTo } })
     if (context.setupAvailable) throw redirect({ href: '/setup' })
-    return { ...context, mfaEnded: deps.mfa === 'ended' }
+    return { ...context, mfaEnded: deps.mfa === 'ended', oidcFailed: deps.oidc === 'failed' }
   },
   head: () => ({ meta: [{ title: 'Sign in' }] }),
   component: SignIn,
 })
 
 function SignIn() {
-  const { oidcProviders, returnTo, mfaEnded } = Route.useLoaderData()
+  const { oidcProviders, returnTo, mfaEnded, oidcFailed } = Route.useLoaderData()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [error, setError] = useState<string | null>(mfaEnded ? MFA_ENDED_ERROR : null)
+  const [error, setError] = useState<string | null>(
+    mfaEnded ? MFA_ENDED_ERROR : oidcFailed ? OIDC_ERROR : null,
+  )
   const [submitting, setSubmitting] = useState(false)
   const errorRef = useRef<HTMLDivElement>(null)
   const submittingRef = useRef(false)
 
   useEffect(() => {
-    if (error && !mfaEnded) errorRef.current?.focus()
-  }, [error, mfaEnded])
+    if (error && !mfaEnded && !oidcFailed) errorRef.current?.focus()
+  }, [error, mfaEnded, oidcFailed])
 
   const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
