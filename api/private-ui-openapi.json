@@ -1871,6 +1871,51 @@
           }
         }
       }
+    },
+    "/workspaces/{workspaceId}/settings": {
+      "get": {
+        "operationId": "getWorkspaceSettingsLanding",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Workspace settings landing facts from Go",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceSettingsLanding"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3234,6 +3279,57 @@
           }
         },
         "additionalProperties": false
+      },
+      "WorkspaceSettingsFeatures": {
+        "type": "object",
+        "required": [
+          "clients",
+          "transactions",
+          "files"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "clients": {
+            "type": "boolean"
+          },
+          "transactions": {
+            "type": "boolean"
+          },
+          "files": {
+            "type": "boolean"
+          }
+        }
+      },
+      "WorkspaceSettingsLanding": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "workspaceName",
+          "role",
+          "permissions",
+          "features"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "workspaceId": {
+            "type": "integer"
+          },
+          "workspaceName": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "features": {
+            "$ref": "#/components/schemas/WorkspaceSettingsFeatures"
+          }
+        }
       }
     },
     "responses": {
