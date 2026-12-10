@@ -25,6 +25,7 @@ import (
 	"example.com/dynamis-code/apps-template/internal/i18n"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 	"example.com/dynamis-code/apps-template/internal/platform/database"
+	appmail "example.com/dynamis-code/apps-template/internal/platform/mail"
 	"example.com/dynamis-code/apps-template/internal/uiapi"
 )
 
@@ -105,7 +106,7 @@ func compose(shared *base.Services, slot *handlerSlot, cfg config.RootConfig) er
 		mcpOAuthResource = cfg.MCP.OAuthResourceURL
 	}
 	mux := http.NewServeMux()
-	mux.Handle("/_internal/ui/v1/", uiapi.NewWithEngagement(shared.Identity, clientServices.Engagement, cfg.PrivateUIServiceCredential, cfg.PublicURL, uiapi.WithSetupToken(cfg.Bootstrap.SetupToken), uiapi.WithOIDC(shared.OIDC), uiapi.WithPasswordResetDelivery(shared.Mailer, resetCatalog, cfg.PublicURL), uiapi.WithIntake(clientServices.Intake), uiapi.WithMCPOAuth(mcpOAuthResource)))
+	mux.Handle("/_internal/ui/v1/", uiapi.NewWithEngagement(shared.Identity, clientServices.Engagement, cfg.PrivateUIServiceCredential, cfg.PublicURL, uiapi.WithSetupToken(cfg.Bootstrap.SetupToken), uiapi.WithOIDC(shared.OIDC), uiapi.WithPasswordResetDelivery(shared.Mailer, resetCatalog, cfg.PublicURL), uiapi.WithPresetInvitationDelivery(shared.Mailer, resetCatalog, cfg.PublicURL, appmail.Enabled(shared.Mailer)), uiapi.WithIntake(clientServices.Intake), uiapi.WithMCPOAuth(mcpOAuthResource)))
 	mux.Handle("/", handler)
 	slot.handler = mux
 	return shared.RegisterWorker(workspaceLifecycleWorker(shared, fileServices.Files))

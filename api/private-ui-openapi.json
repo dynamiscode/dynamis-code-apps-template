@@ -3198,6 +3198,190 @@
           }
         }
       }
+    },
+    "/workspaces/{workspaceId}/settings/managed-workspaces/preset-invitations": {
+      "get": {
+        "operationId": "getPresetInvitationContext",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Preset invitation editor context for a managing owner or administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PresetInvitationContext"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/settings/managed-workspaces/preset-invitations/review": {
+      "post": {
+        "operationId": "reviewPresetInvitation",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PresetInvitationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Review token for the captured preset invitation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PresetInvitationReviewResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "description": "Field validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PresetInvitationValidationProblem"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/settings/managed-workspaces/preset-invitations/send": {
+      "post": {
+        "operationId": "sendPresetInvitation",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PresetInvitationSendRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Managed workspace invitation created from the reviewed preset",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PresetInvitationSendResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "description": "Field validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PresetInvitationValidationProblem"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -5817,6 +6001,237 @@
             "type": "boolean"
           }
         }
+      },
+      "PresetAction": {
+        "type": "string",
+        "enum": [
+          "set",
+          "reset"
+        ]
+      },
+      "PresetControls": {
+        "type": "object",
+        "required": [],
+        "properties": {
+          "preset_id": {
+            "type": "string"
+          },
+          "grants": {
+            "$ref": "#/components/schemas/ManagementGrants"
+          },
+          "descendants": {
+            "$ref": "#/components/schemas/PresetLimit"
+          },
+          "memberships": {
+            "$ref": "#/components/schemas/PresetLimit"
+          },
+          "clients": {
+            "$ref": "#/components/schemas/PresetLimit"
+          },
+          "retainedBytes": {
+            "$ref": "#/components/schemas/PresetLimit"
+          },
+          "features": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/PresetAction"
+            }
+          },
+          "connection": {
+            "$ref": "#/components/schemas/PresetAction"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PresetInvitationPreset": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "description",
+          "controls"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "controls": {
+            "$ref": "#/components/schemas/PresetControls"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PresetInvitationContext": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "workspaceName",
+          "role",
+          "modeEnabled",
+          "presets",
+          "features"
+        ],
+        "properties": {
+          "workspaceId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "workspaceName": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "modeEnabled": {
+            "type": "boolean"
+          },
+          "presets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PresetInvitationPreset"
+            }
+          },
+          "features": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "PresetInvitationRequest": {
+        "type": "object",
+        "required": [
+          "email",
+          "controls"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "controls": {
+            "$ref": "#/components/schemas/PresetControls"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PresetInvitationReviewResult": {
+        "type": "object",
+        "required": [
+          "reviewToken",
+          "connection"
+        ],
+        "properties": {
+          "reviewToken": {
+            "type": "string"
+          },
+          "connection": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PresetConnectionSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "PresetInvitationSendRequest": {
+        "type": "object",
+        "required": [
+          "email",
+          "controls",
+          "reviewToken"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "controls": {
+            "$ref": "#/components/schemas/PresetControls"
+          },
+          "reviewToken": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PresetInvitationSendResult": {
+        "type": "object",
+        "required": [
+          "link",
+          "deliveryWarning",
+          "email"
+        ],
+        "properties": {
+          "link": {
+            "type": "string"
+          },
+          "deliveryWarning": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "email": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PresetInvitationValidationProblem": {
+        "type": "object",
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "code",
+          "requestId",
+          "fields"
+        ],
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "fields": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
       }
     },
     "responses": {

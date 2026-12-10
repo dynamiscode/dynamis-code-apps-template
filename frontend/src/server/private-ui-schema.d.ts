@@ -853,6 +853,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/settings/managed-workspaces/preset-invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPresetInvitationContext"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/managed-workspaces/preset-invitations/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["reviewPresetInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/managed-workspaces/preset-invitations/send": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["sendPresetInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1511,6 +1559,67 @@ export interface components {
             presets: components["schemas"]["ManagementPreset"][];
             selectedPresetKey: string | null;
             presetUnavailable: boolean;
+        };
+        /** @enum {string} */
+        PresetAction: "set" | "reset";
+        PresetControls: {
+            preset_id?: string;
+            grants?: components["schemas"]["ManagementGrants"];
+            descendants?: components["schemas"]["PresetLimit"];
+            memberships?: components["schemas"]["PresetLimit"];
+            clients?: components["schemas"]["PresetLimit"];
+            retainedBytes?: components["schemas"]["PresetLimit"];
+            features?: {
+                [key: string]: components["schemas"]["PresetAction"];
+            };
+            connection?: components["schemas"]["PresetAction"];
+        };
+        PresetInvitationPreset: {
+            id: string;
+            name: string;
+            description: string;
+            controls: components["schemas"]["PresetControls"];
+        };
+        PresetInvitationContext: {
+            /** Format: int64 */
+            workspaceId: number;
+            workspaceName: string;
+            role: string;
+            modeEnabled: boolean;
+            presets: components["schemas"]["PresetInvitationPreset"][];
+            features: string[];
+        };
+        PresetInvitationRequest: {
+            /** Format: email */
+            email: string;
+            controls: components["schemas"]["PresetControls"];
+        };
+        PresetInvitationReviewResult: {
+            reviewToken: string;
+            connection: components["schemas"]["PresetConnectionSummary"] | null;
+        };
+        PresetInvitationSendRequest: {
+            /** Format: email */
+            email: string;
+            controls: components["schemas"]["PresetControls"];
+            reviewToken: string;
+        };
+        PresetInvitationSendResult: {
+            link: string;
+            deliveryWarning: string | null;
+            email: string;
+        };
+        PresetInvitationValidationProblem: {
+            type: string;
+            title: string;
+            status: number;
+            detail: string;
+            instance: string;
+            code: string;
+            requestId: string;
+            fields: {
+                [key: string]: string;
+            };
         };
     };
     responses: {
@@ -3213,6 +3322,112 @@ export interface operations {
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getPresetInvitationContext: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Preset invitation editor context for a managing owner or administrator */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PresetInvitationContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    reviewPresetInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PresetInvitationRequest"];
+            };
+        };
+        responses: {
+            /** @description Review token for the captured preset invitation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PresetInvitationReviewResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            /** @description Field validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PresetInvitationValidationProblem"];
+                };
+            };
+            500: components["responses"]["Problem"];
+        };
+    };
+    sendPresetInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PresetInvitationSendRequest"];
+            };
+        };
+        responses: {
+            /** @description Managed workspace invitation created from the reviewed preset */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PresetInvitationSendResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            /** @description Field validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PresetInvitationValidationProblem"];
+                };
+            };
             500: components["responses"]["Problem"];
         };
     };
