@@ -773,6 +773,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/limits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getManagedLimits"];
+        put?: never;
+        post: operations["saveManagedLimits"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspaceId}/settings/deletion": {
         parameters: {
             query?: never;
@@ -1568,6 +1584,49 @@ export interface components {
             /** @enum {string} */
             status: "applied" | "pending-approval";
             expiresAt?: string;
+        };
+        ManagedLimits: {
+            descendants: number | null;
+            memberships: number | null;
+            clients: number | null;
+            retainedBytes: number | null;
+        };
+        ManagedLimitsSource: {
+            workspaceName: string;
+            descendants: number | null;
+            memberships: number | null;
+            clients: number | null;
+            retainedBytes: number | null;
+        };
+        ManagedLimitsContext: {
+            workspaceId: number;
+            targetId: number;
+            targetName: string;
+            direct: components["schemas"]["ManagedLimits"];
+            inherited: components["schemas"]["ManagedLimitsSource"][];
+            editable: boolean;
+            revision: number;
+            clientsEnabled: boolean;
+            filesEnabled: boolean;
+        };
+        ManagedLimitsSaveRequest: {
+            descendants?: string;
+            memberships?: string;
+            clients?: string;
+            retainedBytes?: string;
+            revision: number;
+        };
+        ManagedLimitsValidationProblem: {
+            type: string;
+            title: string;
+            status: number;
+            detail: string;
+            instance: string;
+            code: string;
+            requestId: string;
+            fields: {
+                [key: string]: string;
+            };
         };
         WorkspaceDeletionChild: {
             id: number;
@@ -3370,6 +3429,74 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getManagedLimits: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                targetId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Direct and inherited limits for the target workspace */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedLimitsContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    saveManagedLimits: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                targetId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManagedLimitsSaveRequest"];
+            };
+        };
+        responses: {
+            /** @description Saved limits with the new revision */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedLimitsContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            /** @description Field validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedLimitsValidationProblem"];
+                };
+            };
             500: components["responses"]["Problem"];
         };
     };

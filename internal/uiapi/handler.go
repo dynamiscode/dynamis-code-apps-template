@@ -148,6 +148,8 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 	mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/grants", h.managedGrantsContext)
 	mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/grants/preview", h.managedGrantsPreview)
 	mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/grants/apply", h.managedGrantsApply)
+	mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/limits", h.managedLimits)
+	mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/limits", h.saveManagedLimits)
 	mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/deletion", h.workspaceDeletionPreview)
 	mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/deletion/delete", h.deleteWorkspace)
 	mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/deletion/schedule", h.scheduleWorkspaceDeletion)
