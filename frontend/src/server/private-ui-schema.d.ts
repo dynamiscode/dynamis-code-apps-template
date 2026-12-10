@@ -164,6 +164,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/account/verify-email/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["checkEmailVerificationToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/account/verify-email/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["completeEmailVerification"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/account": {
         parameters: {
             query?: never;
@@ -445,6 +477,15 @@ export interface components {
             passwordConfirmation: string;
         };
         CompletePasswordResetResponse: {
+            completed: boolean;
+        };
+        EmailVerificationTokenCheckRequest: {
+            token: string;
+        };
+        EmailVerificationTokenStatus: {
+            valid: boolean;
+        };
+        CompleteEmailVerificationResponse: {
             completed: boolean;
         };
         AccountUser: {
@@ -828,6 +869,67 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CompletePasswordResetResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    checkEmailVerificationToken: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailVerificationTokenCheckRequest"];
+            };
+        };
+        responses: {
+            /** @description Whether the verification token is currently usable; checking never consumes it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailVerificationTokenStatus"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    completeEmailVerification: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailVerificationTokenCheckRequest"];
+            };
+        };
+        responses: {
+            /** @description Email verification completed and the token consumed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompleteEmailVerificationResponse"];
                 };
             };
             400: components["responses"]["Problem"];

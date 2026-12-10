@@ -304,6 +304,30 @@ func (s *Service) VerifyEmail(ctx context.Context, secret string, audit AuditCon
 	return tx.Commit()
 }
 
+// EmailVerificationTokenValid reports whether a verification secret is
+// currently usable. It never consumes the token, so a page can distinguish
+// a live link from an expired or reused one before offering confirmation.
+func (s *Service) EmailVerificationTokenValid(ctx context.Context, secret string) (bool, error) {
+	if secret == "" {
+		return false, nil
+	}
+	var expiresAt string
+	var consumedAt sql.NullString
+	if err := s.queryRow(ctx, s.db, `
+		SELECT expires_at, consumed_at FROM email_verifications WHERE token_hash = ?
+	`, hashSecret(secret)).Scan(&expiresAt, &consumedAt); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return false, nil
+		}
+		return false, err
+	}
+	expires, err := parseTimestamp(expiresAt)
+	if err != nil || consumedAt.Valid {
+		return false, nil
+	}
+	return s.now().UTC().Before(expires), nil
+}
+
 func (s *Service) BeginPasswordReset(
 	ctx context.Context,
 	email string,

@@ -92,6 +92,8 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 	mux.HandleFunc("POST "+prefix+"/auth/password-reset", h.passwordResetRequest)
 	mux.HandleFunc("POST "+prefix+"/auth/password-reset-token/check", h.passwordResetTokenCheck)
 	mux.HandleFunc("POST "+prefix+"/auth/password-reset-token/complete", h.completePasswordReset)
+	mux.HandleFunc("POST "+prefix+"/account/verify-email/check", h.emailVerificationTokenCheck)
+	mux.HandleFunc("POST "+prefix+"/account/verify-email/complete", h.completeEmailVerification)
 	if eng != nil {
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/home", h.workspaceHome)
 	}
@@ -824,6 +826,69 @@ func (h *Handler) completePasswordReset(w http.ResponseWriter, r *http.Request) 
 		writeProblem(w, http.StatusUnprocessableEntity, "password-reset-token-invalid", "This password reset link is invalid or has expired.", requestID(r))
 	case err != nil:
 		writeProblem(w, http.StatusInternalServerError, "password-reset-failed", "Unable to reset the password. Please try again.", requestID(r))
+	default:
+		writeJSON(w, http.StatusOK, struct {
+			Completed bool `json:"completed"`
+		}{Completed: true})
+	}
+}
+
+type emailVerificationTokenStatus struct {
+	Valid bool `json:"valid"`
+}
+
+// emailVerificationTokenCheck reports whether a verification token is
+// currently usable without consuming it. The token travels in the JSON
+// body only — never a URL, log line, or page data — and Go's exact-origin
+// middleware plus the service credential guard this unauthenticated read.
+// VerifyEmail ignores any session (the legacy link works signed in or
+// out), so no session or CSRF check applies here.
+func (h *Handler) emailVerificationTokenCheck(w http.ResponseWriter, r *http.Request) {
+	if h.identity == nil {
+		writeProblem(w, http.StatusInternalServerError, "email-verification-check-failed", "Unable to check the verification link. Please try again.", requestID(r))
+		return
+	}
+	var input struct {
+		Token string `json:"token"`
+	}
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&input); err != nil {
+		writeProblem(w, http.StatusBadRequest, "invalid-request", "The request body is invalid.", requestID(r))
+		return
+	}
+	valid, err := h.identity.EmailVerificationTokenValid(r.Context(), input.Token)
+	if err != nil {
+		writeProblem(w, http.StatusInternalServerError, "email-verification-check-failed", "Unable to check the verification link. Please try again.", requestID(r))
+		return
+	}
+	writeJSON(w, http.StatusOK, emailVerificationTokenStatus{Valid: valid})
+}
+
+// completeEmailVerification consumes a verification token through the
+// existing Go service. Unknown, expired, and reused tokens are the one
+// invalid state the service reports, and the response matches it.
+func (h *Handler) completeEmailVerification(w http.ResponseWriter, r *http.Request) {
+	if h.identity == nil {
+		writeProblem(w, http.StatusInternalServerError, "email-verification-failed", "Unable to verify the email. Please try again.", requestID(r))
+		return
+	}
+	var input struct {
+		Token string `json:"token"`
+	}
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&input); err != nil {
+		writeProblem(w, http.StatusBadRequest, "invalid-request", "The request body is invalid.", requestID(r))
+		return
+	}
+	audit := identity.AuditContext{RequestID: requestID(r), SourceAddress: r.RemoteAddr}
+	err := h.identity.VerifyEmail(r.Context(), input.Token, audit)
+	switch {
+	case errors.Is(err, identity.ErrInvalidVerification):
+		writeProblem(w, http.StatusUnprocessableEntity, "email-verification-token-invalid", "The email verification link is invalid or expired.", requestID(r))
+	case err != nil:
+		writeProblem(w, http.StatusInternalServerError, "email-verification-failed", "Unable to verify the email. Please try again.", requestID(r))
 	default:
 		writeJSON(w, http.StatusOK, struct {
 			Completed bool `json:"completed"`
