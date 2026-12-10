@@ -47,6 +47,7 @@ type Handler struct {
 	invitePublicURL       string
 	webhooks              webhookService
 	reminderAuthority     reminderAuthorityService
+	provisioningPublicURL string
 }
 
 // Option configures optional Handler dependencies.
@@ -133,6 +134,12 @@ func WithWebhooks(service webhookService) Option {
 // (404), matching the legacy page when no scheduling UI is configured.
 func WithReminderAuthority(service reminderAuthorityService) Option {
 	return func(h *Handler) { h.reminderAuthority = service }
+}
+
+// WithProvisioningPublicURL sets the public base used to build the SCIM
+// endpoint URL. Without it the configured public origin is used.
+func WithProvisioningPublicURL(publicURL string) Option {
+	return func(h *Handler) { h.provisioningPublicURL = publicURL }
 }
 func New(auth *identity.Service, serviceCredential, publicOrigin string, opts ...Option) http.Handler {
 	return newHandler(auth, nil, serviceCredential, publicOrigin, opts)
@@ -226,6 +233,10 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 	mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/member-tokens/create", h.createWorkspaceMemberToken)
 	mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/member-tokens/update", h.updateWorkspaceMemberToken)
 	mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/member-tokens/revoke", h.revokeWorkspaceMemberToken)
+	mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/provisioning", h.workspaceProvisioning)
+	mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/provisioning/create", h.createProvisioningCredential)
+	mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/provisioning/revoke", h.revokeProvisioningCredential)
+	mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/provisioning/default-role", h.setProvisioningDefaultRole)
 	mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/managed-workspaces/presets/apply/{targetId}", h.presetApplyContext)
 	mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/managed-workspaces/presets/apply/{targetId}/preview", h.presetApplyPreview)
 	mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/managed-workspaces/presets/apply/{targetId}/apply", h.presetApply)
