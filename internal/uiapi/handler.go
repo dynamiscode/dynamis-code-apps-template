@@ -50,6 +50,8 @@ type Handler struct {
 	reminderAuthority     reminderAuthorityService
 	provisioningPublicURL string
 	workspaceExport       workspaceExportService
+	catalog               workspaceCatalogService
+	catalogCurrencies     workspaceCatalogCurrencies
 }
 
 // Option configures optional Handler dependencies.
@@ -151,6 +153,16 @@ func WithProvisioningPublicURL(publicURL string) Option {
 	return func(h *Handler) { h.provisioningPublicURL = publicURL }
 }
 
+// WithCatalog enables the workspace catalog operations backed by the
+// legacy catalog and currency services. Without it the operations stay
+// unavailable (404), matching the legacy page registration.
+func WithCatalog(catalog workspaceCatalogService, currencies workspaceCatalogCurrencies) Option {
+	return func(h *Handler) {
+		h.catalog = catalog
+		h.catalogCurrencies = currencies
+	}
+}
+
 // WithWorkspaceExport enables the workspace export operations backed by the
 // portability service. Without it the operations stay unavailable (404),
 // matching the legacy page when no exporter is composed.
@@ -216,6 +228,16 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/files/{fileId}/versions/{versionFileId}/content", h.fileVersionDownload)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/files/{fileId}/operation/cancel", h.fileVersionCancelUpload)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/files/{fileId}/operation/acknowledge", h.fileVersionAcknowledgeUpload)
+	}
+	if h.catalog != nil {
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/catalog", h.workspaceCatalog)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/catalog", h.createCatalogEntry)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/catalog/{entryId}/edit", h.updateCatalogEntry)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/catalog/{entryId}/archive", h.archiveCatalogEntry)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/catalog/{entryId}/delete", h.deleteCatalogEntry)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/catalog/{entryId}/prices", h.addCatalogPrice)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/catalog/{entryId}/prices/{priceId}/edit", h.updateCatalogPrice)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/catalog/{entryId}/prices/{priceId}/delete", h.deleteCatalogPrice)
 	}
 	mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings", h.workspaceSettingsLanding)
 	if h.intake != nil {
