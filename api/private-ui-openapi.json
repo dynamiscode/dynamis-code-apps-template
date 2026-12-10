@@ -1762,6 +1762,148 @@
           }
         }
       }
+    },
+    "/admin/workspace-allowances": {
+      "get": {
+        "operationId": "listWorkspaceAllowances",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Workspace-creator allowance accounts for an instance administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceAllowanceContext"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/admin/workspace-allowances/{userId}": {
+      "put": {
+        "operationId": "setWorkspaceAllowance",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetWorkspaceAllowanceRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved allowance or review required before saving",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceAllowanceResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/admin/workspace-allowances/attest": {
+      "post": {
+        "operationId": "attestWorkspaceCreator",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttestWorkspaceCreatorRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Creator evidence recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttestWorkspaceCreatorResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3045,6 +3187,143 @@
             "type": "string"
           },
           "currentSessionRevoked": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "WorkspaceCreatorAccount": {
+        "type": "object",
+        "required": [
+          "userId",
+          "email",
+          "limit",
+          "count"
+        ],
+        "properties": {
+          "userId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "email": {
+            "type": "string"
+          },
+          "limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "additionalProperties": false
+      },
+      "WorkspaceAllowanceContext": {
+        "type": "object",
+        "required": [
+          "accounts",
+          "incomplete"
+        ],
+        "properties": {
+          "accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceCreatorAccount"
+            }
+          },
+          "incomplete": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SetWorkspaceAllowanceRequest": {
+        "type": "object",
+        "required": [
+          "limit"
+        ],
+        "properties": {
+          "limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "confirm": {
+            "type": "boolean"
+          },
+          "reviewCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "reviewIncomplete": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "WorkspaceAllowanceResult": {
+        "type": "object",
+        "required": [
+          "status",
+          "account",
+          "incomplete"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "saved",
+              "review-required"
+            ]
+          },
+          "account": {
+            "$ref": "#/components/schemas/WorkspaceCreatorAccount"
+          },
+          "incomplete": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AttestWorkspaceCreatorRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "userId",
+          "reference",
+          "attested"
+        ],
+        "properties": {
+          "workspaceId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "userId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "attested": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AttestWorkspaceCreatorResult": {
+        "type": "object",
+        "required": [
+          "recorded"
+        ],
+        "properties": {
+          "recorded": {
             "type": "boolean"
           }
         },
