@@ -1893,6 +1893,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/settings/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getWorkspaceAuditHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspaceId}/settings/export": {
         parameters: {
             query?: never;
@@ -3353,6 +3369,24 @@ export interface components {
             workspaceId: number;
             workspaceName: string;
             canExport: boolean;
+        };
+        AuditHistoryEvent: {
+            createdAt: string;
+            eventType: string;
+            actorUserId: number;
+            actorEmail: string;
+            authMethod: string;
+            action: string;
+            outcome: string;
+            targetType: string;
+            targetLabel: string;
+            categoryName: string;
+            categoryPreviousName: string;
+            categoryNewName: string;
+        };
+        AuditHistoryContext: {
+            workspaceId: number;
+            events: components["schemas"]["AuditHistoryEvent"][];
         };
     };
     responses: {
@@ -7335,6 +7369,33 @@ export interface operations {
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getWorkspaceAuditHistory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Bounded newest-first audit history for an audit:read holder; actor emails only when the caller can read members */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditHistoryContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };
     };

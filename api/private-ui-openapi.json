@@ -7899,6 +7899,54 @@
         }
       }
     },
+    "/workspaces/{workspaceId}/settings/audit": {
+      "get": {
+        "operationId": "getWorkspaceAuditHistory",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bounded newest-first audit history for an audit:read holder; actor emails only when the caller can read members",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditHistoryContext"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/workspaces/{workspaceId}/settings/export": {
       "get": {
         "operationId": "getWorkspaceExportSettings",
@@ -13760,6 +13808,79 @@
           },
           "canExport": {
             "type": "boolean"
+          }
+        }
+      },
+      "AuditHistoryEvent": {
+        "type": "object",
+        "required": [
+          "createdAt",
+          "eventType",
+          "actorUserId",
+          "actorEmail",
+          "authMethod",
+          "action",
+          "outcome",
+          "targetType",
+          "targetLabel",
+          "categoryName",
+          "categoryPreviousName",
+          "categoryNewName"
+        ],
+        "properties": {
+          "createdAt": {
+            "type": "string"
+          },
+          "eventType": {
+            "type": "string"
+          },
+          "actorUserId": {
+            "type": "integer"
+          },
+          "actorEmail": {
+            "type": "string"
+          },
+          "authMethod": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "targetType": {
+            "type": "string"
+          },
+          "targetLabel": {
+            "type": "string"
+          },
+          "categoryName": {
+            "type": "string"
+          },
+          "categoryPreviousName": {
+            "type": "string"
+          },
+          "categoryNewName": {
+            "type": "string"
+          }
+        }
+      },
+      "AuditHistoryContext": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "events"
+        ],
+        "properties": {
+          "workspaceId": {
+            "type": "integer"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditHistoryEvent"
+            }
           }
         }
       }
