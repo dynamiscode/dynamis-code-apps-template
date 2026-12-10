@@ -1026,6 +1026,96 @@
           }
         }
       }
+    },
+    "/account/sessions": {
+      "get": {
+        "operationId": "listAccountSessions",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current user's non-revoked sessions with the current session marked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountSessionsContext"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/account/sessions/{sessionId}/revoke": {
+      "post": {
+        "operationId": "revokeAccountSession",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "sessionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Session revoked; currentSessionRevoked flags revoking the caller's own session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevokeSessionResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1934,6 +2024,82 @@
         "properties": {
           "workspaceId": {
             "type": "integer"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AccountSession": {
+        "type": "object",
+        "required": [
+          "id",
+          "authMethod",
+          "oidcProviderId",
+          "createdAt",
+          "expiresAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "authMethod": {
+            "type": "string",
+            "enum": [
+              "local",
+              "oidc"
+            ]
+          },
+          "oidcProviderId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AccountSessionsContext": {
+        "type": "object",
+        "required": [
+          "currentSessionId",
+          "sessions"
+        ],
+        "properties": {
+          "currentSessionId": {
+            "type": "string"
+          },
+          "sessions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccountSession"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "RevokeSessionResult": {
+        "type": "object",
+        "required": [
+          "revokedSessionId",
+          "currentSessionRevoked"
+        ],
+        "properties": {
+          "revokedSessionId": {
+            "type": "string"
+          },
+          "currentSessionRevoked": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false

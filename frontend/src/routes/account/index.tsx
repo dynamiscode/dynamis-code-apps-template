@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
-import { loadAccount, updateAccountProfile, updateNotificationPreference } from '../server/account'
+import { loadAccount, updateAccountProfile, updateNotificationPreference } from '../../server/account'
 
 type Locale = 'en' | 'es'
 type NotificationType = 'security' | 'workspace' | 'system'
@@ -42,7 +42,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
 
 const rootApi = getRouteApi('__root__')
 
-export const Route = createFileRoute('/account')({
+export const Route = createFileRoute('/account/')({
   head: () => ({ meta: [{ title: 'Account' }] }),
   loader: async () => {
     const result = await loadAccount()
