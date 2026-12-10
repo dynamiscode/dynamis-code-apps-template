@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	filemodule "example.com/dynamis-code/apps-template/internal/appmodules/files"
 	"example.com/dynamis-code/apps-template/internal/clients"
 	"example.com/dynamis-code/apps-template/internal/engagement"
 	appfiles "example.com/dynamis-code/apps-template/internal/files"
@@ -119,14 +120,16 @@ func TestAgreementPickerPaginationAndSubmission(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.EnableClients(clients.NewService(env.db, config.SQLite, env.auth, 50), listprefs.NewService(env.db, config.SQLite, env.auth))
-	h.EnableEngagement(engagement.NewService(env.db, config.SQLite, env.auth))
+	engagementService := engagement.NewService(env.db, config.SQLite, env.auth)
+	filemodule.AttachEngagement(engagementService, files)
+	h.EnableEngagement(engagementService)
 	h.EnableFilesPreferences(listprefs.NewService(env.db, config.SQLite, env.auth))
 	routes := h.Routes()
 	client, err := clients.NewService(env.db, config.SQLite, env.auth, 50).Create(ctx, actor, env.workspaceID, clients.Input{DisplayName: "Client"}, identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	svc := engagement.NewService(env.db, config.SQLite, env.auth)
+	svc := engagementService
 	stage, err := svc.CreateStage(ctx, actor, env.workspaceID, engagement.StageInput{Name: "Open", Kind: "open"}, identity.AuditContext{})
 	if err != nil {
 		t.Fatal(err)

@@ -56,6 +56,10 @@ func (h *Handler) setEngagementAgreement(w http.ResponseWriter, r *http.Request)
 		h.renderError(w, http.StatusForbidden)
 		return
 	}
+	if errors.Is(err, engagement.ErrFilesUnavailable) {
+		h.renderClientDetail(w, r, http.StatusUnprocessableEntity, "engagement.invalid_agreement_file", nil)
+		return
+	}
 	if errors.Is(err, engagement.ErrInvalidInput) {
 		key := "engagement.invalid"
 		if r.FormValue("return_to") == "detail" {
