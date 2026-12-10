@@ -25,6 +25,7 @@ type CatalogSearch = {
   create?: string
   sort?: string
   direction?: string
+  created?: string
 }
 
 // Legacy catalog strings, kept word for word in both locales.
@@ -104,13 +105,19 @@ const rootApi = getRouteApi('__root__')
 export const Route = createFileRoute('/workspaces/$workspaceId/catalog')({
   head: () => ({ meta: [{ title: 'Catalog' }] }),
   validateSearch: (search: Record<string, unknown>): CatalogSearch => {
-    const text = (value: unknown) => (typeof value === 'string' && value !== '' ? value : undefined)
+    const text = (value: unknown) =>
+      typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
+        ? String(value) !== ''
+          ? String(value)
+          : undefined
+        : undefined
     return {
       includeArchived: text(search.includeArchived),
       entry: text(search.entry),
       create: text(search.create),
       sort: text(search.sort),
       direction: text(search.direction),
+      created: text(search.created),
     }
   },
   loader: ({ params }) => {
@@ -177,7 +184,7 @@ function CatalogPage() {
 
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(search.created === '1' ? labels.saved : null)
   const [showCreate, setShowCreate] = useState(false)
   const [createName, setCreateName] = useState('')
   const [createDuration, setCreateDuration] = useState('')
@@ -286,9 +293,8 @@ function CatalogPage() {
         },
       })
       if ((outcome.status === 201 || outcome.status === 200) && outcome.result) {
-        setCreateName(''); setCreateDuration(''); setCreateAmount(''); setShowCreate(false)
-        setNotice(labels.saved)
-        await router.invalidate()
+        window.location.href = `${basePath}?created=1`
+        return
       } else if (outcome.problem) {
         showProblem(outcome.problem.code, outcome.status)
       } else setError(labels.failure)
@@ -542,7 +548,7 @@ function CatalogPage() {
         </div>
       ) : null}
 
-      {canCreate && showCreate && !search.entry ? (
+      {canCreate && (showCreate || search.create === 'true') && !search.entry ? (
         <section aria-labelledby="catalog-create-title" className="card bg-base-100 shadow-xl">
           <div className="card-body p-6 sm:p-8">
             <h2 id="catalog-create-title" className="text-lg font-semibold">{labels.create}</h2>
