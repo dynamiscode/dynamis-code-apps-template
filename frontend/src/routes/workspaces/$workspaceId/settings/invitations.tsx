@@ -1,0 +1,440 @@
+import { useEffect, useRef, useState } from 'react'
+import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
+import {
+  createWorkspaceInvitation,
+  loadWorkspaceInvitations,
+  resendWorkspaceInvitation,
+  revokeWorkspaceInvitation,
+} from '../../../../server/workspace-invitations'
+import type { WorkspaceInvitationItem } from '../../../../server/private-ui-types'
+
+type Locale = 'en' | 'es'
+
+// Legacy invitation strings, kept word for word in both locales.
+const LABELS: Record<Locale, Record<string, string>> = {
+  en: {
+    title: 'Invitations', home: 'Home',
+    signedOut: 'Sign in to manage invitations.',
+    denied: 'Workspace not available', deniedBody: 'This workspace is not available with your current permissions.',
+    create: 'Create invitation', creating: 'Creating…', email: 'Email',
+    membershipStatus: 'Owner or admin status', member: 'Member', admin: 'Admin', role: 'Role',
+    roles: 'Workspace roles', rolesHelp: 'Select at least one role for a non-admin. An admin can have roles for use after demotion.',
+    roleUnavailable: 'Role unavailable',
+    replace: 'Replace a pending invitation', noReplacement: 'Do not replace an invitation',
+    replaceHelp: 'To replace an invitation, select it and enter the same email. Its old link will stop working.',
+    lifetime: 'Lifetime (minutes)', optional: '(optional)',
+    empty: 'No invitations yet.', status: 'Status', expires: 'expires', actions: 'Actions',
+    pending: 'pending', accepted: 'accepted', revoked: 'revoked', expired: 'expired',
+    resend: 'Resend', revoke: 'Revoke', revokeConfirm: 'Revoke this invitation?',
+    tableScroll: 'Scroll horizontally, or focus the table and use the arrow keys.',
+    copyLink: 'Copy this invitation link', copy: 'Copy', copied: 'Copied',
+    processed: 'The request was processed. If email delivery is unavailable, an invitation reader can share the link.',
+    activeExists: 'An active invitation already exists for this email. Resend or revoke the pending invitation instead.',
+    stale: 'This invitation is no longer available for that action. The list has been refreshed.',
+    confirmRequired: 'Confirm invitation revocation to continue.',
+    failure: 'The invitation could not be processed. Review the current list and try again.',
+    checkFields: 'Check the highlighted fields, then try again.',
+  },
+  es: {
+    title: 'Invitaciones', home: 'Inicio',
+    signedOut: 'Inicia sesión para gestionar las invitaciones.',
+    denied: 'Espacio de trabajo no disponible', deniedBody: 'Este espacio de trabajo no está disponible con tus permisos actuales.',
+    create: 'Crear invitación', creating: 'Creando…', email: 'Correo electrónico',
+    membershipStatus: 'Condición de propietario o administrador', member: 'Miembro', admin: 'Administrador', role: 'Rol',
+    roles: 'Roles del espacio de trabajo', rolesHelp: 'Selecciona al menos un rol para quien no sea administrador. Un administrador puede tener roles para usarlos después de una degradación.',
+    roleUnavailable: 'Rol no disponible',
+    replace: 'Reemplazar una invitación pendiente', noReplacement: 'No reemplazar una invitación',
+    replaceHelp: 'Para reemplazar una invitación, selecciónala e introduce el mismo correo. Su enlace anterior dejará de funcionar.',
+    lifetime: 'Duración (minutos)', optional: '(opcional)',
+    empty: 'Aún no hay invitaciones.', status: 'Estado', expires: 'vence', actions: 'Acciones',
+    pending: 'pendiente', accepted: 'aceptada', revoked: 'revocada', expired: 'vencida',
+    resend: 'Reenviar', revoke: 'Revocar', revokeConfirm: '¿Revocar esta invitación?',
+    tableScroll: 'Desplázate horizontalmente o enfoca la tabla y usa las teclas de flecha.',
+    copyLink: 'Copia este enlace de invitación', copy: 'Copiar', copied: 'Copiado',
+    processed: 'La solicitud se procesó. Si no se puede enviar el correo, una persona con acceso a las invitaciones puede compartir el enlace.',
+    activeExists: 'Ya existe una invitación activa para este correo. Reenvía o revoca la invitación pendiente.',
+    stale: 'Esta invitación ya no está disponible para esa acción. La lista se actualizó.',
+    confirmRequired: 'Confirma la revocación de la invitación para continuar.',
+    failure: 'No se pudo procesar la invitación. Revisa la lista actual e inténtalo de nuevo.',
+    checkFields: 'Comprueba los campos marcados e inténtalo de nuevo.',
+  },
+}
+
+const rootApi = getRouteApi('__root__')
+
+export const Route = createFileRoute('/workspaces/$workspaceId/settings/invitations')({
+  head: () => ({ meta: [{ title: 'Invitations' }] }),
+  loader: ({ params }) => {
+    const workspaceId = Number(params.workspaceId)
+    const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/settings/invitations`
+    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return Promise.resolve({ status: 'denied' as const })
+    return loadWorkspaceInvitations({ data: { workspaceId } }).then((result) => {
+      if (result.status === 'signed-out') {
+        throw redirect({ href: `/login?return_to=${encodeURIComponent(returnTo)}` })
+      }
+      return result
+    })
+  },
+  component: WorkspaceInvitationsPage,
+})
+
+function formatTime(locale: Locale, iso: string): string {
+  return new Intl.DateTimeFormat(locale === 'es' ? 'es-ES' : 'en-US', {
+    year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'UTC',
+  }).format(new Date(iso)) + ' UTC'
+}
+
+function WorkspaceInvitationsPage() {
+  const data = Route.useLoaderData()
+  const params = Route.useParams()
+  const rootData = rootApi.useLoaderData()
+  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const labels = LABELS[locale]
+  const router = useRouter()
+  const errorRef = useRef<HTMLDivElement>(null)
+  const linkRef = useRef<HTMLInputElement>(null)
+
+  const [email, setEmail] = useState('')
+  const [role, setRole] = useState<'member' | 'admin'>('member')
+  const [roleIds, setRoleIds] = useState<string[]>([])
+  const [replaceId, setReplaceId] = useState('')
+  const [lifetime, setLifetime] = useState('10080')
+  const [busy, setBusy] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [fields, setFields] = useState<Record<string, string>>({})
+  const [link, setLink] = useState('')
+  const [deliveryWarning, setDeliveryWarning] = useState('')
+  const [processed, setProcessed] = useState(false)
+  const [copied, setCopied] = useState(false)
+  const [revokeConfirmed, setRevokeConfirmed] = useState<Record<string, boolean>>({})
+
+  useEffect(() => { if (error) errorRef.current?.focus() }, [error])
+
+  if (data.status === 'denied') {
+    return (
+      <main role="alert">
+        <h1 className="text-2xl font-bold">{labels.denied}</h1>
+        <p className="mt-2">{labels.deniedBody}</p>
+      </main>
+    )
+  }
+
+  const context = data.status === 'ok' ? data.context : null
+  const workspaceId = context ? context.workspaceId : Number(params.workspaceId)
+  const csrf = data.status === 'ok' ? (data.csrf ?? '') : ''
+  const roleName = (id: string) => context?.roles.find((entry) => entry.id === id)?.name ?? labels.roleUnavailable
+  const roleLabel = (value: string) => value === 'admin' ? labels.admin : value === 'member' ? labels.member : value
+
+  async function applyOutcome(
+    outcome: Promise<{ status: number; result: { link?: string; deliveryWarning?: string } | null; problem: { code?: string; fields?: Record<string, string> } | null }>,
+    onSuccess: (result: { link?: string; deliveryWarning?: string }) => Promise<void> | void,
+  ) {
+    try {
+      const result = await outcome
+      if (result.status === 401) {
+        const returnTo = `/workspaces/${workspaceId}/settings/invitations`
+        window.location.href = `/login?return_to=${encodeURIComponent(returnTo)}`
+        return
+      }
+      if (result.status === 200 && result.result) {
+        setError(null)
+        setFields({})
+        await onSuccess(result.result)
+        return
+      }
+      const code = result.problem?.code
+      setProcessed(false)
+      const resultFields = result.problem?.fields ?? {}
+      setFields(resultFields)
+      if (Object.keys(resultFields).length > 0) setError(labels.checkFields)
+      else if (code === 'invitation-active') setError(labels.activeExists)
+      else if (code === 'invitation-conflict' || code === 'invitation-not-found') setError(labels.stale)
+      else if (code === 'confirmation-required') setError(labels.confirmRequired)
+      else setError(labels.failure)
+      await router.invalidate()
+    } catch {
+      setProcessed(false)
+      setError(labels.failure)
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  function showResult(result: { link?: string; deliveryWarning?: string }) {
+    setCopied(false)
+    if (result.link) {
+      setLink(result.link)
+      setDeliveryWarning(result.deliveryWarning ?? '')
+      setProcessed(false)
+    } else {
+      setLink('')
+      setDeliveryWarning('')
+      setProcessed(true)
+    }
+  }
+
+  async function onCreate() {
+    if (busy !== null || !context) return
+    setBusy('create')
+    const body: { email: string; role: string; roleIds: string[]; lifetimeMinutes?: number; replaceInvitationId?: string } = {
+      email: email.trim(), role, roleIds,
+    }
+    if (lifetime.trim() !== '') body.lifetimeMinutes = Number(lifetime)
+    if (replaceId !== '') body.replaceInvitationId = replaceId
+    await applyOutcome(createWorkspaceInvitation({ data: { workspaceId, body, csrf } }), async (result) => {
+      showResult(result)
+      setEmail('')
+      setRoleIds([])
+      setReplaceId('')
+      setLifetime('10080')
+      await router.invalidate()
+    })
+  }
+
+  async function onResend(invitation: WorkspaceInvitationItem) {
+    if (busy !== null) return
+    setBusy(`resend:${invitation.id}`)
+    await applyOutcome(resendWorkspaceInvitation({ data: { workspaceId, invitationId: invitation.id, csrf } }), async (result) => {
+      showResult(result)
+      await router.invalidate()
+    })
+  }
+
+  async function onRevoke(invitation: WorkspaceInvitationItem) {
+    if (busy !== null) return
+    setBusy(`revoke:${invitation.id}`)
+    await applyOutcome(
+      revokeWorkspaceInvitation({ data: { workspaceId, invitationId: invitation.id, confirm: revokeConfirmed[invitation.id] === true, csrf } }),
+      async () => {
+        setRevokeConfirmed((current) => ({ ...current, [invitation.id]: false }))
+        await router.invalidate()
+      },
+    )
+  }
+
+  async function copyLink() {
+    if (link === '') return
+    try {
+      await navigator.clipboard.writeText(link)
+      setCopied(true)
+    } catch {
+      linkRef.current?.select()
+    }
+  }
+
+  const pendingInvitations = (context?.invitations ?? []).filter((item) => item.status === 'pending')
+
+  return (
+    <div className="flex flex-col gap-6">
+      <h1 className="text-2xl font-bold">{labels.title}</h1>
+      {context ? <p className="text-sm opacity-80">{context.workspaceName}</p> : null}
+
+      {error ? (
+        <div ref={errorRef} tabIndex={-1} role="alert" className="alert alert-error outline-none">
+          <span>{error}</span>
+        </div>
+      ) : null}
+      {deliveryWarning ? (
+        <div role="alert" className="alert alert-warning outline-none">
+          <span>{deliveryWarning}</span>
+        </div>
+      ) : null}
+      {processed ? (
+        <p role="status" className="alert alert-success outline-none"><span>{labels.processed}</span></p>
+      ) : null}
+      {link ? (
+        <div className="flex flex-col gap-2">
+          <label htmlFor="invitation-link" role="status">{labels.copyLink}</label>
+          <div className="flex flex-wrap gap-2">
+            <input
+              id="invitation-link" ref={linkRef} type="text" readOnly value={link}
+              aria-label={labels.copyLink} className="input input-bordered min-h-11 w-full max-w-xl"
+            />
+            <button type="button" className="btn btn-outline min-h-11" onClick={() => void copyLink()}>
+              {copied ? labels.copied : labels.copy}
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {context?.canCreate ? (
+        <section aria-labelledby="invitation-create-title" className="card bg-base-100 shadow-xl">
+          <div className="card-body p-6 sm:p-8">
+            <h2 id="invitation-create-title" className="text-lg font-semibold">{labels.create}</h2>
+            <form
+              className="mt-4 flex flex-col gap-4"
+              onSubmit={(event) => { event.preventDefault(); void onCreate() }}
+            >
+              <div>
+                <label htmlFor="invite-email" className="mt-1 block font-medium">{labels.email}</label>
+                <input
+                  id="invite-email" name="email" type="email" required maxLength={320} autoComplete="off"
+                  value={email} onChange={(event) => setEmail(event.target.value)}
+                  aria-invalid={fields.email ? true : undefined}
+                  aria-describedby={fields.email ? 'invite-email-error' : undefined}
+                  className="input input-bordered mt-1 min-h-11 w-full max-w-md"
+                />
+                {fields.email ? <p id="invite-email-error" className="text-error mt-1 text-sm">{fields.email}</p> : null}
+              </div>
+              <div>
+                <label htmlFor="invite-role" className="mt-1 block font-medium">{labels.membershipStatus}</label>
+                <select
+                  id="invite-role" name="role" value={role}
+                  onChange={(event) => setRole(event.target.value === 'admin' ? 'admin' : 'member')}
+                  aria-invalid={fields.role ? true : undefined}
+                  aria-describedby={fields.role ? 'invite-role-error' : undefined}
+                  className="select select-bordered mt-1 min-h-11 w-full max-w-md"
+                >
+                  <option value="member">{labels.member}</option>
+                  {context.canAdmin ? <option value="admin">{labels.admin}</option> : null}
+                </select>
+                {fields.role ? <p id="invite-role-error" className="text-error mt-1 text-sm">{fields.role}</p> : null}
+              </div>
+              <fieldset aria-describedby="invitation-roles-help">
+                <legend className="font-medium">{labels.roles}</legend>
+                <p id="invitation-roles-help" className="mt-1 text-sm opacity-80">{labels.rolesHelp}</p>
+                <div className="mt-2 flex flex-col gap-2">
+                  {context.roles.map((entry) => (
+                    <label key={entry.id} className="flex min-h-11 items-center gap-2">
+                      <input
+                        type="checkbox" name="role_ids" value={entry.id} className="checkbox"
+                        checked={roleIds.includes(entry.id)}
+                        aria-invalid={fields.roleIds ? true : undefined}
+                        aria-describedby={fields.roleIds ? 'invite-roles-error' : undefined}
+                        onChange={(event) => setRoleIds((current) =>
+                          event.target.checked ? [...current, entry.id] : current.filter((id) => id !== entry.id),
+                        )}
+                      />
+                      <span>{entry.name}</span>
+                    </label>
+                  ))}
+                </div>
+                {fields.roleIds ? <p id="invite-roles-error" className="text-error mt-1 text-sm">{fields.roleIds}</p> : null}
+              </fieldset>
+              {context.canRead && context.canDelete ? (
+                <div>
+                  <label htmlFor="replace-invitation" className="mt-1 block font-medium">{labels.replace}</label>
+                  <select
+                    id="replace-invitation" name="replace_invitation_id" value={replaceId}
+                    onChange={(event) => setReplaceId(event.target.value)}
+                    aria-describedby="replace-invitation-help"
+                    className="select select-bordered mt-1 min-h-11 w-full max-w-md"
+                  >
+                    <option value="">{labels.noReplacement}</option>
+                    {pendingInvitations.map((item) => (
+                      <option key={item.id} value={item.id}>{item.email}</option>
+                    ))}
+                  </select>
+                  <p id="replace-invitation-help" className="mt-1 text-sm opacity-80">{labels.replaceHelp}</p>
+                </div>
+              ) : null}
+              <div>
+                <label htmlFor="invite-life" className="mt-1 block font-medium">
+                  {labels.lifetime} {labels.optional}
+                </label>
+                <input
+                  id="invite-life" name="lifetime" type="number" min={1} max={43200}
+                  value={lifetime} onChange={(event) => setLifetime(event.target.value)}
+                  aria-invalid={fields.lifetime ? true : undefined}
+                  aria-describedby={fields.lifetime ? 'invite-life-error' : undefined}
+                  className="input input-bordered mt-1 min-h-11 w-full max-w-md"
+                />
+                {fields.lifetime ? <p id="invite-life-error" className="text-error mt-1 text-sm">{fields.lifetime}</p> : null}
+              </div>
+              <div>
+                <button type="submit" className="btn btn-primary min-h-11" disabled={busy !== null}>
+                  {busy === 'create' ? labels.creating : labels.create}
+                </button>
+              </div>
+            </form>
+          </div>
+        </section>
+      ) : null}
+
+      {context?.canRead ? (
+        <section aria-labelledby="invitation-list-title" className="card min-w-0 bg-base-100 shadow-xl">
+          <div className="card-body p-6 sm:p-8">
+            <h2 id="invitation-list-title" className="text-lg font-semibold">{labels.title}</h2>
+            {context.invitations.length === 0 ? (
+              <p className="mt-4">{labels.empty}</p>
+            ) : (
+              <>
+                <p id="invitation-table-scroll-help" className="mt-2 text-sm opacity-80">{labels.tableScroll}</p>
+                <div
+                  className="table-wrap mt-4 overflow-x-auto"
+                  tabIndex={0} role="region" aria-labelledby="invitation-list-title"
+                  aria-describedby="invitation-table-scroll-help"
+                >
+                  <table className="table">
+                    <caption className="sr-only">{labels.title}</caption>
+                    <thead>
+                      <tr>
+                        <th scope="col">{labels.email}</th>
+                        <th scope="col">{labels.role}</th>
+                        <th scope="col">{labels.status}</th>
+                        <th scope="col">{labels.expires}</th>
+                        <th scope="col">{labels.actions}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {context.invitations.map((invitation) => (
+                        <tr key={invitation.id}>
+                          <th scope="row">{invitation.email}</th>
+                          <td>
+                            {roleLabel(invitation.role)}
+                            {invitation.roleIds.length > 0 ? (
+                              <ul className="mt-1 list-inside list-disc">
+                                {invitation.roleIds.map((id) => <li key={id}>{roleName(id)}</li>)}
+                              </ul>
+                            ) : null}
+                          </td>
+                          <td>{labels[invitation.status] ?? invitation.status}</td>
+                          <td>{formatTime(locale, invitation.expiresAt)}</td>
+                          <td>
+                            <div className="flex flex-wrap items-center gap-2">
+                              {context.canResend && (invitation.status === 'pending' || invitation.status === 'expired') ? (
+                                <button
+                                  type="button" className="btn btn-outline min-h-11"
+                                  disabled={busy !== null}
+                                  aria-label={`${labels.resend}: ${invitation.email}`}
+                                  onClick={() => void onResend(invitation)}
+                                >
+                                  {labels.resend}
+                                </button>
+                              ) : null}
+                              {context.canDelete && invitation.status === 'pending' ? (
+                                <>
+                                  <label className="flex min-h-11 items-center gap-2">
+                                    <input
+                                      type="checkbox" className="checkbox"
+                                      checked={revokeConfirmed[invitation.id] === true}
+                                      aria-label={`${labels.revokeConfirm} ${invitation.email}`}
+                                      onChange={(event) => setRevokeConfirmed((current) => ({ ...current, [invitation.id]: event.target.checked }))}
+                                    />
+                                    <span>{labels.revokeConfirm}</span>
+                                  </label>
+                                  <button
+                                    type="button" className="btn btn-outline min-h-11"
+                                    disabled={busy !== null || revokeConfirmed[invitation.id] !== true}
+                                    aria-label={`${labels.revoke}: ${invitation.email}`}
+                                    onClick={() => void onRevoke(invitation)}
+                                  >
+                                    {labels.revoke}
+                                  </button>
+                                </>
+                              ) : null}
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            )}
+          </div>
+        </section>
+      ) : null}
+    </div>
+  )
+}
