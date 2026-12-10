@@ -16,6 +16,7 @@ import { Route as MfaRouteImport } from './routes/mfa'
 import { Route as PasswordResetRouteImport } from './routes/password-reset'
 import { Route as SetupRouteImport } from './routes/setup'
 import { Route as AccountIndexRouteImport } from './routes/account/index'
+import { Route as AccountLanguageRouteImport } from './routes/account/language'
 import { Route as AccountSecurityRouteImport } from './routes/account/security'
 import { Route as AccountSessionsRouteImport } from './routes/account/sessions'
 import { Route as PasswordResetTokenRouteImport } from './routes/password-reset/$token'
@@ -57,6 +58,11 @@ const AccountIndexRoute = AccountIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AccountRouteRoute,
 } as any)
+const AccountLanguageRoute = AccountLanguageRouteImport.update({
+  id: '/language',
+  path: '/language',
+  getParentRoute: () => AccountRouteRoute,
+} as any)
 const AccountSecurityRoute = AccountSecurityRouteImport.update({
   id: '/security',
   path: '/security',
@@ -91,6 +97,7 @@ export interface FileRoutesByFullPath {
   '/mfa': typeof MfaRoute
   '/password-reset': typeof PasswordResetRouteWithChildren
   '/setup': typeof SetupRoute
+  '/account/language': typeof AccountLanguageRoute
   '/account/security': typeof AccountSecurityRoute
   '/account/sessions': typeof AccountSessionsRoute
   '/password-reset/$token': typeof PasswordResetTokenRoute
@@ -104,6 +111,7 @@ export interface FileRoutesByTo {
   '/mfa': typeof MfaRoute
   '/password-reset': typeof PasswordResetRouteWithChildren
   '/setup': typeof SetupRoute
+  '/account/language': typeof AccountLanguageRoute
   '/account/security': typeof AccountSecurityRoute
   '/account/sessions': typeof AccountSessionsRoute
   '/password-reset/$token': typeof PasswordResetTokenRoute
@@ -119,6 +127,7 @@ export interface FileRoutesById {
   '/mfa': typeof MfaRoute
   '/password-reset': typeof PasswordResetRouteWithChildren
   '/setup': typeof SetupRoute
+  '/account/language': typeof AccountLanguageRoute
   '/account/security': typeof AccountSecurityRoute
   '/account/sessions': typeof AccountSessionsRoute
   '/password-reset/$token': typeof PasswordResetTokenRoute
@@ -135,6 +144,7 @@ export interface FileRouteTypes {
     | '/mfa'
     | '/password-reset'
     | '/setup'
+    | '/account/language'
     | '/account/security'
     | '/account/sessions'
     | '/password-reset/$token'
@@ -148,6 +158,7 @@ export interface FileRouteTypes {
     | '/mfa'
     | '/password-reset'
     | '/setup'
+    | '/account/language'
     | '/account/security'
     | '/account/sessions'
     | '/password-reset/$token'
@@ -162,6 +173,7 @@ export interface FileRouteTypes {
     | '/mfa'
     | '/password-reset'
     | '/setup'
+    | '/account/language'
     | '/account/security'
     | '/account/sessions'
     | '/password-reset/$token'
@@ -232,6 +244,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AccountIndexRouteImport
       parentRoute: typeof AccountRouteRoute
     }
+    '/account/language': {
+      id: '/account/language'
+      path: '/language'
+      fullPath: '/account/language'
+      preLoaderRoute: typeof AccountLanguageRouteImport
+      parentRoute: typeof AccountRouteRoute
+    }
     '/account/security': {
       id: '/account/security'
       path: '/security'
@@ -271,12 +290,14 @@ declare module '@tanstack/react-router' {
 }
 
 interface AccountRouteRouteChildren {
+  AccountLanguageRoute: typeof AccountLanguageRoute
   AccountSecurityRoute: typeof AccountSecurityRoute
   AccountSessionsRoute: typeof AccountSessionsRoute
   AccountIndexRoute: typeof AccountIndexRoute
 }
 
 const AccountRouteRouteChildren: AccountRouteRouteChildren = {
+  AccountLanguageRoute: AccountLanguageRoute,
   AccountSecurityRoute: AccountSecurityRoute,
   AccountSessionsRoute: AccountSessionsRoute,
   AccountIndexRoute: AccountIndexRoute,

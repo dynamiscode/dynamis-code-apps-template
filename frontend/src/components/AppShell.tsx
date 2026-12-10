@@ -182,10 +182,9 @@ export function AppShell({ shell, children }: { shell: ShellContext; children: R
   const accountLinks = [
     { href: '/account', label: labels.account! },
     { href: '/notifications', label: labels.notifications! },
-    { href: '/settings/language', label: labels.language! },
+    { href: '/account/language', label: labels.language! },
     { href: '/account/security', label: labels.security! },
     { href: '/account/sessions', label: labels.sessions! },
-    { href: '/security', label: labels.security! },
   ]
 
   const closeSidebarOnEscape = (event: React.KeyboardEvent) => {

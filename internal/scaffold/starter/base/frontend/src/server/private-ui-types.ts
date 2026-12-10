@@ -1,4 +1,4 @@
-import type { components } from './private-ui-schema'
+import type { components, operations } from './private-ui-schema'
 
 export type Problem = components['schemas']['Problem']
 export type Session = components['schemas']['Session']
@@ -32,6 +32,7 @@ export type RevokeSessionResult = components['schemas']['RevokeSessionResult']
 export type NotificationPreference = components['schemas']['NotificationPreference']
 export type UpdateAccountRequest = components['schemas']['UpdateAccountRequest']
 export type UpdateNotificationPreferenceRequest = components['schemas']['UpdateNotificationPreferenceRequest']
+export type SetAccountLocaleRequest = operations['setAccountLocale']['requestBody']['content']['application/json']
 export type MFAContext = components['schemas']['MFAContext']
 export type MFAVerifyRequest = components['schemas']['MFAVerifyRequest']
 export type MFAVerifiedResult = components['schemas']['MFAVerifiedResult']
