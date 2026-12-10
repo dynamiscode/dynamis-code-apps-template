@@ -115,6 +115,10 @@ type Handler struct {
 	newClient             clientCreateService
 	clientsList           clientsListService
 	engagementsList       engagementsListService
+	engagementDetail        engagementDetailService
+	engagementDetailClients engagementDetailClients
+{{if .Files}}	engagementDetailFiles   engagementDetailFiles
+{{end}}
 	clientDetail          clientDetailService
 	clientFields          clientFieldService
 	newEngagement         newEngagementCreateService
@@ -359,6 +363,16 @@ func newHandler(auth *identity.Service,{{if .Clients}} eng *engagement.Service,{
 	if h.newEngagement != nil && h.newEngagementClients != nil {
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/engagements/new", h.newEngagementContext)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/engagements/new", h.createNewEngagement)
+	}
+	if h.engagementDetail != nil {
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/engagements/{engagementId}/detail", h.engagementDetailContext)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/engagements/{engagementId}/detail/name", h.setEngagementDetailName)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/engagements/{engagementId}/detail/notes", h.setEngagementDetailNotes)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/engagements/{engagementId}/detail/stage", h.moveEngagementDetail)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/engagements/{engagementId}/detail/next-action", h.setEngagementDetailNextAction)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/engagements/{engagementId}/detail/quote", h.setEngagementDetailQuote)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/engagements/{engagementId}/detail/agreement", h.setEngagementDetailAgreement)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/engagements/{engagementId}/detail/assignee", h.setEngagementDetailAssignee)
 	}
 {{end}}
 	mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings", h.workspaceSettingsLanding)

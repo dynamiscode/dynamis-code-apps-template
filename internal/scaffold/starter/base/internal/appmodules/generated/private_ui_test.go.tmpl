@@ -76,6 +76,29 @@ func TestPrivateUIComposition(t *testing.T) {
 	if got := request("GET", settingsPath, "", credential, "", "").Code; got != http.StatusUnauthorized { t.Fatalf("workspace settings without session: %d", got) }
 	if response := request("GET", settingsPath, "", credential, "session="+session.SessionSecret, ""); response.Code != http.StatusOK { t.Fatalf("workspace settings: %d %s", response.Code, response.Body.String()) }
 {{if .Clients}}	if response := request("GET", fmt.Sprintf("%s/workspaces/%d/home", prefix, workspaceID), "", credential, "session="+session.SessionSecret, ""); response.Code != http.StatusOK { t.Fatalf("workspace home: %d %s", response.Code, response.Body.String()) }
+	cookie := "session="+session.SessionSecret
+	stagesPath := fmt.Sprintf("%s/workspaces/%d/settings/engagement-stages", prefix, workspaceID)
+	stageResponse := request("POST", stagesPath, `{"name":"Open","kind":"open"}`, credential, cookie, session.CSRFSecret)
+	if stageResponse.Code != http.StatusCreated { t.Fatalf("create stage: %d %s", stageResponse.Code, stageResponse.Body.String()) }
+	var stage struct { Stage struct { ID string `json:"id"` } `json:"stage"` }
+	if err := json.Unmarshal(stageResponse.Body.Bytes(), &stage); err != nil || stage.Stage.ID == "" { t.Fatalf("stage: %v", err) }
+	clientPath := fmt.Sprintf("%s/workspaces/%d/clients/new", prefix, workspaceID)
+	clientResponse := request("POST", clientPath, `{"displayName":"Detail client"}`, credential, cookie, session.CSRFSecret)
+	if clientResponse.Code != http.StatusCreated { t.Fatalf("create client: %d %s", clientResponse.Code, clientResponse.Body.String()) }
+	var client struct { Client struct { ID string `json:"id"` } `json:"client"` }
+	if err := json.Unmarshal(clientResponse.Body.Bytes(), &client); err != nil || client.Client.ID == "" { t.Fatalf("client: %v", err) }
+	engagementPath := fmt.Sprintf("%s/workspaces/%d/engagements/new", prefix, workspaceID)
+	engagementResponse := request("POST", engagementPath, fmt.Sprintf(`{"name":"Original","clientId":%q,"stageId":%q,"notes":"Notes"}`, client.Client.ID, stage.Stage.ID), credential, cookie, session.CSRFSecret)
+	if engagementResponse.Code != http.StatusCreated { t.Fatalf("create engagement: %d %s", engagementResponse.Code, engagementResponse.Body.String()) }
+	var engagement struct { Engagement struct { ID string `json:"id"` } `json:"engagement"` }
+	if err := json.Unmarshal(engagementResponse.Body.Bytes(), &engagement); err != nil || engagement.Engagement.ID == "" { t.Fatalf("engagement: %v", err) }
+	detailPath := fmt.Sprintf("%s/workspaces/%d/engagements/%s/detail", prefix, workspaceID, engagement.Engagement.ID)
+	if response := request("POST", detailPath+"/name", `{"name":"Changed"}`, credential, cookie, ""); response.Code != http.StatusForbidden { t.Fatalf("detail missing CSRF: %d %s", response.Code, response.Body.String()) }
+	if response := request("POST", detailPath+"/name", `{"name":"Changed"}`, credential, cookie, session.CSRFSecret); response.Code != http.StatusOK { t.Fatalf("update detail: %d %s", response.Code, response.Body.String()) }
+	detail := request("GET", detailPath, "", credential, cookie, "")
+	var detailBody struct { Engagement struct { Name string `json:"name"` } `json:"engagement"` }
+	if detail.Code != http.StatusOK { t.Fatalf("read detail: %d %s", detail.Code, detail.Body.String()) }
+	if err := json.Unmarshal(detail.Body.Bytes(), &detailBody); err != nil || detailBody.Engagement.Name != "Changed" { t.Fatalf("detail name: %q (%v)", detailBody.Engagement.Name, err) }
 {{end}}{{if .Files}}
 	path := fmt.Sprintf("%s/workspaces/%d/files", prefix, workspaceID)
 	if response := request("GET", path, "", credential, "session="+session.SessionSecret, ""); response.Code != http.StatusOK { t.Fatalf("files: %d %s", response.Code, response.Body.String()) }
