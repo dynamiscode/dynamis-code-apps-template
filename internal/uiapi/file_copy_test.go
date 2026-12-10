@@ -51,6 +51,14 @@ func (f *fakeFileCopy) ListPage(_ context.Context, _ identity.Principal, _ ident
 	}}, nil
 }
 
+func (f *fakeFileCopy) ListOwnerExportPage(_ context.Context, _ identity.Principal, _ identity.WorkspaceID, input appfiles.ListInput) (appfiles.Page, error) {
+	return appfiles.Page{Files: []appfiles.File{{ID: 8, OriginalName: "report.txt", VersionNumber: 2}}, Total: 51, Page: input.Page}, nil
+}
+
+func (f *fakeFileCopy) OpenOwnerExport(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, fileID appfiles.FileID) (appfiles.File, io.ReadCloser, error) {
+	return f.Open(ctx, actor, workspaceID, fileID)
+}
+
 func (f *fakeFileCopy) Versions(_ context.Context, _ identity.Principal, _ identity.WorkspaceID, fileID appfiles.FileID) ([]appfiles.FileVersion, error) {
 	if f.versionsErr != nil {
 		return nil, f.versionsErr
