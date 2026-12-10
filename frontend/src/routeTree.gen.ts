@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as PasswordResetRouteImport } from './routes/password-reset'
 import { Route as SetupRouteImport } from './routes/setup'
+import { Route as PasswordResetTokenRouteImport } from './routes/password-reset/$token'
 import { Route as WorkspacesWorkspaceIdRouteImport } from './routes/workspaces/$workspaceId'
 
 const IndexRoute = IndexRouteImport.update({
@@ -35,6 +36,11 @@ const SetupRoute = SetupRouteImport.update({
   path: '/setup',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PasswordResetTokenRoute = PasswordResetTokenRouteImport.update({
+  id: '/$token',
+  path: '/$token',
+  getParentRoute: () => PasswordResetRoute,
+} as any)
 const WorkspacesWorkspaceIdRoute = WorkspacesWorkspaceIdRouteImport.update({
   id: '/workspaces/$workspaceId',
   path: '/workspaces/$workspaceId',
@@ -44,44 +50,59 @@ const WorkspacesWorkspaceIdRoute = WorkspacesWorkspaceIdRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
-  '/password-reset': typeof PasswordResetRoute
+  '/password-reset': typeof PasswordResetRouteWithChildren
   '/setup': typeof SetupRoute
+  '/password-reset/$token': typeof PasswordResetTokenRoute
   '/workspaces/$workspaceId': typeof WorkspacesWorkspaceIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
-  '/password-reset': typeof PasswordResetRoute
+  '/password-reset': typeof PasswordResetRouteWithChildren
   '/setup': typeof SetupRoute
+  '/password-reset/$token': typeof PasswordResetTokenRoute
   '/workspaces/$workspaceId': typeof WorkspacesWorkspaceIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
-  '/password-reset': typeof PasswordResetRoute
+  '/password-reset': typeof PasswordResetRouteWithChildren
   '/setup': typeof SetupRoute
+  '/password-reset/$token': typeof PasswordResetTokenRoute
   '/workspaces/$workspaceId': typeof WorkspacesWorkspaceIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    '/' | '/login' | '/password-reset' | '/setup' | '/workspaces/$workspaceId'
+    | '/'
+    | '/login'
+    | '/password-reset'
+    | '/setup'
+    | '/password-reset/$token'
+    | '/workspaces/$workspaceId'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/login' | '/password-reset' | '/setup' | '/workspaces/$workspaceId'
+  to:
+    | '/'
+    | '/login'
+    | '/password-reset'
+    | '/setup'
+    | '/password-reset/$token'
+    | '/workspaces/$workspaceId'
   id:
     | '__root__'
     | '/'
     | '/login'
     | '/password-reset'
     | '/setup'
+    | '/password-reset/$token'
     | '/workspaces/$workspaceId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   LoginRoute: typeof LoginRoute
-  PasswordResetRoute: typeof PasswordResetRoute
+  PasswordResetRoute: typeof PasswordResetRouteWithChildren
   SetupRoute: typeof SetupRoute
   WorkspacesWorkspaceIdRoute: typeof WorkspacesWorkspaceIdRoute
 }
@@ -116,6 +137,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SetupRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/password-reset/$token': {
+      id: '/password-reset/$token'
+      path: '/$token'
+      fullPath: '/password-reset/$token'
+      preLoaderRoute: typeof PasswordResetTokenRouteImport
+      parentRoute: typeof PasswordResetRoute
+    }
     '/workspaces/$workspaceId': {
       id: '/workspaces/$workspaceId'
       path: '/workspaces/$workspaceId'
@@ -126,10 +154,22 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface PasswordResetRouteChildren {
+  PasswordResetTokenRoute: typeof PasswordResetTokenRoute
+}
+
+const PasswordResetRouteChildren: PasswordResetRouteChildren = {
+  PasswordResetTokenRoute: PasswordResetTokenRoute,
+}
+
+const PasswordResetRouteWithChildren = PasswordResetRoute._addFileChildren(
+  PasswordResetRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   LoginRoute: LoginRoute,
-  PasswordResetRoute: PasswordResetRoute,
+  PasswordResetRoute: PasswordResetRouteWithChildren,
   SetupRoute: SetupRoute,
   WorkspacesWorkspaceIdRoute: WorkspacesWorkspaceIdRoute,
 }
