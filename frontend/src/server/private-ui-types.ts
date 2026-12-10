@@ -162,6 +162,7 @@ export type WebhookDeliveriesContext = components['schemas']['WebhookDeliveriesC
 export type WorkspaceExportSettingsContext = components['schemas']['WorkspaceExportSettingsContext']
 export type AuditHistoryEvent = components['schemas']['AuditHistoryEvent']
 export type AuditHistoryContext = components['schemas']['AuditHistoryContext']
+export type TransactionSettingsContext = components['schemas']['TransactionSettingsContext']
 export type IntakeEmailToken = components['schemas']['IntakeEmailToken']
 export type IntakeEmailAuthorityContext = components['schemas']['IntakeEmailAuthorityContext']
 export type UpdateIntakeEmailAuthorityRequest = components['schemas']['UpdateIntakeEmailAuthorityRequest']
