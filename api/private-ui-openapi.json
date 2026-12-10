@@ -3099,6 +3099,51 @@
           }
         }
       }
+    },
+    "/workspaces/{workspaceId}/managed-workspaces": {
+      "get": {
+        "operationId": "getManagedWorkspacesOverview",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Managed-workspace overview facts from Go for a managing owner/admin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagedWorkspacesOverview"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -5527,6 +5572,100 @@
           }
         },
         "additionalProperties": false
+      },
+      "ManagedWorkspaceSummary": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "locale"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "locale": {
+            "type": "string"
+          }
+        }
+      },
+      "ManagedInvitationSummary": {
+        "type": "object",
+        "required": [
+          "id",
+          "email",
+          "status",
+          "expiresAt",
+          "deliveryFailed",
+          "deliveryUnknown"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "email": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "deliveryFailed": {
+            "type": "boolean"
+          },
+          "deliveryUnknown": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ManagedWorkspacesOverview": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "role",
+          "modeEnabled",
+          "workspaces",
+          "descendants",
+          "invitations"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "workspaceId": {
+            "type": "integer"
+          },
+          "role": {
+            "type": "string"
+          },
+          "modeEnabled": {
+            "type": "boolean"
+          },
+          "workspaces": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ManagedWorkspaceSummary"
+            }
+          },
+          "descendants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ManagedWorkspaceSummary"
+            }
+          },
+          "invitations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ManagedInvitationSummary"
+            }
+          }
+        }
       }
     },
     "responses": {

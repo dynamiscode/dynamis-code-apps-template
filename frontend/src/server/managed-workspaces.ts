@@ -1,0 +1,33 @@
+import { createServerFn } from '@tanstack/react-start'
+import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
+import type { ManagedWorkspacesOverview } from './private-ui-types'
+import { privateUIFetch, readProblem } from './private-ui'
+import { clearSessionCookies } from './session'
+
+export type ManagedWorkspacesLoadResult =
+  | { status: 'ok'; overview: ManagedWorkspacesOverview }
+  | { status: 'signed-out' }
+  | { status: 'denied' }
+
+export const loadManagedWorkspaces = createServerFn({ method: 'GET' })
+  .validator((input: { workspaceId: number }) => input)
+  .handler(async ({ data }): Promise<ManagedWorkspacesLoadResult> => {
+    setResponseHeader('Cache-Control', 'private, no-store')
+    const cookies = getCookies()
+    const response = await privateUIFetch({
+      path: `/_internal/ui/v1/workspaces/${data.workspaceId}/managed-workspaces`,
+      method: 'GET',
+      session: cookies['__Host-session'],
+      requestId: getRequestHeader('x-request-id'),
+    })
+    if (response.status === 401) {
+      clearSessionCookies()
+      return { status: 'signed-out' }
+    }
+    if (response.status === 403) return { status: 'denied' }
+    if (!response.ok) {
+      const problem = await readProblem(response)
+      throw new Error(problem?.detail ?? 'Unable to load managed workspaces')
+    }
+    return { status: 'ok', overview: (await response.json()) as ManagedWorkspacesOverview }
+  })
