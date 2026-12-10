@@ -47,6 +47,9 @@ type Handler struct {
 	invitePublicURL       string
 	webhooks              webhookService
 	workspaceEmail        workspaceEmailService
+	reminderAuthority     reminderAuthorityService
+	provisioningPublicURL string
+	workspaceExport       workspaceExportService
 }
 
 // Option configures optional Handler dependencies.
@@ -134,6 +137,26 @@ func WithWebhooks(service webhookService) Option {
 func WithWorkspaceEmail(service workspaceEmailService) Option {
 	return func(h *Handler) { h.workspaceEmail = service }
 }
+
+// WithReminderAuthority enables the reminder-authority operations backed by
+// the clients-scheduling service. Without it the operations stay unavailable
+// (404), matching the legacy page when no scheduling UI is configured.
+func WithReminderAuthority(service reminderAuthorityService) Option {
+	return func(h *Handler) { h.reminderAuthority = service }
+}
+
+// WithProvisioningPublicURL sets the public base used to build the SCIM
+// endpoint URL. Without it the configured public origin is used.
+func WithProvisioningPublicURL(publicURL string) Option {
+	return func(h *Handler) { h.provisioningPublicURL = publicURL }
+}
+
+// WithWorkspaceExport enables the workspace export operations backed by the
+// portability service. Without it the operations stay unavailable (404),
+// matching the legacy page when no exporter is composed.
+func WithWorkspaceExport(service workspaceExportService) Option {
+	return func(h *Handler) { h.workspaceExport = service }
+}
 func New(auth *identity.Service, serviceCredential, publicOrigin string, opts ...Option) http.Handler {
 	return newHandler(auth, nil, serviceCredential, publicOrigin, opts)
 }
@@ -190,6 +213,12 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/files/{fileId}/copy", h.fileCopy)
 	}
 	mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings", h.workspaceSettingsLanding)
+	if h.intake != nil {
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/authorities/intake-email", h.workspaceIntakeEmailAuthority)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/authorities/intake-email/save", h.saveIntakeEmailAuthority)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/authorities/intake-email/clear", h.clearIntakeEmailAuthority)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/authorities/intake-email/retry", h.retryIntakeEmailDeliveries)
+	}
 	if h.webhooks != nil {
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/webhooks/{webhookId}/deliveries", h.webhookDeliveries)
 	}
@@ -211,8 +240,16 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/webhooks/{webhookId}/rotate", h.rotateWebhookSecret)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/webhooks/{webhookId}/delete", h.deleteWebhook)
 	}
+	if h.workspaceExport != nil {
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/export", h.workspaceExportSettings)
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/export/download", h.workspaceExportDownload)
+	}
 	mux.HandleFunc("PATCH "+prefix+"/workspaces/{workspaceId}/settings/general", h.updateWorkspaceGeneralSettings)
 	mux.HandleFunc("PATCH "+prefix+"/workspaces/{workspaceId}/settings/general/notification-preferences", h.updateWorkspaceGeneralNotificationPreference)
+	if h.reminderAuthority != nil {
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/reminder-authority", h.workspaceReminderAuthority)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/reminder-authority", h.updateReminderAuthority)
+	}
 	mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/members", h.workspaceMembers)
 	mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/members/role", h.changeMemberRole)
 	mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/members/remove", h.removeMember)
@@ -220,6 +257,10 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 	mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/member-tokens/create", h.createWorkspaceMemberToken)
 	mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/member-tokens/update", h.updateWorkspaceMemberToken)
 	mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/member-tokens/revoke", h.revokeWorkspaceMemberToken)
+	mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/provisioning", h.workspaceProvisioning)
+	mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/provisioning/create", h.createProvisioningCredential)
+	mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/provisioning/revoke", h.revokeProvisioningCredential)
+	mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/provisioning/default-role", h.setProvisioningDefaultRole)
 	mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/managed-workspaces/presets/apply/{targetId}", h.presetApplyContext)
 	mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/managed-workspaces/presets/apply/{targetId}/preview", h.presetApplyPreview)
 	mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/managed-workspaces/presets/apply/{targetId}/apply", h.presetApply)

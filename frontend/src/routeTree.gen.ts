@@ -40,14 +40,19 @@ import { Route as AuthOidcProviderIdCallbackRouteImport } from './routes/auth/oi
 import { Route as WorkspacesWorkspaceIdSettingsIndexRouteImport } from './routes/workspaces/$workspaceId/settings/index'
 import { Route as WorkspacesWorkspaceIdSettingsDeletionRouteImport } from './routes/workspaces/$workspaceId/settings/deletion'
 import { Route as WorkspacesWorkspaceIdSettingsEmailRouteImport } from './routes/workspaces/$workspaceId/settings/email'
+import { Route as WorkspacesWorkspaceIdSettingsExportRouteImport } from './routes/workspaces/$workspaceId/settings/export'
 import { Route as WorkspacesWorkspaceIdSettingsGeneralRouteImport } from './routes/workspaces/$workspaceId/settings/general'
 import { Route as WorkspacesWorkspaceIdSettingsInvitationsRouteImport } from './routes/workspaces/$workspaceId/settings/invitations'
 import { Route as WorkspacesWorkspaceIdSettingsMemberTokensRouteImport } from './routes/workspaces/$workspaceId/settings/member-tokens'
 import { Route as WorkspacesWorkspaceIdSettingsMembersRouteImport } from './routes/workspaces/$workspaceId/settings/members'
 import { Route as WorkspacesWorkspaceIdSettingsOwnershipRouteImport } from './routes/workspaces/$workspaceId/settings/ownership'
+import { Route as WorkspacesWorkspaceIdSettingsProvisioningRouteImport } from './routes/workspaces/$workspaceId/settings/provisioning'
 import { Route as WorkspacesWorkspaceIdSettingsTokensRouteImport } from './routes/workspaces/$workspaceId/settings/tokens'
 import { Route as WorkspacesWorkspaceIdSettingsWebhooksRouteRouteImport } from './routes/workspaces/$workspaceId/settings/webhooks/route'
 import { Route as WorkspacesWorkspaceIdFilesFileIdCopyRouteImport } from './routes/workspaces/$workspaceId/files/$fileId/copy'
+import { Route as WorkspacesWorkspaceIdSettingsAuthoritiesIntakeEmailRouteImport } from './routes/workspaces/$workspaceId/settings/authorities/intake-email'
+import { Route as WorkspacesWorkspaceIdSettingsAuthoritiesRemindersRouteImport } from './routes/workspaces/$workspaceId/settings/authorities/reminders'
+import { Route as WorkspacesWorkspaceIdSettingsExportDownloadRouteImport } from './routes/workspaces/$workspaceId/settings/export_.download'
 import { Route as WorkspacesWorkspaceIdSettingsManagedWorkspacesIndexRouteImport } from './routes/workspaces/$workspaceId/settings/managed-workspaces/index'
 import { Route as WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsRouteRouteImport } from './routes/workspaces/$workspaceId/settings/managed-workspaces/presets/route'
 import { Route as WorkspacesWorkspaceIdSettingsWebhooksIndexRouteImport } from './routes/workspaces/$workspaceId/settings/webhooks/index'
@@ -225,6 +230,12 @@ const WorkspacesWorkspaceIdSettingsEmailRoute =
     path: '/email',
     getParentRoute: () => WorkspacesWorkspaceIdSettingsRouteRoute,
   } as any)
+const WorkspacesWorkspaceIdSettingsExportRoute =
+  WorkspacesWorkspaceIdSettingsExportRouteImport.update({
+    id: '/export',
+    path: '/export',
+    getParentRoute: () => WorkspacesWorkspaceIdSettingsRouteRoute,
+  } as any)
 const WorkspacesWorkspaceIdSettingsGeneralRoute =
   WorkspacesWorkspaceIdSettingsGeneralRouteImport.update({
     id: '/general',
@@ -255,6 +266,12 @@ const WorkspacesWorkspaceIdSettingsOwnershipRoute =
     path: '/ownership',
     getParentRoute: () => WorkspacesWorkspaceIdSettingsRouteRoute,
   } as any)
+const WorkspacesWorkspaceIdSettingsProvisioningRoute =
+  WorkspacesWorkspaceIdSettingsProvisioningRouteImport.update({
+    id: '/provisioning',
+    path: '/provisioning',
+    getParentRoute: () => WorkspacesWorkspaceIdSettingsRouteRoute,
+  } as any)
 const WorkspacesWorkspaceIdSettingsTokensRoute =
   WorkspacesWorkspaceIdSettingsTokensRouteImport.update({
     id: '/tokens',
@@ -272,6 +289,24 @@ const WorkspacesWorkspaceIdFilesFileIdCopyRoute =
     id: '/files/$fileId/copy',
     path: '/files/$fileId/copy',
     getParentRoute: () => WorkspacesWorkspaceIdRouteRoute,
+  } as any)
+const WorkspacesWorkspaceIdSettingsAuthoritiesIntakeEmailRoute =
+  WorkspacesWorkspaceIdSettingsAuthoritiesIntakeEmailRouteImport.update({
+    id: '/authorities/intake-email',
+    path: '/authorities/intake-email',
+    getParentRoute: () => WorkspacesWorkspaceIdSettingsRouteRoute,
+  } as any)
+const WorkspacesWorkspaceIdSettingsAuthoritiesRemindersRoute =
+  WorkspacesWorkspaceIdSettingsAuthoritiesRemindersRouteImport.update({
+    id: '/authorities/reminders',
+    path: '/authorities/reminders',
+    getParentRoute: () => WorkspacesWorkspaceIdSettingsRouteRoute,
+  } as any)
+const WorkspacesWorkspaceIdSettingsExportDownloadRoute =
+  WorkspacesWorkspaceIdSettingsExportDownloadRouteImport.update({
+    id: '/export_/download',
+    path: '/export/download',
+    getParentRoute: () => WorkspacesWorkspaceIdSettingsRouteRoute,
   } as any)
 const WorkspacesWorkspaceIdSettingsManagedWorkspacesIndexRoute =
   WorkspacesWorkspaceIdSettingsManagedWorkspacesIndexRouteImport.update({
@@ -386,16 +421,21 @@ export interface FileRoutesByFullPath {
   '/auth/oidc/$providerId/callback': typeof AuthOidcProviderIdCallbackRoute
   '/workspaces/$workspaceId/settings/deletion': typeof WorkspacesWorkspaceIdSettingsDeletionRoute
   '/workspaces/$workspaceId/settings/email': typeof WorkspacesWorkspaceIdSettingsEmailRoute
+  '/workspaces/$workspaceId/settings/export': typeof WorkspacesWorkspaceIdSettingsExportRoute
   '/workspaces/$workspaceId/settings/general': typeof WorkspacesWorkspaceIdSettingsGeneralRoute
   '/workspaces/$workspaceId/settings/invitations': typeof WorkspacesWorkspaceIdSettingsInvitationsRoute
   '/workspaces/$workspaceId/settings/member-tokens': typeof WorkspacesWorkspaceIdSettingsMemberTokensRoute
   '/workspaces/$workspaceId/settings/members': typeof WorkspacesWorkspaceIdSettingsMembersRoute
   '/workspaces/$workspaceId/settings/ownership': typeof WorkspacesWorkspaceIdSettingsOwnershipRoute
+  '/workspaces/$workspaceId/settings/provisioning': typeof WorkspacesWorkspaceIdSettingsProvisioningRoute
   '/workspaces/$workspaceId/settings/tokens': typeof WorkspacesWorkspaceIdSettingsTokensRoute
   '/auth/oidc/$providerId/': typeof AuthOidcProviderIdIndexRoute
   '/workspaces/$workspaceId/settings/': typeof WorkspacesWorkspaceIdSettingsIndexRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/presets': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsRouteRouteWithChildren
   '/workspaces/$workspaceId/files/$fileId/copy': typeof WorkspacesWorkspaceIdFilesFileIdCopyRoute
+  '/workspaces/$workspaceId/settings/authorities/intake-email': typeof WorkspacesWorkspaceIdSettingsAuthoritiesIntakeEmailRoute
+  '/workspaces/$workspaceId/settings/authorities/reminders': typeof WorkspacesWorkspaceIdSettingsAuthoritiesRemindersRoute
+  '/workspaces/$workspaceId/settings/export/download': typeof WorkspacesWorkspaceIdSettingsExportDownloadRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesIndexRoute
   '/workspaces/$workspaceId/settings/webhooks/': typeof WorkspacesWorkspaceIdSettingsWebhooksIndexRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/connections': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdConnectionsRoute
@@ -434,15 +474,20 @@ export interface FileRoutesByTo {
   '/auth/oidc/$providerId/callback': typeof AuthOidcProviderIdCallbackRoute
   '/workspaces/$workspaceId/settings/deletion': typeof WorkspacesWorkspaceIdSettingsDeletionRoute
   '/workspaces/$workspaceId/settings/email': typeof WorkspacesWorkspaceIdSettingsEmailRoute
+  '/workspaces/$workspaceId/settings/export': typeof WorkspacesWorkspaceIdSettingsExportRoute
   '/workspaces/$workspaceId/settings/general': typeof WorkspacesWorkspaceIdSettingsGeneralRoute
   '/workspaces/$workspaceId/settings/invitations': typeof WorkspacesWorkspaceIdSettingsInvitationsRoute
   '/workspaces/$workspaceId/settings/member-tokens': typeof WorkspacesWorkspaceIdSettingsMemberTokensRoute
   '/workspaces/$workspaceId/settings/members': typeof WorkspacesWorkspaceIdSettingsMembersRoute
   '/workspaces/$workspaceId/settings/ownership': typeof WorkspacesWorkspaceIdSettingsOwnershipRoute
+  '/workspaces/$workspaceId/settings/provisioning': typeof WorkspacesWorkspaceIdSettingsProvisioningRoute
   '/workspaces/$workspaceId/settings/tokens': typeof WorkspacesWorkspaceIdSettingsTokensRoute
   '/auth/oidc/$providerId': typeof AuthOidcProviderIdIndexRoute
   '/workspaces/$workspaceId/settings': typeof WorkspacesWorkspaceIdSettingsIndexRoute
   '/workspaces/$workspaceId/files/$fileId/copy': typeof WorkspacesWorkspaceIdFilesFileIdCopyRoute
+  '/workspaces/$workspaceId/settings/authorities/intake-email': typeof WorkspacesWorkspaceIdSettingsAuthoritiesIntakeEmailRoute
+  '/workspaces/$workspaceId/settings/authorities/reminders': typeof WorkspacesWorkspaceIdSettingsAuthoritiesRemindersRoute
+  '/workspaces/$workspaceId/settings/export/download': typeof WorkspacesWorkspaceIdSettingsExportDownloadRoute
   '/workspaces/$workspaceId/settings/managed-workspaces': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesIndexRoute
   '/workspaces/$workspaceId/settings/webhooks': typeof WorkspacesWorkspaceIdSettingsWebhooksIndexRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/connections': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdConnectionsRoute
@@ -486,16 +531,21 @@ export interface FileRoutesById {
   '/auth/oidc/$providerId/callback': typeof AuthOidcProviderIdCallbackRoute
   '/workspaces/$workspaceId/settings/deletion': typeof WorkspacesWorkspaceIdSettingsDeletionRoute
   '/workspaces/$workspaceId/settings/email': typeof WorkspacesWorkspaceIdSettingsEmailRoute
+  '/workspaces/$workspaceId/settings/export': typeof WorkspacesWorkspaceIdSettingsExportRoute
   '/workspaces/$workspaceId/settings/general': typeof WorkspacesWorkspaceIdSettingsGeneralRoute
   '/workspaces/$workspaceId/settings/invitations': typeof WorkspacesWorkspaceIdSettingsInvitationsRoute
   '/workspaces/$workspaceId/settings/member-tokens': typeof WorkspacesWorkspaceIdSettingsMemberTokensRoute
   '/workspaces/$workspaceId/settings/members': typeof WorkspacesWorkspaceIdSettingsMembersRoute
   '/workspaces/$workspaceId/settings/ownership': typeof WorkspacesWorkspaceIdSettingsOwnershipRoute
+  '/workspaces/$workspaceId/settings/provisioning': typeof WorkspacesWorkspaceIdSettingsProvisioningRoute
   '/workspaces/$workspaceId/settings/tokens': typeof WorkspacesWorkspaceIdSettingsTokensRoute
   '/auth/oidc/$providerId/': typeof AuthOidcProviderIdIndexRoute
   '/workspaces/$workspaceId/settings/': typeof WorkspacesWorkspaceIdSettingsIndexRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/presets': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsRouteRouteWithChildren
   '/workspaces/$workspaceId/files/$fileId/copy': typeof WorkspacesWorkspaceIdFilesFileIdCopyRoute
+  '/workspaces/$workspaceId/settings/authorities/intake-email': typeof WorkspacesWorkspaceIdSettingsAuthoritiesIntakeEmailRoute
+  '/workspaces/$workspaceId/settings/authorities/reminders': typeof WorkspacesWorkspaceIdSettingsAuthoritiesRemindersRoute
+  '/workspaces/$workspaceId/settings/export_/download': typeof WorkspacesWorkspaceIdSettingsExportDownloadRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesIndexRoute
   '/workspaces/$workspaceId/settings/webhooks/': typeof WorkspacesWorkspaceIdSettingsWebhooksIndexRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/connections': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdConnectionsRoute
@@ -540,16 +590,21 @@ export interface FileRouteTypes {
     | '/auth/oidc/$providerId/callback'
     | '/workspaces/$workspaceId/settings/deletion'
     | '/workspaces/$workspaceId/settings/email'
+    | '/workspaces/$workspaceId/settings/export'
     | '/workspaces/$workspaceId/settings/general'
     | '/workspaces/$workspaceId/settings/invitations'
     | '/workspaces/$workspaceId/settings/member-tokens'
     | '/workspaces/$workspaceId/settings/members'
     | '/workspaces/$workspaceId/settings/ownership'
+    | '/workspaces/$workspaceId/settings/provisioning'
     | '/workspaces/$workspaceId/settings/tokens'
     | '/auth/oidc/$providerId/'
     | '/workspaces/$workspaceId/settings/'
     | '/workspaces/$workspaceId/settings/managed-workspaces/presets'
     | '/workspaces/$workspaceId/files/$fileId/copy'
+    | '/workspaces/$workspaceId/settings/authorities/intake-email'
+    | '/workspaces/$workspaceId/settings/authorities/reminders'
+    | '/workspaces/$workspaceId/settings/export/download'
     | '/workspaces/$workspaceId/settings/managed-workspaces/'
     | '/workspaces/$workspaceId/settings/webhooks/'
     | '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/connections'
@@ -588,15 +643,20 @@ export interface FileRouteTypes {
     | '/auth/oidc/$providerId/callback'
     | '/workspaces/$workspaceId/settings/deletion'
     | '/workspaces/$workspaceId/settings/email'
+    | '/workspaces/$workspaceId/settings/export'
     | '/workspaces/$workspaceId/settings/general'
     | '/workspaces/$workspaceId/settings/invitations'
     | '/workspaces/$workspaceId/settings/member-tokens'
     | '/workspaces/$workspaceId/settings/members'
     | '/workspaces/$workspaceId/settings/ownership'
+    | '/workspaces/$workspaceId/settings/provisioning'
     | '/workspaces/$workspaceId/settings/tokens'
     | '/auth/oidc/$providerId'
     | '/workspaces/$workspaceId/settings'
     | '/workspaces/$workspaceId/files/$fileId/copy'
+    | '/workspaces/$workspaceId/settings/authorities/intake-email'
+    | '/workspaces/$workspaceId/settings/authorities/reminders'
+    | '/workspaces/$workspaceId/settings/export/download'
     | '/workspaces/$workspaceId/settings/managed-workspaces'
     | '/workspaces/$workspaceId/settings/webhooks'
     | '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/connections'
@@ -639,16 +699,21 @@ export interface FileRouteTypes {
     | '/auth/oidc/$providerId/callback'
     | '/workspaces/$workspaceId/settings/deletion'
     | '/workspaces/$workspaceId/settings/email'
+    | '/workspaces/$workspaceId/settings/export'
     | '/workspaces/$workspaceId/settings/general'
     | '/workspaces/$workspaceId/settings/invitations'
     | '/workspaces/$workspaceId/settings/member-tokens'
     | '/workspaces/$workspaceId/settings/members'
     | '/workspaces/$workspaceId/settings/ownership'
+    | '/workspaces/$workspaceId/settings/provisioning'
     | '/workspaces/$workspaceId/settings/tokens'
     | '/auth/oidc/$providerId/'
     | '/workspaces/$workspaceId/settings/'
     | '/workspaces/$workspaceId/settings/managed-workspaces/presets'
     | '/workspaces/$workspaceId/files/$fileId/copy'
+    | '/workspaces/$workspaceId/settings/authorities/intake-email'
+    | '/workspaces/$workspaceId/settings/authorities/reminders'
+    | '/workspaces/$workspaceId/settings/export_/download'
     | '/workspaces/$workspaceId/settings/managed-workspaces/'
     | '/workspaces/$workspaceId/settings/webhooks/'
     | '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/connections'
@@ -902,6 +967,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspacesWorkspaceIdSettingsEmailRouteImport
       parentRoute: typeof WorkspacesWorkspaceIdSettingsRouteRoute
     }
+    '/workspaces/$workspaceId/settings/export': {
+      id: '/workspaces/$workspaceId/settings/export'
+      path: '/export'
+      fullPath: '/workspaces/$workspaceId/settings/export'
+      preLoaderRoute: typeof WorkspacesWorkspaceIdSettingsExportRouteImport
+      parentRoute: typeof WorkspacesWorkspaceIdSettingsRouteRoute
+    }
     '/workspaces/$workspaceId/settings/general': {
       id: '/workspaces/$workspaceId/settings/general'
       path: '/general'
@@ -937,6 +1009,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspacesWorkspaceIdSettingsOwnershipRouteImport
       parentRoute: typeof WorkspacesWorkspaceIdSettingsRouteRoute
     }
+    '/workspaces/$workspaceId/settings/provisioning': {
+      id: '/workspaces/$workspaceId/settings/provisioning'
+      path: '/provisioning'
+      fullPath: '/workspaces/$workspaceId/settings/provisioning'
+      preLoaderRoute: typeof WorkspacesWorkspaceIdSettingsProvisioningRouteImport
+      parentRoute: typeof WorkspacesWorkspaceIdSettingsRouteRoute
+    }
     '/workspaces/$workspaceId/settings/tokens': {
       id: '/workspaces/$workspaceId/settings/tokens'
       path: '/tokens'
@@ -957,6 +1036,27 @@ declare module '@tanstack/react-router' {
       fullPath: '/workspaces/$workspaceId/files/$fileId/copy'
       preLoaderRoute: typeof WorkspacesWorkspaceIdFilesFileIdCopyRouteImport
       parentRoute: typeof WorkspacesWorkspaceIdRouteRoute
+    }
+    '/workspaces/$workspaceId/settings/authorities/intake-email': {
+      id: '/workspaces/$workspaceId/settings/authorities/intake-email'
+      path: '/authorities/intake-email'
+      fullPath: '/workspaces/$workspaceId/settings/authorities/intake-email'
+      preLoaderRoute: typeof WorkspacesWorkspaceIdSettingsAuthoritiesIntakeEmailRouteImport
+      parentRoute: typeof WorkspacesWorkspaceIdSettingsRouteRoute
+    }
+    '/workspaces/$workspaceId/settings/authorities/reminders': {
+      id: '/workspaces/$workspaceId/settings/authorities/reminders'
+      path: '/authorities/reminders'
+      fullPath: '/workspaces/$workspaceId/settings/authorities/reminders'
+      preLoaderRoute: typeof WorkspacesWorkspaceIdSettingsAuthoritiesRemindersRouteImport
+      parentRoute: typeof WorkspacesWorkspaceIdSettingsRouteRoute
+    }
+    '/workspaces/$workspaceId/settings/export_/download': {
+      id: '/workspaces/$workspaceId/settings/export_/download'
+      path: '/export/download'
+      fullPath: '/workspaces/$workspaceId/settings/export/download'
+      preLoaderRoute: typeof WorkspacesWorkspaceIdSettingsExportDownloadRouteImport
+      parentRoute: typeof WorkspacesWorkspaceIdSettingsRouteRoute
     }
     '/workspaces/$workspaceId/settings/managed-workspaces/': {
       id: '/workspaces/$workspaceId/settings/managed-workspaces/'
@@ -1113,14 +1213,19 @@ interface WorkspacesWorkspaceIdSettingsRouteRouteChildren {
   WorkspacesWorkspaceIdSettingsWebhooksRouteRoute: typeof WorkspacesWorkspaceIdSettingsWebhooksRouteRouteWithChildren
   WorkspacesWorkspaceIdSettingsDeletionRoute: typeof WorkspacesWorkspaceIdSettingsDeletionRoute
   WorkspacesWorkspaceIdSettingsEmailRoute: typeof WorkspacesWorkspaceIdSettingsEmailRoute
+  WorkspacesWorkspaceIdSettingsExportRoute: typeof WorkspacesWorkspaceIdSettingsExportRoute
   WorkspacesWorkspaceIdSettingsGeneralRoute: typeof WorkspacesWorkspaceIdSettingsGeneralRoute
   WorkspacesWorkspaceIdSettingsInvitationsRoute: typeof WorkspacesWorkspaceIdSettingsInvitationsRoute
   WorkspacesWorkspaceIdSettingsMemberTokensRoute: typeof WorkspacesWorkspaceIdSettingsMemberTokensRoute
   WorkspacesWorkspaceIdSettingsMembersRoute: typeof WorkspacesWorkspaceIdSettingsMembersRoute
   WorkspacesWorkspaceIdSettingsOwnershipRoute: typeof WorkspacesWorkspaceIdSettingsOwnershipRoute
+  WorkspacesWorkspaceIdSettingsProvisioningRoute: typeof WorkspacesWorkspaceIdSettingsProvisioningRoute
   WorkspacesWorkspaceIdSettingsTokensRoute: typeof WorkspacesWorkspaceIdSettingsTokensRoute
   WorkspacesWorkspaceIdSettingsIndexRoute: typeof WorkspacesWorkspaceIdSettingsIndexRoute
   WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsRouteRoute: typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsRouteRouteWithChildren
+  WorkspacesWorkspaceIdSettingsAuthoritiesIntakeEmailRoute: typeof WorkspacesWorkspaceIdSettingsAuthoritiesIntakeEmailRoute
+  WorkspacesWorkspaceIdSettingsAuthoritiesRemindersRoute: typeof WorkspacesWorkspaceIdSettingsAuthoritiesRemindersRoute
+  WorkspacesWorkspaceIdSettingsExportDownloadRoute: typeof WorkspacesWorkspaceIdSettingsExportDownloadRoute
   WorkspacesWorkspaceIdSettingsManagedWorkspacesIndexRoute: typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesIndexRoute
   WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdConnectionsRoute: typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdConnectionsRoute
   WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdFeaturesRoute: typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdFeaturesRoute
@@ -1136,6 +1241,8 @@ const WorkspacesWorkspaceIdSettingsRouteRouteChildren: WorkspacesWorkspaceIdSett
       WorkspacesWorkspaceIdSettingsDeletionRoute,
     WorkspacesWorkspaceIdSettingsEmailRoute:
       WorkspacesWorkspaceIdSettingsEmailRoute,
+    WorkspacesWorkspaceIdSettingsExportRoute:
+      WorkspacesWorkspaceIdSettingsExportRoute,
     WorkspacesWorkspaceIdSettingsGeneralRoute:
       WorkspacesWorkspaceIdSettingsGeneralRoute,
     WorkspacesWorkspaceIdSettingsInvitationsRoute:
@@ -1146,12 +1253,20 @@ const WorkspacesWorkspaceIdSettingsRouteRouteChildren: WorkspacesWorkspaceIdSett
       WorkspacesWorkspaceIdSettingsMembersRoute,
     WorkspacesWorkspaceIdSettingsOwnershipRoute:
       WorkspacesWorkspaceIdSettingsOwnershipRoute,
+    WorkspacesWorkspaceIdSettingsProvisioningRoute:
+      WorkspacesWorkspaceIdSettingsProvisioningRoute,
     WorkspacesWorkspaceIdSettingsTokensRoute:
       WorkspacesWorkspaceIdSettingsTokensRoute,
     WorkspacesWorkspaceIdSettingsIndexRoute:
       WorkspacesWorkspaceIdSettingsIndexRoute,
     WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsRouteRoute:
       WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsRouteRouteWithChildren,
+    WorkspacesWorkspaceIdSettingsAuthoritiesIntakeEmailRoute:
+      WorkspacesWorkspaceIdSettingsAuthoritiesIntakeEmailRoute,
+    WorkspacesWorkspaceIdSettingsAuthoritiesRemindersRoute:
+      WorkspacesWorkspaceIdSettingsAuthoritiesRemindersRoute,
+    WorkspacesWorkspaceIdSettingsExportDownloadRoute:
+      WorkspacesWorkspaceIdSettingsExportDownloadRoute,
     WorkspacesWorkspaceIdSettingsManagedWorkspacesIndexRoute:
       WorkspacesWorkspaceIdSettingsManagedWorkspacesIndexRoute,
     WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdConnectionsRoute:
