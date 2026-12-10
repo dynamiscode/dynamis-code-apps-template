@@ -20,6 +20,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/shell-context": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getShellContext"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/account/locale": {
         parameters: {
             query?: never;
@@ -45,6 +61,30 @@ export interface components {
             sessionId: string;
             /** Format: date-time */
             expiresAt: string;
+        };
+        ShellWorkspace: {
+            id: number;
+            name: string;
+            role: string;
+            locale: string;
+            permissions: string[];
+        };
+        ShellUser: {
+            id: number;
+            email: string;
+            displayName: string;
+            locale: string;
+            timezone: string;
+            theme: string;
+        };
+        ShellContext: {
+            user: components["schemas"]["ShellUser"];
+            sessionId: string;
+            /** Format: date-time */
+            expiresAt: string;
+            workspaces: components["schemas"]["ShellWorkspace"][];
+            currentWorkspace: components["schemas"]["ShellWorkspace"] | null;
+            currentWorkspaceId: number | null;
         };
         Problem: {
             type: string;
@@ -93,6 +133,31 @@ export interface operations {
                 };
             };
             401: components["responses"]["Problem"];
+        };
+    };
+    getShellContext: {
+        parameters: {
+            query?: {
+                workspaceId?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authenticated shell context from Go */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShellContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
         };
     };
     setAccountLocale: {
