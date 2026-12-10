@@ -182,7 +182,7 @@ export function AppShell({ shell, children }: { shell: ShellContext; children: R
   const accountLinks = [
     { href: '/account', label: labels.account! },
     { href: '/notifications', label: labels.notifications! },
-    { href: '/settings/language', label: labels.language! },
+    { href: '/account/language', label: labels.language! },
     { href: '/security', label: labels.security! },
     { href: '/sessions', label: labels.sessions! },
   ]

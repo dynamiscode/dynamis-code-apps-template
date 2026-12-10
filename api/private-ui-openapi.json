@@ -123,6 +123,7 @@
                   "locale": {
                     "type": "string",
                     "enum": [
+                      "",
                       "en",
                       "es"
                     ]
@@ -136,6 +137,9 @@
         "responses": {
           "204": {
             "description": "Locale updated"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
           },
           "401": {
             "$ref": "#/components/responses/Problem"
