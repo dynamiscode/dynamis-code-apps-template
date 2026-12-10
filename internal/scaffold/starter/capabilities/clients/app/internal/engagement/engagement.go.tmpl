@@ -23,6 +23,7 @@ var ErrInvalidName = fmt.Errorf("%w: engagement name is invalid", ErrInvalidInpu
 var ErrInvalidStage = fmt.Errorf("%w: engagement stage is invalid", ErrInvalidInput)
 var ErrInvalidNotes = fmt.Errorf("%w: engagement notes are invalid", ErrInvalidInput)
 var ErrNotesConflict = errors.New("engagement notes changed")
+var ErrStaleStage = errors.New("engagement stage changed")
 
 func NotesRevision(notes string) string {
 	return fmt.Sprintf("%x", sha256.Sum256([]byte(notes)))
@@ -66,6 +67,37 @@ func (s *Service) Move(ctx context.Context, actor identity.Principal, workspaceI
 	return s.MoveMany(ctx, actor, workspaceID, []ID{engagementID}, stageID, audit)
 }
 
+// MoveIfStage moves only the observed stage, atomically with authorization and history.
+func (s *Service) MoveIfStage(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, engagementID ID, stageID, expected StageID, audit identity.AuditContext) (err error) {
+	defer func() {
+		var state interface{ SQLState() string }
+		if errors.As(err, &state) && state.SQLState() == "40001" {
+			err = ErrStaleStage
+		}
+	}()
+	if engagementID <= 0 || expected <= 0 {
+		return ErrInvalidInput
+	}
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := s.admitMutation(ctx, tx, workspaceID); err != nil {
+		return err
+	}
+	if _, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "engagement_stages:read"); err != nil {
+		return identity.ErrForbidden
+	}
+	if err := s.authorizeEngagementInTx(ctx, tx, actor, workspaceID, engagementID, "engagements:update"); err != nil {
+		return err
+	}
+	if err := s.moveInTx(ctx, tx, actor, workspaceID, engagementID, stageID, &expected, audit); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
 // MoveMany moves every selected engagement in one transaction, or changes none.
 func (s *Service) MoveMany(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, ids []ID, stageID StageID, audit identity.AuditContext) error {
 	if len(ids) == 0 || len(ids) > 100 {
@@ -94,19 +126,22 @@ func (s *Service) MoveMany(ctx context.Context, actor identity.Principal, worksp
 		if err := s.authorizeEngagementInTx(ctx, tx, actor, workspaceID, id, "engagements:update"); err != nil {
 			return err
 		}
-		if err := s.moveInTx(ctx, tx, actor, workspaceID, id, stageID, audit); err != nil {
+		if err := s.moveInTx(ctx, tx, actor, workspaceID, id, stageID, nil, audit); err != nil {
 			return err
 		}
 	}
 	return tx.Commit()
 }
 
-func (s *Service) moveInTx(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspaceID identity.WorkspaceID, engagementID ID, stageID StageID, audit identity.AuditContext) error {
+func (s *Service) moveInTx(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspaceID identity.WorkspaceID, engagementID ID, stageID StageID, expected *StageID, audit identity.AuditContext) error {
 	var from StageID
 	if err := tx.QueryRowContext(ctx, database.Rebind(s.driver, `SELECT stage_id FROM engagements WHERE workspace_id = ? AND id = ?`), workspaceID, engagementID).Scan(&from); errors.Is(err, sql.ErrNoRows) {
 		return ErrNotFound
 	} else if err != nil {
 		return err
+	}
+	if expected != nil && from != *expected {
+		return ErrStaleStage
 	}
 	var target StageID
 	if err := tx.QueryRowContext(ctx, database.Rebind(s.driver, `SELECT id FROM engagement_stages WHERE workspace_id = ? AND id = ? AND archived_at IS NULL`), workspaceID, stageID).Scan(&target); errors.Is(err, sql.ErrNoRows) {
@@ -117,8 +152,16 @@ func (s *Service) moveInTx(ctx context.Context, tx *sql.Tx, actor identity.Princ
 	if from == target {
 		return nil
 	}
-	if _, err := tx.ExecContext(ctx, database.Rebind(s.driver, `UPDATE engagements SET stage_id = ? WHERE workspace_id = ? AND id = ?`), target, workspaceID, engagementID); err != nil {
+	result, err := tx.ExecContext(ctx, database.Rebind(s.driver, `UPDATE engagements SET stage_id = ? WHERE workspace_id = ? AND id = ? AND stage_id = ?`), target, workspaceID, engagementID, from)
+	if err != nil {
 		return err
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected != 1 {
+		return ErrStaleStage
 	}
 	now := time.Now().UTC()
 	if _, err := tx.ExecContext(ctx, database.Rebind(s.driver, `INSERT INTO engagement_stage_history (workspace_id, engagement_id, actor_user_id, from_stage_id, to_stage_id, created_at) VALUES (?, ?, ?, ?, ?, ?)`), workspaceID, engagementID, actor.UserID, from, target, now.Format(time.RFC3339Nano)); err != nil {
@@ -251,7 +294,7 @@ func (s *Service) createInTx(ctx context.Context, tx *sql.Tx, actor identity.Pri
 	if err != nil {
 		return Engagement{}, err
 	}
-	value := Engagement{Name: input.Name, ClientID: input.ClientID, StageID: stageID, Notes: input.Notes, History: []MoveHistory{}, Quote: Quote{Status: "not_sent"}}
+	value := Engagement{Name: input.Name, ClientID: input.ClientID, StageID: stageID, Notes: input.Notes, History: []MoveHistory{}, Quote: Quote{Status: "not_sent"{{"}}"}}
 	err = tx.QueryRowContext(ctx, database.Rebind(s.driver, `INSERT INTO engagements (workspace_id, client_id, stage_id, notes, name) VALUES (?, ?, ?, ?, ?) RETURNING id`), workspaceID, value.ClientID, value.StageID, value.Notes, value.Name).Scan(&value.ID)
 	if err != nil {
 		return Engagement{}, err
