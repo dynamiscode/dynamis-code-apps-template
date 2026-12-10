@@ -1541,6 +1541,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/managed-invitations/continue/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["checkManagedInvitationContinuation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/managed-invitations/continue/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["acceptManagedInvitationContinuation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/managed-invitations/continue/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["declineManagedInvitationContinuation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2757,6 +2805,32 @@ export interface components {
         InvitationContinuationAcceptResult: {
             workspaceId: string;
             notificationFailed: boolean;
+        };
+        ManagedContinuationRequest: {
+            handoffToken: string;
+            handoffBinding: string;
+        };
+        ManagedContinuationAcceptRequest: {
+            handoffToken: string;
+            handoffBinding: string;
+            name: string;
+            locale: string;
+        };
+        ManagedContinuationOffer: {
+            available: boolean;
+            email?: string;
+            managingWorkspaceName?: string;
+            grants?: components["schemas"]["ManagementGrants"];
+            controls?: components["schemas"]["ManagementPresetControls"];
+            connection?: components["schemas"]["PresetConnectionSummary"];
+            modeEnabled: boolean;
+        };
+        ManagedContinuationAcceptResult: {
+            /** Format: int64 */
+            workspaceId: number;
+        };
+        ManagedContinuationDeclineResult: {
+            declined: boolean;
         };
     };
     responses: {
@@ -5941,6 +6015,105 @@ export interface operations {
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    checkManagedInvitationContinuation: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                session?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManagedContinuationRequest"];
+            };
+        };
+        responses: {
+            /** @description Whether the signed-in session may review the managed invitation offer; available=false is the identity-required state with no offer detail */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedContinuationOffer"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    acceptManagedInvitationContinuation: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                session?: string;
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManagedContinuationAcceptRequest"];
+            };
+        };
+        responses: {
+            /** @description Managed workspace created for the invitee; the handoff is consumed exactly once */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedContinuationAcceptResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    declineManagedInvitationContinuation: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                session?: string;
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManagedContinuationRequest"];
+            };
+        };
+        responses: {
+            /** @description Invitation declined and its handoffs consumed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedContinuationDeclineResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };
     };
