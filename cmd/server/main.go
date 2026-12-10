@@ -7,6 +7,7 @@ import (
 	"os/signal"
 	"syscall"
 
+	"example.com/dynamis-code/apps-template/internal/appmodules/root"
 	"example.com/dynamis-code/apps-template/internal/bootstrap"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 )
@@ -28,7 +29,7 @@ func main() {
 		slog.Warn("webhook creation and rotation disabled; configure ENCRYPTION_KEY")
 	}
 
-	if err := bootstrap.Run(ctx, cfg); err != nil {
+	if err := bootstrap.Run(ctx, cfg, root.Plan()); err != nil {
 		slog.Error("application stopped", "error", err)
 		os.Exit(1)
 	}
