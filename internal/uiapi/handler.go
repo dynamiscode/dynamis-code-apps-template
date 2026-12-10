@@ -46,6 +46,7 @@ type Handler struct {
 	inviteCatalog         *i18n.Catalog
 	invitePublicURL       string
 	webhooks              webhookService
+	reminderAuthority     reminderAuthorityService
 }
 
 // Option configures optional Handler dependencies.
@@ -125,6 +126,13 @@ func WithManagedConnections(service managedConnectionService) Option {
 // matching the legacy page registration.
 func WithWebhooks(service webhookService) Option {
 	return func(h *Handler) { h.webhooks = service }
+}
+
+// WithReminderAuthority enables the reminder-authority operations backed by
+// the clients-scheduling service. Without it the operations stay unavailable
+// (404), matching the legacy page when no scheduling UI is configured.
+func WithReminderAuthority(service reminderAuthorityService) Option {
+	return func(h *Handler) { h.reminderAuthority = service }
 }
 func New(auth *identity.Service, serviceCredential, publicOrigin string, opts ...Option) http.Handler {
 	return newHandler(auth, nil, serviceCredential, publicOrigin, opts)
@@ -207,6 +215,10 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 	}
 	mux.HandleFunc("PATCH "+prefix+"/workspaces/{workspaceId}/settings/general", h.updateWorkspaceGeneralSettings)
 	mux.HandleFunc("PATCH "+prefix+"/workspaces/{workspaceId}/settings/general/notification-preferences", h.updateWorkspaceGeneralNotificationPreference)
+	if h.reminderAuthority != nil {
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/reminder-authority", h.workspaceReminderAuthority)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/reminder-authority", h.updateReminderAuthority)
+	}
 	mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/members", h.workspaceMembers)
 	mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/members/role", h.changeMemberRole)
 	mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/members/remove", h.removeMember)
