@@ -40,6 +40,7 @@ type Handler struct {
 	presetPublicURL       string
 	presetDeliveryEnabled bool
 	mcpResource           string
+	files                 fileCopyService
 }
 
 // Option configures optional Handler dependencies.
@@ -88,6 +89,13 @@ func WithPresetInvitationDelivery(mailer appmail.Sender, catalog *i18n.Catalog, 
 func WithMCPOAuth(resourceURL string) Option {
 	return func(h *Handler) { h.mcpResource = resourceURL }
 }
+
+// WithFiles enables the file copy operations backed by the files service.
+// Without it the operations stay unavailable (404), matching the legacy
+// page when no file service is composed.
+func WithFiles(files fileCopyService) Option {
+	return func(h *Handler) { h.files = files }
+}
 func New(auth *identity.Service, serviceCredential, publicOrigin string, opts ...Option) http.Handler {
 	return newHandler(auth, nil, serviceCredential, publicOrigin, opts)
 }
@@ -125,6 +133,10 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 	mux.HandleFunc("POST "+prefix+"/intake/submit", h.publicIntakeSubmit)
 	if eng != nil {
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/home", h.workspaceHome)
+	}
+	if h.files != nil {
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/files/{fileId}/copy", h.fileCopyContext)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/files/{fileId}/copy", h.fileCopy)
 	}
 	mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings", h.workspaceSettingsLanding)
 	mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/general", h.workspaceGeneralSettings)
