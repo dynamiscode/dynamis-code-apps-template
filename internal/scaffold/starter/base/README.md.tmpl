@@ -1,0 +1,31 @@
+# {{.Name}}
+
+Generated from a verified release of the Go and TanStack application template.
+
+## Run the Go service
+
+```sh
+go run ./cmd/server
+```
+
+The service listens on `:8080` and returns a sample response at `/`.
+
+## Run the frontend
+
+```sh
+cd frontend
+npm ci
+npm run dev
+```
+
+Build with `npm run build`. Start the production server with `npm start`.
+
+## Update from the template
+
+`template.lock` records the source URL, semantic version, full commit, generation time, and selected capabilities. It records provenance; it does not verify a remote release.
+
+To update, generate the target release into a new directory, compare the trees, and port desired changes in reviewed commits. Run the Go and frontend checks before updating `template.lock`. The generator never overwrites an existing directory and has no automatic merge or in-place update command.
+
+Application repository: {{.RepositoryURL}}
+Security reporting: {{.SecurityURL}}
+Maintainer: {{.Maintainer}}

@@ -1,0 +1,9 @@
+import { createFileRoute } from '@tanstack/react-router'
+
+export const Route = createFileRoute('/')({
+  component: Home,
+})
+
+function Home() {
+  return <main><h1>Application starter</h1><p>TanStack Start frontend is running.</p></main>
+}

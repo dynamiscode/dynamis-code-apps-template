@@ -122,12 +122,12 @@ jobs:
           set -euo pipefail
           test "$(make -n race)" = 'go test -race -timeout 30m ./...'
           verify=$(make -n verify ACTIONCHECK_TEST=true)
-          # template-smoke runs in its own path-filtered job.
-          remaining=$(make -n lint test-unit deps-check workflow-check generate-check templ-check css-check notes-check build ACTIONCHECK_TEST=true; make -n template-smoke ACTIONCHECK_TEST=true)
+          # scaffold-smoke runs in its own path-filtered job.
+          remaining=$(make -n lint test-unit deps-check workflow-check generate-check templ-check css-check notes-check build frontend-build ACTIONCHECK_TEST=true; make -n scaffold-smoke ACTIONCHECK_TEST=true)
           diff -u <(printf '%s\n' "$verify" | sed '/^go test -race -timeout 30m \.\/\.\.\.$/d') <(printf '%s\n' "$remaining")
       - run: make deps-check workflow-check generate-check templ-check css-check notes-check
 
-  template-changes:
+  scaffold-changes:
     runs-on: ubuntu-24.04
     outputs:
       run: ${{ steps.filter.outputs.run }}
@@ -144,15 +144,15 @@ jobs:
             exit 0
           fi
           # On pull_request HEAD is the merge commit; HEAD^1 is the base.
-          if git diff --name-only HEAD^1 HEAD | grep -Eq '^(api/|cmd/|internal/|scripts/|go\.mod$|go\.sum$|package(-lock)?\.json$|Makefile$|AGENTS\.md$|docs/README\.md$|docs/development\.md$|\.github/workflows/ci\.yml$)'; then
+          if git diff --name-only HEAD^1 HEAD | grep -Eq '^(api/|cmd/|internal/|frontend/|scripts/|go\.mod$|go\.sum$|package(-lock)?\.json$|Makefile$|AGENTS\.md$|docs/README\.md$|docs/development\.md$|\.github/workflows/ci\.yml$)'; then
             echo run=true >> "$GITHUB_OUTPUT"
           else
             echo run=false >> "$GITHUB_OUTPUT"
           fi
 
-  template-smoke:
-    needs: template-changes
-    if: needs.template-changes.outputs.run == 'true'
+  scaffold-smoke:
+    needs: scaffold-changes
+    if: needs.scaffold-changes.outputs.run == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -160,18 +160,22 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
-      - run: make template-smoke
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: make scaffold-smoke
 
   go-race:
     if: always()
-    needs: [postgres, go-web, go-template]
+    needs: [postgres, go-web, go-scaffold]
     runs-on: ubuntu-24.04
     steps:
       - name: Require race verification
         run: |
           test '${{ needs.postgres.result }}' = success
           test '${{ needs.go-web.result }}' = success
-          test '${{ needs.go-template.result }}' = success
+          test '${{ needs.go-scaffold.result }}' = success
 
   go-web:
     runs-on: ubuntu-24.04
@@ -183,30 +187,15 @@ jobs:
           cache: true
       - run: go test -race -timeout 30m ./internal/web
 
-  go-template:
+  go-scaffold:
     runs-on: ubuntu-24.04
-    strategy:
-      fail-fast: false
-      matrix:
-        profile: [remaining, omitted, included, clients, both, files]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           cache: true
-      - name: Run template tests
-        env:
-          PROFILE: ${{ matrix.profile }}
-        run: |
-          if [ "$PROFILE" = remaining ]; then
-            go test -race -timeout 30m -skip '^(TestGenerateCatalogProfile|TestGenerateFilesProfileCombinations)$' ./cmd/template-init
-            go test -race -timeout 30m -run '^TestGenerateCatalogProfile$' -skip '^TestGenerateCatalogProfile/(omitted|included|clients|both)$' ./cmd/template-init
-          elif [ "$PROFILE" = files ]; then
-            go test -race -timeout 30m -run '^TestGenerateFilesProfileCombinations$' ./cmd/template-init
-          else
-            go test -race -timeout 30m -run "^TestGenerateCatalogProfile/$PROFILE$" ./cmd/template-init
-          fi
+      - run: go test -race ./internal/scaffold ./cmd/scaffold
 
   postgres:
     if: always()
@@ -296,13 +285,13 @@ jobs:
           web=true
           if [ '${{ github.event_name }}' = pull_request ]; then
             web=false
-            if git diff --name-only "origin/$BASE_REF...HEAD" | grep -E '^(internal/|cmd/(server|bootstrap-admin|browsersmoke|preview)/|scripts/(accessibility-smoke|webmcp-smoke)\.sh$|Makefile$|go\.(mod|sum)$|package[^/]*\.json$)' >/dev/null; then
+            if git diff --name-only "origin/$BASE_REF...HEAD" | grep -E '^(internal/|frontend/|cmd/(server|bootstrap-admin|browsersmoke|preview)/|scripts/(accessibility-smoke|webmcp-smoke)\.sh$|Makefile$|go\.(mod|sum)$|package[^/]*\.json$)' >/dev/null; then
               web=true
             fi
           fi
           echo "web=$web" >> "$GITHUB_OUTPUT"
           ux=false
-          if [ '${{ github.event_name }}' = pull_request ] && git diff --name-only "origin/$BASE_REF...HEAD" | grep -E '^(internal/|cmd/(server|bootstrap-admin|browsersmoke|preview|template-init)/)' >/dev/null; then
+          if [ '${{ github.event_name }}' = pull_request ] && git diff --name-only "origin/$BASE_REF...HEAD" | grep -E '^(internal/|frontend/|cmd/(server|bootstrap-admin|browsersmoke|preview|scaffold)/)' >/dev/null; then
             ux=true
           fi
           echo "ux=$ux" >> "$GITHUB_OUTPUT"

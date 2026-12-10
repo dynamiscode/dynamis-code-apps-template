@@ -3,12 +3,13 @@ ACTIONLINT_VERSION ?= v1.7.12
 GITLEAKS_VERSION ?= v8.30.1
 ACTIONCHECK_TEST ?= go test ./scripts/actioncheck/...
 
-.PHONY: setup setup-hooks fmt-check lint test ci-local vet race deps-check secret-check vuln-check workflow-check fuzz-smoke generate-check templ-generate templ-check test-templ-check css-build css-check build image docker-smoke accessibility-smoke browser-smoke browser-fixture-smoke browser-compile-check webmcp-smoke template-smoke profile-preflight profile-preflight-quick profile-preflight-full profile-preflight-profile test-profile-preflight verify js-check test-unit test-postgres test-postgres-routing logger-injection commit-msg-hook
+.PHONY: setup setup-hooks fmt-check lint test ci-local vet race deps-check secret-check vuln-check workflow-check fuzz-smoke generate-check templ-generate templ-check test-templ-check css-build css-check build frontend-build frontend-dev image docker-smoke accessibility-smoke browser-smoke browser-fixture-smoke browser-compile-check webmcp-smoke scaffold-smoke scaffold-preflight scaffold-preflight-quick verify js-check test-unit test-postgres test-postgres-routing logger-injection commit-msg-hook
 
 setup: setup-hooks
 	test -f .env || cp .env.example .env
 	go mod download
 	npm ci
+	cd frontend && npm ci
 
 setup-hooks:
 	if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then git config core.hooksPath .githooks && test "$$(git config --get core.hooksPath)" = .githooks && git config --local rerere.enabled true && test "$$(git config --get rerere.enabled)" = true; fi
@@ -41,7 +42,7 @@ test-unit:
 	node --test scripts/pr-security-inventory.test.mjs
 	node --test scripts/check-action-links.test.mjs
 	node --test scripts/webmcp-smoke.test.mjs
-	node --test scripts/watch-ci.test.mjs scripts/watch-pr-checks.test.mjs scripts/race-shard.test.mjs scripts/pre-pr-check.test.mjs
+	node --test scripts/watch-ci.test.mjs scripts/watch-pr-checks.test.mjs scripts/pre-pr-check.test.mjs
 	sh scripts/test-postgres-routing.sh
 	sh scripts/test-compare-baselines.sh
 	sh scripts/test-postgres-workflow.sh
@@ -52,7 +53,7 @@ test-postgres:
 test-postgres-routing:
 	sh scripts/test-postgres-routing.sh
 
-lint: fmt-check vet js-check doc-links web-conformance logger-injection commit-msg-hook test-templ-check test-profile-preflight browser-compile-check migration-history-guard
+lint: fmt-check vet js-check doc-links web-conformance logger-injection commit-msg-hook test-templ-check browser-compile-check migration-history-guard scaffold-preflight-quick
 
 migration-history-guard:
 	go test ./scripts/check-numeric-history
@@ -127,6 +128,12 @@ notes-check:
 	cmp "$$tmp/notes-editor.js" internal/web/assets/notes-editor.js; \
 	cmp "$$tmp/notes-editor.css" internal/web/assets/notes-editor.css
 
+
+frontend-build:
+	cd frontend && npm ci && npm run build
+
+frontend-dev:
+	cd frontend && npm run dev
 build:
 	go build ./cmd/...
 
@@ -153,36 +160,23 @@ browser-compile-check:
 browser-fixture-smoke:
 	go test -tags browser -count=1 -v -timeout 10m ./internal/browsertest -run '^(TestFixtureIsolationConcurrent|TestListFilterFieldSelectionStaysLocalAndReloadCloses|TestResponsiveListComponent|TestOIDCCompletesVerifiedCallback|TestSetupWizardCreatesOwnerThenDisables|TestFormUXPatterns)$$'
 
-profile-preflight:
-	sh scripts/profile-preflight.sh affected "$(or $(BASE),origin/main)"
+scaffold-preflight:
+	go test ./internal/scaffold ./cmd/scaffold
 
-profile-preflight-quick:
-	sh scripts/profile-preflight.sh quick "$(or $(BASE),origin/main)"
+scaffold-preflight-quick:
+	go test ./internal/scaffold ./cmd/scaffold
 
-profile-preflight-full:
-	sh scripts/profile-preflight.sh full
-
-profile-preflight-profile:
-	sh scripts/profile-preflight.sh profile "$(PROFILE)"
-
-test-profile-preflight:
-	sh scripts/test-profile-preflight.sh
-
-template-smoke:
-	set -eu; work="$$(mktemp -d /tmp/dynamis-code-template-smoke.XXXXXX)"; \
-	go run ./cmd/template-init -output "$$work/app" -name "Smoke App" -module example.com/smoke/app -repository https://github.com/smoke/app -security-url https://github.com/smoke/app/security/advisories/new -maintainer @smoke/maintainers -profiles Core,Identity,Agent -source https://example.com/dynamis-code/template -commit 0000000000000000000000000000000000000000; \
-	(cd "$$work/app" && ./scripts/check-doc-links.sh && make web-conformance ACTIONCHECK_TEST=true && go test ./...); \
-	go run ./cmd/template-init -output "$$work/core-app" -name "Smoke Core App" -module example.com/smoke/core-app -repository https://github.com/smoke/core-app -security-url https://github.com/smoke/core-app/security/advisories/new -maintainer @smoke/maintainers -profiles Core,Identity -source https://example.com/dynamis-code/template -commit 0000000000000000000000000000000000000000; \
-	(cd "$$work/core-app" && ./scripts/check-doc-links.sh && make web-conformance)
+scaffold-smoke:
+	sh scripts/scaffold-smoke.sh
 
 # ci-local mirrors the CI jobs that run without Docker, Postgres, or browser smoke.
 # race (go test -race -timeout 30m ./...) replaces plain go test to avoid running the suite twice.
 # Excluded (CI-only): workflow-check, vuln-check, docker-smoke, accessibility-smoke,
-# webmcp-smoke, template-smoke, and the Postgres job. See docs/development.md.
-ci-local: lint test-unit race deps-check generate-check templ-check css-check notes-check build secret-check
+# webmcp-smoke, scaffold-smoke, and the Postgres job. See docs/development.md.
+ci-local: lint test-unit race deps-check generate-check templ-check css-check notes-check build frontend-build secret-check
 
 .PHONY: pre-pr
 pre-pr:
 	sh scripts/pre-pr-check.sh
 
-verify: lint test-unit race deps-check workflow-check generate-check templ-check css-check notes-check build template-smoke
+verify: lint test-unit race deps-check workflow-check generate-check templ-check css-check notes-check build frontend-build scaffold-smoke

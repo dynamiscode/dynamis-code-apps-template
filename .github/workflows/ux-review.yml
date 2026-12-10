@@ -26,7 +26,7 @@ jobs:
         run: |
           set -euo pipefail
           ux=false
-          if git diff --name-only "origin/$BASE_REF...HEAD" | grep -E '^(internal/|cmd/(server|bootstrap-admin|browsersmoke|preview|template-init)/)' >/dev/null; then
+          if git diff --name-only "origin/$BASE_REF...HEAD" | grep -E '^(internal/|frontend/|cmd/(server|bootstrap-admin|browsersmoke|preview|scaffold)/)' >/dev/null; then
             ux=true
           fi
           echo "ux=$ux" >> "$GITHUB_OUTPUT"

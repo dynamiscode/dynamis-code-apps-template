@@ -11,9 +11,9 @@ the source wins and this file gets fixed.
 |---|---|---|
 | Template | This repository: a Go modular monolith that generates applications. | [Architecture](docs/architecture.md) |
 | Release checkout | A verified semantic-version checkout used as generator input. | [Template lifecycle](docs/template-lifecycle.md) |
-| Generated application | A project created by `template-init` from a release checkout. Inherits template terms; owns its product behavior. | [Template lifecycle](docs/template-lifecycle.md) |
-| Template lock | `template.lock`: committed provenance (source, version, commit, UTC time, profiles). Contains no credentials. | [Template lifecycle](docs/template-lifecycle.md) |
-| Profile | A selectable bundle of template content: `Core`, `Identity`, `Agent`, `Files`, or `Clients`. | [Template lifecycle](docs/template-lifecycle.md) |
+| Generated application | A project created by `scaffold` from a release checkout. The application team owns its product behavior. | [Template lifecycle](docs/template-lifecycle.md) |
+| Template lock | `template.lock`: source, semantic version, full commit, UTC time, and selected capabilities. It records supplied provenance and contains no credentials. | [Template lifecycle](docs/template-lifecycle.md) |
+| Capability | A selectable part of the starter: `Core`, `Identity`, `Agent`, `Files`, `Clients`, `Catalog`, or `Transactions`. | [Template lifecycle](docs/template-lifecycle.md) |
 | Core | Always composed. The base application foundation. | [Template lifecycle](docs/template-lifecycle.md) |
 | Identity | Always composed with Core. The shared authentication and authorization boundary. | [Authentication](docs/authentication.md) |
 | Agent | Optional. Adds the MCP server, the REST-only `appctl` client, a bootstrap route, and an Agent smoke test. | [Template lifecycle](docs/template-lifecycle.md) |

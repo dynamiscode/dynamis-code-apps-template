@@ -24,8 +24,8 @@ The gate verifies that the reviewed commit is an ancestor of the updated head
 and checks every intervening commit. Eligible added or modified paths are Go
 `*_test.go` files, JavaScript test files under `scripts/`, GitHub workflow
 files, `.githooks/pre-push`, `Makefile`, `docs/*.md` (direct children only),
-`scripts/profile-preflight.sh`, `scripts/test-profile-preflight.sh`,
-`scripts/webmcp-smoke.sh`, `scripts/check-pr-ux-review.mjs`, and Go files in
+`scripts/scaffold-smoke.sh`, `scripts/webmcp-smoke.sh`,
+`scripts/check-pr-ux-review.mjs`, and Go files in
 these backend packages:
 
 `internal/{catalog,clients,currency,engagement,files,identity,intake,jobs,portability,scheduling,transactions}/`

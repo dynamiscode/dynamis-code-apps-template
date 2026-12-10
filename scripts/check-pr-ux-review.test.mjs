@@ -85,7 +85,7 @@ test("revision updates validate actual commits and preserve review evidence", ()
   const cases = [
     { name: "test-only", changes: { "internal/example_test.go": "updated" }, passes: true },
     { name: "workflow-only", changes: { ".github/workflows/check.yml": "updated" }, passes: true },
-    { name: "attested workflow tooling", changes: { ".githooks/pre-push": "updated", "Makefile": "updated", "docs/ux-review.md": "updated", "scripts/profile-preflight.sh": "updated", "scripts/test-profile-preflight.sh": "updated", "scripts/webmcp-smoke.sh": "updated", "scripts/check-pr-ux-review.mjs": "updated" }, passes: true },
+    { name: "attested workflow tooling", changes: { ".githooks/pre-push": "updated", "Makefile": "updated", "docs/ux-review.md": "updated", "scripts/scaffold-smoke.sh": "updated", "scripts/webmcp-smoke.sh": "updated", "scripts/check-pr-ux-review.mjs": "updated" }, passes: true },
     { name: "workflow tooling and UI", changes: { "Makefile": "updated", "internal/web/page.templ": "updated" } },
     { name: "unknown script", changes: { "scripts/unknown.sh": "updated" } },
     { name: "unknown documentation", changes: { "docs/nested/page.md": "updated" } },
