@@ -31,6 +31,7 @@ import { Route as WorkspacesWorkspaceIdRouteRouteImport } from './routes/workspa
 import { Route as WorkspacesRecoverableRouteImport } from './routes/workspaces/recoverable'
 import { Route as AccountVerifyEmailTokenRouteImport } from './routes/account/verify-email/$token'
 import { Route as InvitationsTokenVerifyRouteImport } from './routes/invitations/$token/verify'
+import { Route as ManagedInvitationsVerifyTokenRouteImport } from './routes/managed-invitations/verify/$token'
 import { Route as WorkspacesWorkspaceIdIndexRouteImport } from './routes/workspaces/$workspaceId/index'
 import { Route as WorkspacesWorkspaceIdSettingsRouteRouteImport } from './routes/workspaces/$workspaceId/settings/route'
 import { Route as AuthOidcProviderIdIndexRouteImport } from './routes/auth/oidc/$providerId/index'
@@ -164,6 +165,12 @@ const InvitationsTokenVerifyRoute = InvitationsTokenVerifyRouteImport.update({
   path: '/verify',
   getParentRoute: () => InvitationsTokenRoute,
 } as any)
+const ManagedInvitationsVerifyTokenRoute =
+  ManagedInvitationsVerifyTokenRouteImport.update({
+    id: '/managed-invitations/verify/$token',
+    path: '/managed-invitations/verify/$token',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const WorkspacesWorkspaceIdIndexRoute =
   WorkspacesWorkspaceIdIndexRouteImport.update({
     id: '/',
@@ -323,6 +330,7 @@ export interface FileRoutesByFullPath {
   '/workspaces/$workspaceId/settings': typeof WorkspacesWorkspaceIdSettingsRouteRouteWithChildren
   '/account/verify-email/$token': typeof AccountVerifyEmailTokenRoute
   '/invitations/$token/verify': typeof InvitationsTokenVerifyRoute
+  '/managed-invitations/verify/$token': typeof ManagedInvitationsVerifyTokenRoute
   '/workspaces/$workspaceId/': typeof WorkspacesWorkspaceIdIndexRoute
   '/auth/oidc/$providerId/callback': typeof AuthOidcProviderIdCallbackRoute
   '/workspaces/$workspaceId/settings/deletion': typeof WorkspacesWorkspaceIdSettingsDeletionRoute
@@ -364,6 +372,7 @@ export interface FileRoutesByTo {
   '/account': typeof AccountIndexRoute
   '/account/verify-email/$token': typeof AccountVerifyEmailTokenRoute
   '/invitations/$token/verify': typeof InvitationsTokenVerifyRoute
+  '/managed-invitations/verify/$token': typeof ManagedInvitationsVerifyTokenRoute
   '/workspaces/$workspaceId': typeof WorkspacesWorkspaceIdIndexRoute
   '/auth/oidc/$providerId/callback': typeof AuthOidcProviderIdCallbackRoute
   '/workspaces/$workspaceId/settings/deletion': typeof WorkspacesWorkspaceIdSettingsDeletionRoute
@@ -408,6 +417,7 @@ export interface FileRoutesById {
   '/workspaces/$workspaceId/settings': typeof WorkspacesWorkspaceIdSettingsRouteRouteWithChildren
   '/account/verify-email/$token': typeof AccountVerifyEmailTokenRoute
   '/invitations/$token/verify': typeof InvitationsTokenVerifyRoute
+  '/managed-invitations/verify/$token': typeof ManagedInvitationsVerifyTokenRoute
   '/workspaces/$workspaceId/': typeof WorkspacesWorkspaceIdIndexRoute
   '/auth/oidc/$providerId/callback': typeof AuthOidcProviderIdCallbackRoute
   '/workspaces/$workspaceId/settings/deletion': typeof WorkspacesWorkspaceIdSettingsDeletionRoute
@@ -454,6 +464,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/settings'
     | '/account/verify-email/$token'
     | '/invitations/$token/verify'
+    | '/managed-invitations/verify/$token'
     | '/workspaces/$workspaceId/'
     | '/auth/oidc/$providerId/callback'
     | '/workspaces/$workspaceId/settings/deletion'
@@ -495,6 +506,7 @@ export interface FileRouteTypes {
     | '/account'
     | '/account/verify-email/$token'
     | '/invitations/$token/verify'
+    | '/managed-invitations/verify/$token'
     | '/workspaces/$workspaceId'
     | '/auth/oidc/$providerId/callback'
     | '/workspaces/$workspaceId/settings/deletion'
@@ -538,6 +550,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/settings'
     | '/account/verify-email/$token'
     | '/invitations/$token/verify'
+    | '/managed-invitations/verify/$token'
     | '/workspaces/$workspaceId/'
     | '/auth/oidc/$providerId/callback'
     | '/workspaces/$workspaceId/settings/deletion'
@@ -575,6 +588,7 @@ export interface RootRouteChildren {
   ManagedInvitationsTokenRoute: typeof ManagedInvitationsTokenRoute
   OauthAuthorizeRoute: typeof OauthAuthorizeRoute
   WorkspacesRecoverableRoute: typeof WorkspacesRecoverableRoute
+  ManagedInvitationsVerifyTokenRoute: typeof ManagedInvitationsVerifyTokenRoute
   AuthOidcProviderIdCallbackRoute: typeof AuthOidcProviderIdCallbackRoute
   AuthOidcProviderIdIndexRoute: typeof AuthOidcProviderIdIndexRoute
 }
@@ -734,6 +748,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/invitations/$token/verify'
       preLoaderRoute: typeof InvitationsTokenVerifyRouteImport
       parentRoute: typeof InvitationsTokenRoute
+    }
+    '/managed-invitations/verify/$token': {
+      id: '/managed-invitations/verify/$token'
+      path: '/managed-invitations/verify/$token'
+      fullPath: '/managed-invitations/verify/$token'
+      preLoaderRoute: typeof ManagedInvitationsVerifyTokenRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/workspaces/$workspaceId/': {
       id: '/workspaces/$workspaceId/'
@@ -1026,6 +1047,7 @@ const rootRouteChildren: RootRouteChildren = {
   ManagedInvitationsTokenRoute: ManagedInvitationsTokenRoute,
   OauthAuthorizeRoute: OauthAuthorizeRoute,
   WorkspacesRecoverableRoute: WorkspacesRecoverableRoute,
+  ManagedInvitationsVerifyTokenRoute: ManagedInvitationsVerifyTokenRoute,
   AuthOidcProviderIdCallbackRoute: AuthOidcProviderIdCallbackRoute,
   AuthOidcProviderIdIndexRoute: AuthOidcProviderIdIndexRoute,
 }

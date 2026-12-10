@@ -1,0 +1,91 @@
+import { createServerFn } from '@tanstack/react-start'
+import { getRequestHeader, setCookie, setResponseHeader } from '@tanstack/react-start/server'
+import type { CompleteManagedInvitationProofRequest, CompleteManagedInvitationProofResponse, ManagedInvitationProofStatus } from './private-ui-types'
+import { privateUIFetch, readProblem } from './private-ui'
+
+// The proof token is a credential: it travels only in the JSON body between
+// this server and Go, never in a URL query, log line, or page data. The
+// route reads it from its own path params in the component. Both functions
+// are POST so client-side navigation also keeps the token out of the URL.
+const publicOrigin = (globalThis as typeof globalThis & { process?: { env?: Record<string, string | undefined> } }).process?.env?.PUBLIC_ORIGIN
+export const loadManagedInvitationProof = createServerFn({ method: 'POST' })
+  .validator((input: { token: string }) => input)
+  .handler(async ({ data }): Promise<ManagedInvitationProofStatus> => {
+    setResponseHeader('Cache-Control', 'private, no-store')
+    const response = await privateUIFetch({
+      path: '/_internal/ui/v1/managed-invitations/proof/check',
+      method: 'POST',
+      unauthenticated: true,
+      origin: getRequestHeader('origin') ?? publicOrigin,
+      requestId: getRequestHeader('x-request-id'),
+      body: JSON.stringify({ token: data.token }),
+    })
+    if (!response.ok) {
+      const problem = await readProblem(response)
+      throw new Error(problem?.detail ?? 'Unable to check the invitation link')
+    }
+    return (await response.json()) as ManagedInvitationProofStatus
+  })
+
+export type CompleteManagedInvitationProofOutcome =
+  | { outcome: 'created'; signedIn: boolean }
+  | { outcome: 'token_invalid' }
+  | { outcome: 'password_invalid'; detail: string }
+  | { outcome: 'error'; detail: string | undefined }
+
+// Handoff and session secrets from Go stop here: this function sets the
+// __Host cookies and returns only whether a session was opened, so no
+// secret ever reaches browser-visible data.
+export const completeManagedInvitationProof = createServerFn({ method: 'POST' })
+  .validator((input: CompleteManagedInvitationProofRequest) => input)
+  .handler(async ({ data }): Promise<CompleteManagedInvitationProofOutcome> => {
+    setResponseHeader('Cache-Control', 'private, no-store')
+    const response = await privateUIFetch({
+      path: '/_internal/ui/v1/managed-invitations/proof/complete',
+      method: 'POST',
+      unauthenticated: true,
+      origin: getRequestHeader('origin'),
+      requestId: getRequestHeader('x-request-id'),
+      body: JSON.stringify({
+        token: data.token,
+        password: data.password,
+      }),
+    })
+    if (!response.ok) {
+      const problem = await readProblem(response)
+      switch (problem?.code) {
+        case 'managed-invitation-token-invalid':
+          return { outcome: 'token_invalid' }
+        case 'managed-invitation-password-invalid':
+          return { outcome: 'password_invalid', detail: problem.detail }
+        default:
+          return { outcome: 'error', detail: problem?.detail }
+      }
+    }
+    const result = (await response.json()) as CompleteManagedInvitationProofResponse
+    if (!result.handoffToken || !result.binding || !result.handoffExpiresAt) {
+      throw new Error('Managed invitation completion handoff is incomplete')
+    }
+    const handoffOptions = {
+      path: '/',
+      secure: true,
+      httpOnly: true,
+      sameSite: 'lax' as const,
+      expires: new Date(result.handoffExpiresAt),
+    }
+    setCookie('__Host-managed_invitation_handoff', result.handoffToken, handoffOptions)
+    setCookie('__Host-managed_invitation_binding', result.binding, handoffOptions)
+    if (!result.sessionSecret || !result.csrfSecret || !result.sessionExpiresAt) {
+      return { outcome: 'created', signedIn: false }
+    }
+    const sessionOptions = {
+      path: '/',
+      secure: true,
+      httpOnly: true,
+      sameSite: 'lax' as const,
+      expires: new Date(result.sessionExpiresAt),
+    }
+    setCookie('__Host-session', result.sessionSecret, sessionOptions)
+    setCookie('__Host-csrf', result.csrfSecret, sessionOptions)
+    return { outcome: 'created', signedIn: true }
+  })
