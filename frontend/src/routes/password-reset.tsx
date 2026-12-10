@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { createFileRoute } from '@tanstack/react-router'
+import { Outlet, createFileRoute, useMatches } from '@tanstack/react-router'
 import { handlePasswordResetForm, requestPasswordReset } from '../server/password-reset'
 
 const INVALID_EMAIL = 'Enter a valid email address.'
@@ -9,8 +9,13 @@ export const Route = createFileRoute('/password-reset')({
   validateSearch: (search: Record<string, unknown>) => ({ state: typeof search.state === 'string' ? search.state : '' }),
   server: { handlers: { POST: ({ request }) => handlePasswordResetForm(request) } },
   head: () => ({ meta: [{ title: 'Reset password' }] }),
-  component: PasswordResetRequest,
+  component: PasswordResetRoute,
 })
+
+function PasswordResetRoute() {
+  const matches = useMatches()
+  return matches.some((match) => match.routeId === '/password-reset/$token') ? <Outlet /> : <PasswordResetRequest />
+}
 
 function PasswordResetRequest() {
   const { state } = Route.useSearch()

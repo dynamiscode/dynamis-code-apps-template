@@ -81,12 +81,12 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/ownershi
   server: { handlers: { POST: async ({ request, params }) => (await import('../../../../server/ownership')).handleOwnershipForm(request, Number(params.workspaceId)) } },
   head: () => ({ meta: [{ title: 'Ownership and membership' }] }),
   validateSearch: (search: Record<string, unknown>) => ({
-    memberId: typeof search.memberId === 'string' ? search.memberId : typeof search.member_id === 'string' ? search.member_id : undefined,
-    leave: typeof search.leave === 'string' ? search.leave : undefined,
-    cancelled: typeof search.cancelled === 'string' ? search.cancelled : undefined,
+    memberId: typeof search.memberId === 'string' || typeof search.memberId === 'number' ? String(search.memberId) : typeof search.member_id === 'string' || typeof search.member_id === 'number' ? String(search.member_id) : undefined,
+    leave: search.leave === '1' || search.leave === 1 ? '1' : undefined,
+    cancelled: search.cancelled === '1' || search.cancelled === 1 ? '1' : undefined,
     reauth: typeof search.reauth === 'string' ? search.reauth : undefined,
     error: typeof search.error === 'string' ? search.error : undefined,
-    notificationFailed: search.notificationFailed === '1',
+    notificationFailed: search.notificationFailed === '1' || search.notificationFailed === 1 || search.notificationFailed === true,
   }),
   loader: ({ params }) => {
     const workspaceId = Number(params.workspaceId)

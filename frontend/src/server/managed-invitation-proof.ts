@@ -12,6 +12,7 @@ export const loadManagedInvitationProof = createServerFn({ method: 'POST' })
   .validator((input: { token: string }) => input)
   .handler(async ({ data }): Promise<ManagedInvitationProofStatus> => {
     setResponseHeader('Cache-Control', 'private, no-store')
+    setResponseHeader('Referrer-Policy', 'strict-origin')
     const response = await privateUIFetch({
       path: '/_internal/ui/v1/managed-invitations/proof/check',
       method: 'POST',

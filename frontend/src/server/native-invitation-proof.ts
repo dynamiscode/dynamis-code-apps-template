@@ -6,7 +6,7 @@ const escapeHTML = (value: string) => value.replaceAll('&', '&amp;').replaceAll(
 export async function handleNativeInvitationProof(request: Request, token: string, managed: boolean): Promise<Response> {
   const headers = new Headers({
     'Cache-Control': 'private, no-store',
-    'Referrer-Policy': 'no-referrer',
+    'Referrer-Policy': 'strict-origin',
     'X-Content-Type-Options': 'nosniff',
     'Content-Security-Policy': "default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
   })

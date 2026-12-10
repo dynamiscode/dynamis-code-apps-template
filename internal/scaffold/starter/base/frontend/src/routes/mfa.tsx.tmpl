@@ -48,6 +48,9 @@ export const Route = createFileRoute('/mfa')({
         const returnTo = safeReturnTo(value('returnTo'))
         const data = { code: value('code'), csrf: value('csrf'), returnTo }
         const result = kind === 'totp' ? await verifyMFATOTP({ data }) : await verifyMFARecovery({ data })
+        if (result.outcome === 'error' && result.status === 403) {
+          return new Response('Request denied.', { status: 403, headers: { 'Cache-Control': 'private, no-store' } })
+        }
         const location = result.outcome === 'signed_in' ? safeReturnTo(result.returnTo)
           : result.outcome === 'challenge_ended' ? '/login?mfa=ended'
           : `/mfa?return_to=${encodeURIComponent(returnTo)}&error=${kind}`

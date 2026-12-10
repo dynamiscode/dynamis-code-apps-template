@@ -103,6 +103,11 @@ func TestSSRSignInNative(t *testing.T) {
 }
 
 func startSSRSignInApp(t *testing.T, app string) string {
+	origin, _ := startSSRSignInAppWithDB(t, app)
+	return origin
+}
+
+func startSSRSignInAppWithDB(t *testing.T, app string) (string, string) {
 	t.Helper()
 	dir := t.TempDir()
 	appDir := repoRoot
@@ -113,7 +118,7 @@ func startSSRSignInApp(t *testing.T, app string) string {
 			Destination: appDir, Name: "Browser fixture", Module: "example.com/browser/fixture",
 			RepositoryURL: "https://example.com/browser/fixture", SecurityURL: "https://example.com/security",
 			Maintainer: "@browser", SourceURL: "https://example.com/template", Version: "0.1.0",
-			Commit: strings.Repeat("a", 40), Capabilities: []scaffold.CapabilityID{scaffold.CapabilityCore, scaffold.CapabilityIdentity},
+			Commit: strings.Repeat("a", 40), Capabilities: []scaffold.CapabilityID{scaffold.CapabilityCore, scaffold.CapabilityIdentity, scaffold.CapabilityAgent, scaffold.CapabilityClients, scaffold.CapabilityFiles},
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -156,7 +161,7 @@ func startSSRSignInApp(t *testing.T, app string) string {
 	frontend.Env = append(os.Environ(), "PRIVATE_UI_API_URL="+backend, "PRIVATE_UI_SERVICE_CREDENTIAL="+credential,
 		"GO_UI_API_URL="+backend, "GO_UI_SERVICE_TOKEN="+credential, "PUBLIC_ORIGIN="+origin)
 	startSSRProcess(t, frontend, origin+"/login")
-	return origin
+	return origin, db
 }
 
 func startSSRProcess(t *testing.T, cmd *exec.Cmd, ready string) {

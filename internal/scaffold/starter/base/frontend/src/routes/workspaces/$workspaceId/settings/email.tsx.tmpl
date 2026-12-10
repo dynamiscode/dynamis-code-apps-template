@@ -94,7 +94,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/email')(
   // A static import of the native handler exposes server-only dependencies to the client bundle.
   server: { handlers: { POST: async ({ request, params }) => (await import('../../../../server/workspace-email')).handleWorkspaceEmailForm(request, Number(params.workspaceId)) } },
   validateSearch: (search: Record<string, unknown>) => ({
-    saved: search.saved === '1',
+    saved: search.saved === '1' || search.saved === 1 || search.saved === true,
     error: typeof search.error === 'string' ? search.error : undefined,
   }),
   loader: ({ params }) => {
