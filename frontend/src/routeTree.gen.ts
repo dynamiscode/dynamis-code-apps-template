@@ -20,6 +20,7 @@ import { Route as AccountLanguageRouteImport } from './routes/account/language'
 import { Route as AccountSecurityRouteImport } from './routes/account/security'
 import { Route as AccountSessionsRouteImport } from './routes/account/sessions'
 import { Route as IntakeTokenRouteImport } from './routes/intake/$token'
+import { Route as OauthAuthorizeRouteImport } from './routes/oauth/authorize'
 import { Route as PasswordResetTokenRouteImport } from './routes/password-reset/$token'
 import { Route as WorkspacesWorkspaceIdRouteRouteImport } from './routes/workspaces/$workspaceId/route'
 import { Route as WorkspacesRecoverableRouteImport } from './routes/workspaces/recoverable'
@@ -84,6 +85,11 @@ const IntakeTokenRoute = IntakeTokenRouteImport.update({
   path: '/intake/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
+const OauthAuthorizeRoute = OauthAuthorizeRouteImport.update({
+  id: '/oauth/authorize',
+  path: '/oauth/authorize',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PasswordResetTokenRoute = PasswordResetTokenRouteImport.update({
   id: '/$token',
   path: '/$token',
@@ -141,6 +147,7 @@ export interface FileRoutesByFullPath {
   '/account/security': typeof AccountSecurityRoute
   '/account/sessions': typeof AccountSessionsRoute
   '/intake/$token': typeof IntakeTokenRoute
+  '/oauth/authorize': typeof OauthAuthorizeRoute
   '/password-reset/$token': typeof PasswordResetTokenRoute
   '/workspaces/recoverable': typeof WorkspacesRecoverableRoute
   '/account/': typeof AccountIndexRoute
@@ -160,6 +167,7 @@ export interface FileRoutesByTo {
   '/account/security': typeof AccountSecurityRoute
   '/account/sessions': typeof AccountSessionsRoute
   '/intake/$token': typeof IntakeTokenRoute
+  '/oauth/authorize': typeof OauthAuthorizeRoute
   '/password-reset/$token': typeof PasswordResetTokenRoute
   '/workspaces/recoverable': typeof WorkspacesRecoverableRoute
   '/account': typeof AccountIndexRoute
@@ -182,6 +190,7 @@ export interface FileRoutesById {
   '/account/security': typeof AccountSecurityRoute
   '/account/sessions': typeof AccountSessionsRoute
   '/intake/$token': typeof IntakeTokenRoute
+  '/oauth/authorize': typeof OauthAuthorizeRoute
   '/password-reset/$token': typeof PasswordResetTokenRoute
   '/workspaces/recoverable': typeof WorkspacesRecoverableRoute
   '/account/': typeof AccountIndexRoute
@@ -205,6 +214,7 @@ export interface FileRouteTypes {
     | '/account/security'
     | '/account/sessions'
     | '/intake/$token'
+    | '/oauth/authorize'
     | '/password-reset/$token'
     | '/workspaces/recoverable'
     | '/account/'
@@ -224,6 +234,7 @@ export interface FileRouteTypes {
     | '/account/security'
     | '/account/sessions'
     | '/intake/$token'
+    | '/oauth/authorize'
     | '/password-reset/$token'
     | '/workspaces/recoverable'
     | '/account'
@@ -245,6 +256,7 @@ export interface FileRouteTypes {
     | '/account/security'
     | '/account/sessions'
     | '/intake/$token'
+    | '/oauth/authorize'
     | '/password-reset/$token'
     | '/workspaces/recoverable'
     | '/account/'
@@ -264,6 +276,7 @@ export interface RootRouteChildren {
   SetupRoute: typeof SetupRoute
   WorkspacesWorkspaceIdRouteRoute: typeof WorkspacesWorkspaceIdRouteRouteWithChildren
   IntakeTokenRoute: typeof IntakeTokenRoute
+  OauthAuthorizeRoute: typeof OauthAuthorizeRoute
   WorkspacesRecoverableRoute: typeof WorkspacesRecoverableRoute
   AuthOidcProviderIdCallbackRoute: typeof AuthOidcProviderIdCallbackRoute
   AuthOidcProviderIdIndexRoute: typeof AuthOidcProviderIdIndexRoute
@@ -346,6 +359,13 @@ declare module '@tanstack/react-router' {
       path: '/intake/$token'
       fullPath: '/intake/$token'
       preLoaderRoute: typeof IntakeTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/oauth/authorize': {
+      id: '/oauth/authorize'
+      path: '/oauth/authorize'
+      fullPath: '/oauth/authorize'
+      preLoaderRoute: typeof OauthAuthorizeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/password-reset/$token': {
@@ -464,6 +484,7 @@ const rootRouteChildren: RootRouteChildren = {
   SetupRoute: SetupRoute,
   WorkspacesWorkspaceIdRouteRoute: WorkspacesWorkspaceIdRouteRouteWithChildren,
   IntakeTokenRoute: IntakeTokenRoute,
+  OauthAuthorizeRoute: OauthAuthorizeRoute,
   WorkspacesRecoverableRoute: WorkspacesRecoverableRoute,
   AuthOidcProviderIdCallbackRoute: AuthOidcProviderIdCallbackRoute,
   AuthOidcProviderIdIndexRoute: AuthOidcProviderIdIndexRoute,

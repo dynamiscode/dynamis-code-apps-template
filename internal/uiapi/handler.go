@@ -35,6 +35,7 @@ type Handler struct {
 	resetMailer    appmail.Sender
 	resetCatalog   *i18n.Catalog
 	resetPublicURL string
+	mcpResource    string
 }
 
 // Option configures optional Handler dependencies.
@@ -63,6 +64,13 @@ func WithPasswordResetDelivery(mailer appmail.Sender, catalog *i18n.Catalog, pub
 		h.resetCatalog = catalog
 		h.resetPublicURL = publicURL
 	}
+}
+
+// WithMCPOAuth enables the OAuth authorize consent operations for the
+// built-in MCP authorization server. Without it the operations stay
+// unavailable (404), matching the legacy consent route registration.
+func WithMCPOAuth(resourceURL string) Option {
+	return func(h *Handler) { h.mcpResource = resourceURL }
 }
 func New(auth *identity.Service, serviceCredential, publicOrigin string, opts ...Option) http.Handler {
 	return newHandler(auth, nil, serviceCredential, publicOrigin, opts)
@@ -119,6 +127,8 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 	mux.HandleFunc("POST "+prefix+"/account/sessions/{sessionId}/revoke", h.accountSessionRevoke)
 	mux.HandleFunc("GET "+prefix+"/workspaces/recoverable", h.recoverableWorkspaces)
 	mux.HandleFunc("POST "+prefix+"/workspaces/recoverable/{workspaceId}/restore", h.restoreRecoverableWorkspace)
+	mux.HandleFunc("GET "+prefix+"/oauth/authorize", h.oauthAuthorizeContext)
+	mux.HandleFunc("POST "+prefix+"/oauth/authorize", h.oauthAuthorizeDecision)
 	mux.HandleFunc(prefix+"/", func(w http.ResponseWriter, r *http.Request) {
 		writeProblem(w, http.StatusNotFound, "not-found", "The requested resource was not found.", requestID(r))
 	})

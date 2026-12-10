@@ -2,14 +2,12 @@ package web
 
 import (
 	"context"
-	"encoding/base64"
 	"errors"
-	"example.com/dynamis-code/apps-template/internal/identity"
-	"example.com/dynamis-code/apps-template/internal/web/viewmodel"
 	"net/http"
 	"net/url"
-	"slices"
-	"strings"
+
+	"example.com/dynamis-code/apps-template/internal/identity"
+	"example.com/dynamis-code/apps-template/internal/web/viewmodel"
 )
 
 // EnableMCPOAuth turns on the browser consent page for the built-in MCP
@@ -101,65 +99,23 @@ func (h *Handler) validateMCPAuthorize(
 	ctx context.Context,
 	values url.Values,
 ) (viewmodel.McpAuthorizeParams, identity.OAuthClient, []identity.Permission, error) {
-	for _, key := range []string{"response_type", "client_id", "redirect_uri", "code_challenge", "code_challenge_method", "resource", "scope", "state", "decision", "workspace_id", "csrf"} {
-		if len(values[key]) > 1 {
-			return viewmodel.McpAuthorizeParams{}, identity.OAuthClient{}, nil, identity.ErrOAuthInvalidRequest
-		}
-	}
-	challenge := values.Get("code_challenge")
-	decodedChallenge, challengeErr := base64.RawURLEncoding.DecodeString(challenge)
-	if h.mcpResource == "" || values.Get("response_type") != "code" ||
-		values.Get("code_challenge_method") != "S256" || challengeErr != nil || len(decodedChallenge) != 32 || base64.RawURLEncoding.EncodeToString(decodedChallenge) != challenge ||
-		values.Get("resource") != h.mcpResource || len(values.Get("state")) > 512 {
-		return viewmodel.McpAuthorizeParams{}, identity.OAuthClient{}, nil, identity.ErrOAuthInvalidRequest
-	}
-	client, err := h.identity.OAuthClientByID(ctx, values.Get("client_id"))
-	if err != nil || !slices.Contains(client.RedirectURIs, values.Get("redirect_uri")) {
-		return viewmodel.McpAuthorizeParams{}, identity.OAuthClient{}, nil, identity.ErrOAuthInvalidRequest
-	}
-	scopes, err := parseMCPScopes(values.Get("scope"))
+	params, client, scopes, err := h.identity.ValidateOAuthAuthorizeRequest(ctx, h.mcpResource, values)
 	if err != nil {
-		return viewmodel.McpAuthorizeParams{}, identity.OAuthClient{}, nil, identity.ErrOAuthInvalidRequest
+		return viewmodel.McpAuthorizeParams{}, identity.OAuthClient{}, nil, err
 	}
-	params := viewmodel.McpAuthorizeParams{
-		ClientID: client.ClientID, RedirectURI: values.Get("redirect_uri"),
-		CodeChallenge: values.Get("code_challenge"), Resource: values.Get("resource"),
-		Scope: strings.Join(scopeNames(scopes), " "), State: values.Get("state"),
-	}
-	return params, client, scopes, nil
+	return viewmodel.McpAuthorizeParams{
+		ClientID: params.ClientID, RedirectURI: params.RedirectURI,
+		CodeChallenge: params.CodeChallenge, Resource: params.Resource,
+		Scope: params.Scope, State: params.State,
+	}, client, scopes, nil
 }
 
 func parseMCPScopes(value string) ([]identity.Permission, error) {
-	if strings.TrimSpace(value) == "" {
-		return []identity.Permission{identity.ResourcesRead}, nil
-	}
-	var scopes []identity.Permission
-	for _, field := range strings.Fields(value) {
-		scope := identity.Permission(field)
-		switch scope {
-		case identity.ResourcesRead, identity.ResourcesWrite, identity.WorkspaceRead, identity.WorkspaceUpdate, identity.WorkspaceDelete, "invitations:read", "invitations:create",
-			"clients:read", "clients:create", "clients:update", "clients:archive", "clients:restore", "clients:delete", "engagements:delete",
-			"client_fields:read", "client_fields:create", "client_fields:archive", "client_fields:restore", "client_fields:delete",
-			"transactions:read", "transactions:create", "transactions:update", "transactions:void", "transaction_totals:read",
-			"payment_methods:read", "payment_methods:create", "payment_methods:update",
-			"expense_categories:read", "expense_categories:create", "expense_categories:update", "expense_categories:archive",
-			"currencies:read":
-		default:
-			return nil, identity.ErrOAuthInvalidRequest
-		}
-		if !slices.Contains(scopes, scope) {
-			scopes = append(scopes, scope)
-		}
-	}
-	return scopes, nil
+	return identity.ParseMCPScopes(value)
 }
 
 func scopeNames(scopes []identity.Permission) []string {
-	names := make([]string, len(scopes))
-	for index, scope := range scopes {
-		names[index] = string(scope)
-	}
-	return names
+	return identity.OAuthScopeNames(scopes)
 }
 
 // consentSession authenticates the browser session and returns its CSRF token.
@@ -209,33 +165,11 @@ func (h *Handler) redirectMCPResult(
 	redirectURI string,
 	values url.Values,
 ) {
-	// Use the registered value, not the request value, as the redirect target.
-	registered := ""
-	for _, candidate := range client.RedirectURIs {
-		if candidate == redirectURI {
-			registered = candidate
-			break
-		}
-	}
-	if registered == "" {
-		h.renderError(writer, http.StatusBadRequest)
-		return
-	}
-	target, err := url.Parse(registered)
+	target, err := identity.BuildOAuthRedirect(client, redirectURI, values)
 	if err != nil {
 		h.renderError(writer, http.StatusBadRequest)
 		return
 	}
-	query := target.Query()
-	query.Del("code")
-	query.Del("error")
-	query.Del("state")
-	for key, value := range values {
-		if value[0] != "" {
-			query.Set(key, value[0])
-		}
-	}
-	target.RawQuery = query.Encode()
 	writer.Header().Set("Cache-Control", "no-store")
-	http.Redirect(writer, request, target.String(), http.StatusSeeOther)
+	http.Redirect(writer, request, target, http.StatusSeeOther)
 }

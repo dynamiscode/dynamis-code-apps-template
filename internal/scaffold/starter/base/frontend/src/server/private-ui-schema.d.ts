@@ -581,6 +581,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/oauth/authorize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getOAuthAuthorize"];
+        put?: never;
+        post: operations["decideOAuthAuthorize"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -967,6 +983,40 @@ export interface components {
             fields: {
                 [key: string]: string;
             };
+        };
+        OAuthAuthorizeWorkspace: {
+            id: string;
+            name: string;
+        };
+        OAuthAuthorizeParams: {
+            clientId: string;
+            redirectUri: string;
+            codeChallenge: string;
+            codeChallengeMethod: string;
+            resource: string;
+            scope: string;
+            state: string;
+        };
+        OAuthAuthorizeContext: {
+            clientName: string;
+            scopes: string[];
+            workspaces: components["schemas"]["OAuthAuthorizeWorkspace"][];
+            params: components["schemas"]["OAuthAuthorizeParams"];
+        };
+        OAuthAuthorizeDecisionRequest: {
+            /** @enum {string} */
+            decision: "approve" | "deny";
+            workspaceId?: string;
+            clientId: string;
+            redirectUri: string;
+            codeChallenge: string;
+            codeChallengeMethod: string;
+            resource: string;
+            scope?: string;
+            state?: string;
+        };
+        OAuthAuthorizeDecisionResult: {
+            redirectUrl: string;
         };
     };
     responses: {
@@ -2100,6 +2150,71 @@ export interface operations {
             };
             500: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
+        };
+    };
+    getOAuthAuthorize: {
+        parameters: {
+            query: {
+                response_type: string;
+                client_id: string;
+                redirect_uri: string;
+                code_challenge: string;
+                code_challenge_method: string;
+                resource: string;
+                scope?: string;
+                state?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Validated consent context: client, scopes, eligible workspaces, and params to echo back for the decision */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OAuthAuthorizeContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    decideOAuthAuthorize: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OAuthAuthorizeDecisionRequest"];
+            };
+        };
+        responses: {
+            /** @description Go-validated client redirect (code or access_denied) for the browser to follow */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OAuthAuthorizeDecisionResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
         };
     };
 }
