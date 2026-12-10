@@ -1,0 +1,104 @@
+package generated
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+{{if .Files}}	"mime/multipart"
+{{end}}
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"testing"
+
+	"{{.Module}}/internal/bootstrap"
+	"{{.Module}}/internal/identity"
+	"{{.Module}}/internal/platform/config"
+)
+
+func TestPrivateUIComposition(t *testing.T) {
+	const origin = "http://localhost:8080"
+	const credential = "test-service-credential"
+	dir := t.TempDir()
+	environment := map[string]string{
+		"SQLITE_PATH": filepath.Join(dir, "app.db"),
+		"STORAGE_LOCAL_PATH": filepath.Join(dir, "files"),
+		"APP_PUBLIC_URL": origin,
+		"HTTP_SECURE": "false",
+	}
+	lookup := func(key string) (string, bool) { value, ok := environment[key]; return value, ok }
+	cfg, err := config.LoadSharedFrom(lookup)
+	if err != nil { t.Fatal(err) }
+	cfg.PrivateUIServiceCredential = credential
+{{if .Agent}}	agentConfig, err := config.LoadAgentFrom(lookup, cfg.PublicURL)
+	if err != nil { t.Fatal(err) }
+{{end}}{{if .Files}}	filesConfig, err := config.LoadFilesFrom(lookup)
+	if err != nil { t.Fatal(err) }
+{{end}}{{if .Clients}}	clientsConfig, err := config.LoadClientsFrom(lookup)
+	if err != nil { t.Fatal(err) }
+{{end}}	app, err := bootstrap.New(context.Background(), cfg, Plan({{if .Agent}}agentConfig{{end}}{{if .Files}}{{if .Agent}}, {{end}}filesConfig{{end}}{{if .Clients}}{{if or .Agent .Files}}, {{end}}clientsConfig{{end}}))
+	if err != nil { t.Fatal(err) }
+	t.Cleanup(func() { if err := app.Close(context.Background()); err != nil { t.Error(err) } })
+	request := func(method, path, body, token, cookie, csrf string) *httptest.ResponseRecorder {
+		t.Helper()
+		req := httptest.NewRequest(method, origin+path, bytes.NewBufferString(body))
+		req.RemoteAddr = "127.0.0.1:1234"
+		req.Header.Set("Origin", origin)
+		if token != "" { req.Header.Set("Authorization", "Bearer "+token) }
+		if cookie != "" { req.Header.Set("Cookie", cookie) }
+		if csrf != "" { req.Header.Set("X-CSRF-Token", csrf) }
+		response := httptest.NewRecorder()
+		app.Handler.ServeHTTP(response, req)
+		return response
+	}
+	const prefix = "/_internal/ui/v1"
+	if got := request("GET", prefix+"/setup", "", "wrong", "", "").Code; got != http.StatusUnauthorized { t.Fatalf("bad service credential: %d", got) }
+	setup := request("GET", prefix+"/setup", "", credential, "", "")
+	if setup.Code != http.StatusOK { t.Fatalf("setup: %d %s", setup.Code, setup.Body.String()) }
+	var status struct { CSRFToken string `json:"csrfToken"` }
+	if err := json.Unmarshal(setup.Body.Bytes(), &status); err != nil || status.CSRFToken == "" { t.Fatalf("setup token: %v", err) }
+	body := `{"email":"owner@example.com","password":"correct horse battery staple","passwordConfirmation":"correct horse battery staple","workspaceName":"Test","workspaceLocale":"en"}`
+	if got := request("POST", prefix+"/setup", body, credential, "setup_csrf="+status.CSRFToken, "").Code; got != http.StatusForbidden { t.Fatalf("missing setup CSRF: %d", got) }
+	created := request("POST", prefix+"/setup", body, credential, "setup_csrf="+status.CSRFToken, status.CSRFToken)
+	if created.Code != http.StatusCreated { t.Fatalf("create owner: %d %s", created.Code, created.Body.String()) }
+	var session struct { SessionSecret string `json:"sessionSecret"`; CSRFSecret string `json:"csrfSecret"`; WorkspaceID string `json:"workspaceId"` }
+	if err := json.Unmarshal(created.Body.Bytes(), &session); err != nil || session.SessionSecret == "" || session.CSRFSecret == "" { t.Fatalf("session: %v", err) }
+	if got := request("POST", prefix+"/auth/sign-in", `{"email":"owner@example.com","password":"wrong"}`, credential, "", "").Code; got != http.StatusUnauthorized { t.Fatalf("bad password: %d", got) }
+	signedIn := request("POST", prefix+"/auth/sign-in", `{"email":"owner@example.com","password":"correct horse battery staple"}`, credential, "", "")
+	if signedIn.Code != http.StatusOK { t.Fatalf("sign in: %d %s", signedIn.Code, signedIn.Body.String()) }
+	if err := json.Unmarshal(signedIn.Body.Bytes(), &session); err != nil || session.SessionSecret == "" { t.Fatalf("sign-in session: %v", err) }
+	if got := request("GET", prefix+"/session", "", credential, "session="+session.SessionSecret, "").Code; got != http.StatusOK { t.Fatalf("session read: %d", got) }
+	if got := request("POST", prefix+"/workspaces", `{}`, credential, "session="+session.SessionSecret, "").Code; got != http.StatusForbidden { t.Fatalf("missing session CSRF: %d", got) }
+	workspaceID, err := identity.ParseWorkspaceID(session.WorkspaceID)
+	if err != nil { t.Fatal(err) }
+	settingsPath := fmt.Sprintf("%s/workspaces/%d/settings", prefix, workspaceID)
+	if got := request("GET", settingsPath, "", credential, "", "").Code; got != http.StatusUnauthorized { t.Fatalf("workspace settings without session: %d", got) }
+	if response := request("GET", settingsPath, "", credential, "session="+session.SessionSecret, ""); response.Code != http.StatusOK { t.Fatalf("workspace settings: %d %s", response.Code, response.Body.String()) }
+{{if .Clients}}	if response := request("GET", fmt.Sprintf("%s/workspaces/%d/home", prefix, workspaceID), "", credential, "session="+session.SessionSecret, ""); response.Code != http.StatusOK { t.Fatalf("workspace home: %d %s", response.Code, response.Body.String()) }
+{{end}}{{if .Files}}
+	path := fmt.Sprintf("%s/workspaces/%d/files", prefix, workspaceID)
+	if response := request("GET", path, "", credential, "session="+session.SessionSecret, ""); response.Code != http.StatusOK { t.Fatalf("files: %d %s", response.Code, response.Body.String()) }
+	var upload bytes.Buffer
+	form := multipart.NewWriter(&upload)
+	part, err := form.CreateFormFile("file", "hello.txt")
+	if err != nil { t.Fatal(err) }
+	if _, err := part.Write([]byte("hello export")); err != nil { t.Fatal(err) }
+	if err := form.Close(); err != nil { t.Fatal(err) }
+	uploadRequest := httptest.NewRequest("POST", origin+path, &upload)
+	uploadRequest.RemoteAddr = "127.0.0.1:1234"
+	uploadRequest.Header.Set("Origin", origin)
+	uploadRequest.Header.Set("Authorization", "Bearer "+credential)
+	uploadRequest.Header.Set("Cookie", "session="+session.SessionSecret)
+	uploadRequest.Header.Set("X-CSRF-Token", session.CSRFSecret)
+	uploadRequest.Header.Set("Content-Type", form.FormDataContentType())
+	uploaded := httptest.NewRecorder()
+	app.Handler.ServeHTTP(uploaded, uploadRequest)
+	if uploaded.Code != http.StatusOK { t.Fatalf("upload: %d %s", uploaded.Code, uploaded.Body.String()) }
+	var file struct { ID string `json:"id"` }
+	if err := json.Unmarshal(uploaded.Body.Bytes(), &file); err != nil || file.ID == "" { t.Fatalf("uploaded file: %v", err) }
+	exportPath := fmt.Sprintf("%s/workspaces/%d/settings/files/export", prefix, workspaceID)
+	if response := request("GET", exportPath, "", credential, "session="+session.SessionSecret, ""); response.Code != http.StatusOK { t.Fatalf("files export: %d %s", response.Code, response.Body.String()) }
+	download := request("GET", exportPath+"/"+file.ID+"/download", "", credential, "session="+session.SessionSecret, "")
+	if download.Code != http.StatusOK || download.Body.String() != "hello export" || download.Header().Get("Cache-Control") != "private, no-store" { t.Fatalf("export download: %d %s", download.Code, download.Body.String()) }
+{{end}}}
