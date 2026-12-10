@@ -242,6 +242,9 @@ func (h *Handler) createListViewUI(w http.ResponseWriter, r *http.Request) {
 		h.listViewProblem(w, r, err)
 		return
 	}
+	if !h.validListViewQuery(w, r, principal, workspaceID, listKey, req.Query) {
+		return
+	}
 	if _, err := h.listViews.Create(r.Context(), principal, workspaceID, listKey, req.Name, req.Shared, state); err != nil {
 		h.listViewProblem(w, r, err)
 		return
@@ -269,6 +272,9 @@ func (h *Handler) updateListViewUI(w http.ResponseWriter, r *http.Request) {
 	state, err := h.listViewState(r, principal, workspaceID, listKey, req.Query)
 	if err != nil {
 		h.listViewProblem(w, r, err)
+		return
+	}
+	if !h.validListViewQuery(w, r, principal, workspaceID, listKey, req.Query) {
 		return
 	}
 	if err := h.listViews.Update(r.Context(), principal, workspaceID, current.ID, name, state); err != nil {

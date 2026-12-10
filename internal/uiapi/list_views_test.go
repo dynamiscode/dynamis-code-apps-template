@@ -242,3 +242,25 @@ func TestListViewColumns(t *testing.T) {
 		}
 	}
 }
+
+func TestListViewsRejectInvalidFilters(t *testing.T) {
+	f := newListViewsFixture(t)
+	for list, query := range map[string]string{
+		"clients":      "filter=missing%3Aequals%3Ax",
+		"files":        "min_size=100&max_size=1",
+		"members":      "role=not-a-role",
+		"transactions": "direction=sideways",
+	} {
+		t.Run(list, func(t *testing.T) {
+			path := fmt.Sprintf("/workspaces/%d/lists/%s/views", f.owner.WorkspaceID, list)
+			payload, err := json.Marshal(map[string]string{"name": "Invalid", "query": query})
+			if err != nil {
+				t.Fatal(err)
+			}
+			rec := f.request(http.MethodPost, path, string(payload), f.secret, f.csrf)
+			if rec.Code != http.StatusBadRequest {
+				t.Fatalf("invalid filter accepted: %d (%s)", rec.Code, rec.Body.String())
+			}
+		})
+	}
+}
