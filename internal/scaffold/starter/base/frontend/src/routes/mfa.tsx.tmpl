@@ -35,17 +35,38 @@ function safeReturnTo(value: string | undefined): string {
 }
 
 export const Route = createFileRoute('/mfa')({
+  server: {
+    handlers: {
+      POST: async ({ request }) => {
+        const form = await request.formData()
+        const kind = form.get('kind')
+        if (kind !== 'totp' && kind !== 'recovery') return new Response('Invalid verification method', { status: 400 })
+        const value = (key: string) => {
+          const entry = form.get(key)
+          return typeof entry === 'string' ? entry : ''
+        }
+        const returnTo = safeReturnTo(value('returnTo'))
+        const data = { code: value('code'), csrf: value('csrf'), returnTo }
+        const result = kind === 'totp' ? await verifyMFATOTP({ data }) : await verifyMFARecovery({ data })
+        const location = result.outcome === 'signed_in' ? safeReturnTo(result.returnTo)
+          : result.outcome === 'challenge_ended' ? '/login?mfa=ended'
+          : `/mfa?return_to=${encodeURIComponent(returnTo)}&error=${kind}`
+        return new Response(null, { status: 303, headers: { Location: location, 'Cache-Control': 'private, no-store' } })
+      },
+    },
+  },
   validateSearch: (search: Record<string, unknown>) => ({
     return_to: typeof search.return_to === 'string' ? search.return_to : undefined,
+    error: search.error === 'totp' || search.error === 'recovery' ? search.error : undefined,
   }),
-  loaderDeps: ({ search }) => ({ returnTo: search.return_to }),
+  loaderDeps: ({ search }) => ({ returnTo: search.return_to, error: search.error }),
   loader: async ({ deps }) => {
     const returnTo = safeReturnTo(deps.returnTo)
     const { shell } = await loadShellContext({ data: {} })
     if (shell) throw redirect({ href: returnTo })
     const loaded = await loadMFAContext()
     if (loaded.outcome === 'challenge_ended') throw redirect({ href: '/login?mfa=ended' })
-    return { ...loaded, returnTo }
+    return { ...loaded, returnTo, error: deps.error }
   },
   head: () => ({ meta: [{ title: 'Multi-factor authentication' }] }),
   component: MFAChallenge,
@@ -83,8 +104,8 @@ function passkeyRequestJSON(value: unknown): PasskeyRequestJSON | null {
 }
 
 function MFAChallenge() {
-  const { context, csrf, returnTo } = Route.useLoaderData()
-  const [error, setError] = useState<string | null>(null)
+  const { context, csrf, returnTo, error: initialError } = Route.useLoaderData()
+  const [error, setError] = useState<string | null>(initialError === 'totp' ? TOTP_ERROR : initialError === 'recovery' ? RECOVERY_ERROR : null)
   const [busy, setBusy] = useState<BusyMethod | null>(null)
   const errorRef = useRef<HTMLDivElement>(null)
   const busyRef = useRef(false)
@@ -255,7 +276,10 @@ function MFAChallenge() {
                 Authenticator app
               </h2>
               <p className="mt-1">Enter the current code from your authenticator app.</p>
-              <form className="mt-2" onSubmit={onCodeSubmit('totp', TOTP_ERROR)} aria-busy={busy === 'totp'}>
+              <form method="post" action="/mfa" className="mt-2" onSubmit={onCodeSubmit('totp', TOTP_ERROR)} aria-busy={busy === 'totp'}>
+                <input type="hidden" name="kind" value="totp" />
+                <input type="hidden" name="csrf" value={csrf} />
+                <input type="hidden" name="returnTo" value={returnTo} />
                 <label className="form-control mt-2 w-full" htmlFor="totp-code">
                   <span className="label-text pb-1 font-semibold">Authenticator code</span>
                   <input
@@ -285,7 +309,10 @@ function MFAChallenge() {
                 Use a recovery code
               </h2>
               <p className="mt-1">Each recovery code works once. Use one if you cannot access your other method.</p>
-              <form className="mt-2" onSubmit={onCodeSubmit('recovery', RECOVERY_ERROR)} aria-busy={busy === 'recovery'}>
+              <form method="post" action="/mfa" className="mt-2" onSubmit={onCodeSubmit('recovery', RECOVERY_ERROR)} aria-busy={busy === 'recovery'}>
+                <input type="hidden" name="kind" value="recovery" />
+                <input type="hidden" name="csrf" value={csrf} />
+                <input type="hidden" name="returnTo" value={returnTo} />
                 <label className="form-control mt-2 w-full" htmlFor="recovery-code">
                   <span className="label-text pb-1 font-semibold">Recovery code</span>
                   <input

@@ -1,20 +1,23 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
-import { requestPasswordReset } from '../server/password-reset'
+import { handlePasswordResetForm, requestPasswordReset } from '../server/password-reset'
 
 const INVALID_EMAIL = 'Enter a valid email address.'
 const GENERIC_ERROR = 'Unable to send the reset email. Please try again.'
 
 export const Route = createFileRoute('/password-reset')({
+  validateSearch: (search: Record<string, unknown>) => ({ state: typeof search.state === 'string' ? search.state : '' }),
+  server: { handlers: { POST: ({ request }) => handlePasswordResetForm(request) } },
   head: () => ({ meta: [{ title: 'Reset password' }] }),
   component: PasswordResetRequest,
 })
 
 function PasswordResetRequest() {
+  const { state } = Route.useSearch()
   const [email, setEmail] = useState('')
-  const [fieldError, setFieldError] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [submitted, setSubmitted] = useState(false)
+  const [fieldError, setFieldError] = useState<string | null>(state === 'invalid' ? INVALID_EMAIL : null)
+  const [error, setError] = useState<string | null>(state === 'error' ? GENERIC_ERROR : null)
+  const [submitted, setSubmitted] = useState(state === 'sent')
   const [submitting, setSubmitting] = useState(false)
   const emailRef = useRef<HTMLInputElement>(null)
   const errorRef = useRef<HTMLDivElement>(null)
@@ -95,7 +98,7 @@ function PasswordResetRequest() {
                   <span>{error}</span>
                 </div>
               ) : null}
-              <form className="mt-4" onSubmit={onSubmit} aria-busy={submitting} noValidate>
+              <form className="mt-4" action="/password-reset" method="post" onSubmit={onSubmit} aria-busy={submitting}>
                 <label className="form-control mt-4 w-full" htmlFor="email">
                   <span className="label-text pb-1 font-semibold">Email</span>
                   <input
