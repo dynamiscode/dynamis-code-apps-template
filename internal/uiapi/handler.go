@@ -52,6 +52,9 @@ type Handler struct {
 	workspaceExport       workspaceExportService
 	catalog               workspaceCatalogService
 	catalogCurrencies     workspaceCatalogCurrencies
+	paymentMethods        paymentMethodService
+	transactionSettings   transactionSettingsService
+	expenseCategories     expenseCategoryService
 }
 
 // Option configures optional Handler dependencies.
@@ -169,6 +172,21 @@ func WithCatalog(catalog workspaceCatalogService, currencies workspaceCatalogCur
 func WithWorkspaceExport(service workspaceExportService) Option {
 	return func(h *Handler) { h.workspaceExport = service }
 }
+
+// WithPaymentMethods enables the payment-methods operations backed by the
+// transactions service. Without it the operations stay unavailable (404),
+// matching the legacy page when no transactions service is composed.
+func WithPaymentMethods(service paymentMethodService) Option {
+	return func(h *Handler) { h.paymentMethods = service }
+}
+
+// WithTransactionSettings enables the transaction settings overview
+// backed by the transactions service. Without it the operation stays
+// unavailable (404), matching the legacy page when no transactions
+// service is composed.
+func WithTransactionSettings(service transactionSettingsService) Option {
+	return func(h *Handler) { h.transactionSettings = service }
+}
 func New(auth *identity.Service, serviceCredential, publicOrigin string, opts ...Option) http.Handler {
 	return newHandler(auth, nil, serviceCredential, publicOrigin, opts)
 }
@@ -270,6 +288,20 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 	if h.workspaceExport != nil {
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/export", h.workspaceExportSettings)
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/export/download", h.workspaceExportDownload)
+	}
+	if h.paymentMethods != nil {
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/transactions/payment-methods", h.workspacePaymentMethods)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/transactions/payment-methods", h.saveWorkspacePaymentMethod)
+	}
+	mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/audit", h.workspaceAuditHistory)
+	if h.transactionSettings != nil {
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/transactions", h.workspaceTransactionSettings)
+	}
+	if h.expenseCategories != nil {
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/transactions/categories", h.expenseCategoriesContext)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/transactions/categories", h.createExpenseCategory)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/transactions/categories/{categoryId}/rename", h.renameExpenseCategory)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/transactions/categories/{categoryId}/archive", h.archiveExpenseCategory)
 	}
 	mux.HandleFunc("PATCH "+prefix+"/workspaces/{workspaceId}/settings/general", h.updateWorkspaceGeneralSettings)
 	mux.HandleFunc("PATCH "+prefix+"/workspaces/{workspaceId}/settings/general/notification-preferences", h.updateWorkspaceGeneralNotificationPreference)

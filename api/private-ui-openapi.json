@@ -8115,8 +8115,7 @@
           }
         }
       }
-    }
-,
+    },
     "/workspaces/{workspaceId}/catalog/{entryId}/edit": {
       "post": {
         "operationId": "updateWorkspaceCatalogEntry",
@@ -8201,8 +8200,7 @@
           }
         }
       }
-    }
-,
+    },
     "/workspaces/{workspaceId}/catalog/{entryId}/archive": {
       "post": {
         "operationId": "archiveWorkspaceCatalogEntry",
@@ -8287,8 +8285,7 @@
           }
         }
       }
-    }
-,
+    },
     "/workspaces/{workspaceId}/catalog/{entryId}/delete": {
       "post": {
         "operationId": "deleteWorkspaceCatalogEntry",
@@ -8373,8 +8370,7 @@
           }
         }
       }
-    }
-,
+    },
     "/workspaces/{workspaceId}/catalog/{entryId}/prices": {
       "post": {
         "operationId": "addWorkspaceCatalogPrice",
@@ -8459,8 +8455,7 @@
           }
         }
       }
-    }
-,
+    },
     "/workspaces/{workspaceId}/catalog/{entryId}/prices/{priceId}/edit": {
       "post": {
         "operationId": "updateWorkspaceCatalogPrice",
@@ -8553,8 +8548,7 @@
           }
         }
       }
-    }
-,
+    },
     "/workspaces/{workspaceId}/catalog/{entryId}/prices/{priceId}/delete": {
       "post": {
         "operationId": "deleteWorkspaceCatalogPrice",
@@ -8640,6 +8634,517 @@
             "$ref": "#/components/responses/Problem"
           },
           "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/settings/transactions/payment-methods": {
+      "get": {
+        "operationId": "getWorkspacePaymentMethods",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Payment method administration facts from Go",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspacePaymentMethodsContext"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "post": {
+        "operationId": "saveWorkspacePaymentMethod",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveWorkspacePaymentMethodRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Payment method updated, or a concealed blind-writer success with a null method",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaveWorkspacePaymentMethodResult"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Payment method created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaveWorkspacePaymentMethodResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/settings/audit": {
+      "get": {
+        "operationId": "getWorkspaceAuditHistory",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bounded newest-first audit history for an audit:read holder; actor emails only when the caller can read members",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditHistoryContext"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/settings/transactions": {
+      "get": {
+        "operationId": "getTransactionSettings",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Transaction settings overview facts for a workspace member with a payment-method or expense-category permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransactionSettingsContext"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/settings/transactions/categories": {
+      "get": {
+        "operationId": "getExpenseCategories",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Expense category facts from Go",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExpenseCategoriesContext"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createExpenseCategory",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "categoryId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeExpenseCategoryRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Expense category created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeExpenseCategoryResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/schemas/ExpenseCategoryValidationProblem"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/settings/transactions/categories/{categoryId}/rename": {
+      "post": {
+        "operationId": "renameExpenseCategory",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "categoryId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeExpenseCategoryRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Expense category renamed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeExpenseCategoryResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/schemas/ExpenseCategoryValidationProblem"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/settings/transactions/categories/{categoryId}/archive": {
+      "post": {
+        "operationId": "archiveExpenseCategory",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "categoryId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Expense category archived",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeExpenseCategoryResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
             "$ref": "#/components/responses/Problem"
           },
           "500": {
@@ -14415,376 +14920,694 @@
           }
         }
       },
-    "CatalogPrice": {
-      "type": "object",
-      "required": [
-        "id",
-        "revision",
-        "mode",
-        "currency",
-        "variant",
-        "eligibility"
-      ],
-      "properties": {
-        "id": {
-          "type": "string"
-        },
-        "revision": {
-          "type": "integer"
-        },
-        "mode": {
-          "type": "string"
-        },
-        "amount": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "currency": {
-          "type": "string"
-        },
-        "variant": {
-          "type": "string"
-        },
-        "eligibility": {
-          "type": "string"
+      "CatalogPrice": {
+        "type": "object",
+        "required": [
+          "id",
+          "revision",
+          "mode",
+          "currency",
+          "variant",
+          "eligibility"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "amount": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "currency": {
+            "type": "string"
+          },
+          "variant": {
+            "type": "string"
+          },
+          "eligibility": {
+            "type": "string"
+          }
         }
-      }
-    }
-,
-    "CatalogEntry": {
-      "type": "object",
-      "required": [
-        "id",
-        "name",
-        "revision",
-        "archived",
-        "prices"
-      ],
-      "properties": {
-        "id": {
-          "type": "string"
-        },
-        "name": {
-          "type": "string"
-        },
-        "durationMinutes": {
-          "type": [
-            "integer",
-            "null"
-          ]
-        },
-        "revision": {
-          "type": "integer"
-        },
-        "archived": {
-          "type": "boolean"
-        },
-        "prices": {
-          "type": "array",
-          "items": {
+      },
+      "CatalogEntry": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "revision",
+          "archived",
+          "prices"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "durationMinutes": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "archived": {
+            "type": "boolean"
+          },
+          "prices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogPrice"
+            }
+          }
+        }
+      },
+      "CatalogCurrency": {
+        "type": "object",
+        "required": [
+          "code",
+          "decimals",
+          "default"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "decimals": {
+            "type": "integer"
+          },
+          "default": {
+            "type": "boolean"
+          }
+        }
+      },
+      "WorkspaceCatalogContext": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "catalogEnabled",
+          "canRead",
+          "canCreate",
+          "canUpdate",
+          "canArchive",
+          "canRestore",
+          "canDelete",
+          "canPriceCreate",
+          "canPriceUpdate",
+          "canPriceDelete",
+          "entries",
+          "currencies"
+        ],
+        "properties": {
+          "workspaceId": {
+            "type": "integer"
+          },
+          "catalogEnabled": {
+            "type": "boolean"
+          },
+          "canRead": {
+            "type": "boolean"
+          },
+          "canCreate": {
+            "type": "boolean"
+          },
+          "canUpdate": {
+            "type": "boolean"
+          },
+          "canArchive": {
+            "type": "boolean"
+          },
+          "canRestore": {
+            "type": "boolean"
+          },
+          "canDelete": {
+            "type": "boolean"
+          },
+          "canPriceCreate": {
+            "type": "boolean"
+          },
+          "canPriceUpdate": {
+            "type": "boolean"
+          },
+          "canPriceDelete": {
+            "type": "boolean"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogEntry"
+            }
+          },
+          "currencies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogCurrency"
+            }
+          }
+        }
+      },
+      "CatalogPriceInput": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "type": "string"
+          },
+          "amount": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "currency": {
+            "type": "string"
+          },
+          "variant": {
+            "type": "string"
+          },
+          "eligibility": {
+            "type": "string"
+          }
+        }
+      },
+      "CreateCatalogEntryRequest": {
+        "type": "object",
+        "required": [
+          "name",
+          "price"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "durationMinutes": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "price": {
+            "$ref": "#/components/schemas/CatalogPriceInput"
+          }
+        }
+      },
+      "UpdateCatalogEntryRequest": {
+        "type": "object",
+        "required": [
+          "name",
+          "revision"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "durationMinutes": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "revision": {
+            "type": "integer"
+          }
+        }
+      },
+      "ArchiveCatalogEntryRequest": {
+        "type": "object",
+        "required": [
+          "archived"
+        ],
+        "properties": {
+          "archived": {
+            "type": "boolean"
+          }
+        }
+      },
+      "DeleteCatalogEntryRequest": {
+        "type": "object",
+        "required": [
+          "confirm"
+        ],
+        "properties": {
+          "confirm": {
+            "type": "boolean"
+          }
+        }
+      },
+      "UpdateCatalogPriceRequest": {
+        "type": "object",
+        "required": [
+          "revision"
+        ],
+        "properties": {
+          "mode": {
+            "type": "string"
+          },
+          "amount": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "currency": {
+            "type": "string"
+          },
+          "variant": {
+            "type": "string"
+          },
+          "eligibility": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          }
+        }
+      },
+      "DeleteCatalogPriceRequest": {
+        "type": "object"
+      },
+      "CatalogEntryResult": {
+        "type": "object",
+        "required": [
+          "entry"
+        ],
+        "properties": {
+          "entry": {
+            "$ref": "#/components/schemas/CatalogEntry"
+          }
+        }
+      },
+      "CatalogPriceResult": {
+        "type": "object",
+        "required": [
+          "price"
+        ],
+        "properties": {
+          "price": {
             "$ref": "#/components/schemas/CatalogPrice"
           }
         }
-      }
-    }
-,
-    "CatalogCurrency": {
-      "type": "object",
-      "required": [
-        "code",
-        "decimals",
-        "default"
-      ],
-      "properties": {
-        "code": {
-          "type": "string"
-        },
-        "decimals": {
-          "type": "integer"
-        },
-        "default": {
-          "type": "boolean"
-        }
-      }
-    }
-,
-    "WorkspaceCatalogContext": {
-      "type": "object",
-      "required": [
-        "workspaceId",
-        "catalogEnabled",
-        "canRead",
-        "canCreate",
-        "canUpdate",
-        "canArchive",
-        "canRestore",
-        "canDelete",
-        "canPriceCreate",
-        "canPriceUpdate",
-        "canPriceDelete",
-        "entries",
-        "currencies"
-      ],
-      "properties": {
-        "workspaceId": {
-          "type": "integer"
-        },
-        "catalogEnabled": {
-          "type": "boolean"
-        },
-        "canRead": {
-          "type": "boolean"
-        },
-        "canCreate": {
-          "type": "boolean"
-        },
-        "canUpdate": {
-          "type": "boolean"
-        },
-        "canArchive": {
-          "type": "boolean"
-        },
-        "canRestore": {
-          "type": "boolean"
-        },
-        "canDelete": {
-          "type": "boolean"
-        },
-        "canPriceCreate": {
-          "type": "boolean"
-        },
-        "canPriceUpdate": {
-          "type": "boolean"
-        },
-        "canPriceDelete": {
-          "type": "boolean"
-        },
-        "entries": {
-          "type": "array",
-          "items": {
-            "$ref": "#/components/schemas/CatalogEntry"
-          }
-        },
-        "currencies": {
-          "type": "array",
-          "items": {
-            "$ref": "#/components/schemas/CatalogCurrency"
+      },
+      "UpdateCatalogEntryResult": {
+        "type": "object",
+        "required": [
+          "updated"
+        ],
+        "properties": {
+          "updated": {
+            "type": "boolean"
           }
         }
-      }
-    }
-,
-    "CatalogPriceInput": {
-      "type": "object",
-      "properties": {
-        "mode": {
-          "type": "string"
-        },
-        "amount": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "currency": {
-          "type": "string"
-        },
-        "variant": {
-          "type": "string"
-        },
-        "eligibility": {
-          "type": "string"
+      },
+      "ArchiveCatalogEntryResult": {
+        "type": "object",
+        "required": [
+          "archived"
+        ],
+        "properties": {
+          "archived": {
+            "type": "boolean"
+          }
         }
-      }
-    }
-,
-    "CreateCatalogEntryRequest": {
-      "type": "object",
-      "required": [
-        "name",
-        "price"
-      ],
-      "properties": {
-        "name": {
-          "type": "string"
+      },
+      "DeleteCatalogEntryResult": {
+        "type": "object",
+        "required": [
+          "deleted"
+        ],
+        "properties": {
+          "deleted": {
+            "type": "boolean"
+          }
+        }
+      },
+      "UpdateCatalogPriceResult": {
+        "type": "object",
+        "required": [
+          "updated"
+        ],
+        "properties": {
+          "updated": {
+            "type": "boolean"
+          }
+        }
+      },
+      "DeleteCatalogPriceResult": {
+        "type": "object",
+        "required": [
+          "deleted"
+        ],
+        "properties": {
+          "deleted": {
+            "type": "boolean"
+          }
+        }
+      },
+      "WorkspacePaymentMethod": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "enabled"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          }
         },
-        "durationMinutes": {
-          "type": [
-            "integer",
-            "null"
-          ]
+        "additionalProperties": false
+      },
+      "WorkspacePaymentMethodsContext": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "canRead",
+          "canCreate",
+          "canUpdate",
+          "methods"
+        ],
+        "properties": {
+          "workspaceId": {
+            "type": "integer"
+          },
+          "canRead": {
+            "type": "boolean"
+          },
+          "canCreate": {
+            "type": "boolean"
+          },
+          "canUpdate": {
+            "type": "boolean"
+          },
+          "methods": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspacePaymentMethod"
+            }
+          }
         },
-        "price": {
-          "$ref": "#/components/schemas/CatalogPriceInput"
-        }
-      }
-    }
-,
-    "UpdateCatalogEntryRequest": {
-      "type": "object",
-      "required": [
-        "name",
-        "revision"
-      ],
-      "properties": {
-        "name": {
-          "type": "string"
+        "additionalProperties": false
+      },
+      "SaveWorkspacePaymentMethodRequest": {
+        "type": "object",
+        "required": [
+          "name",
+          "enabled"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          }
         },
-        "durationMinutes": {
-          "type": [
-            "integer",
-            "null"
-          ]
+        "additionalProperties": false
+      },
+      "SaveWorkspacePaymentMethodResult": {
+        "type": "object",
+        "required": [
+          "method"
+        ],
+        "properties": {
+          "method": {
+            "nullable": true,
+            "$ref": "#/components/schemas/WorkspacePaymentMethod"
+          }
         },
-        "revision": {
-          "type": "integer"
+        "additionalProperties": false
+      },
+      "AuditHistoryEvent": {
+        "type": "object",
+        "required": [
+          "createdAt",
+          "eventType",
+          "actorUserId",
+          "actorEmail",
+          "authMethod",
+          "action",
+          "outcome",
+          "targetType",
+          "targetLabel",
+          "categoryName",
+          "categoryPreviousName",
+          "categoryNewName"
+        ],
+        "properties": {
+          "createdAt": {
+            "type": "string"
+          },
+          "eventType": {
+            "type": "string"
+          },
+          "actorUserId": {
+            "type": "integer"
+          },
+          "actorEmail": {
+            "type": "string"
+          },
+          "authMethod": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "targetType": {
+            "type": "string"
+          },
+          "targetLabel": {
+            "type": "string"
+          },
+          "categoryName": {
+            "type": "string"
+          },
+          "categoryPreviousName": {
+            "type": "string"
+          },
+          "categoryNewName": {
+            "type": "string"
+          }
         }
-      }
-    }
-,
-    "ArchiveCatalogEntryRequest": {
-      "type": "object",
-      "required": [
-        "archived"
-      ],
-      "properties": {
-        "archived": {
-          "type": "boolean"
+      },
+      "AuditHistoryContext": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "events"
+        ],
+        "properties": {
+          "workspaceId": {
+            "type": "integer"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditHistoryEvent"
+            }
+          }
         }
-      }
-    }
-,
-    "DeleteCatalogEntryRequest": {
-      "type": "object",
-      "required": [
-        "confirm"
-      ],
-      "properties": {
-        "confirm": {
-          "type": "boolean"
+      },
+      "TransactionSettingsContext": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "workspaceName",
+          "transactionsEnabled",
+          "canReadMethods",
+          "canCreateMethod",
+          "canUpdateMethod",
+          "canReadCategories",
+          "canCreateCategory",
+          "canUpdateCategory",
+          "canArchiveCategory"
+        ],
+        "properties": {
+          "workspaceId": {
+            "type": "integer"
+          },
+          "workspaceName": {
+            "type": "string"
+          },
+          "transactionsEnabled": {
+            "type": "boolean"
+          },
+          "canReadMethods": {
+            "type": "boolean"
+          },
+          "canCreateMethod": {
+            "type": "boolean"
+          },
+          "canUpdateMethod": {
+            "type": "boolean"
+          },
+          "canReadCategories": {
+            "type": "boolean"
+          },
+          "canCreateCategory": {
+            "type": "boolean"
+          },
+          "canUpdateCategory": {
+            "type": "boolean"
+          },
+          "canArchiveCategory": {
+            "type": "boolean"
+          }
         }
-      }
-    }
-,
-    "UpdateCatalogPriceRequest": {
-      "type": "object",
-      "required": [
-        "revision"
-      ],
-      "properties": {
-        "mode": {
-          "type": "string"
+      },
+      "ExpenseCategoryItem": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "archived"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "archived": {
+            "type": "boolean"
+          }
         },
-        "amount": {
-          "type": [
-            "string",
-            "null"
-          ]
+        "additionalProperties": false
+      },
+      "ExpenseCategoriesContext": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "canRead",
+          "canCreate",
+          "canUpdate",
+          "canArchive",
+          "categories"
+        ],
+        "properties": {
+          "workspaceId": {
+            "type": "integer"
+          },
+          "canRead": {
+            "type": "boolean"
+          },
+          "canCreate": {
+            "type": "boolean"
+          },
+          "canUpdate": {
+            "type": "boolean"
+          },
+          "canArchive": {
+            "type": "boolean"
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExpenseCategoryItem"
+            }
+          }
         },
-        "currency": {
-          "type": "string"
+        "additionalProperties": false
+      },
+      "ChangeExpenseCategoryRequest": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          }
         },
-        "variant": {
-          "type": "string"
+        "additionalProperties": false
+      },
+      "ChangeExpenseCategoryResult": {
+        "type": "object",
+        "required": [
+          "saved"
+        ],
+        "properties": {
+          "category": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExpenseCategoryItem"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "saved": {
+            "type": "boolean"
+          }
         },
-        "eligibility": {
-          "type": "string"
+        "additionalProperties": false
+      },
+      "ExpenseCategoryValidationProblem": {
+        "type": "object",
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "code",
+          "requestId",
+          "fields"
+        ],
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "fields": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
         },
-        "revision": {
-          "type": "integer"
-        }
+        "additionalProperties": false
       }
-    }
-,
-    "DeleteCatalogPriceRequest": {
-      "type": "object"
-    }
-,
-    "CatalogEntryResult": {
-      "type": "object",
-      "required": [
-        "entry"
-      ],
-      "properties": {
-        "entry": {
-          "$ref": "#/components/schemas/CatalogEntry"
-        }
-      }
-    }
-,
-    "CatalogPriceResult": {
-      "type": "object",
-      "required": [
-        "price"
-      ],
-      "properties": {
-        "price": {
-          "$ref": "#/components/schemas/CatalogPrice"
-        }
-      }
-    }
-,
-    "UpdateCatalogEntryResult": {
-      "type": "object",
-      "required": [
-        "updated"
-      ],
-      "properties": {
-        "updated": {
-          "type": "boolean"
-        }
-      }
-    }
-,
-    "ArchiveCatalogEntryResult": {
-      "type": "object",
-      "required": [
-        "archived"
-      ],
-      "properties": {
-        "archived": {
-          "type": "boolean"
-        }
-      }
-    }
-,
-    "DeleteCatalogEntryResult": {
-      "type": "object",
-      "required": [
-        "deleted"
-      ],
-      "properties": {
-        "deleted": {
-          "type": "boolean"
-        }
-      }
-    }
-,
-    "UpdateCatalogPriceResult": {
-      "type": "object",
-      "required": [
-        "updated"
-      ],
-      "properties": {
-        "updated": {
-          "type": "boolean"
-        }
-      }
-    }
-,
-    "DeleteCatalogPriceResult": {
-      "type": "object",
-      "required": [
-        "deleted"
-      ],
-      "properties": {
-        "deleted": {
-          "type": "boolean"
-        }
-      }
-    }
     },
     "responses": {
       "Problem": {
