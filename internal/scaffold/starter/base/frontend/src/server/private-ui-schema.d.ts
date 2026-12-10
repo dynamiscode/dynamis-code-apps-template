@@ -2805,6 +2805,134 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/engagements/{engagementId}/detail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getEngagementDetail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/engagements/{engagementId}/detail/name": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["setEngagementDetailName"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/engagements/{engagementId}/detail/notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["setEngagementDetailNotes"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/engagements/{engagementId}/detail/stage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["moveEngagementDetail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/engagements/{engagementId}/detail/next-action": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["setEngagementNextActionDetail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/engagements/{engagementId}/detail/quote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["setEngagementDetailQuote"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/engagements/{engagementId}/detail/agreement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["setEngagementDetailAgreement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/engagements/{engagementId}/detail/assignee": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["setEngagementDetailAssignee"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -5084,6 +5212,122 @@ export interface components {
             engagementId: string;
             stageId: string;
             saved: boolean;
+        };
+        EngagementDetailNextAction: {
+            text: string;
+            dueDate: string;
+            ownerId: number;
+            version: number;
+        };
+        EngagementDetailQuote: {
+            status: string;
+            amount: string;
+            dateSent: string;
+        };
+        EngagementDetailAgreement: {
+            recorded: boolean;
+            fileId: string;
+        };
+        EngagementDetailEngagement: {
+            id: string;
+            name: string;
+            clientId: string;
+            clientName: string;
+            stageId: string;
+            notes: string;
+            notesRevision: string;
+            nextAction: components["schemas"]["EngagementDetailNextAction"];
+            actionVersion: number;
+            quote: components["schemas"]["EngagementDetailQuote"];
+            assigneeId: number;
+            agreement: components["schemas"]["EngagementDetailAgreement"];
+        };
+        EngagementDetailStage: {
+            id: string;
+            name: string;
+            kind: string;
+            archived: boolean;
+        };
+        EngagementDetailMember: {
+            id: number;
+            email: string;
+        };
+        EngagementDetailActivityEntry: {
+            kind: string;
+            text: string;
+            dueDate: string;
+            ownerName: string;
+            outcome: string;
+            actorName: string;
+            createdAt: string;
+            fromStageId: string;
+            toStageId: string;
+        };
+        EngagementDetailFile: {
+            id: string;
+            name: string;
+        };
+        EngagementDetailContext: {
+            workspaceId: number;
+            locale: string;
+            engagement: components["schemas"]["EngagementDetailEngagement"];
+            canUpdate: boolean;
+            canReadStages: boolean;
+            stages: components["schemas"]["EngagementDetailStage"][];
+            members: components["schemas"]["EngagementDetailMember"][];
+            activity: components["schemas"]["EngagementDetailActivityEntry"][];
+            activityPage: number;
+            activityHasMore: boolean;
+            agreementFiles: components["schemas"]["EngagementDetailFile"][];
+            agreementFilesAvailable: boolean;
+            agreementFilesPage: number;
+            agreementFilesTotal: number;
+        };
+        EngagementDetailResult: {
+            engagementId: string;
+            saved: boolean;
+        };
+        SetEngagementNameRequest: {
+            name: string;
+        };
+        SetEngagementNotesRequest: {
+            notes: string;
+            revision: string;
+        };
+        MoveEngagementDetailRequest: {
+            stageId: string;
+            expectedStageId: string;
+        };
+        SetEngagementNextActionRequest: {
+            text: string;
+            dueDate: string;
+            ownerId: number;
+            version: number;
+            clear: boolean;
+        };
+        SetEngagementQuoteRequest: {
+            status: string;
+            amount: string;
+            dateSent: string;
+        };
+        SetEngagementAgreementRequest: {
+            recorded: boolean;
+            fileId: string;
+        };
+        SetEngagementAssigneeRequest: {
+            assigneeId: number;
+        };
+        EngagementDetailValidationProblem: {
+            type: string;
+            title: string;
+            status: number;
+            detail: string;
+            instance: string;
+            code: string;
+            requestId: string;
+            fields?: {
+                [key: string]: string;
+            };
         };
     };
     responses: {
@@ -11376,6 +11620,292 @@ export interface operations {
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getEngagementDetail: {
+        parameters: {
+            query?: {
+                activity_page?: number;
+                agreement_page?: number;
+            };
+            header?: never;
+            path: {
+                workspaceId: number;
+                engagementId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Engagement detail with stage, activity, action, quote, agreement, and assignee facts (engagements:read holders only) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EngagementDetailContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    setEngagementDetailName: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                engagementId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetEngagementNameRequest"];
+            };
+        };
+        responses: {
+            /** @description Engagement renamed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EngagementDetailResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["schemas"]["EngagementDetailValidationProblem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    setEngagementDetailNotes: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                engagementId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetEngagementNotesRequest"];
+            };
+        };
+        responses: {
+            /** @description Engagement notes saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EngagementDetailResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["schemas"]["EngagementDetailValidationProblem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    moveEngagementDetail: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                engagementId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MoveEngagementDetailRequest"];
+            };
+        };
+        responses: {
+            /** @description Engagement moved to the target stage */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EngagementDetailResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["schemas"]["EngagementDetailValidationProblem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    setEngagementNextActionDetail: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                engagementId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetEngagementNextActionRequest"];
+            };
+        };
+        responses: {
+            /** @description Engagement next action saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EngagementDetailResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["schemas"]["EngagementDetailValidationProblem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    setEngagementDetailQuote: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                engagementId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetEngagementQuoteRequest"];
+            };
+        };
+        responses: {
+            /** @description Engagement quote saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EngagementDetailResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["schemas"]["EngagementDetailValidationProblem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    setEngagementDetailAgreement: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                engagementId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetEngagementAgreementRequest"];
+            };
+        };
+        responses: {
+            /** @description Engagement agreement saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EngagementDetailResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["schemas"]["EngagementDetailValidationProblem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    setEngagementDetailAssignee: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                engagementId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetEngagementAssigneeRequest"];
+            };
+        };
+        responses: {
+            /** @description Engagement assignee saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EngagementDetailResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["schemas"]["EngagementDetailValidationProblem"];
             500: components["responses"]["Problem"];
         };
     };

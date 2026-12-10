@@ -47,6 +47,7 @@ import { Route as WorkspacesWorkspaceIdClientsClientIdRouteImport } from './rout
 import { Route as WorkspacesWorkspaceIdClientsNewRouteImport } from './routes/workspaces/$workspaceId/clients/new'
 import { Route as WorkspacesWorkspaceIdClientsResultRouteImport } from './routes/workspaces/$workspaceId/clients/result'
 import { Route as WorkspacesWorkspaceIdEngagementsIndexRouteImport } from './routes/workspaces/$workspaceId/engagements/index'
+import { Route as WorkspacesWorkspaceIdEngagementsEngagementIdRouteImport } from './routes/workspaces/$workspaceId/engagements/$engagementId'
 import { Route as WorkspacesWorkspaceIdEngagementsBoardRouteImport } from './routes/workspaces/$workspaceId/engagements/board'
 import { Route as WorkspacesWorkspaceIdEngagementsNewRouteImport } from './routes/workspaces/$workspaceId/engagements/new'
 import { Route as WorkspacesWorkspaceIdSettingsIndexRouteImport } from './routes/workspaces/$workspaceId/settings/index'
@@ -291,6 +292,12 @@ const WorkspacesWorkspaceIdEngagementsIndexRoute =
   WorkspacesWorkspaceIdEngagementsIndexRouteImport.update({
     id: '/',
     path: '/',
+    getParentRoute: () => WorkspacesWorkspaceIdEngagementsRouteRoute,
+  } as any)
+const WorkspacesWorkspaceIdEngagementsEngagementIdRoute =
+  WorkspacesWorkspaceIdEngagementsEngagementIdRouteImport.update({
+    id: '/$engagementId',
+    path: '/$engagementId',
     getParentRoute: () => WorkspacesWorkspaceIdEngagementsRouteRoute,
   } as any)
 const WorkspacesWorkspaceIdEngagementsBoardRoute =
@@ -574,6 +581,7 @@ export interface FileRoutesByFullPath {
   '/workspaces/$workspaceId/clients/$clientId': typeof WorkspacesWorkspaceIdClientsClientIdRoute
   '/workspaces/$workspaceId/clients/new': typeof WorkspacesWorkspaceIdClientsNewRoute
   '/workspaces/$workspaceId/clients/result': typeof WorkspacesWorkspaceIdClientsResultRoute
+  '/workspaces/$workspaceId/engagements/$engagementId': typeof WorkspacesWorkspaceIdEngagementsEngagementIdRoute
   '/workspaces/$workspaceId/engagements/board': typeof WorkspacesWorkspaceIdEngagementsBoardRoute
   '/workspaces/$workspaceId/engagements/new': typeof WorkspacesWorkspaceIdEngagementsNewRoute
   '/workspaces/$workspaceId/settings/audit': typeof WorkspacesWorkspaceIdSettingsAuditRoute
@@ -646,6 +654,7 @@ export interface FileRoutesByTo {
   '/workspaces/$workspaceId/clients/$clientId': typeof WorkspacesWorkspaceIdClientsClientIdRoute
   '/workspaces/$workspaceId/clients/new': typeof WorkspacesWorkspaceIdClientsNewRoute
   '/workspaces/$workspaceId/clients/result': typeof WorkspacesWorkspaceIdClientsResultRoute
+  '/workspaces/$workspaceId/engagements/$engagementId': typeof WorkspacesWorkspaceIdEngagementsEngagementIdRoute
   '/workspaces/$workspaceId/engagements/board': typeof WorkspacesWorkspaceIdEngagementsBoardRoute
   '/workspaces/$workspaceId/engagements/new': typeof WorkspacesWorkspaceIdEngagementsNewRoute
   '/workspaces/$workspaceId/settings/audit': typeof WorkspacesWorkspaceIdSettingsAuditRoute
@@ -724,6 +733,7 @@ export interface FileRoutesById {
   '/workspaces/$workspaceId/clients/$clientId': typeof WorkspacesWorkspaceIdClientsClientIdRoute
   '/workspaces/$workspaceId/clients/new': typeof WorkspacesWorkspaceIdClientsNewRoute
   '/workspaces/$workspaceId/clients/result': typeof WorkspacesWorkspaceIdClientsResultRoute
+  '/workspaces/$workspaceId/engagements/$engagementId': typeof WorkspacesWorkspaceIdEngagementsEngagementIdRoute
   '/workspaces/$workspaceId/engagements/board': typeof WorkspacesWorkspaceIdEngagementsBoardRoute
   '/workspaces/$workspaceId/engagements/new': typeof WorkspacesWorkspaceIdEngagementsNewRoute
   '/workspaces/$workspaceId/settings/audit': typeof WorkspacesWorkspaceIdSettingsAuditRoute
@@ -804,6 +814,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/clients/$clientId'
     | '/workspaces/$workspaceId/clients/new'
     | '/workspaces/$workspaceId/clients/result'
+    | '/workspaces/$workspaceId/engagements/$engagementId'
     | '/workspaces/$workspaceId/engagements/board'
     | '/workspaces/$workspaceId/engagements/new'
     | '/workspaces/$workspaceId/settings/audit'
@@ -876,6 +887,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/clients/$clientId'
     | '/workspaces/$workspaceId/clients/new'
     | '/workspaces/$workspaceId/clients/result'
+    | '/workspaces/$workspaceId/engagements/$engagementId'
     | '/workspaces/$workspaceId/engagements/board'
     | '/workspaces/$workspaceId/engagements/new'
     | '/workspaces/$workspaceId/settings/audit'
@@ -953,6 +965,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/clients/$clientId'
     | '/workspaces/$workspaceId/clients/new'
     | '/workspaces/$workspaceId/clients/result'
+    | '/workspaces/$workspaceId/engagements/$engagementId'
     | '/workspaces/$workspaceId/engagements/board'
     | '/workspaces/$workspaceId/engagements/new'
     | '/workspaces/$workspaceId/settings/audit'
@@ -1285,6 +1298,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspacesWorkspaceIdEngagementsIndexRouteImport
       parentRoute: typeof WorkspacesWorkspaceIdEngagementsRouteRoute
     }
+    '/workspaces/$workspaceId/engagements/$engagementId': {
+      id: '/workspaces/$workspaceId/engagements/$engagementId'
+      path: '/$engagementId'
+      fullPath: '/workspaces/$workspaceId/engagements/$engagementId'
+      preLoaderRoute: typeof WorkspacesWorkspaceIdEngagementsEngagementIdRouteImport
+      parentRoute: typeof WorkspacesWorkspaceIdEngagementsRouteRoute
+    }
     '/workspaces/$workspaceId/engagements/board': {
       id: '/workspaces/$workspaceId/engagements/board'
       path: '/board'
@@ -1610,6 +1630,7 @@ const WorkspacesWorkspaceIdClientsRouteRouteWithChildren =
   )
 
 interface WorkspacesWorkspaceIdEngagementsRouteRouteChildren {
+  WorkspacesWorkspaceIdEngagementsEngagementIdRoute: typeof WorkspacesWorkspaceIdEngagementsEngagementIdRoute
   WorkspacesWorkspaceIdEngagementsBoardRoute: typeof WorkspacesWorkspaceIdEngagementsBoardRoute
   WorkspacesWorkspaceIdEngagementsNewRoute: typeof WorkspacesWorkspaceIdEngagementsNewRoute
   WorkspacesWorkspaceIdEngagementsIndexRoute: typeof WorkspacesWorkspaceIdEngagementsIndexRoute
@@ -1617,6 +1638,8 @@ interface WorkspacesWorkspaceIdEngagementsRouteRouteChildren {
 
 const WorkspacesWorkspaceIdEngagementsRouteRouteChildren: WorkspacesWorkspaceIdEngagementsRouteRouteChildren =
   {
+    WorkspacesWorkspaceIdEngagementsEngagementIdRoute:
+      WorkspacesWorkspaceIdEngagementsEngagementIdRoute,
     WorkspacesWorkspaceIdEngagementsBoardRoute:
       WorkspacesWorkspaceIdEngagementsBoardRoute,
     WorkspacesWorkspaceIdEngagementsNewRoute:
