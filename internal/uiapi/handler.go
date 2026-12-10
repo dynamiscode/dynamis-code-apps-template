@@ -129,6 +129,8 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 	mux.HandleFunc("POST "+prefix+"/workspaces/recoverable/{workspaceId}/restore", h.restoreRecoverableWorkspace)
 	mux.HandleFunc("GET "+prefix+"/oauth/authorize", h.oauthAuthorizeContext)
 	mux.HandleFunc("POST "+prefix+"/oauth/authorize", h.oauthAuthorizeDecision)
+	mux.HandleFunc("GET "+prefix+"/notifications", h.listNotifications)
+	mux.HandleFunc("POST "+prefix+"/notifications/{notificationId}/read", h.markNotificationRead)
 	mux.HandleFunc(prefix+"/", func(w http.ResponseWriter, r *http.Request) {
 		writeProblem(w, http.StatusNotFound, "not-found", "The requested resource was not found.", requestID(r))
 	})

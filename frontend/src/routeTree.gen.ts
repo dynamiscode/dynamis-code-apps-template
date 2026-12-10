@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AccountRouteRouteImport } from './routes/account/route'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as MfaRouteImport } from './routes/mfa'
+import { Route as NotificationsRouteImport } from './routes/notifications'
 import { Route as PasswordResetRouteImport } from './routes/password-reset'
 import { Route as SetupRouteImport } from './routes/setup'
 import { Route as AccountIndexRouteImport } from './routes/account/index'
@@ -48,6 +49,11 @@ const LoginRoute = LoginRouteImport.update({
 const MfaRoute = MfaRouteImport.update({
   id: '/mfa',
   path: '/mfa',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const NotificationsRoute = NotificationsRouteImport.update({
+  id: '/notifications',
+  path: '/notifications',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PasswordResetRoute = PasswordResetRouteImport.update({
@@ -140,6 +146,7 @@ export interface FileRoutesByFullPath {
   '/account': typeof AccountRouteRouteWithChildren
   '/login': typeof LoginRoute
   '/mfa': typeof MfaRoute
+  '/notifications': typeof NotificationsRoute
   '/password-reset': typeof PasswordResetRouteWithChildren
   '/setup': typeof SetupRoute
   '/workspaces/$workspaceId': typeof WorkspacesWorkspaceIdRouteRouteWithChildren
@@ -161,6 +168,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
   '/mfa': typeof MfaRoute
+  '/notifications': typeof NotificationsRoute
   '/password-reset': typeof PasswordResetRouteWithChildren
   '/setup': typeof SetupRoute
   '/account/language': typeof AccountLanguageRoute
@@ -183,6 +191,7 @@ export interface FileRoutesById {
   '/account': typeof AccountRouteRouteWithChildren
   '/login': typeof LoginRoute
   '/mfa': typeof MfaRoute
+  '/notifications': typeof NotificationsRoute
   '/password-reset': typeof PasswordResetRouteWithChildren
   '/setup': typeof SetupRoute
   '/workspaces/$workspaceId': typeof WorkspacesWorkspaceIdRouteRouteWithChildren
@@ -207,6 +216,7 @@ export interface FileRouteTypes {
     | '/account'
     | '/login'
     | '/mfa'
+    | '/notifications'
     | '/password-reset'
     | '/setup'
     | '/workspaces/$workspaceId'
@@ -228,6 +238,7 @@ export interface FileRouteTypes {
     | '/'
     | '/login'
     | '/mfa'
+    | '/notifications'
     | '/password-reset'
     | '/setup'
     | '/account/language'
@@ -249,6 +260,7 @@ export interface FileRouteTypes {
     | '/account'
     | '/login'
     | '/mfa'
+    | '/notifications'
     | '/password-reset'
     | '/setup'
     | '/workspaces/$workspaceId'
@@ -272,6 +284,7 @@ export interface RootRouteChildren {
   AccountRouteRoute: typeof AccountRouteRouteWithChildren
   LoginRoute: typeof LoginRoute
   MfaRoute: typeof MfaRoute
+  NotificationsRoute: typeof NotificationsRoute
   PasswordResetRoute: typeof PasswordResetRouteWithChildren
   SetupRoute: typeof SetupRoute
   WorkspacesWorkspaceIdRouteRoute: typeof WorkspacesWorkspaceIdRouteRouteWithChildren
@@ -310,6 +323,13 @@ declare module '@tanstack/react-router' {
       path: '/mfa'
       fullPath: '/mfa'
       preLoaderRoute: typeof MfaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/notifications': {
+      id: '/notifications'
+      path: '/notifications'
+      fullPath: '/notifications'
+      preLoaderRoute: typeof NotificationsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/password-reset': {
@@ -480,6 +500,7 @@ const rootRouteChildren: RootRouteChildren = {
   AccountRouteRoute: AccountRouteRouteWithChildren,
   LoginRoute: LoginRoute,
   MfaRoute: MfaRoute,
+  NotificationsRoute: NotificationsRoute,
   PasswordResetRoute: PasswordResetRouteWithChildren,
   SetupRoute: SetupRoute,
   WorkspacesWorkspaceIdRouteRoute: WorkspacesWorkspaceIdRouteRouteWithChildren,
