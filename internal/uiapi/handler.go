@@ -66,6 +66,8 @@ type Handler struct {
 	clientsList           clientsListService
 	clientDetail          clientDetailService
 	clientFields          clientFieldService
+	newEngagement         newEngagementCreateService
+	newEngagementClients  newEngagementClientsService
 }
 
 // Option configures optional Handler dependencies.
@@ -277,6 +279,10 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/clients/new", h.newClientContext)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/clients/new", h.createNewClient)
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/clients/result", h.clientWriteResultContext)
+	}
+	if h.newEngagement != nil && h.newEngagementClients != nil {
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/engagements/new", h.newEngagementContext)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/engagements/new", h.createNewEngagement)
 	}
 	mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings", h.workspaceSettingsLanding)
 	if h.intake != nil {

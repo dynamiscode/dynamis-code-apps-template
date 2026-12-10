@@ -45,6 +45,7 @@ import { Route as WorkspacesWorkspaceIdClientsIndexRouteImport } from './routes/
 import { Route as WorkspacesWorkspaceIdClientsClientIdRouteImport } from './routes/workspaces/$workspaceId/clients/$clientId'
 import { Route as WorkspacesWorkspaceIdClientsNewRouteImport } from './routes/workspaces/$workspaceId/clients/new'
 import { Route as WorkspacesWorkspaceIdClientsResultRouteImport } from './routes/workspaces/$workspaceId/clients/result'
+import { Route as WorkspacesWorkspaceIdEngagementsNewRouteImport } from './routes/workspaces/$workspaceId/engagements/new'
 import { Route as WorkspacesWorkspaceIdSettingsIndexRouteImport } from './routes/workspaces/$workspaceId/settings/index'
 import { Route as WorkspacesWorkspaceIdSettingsAuditRouteImport } from './routes/workspaces/$workspaceId/settings/audit'
 import { Route as WorkspacesWorkspaceIdSettingsClientFieldsRouteImport } from './routes/workspaces/$workspaceId/settings/client-fields'
@@ -276,6 +277,12 @@ const WorkspacesWorkspaceIdClientsResultRoute =
     id: '/result',
     path: '/result',
     getParentRoute: () => WorkspacesWorkspaceIdClientsRouteRoute,
+  } as any)
+const WorkspacesWorkspaceIdEngagementsNewRoute =
+  WorkspacesWorkspaceIdEngagementsNewRouteImport.update({
+    id: '/engagements/new',
+    path: '/engagements/new',
+    getParentRoute: () => WorkspacesWorkspaceIdRouteRoute,
   } as any)
 const WorkspacesWorkspaceIdSettingsIndexRoute =
   WorkspacesWorkspaceIdSettingsIndexRouteImport.update({
@@ -545,6 +552,7 @@ export interface FileRoutesByFullPath {
   '/workspaces/$workspaceId/clients/$clientId': typeof WorkspacesWorkspaceIdClientsClientIdRoute
   '/workspaces/$workspaceId/clients/new': typeof WorkspacesWorkspaceIdClientsNewRoute
   '/workspaces/$workspaceId/clients/result': typeof WorkspacesWorkspaceIdClientsResultRoute
+  '/workspaces/$workspaceId/engagements/new': typeof WorkspacesWorkspaceIdEngagementsNewRoute
   '/workspaces/$workspaceId/settings/audit': typeof WorkspacesWorkspaceIdSettingsAuditRoute
   '/workspaces/$workspaceId/settings/client-fields': typeof WorkspacesWorkspaceIdSettingsClientFieldsRoute
   '/workspaces/$workspaceId/settings/currencies': typeof WorkspacesWorkspaceIdSettingsCurrenciesRoute
@@ -614,6 +622,7 @@ export interface FileRoutesByTo {
   '/workspaces/$workspaceId/clients/$clientId': typeof WorkspacesWorkspaceIdClientsClientIdRoute
   '/workspaces/$workspaceId/clients/new': typeof WorkspacesWorkspaceIdClientsNewRoute
   '/workspaces/$workspaceId/clients/result': typeof WorkspacesWorkspaceIdClientsResultRoute
+  '/workspaces/$workspaceId/engagements/new': typeof WorkspacesWorkspaceIdEngagementsNewRoute
   '/workspaces/$workspaceId/settings/audit': typeof WorkspacesWorkspaceIdSettingsAuditRoute
   '/workspaces/$workspaceId/settings/client-fields': typeof WorkspacesWorkspaceIdSettingsClientFieldsRoute
   '/workspaces/$workspaceId/settings/currencies': typeof WorkspacesWorkspaceIdSettingsCurrenciesRoute
@@ -688,6 +697,7 @@ export interface FileRoutesById {
   '/workspaces/$workspaceId/clients/$clientId': typeof WorkspacesWorkspaceIdClientsClientIdRoute
   '/workspaces/$workspaceId/clients/new': typeof WorkspacesWorkspaceIdClientsNewRoute
   '/workspaces/$workspaceId/clients/result': typeof WorkspacesWorkspaceIdClientsResultRoute
+  '/workspaces/$workspaceId/engagements/new': typeof WorkspacesWorkspaceIdEngagementsNewRoute
   '/workspaces/$workspaceId/settings/audit': typeof WorkspacesWorkspaceIdSettingsAuditRoute
   '/workspaces/$workspaceId/settings/client-fields': typeof WorkspacesWorkspaceIdSettingsClientFieldsRoute
   '/workspaces/$workspaceId/settings/currencies': typeof WorkspacesWorkspaceIdSettingsCurrenciesRoute
@@ -764,6 +774,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/clients/$clientId'
     | '/workspaces/$workspaceId/clients/new'
     | '/workspaces/$workspaceId/clients/result'
+    | '/workspaces/$workspaceId/engagements/new'
     | '/workspaces/$workspaceId/settings/audit'
     | '/workspaces/$workspaceId/settings/client-fields'
     | '/workspaces/$workspaceId/settings/currencies'
@@ -833,6 +844,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/clients/$clientId'
     | '/workspaces/$workspaceId/clients/new'
     | '/workspaces/$workspaceId/clients/result'
+    | '/workspaces/$workspaceId/engagements/new'
     | '/workspaces/$workspaceId/settings/audit'
     | '/workspaces/$workspaceId/settings/client-fields'
     | '/workspaces/$workspaceId/settings/currencies'
@@ -906,6 +918,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/clients/$clientId'
     | '/workspaces/$workspaceId/clients/new'
     | '/workspaces/$workspaceId/clients/result'
+    | '/workspaces/$workspaceId/engagements/new'
     | '/workspaces/$workspaceId/settings/audit'
     | '/workspaces/$workspaceId/settings/client-fields'
     | '/workspaces/$workspaceId/settings/currencies'
@@ -1220,6 +1233,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/workspaces/$workspaceId/clients/result'
       preLoaderRoute: typeof WorkspacesWorkspaceIdClientsResultRouteImport
       parentRoute: typeof WorkspacesWorkspaceIdClientsRouteRoute
+    }
+    '/workspaces/$workspaceId/engagements/new': {
+      id: '/workspaces/$workspaceId/engagements/new'
+      path: '/engagements/new'
+      fullPath: '/workspaces/$workspaceId/engagements/new'
+      preLoaderRoute: typeof WorkspacesWorkspaceIdEngagementsNewRouteImport
+      parentRoute: typeof WorkspacesWorkspaceIdRouteRoute
     }
     '/workspaces/$workspaceId/settings/': {
       id: '/workspaces/$workspaceId/settings/'
@@ -1676,6 +1696,7 @@ interface WorkspacesWorkspaceIdRouteRouteChildren {
   WorkspacesWorkspaceIdSchedulingRoute: typeof WorkspacesWorkspaceIdSchedulingRoute
   WorkspacesWorkspaceIdTransactionsRoute: typeof WorkspacesWorkspaceIdTransactionsRoute
   WorkspacesWorkspaceIdIndexRoute: typeof WorkspacesWorkspaceIdIndexRoute
+  WorkspacesWorkspaceIdEngagementsNewRoute: typeof WorkspacesWorkspaceIdEngagementsNewRoute
   WorkspacesWorkspaceIdFilesFileIdCopyRoute: typeof WorkspacesWorkspaceIdFilesFileIdCopyRoute
   WorkspacesWorkspaceIdFilesFileIdVersionsRoute: typeof WorkspacesWorkspaceIdFilesFileIdVersionsRoute
 }
@@ -1691,6 +1712,8 @@ const WorkspacesWorkspaceIdRouteRouteChildren: WorkspacesWorkspaceIdRouteRouteCh
     WorkspacesWorkspaceIdTransactionsRoute:
       WorkspacesWorkspaceIdTransactionsRoute,
     WorkspacesWorkspaceIdIndexRoute: WorkspacesWorkspaceIdIndexRoute,
+    WorkspacesWorkspaceIdEngagementsNewRoute:
+      WorkspacesWorkspaceIdEngagementsNewRoute,
     WorkspacesWorkspaceIdFilesFileIdCopyRoute:
       WorkspacesWorkspaceIdFilesFileIdCopyRoute,
     WorkspacesWorkspaceIdFilesFileIdVersionsRoute:
