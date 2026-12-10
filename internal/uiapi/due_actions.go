@@ -197,6 +197,40 @@ func (h *Handler) dueActionsContext(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func (h *Handler) dueActionRecovery(w http.ResponseWriter, r *http.Request) {
+	session, ok := h.accountSession(w, r)
+	if !ok {
+		return
+	}
+	workspaceID, ok := parseGeneralWorkspaceID(w, r)
+	if !ok {
+		return
+	}
+	principal, ok := h.dueActionsActor(w, r, session, workspaceID)
+	if !ok {
+		return
+	}
+	item, err := h.home.Get(r.Context(), principal, workspaceID, engagement.ParseID(r.PathValue("engagementId")))
+	if err != nil {
+		h.dueActionsProblem(w, r, err)
+		return
+	}
+	if err = h.home.AuthorizeClientEngagementUpdate(r.Context(), principal, workspaceID, item.ClientID, item.ID); err != nil {
+		h.dueActionsProblem(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, struct {
+		EngagementID string `json:"engagementId"`
+		Name         string `json:"name"`
+		ActionText   string `json:"actionText"`
+		DueDate      string `json:"dueDate"`
+		Version      int64  `json:"version"`
+	}{
+		EngagementID: item.ID.String(), Name: item.Name,
+		ActionText: item.NextAction.Text, DueDate: item.NextAction.DueDate, Version: item.NextAction.Version,
+	})
+}
+
 func (h *Handler) dueActionMutation(w http.ResponseWriter, r *http.Request) {
 	session, ok := h.accountSession(w, r)
 	if !ok {

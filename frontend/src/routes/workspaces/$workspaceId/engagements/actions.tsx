@@ -1,12 +1,7 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
-import {
-  loadDueActions,
-  mutateDueAction,
-  type DueActionOperation,
-  type DueActionsFilter,
-} from '../../../../server/engagement-actions'
-import type { DueActionEntry } from '../../../../server/private-ui-types'
+import { loadDueActions, type DueActionsFilter } from '../../../../server/engagement-actions'
+import { submitDueActionForm } from '../../../../server/engagement-actions-form'
 
 type Locale = 'en' | 'es'
 
@@ -72,11 +67,16 @@ const FILTER_LABEL: Record<DueActionsFilter, string> = {
   completed: 'filterCompleted',
 }
 
-type ActionsSearch = { filter: DueActionsFilter; owner: string; page: number }
+type ActionsSearch = { filter: DueActionsFilter; owner: string; page: number; status?: 'complete' | 'reschedule' | 'reopen' }
 
 const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/workspaces/$workspaceId/engagements/actions')({
+  server: {
+    handlers: {
+      POST: ({ request, params }) => submitDueActionForm(request, params.workspaceId),
+    },
+  },
   head: () => ({ meta: [{ title: 'Action queue' }] }),
   validateSearch: (search: Record<string, unknown>): ActionsSearch => ({
     filter:
@@ -92,6 +92,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/engagements/actio
       typeof search.page === 'number' && Number.isInteger(search.page) && search.page >= 1
         ? search.page
         : 1,
+    status: search.status === 'complete' || search.status === 'reschedule' || search.status === 'reopen' ? search.status : undefined,
   }),
   loaderDeps: ({ search }: { search: ActionsSearch }) => search,
   loader: ({ params, deps }: { params: { workspaceId: string }; deps: ActionsSearch }) => {
@@ -125,23 +126,15 @@ function DueActionsPage() {
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
   const router = useRouter()
-  const errorRef = useRef<HTMLDivElement>(null)
-  const workspaceId = Number(params.workspaceId)
 
   const queue = data.status === 'ok' ? data.queue : null
   const csrf = data.status === 'ok' ? data.csrf : null
 
-  const [busy, setBusy] = useState('')
-  const [error, setError] = useState<string | null>(null)
-  const [saved, setSaved] = useState<DueActionOperation | null>(null)
   const [ownerDraft, setOwnerDraft] = useState(search.owner)
 
   useEffect(() => {
     setOwnerDraft(search.owner)
   }, [search.owner])
-  useEffect(() => {
-    if (error) errorRef.current?.focus()
-  }, [error])
 
   const basePath = `/workspaces/${encodeURIComponent(params.workspaceId)}/engagements/actions`
   const engagementsHref = `/workspaces/${encodeURIComponent(params.workspaceId)}/engagements`
@@ -156,69 +149,6 @@ function DueActionsPage() {
     return `${basePath}${suffix}`
   }
 
-  function showProblem(code: string | undefined, status: number) {
-    if (status === 409 || code === 'due-actions-stale') {
-      setError(labels.stale)
-      void router.invalidate()
-      return
-    }
-    if (status === 422 || code === 'due-actions-invalid-date') {
-      setError(labels.invalidDate)
-      return
-    }
-    if (status === 403 || code === 'due-actions-denied') {
-      setError(labels.deniedAction)
-      return
-    }
-    if (status === 404 || code === 'due-actions-not-found') {
-      setError(labels.notAvailable)
-      void router.invalidate()
-      return
-    }
-    setError(labels.failure)
-  }
-
-  async function runOperation(
-    entry: DueActionEntry,
-    operation: DueActionOperation,
-    dueDate?: string,
-  ) {
-    if (!csrf) return
-    setBusy(`${operation}:${entry.engagementId}`)
-    setError(null)
-    setSaved(null)
-    try {
-      const outcome = await mutateDueAction({
-        data: {
-          workspaceId,
-          operation,
-          engagementId: entry.engagementId,
-          version: entry.version,
-          dueDate,
-          historyId: entry.historyId || undefined,
-          csrf,
-        },
-      })
-      if (outcome.status === 200 && outcome.result) {
-        setSaved(operation)
-        await router.invalidate()
-      } else if (outcome.problem) {
-        showProblem(outcome.problem.code, outcome.status)
-      } else {
-        setError(labels.failure)
-      }
-    } catch {
-      setError(labels.failure)
-    } finally {
-      setBusy('')
-    }
-  }
-
-  function onReschedule(entry: DueActionEntry, event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const value = new FormData(event.currentTarget).get('dueDate')
-    void runOperation(entry, 'reschedule', typeof value === 'string' ? value : '')
-  }
 
   function onApplyOwners(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -248,14 +178,6 @@ function DueActionsPage() {
     )
   }
 
-  const savedText =
-    saved === 'complete'
-      ? labels.savedCompleted
-      : saved === 'reschedule'
-        ? labels.savedRescheduled
-        : saved === 'reopen'
-          ? labels.savedReopened
-          : null
 
   return (
     <div className="flex flex-col gap-4">
@@ -284,6 +206,7 @@ function DueActionsPage() {
         className="flex flex-wrap items-end gap-3"
         onSubmit={onApplyOwners}
       >
+        <input type="hidden" name="filter" value={search.filter} />
         <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm font-medium sm:flex-none">
           {labels.owner}
           <select
@@ -305,23 +228,12 @@ function DueActionsPage() {
           {labels.apply}
         </button>
       </form>
-
-      {savedText ? (
+      {search.status ? (
         <div role="status" className="alert alert-success">
-          <span>{savedText}</span>
+          <span>{search.status === 'complete' ? labels.savedCompleted : search.status === 'reopen' ? labels.savedReopened : labels.savedRescheduled}</span>
         </div>
       ) : null}
 
-      {error ? (
-        <div
-          ref={errorRef}
-          tabIndex={-1}
-          role="alert"
-          className="alert alert-error outline-none"
-        >
-          <span>{error}</span>
-        </div>
-      ) : null}
 
       <section className="card min-w-0 bg-base-100 p-5 shadow-xl" aria-label={labels.title}>
         {!queue || queue.entries.length === 0 ? (
@@ -379,8 +291,14 @@ function DueActionsPage() {
                         <form
                           method="post"
                           className="flex flex-wrap items-end gap-2"
-                          onSubmit={(event) => onReschedule(entry, event)}
                         >
+                          <input type="hidden" name="csrf" value={csrf} />
+                          <input type="hidden" name="operation" value="reschedule" />
+                          <input type="hidden" name="engagementId" value={entry.engagementId} />
+                          <input type="hidden" name="version" value={entry.version} />
+                          <input type="hidden" name="filter" value={search.filter} />
+                          <input type="hidden" name="owner" value={search.owner} />
+                          <input type="hidden" name="page" value={search.page} />
                           <label
                             className="flex min-w-0 flex-1 flex-col gap-1 text-sm font-medium sm:flex-none"
                             htmlFor={`reschedule-${entry.engagementId}`}
@@ -397,30 +315,26 @@ function DueActionsPage() {
                           <button
                             type="submit"
                             className="btn btn-outline min-h-11"
-                            disabled={busy !== ''}
                           >
-                            {busy === `reschedule:${entry.engagementId}` ? labels.busy : labels.reschedule}
+                            {labels.reschedule}
                           </button>
                         </form>
                       ) : null}
-                      <form
-                        method="post"
-                        onSubmit={(event) => {
-                          event.preventDefault()
-                          void runOperation(entry, isCompleted ? 'reopen' : 'complete')
-                        }}
-                      >
+                      <form method="post">
+                        <input type="hidden" name="csrf" value={csrf} />
+                        <input type="hidden" name="operation" value={isCompleted ? 'reopen' : 'complete'} />
+                        <input type="hidden" name="engagementId" value={entry.engagementId} />
+                        <input type="hidden" name="version" value={entry.version} />
+                        <input type="hidden" name="historyId" value={entry.historyId} />
+                        <input type="hidden" name="filter" value={search.filter} />
+                        <input type="hidden" name="owner" value={search.owner} />
+                        <input type="hidden" name="page" value={search.page} />
                         <button
                           type="submit"
                           className="btn btn-outline min-h-11"
-                          disabled={busy !== ''}
                           aria-label={`${isCompleted ? labels.reopen : labels.complete}: ${entry.actionText}`}
                         >
-                          {busy.startsWith(`${isCompleted ? 'reopen' : 'complete'}:${entry.engagementId}`)
-                            ? labels.busy
-                            : isCompleted
-                              ? labels.reopen
-                              : labels.complete}
+                          {isCompleted ? labels.reopen : labels.complete}
                         </button>
                       </form>
                     </div>

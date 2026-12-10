@@ -8147,34 +8147,108 @@
     "/workspaces/{workspaceId}/settings/files/export": {
       "get": {
         "operationId": "getFilesExport",
-        "security": [{"ServiceCredential": [], "SessionCookie": []}],
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
         "parameters": [
-          {"name": "workspaceId", "in": "path", "required": true, "schema": {"type": "integer"}},
-          {"name": "page", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 1000000}}
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000000
+            }
+          }
         ],
         "responses": {
-          "200": {"description": "A page of retained files for owner export", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/FilesExportPage"}}}},
-          "400": {"$ref": "#/components/responses/Problem"},
-          "401": {"$ref": "#/components/responses/Problem"},
-          "403": {"$ref": "#/components/responses/Problem"},
-          "404": {"$ref": "#/components/responses/Problem"},
-          "503": {"$ref": "#/components/responses/Problem"}
+          "200": {
+            "description": "A page of retained files for owner export",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilesExportPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
         }
       }
     },
     "/workspaces/{workspaceId}/settings/files/export/{fileId}/download": {
       "get": {
         "operationId": "downloadExportFile",
-        "security": [{"ServiceCredential": [], "SessionCookie": []}],
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
         "parameters": [
-          {"name": "workspaceId", "in": "path", "required": true, "schema": {"type": "integer"}},
-          {"name": "fileId", "in": "path", "required": true, "schema": {"type": "string"}}
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "fileId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
         ],
         "responses": {
-          "200": {"description": "Retained file attachment", "content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}}},
-          "400": {"$ref": "#/components/responses/Problem"},
-          "401": {"$ref": "#/components/responses/Problem"},
-          "404": {"$ref": "#/components/responses/Problem"}
+          "200": {
+            "description": "Retained file attachment",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          }
         }
       }
     },
@@ -13631,6 +13705,62 @@
             "$ref": "#/components/responses/Problem"
           },
           "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/engagements/actions/{engagementId}/recovery": {
+      "get": {
+        "operationId": "getDueActionRecovery",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "engagementId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current action available to an authorized writer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DueActionRecovery"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
             "$ref": "#/components/responses/Problem"
           },
           "500": {
@@ -19500,11 +19630,24 @@
       },
       "FilesExportPage": {
         "type": "object",
-        "required": ["files", "page", "total"],
+        "required": [
+          "files",
+          "page",
+          "total"
+        ],
         "properties": {
-          "files": {"type": "array", "items": {"$ref": "#/components/schemas/FileVersion"}},
-          "page": {"type": "integer"},
-          "total": {"type": "integer"}
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FileVersion"
+            }
+          },
+          "page": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          }
         }
       },
       "WorkspaceExportSettingsContext": {
@@ -23249,6 +23392,34 @@
           },
           "saved": {
             "type": "boolean"
+          }
+        }
+      },
+      "DueActionRecovery": {
+        "type": "object",
+        "required": [
+          "engagementId",
+          "name",
+          "actionText",
+          "dueDate",
+          "version"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "engagementId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "actionText": {
+            "type": "string"
+          },
+          "dueDate": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer"
           }
         }
       }

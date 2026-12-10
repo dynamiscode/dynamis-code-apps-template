@@ -271,6 +271,20 @@ func TestDueActionsMutationsPersistAndRejectStale(t *testing.T) {
 			t.Fatalf("rescheduled due date: %+v", e)
 		}
 	}
+	recoveryPath := f.actionsPath("/" + f.overdue.String() + "/recovery")
+	recovery := f.request(http.MethodGet, recoveryPath, "", f.secret, "")
+	var current struct {
+		ActionText string `json:"actionText"`
+		DueDate    string `json:"dueDate"`
+		Version    int64  `json:"version"`
+	}
+	if recovery.Code != http.StatusOK || json.Unmarshal(recovery.Body.Bytes(), &current) != nil || current.DueDate != future || current.Version <= overdueEntry.Version || current.ActionText == "" {
+		t.Fatalf("current action recovery: %d %s", recovery.Code, recovery.Body.String())
+	}
+	viewerRecovery := f.request(http.MethodGet, recoveryPath, "", f.viewerSecret, "")
+	if viewerRecovery.Code != http.StatusForbidden && viewerRecovery.Code != http.StatusNotFound {
+		t.Fatalf("viewer recovery: %d %s", viewerRecovery.Code, viewerRecovery.Body.String())
+	}
 
 	todayEntry := f.list(t, "?filter=today", f.secret).Entries[0]
 	completeBody := func(version int64) string {
