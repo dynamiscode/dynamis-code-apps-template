@@ -46,6 +46,7 @@ type Handler struct {
 	inviteCatalog         *i18n.Catalog
 	invitePublicURL       string
 	webhooks              webhookService
+	workspaceEmail        workspaceEmailService
 }
 
 // Option configures optional Handler dependencies.
@@ -126,6 +127,13 @@ func WithManagedConnections(service managedConnectionService) Option {
 func WithWebhooks(service webhookService) Option {
 	return func(h *Handler) { h.webhooks = service }
 }
+
+// WithWorkspaceEmail enables the workspace email settings operations backed
+// by the workspaceemail service. Without it the operations stay unavailable
+// (404), matching the legacy page registration.
+func WithWorkspaceEmail(service workspaceEmailService) Option {
+	return func(h *Handler) { h.workspaceEmail = service }
+}
 func New(auth *identity.Service, serviceCredential, publicOrigin string, opts ...Option) http.Handler {
 	return newHandler(auth, nil, serviceCredential, publicOrigin, opts)
 }
@@ -186,6 +194,10 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/webhooks/{webhookId}/deliveries", h.webhookDeliveries)
 	}
 	mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/general", h.workspaceGeneralSettings)
+	if h.workspaceEmail != nil {
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/email", h.workspaceEmailSettings)
+		mux.HandleFunc("PATCH "+prefix+"/workspaces/{workspaceId}/settings/email", h.updateWorkspaceEmailSettings)
+	}
 	mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/invitations", h.workspaceInvitations)
 	mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/invitations/create", h.createWorkspaceInvitation)
 	mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/invitations/resend", h.resendWorkspaceInvitation)

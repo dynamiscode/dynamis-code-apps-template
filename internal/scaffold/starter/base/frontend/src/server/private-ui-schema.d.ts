@@ -725,6 +725,22 @@ export interface paths {
         patch: operations["updateWorkspaceGeneralNotificationPreference"];
         trace?: never;
     };
+    "/workspaces/{workspaceId}/settings/email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getWorkspaceEmailSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["updateWorkspaceEmailSettings"];
+        trace?: never;
+    };
     "/intake/check": {
         parameters: {
             query?: never;
@@ -2088,6 +2104,37 @@ export interface components {
         UpdateWorkspaceGeneralSettingsRequest: {
             /** @enum {string} */
             locale: "" | "en" | "es";
+        };
+        WorkspaceEmailSettings: {
+            workspaceId: number;
+            workspaceName: string;
+            role: string;
+            canRead: boolean;
+            canUpdate: boolean;
+            configured: boolean;
+            provider: string;
+            senderAddress: string;
+            senderName: string;
+            host: string;
+            port: number;
+            username: string;
+            passwordSet: boolean;
+            accountTokenSet: boolean;
+            senderDomainStatus: string;
+            effective: components["schemas"]["ManagedConnectionSummary"];
+        };
+        UpdateWorkspaceEmailSettingsRequest: {
+            /** @enum {string} */
+            provider: "smtp" | "resend" | "postmark";
+            senderName?: string;
+            senderAddress: string;
+            host?: string;
+            port?: number;
+            username?: string;
+            /** @description SMTP password, Resend API key, or Postmark server token. Write-only; blank keeps the stored secret. */
+            password?: string;
+            /** @description Postmark account API token. Write-only; blank keeps the stored token. */
+            accountToken?: string;
         };
         UpdateWorkspaceNotificationPreferenceRequest: {
             /** @enum {string} */
@@ -4407,6 +4454,67 @@ export interface operations {
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getWorkspaceEmailSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Workspace email settings facts from Go; secrets are never returned and stored values are concealed without workspace_email:read */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceEmailSettings"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    updateWorkspaceEmailSettings: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateWorkspaceEmailSettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated workspace email settings facts from Go; the provider check ran before save and no secret is returned */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceEmailSettings"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };

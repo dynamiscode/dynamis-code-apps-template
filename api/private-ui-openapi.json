@@ -2588,6 +2588,126 @@
         }
       }
     },
+    "/workspaces/{workspaceId}/settings/email": {
+      "get": {
+        "operationId": "getWorkspaceEmailSettings",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Workspace email settings facts from Go; secrets are never returned and stored values are concealed without workspace_email:read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceEmailSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateWorkspaceEmailSettings",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateWorkspaceEmailSettingsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated workspace email settings facts from Go; the provider check ran before save and no secret is returned",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceEmailSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/intake/check": {
       "post": {
         "operationId": "checkPublicIntake",
@@ -8423,6 +8543,119 @@
               "en",
               "es"
             ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "WorkspaceEmailSettings": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "workspaceName",
+          "role",
+          "canRead",
+          "canUpdate",
+          "configured",
+          "provider",
+          "senderAddress",
+          "senderName",
+          "host",
+          "port",
+          "username",
+          "passwordSet",
+          "accountTokenSet",
+          "senderDomainStatus",
+          "effective"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "workspaceId": {
+            "type": "integer"
+          },
+          "workspaceName": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "canRead": {
+            "type": "boolean"
+          },
+          "canUpdate": {
+            "type": "boolean"
+          },
+          "configured": {
+            "type": "boolean"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "senderAddress": {
+            "type": "string"
+          },
+          "senderName": {
+            "type": "string"
+          },
+          "host": {
+            "type": "string"
+          },
+          "port": {
+            "type": "integer"
+          },
+          "username": {
+            "type": "string"
+          },
+          "passwordSet": {
+            "type": "boolean"
+          },
+          "accountTokenSet": {
+            "type": "boolean"
+          },
+          "senderDomainStatus": {
+            "type": "string"
+          },
+          "effective": {
+            "$ref": "#/components/schemas/ManagedConnectionSummary"
+          }
+        }
+      },
+      "UpdateWorkspaceEmailSettingsRequest": {
+        "type": "object",
+        "required": [
+          "provider",
+          "senderAddress"
+        ],
+        "properties": {
+          "provider": {
+            "type": "string",
+            "enum": [
+              "smtp",
+              "resend",
+              "postmark"
+            ]
+          },
+          "senderName": {
+            "type": "string"
+          },
+          "senderAddress": {
+            "type": "string"
+          },
+          "host": {
+            "type": "string"
+          },
+          "port": {
+            "type": "integer"
+          },
+          "username": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string",
+            "description": "SMTP password, Resend API key, or Postmark server token. Write-only; blank keeps the stored secret."
+          },
+          "accountToken": {
+            "type": "string",
+            "description": "Postmark account API token. Write-only; blank keeps the stored token."
           }
         },
         "additionalProperties": false
