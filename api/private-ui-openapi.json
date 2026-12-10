@@ -7899,6 +7899,40 @@
         }
       }
     },
+    "/workspaces/{workspaceId}/settings/files/export": {
+      "get": {
+        "operationId": "getFilesExport",
+        "security": [{"ServiceCredential": [], "SessionCookie": []}],
+        "parameters": [
+          {"name": "workspaceId", "in": "path", "required": true, "schema": {"type": "integer"}},
+          {"name": "page", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 1000000}}
+        ],
+        "responses": {
+          "200": {"description": "A page of retained files for owner export", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/FilesExportPage"}}}},
+          "400": {"$ref": "#/components/responses/Problem"},
+          "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"},
+          "503": {"$ref": "#/components/responses/Problem"}
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/settings/files/export/{fileId}/download": {
+      "get": {
+        "operationId": "downloadExportFile",
+        "security": [{"ServiceCredential": [], "SessionCookie": []}],
+        "parameters": [
+          {"name": "workspaceId", "in": "path", "required": true, "schema": {"type": "integer"}},
+          {"name": "fileId", "in": "path", "required": true, "schema": {"type": "string"}}
+        ],
+        "responses": {
+          "200": {"description": "Retained file attachment", "content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}}},
+          "400": {"$ref": "#/components/responses/Problem"},
+          "401": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"}
+        }
+      }
+    },
     "/workspaces/{workspaceId}/settings/export": {
       "get": {
         "operationId": "getWorkspaceExportSettings",
@@ -18885,6 +18919,15 @@
           "tokenId": {
             "type": "string"
           }
+        }
+      },
+      "FilesExportPage": {
+        "type": "object",
+        "required": ["files", "page", "total"],
+        "properties": {
+          "files": {"type": "array", "items": {"$ref": "#/components/schemas/FileVersion"}},
+          "page": {"type": "integer"},
+          "total": {"type": "integer"}
         }
       },
       "WorkspaceExportSettingsContext": {
