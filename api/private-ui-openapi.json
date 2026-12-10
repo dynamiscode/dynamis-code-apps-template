@@ -14,6 +14,21 @@
         }
       }
     },
+    "/shell-context": {
+      "get": {
+        "operationId": "getShellContext",
+        "security": [{ "ServiceCredential": [], "SessionCookie": [] }],
+        "parameters": [
+          { "name": "workspaceId", "in": "query", "required": false, "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": { "description": "Authenticated shell context from Go", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ShellContext" } } } },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
     "/account/locale": {
       "patch": {
         "operationId": "setAccountLocale",
@@ -34,6 +49,9 @@
     },
     "schemas": {
       "Session": { "type": "object", "required": ["userId", "sessionId", "expiresAt"], "properties": { "userId": { "type": "integer" }, "sessionId": { "type": "string" }, "expiresAt": { "type": "string", "format": "date-time" } }, "additionalProperties": false },
+      "ShellWorkspace": { "type": "object", "required": ["id", "name", "role", "locale", "permissions"], "properties": { "id": { "type": "integer" }, "name": { "type": "string" }, "role": { "type": "string" }, "locale": { "type": "string" }, "permissions": { "type": "array", "items": { "type": "string" } } }, "additionalProperties": false },
+      "ShellUser": { "type": "object", "required": ["id", "email", "displayName", "locale", "timezone", "theme"], "properties": { "id": { "type": "integer" }, "email": { "type": "string" }, "displayName": { "type": "string" }, "locale": { "type": "string" }, "timezone": { "type": "string" }, "theme": { "type": "string" } }, "additionalProperties": false },
+      "ShellContext": { "type": "object", "required": ["user", "sessionId", "expiresAt", "workspaces", "currentWorkspace", "currentWorkspaceId"], "properties": { "user": { "$ref": "#/components/schemas/ShellUser" }, "sessionId": { "type": "string" }, "expiresAt": { "type": "string", "format": "date-time" }, "workspaces": { "type": "array", "items": { "$ref": "#/components/schemas/ShellWorkspace" } }, "currentWorkspace": { "anyOf": [{ "$ref": "#/components/schemas/ShellWorkspace" }, { "type": "null" }] }, "currentWorkspaceId": { "anyOf": [{ "type": "integer" }, { "type": "null" }] } }, "additionalProperties": false },
       "Problem": { "type": "object", "required": ["type", "title", "status", "detail", "instance", "code", "requestId"], "properties": { "type": { "type": "string" }, "title": { "type": "string" }, "status": { "type": "integer" }, "detail": { "type": "string" }, "instance": { "type": "string" }, "code": { "type": "string" }, "requestId": { "type": "string" } }, "additionalProperties": false }
     },
     "responses": { "Problem": { "description": "RFC 9457 problem details", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } } }

@@ -46,7 +46,7 @@ export const setUserLocale = createServerFn({ method: 'POST' })
     }
   })
 
-function clearSessionCookies() {
+export function clearSessionCookies() {
   const options = { path: '/', secure: true, httpOnly: true, sameSite: 'lax' as const }
   deleteCookie('__Host-session', options)
   deleteCookie('__Host-csrf', options)

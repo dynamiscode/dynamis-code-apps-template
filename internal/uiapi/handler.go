@@ -7,6 +7,8 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"net/http"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -25,6 +27,7 @@ func New(auth *identity.Service, serviceCredential, publicOrigin string) http.Ha
 	h := &Handler{identity: auth, secret: serviceCredential, origin: strings.TrimRight(publicOrigin, "/")}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET "+prefix+"/session", h.session)
+	mux.HandleFunc("GET "+prefix+"/shell-context", h.shellContext)
 	mux.HandleFunc("PATCH "+prefix+"/account/locale", h.locale)
 	mux.HandleFunc(prefix+"/", func(w http.ResponseWriter, r *http.Request) {
 		writeProblem(w, http.StatusNotFound, "not-found", "The requested resource was not found.", requestID(r))
@@ -70,6 +73,121 @@ func (h *Handler) session(w http.ResponseWriter, r *http.Request) {
 		SessionID string          `json:"sessionId"`
 		ExpiresAt time.Time       `json:"expiresAt"`
 	}{session.UserID, session.ID, session.ExpiresAt})
+}
+
+type shellWorkspace struct {
+	ID          identity.WorkspaceID `json:"id"`
+	Name        string               `json:"name"`
+	Role        identity.Role        `json:"role"`
+	Locale      string               `json:"locale"`
+	Permissions []string             `json:"permissions"`
+}
+
+// shellContext is the Go-owned read the authenticated shell needs: profile,
+// accessible workspaces with live permission facts, and the current workspace
+// (requested member workspace, else the user's default). No claims are issued;
+// every permission list is recomputed from current membership on this request.
+func (h *Handler) shellContext(w http.ResponseWriter, r *http.Request) {
+	secret, ok := sessionSecret(r)
+	if !ok {
+		writeProblem(w, http.StatusUnauthorized, "session-required", "A valid session is required.", requestID(r))
+		return
+	}
+	ctx := r.Context()
+	session, err := h.identity.AuthenticateSession(ctx, secret)
+	if err != nil {
+		writeProblem(w, http.StatusUnauthorized, "session-invalid", "A valid session is required.", requestID(r))
+		return
+	}
+	profile, err := h.identity.GetUserProfile(ctx, session.UserID)
+	if err != nil {
+		writeProblem(w, http.StatusUnauthorized, "session-invalid", "A valid session is required.", requestID(r))
+		return
+	}
+	summaries, err := h.identity.ListWorkspaces(ctx, session.UserID)
+	if err != nil {
+		writeProblem(w, http.StatusInternalServerError, "shell-context-failed", "Unable to load shell context.", requestID(r))
+		return
+	}
+	workspaces := make([]shellWorkspace, 0, len(summaries))
+	for _, summary := range summaries {
+		principal, err := h.identity.Authorize(ctx, session.UserID, summary.ID, identity.WorkspaceRead)
+		if err != nil {
+			continue
+		}
+		permissions := make([]string, 0, len(principal.Permissions))
+		for permission, allowed := range principal.Permissions {
+			if allowed {
+				permissions = append(permissions, string(permission))
+			}
+		}
+		slices.Sort(permissions)
+		workspaces = append(workspaces, shellWorkspace{summary.ID, summary.Name, summary.Role, summary.Locale, permissions})
+	}
+	var currentID *identity.WorkspaceID
+	if raw := r.URL.Query().Get("workspaceId"); raw != "" {
+		requested, parseErr := strconv.ParseInt(raw, 10, 64)
+		if parseErr != nil {
+			writeProblem(w, http.StatusBadRequest, "invalid-workspace", "The workspace selection is invalid.", requestID(r))
+			return
+		}
+		found := false
+		for _, workspace := range workspaces {
+			if int64(workspace.ID) == requested {
+				id := workspace.ID
+				currentID = &id
+				found = true
+			}
+		}
+		if !found {
+			writeProblem(w, http.StatusForbidden, "workspace-forbidden", "The requested workspace is not available.", requestID(r))
+			return
+		}
+	} else if defaultID, ok, err := h.identity.DefaultWorkspaceID(ctx, session.UserID); err == nil && ok {
+		for _, workspace := range workspaces {
+			if workspace.ID == defaultID {
+				id := workspace.ID
+				currentID = &id
+			}
+		}
+	}
+	if currentID == nil && len(workspaces) > 0 {
+		id := workspaces[0].ID
+		currentID = &id
+	}
+	writeJSON(w, http.StatusOK, struct {
+		User               profileJSON           `json:"user"`
+		SessionID          string                `json:"sessionId"`
+		ExpiresAt          time.Time             `json:"expiresAt"`
+		Workspaces         []shellWorkspace      `json:"workspaces"`
+		CurrentWorkspace   *shellWorkspace       `json:"currentWorkspace"`
+		CurrentWorkspaceID *identity.WorkspaceID `json:"currentWorkspaceId"`
+	}{
+		User:      profileJSON{ID: int64(session.UserID), Email: profile.Email, DisplayName: profile.DisplayName, Locale: profile.Locale, Timezone: profile.Timezone, Theme: profile.Theme},
+		SessionID: session.ID, ExpiresAt: session.ExpiresAt, Workspaces: workspaces,
+		CurrentWorkspace: currentOf(workspaces, currentID), CurrentWorkspaceID: currentID,
+	})
+}
+
+type profileJSON struct {
+	ID          int64  `json:"id"`
+	Email       string `json:"email"`
+	DisplayName string `json:"displayName"`
+	Locale      string `json:"locale"`
+	Timezone    string `json:"timezone"`
+	Theme       string `json:"theme"`
+}
+
+func currentOf(workspaces []shellWorkspace, id *identity.WorkspaceID) *shellWorkspace {
+	if id == nil {
+		return nil
+	}
+	for i := range workspaces {
+		if workspaces[i].ID == *id {
+			return &workspaces[i]
+		}
+	}
+	return nil
 }
 
 func (h *Handler) locale(w http.ResponseWriter, r *http.Request) {

@@ -123,6 +123,53 @@ func TestLocaleMutationRequiresLiveSessionAndCSRF(t *testing.T) {
 	}
 }
 
+func TestShellContextReturnsProfileWorkspacesPermissionsAndCurrent(t *testing.T) {
+	service, _ := testIdentity(t)
+	ctx := context.Background()
+	owner, err := service.BootstrapFirstOwner(ctx, identity.BootstrapInput{
+		Email: "owner@example.com", Password: "owner-long-password", WorkspaceName: "Alpha",
+	}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := service.CreateSession(ctx, owner.UserID, "local", "", time.Hour, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := New(service, "service-secret", "https://app.example")
+	get := func(target string) *httptest.ResponseRecorder {
+		request := httptest.NewRequest(http.MethodGet, prefix+target, nil)
+		request.Header.Set("Authorization", "Bearer service-secret")
+		request.AddCookie(&http.Cookie{Name: "session", Value: session.Secret})
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, request)
+		return response
+	}
+	response := get("/shell-context")
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200: %s", response.Code, response.Body.String())
+	}
+	body := response.Body.String()
+	for _, want := range []string{`"email":"owner@example.com"`, `"name":"Alpha"`, `"role":"owner"`, `"workspace:read"`, `"workspace:delete"`, `"currentWorkspaceId":`} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("body missing %s: %s", want, body)
+		}
+	}
+	if got := response.Header().Get("Cache-Control"); got != "private, no-store" {
+		t.Fatalf("Cache-Control = %q", got)
+	}
+	if response := get("/shell-context?workspaceId=999999"); response.Code != http.StatusForbidden {
+		t.Fatalf("non-member workspace status = %d, want 403: %s", response.Code, response.Body.String())
+	}
+	request := httptest.NewRequest(http.MethodGet, prefix+"/shell-context", nil)
+	request.Header.Set("Authorization", "Bearer service-secret")
+	response = httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusUnauthorized {
+		t.Fatalf("signed-out status = %d, want 401", response.Code)
+	}
+}
+
 func testIdentity(t *testing.T) (*identity.Service, *sql.DB) {
 	t.Helper()
 	ctx := context.Background()

@@ -1,0 +1,315 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useLocation } from '@tanstack/react-router'
+import type { ShellContext, ShellWorkspace } from '../server/private-ui-types'
+
+type Locale = 'en' | 'es'
+
+const LABELS: Record<Locale, Record<string, string>> = {
+  en: {
+    skip: 'Skip to content', menu: 'Menu', closeMenu: 'Close menu', workspaceNav: 'Workspace navigation',
+    accountNav: 'Account navigation', account: 'Account', workspace: 'Workspace', home: 'Home',
+    members: 'Members & invitations', settings: 'Settings', audit: 'Audit history', export: 'Export',
+    notifications: 'Notifications', language: 'Language settings', security: 'Security', sessions: 'Sessions',
+    switchWorkspace: 'Switch workspace', signOut: 'Sign out', breadcrumb: 'Breadcrumb',
+    catalog: 'Items', clients: 'Clients', engagements: 'Engagements', files: 'Files',
+    scheduling: 'Scheduling', transactions: 'Transactions', webhooks: 'Webhooks', tokens: 'API tokens',
+    provisioning: 'Provisioning (SCIM)', invitations: 'Invitations', roles: 'Roles', general: 'General',
+    email: 'Email', currencies: 'Currencies', intake: 'Intake', managed: 'Managed workspaces',
+  },
+  es: {
+    skip: 'Saltar al contenido', menu: 'Menú', closeMenu: 'Cerrar menú', workspaceNav: 'Navegación del espacio de trabajo',
+    accountNav: 'Navegación de la cuenta', account: 'Cuenta', workspace: 'Espacio de trabajo', home: 'Inicio',
+    members: 'Miembros e invitaciones', settings: 'Configuración', audit: 'Historial de auditoría', export: 'Exportar',
+    notifications: 'Notificaciones', language: 'Configuración de idioma', security: 'Seguridad', sessions: 'Sesiones',
+    switchWorkspace: 'Cambiar espacio de trabajo', signOut: 'Cerrar sesión', breadcrumb: 'Ruta de navegación',
+    catalog: 'Elementos', clients: 'Clientes', engagements: 'Compromisos', files: 'Archivos',
+    scheduling: 'Programación', transactions: 'Transacciones', webhooks: 'Webhooks', tokens: 'Tokens de API',
+    provisioning: 'Aprovisionamiento (SCIM)', invitations: 'Invitaciones', roles: 'Roles', general: 'General',
+    email: 'Correo electrónico', currencies: 'Monedas', intake: 'Admisión', managed: 'Espacios gestionados',
+  },
+}
+
+const SEGMENT_LABEL: Record<string, string> = {
+  settings: 'settings', members: 'members', audit: 'audit', export: 'export', account: 'account',
+  notifications: 'notifications', language: 'language', security: 'security', sessions: 'sessions',
+  catalog: 'catalog', clients: 'clients', engagements: 'engagements', files: 'files',
+  scheduling: 'scheduling', transactions: 'transactions', webhooks: 'webhooks', tokens: 'tokens',
+  provisioning: 'provisioning', invitations: 'invitations', roles: 'roles', general: 'general',
+  email: 'email', currencies: 'currencies', intake: 'intake', managed: 'managed', 'managed-workspaces': 'managed',
+}
+
+function initials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean)
+  if (parts.length === 0) return '?'
+  return parts.slice(0, 2).map((p) => p[0]!.toUpperCase()).join('')
+}
+
+function workspacePath(id: number, suffix = ''): string {
+  return `/workspaces/${id}${suffix}`
+}
+
+/** Button-triggered menu: Escape/outside close restores focus to the trigger; arrows move between items. */
+function Menu({ buttonLabel, children, alignEnd = false }: { buttonLabel: ReactNode; children: ReactNode; alignEnd?: boolean }) {
+  const [open, setOpen] = useState(false)
+  const rootRef = useRef<HTMLDivElement>(null)
+  const buttonRef = useRef<HTMLButtonElement>(null)
+
+  useEffect(() => {
+    if (!open) return
+    const onPointer = (event: PointerEvent) => {
+      if (rootRef.current && !rootRef.current.contains(event.target as Node)) setOpen(false)
+    }
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setOpen(false)
+        buttonRef.current?.focus()
+      }
+    }
+    document.addEventListener('pointerdown', onPointer)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('pointerdown', onPointer)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [open])
+
+  const onItemKeyDown = (event: React.KeyboardEvent) => {
+    const items = [...(rootRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])]
+    const index = items.indexOf(document.activeElement as HTMLElement)
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault()
+      const next = event.key === 'ArrowDown' ? Math.min(index + 1, items.length - 1) : Math.max(index - 1, 0)
+      items[next < 0 ? 0 : next]?.focus()
+    } else if (event.key === 'Home') {
+      event.preventDefault()
+      items[0]?.focus()
+    } else if (event.key === 'End') {
+      event.preventDefault()
+      items[items.length - 1]?.focus()
+    }
+  }
+
+  return (
+    <div ref={rootRef} className="relative" onKeyDown={onItemKeyDown}>
+      <button
+        ref={buttonRef}
+        type="button"
+        className="btn btn-ghost btn-sm min-h-11 normal-case"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+      >
+        {buttonLabel}
+      </button>
+      {open ? (
+        <ul
+          role="menu"
+          className={`menu absolute z-40 mt-2 w-64 max-w-[90vw] rounded-box bg-base-100 p-2 shadow-lg ${alignEnd ? 'right-0' : 'left-0'}`}
+          onClick={(event) => {
+            if ((event.target as HTMLElement).closest('a')) setOpen(false)
+          }}
+        >
+          {children}
+        </ul>
+      ) : null}
+    </div>
+  )
+}
+
+function NavLink({ href, active, children }: { href: string; active: boolean; children: ReactNode }) {
+  return (
+    <li>
+      <a href={href} aria-current={active ? 'page' : undefined} className={active ? 'menu-active font-semibold' : undefined}>
+        {children}
+      </a>
+    </li>
+  )
+}
+
+function Breadcrumbs({ shell, labels, pathname }: { shell: ShellContext; labels: Record<string, string>; pathname: string }) {
+  const current = shell.currentWorkspace
+  const crumbs: { label: string; href?: string }[] = []
+  if (current) crumbs.push({ label: current.name, href: workspacePath(current.id) })
+  else crumbs.push({ label: labels.home!, href: '/' })
+  const segments = pathname.split('/').filter(Boolean)
+  // Drop leading "workspaces/{id}" — the workspace crumb already names it.
+  const rest = segments[0] === 'workspaces' ? segments.slice(2) : segments
+  let href = segments[0] === 'workspaces' ? workspacePath(Number(segments[1])) : ''
+  rest.forEach((segment, i) => {
+    href = `${href}/${segment}`
+    const key = SEGMENT_LABEL[segment]
+    const label = (key ? labels[key] : undefined) ?? segment.replace(/-/g, ' ').replace(/^\w/, (c) => c.toUpperCase())
+    crumbs.push({ label: label!, href: i === rest.length - 1 ? undefined : href })
+  })
+  return (
+    <nav aria-label={labels.breadcrumb} className="breadcrumbs max-w-full overflow-x-auto py-1 text-sm">
+      <ol className="flex flex-nowrap">
+        {crumbs.map((crumb, i) => (
+          <li key={`${crumb.label}-${i}`}>
+            {crumb.href && i < crumbs.length - 1 ? (
+              <a href={crumb.href}>{crumb.label}</a>
+            ) : (
+              <span aria-current={i === crumbs.length - 1 ? 'page' : undefined}>{crumb.label}</span>
+            )}
+          </li>
+        ))}
+      </ol>
+    </nav>
+  )
+}
+
+export function AppShell({ shell, children }: { shell: ShellContext; children: ReactNode }) {
+  const locale: Locale = shell.user.locale === 'es' ? 'es' : 'en'
+  const labels = LABELS[locale]
+  const pathname = useLocation({ select: (location) => location.pathname })
+  const [sidebarOpen, setSidebarOpen] = useState(false)
+  const toggleRef = useRef<HTMLButtonElement>(null)
+  const current: ShellWorkspace | null = shell.currentWorkspace
+  const permissions = new Set(current?.permissions ?? [])
+  const can = (permission: string) => permissions.has(permission)
+  const displayName = shell.user.displayName.trim() || shell.user.email
+
+  const workspaceLinks: { href: string; label: string; permission: string }[] = current
+    ? [
+        { href: workspacePath(current.id), label: labels.home!, permission: 'workspace:read' },
+        { href: workspacePath(current.id, '/settings/members'), label: labels.members!, permission: 'members:read' },
+        { href: workspacePath(current.id, '/settings'), label: labels.settings!, permission: 'workspace:update' },
+        { href: workspacePath(current.id, '/settings/audit'), label: labels.audit!, permission: 'audit:read' },
+        { href: workspacePath(current.id, '/settings/export'), label: labels.export!, permission: 'workspace:export' },
+      ].filter((link) => can(link.permission))
+    : []
+
+  const accountLinks = [
+    { href: '/account', label: labels.account! },
+    { href: '/notifications', label: labels.notifications! },
+    { href: '/settings/language', label: labels.language! },
+    { href: '/security', label: labels.security! },
+    { href: '/sessions', label: labels.sessions! },
+  ]
+
+  const closeSidebarOnEscape = (event: React.KeyboardEvent) => {
+    if (event.key === 'Escape' && sidebarOpen) {
+      setSidebarOpen(false)
+      toggleRef.current?.focus()
+    }
+  }
+
+  return (
+    <div className="min-h-screen bg-base-200 text-base-content" onKeyDown={closeSidebarOnEscape}>
+      <a href="#main-content" className="skip-link btn btn-primary btn-sm">
+        {labels.skip}
+      </a>
+      <header className="navbar sticky top-0 z-30 bg-base-100 shadow-sm">
+        <div className="navbar-start gap-1">
+          <button
+            ref={toggleRef}
+            type="button"
+            className="btn btn-ghost btn-sm min-h-11 lg:hidden"
+            aria-expanded={sidebarOpen}
+            aria-controls="app-sidebar"
+            aria-label={sidebarOpen ? labels.closeMenu : labels.menu}
+            onClick={() => setSidebarOpen((v) => !v)}
+          >
+            <span aria-hidden="true">☰</span>
+          </button>
+          {current && shell.workspaces.length > 1 ? (
+            <Menu buttonLabel={<>{current.name} <span aria-hidden="true">▾</span></>}>
+              <li className="menu-title">{labels.switchWorkspace}</li>
+              {shell.workspaces.map((workspace) => (
+                <li key={workspace.id}>
+                  <a
+                    role="menuitem"
+                    href={`/?workspaceId=${workspace.id}`}
+                    aria-current={workspace.id === current.id ? 'true' : undefined}
+                  >
+                    <span>
+                      <strong>{workspace.name}</strong>{' '}
+                      <span className="opacity-70">{workspace.role}</span>
+                    </span>
+                  </a>
+                </li>
+              ))}
+            </Menu>
+          ) : current ? (
+            <a className="btn btn-ghost btn-sm min-h-11 max-w-[55vw] justify-start truncate text-base font-bold normal-case" href={workspacePath(current.id)}>
+              {current.name}
+            </a>
+          ) : null}
+        </div>
+        <div className="navbar-end">
+          <Menu
+            alignEnd
+            buttonLabel={
+              <>
+                <span aria-hidden="true" className="avatar placeholder">
+                  <span className="grid h-8 w-8 place-items-center rounded-full bg-neutral text-sm font-semibold text-neutral-content">
+                    {initials(displayName)}
+                  </span>
+                </span>
+                <span className="sr-only">{labels.account}: {displayName}</span>
+              </>
+            }
+          >
+            <li className="menu-title">
+              {displayName}
+              <span className="block text-xs font-normal normal-case opacity-70">{shell.user.email}</span>
+            </li>
+            {accountLinks.map((link) => (
+              <li key={link.href}>
+                <a role="menuitem" href={link.href} aria-current={pathname === link.href ? 'page' : undefined}>
+                  {link.label}
+                </a>
+              </li>
+            ))}
+          </Menu>
+        </div>
+      </header>
+
+      <div className="flex items-start">
+        <aside
+          id="app-sidebar"
+          className={`${sidebarOpen ? 'block' : 'hidden'} fixed inset-y-0 left-0 z-40 w-72 max-w-[85vw] overflow-y-auto bg-base-100 pt-16 shadow-lg lg:sticky lg:top-16 lg:pt-3 lg:z-0 lg:block lg:h-[calc(100vh-4rem)] lg:w-64 lg:shrink-0 lg:shadow-none`}
+        >
+          <nav aria-label={labels.workspaceNav} className="p-3">
+            <ul className="menu w-full">
+              <li className="menu-title">{labels.workspace}</li>
+              {workspaceLinks.map((link) => (
+                <NavLink key={link.href} href={link.href} active={pathname === link.href || (link.label === labels.settings && pathname.startsWith(`${link.href}/`) && !workspaceLinks.some((other) => other.label !== labels.settings && pathname.startsWith(other.href)))}>
+                  {link.label}
+                </NavLink>
+              ))}
+            </ul>
+          </nav>
+          <nav aria-label={labels.accountNav} className="p-3 pt-0">
+            <ul className="menu w-full">
+              <li className="menu-title">{labels.account}</li>
+              {accountLinks.map((link) => (
+                <NavLink key={link.href} href={link.href} active={pathname === link.href}>
+                  {link.label}
+                </NavLink>
+              ))}
+            </ul>
+          </nav>
+        </aside>
+        {sidebarOpen ? (
+          <button
+            type="button"
+            aria-label={labels.closeMenu}
+            className="fixed inset-0 z-30 bg-black/40 lg:hidden"
+            onClick={() => {
+              setSidebarOpen(false)
+              toggleRef.current?.focus()
+            }}
+          />
+        ) : null}
+
+        <div className="min-w-0 flex-1 px-3 py-2 sm:px-5">
+          <Breadcrumbs shell={shell} labels={labels} pathname={pathname} />
+          <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-5xl py-4 outline-none">
+            {children}
+          </main>
+        </div>
+      </div>
+    </div>
+  )
+}

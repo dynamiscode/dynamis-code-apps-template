@@ -231,7 +231,7 @@ import { createServer } from 'node:http'
 import { writeFileSync } from 'node:fs'
 
 const server = createServer((request, response) => {
-  if (request.url !== '/_internal/ui/v1/session' ||
+  if (!request.url.startsWith('/_internal/ui/v1/session') && !request.url.startsWith('/_internal/ui/v1/shell-context') ||
       request.headers.authorization !== 'Bearer ssr-service-secret' ||
       request.headers.cookie !== 'session=ssr-session-secret') {
     response.writeHead(500).end()
@@ -268,7 +268,7 @@ for attempt in $(seq 1 40); do
 done
 test -s "$work/api-seen"
 grep -q 'Dynamis Code Apps Template' "$work/ssr-response"
-grep -q 'session:null,csrf:null' "$work/ssr-response"
+grep -q 'shell:null,csrf:null' "$work/ssr-response"
 grep -qi 'cache-control: private, no-store' "$work/ssr-response"
 for secret in ssr-session-secret csrf-secret ssr-service-secret private-marker; do
   if grep -q "$secret" "$work/ssr-response"; then
