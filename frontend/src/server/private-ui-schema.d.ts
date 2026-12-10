@@ -52,6 +52,22 @@ export interface paths {
         patch: operations["setAccountLocale"];
         trace?: never;
     };
+    "/workspaces": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createWorkspace"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspaceId}/home": {
         parameters: {
             query?: never;
@@ -149,6 +165,7 @@ export interface components {
             workspaces: components["schemas"]["ShellWorkspace"][];
             currentWorkspace: components["schemas"]["ShellWorkspace"] | null;
             currentWorkspaceId: number | null;
+            canCreateWorkspace: boolean;
         };
         Problem: {
             type: string;
@@ -250,6 +267,14 @@ export interface components {
             challengeExpiresAt?: string;
             returnTo: string;
         };
+        CreateWorkspaceRequest: {
+            name: string;
+            /** @enum {string} */
+            locale?: "en" | "es";
+        };
+        CreateWorkspaceResponse: {
+            workspaceId: number;
+        };
     };
     responses: {
         /** @description RFC 9457 problem details */
@@ -343,6 +368,37 @@ export interface operations {
             };
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
+        };
+    };
+    createWorkspace: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateWorkspaceRequest"];
+            };
+        };
+        responses: {
+            /** @description Workspace created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateWorkspaceResponse"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
         };
     };
     getWorkspaceHome: {

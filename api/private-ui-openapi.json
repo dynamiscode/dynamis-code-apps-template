@@ -146,6 +146,69 @@
         }
       }
     },
+    "/workspaces": {
+      "post": {
+        "operationId": "createWorkspace",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateWorkspaceRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Workspace created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateWorkspaceResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/workspaces/{workspaceId}/home": {
       "get": {
         "operationId": "getWorkspaceHome",
@@ -481,7 +544,8 @@
           "expiresAt",
           "workspaces",
           "currentWorkspace",
-          "currentWorkspaceId"
+          "currentWorkspaceId",
+          "canCreateWorkspace"
         ],
         "properties": {
           "user": {
@@ -519,6 +583,9 @@
                 "type": "null"
               }
             ]
+          },
+          "canCreateWorkspace": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false
@@ -937,6 +1004,39 @@
           },
           "returnTo": {
             "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreateWorkspaceRequest": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "locale": {
+            "type": "string",
+            "enum": [
+              "en",
+              "es"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreateWorkspaceResponse": {
+        "type": "object",
+        "required": [
+          "workspaceId"
+        ],
+        "properties": {
+          "workspaceId": {
+            "type": "integer"
           }
         },
         "additionalProperties": false

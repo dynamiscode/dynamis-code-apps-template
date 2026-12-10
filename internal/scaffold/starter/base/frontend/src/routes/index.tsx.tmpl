@@ -1,230 +1,209 @@
-import { useMemo, useState } from 'react'
-import { createFileRoute } from '@tanstack/react-router'
-import { Alert, Badge, Button, Checkbox, FieldError, Icon, Input, Label, Link, Progress, Radio, Select, Skeleton, Switch } from '../components/ui/atoms'
-import { ActionMenu, ConfirmationDialog, EmptyState, FieldGroup, FormActionBar, PageHeading, Pagination, ResponsiveDataView, SearchFilterBar, Toast } from '../components/ui/composed'
-import { Toggle } from '../components/ui/toggle'
+import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { createFileRoute, redirect } from '@tanstack/react-router'
+import type { ShellWorkspace } from '../server/private-ui-types'
+import { loadShellContext } from '../server/shell'
+import { createWorkspace } from '../server/workspace-selection'
+
+type Locale = 'en' | 'es'
+
+const LABELS: Record<Locale, Record<string, string>> = {
+  en: {
+    chooseWorkspace: 'Choose a workspace',
+    chooseHint: 'Select a workspace to continue. Use the arrow keys to move between workspaces.',
+    noWorkspace: 'No workspace yet',
+    noWorkspaceBody: 'You do not belong to a workspace yet. Ask an administrator for an invitation, or create one below if you are permitted.',
+    noWorkspaceNoCreate: 'You do not belong to a workspace yet. Ask an administrator for an invitation.',
+    workspaceName: 'Workspace name',
+    createWorkspace: 'Create workspace',
+    creating: 'Creating…',
+    createFailed: 'Unable to create the workspace. Please try again.',
+    role: 'Role',
+  },
+  es: {
+    chooseWorkspace: 'Elige un espacio de trabajo',
+    chooseHint: 'Selecciona un espacio de trabajo para continuar. Usa las flechas para moverte entre espacios.',
+    noWorkspace: 'Aún no hay un espacio de trabajo',
+    noWorkspaceBody: 'Aún no perteneces a un espacio de trabajo. Pide una invitación a un administrador o crea uno abajo si tienes permiso.',
+    noWorkspaceNoCreate: 'Aún no perteneces a un espacio de trabajo. Pide una invitación a un administrador.',
+    workspaceName: 'Nombre del espacio de trabajo',
+    createWorkspace: 'Crear espacio de trabajo',
+    creating: 'Creando…',
+    createFailed: 'No se pudo crear el espacio de trabajo. Inténtalo de nuevo.',
+    role: 'Rol',
+  },
+}
+
+function workspaceParam(search: Record<string, unknown>): string | undefined {
+  const raw = search.workspaceId
+  return typeof raw === 'string' && raw !== '' ? raw : typeof raw === 'number' ? String(raw) : undefined
+}
+
+function findMember(workspaces: ShellWorkspace[], raw: string | undefined): ShellWorkspace | undefined {
+  if (!raw) return undefined
+  return workspaces.find((workspace) => String(workspace.id) === raw)
+}
 
 export const Route = createFileRoute('/')({
-  component: Home,
+  validateSearch: (search: Record<string, unknown>) => ({
+    workspaceId: typeof search.workspaceId === 'string' ? search.workspaceId : undefined,
+  }),
+  loaderDeps: ({ search }) => ({ workspaceId: search.workspaceId }),
+  loader: async ({ deps }) => {
+    const parsed = deps.workspaceId !== undefined ? Number(deps.workspaceId) : undefined
+    const requested = parsed !== undefined && Number.isInteger(parsed) && parsed > 0 ? parsed : undefined
+    const { shell, csrf } = await loadShellContext({ data: requested ? { workspaceId: requested } : {} })
+    if (!shell) throw redirect({ href: '/login?return_to=%2F' })
+    const selected = findMember(shell.workspaces, deps.workspaceId)
+    if (selected) throw redirect({ href: `/workspaces/${selected.id}` })
+    if (shell.workspaces.length === 1) throw redirect({ href: `/workspaces/${shell.workspaces[0]!.id}` })
+    return { shell, csrf }
+  },
+  head: () => ({ meta: [{ title: 'Select workspace' }] }),
+  component: WorkspaceSelection,
 })
-const exampleRows = [
-  { id: 'EX-01', name: 'Example record one', status: 'Active' },
-  { id: 'EX-02', name: 'Example record two', status: 'Complete' },
-  { id: 'EX-03', name: 'Example record three', status: 'Paused' },
-  { id: 'EX-04', name: 'Example record four', status: 'Active' },
-  { id: 'EX-05', name: 'Example record five', status: 'Complete' },
-]
 
+function WorkspaceSelection() {
+  const { shell, csrf } = Route.useLoaderData()
+  const locale: Locale = shell.user.locale === 'es' ? 'es' : 'en'
+  const labels = LABELS[locale]
+  const [name, setName] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [submitting, setSubmitting] = useState(false)
+  const errorRef = useRef<HTMLDivElement>(null)
+  const submittingRef = useRef(false)
+  const optionRefs = useRef<(HTMLAnchorElement | null)[]>([])
 
-function Home() {
-  const [query, setQuery] = useState('')
-  const [status, setStatus] = useState('all')
-  const [page, setPage] = useState(1)
-  const [confirmOpen, setConfirmOpen] = useState(false)
-  const [toastMessage, setToastMessage] = useState('')
-  const [workspaceName, setWorkspaceName] = useState('Example workspace')
-  const filteredRows = useMemo(() => exampleRows.filter(row =>
-    (status === 'all' || row.status.toLowerCase() === status) && row.name.toLowerCase().includes(query.trim().toLowerCase()),
-  ), [query, status])
-  const pageCount = Math.max(1, Math.ceil(filteredRows.length / 2))
-  const visibleRows = filteredRows.slice((page - 1) * 2, page * 2)
-  const showNotice = (message: string) => setToastMessage(message)
-  const resetFilters = () => {
-    setQuery('')
-    setStatus('all')
-    setPage(1)
-    showNotice('Search and filters cleared.')
+  const focusOption = (index: number) => {
+    const count = shell.workspaces.length
+    const wrapped = ((index % count) + count) % count
+    optionRefs.current[wrapped]?.focus()
   }
-  return <>
-    <a className="cue-skip-link" href="#main-content">Skip to main content</a>
-    <header className="cue-shell">
-      <div className="cue-shell__inner">Cue Ledger</div>
-    </header>
-    <main className="starter" id="main-content" tabIndex={-1}>
-      <PageHeading title="Clear signals for daily work" description="Reusable patterns for managing records, forms, and feedback." actions={
-        <ActionMenu items={[
-          { label: 'Show confirmation dialog', onSelect: () => setConfirmOpen(true) },
-          { label: 'Show notification', onSelect: () => showNotice('Example notification shown.') },
-        ]} />
-      } />
-      <p className="cue-intro">A compact visual language for priority, due work, and workspace context.</p>
-      <section className="composed-showcase" aria-labelledby="composed-heading">
-        <h2 id="composed-heading">Composed patterns</h2>
-        <p className="cue-example__caption">Synthetic example records demonstrate behavior; no application data is used.</p>
-        <form className="composed-form" onSubmit={event => { event.preventDefault(); showNotice('Example settings saved.') }}>
-          <FieldGroup legend="Workspace details" description="Field groups keep related controls together.">
-            <div className="atom-field">
-              <Label htmlFor="example-workspace-name">Workspace name</Label>
-              <Input id="example-workspace-name" value={workspaceName} onChange={event => setWorkspaceName(event.currentTarget.value)} />
-            </div>
-            <div className="atom-field">
-              <Label htmlFor="example-workspace-note">Description</Label>
-              <Input id="example-workspace-note" placeholder="Add an optional description" />
-            </div>
-          </FieldGroup>
-          <FormActionBar>
-            <Button type="submit">Save example</Button>
-            <Button type="button" variant="secondary" onClick={() => setWorkspaceName('Example workspace')}>Reset</Button>
-          </FormActionBar>
-        </form>
-        <section className="composed-records" aria-labelledby="records-heading">
-          <div className="composed-section-heading">
-            <div><h3 id="records-heading">Example records</h3><p>Search, filter, and move through a small synthetic list.</p></div>
-            <ActionMenu label="List actions" items={[
-              { label: 'Show confirmation dialog', onSelect: () => setConfirmOpen(true) },
-              { label: 'Show notification', onSelect: () => showNotice('List action selected.') },
-            ]} />
+
+  const onListKeyDown = (event: KeyboardEvent<HTMLUListElement>) => {
+    const current = optionRefs.current.findIndex((el) => el === document.activeElement)
+    if (current < 0) return
+    if (event.key === 'ArrowDown') {
+      event.preventDefault()
+      focusOption(current + 1)
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault()
+      focusOption(current - 1)
+    } else if (event.key === 'Home') {
+      event.preventDefault()
+      focusOption(0)
+    } else if (event.key === 'End') {
+      event.preventDefault()
+      focusOption(shell.workspaces.length - 1)
+    } else if (event.key === ' ') {
+      event.preventDefault()
+      optionRefs.current[current]?.click()
+    }
+  }
+
+  const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (submittingRef.current || !csrf) return
+    submittingRef.current = true
+    setSubmitting(true)
+    setError(null)
+    try {
+      const result = await createWorkspace({ data: { name: name.trim(), locale, csrf } })
+      if (result.status === 'ok') {
+        window.location.href = `/workspaces/${result.workspaceId}`
+        return
+      }
+      setError(result.detail || labels.createFailed!)
+      requestAnimationFrame(() => errorRef.current?.focus())
+    } catch {
+      setError(labels.createFailed!)
+      requestAnimationFrame(() => errorRef.current?.focus())
+    } finally {
+      submittingRef.current = false
+      setSubmitting(false)
+    }
+  }
+
+  if (shell.workspaces.length > 1) {
+    return (
+      <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
+        <section aria-labelledby="workspace-picker-heading" className="card bg-base-100 shadow-xl">
+          <div className="card-body p-6 sm:p-8">
+            <h1 id="workspace-picker-heading" className="text-2xl font-bold">
+              {labels.chooseWorkspace}
+            </h1>
+            <p id="workspace-picker-hint" className="mt-1 text-sm opacity-80">{labels.chooseHint}</p>
+            <ul
+              role="listbox"
+              aria-labelledby="workspace-picker-heading"
+              aria-describedby="workspace-picker-hint"
+              className="menu mt-4 w-full rounded-box bg-base-200 p-2"
+              onKeyDown={onListKeyDown}
+            >
+              {shell.workspaces.map((workspace, index) => (
+                <li key={String(workspace.id)} role="option" aria-selected="false">
+                  <a
+                    ref={(el) => {
+                      optionRefs.current[index] = el
+                    }}
+                    href={`/workspaces/${workspace.id}`}
+                    autoFocus={index === 0}
+                    className="min-h-11"
+                  >
+                    <span className="min-w-0">
+                      <strong className="block truncate">{workspace.name}</strong>
+                      <span className="text-sm opacity-70">
+                        {labels.role}: {workspace.role}
+                      </span>
+                    </span>
+                  </a>
+                </li>
+              ))}
+            </ul>
           </div>
-          <SearchFilterBar query={query} searchLabel="Search example records" onQueryChange={value => { setQuery(value); setPage(1) }} filterLabel="Status" filterValue={status} onFilterChange={value => { setStatus(value); setPage(1) }} filterOptions={[
-            { value: 'all', label: 'All statuses' },
-            { value: 'active', label: 'Active' },
-            { value: 'complete', label: 'Complete' },
-            { value: 'paused', label: 'Paused' },
-          ]} />
-          <p className="composed-result-count" aria-live="polite">{filteredRows.length} {filteredRows.length === 1 ? 'record' : 'records'} found</p>
-          {visibleRows.length > 0 ? <>
-            <ResponsiveDataView caption="Synthetic example records" rows={visibleRows} rowKey={row => row.id} cardTitle={row => row.name} cardDetails={row => <>
-              <div><dt>Status</dt><dd>{row.status}</dd></div>
-              <div><dt>Reference</dt><dd>{row.id}</dd></div>
-            </>} columns={[
-              { key: 'name', header: 'Record', render: row => <strong>{row.name}</strong> },
-              { key: 'status', header: 'Status', render: row => <Badge tone={row.status === 'Complete' ? 'success' : 'neutral'}>{row.status}</Badge> },
-              { key: 'reference', header: 'Reference', render: row => row.id },
-              { key: 'actions', header: 'Actions', render: row => <ActionMenu label={`Actions for ${row.name}`} items={[
-                { label: 'Copy reference', onSelect: () => showNotice(`${row.id} selected.`) },
-                { label: 'Show confirmation dialog', onSelect: () => setConfirmOpen(true) },
-              ]} /> },
-            ]} />
-            <Pagination page={page} pageCount={pageCount} onPageChange={setPage} />
-          </> : <EmptyState title="No matching records" description="Try a different search or clear the selected filters." action={<Button variant="secondary" onClick={resetFilters}>Clear search and filters</Button>} />}
         </section>
-        <ConfirmationDialog open={confirmOpen} title="Clear search and filters?" description="This resets the current search and status filter. Your example records stay unchanged." confirmLabel="Clear filters" onConfirm={resetFilters} onOpenChange={setConfirmOpen} />
-        {toastMessage && <Toast message={toastMessage} onDismiss={() => setToastMessage('')} />}
-      </section>
-      <section aria-labelledby="palette-heading">
-        <h2 id="palette-heading">Color tokens</h2>
-        <dl className="cue-palette" id="cue-palette">
-          <div className="cue-swatch">
-            <div className="cue-swatch__color cue-swatch__color--shell" aria-hidden="true" />
-            <dt className="cue-swatch__name">Deep blue shell</dt>
-            <dd><code>#18304B</code></dd>
-          </div>
-          <div className="cue-swatch">
-            <div className="cue-swatch__color cue-swatch__color--canvas" aria-hidden="true" />
-            <dt className="cue-swatch__name">Cool pale canvas</dt>
-            <dd><code>#F0F4F5</code></dd>
-          </div>
-          <div className="cue-swatch">
-            <div className="cue-swatch__color cue-swatch__color--priority" aria-hidden="true" />
-            <dt className="cue-swatch__name">Priority amber</dt>
-            <dd><code>#F2B544</code></dd>
-          </div>
-          <div className="cue-swatch">
-            <div className="cue-swatch__color cue-swatch__color--overdue" aria-hidden="true" />
-            <dt className="cue-swatch__name">Overdue coral</dt>
-            <dd><code>#CC5B52</code></dd>
-          </div>
-        </dl>
-      </section>
-      <section className="cue-example" aria-labelledby="cue-heading">
-        <h2 id="cue-heading">Priority and overdue cues</h2>
-        <p className="cue-example__caption">State examples only; no client or engagement data.</p>
-        <div className="cue-sample-row cue-priority-example">
-          <span className="cue-sample-row__mark" aria-hidden="true" />
-          <span className="cue-sample-row__label">Highest-priority cue</span>
-          <span className="cue-status"><span className="cue-status__shape" aria-hidden="true" />Priority</span>
-        </div>
-        <div className="cue-sample-row">
-          <span className="cue-sample-row__mark" aria-hidden="true" />
-          <span className="cue-sample-row__label">Due-work cue</span>
-          <span className="cue-status"><span className="cue-status__shape" aria-hidden="true" />Overdue</span>
-        </div>
-      </section>
-      <section aria-labelledby="atoms-heading" className="atom-showcase">
-        <h2 id="atoms-heading">Interface primitives</h2>
-        <p className="cue-example__caption">Native controls with shared Cue Ledger styling.</p>
-        <div className="atom-grid">
-          <div className="atom-group">
-            <h3>Buttons and links</h3>
-            <div className="atom-row">
-              <Button>Save changes</Button>
-              <Button variant="secondary">Cancel</Button>
-              <Button variant="danger">Delete</Button>
-              <Button variant="quiet">More</Button>
+      </div>
+    )
+  }
+
+  const canCreate = shell.canCreateWorkspace && csrf !== null
+  return (
+    <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
+      <section aria-labelledby="workspace-empty-heading" className="card bg-base-100 shadow-xl">
+        <div className="card-body p-6 sm:p-8">
+          <h1 id="workspace-empty-heading" className="text-2xl font-bold">
+            {labels.noWorkspace}
+          </h1>
+          <p className="mt-1">{canCreate ? labels.noWorkspaceBody : labels.noWorkspaceNoCreate}</p>
+
+          {error ? (
+            <div ref={errorRef} tabIndex={-1} role="alert" className="alert alert-error mt-4 outline-none">
+              <span>{error}</span>
             </div>
-            <div className="atom-row">
-              <Button disabled>Unavailable</Button>
-              <Button loading>Saving</Button>
-              <Link href="#atoms-heading">Read details <Icon name="arrow" aria-hidden="true" /></Link>
-            </div>
-          </div>
-          <div className="atom-group">
-            <h3>Text fields</h3>
-            <div className="atom-fields">
-              <div className="atom-field">
-                <Label htmlFor="workspace-name">Workspace name</Label>
-                <Input id="workspace-name" name="workspaceName" placeholder="Enter a name" />
-              </div>
-              <div className="atom-field">
-                <Label htmlFor="work-email">Email address</Label>
-                <Input id="work-email" name="email" type="email" value="invalid-address" readOnly aria-invalid="true" aria-describedby="email-error" />
-                <FieldError id="email-error">Enter a valid email address.</FieldError>
-              </div>
-              <div className="atom-field">
-                <Label htmlFor="team-select">Team</Label>
-                <Select id="team-select" name="team" defaultValue="">
-                  <option value="" disabled>Choose a team</option>
-                  <option value="design">Design</option>
-                  <option value="engineering">Engineering</option>
-                </Select>
-              </div>
-            </div>
-          </div>
-          <div className="atom-group">
-            <h3>Choices</h3>
-            <div className="atom-choice-list">
-              <Label className="atom-choice"><Checkbox name="updates" defaultChecked /> Send product updates</Label>
-              <Label className="atom-choice"><Checkbox name="disabledChoice" disabled /> Unavailable option</Label>
-              <fieldset className="atom-fieldset">
-                <legend>Notification frequency</legend>
-                <Label className="atom-choice"><Radio name="frequency" value="daily" defaultChecked /> Daily</Label>
-                <Label className="atom-choice"><Radio name="frequency" value="weekly" /> Weekly</Label>
-              </fieldset>
-              <Label className="atom-choice atom-switch-choice"><Switch name="reminders" defaultChecked /> Reminders on</Label>
-            </div>
-          </div>
-          <div className="atom-group">
-            <h3>Status and feedback</h3>
-            <div className="atom-row">
-              <Badge>Draft</Badge>
-              <Badge tone="priority">Priority</Badge>
-              <Badge tone="overdue">Overdue</Badge>
-              <Badge tone="success">Complete</Badge>
-            </div>
-            <div className="atom-alerts">
-              <Alert tone="info"><Icon name="calendar" aria-hidden="true" /> Schedule updated.</Alert>
-              <Alert tone="warning"><Icon name="alert" aria-hidden="true" /> Review the selected date.</Alert>
-            </div>
-          </div>
-          <div className="atom-group">
-            <h3>Loading and progress</h3>
-            <p className="atom-loading-label">Loading workspace details</p>
-            <Skeleton className="atom-skeleton--title" />
-            <Skeleton className="atom-skeleton--line" />
-            <Label className="atom-progress-label" htmlFor="setup-progress">Setup progress <span>60%</span></Label>
-            <Progress id="setup-progress" aria-label="Setup progress" value={60} max={100} />
-          </div>
-          <div className="atom-group">
-            <h3>Icon and SDK toggle</h3>
-            <div className="atom-row">
-              <Icon className="atom-demo-icon" name="search" aria-hidden="true" />
-              <Icon className="atom-demo-icon" name="check" aria-hidden="true" />
-              <Toggle>Pin</Toggle>
-            </div>
-            <p className="cue-example__caption">Icons are decorative here; adjacent labels carry meaning.</p>
-          </div>
+          ) : null}
+
+          {canCreate ? (
+            <form className="mt-4" onSubmit={onSubmit} aria-busy={submitting}>
+              <label className="form-control w-full" htmlFor="workspace-name">
+                <span className="label-text pb-1 font-semibold">{labels.workspaceName}</span>
+                <input
+                  id="workspace-name"
+                  name="name"
+                  type="text"
+                  required
+                  maxLength={120}
+                  autoFocus
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                  className="input input-bordered min-h-11 w-full"
+                />
+              </label>
+              <button type="submit" disabled={submitting} className="btn btn-primary mt-6 min-h-11 w-full">
+                {submitting ? labels.creating : labels.createWorkspace}
+              </button>
+            </form>
+          ) : null}
         </div>
       </section>
-    </main>
-  </>
+    </div>
+  )
 }

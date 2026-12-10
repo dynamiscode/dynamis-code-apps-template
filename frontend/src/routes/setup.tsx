@@ -78,7 +78,7 @@ function SetupForm({ setupTokenRequired, csrf }: { setupTokenRequired: boolean; 
     try {
       const result = await createFirstOwner({ data: input })
       if (result.status === 201) {
-        await navigate({ to: '/' })
+        await navigate({ to: '/', search: { workspaceId: undefined } })
         return
       }
       const problem = result.problem

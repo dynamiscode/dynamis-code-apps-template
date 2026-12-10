@@ -63,6 +63,7 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET "+prefix+"/session", h.session)
 	mux.HandleFunc("GET "+prefix+"/shell-context", h.shellContext)
+	mux.HandleFunc("POST "+prefix+"/workspaces", h.createWorkspace)
 	mux.HandleFunc("GET "+prefix+"/setup", h.setupStatus)
 	mux.HandleFunc("POST "+prefix+"/setup", h.createFirstOwner)
 	mux.HandleFunc("GET "+prefix+"/auth/sign-in-context", h.signInContext)
@@ -118,11 +119,11 @@ func (h *Handler) session(w http.ResponseWriter, r *http.Request) {
 }
 
 type shellWorkspace struct {
-	ID          identity.WorkspaceID `json:"id"`
-	Name        string               `json:"name"`
-	Role        identity.Role        `json:"role"`
-	Locale      string               `json:"locale"`
-	Permissions []string             `json:"permissions"`
+	ID          int64         `json:"id"`
+	Name        string        `json:"name"`
+	Role        identity.Role `json:"role"`
+	Locale      string        `json:"locale"`
+	Permissions []string      `json:"permissions"`
 }
 
 // shellContext is the Go-owned read the authenticated shell needs: profile,
@@ -164,9 +165,9 @@ func (h *Handler) shellContext(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		slices.Sort(permissions)
-		workspaces = append(workspaces, shellWorkspace{summary.ID, summary.Name, summary.Role, summary.Locale, permissions})
+		workspaces = append(workspaces, shellWorkspace{int64(summary.ID), summary.Name, summary.Role, summary.Locale, permissions})
 	}
-	var currentID *identity.WorkspaceID
+	var currentID *int64
 	if raw := r.URL.Query().Get("workspaceId"); raw != "" {
 		requested, parseErr := strconv.ParseInt(raw, 10, 64)
 		if parseErr != nil {
@@ -187,7 +188,7 @@ func (h *Handler) shellContext(w http.ResponseWriter, r *http.Request) {
 		}
 	} else if defaultID, ok, err := h.identity.DefaultWorkspaceID(ctx, session.UserID); err == nil && ok {
 		for _, workspace := range workspaces {
-			if workspace.ID == defaultID {
+			if workspace.ID == int64(defaultID) {
 				id := workspace.ID
 				currentID = &id
 			}
@@ -197,18 +198,80 @@ func (h *Handler) shellContext(w http.ResponseWriter, r *http.Request) {
 		id := workspaces[0].ID
 		currentID = &id
 	}
+	canCreateWorkspace, err := h.identity.WorkspaceCreationAvailable(ctx, session.UserID, session.AuthLevel)
+	if err != nil {
+		writeProblem(w, http.StatusInternalServerError, "shell-context-failed", "Unable to load shell context.", requestID(r))
+		return
+	}
 	writeJSON(w, http.StatusOK, struct {
-		User               profileJSON           `json:"user"`
-		SessionID          string                `json:"sessionId"`
-		ExpiresAt          time.Time             `json:"expiresAt"`
-		Workspaces         []shellWorkspace      `json:"workspaces"`
-		CurrentWorkspace   *shellWorkspace       `json:"currentWorkspace"`
-		CurrentWorkspaceID *identity.WorkspaceID `json:"currentWorkspaceId"`
+		User               profileJSON      `json:"user"`
+		SessionID          string           `json:"sessionId"`
+		ExpiresAt          time.Time        `json:"expiresAt"`
+		Workspaces         []shellWorkspace `json:"workspaces"`
+		CurrentWorkspace   *shellWorkspace  `json:"currentWorkspace"`
+		CurrentWorkspaceID *int64           `json:"currentWorkspaceId"`
+		CanCreateWorkspace bool             `json:"canCreateWorkspace"`
 	}{
 		User:      profileJSON{ID: int64(session.UserID), Email: profile.Email, DisplayName: profile.DisplayName, Locale: profile.Locale, Timezone: profile.Timezone, Theme: profile.Theme},
 		SessionID: session.ID, ExpiresAt: session.ExpiresAt, Workspaces: workspaces,
-		CurrentWorkspace: currentOf(workspaces, currentID), CurrentWorkspaceID: currentID,
+		CurrentWorkspace: currentOf(workspaces, currentID), CurrentWorkspaceID: currentID, CanCreateWorkspace: canCreateWorkspace,
 	})
+}
+
+// createWorkspace creates a workspace owned by the session user through the
+// existing identity service. Session + CSRF required (middleware enforces the
+// service credential and exact origin); every creation gate (single-workspace
+// mode, MFA, creator allowance) is rechecked by the service transaction.
+func (h *Handler) createWorkspace(w http.ResponseWriter, r *http.Request) {
+	secret, ok := sessionSecret(r)
+	if !ok {
+		writeProblem(w, http.StatusUnauthorized, "session-required", "A valid session is required.", requestID(r))
+		return
+	}
+	ctx := r.Context()
+	session, err := h.identity.AuthenticateSession(ctx, secret)
+	if err != nil {
+		writeProblem(w, http.StatusUnauthorized, "session-invalid", "A valid session is required.", requestID(r))
+		return
+	}
+	csrf := r.Header.Get("X-CSRF-Token")
+	if csrf == "" || !h.identity.VerifyCSRF(ctx, session.ID, csrf) {
+		writeProblem(w, http.StatusForbidden, "csrf-invalid", "A valid CSRF token is required.", requestID(r))
+		return
+	}
+	var input struct {
+		Name   string `json:"name"`
+		Locale string `json:"locale"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&input); err != nil {
+		writeProblem(w, http.StatusBadRequest, "invalid-request", "The request body is invalid.", requestID(r))
+		return
+	}
+	principal := identity.Principal{UserID: session.UserID, AuthMethod: session.AuthMethod, AuthLevel: session.AuthLevel}
+	workspaceID, err := h.identity.CreateWorkspace(ctx, principal, identity.WorkspaceCreateInput{Name: input.Name, Locale: input.Locale},
+		identity.AuditContext{RequestID: requestID(r), SourceAddress: r.RemoteAddr})
+	if err != nil {
+		switch {
+		case errors.Is(err, identity.ErrInvalidWorkspaceName), errors.Is(err, identity.ErrInvalidLocale):
+			writeProblem(w, http.StatusBadRequest, "invalid-workspace", "The workspace details are invalid.", requestID(r))
+		case errors.Is(err, identity.ErrWorkspaceCreatorAllowance):
+			writeProblem(w, http.StatusConflict, "workspace-creation-limit", "You have reached your workspace creation limit.", requestID(r))
+		case errors.Is(err, identity.ErrWorkspaceCreatorUnknown):
+			writeProblem(w, http.StatusConflict, "workspace-creation-unavailable", "Workspace creation is temporarily unavailable.", requestID(r))
+		case errors.Is(err, identity.ErrWorkspaceCreationDisabled):
+			writeProblem(w, http.StatusForbidden, "workspace-creation-disabled", "Workspace creation is not available.", requestID(r))
+		case errors.Is(err, identity.ErrMFARequired):
+			writeProblem(w, http.StatusForbidden, "mfa-required", "Multi-factor authentication is required.", requestID(r))
+		case errors.Is(err, identity.ErrForbidden):
+			writeProblem(w, http.StatusForbidden, "workspace-creation-forbidden", "Workspace creation is not available.", requestID(r))
+		default:
+			writeProblem(w, http.StatusInternalServerError, "workspace-creation-failed", "Unable to create the workspace.", requestID(r))
+		}
+		return
+	}
+	writeJSON(w, http.StatusCreated, struct {
+		WorkspaceID int64 `json:"workspaceId"`
+	}{int64(workspaceID)})
 }
 
 type profileJSON struct {
@@ -220,7 +283,7 @@ type profileJSON struct {
 	Theme       string `json:"theme"`
 }
 
-func currentOf(workspaces []shellWorkspace, id *identity.WorkspaceID) *shellWorkspace {
+func currentOf(workspaces []shellWorkspace, id *int64) *shellWorkspace {
 	if id == nil {
 		return nil
 	}
