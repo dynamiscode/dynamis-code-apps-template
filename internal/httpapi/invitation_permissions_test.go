@@ -1,9 +1,8 @@
-package httpapi
+package httpapi_test
 
 import (
 	"context"
 	"encoding/json"
-	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -11,8 +10,13 @@ import (
 	"testing"
 	"time"
 
+	httpapi "example.com/dynamis-code/apps-template/internal/httpapi"
+	httpcore "example.com/dynamis-code/apps-template/internal/httpapi/core"
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
+	"example.com/dynamis-code/apps-template/internal/platform/secretbox"
+	"example.com/dynamis-code/apps-template/internal/scheduling"
+	"example.com/dynamis-code/apps-template/internal/workspaceemail"
 )
 
 type invitationCaptureMailer struct {
@@ -35,12 +39,16 @@ func TestInvitationRESTNarrowTokenScopes(t *testing.T) {
 		t.Fatal(err)
 	}
 	mailer := &invitationCaptureMailer{}
-	adapter := &handler{identity: auth, mailer: mailer, logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /api/v1/workspaces/{workspaceId}/invitations", adapter.listInvitations)
-	mux.HandleFunc("POST /api/v1/workspaces/{workspaceId}/invitations", adapter.createInvitation)
-	mux.HandleFunc("POST /api/v1/workspaces/{workspaceId}/invitations/{invitationId}/resend", adapter.resendInvitation)
-	mux.HandleFunc("DELETE /api/v1/workspaces/{workspaceId}/invitations/{invitationId}", adapter.revokeInvitation)
+	managedEmail := workspaceemail.NewService(db, config.SQLite, auth,
+		secretbox.New(map[int][]byte{config.GeneralKeyVersion: []byte("01234567890123456789012345678901")}, config.GeneralKeyVersion),
+		mailer, slog.Default())
+	router := httpapi.NewRouter(httpapi.Core{DB: db, Identity: auth, Mailer: mailer, Config: config.HTTP{
+		RequestsPerMinute: 1000, AuthRequestsPerMin: 100, MaxConcurrent: 10, MaxBodyBytes: 1024, RequestTimeout: time.Second,
+	}})
+	if err := httpcore.Register(router, auth, nil, scheduling.NewService(db, auth), nil, managedEmail); err != nil {
+		t.Fatal(err)
+	}
+	mux := router.Handler()
 	for _, role := range []struct{ id, grants string }{
 		{"manager", `[{"Permission":"invitations:read"},{"Permission":"invitations:create"},{"Permission":"invitations:resend"},{"Permission":"invitations:delete"}]`},
 		{"offered", `[]`},

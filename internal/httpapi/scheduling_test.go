@@ -1,4 +1,4 @@
-package httpapi
+package httpapi_test
 
 import (
 	"context"
@@ -10,9 +10,46 @@ import (
 
 	"example.com/dynamis-code/apps-template/internal/clients"
 	"example.com/dynamis-code/apps-template/internal/engagement"
+	"example.com/dynamis-code/apps-template/internal/httpapi/testsupport"
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 )
+
+func TestCatalogOnlyBookingScheduleHasNoEngagementID(t *testing.T) {
+	fixture := testsupport.NewCatalogOnly(t, "1048576", nil)
+	base := "/api/v1/workspaces/" + fixture.Workspace.String()
+	resourceResponse := serveAuthorized(fixture.Handler, http.MethodPost, base+"/scheduling/resources", `{"name":"Room"}`, fixture.Token, nil)
+	var resource struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal(resourceResponse.Body.Bytes(), &resource); err != nil || resource.ID == "" {
+		t.Fatalf("resource: %s %v", resourceResponse.Body, err)
+	}
+	path := base + "/scheduling/resources/" + resource.ID
+	if response := serveAuthorized(fixture.Handler, http.MethodPut, path+"/working-hours", `{"hours":[{"weekday":1,"start":"09:00","end":"17:00"}]}`, fixture.Token, nil); response.Code != http.StatusNoContent {
+		t.Fatalf("hours: %d %s", response.Code, response.Body)
+	}
+	entryResponse := serveAuthorized(fixture.Handler, http.MethodPost, base+"/catalog", `{"name":"Visit","durationMinutes":60,"prices":[{"mode":"manual","currency":"USD","variant":"Standard"}]}`, fixture.Token, nil)
+	var entry struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal(entryResponse.Body.Bytes(), &entry); err != nil || entry.ID == "" {
+		t.Fatalf("entry: %s %v", entryResponse.Body, err)
+	}
+	bookingResponse := serveAuthorized(fixture.Handler, http.MethodPost, path+"/bookings", `{"entryId":"`+entry.ID+`","start":"2026-11-23T09:00:00Z"}`, fixture.Token, nil)
+	if bookingResponse.Code != http.StatusCreated {
+		t.Fatalf("booking: %d %s", bookingResponse.Code, bookingResponse.Body)
+	}
+	response := serveAuthorized(fixture.Handler, http.MethodGet, path+"/bookings", "", fixture.Token, nil)
+	var schedule struct {
+		Bookings []struct {
+			EngagementID *string `json:"engagementId"`
+		} `json:"bookings"`
+	}
+	if response.Code != http.StatusOK || json.Unmarshal(response.Body.Bytes(), &schedule) != nil || len(schedule.Bookings) != 1 || schedule.Bookings[0].EngagementID != nil {
+		t.Fatalf("catalog-only schedule = %d %s, want one booking with nil engagementId", response.Code, response.Body)
+	}
+}
 
 func TestSchedulingResourcesREST(t *testing.T) {
 	h, _, workspace, token := testHandler(t)
@@ -116,7 +153,12 @@ func TestSchedulingBookingsREST(t *testing.T) {
 		t.Fatalf("set engagement: %d %s", response.Code, response.Body)
 	}
 	response = serveAuthorized(h, http.MethodGet, path+"/bookings", "", token, nil)
-	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), eng.ID.String()) {
+	var linkedSchedule struct {
+		Bookings []struct {
+			EngagementID *string `json:"engagementId"`
+		} `json:"bookings"`
+	}
+	if response.Code != http.StatusOK || json.Unmarshal(response.Body.Bytes(), &linkedSchedule) != nil || len(linkedSchedule.Bookings) != 1 || linkedSchedule.Bookings[0].EngagementID == nil || *linkedSchedule.Bookings[0].EngagementID != eng.ID.String() {
 		t.Fatalf("linked booking: %d %s", response.Code, response.Body)
 	}
 	response = serveAuthorized(h, http.MethodPut, base+"/scheduling/bookings/"+booking.ID+"/engagement", `{"engagementId":null}`, token, nil)
