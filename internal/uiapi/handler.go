@@ -67,6 +67,8 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 	mux.HandleFunc("POST "+prefix+"/setup", h.createFirstOwner)
 	mux.HandleFunc("GET "+prefix+"/auth/sign-in-context", h.signInContext)
 	mux.HandleFunc("POST "+prefix+"/auth/sign-in", h.signIn)
+	mux.HandleFunc("POST "+prefix+"/auth/password-reset-token/check", h.passwordResetTokenCheck)
+	mux.HandleFunc("POST "+prefix+"/auth/password-reset-token/complete", h.completePasswordReset)
 	if eng != nil {
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/home", h.workspaceHome)
 	}
@@ -605,6 +607,85 @@ func (h *Handler) signIn(w http.ResponseWriter, r *http.Request) {
 	}
 	expires := session.ExpiresAt
 	writeJSON(w, http.StatusOK, signInResult{Outcome: "signed_in", SessionSecret: session.Secret, CSRFSecret: session.CSRFSecret, ExpiresAt: &expires, ReturnTo: returnTo})
+}
+
+type passwordResetTokenStatus struct {
+	Valid bool `json:"valid"`
+}
+
+// passwordResetTokenCheck reports whether a reset token is currently usable
+// without consuming it. The token travels in the JSON body only — never a
+// URL, log line, or page data — and Go's exact-origin middleware plus the
+// service credential guard this unauthenticated read.
+func (h *Handler) passwordResetTokenCheck(w http.ResponseWriter, r *http.Request) {
+	if h.identity == nil {
+		writeProblem(w, http.StatusInternalServerError, "password-reset-check-failed", "Unable to check the reset link. Please try again.", requestID(r))
+		return
+	}
+	var input struct {
+		Token string `json:"token"`
+	}
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&input); err != nil {
+		writeProblem(w, http.StatusBadRequest, "invalid-request", "The request body is invalid.", requestID(r))
+		return
+	}
+	valid, err := h.identity.PasswordResetTokenValid(r.Context(), input.Token)
+	if err != nil {
+		writeProblem(w, http.StatusInternalServerError, "password-reset-check-failed", "Unable to check the reset link. Please try again.", requestID(r))
+		return
+	}
+	writeJSON(w, http.StatusOK, passwordResetTokenStatus{Valid: valid})
+}
+
+// completePasswordReset consumes a reset token through the existing Go
+// service. Token validity is checked first so a weak password on a dead
+// link reports the dead link; the service then distinguishes a strength
+// failure (token stays usable) from a consumed or expired token.
+func (h *Handler) completePasswordReset(w http.ResponseWriter, r *http.Request) {
+	if h.identity == nil {
+		writeProblem(w, http.StatusInternalServerError, "password-reset-failed", "Unable to reset the password. Please try again.", requestID(r))
+		return
+	}
+	var input struct {
+		Token                string `json:"token"`
+		Password             string `json:"password"`
+		PasswordConfirmation string `json:"passwordConfirmation"`
+	}
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&input); err != nil {
+		writeProblem(w, http.StatusBadRequest, "invalid-request", "The request body is invalid.", requestID(r))
+		return
+	}
+	valid, err := h.identity.PasswordResetTokenValid(r.Context(), input.Token)
+	if err != nil {
+		writeProblem(w, http.StatusInternalServerError, "password-reset-failed", "Unable to reset the password. Please try again.", requestID(r))
+		return
+	}
+	if !valid {
+		writeProblem(w, http.StatusUnprocessableEntity, "password-reset-token-invalid", "This password reset link is invalid or has expired.", requestID(r))
+		return
+	}
+	if input.Password != input.PasswordConfirmation {
+		writeProblem(w, http.StatusUnprocessableEntity, "password-mismatch", "The passwords do not match.", requestID(r))
+		return
+	}
+	audit := identity.AuditContext{RequestID: requestID(r), SourceAddress: r.RemoteAddr}
+	err = h.identity.CompletePasswordReset(r.Context(), input.Token, input.Password, audit)
+	switch {
+	case errors.Is(err, identity.ErrInvalidPassword):
+		writeProblem(w, http.StatusUnprocessableEntity, "password-invalid", "The password must be 12 to 1024 characters.", requestID(r))
+	case errors.Is(err, identity.ErrInvalidReset):
+		writeProblem(w, http.StatusUnprocessableEntity, "password-reset-token-invalid", "This password reset link is invalid or has expired.", requestID(r))
+	case err != nil:
+		writeProblem(w, http.StatusInternalServerError, "password-reset-failed", "Unable to reset the password. Please try again.", requestID(r))
+	default:
+		writeJSON(w, http.StatusOK, struct {
+			Completed bool `json:"completed"`
+		}{Completed: true})
+	}
 }
 
 // safeReturnTo accepts only same-origin local paths. Anything else —
