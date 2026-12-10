@@ -298,6 +298,7 @@ function FilesPage() {
         return
       }
       setError(uploadError(outcome.problem?.code))
+      await router.invalidate()
     } catch {
       setError(labels.unknown)
     } finally {
