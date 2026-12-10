@@ -46,6 +46,7 @@ type Handler struct {
 	inviteCatalog         *i18n.Catalog
 	invitePublicURL       string
 	webhooks              webhookService
+	workspaceExport       workspaceExportService
 }
 
 // Option configures optional Handler dependencies.
@@ -126,6 +127,13 @@ func WithManagedConnections(service managedConnectionService) Option {
 func WithWebhooks(service webhookService) Option {
 	return func(h *Handler) { h.webhooks = service }
 }
+
+// WithWorkspaceExport enables the workspace export operations backed by the
+// portability service. Without it the operations stay unavailable (404),
+// matching the legacy page when no exporter is composed.
+func WithWorkspaceExport(service workspaceExportService) Option {
+	return func(h *Handler) { h.workspaceExport = service }
+}
 func New(auth *identity.Service, serviceCredential, publicOrigin string, opts ...Option) http.Handler {
 	return newHandler(auth, nil, serviceCredential, publicOrigin, opts)
 }
@@ -198,6 +206,10 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/webhooks/create", h.createWebhook)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/webhooks/{webhookId}/rotate", h.rotateWebhookSecret)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/webhooks/{webhookId}/delete", h.deleteWebhook)
+	}
+	if h.workspaceExport != nil {
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/export", h.workspaceExportSettings)
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/export/download", h.workspaceExportDownload)
 	}
 	mux.HandleFunc("PATCH "+prefix+"/workspaces/{workspaceId}/settings/general", h.updateWorkspaceGeneralSettings)
 	mux.HandleFunc("PATCH "+prefix+"/workspaces/{workspaceId}/settings/general/notification-preferences", h.updateWorkspaceGeneralNotificationPreference)

@@ -153,6 +153,7 @@ export type ManagedConnectionSummary = components['schemas']['ManagedConnectionS
 export type ManagedConnectionsContext = components['schemas']['ManagedConnectionsContext']
 export type WebhookDelivery = components['schemas']['WebhookDelivery']
 export type WebhookDeliveriesContext = components['schemas']['WebhookDeliveriesContext']
+export type WorkspaceExportSettingsContext = components['schemas']['WorkspaceExportSettingsContext']
 export type ManagedConnectionMutationRequest = components['schemas']['ManagedConnectionMutationRequest']
 export type ManagedConnectionMutationResult = components['schemas']['ManagedConnectionMutationResult']
 export type WorkspaceDeletionPreview = components['schemas']['WorkspaceDeletionPreview']
