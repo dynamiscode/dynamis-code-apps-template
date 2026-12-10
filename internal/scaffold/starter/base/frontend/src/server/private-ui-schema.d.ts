@@ -629,6 +629,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/workspace-allowances": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listWorkspaceAllowances"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/workspace-allowances/{userId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["setWorkspaceAllowance"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/workspace-allowances/attest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["attestWorkspaceCreator"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1071,6 +1119,44 @@ export interface components {
             totalPages: number;
             /** @enum {string} */
             filter: "all" | "unread" | "read";
+        };
+        WorkspaceCreatorAccount: {
+            /** Format: int64 */
+            userId: number;
+            email: string;
+            /** Format: int64 */
+            limit: number | null;
+            /** Format: int64 */
+            count: number;
+        };
+        WorkspaceAllowanceContext: {
+            accounts: components["schemas"]["WorkspaceCreatorAccount"][];
+            incomplete: boolean;
+        };
+        SetWorkspaceAllowanceRequest: {
+            /** Format: int64 */
+            limit: number | null;
+            confirm?: boolean;
+            /** Format: int64 */
+            reviewCount?: number;
+            reviewIncomplete?: boolean;
+        };
+        WorkspaceAllowanceResult: {
+            /** @enum {string} */
+            status: "saved" | "review-required";
+            account: components["schemas"]["WorkspaceCreatorAccount"];
+            incomplete: boolean;
+        };
+        AttestWorkspaceCreatorRequest: {
+            /** Format: int64 */
+            workspaceId: number;
+            /** Format: int64 */
+            userId: number;
+            reference: string;
+            attested: boolean;
+        };
+        AttestWorkspaceCreatorResult: {
+            recorded: boolean;
         };
     };
     responses: {
@@ -2322,6 +2408,90 @@ export interface operations {
             };
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    listWorkspaceAllowances: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Workspace-creator allowance accounts for an instance administrator */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceAllowanceContext"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    setWorkspaceAllowance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetWorkspaceAllowanceRequest"];
+            };
+        };
+        responses: {
+            /** @description Saved allowance or review required before saving */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceAllowanceResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    attestWorkspaceCreator: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttestWorkspaceCreatorRequest"];
+            };
+        };
+        responses: {
+            /** @description Creator evidence recorded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttestWorkspaceCreatorResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };
     };

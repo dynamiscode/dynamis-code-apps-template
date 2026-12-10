@@ -152,7 +152,7 @@ function NotificationsPage() {
             <Link
               key={item.value}
               to="/notifications"
-              search={{ filter: item.value, page: 1 }}
+              search={{"{{"}} filter: item.value, page: 1 {{"}}"}}
               aria-current={filter === item.value ? 'page' : undefined}
               className={filter === item.value ? 'btn btn-sm join-item btn-active' : 'btn btn-sm join-item'}
             >
@@ -215,7 +215,7 @@ function NotificationsPage() {
       {totalPages > 1 ? (
         <nav aria-label={labels.paginationNav} className="flex flex-wrap items-center gap-4">
           {page > 1 ? (
-            <Link to="/notifications" search={{ filter: search.filter, page: page - 1 }} className="btn btn-outline btn-sm">
+            <Link to="/notifications" search={{"{{"}} filter: search.filter, page: page - 1 {{"}}"}} className="btn btn-outline btn-sm">
               {labels.previous}
             </Link>
           ) : (
@@ -225,7 +225,7 @@ function NotificationsPage() {
             {labels.page} {page} {labels.of} {totalPages}
           </span>
           {page < totalPages ? (
-            <Link to="/notifications" search={{ filter: search.filter, page: page + 1 }} className="btn btn-outline btn-sm">
+            <Link to="/notifications" search={{"{{"}} filter: search.filter, page: page + 1 {{"}}"}} className="btn btn-outline btn-sm">
               {labels.next}
             </Link>
           ) : (

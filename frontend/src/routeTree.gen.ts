@@ -20,6 +20,7 @@ import { Route as AccountIndexRouteImport } from './routes/account/index'
 import { Route as AccountLanguageRouteImport } from './routes/account/language'
 import { Route as AccountSecurityRouteImport } from './routes/account/security'
 import { Route as AccountSessionsRouteImport } from './routes/account/sessions'
+import { Route as AdminWorkspaceAllowancesRouteImport } from './routes/admin/workspace-allowances'
 import { Route as IntakeTokenRouteImport } from './routes/intake/$token'
 import { Route as OauthAuthorizeRouteImport } from './routes/oauth/authorize'
 import { Route as PasswordResetTokenRouteImport } from './routes/password-reset/$token'
@@ -86,6 +87,12 @@ const AccountSessionsRoute = AccountSessionsRouteImport.update({
   path: '/sessions',
   getParentRoute: () => AccountRouteRoute,
 } as any)
+const AdminWorkspaceAllowancesRoute =
+  AdminWorkspaceAllowancesRouteImport.update({
+    id: '/admin/workspace-allowances',
+    path: '/admin/workspace-allowances',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const IntakeTokenRoute = IntakeTokenRouteImport.update({
   id: '/intake/$token',
   path: '/intake/$token',
@@ -153,6 +160,7 @@ export interface FileRoutesByFullPath {
   '/account/language': typeof AccountLanguageRoute
   '/account/security': typeof AccountSecurityRoute
   '/account/sessions': typeof AccountSessionsRoute
+  '/admin/workspace-allowances': typeof AdminWorkspaceAllowancesRoute
   '/intake/$token': typeof IntakeTokenRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/password-reset/$token': typeof PasswordResetTokenRoute
@@ -174,6 +182,7 @@ export interface FileRoutesByTo {
   '/account/language': typeof AccountLanguageRoute
   '/account/security': typeof AccountSecurityRoute
   '/account/sessions': typeof AccountSessionsRoute
+  '/admin/workspace-allowances': typeof AdminWorkspaceAllowancesRoute
   '/intake/$token': typeof IntakeTokenRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/password-reset/$token': typeof PasswordResetTokenRoute
@@ -198,6 +207,7 @@ export interface FileRoutesById {
   '/account/language': typeof AccountLanguageRoute
   '/account/security': typeof AccountSecurityRoute
   '/account/sessions': typeof AccountSessionsRoute
+  '/admin/workspace-allowances': typeof AdminWorkspaceAllowancesRoute
   '/intake/$token': typeof IntakeTokenRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/password-reset/$token': typeof PasswordResetTokenRoute
@@ -223,6 +233,7 @@ export interface FileRouteTypes {
     | '/account/language'
     | '/account/security'
     | '/account/sessions'
+    | '/admin/workspace-allowances'
     | '/intake/$token'
     | '/oauth/authorize'
     | '/password-reset/$token'
@@ -244,6 +255,7 @@ export interface FileRouteTypes {
     | '/account/language'
     | '/account/security'
     | '/account/sessions'
+    | '/admin/workspace-allowances'
     | '/intake/$token'
     | '/oauth/authorize'
     | '/password-reset/$token'
@@ -267,6 +279,7 @@ export interface FileRouteTypes {
     | '/account/language'
     | '/account/security'
     | '/account/sessions'
+    | '/admin/workspace-allowances'
     | '/intake/$token'
     | '/oauth/authorize'
     | '/password-reset/$token'
@@ -288,6 +301,7 @@ export interface RootRouteChildren {
   PasswordResetRoute: typeof PasswordResetRouteWithChildren
   SetupRoute: typeof SetupRoute
   WorkspacesWorkspaceIdRouteRoute: typeof WorkspacesWorkspaceIdRouteRouteWithChildren
+  AdminWorkspaceAllowancesRoute: typeof AdminWorkspaceAllowancesRoute
   IntakeTokenRoute: typeof IntakeTokenRoute
   OauthAuthorizeRoute: typeof OauthAuthorizeRoute
   WorkspacesRecoverableRoute: typeof WorkspacesRecoverableRoute
@@ -373,6 +387,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/account/sessions'
       preLoaderRoute: typeof AccountSessionsRouteImport
       parentRoute: typeof AccountRouteRoute
+    }
+    '/admin/workspace-allowances': {
+      id: '/admin/workspace-allowances'
+      path: '/admin/workspace-allowances'
+      fullPath: '/admin/workspace-allowances'
+      preLoaderRoute: typeof AdminWorkspaceAllowancesRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/intake/$token': {
       id: '/intake/$token'
@@ -504,6 +525,7 @@ const rootRouteChildren: RootRouteChildren = {
   PasswordResetRoute: PasswordResetRouteWithChildren,
   SetupRoute: SetupRoute,
   WorkspacesWorkspaceIdRouteRoute: WorkspacesWorkspaceIdRouteRouteWithChildren,
+  AdminWorkspaceAllowancesRoute: AdminWorkspaceAllowancesRoute,
   IntakeTokenRoute: IntakeTokenRoute,
   OauthAuthorizeRoute: OauthAuthorizeRoute,
   WorkspacesRecoverableRoute: WorkspacesRecoverableRoute,
