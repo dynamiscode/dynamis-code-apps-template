@@ -108,6 +108,7 @@ func TestGenerateCreatesIndependentServicesAndRecordsSelection(t *testing.T) {
 	for _, path := range []string{
 		"go.mod", "cmd/server/main.go", "frontend/package.json", "frontend/package-lock.json",
 		"frontend/.gitignore", "frontend/src/routes/__root.tsx", "frontend/src/routes/index.tsx",
+		"Dockerfile.backend", "Dockerfile.frontend", "Dockerfile.edge", ".dockerignore", ".gitignore", "Caddyfile", "compose.yaml",
 		"capabilities/manifest.json", "template.lock",
 	} {
 		if _, err := os.Stat(filepath.Join(destination, path)); err != nil {

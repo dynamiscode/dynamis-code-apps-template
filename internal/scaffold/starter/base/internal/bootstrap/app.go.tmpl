@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"strings"
 	"sync"
-	"time"
 
 	"{{.Module}}/internal/appmodules/base"
 	"{{.Module}}/internal/httpapi"
@@ -167,45 +166,66 @@ func Run(ctx context.Context, cfg config.Config, plan Plan) error {
 	if err != nil {
 		return err
 	}
-	defer app.Close()
 	server := httpapi.NewServer(cfg.HTTP, app.Handler)
 	listener, err := net.Listen("tcp", cfg.HTTP.Address)
 	if err != nil {
-		return fmt.Errorf("listen HTTP: %w", err)
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), cfg.HTTP.ShutdownTimeout)
+		defer cancel()
+		return errors.Join(fmt.Errorf("listen HTTP: %w", err), app.Close(shutdownCtx))
 	}
 	slog.Info("HTTP server listening", "address", listener.Addr().String())
 	serveDone := make(chan error, 1)
 	go func() { serveDone <- server.Serve(listener) }()
 	select {
-	case err := <-serveDone:
-		if errors.Is(err, http.ErrServerClosed) {
-			return nil
+	case serveErr := <-serveDone:
+		if errors.Is(serveErr, http.ErrServerClosed) {
+			serveErr = nil
+		} else if serveErr != nil {
+			serveErr = fmt.Errorf("serve HTTP: %w", serveErr)
 		}
-		return fmt.Errorf("serve HTTP: %w", err)
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), cfg.HTTP.ShutdownTimeout)
+		defer cancel()
+		return errors.Join(serveErr, app.Close(shutdownCtx))
 	case <-ctx.Done():
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), cfg.HTTP.ShutdownTimeout)
 		defer cancel()
-		if err := server.Shutdown(shutdownCtx); err != nil {
-			return fmt.Errorf("shutdown HTTP: %w", err)
+		shutdownErr := server.Shutdown(shutdownCtx)
+		if shutdownErr != nil {
+			shutdownErr = errors.Join(fmt.Errorf("shutdown HTTP: %w", shutdownErr), server.Close())
 		}
-		err := <-serveDone
-		if err != nil && !errors.Is(err, http.ErrServerClosed) {
-			return fmt.Errorf("serve HTTP: %w", err)
+		serveErr := <-serveDone
+		if serveErr != nil && !errors.Is(serveErr, http.ErrServerClosed) {
+			serveErr = fmt.Errorf("serve HTTP: %w", serveErr)
 		}
-		return nil
+		return errors.Join(shutdownErr, serveErr, app.Close(shutdownCtx))
 	}
 }
 
-func (a *App) Close() error {
+func (a *App) Close(ctx context.Context) error {
+	if ctx == nil {
+		return errors.New("bootstrap: nil shutdown context")
+	}
 	if a.cancel != nil {
 		a.cancel()
 	}
 	if a.Jobs != nil {
-		a.Jobs.Close()
+		if err := a.Jobs.Close(ctx); err != nil {
+			return fmt.Errorf("stop job queue: %w", err)
+		}
 	}
-	a.workers.Wait()
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
+	workersDone := make(chan struct{})
+	go func() {
+		a.workers.Wait()
+		close(workersDone)
+	}()
+	select {
+	case <-workersDone:
+	case <-ctx.Done():
+		return fmt.Errorf("stop workers: %w", ctx.Err())
+	}
+	for i := len(a.cleanups) - 1; i >= 0; i-- {
+		a.cleanups[i]()
+	}
 	var drainErr error
 	if a.DB.Stats().MaxOpenConnections == 1 {
 		conn, err := a.DB.Conn(ctx)
@@ -214,9 +234,6 @@ func (a *App) Close() error {
 		} else {
 			drainErr = conn.Close()
 		}
-	}
-	for i := len(a.cleanups) - 1; i >= 0; i-- {
-		a.cleanups[i]()
 	}
 	return errors.Join(drainErr, a.DB.Close(), a.Telemetry.Shutdown(ctx))
 }

@@ -76,6 +76,7 @@ type Queue struct {
 	cancel    context.CancelFunc
 	done      chan struct{}
 	closeOnce sync.Once
+	closeErr  error
 }
 
 func NewQueue(db *sql.DB, driver config.DatabaseDriver, logger *slog.Logger) *Queue {
@@ -165,16 +166,25 @@ func (queue *Queue) Start(parent context.Context) {
 	go queue.run(ctx)
 }
 
-func (queue *Queue) Close() {
+func (queue *Queue) Close(ctx context.Context) error {
+	if ctx == nil {
+		return errors.New("jobs: nil shutdown context")
+	}
 	queue.closeOnce.Do(func() {
 		queue.stateMu.Lock()
 		cancel, done := queue.cancel, queue.done
 		queue.stateMu.Unlock()
-		if cancel != nil {
-			cancel()
-			<-done
+		if cancel == nil {
+			return
+		}
+		cancel()
+		select {
+		case <-done:
+		case <-ctx.Done():
+			queue.closeErr = ctx.Err()
 		}
 	})
+	return queue.closeErr
 }
 
 func (queue *Queue) Process(ctx context.Context, limit int) (int, error) {

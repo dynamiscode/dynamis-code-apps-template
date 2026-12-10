@@ -1,0 +1,82 @@
+services:
+  go:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    env_file:
+      - path: ${GO_ENV_FILE:-.env.go}
+        required: false
+    environment:
+      HTTP_ADDRESS: 0.0.0.0:8081
+      HTTP_SECURE: ${HTTP_SECURE:-false}
+      SQLITE_PATH: /data/app.db
+      APP_PUBLIC_URL: ${PUBLIC_ORIGIN:-http://localhost:8080}
+      GO_UI_SERVICE_TOKEN: ${GO_UI_SERVICE_TOKEN:?Set a unique GO_UI_SERVICE_TOKEN for this environment}
+    volumes:
+      - app-data:/data
+    networks:
+      - public-api
+      - private-bff
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-T", "2", "-O", "/dev/null", "http://127.0.0.1:8081/health/ready"]
+      interval: 10s
+      timeout: 3s
+      start_period: 30s
+      retries: 3
+    stop_grace_period: 20s
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+    environment:
+      HOST: 0.0.0.0
+      NITRO_HOST: 0.0.0.0
+      PORT: 3000
+      NITRO_PORT: 3000
+      NITRO_SHUTDOWN_TIMEOUT: 15000
+      GO_UI_API_URL: http://go:8081
+      GO_UI_SERVICE_TOKEN: ${GO_UI_SERVICE_TOKEN:?Set a unique GO_UI_SERVICE_TOKEN for this environment}
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-http://localhost:8080}
+    networks:
+      - private-bff
+      - outbound
+    depends_on:
+      go:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/', {signal: AbortSignal.timeout(2000)}).then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      start_period: 30s
+      retries: 3
+    stop_grace_period: 20s
+
+  edge:
+    build:
+      context: .
+      dockerfile: Dockerfile.edge
+    ports:
+      - "${PUBLIC_HTTP_BIND:-127.0.0.1:8080}:8080"
+    networks:
+      - public-api
+    depends_on:
+      go:
+        condition: service_healthy
+      frontend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-T", "2", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+    stop_grace_period: 10s
+
+networks:
+  public-api: {}
+  private-bff:
+    internal: true
+  outbound: {}
+
+volumes:
+  app-data:

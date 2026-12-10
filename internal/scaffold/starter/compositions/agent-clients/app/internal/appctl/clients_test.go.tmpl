@@ -149,7 +149,13 @@ func newClientsCLI(t *testing.T) (string, func(string) string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { app.Close() })
+	t.Cleanup(func() {
+		shutdownCtx, cancel := context.WithTimeout(ctx, cfg.HTTP.ShutdownTimeout)
+		defer cancel()
+		if err := app.Close(shutdownCtx); err != nil {
+			t.Errorf("close application: %v", err)
+		}
+	})
 	owner, err := app.Identity.BootstrapFirstOwner(ctx, identity.BootstrapInput{
 		Email: "owner@example.com", Password: "long-enough-password", WorkspaceName: "Clients CLI test",
 	}, identity.AuditContext{})
