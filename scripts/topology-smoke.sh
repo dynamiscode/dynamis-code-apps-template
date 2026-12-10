@@ -41,7 +41,7 @@ for attempt in $(seq 1 90); do
   fi
   sleep 1
 done
-grep -q 'TanStack Start frontend is running' "$work/home"
+grep -q 'Cue Ledger' "$work/home"
 if grep -Fq "$GO_UI_SERVICE_TOKEN" "$work/home" || grep -Fq 'http://go:8081' "$work/home"; then
   echo 'private frontend configuration reached the browser response' >&2
   exit 1

@@ -218,7 +218,7 @@ for attempt in $(seq 1 40); do
   kill -0 "$front_pid" 2>/dev/null || { cat "$work/frontend.log" >&2; exit 1; }
   sleep 0.25
 done
-grep -q 'TanStack Start frontend is running' "$work/frontend-response"
+grep -q 'Cue Ledger' "$work/frontend-response"
 kill "$front_pid"
 wait "$front_pid" 2>/dev/null || true
 front_pid=
