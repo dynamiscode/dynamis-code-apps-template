@@ -99,6 +99,13 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 	mux.HandleFunc("GET "+prefix+"/account", h.accountContext)
 	mux.HandleFunc("PATCH "+prefix+"/account", h.accountProfile)
 	mux.HandleFunc("PATCH "+prefix+"/account/notification-preferences", h.accountNotificationPreference)
+	mux.HandleFunc("GET "+prefix+"/account/security", h.securityContext)
+	mux.HandleFunc("POST "+prefix+"/account/security/totp/start", h.securityTOTPStart)
+	mux.HandleFunc("POST "+prefix+"/account/security/totp/complete", h.securityTOTPComplete)
+	mux.HandleFunc("POST "+prefix+"/account/security/totp/remove", h.securityTOTPRemove)
+	mux.HandleFunc("POST "+prefix+"/account/security/passkey/start", h.securityPasskeyStart)
+	mux.HandleFunc("POST "+prefix+"/account/security/passkey/complete", h.securityPasskeyComplete)
+	mux.HandleFunc("POST "+prefix+"/account/security/passkey/remove", h.securityPasskeyRemove)
 	mux.HandleFunc(prefix+"/", func(w http.ResponseWriter, r *http.Request) {
 		writeProblem(w, http.StatusNotFound, "not-found", "The requested resource was not found.", requestID(r))
 	})
