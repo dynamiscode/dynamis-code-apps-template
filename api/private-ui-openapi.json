@@ -5693,6 +5693,205 @@
           }
         }
       }
+    },
+    "/managed-invitations/continue/check": {
+      "post": {
+        "operationId": "checkManagedInvitationContinuation",
+        "parameters": [
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "session",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManagedContinuationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Whether the signed-in session may review the managed invitation offer; available=false is the identity-required state with no offer detail",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagedContinuationOffer"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/managed-invitations/continue/accept": {
+      "post": {
+        "operationId": "acceptManagedInvitationContinuation",
+        "parameters": [
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "session",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManagedContinuationAcceptRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Managed workspace created for the invitee; the handoff is consumed exactly once",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagedContinuationAcceptResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/managed-invitations/continue/decline": {
+      "post": {
+        "operationId": "declineManagedInvitationContinuation",
+        "parameters": [
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "session",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManagedContinuationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Invitation declined and its handoffs consumed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagedContinuationDeclineResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -10208,6 +10407,102 @@
             "type": "string"
           },
           "notificationFailed": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ManagedContinuationRequest": {
+        "type": "object",
+        "required": [
+          "handoffToken",
+          "handoffBinding"
+        ],
+        "properties": {
+          "handoffToken": {
+            "type": "string"
+          },
+          "handoffBinding": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ManagedContinuationAcceptRequest": {
+        "type": "object",
+        "required": [
+          "handoffToken",
+          "handoffBinding",
+          "name",
+          "locale"
+        ],
+        "properties": {
+          "handoffToken": {
+            "type": "string"
+          },
+          "handoffBinding": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "locale": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ManagedContinuationOffer": {
+        "type": "object",
+        "required": [
+          "available",
+          "modeEnabled"
+        ],
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "email": {
+            "type": "string"
+          },
+          "managingWorkspaceName": {
+            "type": "string"
+          },
+          "grants": {
+            "$ref": "#/components/schemas/ManagementGrants"
+          },
+          "controls": {
+            "$ref": "#/components/schemas/ManagementPresetControls"
+          },
+          "connection": {
+            "$ref": "#/components/schemas/PresetConnectionSummary"
+          },
+          "modeEnabled": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ManagedContinuationAcceptResult": {
+        "type": "object",
+        "required": [
+          "workspaceId"
+        ],
+        "properties": {
+          "workspaceId": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ManagedContinuationDeclineResult": {
+        "type": "object",
+        "required": [
+          "declined"
+        ],
+        "properties": {
+          "declined": {
             "type": "boolean"
           }
         },
