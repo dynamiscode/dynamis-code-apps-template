@@ -13138,6 +13138,179 @@
           }
         }
       }
+    },
+    "/workspaces/{workspaceId}/engagements/actions": {
+      "get": {
+        "operationId": "getDueActions",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "schema": {
+              "type": "integer"
+            },
+            "required": true
+          },
+          {
+            "name": "filter",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "",
+                "overdue",
+                "today",
+                "upcoming",
+                "undated",
+                "completed"
+              ]
+            }
+          },
+          {
+            "name": "owner",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Due-action queue page with owner choices (engagements:read holders only)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DueActionsContext"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/engagements/actions/{operation}": {
+      "post": {
+        "operationId": "mutateDueAction",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "schema": {
+              "type": "integer"
+            },
+            "required": true
+          },
+          {
+            "name": "operation",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "complete",
+                "reschedule",
+                "reopen"
+              ]
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DueActionMutationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Queued action completed, rescheduled, or reopened",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DueActionMutationResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -22394,6 +22567,170 @@
             "type": "string"
           },
           "stageId": {
+            "type": "string"
+          },
+          "saved": {
+            "type": "boolean"
+          }
+        }
+      },
+      "DueActionEntry": {
+        "type": "object",
+        "required": [
+          "clientId",
+          "clientName",
+          "engagementId",
+          "engagementName",
+          "stageId",
+          "stageName",
+          "actionText",
+          "dueDate",
+          "ownerId",
+          "ownerEmail",
+          "version",
+          "historyId",
+          "completedAt",
+          "canUpdate"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "clientId": {
+            "type": "string"
+          },
+          "clientName": {
+            "type": "string"
+          },
+          "engagementId": {
+            "type": "string"
+          },
+          "engagementName": {
+            "type": "string"
+          },
+          "stageId": {
+            "type": "string"
+          },
+          "stageName": {
+            "type": "string"
+          },
+          "actionText": {
+            "type": "string"
+          },
+          "dueDate": {
+            "type": "string"
+          },
+          "ownerId": {
+            "type": "string"
+          },
+          "ownerEmail": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "historyId": {
+            "type": "integer"
+          },
+          "completedAt": {
+            "type": "string"
+          },
+          "canUpdate": {
+            "type": "boolean"
+          }
+        }
+      },
+      "DueActionMember": {
+        "type": "object",
+        "required": [
+          "id",
+          "email"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          }
+        }
+      },
+      "DueActionsContext": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "filter",
+          "owner",
+          "page",
+          "hasMore",
+          "entries",
+          "members"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "workspaceId": {
+            "type": "integer"
+          },
+          "filter": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "hasMore": {
+            "type": "boolean"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DueActionEntry"
+            }
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DueActionMember"
+            }
+          }
+        }
+      },
+      "DueActionMutationRequest": {
+        "type": "object",
+        "required": [
+          "engagementId",
+          "version"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "engagementId": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "dueDate": {
+            "type": "string"
+          },
+          "historyId": {
+            "type": "integer"
+          }
+        }
+      },
+      "DueActionMutationResult": {
+        "type": "object",
+        "required": [
+          "engagementId",
+          "operation",
+          "saved"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "engagementId": {
+            "type": "string"
+          },
+          "operation": {
             "type": "string"
           },
           "saved": {

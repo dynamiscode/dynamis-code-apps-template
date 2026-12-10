@@ -2805,6 +2805,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/engagements/actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getDueActions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/engagements/actions/{operation}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["mutateDueAction"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -5083,6 +5115,46 @@ export interface components {
         EngagementBoardMoveResult: {
             engagementId: string;
             stageId: string;
+            saved: boolean;
+        };
+        DueActionEntry: {
+            clientId: string;
+            clientName: string;
+            engagementId: string;
+            engagementName: string;
+            stageId: string;
+            stageName: string;
+            actionText: string;
+            dueDate: string;
+            ownerId: string;
+            ownerEmail: string;
+            version: number;
+            historyId: number;
+            completedAt: string;
+            canUpdate: boolean;
+        };
+        DueActionMember: {
+            id: string;
+            email: string;
+        };
+        DueActionsContext: {
+            workspaceId: number;
+            filter: string;
+            owner: string;
+            page: number;
+            hasMore: boolean;
+            entries: components["schemas"]["DueActionEntry"][];
+            members: components["schemas"]["DueActionMember"][];
+        };
+        DueActionMutationRequest: {
+            engagementId: string;
+            version: number;
+            dueDate?: string;
+            historyId?: number;
+        };
+        DueActionMutationResult: {
+            engagementId: string;
+            operation: string;
             saved: boolean;
         };
     };
@@ -11368,6 +11440,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EngagementBoardMoveResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getDueActions: {
+        parameters: {
+            query?: {
+                filter?: "" | "overdue" | "today" | "upcoming" | "undated" | "completed";
+                owner?: string;
+                page?: number;
+            };
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Due-action queue page with owner choices (engagements:read holders only) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DueActionsContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    mutateDueAction: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                operation: "complete" | "reschedule" | "reopen";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DueActionMutationRequest"];
+            };
+        };
+        responses: {
+            /** @description Queued action completed, rescheduled, or reopened */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DueActionMutationResult"];
                 };
             };
             400: components["responses"]["Problem"];
