@@ -66,20 +66,20 @@ function WorkspaceRolesPage() {
 
   if (data.status === 'signed-out') {
     return (
-      <main>
+      <div>
         <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
         <p className="mt-2">
           <a className="link" href="/">{labels.home}</a>
         </p>
-      </main>
+      </div>
     )
   }
   if (data.status === 'denied' || data.status === 'unavailable') {
     return (
-      <main role="alert">
+      <div role="alert">
         <h1 className="text-2xl font-bold">{labels.denied}</h1>
         <p className="mt-2">{data.status === 'denied' ? labels.deniedBody : labels.unavailableBody}</p>
-      </main>
+      </div>
     )
   }
 
@@ -94,7 +94,7 @@ function WorkspaceRolesPage() {
   }
 
   return (
-    <main>
+    <div>
       <p className="eyebrow">{labels.eyebrow}</p>
       <h1 className="text-2xl font-bold wrap-anywhere">{labels.title}</h1>
       <p className="settings-intro">{labels.description}</p>
@@ -124,6 +124,6 @@ function WorkspaceRolesPage() {
           })}
         </ul>
       )}
-    </main>
+    </div>
   )
 }
