@@ -1917,6 +1917,60 @@
         }
       }
     },
+    "/workspaces/{workspaceId}/settings/managed-workspaces/presets": {
+      "get": {
+        "operationId": "getManagementPresets",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "preset",
+            "in": "query",
+            "required": false,
+            "description": "Optional encoded preset reference. A live reference is echoed as selectedPresetKey; an unknown or malformed one sets presetUnavailable.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Saved management presets and manager facts from Go",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagementPresetsContext"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/intake/check": {
       "post": {
         "operationId": "checkPublicIntake",
@@ -3869,6 +3923,149 @@
           },
           "features": {
             "$ref": "#/components/schemas/WorkspaceSettingsFeatures"
+          }
+        }
+      },
+      "ManagementRight": {
+        "type": "object",
+        "required": [
+          "exercise",
+          "delegate"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "exercise": {
+            "type": "boolean"
+          },
+          "delegate": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ManagementPresetGrants": {
+        "type": "object",
+        "required": [
+          "limits",
+          "features",
+          "connections"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "limits": {
+            "$ref": "#/components/schemas/ManagementRight"
+          },
+          "features": {
+            "$ref": "#/components/schemas/ManagementRight"
+          },
+          "connections": {
+            "$ref": "#/components/schemas/ManagementRight"
+          }
+        }
+      },
+      "ManagementPresetLimit": {
+        "type": "object",
+        "required": [
+          "action"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "value": {
+            "type": "integer"
+          }
+        }
+      },
+      "ManagementPresetControls": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "grants": {
+            "$ref": "#/components/schemas/ManagementPresetGrants"
+          },
+          "descendants": {
+            "$ref": "#/components/schemas/ManagementPresetLimit"
+          },
+          "memberships": {
+            "$ref": "#/components/schemas/ManagementPresetLimit"
+          },
+          "clients": {
+            "$ref": "#/components/schemas/ManagementPresetLimit"
+          },
+          "retainedBytes": {
+            "$ref": "#/components/schemas/ManagementPresetLimit"
+          },
+          "features": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "connection": {
+            "type": "string"
+          }
+        }
+      },
+      "ManagementPreset": {
+        "type": "object",
+        "required": [
+          "key",
+          "name",
+          "description",
+          "controls"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "controls": {
+            "$ref": "#/components/schemas/ManagementPresetControls"
+          }
+        }
+      },
+      "ManagementPresetsContext": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "workspaceName",
+          "role",
+          "presets",
+          "selectedPresetKey",
+          "presetUnavailable"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "workspaceId": {
+            "type": "integer"
+          },
+          "workspaceName": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "presets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ManagementPreset"
+            }
+          },
+          "selectedPresetKey": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "presetUnavailable": {
+            "type": "boolean"
           }
         }
       },

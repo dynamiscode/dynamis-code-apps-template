@@ -549,6 +549,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/settings/managed-workspaces/presets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getManagementPresets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/intake/check": {
         parameters: {
             query?: never;
@@ -1032,6 +1048,44 @@ export interface components {
             role: string;
             permissions: string[];
             features: components["schemas"]["WorkspaceSettingsFeatures"];
+        };
+        ManagementRight: {
+            exercise: boolean;
+            delegate: boolean;
+        };
+        ManagementPresetGrants: {
+            limits: components["schemas"]["ManagementRight"];
+            features: components["schemas"]["ManagementRight"];
+            connections: components["schemas"]["ManagementRight"];
+        };
+        ManagementPresetLimit: {
+            action: string;
+            value?: number;
+        };
+        ManagementPresetControls: {
+            grants?: components["schemas"]["ManagementPresetGrants"];
+            descendants?: components["schemas"]["ManagementPresetLimit"];
+            memberships?: components["schemas"]["ManagementPresetLimit"];
+            clients?: components["schemas"]["ManagementPresetLimit"];
+            retainedBytes?: components["schemas"]["ManagementPresetLimit"];
+            features?: {
+                [key: string]: string;
+            };
+            connection?: string;
+        };
+        ManagementPreset: {
+            key: string;
+            name: string;
+            description: string;
+            controls: components["schemas"]["ManagementPresetControls"];
+        };
+        ManagementPresetsContext: {
+            workspaceId: number;
+            workspaceName: string;
+            role: string;
+            presets: components["schemas"]["ManagementPreset"][];
+            selectedPresetKey: string | null;
+            presetUnavailable: boolean;
         };
         PublicIntakeCheckRequest: {
             token: string;
@@ -2213,6 +2267,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WorkspaceSettingsLanding"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getManagementPresets: {
+        parameters: {
+            query?: {
+                /** @description Optional encoded preset reference. A live reference is echoed as selectedPresetKey; an unknown or malformed one sets presetUnavailable. */
+                preset?: string;
+            };
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Saved management presets and manager facts from Go */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagementPresetsContext"];
                 };
             };
             400: components["responses"]["Problem"];
