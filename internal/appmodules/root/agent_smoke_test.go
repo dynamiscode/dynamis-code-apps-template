@@ -388,7 +388,7 @@ func TestWorkspaceLifecycleRealCLI(t *testing.T) {
 	server := httptest.NewServer(app.Handler)
 	t.Cleanup(server.Close)
 	binary := filepath.Join(t.TempDir(), "appctl")
-	build := exec.Command("go", "build", "-o", binary, "../../cmd/appctl")
+	build := exec.Command("go", "build", "-o", binary, "../../../cmd/appctl")
 	if output, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build appctl: %v: %s", err, output)
 	}
