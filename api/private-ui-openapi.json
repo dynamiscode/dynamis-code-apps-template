@@ -9062,6 +9062,54 @@
         }
       }
     },
+    "/workspaces/{workspaceId}/settings/roles": {
+      "get": {
+        "operationId": "getWorkspaceRoles",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Workspace roles for a holder of any roles permission; direct member counts only when the caller can read members",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceRolesContext"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/workspaces/{workspaceId}/settings/transactions": {
       "get": {
         "operationId": "getTransactionSettings",
@@ -19767,6 +19815,73 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/AuditHistoryEvent"
+            }
+          }
+        }
+      },
+      "WorkspaceRoleSummary": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "version",
+          "parentIds",
+          "grantCount",
+          "memberCount"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "parentIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "grantCount": {
+            "type": "integer"
+          },
+          "memberCount": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        }
+      },
+      "WorkspaceRolesContext": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "canCreate",
+          "canUpdate",
+          "canDelete",
+          "roles"
+        ],
+        "properties": {
+          "workspaceId": {
+            "type": "integer"
+          },
+          "canCreate": {
+            "type": "boolean"
+          },
+          "canUpdate": {
+            "type": "boolean"
+          },
+          "canDelete": {
+            "type": "boolean"
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceRoleSummary"
             }
           }
         }
