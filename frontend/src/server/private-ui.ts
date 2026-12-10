@@ -10,6 +10,7 @@ export type PrivateUIRequest = {
   method: 'GET' | 'PATCH' | 'POST' | 'PUT' | 'DELETE'
   session?: string
   csrf?: string
+  unauthenticated?: boolean
   origin?: string
   requestId?: string
   body?: BodyInit
@@ -33,9 +34,15 @@ export async function privateUIFetch(input: PrivateUIRequest): Promise<Response>
   if (input.body !== undefined) headers.set('Content-Type', 'application/json')
   if (input.method !== 'GET') {
     if (input.origin !== publicOrigin) throw new Error('Request origin does not match configured public origin')
-    if (!input.session || !input.csrf) throw new Error('Authenticated mutation requires session and CSRF token')
     headers.set('Origin', input.origin)
-    headers.set('X-CSRF-Token', input.csrf)
+    // Unauthenticated mutations (sign-in) carry the exact origin but no
+    // session or CSRF token; Go has no session to bind a token to yet.
+    if (input.unauthenticated) {
+      if (input.session || input.csrf) throw new Error('Unauthenticated mutation must not carry session or CSRF token')
+    } else {
+      if (!input.session || !input.csrf) throw new Error('Authenticated mutation requires session and CSRF token')
+      headers.set('X-CSRF-Token', input.csrf)
+    }
   }
 
   const url = new URL(input.path, baseURL)

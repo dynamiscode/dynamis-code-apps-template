@@ -29,6 +29,35 @@
         }
       }
     },
+    "/auth/sign-in-context": {
+      "get": {
+        "operationId": "getSignInContext",
+        "parameters": [
+          { "name": "returnTo", "in": "query", "required": false, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Unauthenticated sign-in options from Go", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SignInContext" } } } },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "500": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/auth/sign-in": {
+      "post": {
+        "operationId": "signIn",
+        "parameters": [
+          { "name": "Origin", "in": "header", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SignInRequest" } } } },
+        "responses": {
+          "200": { "description": "Session established, or MFA challenge handoff; secrets only for the BFF", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SignInResult" } } } },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/Problem" },
+          "500": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
     "/account/locale": {
       "patch": {
         "operationId": "setAccountLocale",
@@ -52,6 +81,10 @@
       "ShellWorkspace": { "type": "object", "required": ["id", "name", "role", "locale", "permissions"], "properties": { "id": { "type": "integer" }, "name": { "type": "string" }, "role": { "type": "string" }, "locale": { "type": "string" }, "permissions": { "type": "array", "items": { "type": "string" } } }, "additionalProperties": false },
       "ShellUser": { "type": "object", "required": ["id", "email", "displayName", "locale", "timezone", "theme"], "properties": { "id": { "type": "integer" }, "email": { "type": "string" }, "displayName": { "type": "string" }, "locale": { "type": "string" }, "timezone": { "type": "string" }, "theme": { "type": "string" } }, "additionalProperties": false },
       "ShellContext": { "type": "object", "required": ["user", "sessionId", "expiresAt", "workspaces", "currentWorkspace", "currentWorkspaceId"], "properties": { "user": { "$ref": "#/components/schemas/ShellUser" }, "sessionId": { "type": "string" }, "expiresAt": { "type": "string", "format": "date-time" }, "workspaces": { "type": "array", "items": { "$ref": "#/components/schemas/ShellWorkspace" } }, "currentWorkspace": { "anyOf": [{ "$ref": "#/components/schemas/ShellWorkspace" }, { "type": "null" }] }, "currentWorkspaceId": { "anyOf": [{ "type": "integer" }, { "type": "null" }] } }, "additionalProperties": false },
+      "OIDCProvider": { "type": "object", "required": ["id", "name"], "properties": { "id": { "type": "string" }, "name": { "type": "string" } }, "additionalProperties": false },
+      "SignInContext": { "type": "object", "required": ["oidcProviders", "setupAvailable", "returnTo"], "properties": { "oidcProviders": { "type": "array", "items": { "$ref": "#/components/schemas/OIDCProvider" } }, "setupAvailable": { "type": "boolean" }, "returnTo": { "type": "string" } }, "additionalProperties": false },
+      "SignInRequest": { "type": "object", "required": ["email", "password"], "properties": { "email": { "type": "string" }, "password": { "type": "string" }, "returnTo": { "type": "string" } }, "additionalProperties": false },
+      "SignInResult": { "type": "object", "required": ["outcome", "returnTo"], "properties": { "outcome": { "type": "string", "enum": ["signed_in", "mfa_required"] }, "sessionSecret": { "type": "string" }, "csrfSecret": { "type": "string" }, "expiresAt": { "type": "string", "format": "date-time" }, "challengeToken": { "type": "string" }, "challengeExpiresAt": { "type": "string", "format": "date-time" }, "returnTo": { "type": "string" } }, "additionalProperties": false },
       "Problem": { "type": "object", "required": ["type", "title", "status", "detail", "instance", "code", "requestId"], "properties": { "type": { "type": "string" }, "title": { "type": "string" }, "status": { "type": "integer" }, "detail": { "type": "string" }, "instance": { "type": "string" }, "code": { "type": "string" }, "requestId": { "type": "string" } }, "additionalProperties": false }
     },
     "responses": { "Problem": { "description": "RFC 9457 problem details", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } } }

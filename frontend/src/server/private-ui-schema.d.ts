@@ -36,6 +36,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/sign-in-context": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getSignInContext"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/sign-in": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["signIn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/account/locale": {
         parameters: {
             query?: never;
@@ -85,6 +117,32 @@ export interface components {
             workspaces: components["schemas"]["ShellWorkspace"][];
             currentWorkspace: components["schemas"]["ShellWorkspace"] | null;
             currentWorkspaceId: number | null;
+        };
+        OIDCProvider: {
+            id: string;
+            name: string;
+        };
+        SignInContext: {
+            oidcProviders: components["schemas"]["OIDCProvider"][];
+            setupAvailable: boolean;
+            returnTo: string;
+        };
+        SignInRequest: {
+            email: string;
+            password: string;
+            returnTo?: string;
+        };
+        SignInResult: {
+            /** @enum {string} */
+            outcome: "signed_in" | "mfa_required";
+            sessionSecret?: string;
+            csrfSecret?: string;
+            /** Format: date-time */
+            expiresAt?: string;
+            challengeToken?: string;
+            /** Format: date-time */
+            challengeExpiresAt?: string;
+            returnTo: string;
         };
         Problem: {
             type: string;
@@ -158,6 +216,60 @@ export interface operations {
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
+        };
+    };
+    getSignInContext: {
+        parameters: {
+            query?: {
+                returnTo?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Unauthenticated sign-in options from Go */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignInContext"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    signIn: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SignInRequest"];
+            };
+        };
+        responses: {
+            /** @description Session established, or MFA challenge handoff; secrets only for the BFF */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignInResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
         };
     };
     setAccountLocale: {
