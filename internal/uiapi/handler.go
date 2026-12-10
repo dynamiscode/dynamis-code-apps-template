@@ -83,6 +83,7 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 	mux.HandleFunc("GET "+prefix+"/setup", h.setupStatus)
 	mux.HandleFunc("POST "+prefix+"/setup", h.createFirstOwner)
 	mux.HandleFunc("GET "+prefix+"/auth/sign-in-context", h.signInContext)
+	mux.HandleFunc("POST "+prefix+"/auth/oidc-callback", h.oidcCallback)
 	mux.HandleFunc("POST "+prefix+"/auth/sign-in", h.signIn)
 	mux.HandleFunc("GET "+prefix+"/auth/mfa-context", h.mfaContext)
 	mux.HandleFunc("POST "+prefix+"/auth/mfa/verify-totp", h.mfaVerifyTOTP)
@@ -99,6 +100,8 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 	mux.HandleFunc("GET "+prefix+"/account", h.accountContext)
 	mux.HandleFunc("PATCH "+prefix+"/account", h.accountProfile)
 	mux.HandleFunc("PATCH "+prefix+"/account/notification-preferences", h.accountNotificationPreference)
+	mux.HandleFunc("GET "+prefix+"/account/sessions", h.accountSessions)
+	mux.HandleFunc("POST "+prefix+"/account/sessions/{sessionId}/revoke", h.accountSessionRevoke)
 	mux.HandleFunc(prefix+"/", func(w http.ResponseWriter, r *http.Request) {
 		writeProblem(w, http.StatusNotFound, "not-found", "The requested resource was not found.", requestID(r))
 	})
@@ -691,6 +694,96 @@ func (h *Handler) signIn(w http.ResponseWriter, r *http.Request) {
 	session, err := h.identity.CreateSession(ctx, userID, "local", "", 0, audit)
 	if err != nil {
 		writeProblem(w, http.StatusInternalServerError, "sign-in-failed", "Unable to sign in. Please try again.", requestID(r))
+		return
+	}
+	expires := session.ExpiresAt
+	writeJSON(w, http.StatusOK, signInResult{Outcome: "signed_in", SessionSecret: session.Secret, CSRFSecret: session.CSRFSecret, ExpiresAt: &expires, ReturnTo: returnTo})
+}
+
+const oidcCallbackFailedDetail = "The identity provider sign-in could not be completed."
+
+// oidcCallback completes one login-purpose OIDC transaction through the
+// existing Go registry, mirroring the legacy callback's login branch. The
+// BFF forwards the provider code/state in the JSON body (never a URL or log
+// line) plus the short-lived flow cookies set at initiation; the state is
+// compared against its cookie in constant time before any exchange, and the
+// return target comes only from the state-bound initiation cookie the BFF
+// forwards, sanitized here — the callback query can never supply it.
+// Secrets go only to the authenticated BFF. MFA-enrolled users get the same
+// challenge handoff as password sign-in, never a session from the provider
+// response alone. Link and ownership purposes are separate flows and are
+// rejected here. Every provider-side failure is one generic problem.
+func (h *Handler) oidcCallback(w http.ResponseWriter, r *http.Request) {
+	fail := func() {
+		writeProblem(w, http.StatusUnauthorized, "oidc-callback-failed", oidcCallbackFailedDetail, requestID(r))
+	}
+	if h.oidc == nil {
+		fail()
+		return
+	}
+	var input struct {
+		ProviderID string `json:"providerId"`
+		Code       string `json:"code"`
+		State      string `json:"state"`
+		Error      string `json:"error"`
+		ReturnTo   string `json:"returnTo"`
+	}
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&input); err != nil {
+		writeProblem(w, http.StatusBadRequest, "invalid-request", "The request body is invalid.", requestID(r))
+		return
+	}
+	flow, flowOK := cookieValue(r, "oidc_flow")
+	browserSession, browserOK := cookieValue(r, "oidc_browser")
+	stateCookie, stateOK := cookieValue(r, "oidc_state")
+	verifier, verifierOK := cookieValue(r, "oidc_verifier")
+	nonce, nonceOK := cookieValue(r, "oidc_nonce")
+	if !flowOK || flow != "login" || input.Error != "" || input.ProviderID == "" ||
+		input.Code == "" || input.State == "" || !browserOK || !verifierOK || !nonceOK ||
+		!stateOK || subtle.ConstantTimeCompare([]byte(stateCookie), []byte(input.State)) != 1 {
+		fail()
+		return
+	}
+	redirectURI, ok := h.oidc.RedirectURL(input.ProviderID)
+	if !ok {
+		fail()
+		return
+	}
+	ctx := r.Context()
+	audit := identity.AuditContext{RequestID: requestID(r), SourceAddress: r.RemoteAddr}
+	completion, err := h.oidc.CompleteFlow(ctx, h.identity, input.ProviderID, browserSession, input.State, verifier, nonce, redirectURI, input.Code)
+	if err != nil || completion.Purpose != identity.OIDCPurposeLogin {
+		fail()
+		return
+	}
+	userID, err := h.identity.AuthenticateOIDC(ctx, completion.Claims, audit)
+	if err != nil {
+		fail()
+		return
+	}
+	unavailable := func() {
+		writeProblem(w, http.StatusInternalServerError, "oidc-callback-failed", "Unable to sign in. Please try again.", requestID(r))
+	}
+	enrolled, err := h.identity.MFAEnrolled(ctx, userID)
+	if err != nil {
+		unavailable()
+		return
+	}
+	returnTo := safeReturnTo(input.ReturnTo)
+	if enrolled {
+		challenge, err := h.identity.BeginMFALoginWithMethod(ctx, userID, "oidc", input.ProviderID, audit)
+		if err != nil {
+			unavailable()
+			return
+		}
+		expires := challenge.ExpiresAt
+		writeJSON(w, http.StatusOK, signInResult{Outcome: "mfa_required", ChallengeToken: challenge.Token, ChallengeExpiresAt: &expires, ReturnTo: returnTo})
+		return
+	}
+	session, err := h.identity.CreateSession(ctx, userID, "oidc", input.ProviderID, 0, audit)
+	if err != nil {
+		unavailable()
 		return
 	}
 	expires := session.ExpiresAt

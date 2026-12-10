@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
-import { loadAccount, updateAccountLocale } from '../server/account'
+import { loadAccount, updateAccountLocale } from '../../server/account'
 
 type Locale = 'en' | 'es'
 type AccountLocale = '' | 'en' | 'es'
@@ -34,7 +34,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
 
 const rootApi = getRouteApi('__root__')
 
-export const Route = createFileRoute('/account_/language')({
+export const Route = createFileRoute('/account/language')({
   head: () => ({ meta: [{ title: 'Language' }] }),
   loader: async () => {
     const result = await loadAccount()
