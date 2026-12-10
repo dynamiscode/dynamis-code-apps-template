@@ -1,4 +1,4 @@
-import { createFileRoute, getRouteApi } from '@tanstack/react-router'
+import { Outlet, createFileRoute, getRouteApi, useMatches } from '@tanstack/react-router'
 import { loadWorkspaceRoles } from '../../../../server/workspace-roles'
 import type { WorkspaceRoleSummary } from '../../../../server/private-ui-types'
 
@@ -47,8 +47,16 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/roles')(
     if (!Number.isInteger(workspaceId) || workspaceId <= 0) return Promise.resolve({ status: 'denied' as const })
     return loadWorkspaceRoles({ data: { workspaceId } })
   },
-  component: WorkspaceRolesPage,
+  component: WorkspaceRolesRoute,
 })
+
+function WorkspaceRolesRoute() {
+  const matches = useMatches()
+  if (matches.some((match) => match.routeId === '/workspaces/$workspaceId/settings/roles/$roleId')) {
+    return <Outlet />
+  }
+  return <WorkspaceRolesPage />
+}
 
 function WorkspaceRolesPage() {
   const data = Route.useLoaderData()
