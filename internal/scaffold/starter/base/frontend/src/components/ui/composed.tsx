@@ -97,8 +97,10 @@ export function ActionMenu({ label = 'Actions', items }: { label?: string; items
     <summary className="btn atom-button atom-button--secondary">{label}</summary>
     <ul className="menu composed-menu__items">
       {items.map(item => <li key={item.label}><button type="button" onClick={event => {
+        const details = event.currentTarget.closest('details')
+        details?.removeAttribute('open')
+        details?.querySelector('summary')?.focus()
         item.onSelect()
-        event.currentTarget.closest('details')?.removeAttribute('open')
       }}>{item.label}</button></li>)}
     </ul>
   </details>
