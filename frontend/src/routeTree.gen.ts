@@ -39,6 +39,7 @@ import { Route as WorkspacesWorkspaceIdSettingsIndexRouteImport } from './routes
 import { Route as WorkspacesWorkspaceIdSettingsDeletionRouteImport } from './routes/workspaces/$workspaceId/settings/deletion'
 import { Route as WorkspacesWorkspaceIdSettingsGeneralRouteImport } from './routes/workspaces/$workspaceId/settings/general'
 import { Route as WorkspacesWorkspaceIdSettingsInvitationsRouteImport } from './routes/workspaces/$workspaceId/settings/invitations'
+import { Route as WorkspacesWorkspaceIdSettingsMemberTokensRouteImport } from './routes/workspaces/$workspaceId/settings/member-tokens'
 import { Route as WorkspacesWorkspaceIdSettingsMembersRouteImport } from './routes/workspaces/$workspaceId/settings/members'
 import { Route as WorkspacesWorkspaceIdSettingsOwnershipRouteImport } from './routes/workspaces/$workspaceId/settings/ownership'
 import { Route as WorkspacesWorkspaceIdFilesFileIdCopyRouteImport } from './routes/workspaces/$workspaceId/files/$fileId/copy'
@@ -211,6 +212,12 @@ const WorkspacesWorkspaceIdSettingsInvitationsRoute =
     path: '/invitations',
     getParentRoute: () => WorkspacesWorkspaceIdSettingsRouteRoute,
   } as any)
+const WorkspacesWorkspaceIdSettingsMemberTokensRoute =
+  WorkspacesWorkspaceIdSettingsMemberTokensRouteImport.update({
+    id: '/member-tokens',
+    path: '/member-tokens',
+    getParentRoute: () => WorkspacesWorkspaceIdSettingsRouteRoute,
+  } as any)
 const WorkspacesWorkspaceIdSettingsMembersRoute =
   WorkspacesWorkspaceIdSettingsMembersRouteImport.update({
     id: '/members',
@@ -328,6 +335,7 @@ export interface FileRoutesByFullPath {
   '/workspaces/$workspaceId/settings/deletion': typeof WorkspacesWorkspaceIdSettingsDeletionRoute
   '/workspaces/$workspaceId/settings/general': typeof WorkspacesWorkspaceIdSettingsGeneralRoute
   '/workspaces/$workspaceId/settings/invitations': typeof WorkspacesWorkspaceIdSettingsInvitationsRoute
+  '/workspaces/$workspaceId/settings/member-tokens': typeof WorkspacesWorkspaceIdSettingsMemberTokensRoute
   '/workspaces/$workspaceId/settings/members': typeof WorkspacesWorkspaceIdSettingsMembersRoute
   '/workspaces/$workspaceId/settings/ownership': typeof WorkspacesWorkspaceIdSettingsOwnershipRoute
   '/auth/oidc/$providerId/': typeof AuthOidcProviderIdIndexRoute
@@ -369,6 +377,7 @@ export interface FileRoutesByTo {
   '/workspaces/$workspaceId/settings/deletion': typeof WorkspacesWorkspaceIdSettingsDeletionRoute
   '/workspaces/$workspaceId/settings/general': typeof WorkspacesWorkspaceIdSettingsGeneralRoute
   '/workspaces/$workspaceId/settings/invitations': typeof WorkspacesWorkspaceIdSettingsInvitationsRoute
+  '/workspaces/$workspaceId/settings/member-tokens': typeof WorkspacesWorkspaceIdSettingsMemberTokensRoute
   '/workspaces/$workspaceId/settings/members': typeof WorkspacesWorkspaceIdSettingsMembersRoute
   '/workspaces/$workspaceId/settings/ownership': typeof WorkspacesWorkspaceIdSettingsOwnershipRoute
   '/auth/oidc/$providerId': typeof AuthOidcProviderIdIndexRoute
@@ -413,6 +422,7 @@ export interface FileRoutesById {
   '/workspaces/$workspaceId/settings/deletion': typeof WorkspacesWorkspaceIdSettingsDeletionRoute
   '/workspaces/$workspaceId/settings/general': typeof WorkspacesWorkspaceIdSettingsGeneralRoute
   '/workspaces/$workspaceId/settings/invitations': typeof WorkspacesWorkspaceIdSettingsInvitationsRoute
+  '/workspaces/$workspaceId/settings/member-tokens': typeof WorkspacesWorkspaceIdSettingsMemberTokensRoute
   '/workspaces/$workspaceId/settings/members': typeof WorkspacesWorkspaceIdSettingsMembersRoute
   '/workspaces/$workspaceId/settings/ownership': typeof WorkspacesWorkspaceIdSettingsOwnershipRoute
   '/auth/oidc/$providerId/': typeof AuthOidcProviderIdIndexRoute
@@ -459,6 +469,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/settings/deletion'
     | '/workspaces/$workspaceId/settings/general'
     | '/workspaces/$workspaceId/settings/invitations'
+    | '/workspaces/$workspaceId/settings/member-tokens'
     | '/workspaces/$workspaceId/settings/members'
     | '/workspaces/$workspaceId/settings/ownership'
     | '/auth/oidc/$providerId/'
@@ -500,6 +511,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/settings/deletion'
     | '/workspaces/$workspaceId/settings/general'
     | '/workspaces/$workspaceId/settings/invitations'
+    | '/workspaces/$workspaceId/settings/member-tokens'
     | '/workspaces/$workspaceId/settings/members'
     | '/workspaces/$workspaceId/settings/ownership'
     | '/auth/oidc/$providerId'
@@ -543,6 +555,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/settings/deletion'
     | '/workspaces/$workspaceId/settings/general'
     | '/workspaces/$workspaceId/settings/invitations'
+    | '/workspaces/$workspaceId/settings/member-tokens'
     | '/workspaces/$workspaceId/settings/members'
     | '/workspaces/$workspaceId/settings/ownership'
     | '/auth/oidc/$providerId/'
@@ -791,6 +804,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspacesWorkspaceIdSettingsInvitationsRouteImport
       parentRoute: typeof WorkspacesWorkspaceIdSettingsRouteRoute
     }
+    '/workspaces/$workspaceId/settings/member-tokens': {
+      id: '/workspaces/$workspaceId/settings/member-tokens'
+      path: '/member-tokens'
+      fullPath: '/workspaces/$workspaceId/settings/member-tokens'
+      preLoaderRoute: typeof WorkspacesWorkspaceIdSettingsMemberTokensRouteImport
+      parentRoute: typeof WorkspacesWorkspaceIdSettingsRouteRoute
+    }
     '/workspaces/$workspaceId/settings/members': {
       id: '/workspaces/$workspaceId/settings/members'
       path: '/members'
@@ -935,6 +955,7 @@ interface WorkspacesWorkspaceIdSettingsRouteRouteChildren {
   WorkspacesWorkspaceIdSettingsDeletionRoute: typeof WorkspacesWorkspaceIdSettingsDeletionRoute
   WorkspacesWorkspaceIdSettingsGeneralRoute: typeof WorkspacesWorkspaceIdSettingsGeneralRoute
   WorkspacesWorkspaceIdSettingsInvitationsRoute: typeof WorkspacesWorkspaceIdSettingsInvitationsRoute
+  WorkspacesWorkspaceIdSettingsMemberTokensRoute: typeof WorkspacesWorkspaceIdSettingsMemberTokensRoute
   WorkspacesWorkspaceIdSettingsMembersRoute: typeof WorkspacesWorkspaceIdSettingsMembersRoute
   WorkspacesWorkspaceIdSettingsOwnershipRoute: typeof WorkspacesWorkspaceIdSettingsOwnershipRoute
   WorkspacesWorkspaceIdSettingsIndexRoute: typeof WorkspacesWorkspaceIdSettingsIndexRoute
@@ -954,6 +975,8 @@ const WorkspacesWorkspaceIdSettingsRouteRouteChildren: WorkspacesWorkspaceIdSett
       WorkspacesWorkspaceIdSettingsGeneralRoute,
     WorkspacesWorkspaceIdSettingsInvitationsRoute:
       WorkspacesWorkspaceIdSettingsInvitationsRoute,
+    WorkspacesWorkspaceIdSettingsMemberTokensRoute:
+      WorkspacesWorkspaceIdSettingsMemberTokensRoute,
     WorkspacesWorkspaceIdSettingsMembersRoute:
       WorkspacesWorkspaceIdSettingsMembersRoute,
     WorkspacesWorkspaceIdSettingsOwnershipRoute:
