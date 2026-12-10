@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { useLocation } from '@tanstack/react-router'
+import { useLocation, useMatch } from '@tanstack/react-router'
 import type { ShellContext, ShellWorkspace } from '../server/private-ui-types'
 
 type Locale = 'en' | 'es'
@@ -13,7 +13,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     switchWorkspace: 'Switch workspace', signOut: 'Sign out', breadcrumb: 'Breadcrumb',
     catalog: 'Items', clients: 'Clients', engagements: 'Engagements', files: 'Files',
     scheduling: 'Scheduling', transactions: 'Transactions', webhooks: 'Webhooks', tokens: 'API tokens',
-    provisioning: 'Provisioning (SCIM)', invitations: 'Invitations', roles: 'Roles', general: 'General',
+    provisioning: 'Provisioning (SCIM)', invitations: 'Invitations', roles: 'Roles', role: 'Role', newRole: 'New role', general: 'General',
     email: 'Email', currencies: 'Currencies', intake: 'Intake', managed: 'Managed workspaces',
   },
   es: {
@@ -24,7 +24,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     switchWorkspace: 'Cambiar espacio de trabajo', signOut: 'Cerrar sesión', breadcrumb: 'Ruta de navegación',
     catalog: 'Elementos', clients: 'Clientes', engagements: 'Compromisos', files: 'Archivos',
     scheduling: 'Programación', transactions: 'Transacciones', webhooks: 'Webhooks', tokens: 'Tokens de API',
-    provisioning: 'Aprovisionamiento (SCIM)', invitations: 'Invitaciones', roles: 'Roles', general: 'General',
+    provisioning: 'Aprovisionamiento (SCIM)', invitations: 'Invitaciones', roles: 'Roles', role: 'Rol', newRole: 'Nuevo rol', general: 'General',
     email: 'Correo electrónico', currencies: 'Monedas', intake: 'Admisión', managed: 'Espacios gestionados',
   },
 }
@@ -127,6 +127,7 @@ function NavLink({ href, active, children }: { href: string; active: boolean; ch
 }
 
 function Breadcrumbs({ shell, labels, pathname }: { shell: ShellContext; labels: Record<string, string>; pathname: string }) {
+  const roleMatch = useMatch({ from: '/workspaces/$workspaceId/settings/roles/$roleId', shouldThrow: false })
   const current = shell.currentWorkspace
   const crumbs: { label: string; href?: string }[] = []
   if (current) crumbs.push({ label: current.name, href: workspacePath(current.id) })
@@ -138,18 +139,22 @@ function Breadcrumbs({ shell, labels, pathname }: { shell: ShellContext; labels:
   rest.forEach((segment, i) => {
     href = `${href}/${segment}`
     const key = SEGMENT_LABEL[segment]
-    const label = (key ? labels[key] : undefined) ?? segment.replace(/-/g, ' ').replace(/^\w/, (c) => c.toUpperCase())
+    const isRoleDetail = i === 2 && rest[0] === 'settings' && rest[1] === 'roles'
+    const roleName = roleMatch?.loaderData?.status === 'ok' ? roleMatch.loaderData.context.role?.name : undefined
+    const label = isRoleDetail
+      ? (segment === 'new' ? labels.newRole : roleName || labels.role)
+      : (key ? labels[key] : undefined) ?? segment.replace(/-/g, ' ').replace(/^\w/, (c) => c.toUpperCase())
     crumbs.push({ label: label!, href: i === rest.length - 1 ? undefined : href })
   })
   return (
-    <nav aria-label={labels.breadcrumb} className="breadcrumbs max-w-full overflow-x-auto py-1 text-sm">
-      <ol className="flex flex-nowrap">
+    <nav aria-label={labels.breadcrumb} className="breadcrumbs max-w-full py-1 text-sm">
+      <ol className="flex flex-wrap whitespace-normal!">
         {crumbs.map((crumb, i) => (
-          <li key={`${crumb.label}-${i}`}>
+          <li key={`${crumb.label}-${i}`} className="max-w-full min-w-0">
             {crumb.href && i < crumbs.length - 1 ? (
-              <a href={crumb.href}>{crumb.label}</a>
+              <a className="block! [overflow-wrap:anywhere]" href={crumb.href}>{crumb.label}</a>
             ) : (
-              <span aria-current={i === crumbs.length - 1 ? 'page' : undefined}>{crumb.label}</span>
+              <span className="block! [overflow-wrap:anywhere]" aria-current={i === crumbs.length - 1 ? 'page' : undefined}>{crumb.label}</span>
             )}
           </li>
         ))}
@@ -214,7 +219,7 @@ export function AppShell({ shell, children }: { shell: ShellContext; children: R
           </button>
           {current && shell.workspaces.length > 1 ? (
             <Menu buttonLabel={<>{current.name} <span aria-hidden="true">▾</span></>}>
-              <li className="menu-title">{labels.switchWorkspace}</li>
+              <li className="menu-title text-base-content">{labels.switchWorkspace}</li>
               {shell.workspaces.map((workspace) => (
                 <li key={workspace.id}>
                   <a
@@ -250,7 +255,7 @@ export function AppShell({ shell, children }: { shell: ShellContext; children: R
               </>
             }
           >
-            <li className="menu-title">
+            <li className="menu-title text-base-content">
               {displayName}
               <span className="block text-xs font-normal normal-case opacity-70">{shell.user.email}</span>
             </li>
@@ -272,7 +277,7 @@ export function AppShell({ shell, children }: { shell: ShellContext; children: R
         >
           <nav aria-label={labels.workspaceNav} className="p-3">
             <ul className="menu w-full">
-              <li className="menu-title">{labels.workspace}</li>
+              <li className="menu-title text-base-content">{labels.workspace}</li>
               {workspaceLinks.map((link) => (
                 <NavLink key={link.href} href={link.href} active={pathname === link.href || (link.label === labels.settings && pathname.startsWith(`${link.href}/`) && !workspaceLinks.some((other) => other.label !== labels.settings && pathname.startsWith(other.href)))}>
                   {link.label}
@@ -282,7 +287,7 @@ export function AppShell({ shell, children }: { shell: ShellContext; children: R
           </nav>
           <nav aria-label={labels.accountNav} className="p-3 pt-0">
             <ul className="menu w-full">
-              <li className="menu-title">{labels.account}</li>
+              <li className="menu-title text-base-content">{labels.account}</li>
               {accountLinks.map((link) => (
                 <NavLink key={link.href} href={link.href} active={pathname === link.href}>
                   {link.label}
