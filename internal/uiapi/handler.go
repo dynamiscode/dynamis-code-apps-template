@@ -72,6 +72,7 @@ type Handler struct {
 	clientFields            clientFieldService
 	newEngagement           newEngagementCreateService
 	newEngagementClients    newEngagementClientsService
+	roleDetail              roleDetailService
 }
 
 // Option configures optional Handler dependencies.
@@ -376,6 +377,11 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/detail/timeline", h.addClientTimelineEntryDetail)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/detail/archive", h.archiveClientDetail)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/detail/unarchive", h.unarchiveClientDetail)
+	}
+	if h.roleDetail != nil {
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/roles/{roleId}/detail", h.getRoleDetail)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/roles/{roleId}/detail/preview", h.previewRoleDetail)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/roles/{roleId}/detail/apply", h.applyRoleDetail)
 	}
 	mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/audit", h.workspaceAuditHistory)
 	mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/roles", h.workspaceRolesList)
