@@ -14,16 +14,15 @@ import (
 {{end}})
 
 func Compose(baseServices *base.Services) error {
-{{if .Catalog}}{{if .Clients}}	catalogServices, err := catalog.Compose(baseServices)
+{{if .Catalog}}	catalogServices, err := catalog.Compose(baseServices)
 	if err != nil {
 		return err
 	}
-{{else}}	if _, err := catalog.Compose(baseServices); err != nil {
-		return err
-	}
-{{end}}{{end}}{{if .Agent}}	coreServices, err := core.Compose(baseServices)
+{{end}}{{if .Agent}}	coreServices, err := core.Compose(baseServices)
+{{else if .Catalog}}	_, err = core.Compose(baseServices)
 {{else}}	_, err := core.Compose(baseServices)
-{{end}}	if err != nil {
+{{end}}
+	if err != nil {
 		return err
 	}
 {{if .Files}}{{if .Clients}}	fileServices, err := files.Compose(baseServices)
@@ -40,10 +39,17 @@ func Compose(baseServices *base.Services) error {
 {{if .Files}}	if err := files.AttachEngagement(clientServices.Engagement, fileServices.Files); err != nil {
 		return err
 	}
-{{end}}{{end}}{{if and .Clients .Catalog}}	if _, err := catalogclients.Compose(baseServices, coreServices, catalogServices, clientServices); err != nil {
+{{end}}{{end}}{{if and .Clients .Catalog}}	clientCatalogScheduling, err := catalogclients.Compose(baseServices, coreServices, catalogServices, clientServices)
+	if err != nil {
 		return err
 	}
-{{end}}{{if .Transactions}}	transactionServices, err := transactions.Compose(baseServices)
+{{end}}{{if .Catalog}}{{if .Clients}}	scheduleList := catalogclients.NewScheduleListAdapter(clientCatalogScheduling)
+{{else}}	scheduleList := catalog.NewScheduleListAdapter(catalogServices.Scheduling)
+{{end}}	if err := catalog.Register(baseServices, catalogServices, scheduleList); err != nil {
+		return err
+	}
+{{end}}
+{{if .Transactions}}	transactionServices, err := transactions.Compose(baseServices)
 	if err != nil {
 		return err
 	}

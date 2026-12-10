@@ -3,12 +3,87 @@ package scaffold
 import (
 	"context"
 	"encoding/json"
+	"go/parser"
+	"go/token"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 )
+
+func TestGeneratedCatalogRegistrationSelectsOneScheduleListAdapter(t *testing.T) {
+	content, err := starter.ReadFile("starter/base/internal/appmodules/generated/modules.go.tmpl")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, selected := range supportedSelections() {
+		hasCatalog := slices.Contains(selected, CapabilityCatalog)
+		hasClientsCatalog := hasCatalog && slices.Contains(selected, CapabilityClients)
+		data := templateData{
+			Input:        Input{Module: "example.com/test"},
+			Agent:        slices.Contains(selected, CapabilityAgent),
+			Files:        slices.Contains(selected, CapabilityFiles),
+			Clients:      slices.Contains(selected, CapabilityClients),
+			Catalog:      hasCatalog,
+			Transactions: slices.Contains(selected, CapabilityTransactions),
+		}
+
+		t.Run(selected.String(), func(t *testing.T) {
+			destination := t.TempDir()
+			if err := writeAsset(destination, "modules.go.tmpl", content, data); err != nil {
+				t.Fatal(err)
+			}
+			source, err := os.ReadFile(filepath.Join(destination, "modules.go"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := parser.ParseFile(token.NewFileSet(), "modules.go", source, parser.AllErrors); err != nil {
+				t.Fatalf("rendered composition is not valid Go: %v\n%s", err, source)
+			}
+
+			composition := string(source)
+			wantRegistrations := 0
+			if hasCatalog {
+				wantRegistrations = 1
+			}
+			if got := strings.Count(composition, "catalog.Register(baseServices, catalogServices, scheduleList)"); got != wantRegistrations {
+				t.Errorf("Catalog registration count = %d, want %d", got, wantRegistrations)
+			}
+
+			wantAdapter := ""
+			switch {
+			case hasClientsCatalog:
+				wantAdapter = "catalogclients.NewScheduleListAdapter(clientCatalogScheduling)"
+			case hasCatalog:
+				wantAdapter = "catalog.NewScheduleListAdapter(catalogServices.Scheduling)"
+			}
+			for _, adapter := range []string{
+				"catalog.NewScheduleListAdapter(catalogServices.Scheduling)",
+				"catalogclients.NewScheduleListAdapter(clientCatalogScheduling)",
+			} {
+				want := 0
+				if adapter == wantAdapter {
+					want = 1
+				}
+				if got := strings.Count(composition, adapter); got != want {
+					t.Errorf("%s count = %d, want %d", adapter, got, want)
+				}
+			}
+			if wantAdapter != "" {
+				adapter := strings.Index(composition, wantAdapter)
+				register := strings.Index(composition, "catalog.Register(")
+				if adapter > register {
+					t.Error("Catalog adapter is selected after Catalog registration")
+				}
+				if hasClientsCatalog && strings.Index(composition, "catalogclients.Compose(") > adapter {
+					t.Error("Clients+Catalog adapter is selected before its service is composed")
+				}
+			}
+		})
+	}
+}
 
 func TestGenerateCreatesIndependentServicesAndRecordsSelection(t *testing.T) {
 	destination := filepath.Join(t.TempDir(), "ledger")
@@ -157,6 +232,20 @@ func TestGenerateComposesOnlySelectedBackendModules(t *testing.T) {
 		}
 		if got := strings.Contains(string(composition), "catalogclients.Migrations()"); got != hasClientsCatalog {
 			t.Errorf("%s migration plan includes Clients/Catalog source = %t, want %t", selected, got, hasClientsCatalog)
+		}
+		hasCatalog := slices.Contains(selected, CapabilityCatalog)
+		wantRegistrations := 0
+		if hasCatalog {
+			wantRegistrations = 1
+		}
+		if got := strings.Count(string(composition), "catalog.Register("); got != wantRegistrations {
+			t.Errorf("%s Catalog registration count = %d, want %d", selected, got, wantRegistrations)
+		}
+		if got := strings.Contains(string(composition), "catalog.NewScheduleListAdapter(catalogServices.Scheduling)"); got != (hasCatalog && !hasClientsCatalog) {
+			t.Errorf("%s Catalog-only adapter selected = %t, want %t", selected, got, hasCatalog && !hasClientsCatalog)
+		}
+		if got := strings.Contains(string(composition), "catalogclients.NewScheduleListAdapter(clientCatalogScheduling)"); got != hasClientsCatalog {
+			t.Errorf("%s Clients/Catalog adapter selected = %t, want %t", selected, got, hasClientsCatalog)
 		}
 		for _, path := range []string{
 			"api/modules/clients_catalog.json",
