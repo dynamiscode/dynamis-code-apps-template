@@ -549,6 +549,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/managed-workspaces": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getManagedWorkspacesOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/intake/check": {
         parameters: {
             query?: never;
@@ -1032,6 +1048,28 @@ export interface components {
             role: string;
             permissions: string[];
             features: components["schemas"]["WorkspaceSettingsFeatures"];
+        };
+        ManagedWorkspaceSummary: {
+            id: number;
+            name: string;
+            locale: string;
+        };
+        ManagedInvitationSummary: {
+            id: number;
+            email: string;
+            status: string;
+            /** Format: date-time */
+            expiresAt: string;
+            deliveryFailed: boolean;
+            deliveryUnknown: boolean;
+        };
+        ManagedWorkspacesOverview: {
+            workspaceId: number;
+            role: string;
+            modeEnabled: boolean;
+            workspaces: components["schemas"]["ManagedWorkspaceSummary"][];
+            descendants: components["schemas"]["ManagedWorkspaceSummary"][];
+            invitations: components["schemas"]["ManagedInvitationSummary"][];
         };
         PublicIntakeCheckRequest: {
             token: string;
@@ -2213,6 +2251,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WorkspaceSettingsLanding"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getManagedWorkspacesOverview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Managed-workspace overview facts from Go for a managing owner/admin */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedWorkspacesOverview"];
                 };
             };
             400: components["responses"]["Problem"];
