@@ -1,0 +1,312 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { createFileRoute, getRouteApi, useRouter } from '@tanstack/react-router'
+import { loadWorkspaceCurrencies, saveWorkspaceCurrencies } from '../../../../server/workspace-currencies'
+import type { CurrencySettingRow } from '../../../../server/private-ui-types'
+
+type Locale = 'en' | 'es'
+
+// Legacy currency.settings strings, kept word for word in both locales.
+const LABELS: Record<Locale, Record<string, string>> = {
+  en: {
+    title: 'Currencies', subtitle: 'Workspace setup', back: 'Back to general settings',
+    intro: 'Choose the currencies available across your workspace.',
+    signedOut: 'Sign in to view currency settings.',
+    denied: 'Workspace not available', deniedBody: 'This workspace is not available with your current permissions.',
+    home: 'Home', saved: 'Workspace settings saved.',
+    defaultHelp: 'Choose one default currency. Existing amounts keep their currency and precision.',
+    currentSaved: 'Current saved currencies', reloadNote: 'Note your changes before reloading, then review the saved settings and reapply your changes.',
+    reload: 'Reload currency settings', decimals: 'Decimal places',
+    legacy: 'This historical currency or precision is unavailable for new prices and transactions.',
+    default: 'Default currency', remove: 'Disable this currency',
+    search: 'Search currencies by code', searchButton: 'Search',
+    add: 'Add a currency', select: 'Currency to enable (optional)', none: 'No currency selected',
+    makeNewDefault: 'Make the selected currency the default',
+    save: 'Save', saving: 'Saving…',
+    invalid: 'Choose a listed currency and exactly one enabled default.',
+    inUse: 'A currency used by existing records cannot be disabled.',
+    stale: 'The reviewed settings or your authority changed. Review this update again before submitting.',
+    failure: 'Unable to save currency settings. Please try again.',
+  },
+  es: {
+    title: 'Monedas', subtitle: 'Configuración del espacio de trabajo', back: 'Volver a configuración general',
+    intro: 'Elige las monedas disponibles en tu espacio de trabajo.',
+    signedOut: 'Inicia sesión para ver la configuración de monedas.',
+    denied: 'Espacio de trabajo no disponible', deniedBody: 'Este espacio de trabajo no está disponible con tus permisos actuales.',
+    home: 'Inicio', saved: 'Configuración del espacio de trabajo guardada.',
+    defaultHelp: 'Elige una moneda predeterminada. Los importes existentes conservan su moneda y precisión.',
+    currentSaved: 'Monedas guardadas actualmente', reloadNote: 'Anota tus cambios antes de recargar, luego revisa la configuración guardada y vuelve a aplicar tus cambios.',
+    reload: 'Recargar configuración de monedas', decimals: 'Decimales',
+    legacy: 'Esta moneda o precisión histórica no está disponible para nuevos precios y transacciones.',
+    default: 'Moneda predeterminada', remove: 'Desactivar esta moneda',
+    search: 'Buscar monedas por código', searchButton: 'Buscar',
+    add: 'Añadir una moneda', select: 'Moneda que habilitar (opcional)', none: 'Ninguna moneda seleccionada',
+    makeNewDefault: 'Usar la moneda elegida como predeterminada',
+    save: 'Guardar', saving: 'Guardando…',
+    invalid: 'Elige una moneda de la lista y una sola moneda predeterminada habilitada.',
+    inUse: 'No se puede desactivar una moneda utilizada por registros existentes.',
+    stale: 'Los ajustes revisados o tu autoridad cambiaron. Vuelve a revisar esta actualización antes de enviarla.',
+    failure: 'No se pudieron guardar los ajustes de monedas. Inténtalo de nuevo.',
+  },
+}
+
+const rootApi = getRouteApi('__root__')
+
+export const Route = createFileRoute('/workspaces/$workspaceId/settings/currencies')({
+  head: () => ({ meta: [{ title: 'Currencies' }] }),
+  loader: ({ params }) => {
+    const workspaceId = Number(params.workspaceId)
+    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return Promise.resolve({ status: 'denied' as const })
+    return loadWorkspaceCurrencies({ data: { workspaceId } })
+  },
+  component: CurrencySettingsPage,
+})
+
+function CurrencySettingsPage() {
+  const data = Route.useLoaderData()
+  const rootData = rootApi.useLoaderData()
+  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const labels = LABELS[locale]
+  const router = useRouter()
+
+  const context = data.status === 'ok' ? data.currencies : null
+  const initialDefault = context?.currencies.find((c) => c.default)?.code ?? ''
+  const [rows, setRows] = useState<CurrencySettingRow[]>(() => context?.currencies ?? [])
+  const [baselineRevision, setBaselineRevision] = useState(() => context?.revision ?? 0)
+  const [defaultCode, setDefaultCode] = useState(initialDefault)
+  const [removeCodes, setRemoveCodes] = useState<string[]>([])
+  const [newCode, setNewCode] = useState('')
+  const [makeNewDefault, setMakeNewDefault] = useState(false)
+  const [query, setQuery] = useState('')
+  const [errorKind, setErrorKind] = useState<'invalid' | 'in-use' | 'stale' | 'denied' | 'failure' | null>(null)
+  const [saved, setSaved] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const errorRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => { if (errorKind) errorRef.current?.focus() }, [errorKind])
+
+  if (data.status === 'signed-out') {
+    return (
+      <main>
+        <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
+        <p className="mt-2">
+          <a className="link" href="/">{labels.home}</a>
+        </p>
+      </main>
+    )
+  }
+  if (data.status === 'denied' || !context) {
+    return (
+      <main role="alert">
+        <h1 className="text-2xl font-bold">{labels.denied}</h1>
+        <p className="mt-2">{labels.deniedBody}</p>
+      </main>
+    )
+  }
+
+  const workspaceId = context.workspaceId
+  const csrfToken = data.status === 'ok' ? (data.csrf ?? '') : ''
+  const base = `/workspaces/${workspaceId}`
+  const returnTo = encodeURIComponent(`/workspaces/${workspaceId}/settings/currencies`)
+  const canWrite = context.canWrite
+  const enabledCodes = new Set(context.currencies.map((c) => c.code))
+  const needle = query.trim().toLowerCase()
+  const choices = context.available.filter(
+    (c) => !enabledCodes.has(c.code) && (c.code === newCode || c.code.toLowerCase().includes(needle)),
+  )
+  const errorText = errorKind === 'invalid' ? labels.invalid
+    : errorKind === 'in-use' ? labels.inUse
+      : errorKind === 'stale' ? labels.stale
+        : errorKind === 'denied' ? labels.deniedBody
+          : labels.failure
+
+  function toggleRemove(code: string, checked: boolean) {
+    setRemoveCodes((prev) => (checked ? [...prev, code] : prev.filter((c) => c !== code)))
+  }
+
+  const contextCanRead = context.canRead
+  async function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (saving) return
+    setErrorKind(null)
+    setSaved(false)
+    setSaving(true)
+    try {
+      const result = await saveWorkspaceCurrencies({
+        data: {
+          workspaceId,
+          csrf: csrfToken,
+          revision: baselineRevision,
+          current: contextCanRead
+            ? rows.map((r) => ({ code: r.code, decimals: r.decimals, default: r.default }))
+            : [],
+          defaultCode: makeNewDefault ? '__new' : contextCanRead ? defaultCode : '',
+          removeCodes: contextCanRead ? removeCodes : [],
+          newCode,
+        },
+      })
+      if (result.status === 401) { window.location.href = `/login?return_to=${returnTo}`; return }
+      if (result.problem) {
+        if (result.problem.code === 'currency-conflict') {
+          setErrorKind('stale')
+          await router.invalidate()
+        } else if (result.problem.code === 'currency-invalid') setErrorKind('invalid')
+        else if (result.problem.code === 'currency-in-use') setErrorKind('in-use')
+        else if (result.problem.code === 'currencies-denied') setErrorKind('denied')
+        else setErrorKind('failure')
+        return
+      }
+      if (result.currencies) {
+        setRows(result.currencies.currencies)
+        setBaselineRevision(result.currencies.revision)
+        setDefaultCode(result.currencies.currencies.find((c) => c.default)?.code ?? '')
+        setRemoveCodes([])
+        setNewCode('')
+        setMakeNewDefault(false)
+      }
+      setSaved(true)
+      await router.invalidate()
+    } catch {
+      setErrorKind('failure')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-8">
+      {context.canReadWorkspace ? (
+        <p>
+          <a className="btn btn-outline min-h-11" href={`${base}/settings/general`}>{labels.back}</a>
+        </p>
+      ) : null}
+
+      <header>
+        <h1 className="text-2xl font-bold">{labels.title}</h1>
+        <p className="mt-1 text-sm opacity-80">{labels.subtitle}</p>
+        <p className="mt-2">{labels.intro}</p>
+      </header>
+
+      {saved ? (
+        <div role="status" className="alert alert-success"><span>{labels.saved}</span></div>
+      ) : null}
+
+      {errorKind ? (
+        <div ref={errorRef} tabIndex={-1} role="alert" className="alert alert-error outline-none">
+          <span>{errorText}</span>
+        </div>
+      ) : null}
+
+      {errorKind === 'stale' ? (
+        <div className="flex flex-col gap-4">
+          {context.canRead && context.currencies.length > 0 ? (
+            <section aria-labelledby="currency-saved-heading">
+              <h2 id="currency-saved-heading" className="font-semibold">{labels.currentSaved}</h2>
+              <ul className="mt-2 list-disc ps-6">
+                {context.currencies.map((c) => (
+                  <li key={c.code}>
+                    {c.code}
+                    {c.default ? ` — ${labels.default}` : null}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+          <p>
+            {labels.reloadNote}{' '}
+            <a className="link" href={`${base}/settings/currencies`}>{labels.reload}</a>
+          </p>
+        </div>
+      ) : null}
+
+      {canWrite ? (
+        <div className="card bg-base-100 shadow-xl">
+          <div className="card-body p-6 sm:p-8">
+            <label htmlFor="currency-search" className="block font-medium">{labels.search}</label>
+            <input
+              id="currency-search"
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              className="input input-bordered mt-1 min-h-11 w-full max-w-md"
+            />
+          </div>
+        </div>
+      ) : null}
+
+      <form method="post" onSubmit={onSubmit} aria-busy={saving}>
+        <div className="card bg-base-100 shadow-xl">
+          <div className="card-body flex flex-col gap-4 p-6 sm:p-8">
+            <p>{labels.defaultHelp}</p>
+
+            {rows.map((row) => (
+              <fieldset key={row.code} className="rounded-box border border-base-300 p-4">
+                <legend className="font-semibold">{row.code}</legend>
+                <p className="mt-1">{labels.decimals}: {row.decimals}</p>
+                {row.legacy ? <p className="mt-1">{labels.legacy}</p> : null}
+                <label className="mt-3 flex min-h-11 items-center gap-2">
+                  <input
+                    className="radio"
+                    type="radio"
+                    name="default"
+                    value={row.code}
+                    checked={defaultCode === row.code}
+                    disabled={!canWrite || (row.legacy && !row.legacyDefault)}
+                    onChange={() => { setDefaultCode(row.code); setMakeNewDefault(false) }}
+                  />
+                  {labels.default}
+                </label>
+                {canWrite ? (
+                  <label className="flex min-h-11 items-center gap-2">
+                    <input
+                      className="checkbox"
+                      type="checkbox"
+                      name={`remove_${row.code}`}
+                      checked={removeCodes.includes(row.code)}
+                      onChange={(event) => toggleRemove(row.code, event.target.checked)}
+                    />
+                    {labels.remove}
+                  </label>
+                ) : null}
+              </fieldset>
+            ))}
+
+            {canWrite ? (
+              <>
+                <fieldset className="rounded-box border border-base-300 p-4">
+                  <legend className="font-semibold">{labels.add}</legend>
+                  <label htmlFor="currency-choice" className="mt-2 block font-medium">{labels.select}</label>
+                  <select
+                    id="currency-choice"
+                    name="new_code"
+                    value={newCode}
+                    onChange={(event) => setNewCode(event.target.value)}
+                    className="select select-bordered mt-1 min-h-11 w-full max-w-md"
+                  >
+                    <option value="">{labels.none}</option>
+                    {choices.map((choice) => (
+                      <option key={choice.code} value={choice.code}>{choice.code}</option>
+                    ))}
+                  </select>
+                  <label className="mt-3 flex min-h-11 items-center gap-2">
+                    <input
+                      className="radio"
+                      type="radio"
+                      name="default"
+                      value="__new"
+                      checked={makeNewDefault}
+                      onChange={() => setMakeNewDefault(true)}
+                    />
+                    {labels.makeNewDefault}
+                  </label>
+                </fieldset>
+                <button type="submit" disabled={saving} className="btn btn-primary min-h-11 w-full sm:w-auto">
+                  {saving ? labels.saving : labels.save}
+                </button>
+              </>
+            ) : null}
+          </div>
+        </div>
+      </form>
+    </div>
+  )
+}

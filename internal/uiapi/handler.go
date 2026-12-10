@@ -57,6 +57,7 @@ type Handler struct {
 	txnClients            transactionClients
 	transactionSettings   transactionSettingsService
 	expenseCategories     expenseCategoryService
+	currencySettings      currencySettingsService
 }
 
 // Option configures optional Handler dependencies.
@@ -310,6 +311,10 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/transactions/categories", h.createExpenseCategory)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/transactions/categories/{categoryId}/rename", h.renameExpenseCategory)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/transactions/categories/{categoryId}/archive", h.archiveExpenseCategory)
+	}
+	if h.currencySettings != nil {
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/currencies", h.workspaceCurrencySettings)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/currencies", h.saveWorkspaceCurrencySettings)
 	}
 	mux.HandleFunc("PATCH "+prefix+"/workspaces/{workspaceId}/settings/general", h.updateWorkspaceGeneralSettings)
 	mux.HandleFunc("PATCH "+prefix+"/workspaces/{workspaceId}/settings/general/notification-preferences", h.updateWorkspaceGeneralNotificationPreference)

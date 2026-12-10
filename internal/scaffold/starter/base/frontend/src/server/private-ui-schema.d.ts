@@ -2181,6 +2181,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/settings/currencies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getWorkspaceCurrencySettings"];
+        put?: never;
+        post: operations["saveWorkspaceCurrencySettings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3891,6 +3907,38 @@ export interface components {
         TransactionActionResult: {
             ok: boolean;
             entry: components["schemas"]["TransactionEntry"] | null;
+        };
+        CurrencySetting: {
+            code: string;
+            decimals: number;
+            default: boolean;
+        };
+        CurrencyAvailable: {
+            code: string;
+            decimals: number;
+        };
+        CurrencySettingRow: {
+            code: string;
+            decimals: number;
+            default: boolean;
+            legacy: boolean;
+            legacyDefault: boolean;
+        };
+        CurrencySettingsContext: {
+            workspaceId: number;
+            canRead: boolean;
+            canWrite: boolean;
+            canReadWorkspace: boolean;
+            revision: number;
+            currencies: components["schemas"]["CurrencySettingRow"][];
+            available: components["schemas"]["CurrencyAvailable"][];
+        };
+        SaveCurrencySettingsRequest: {
+            revision?: number;
+            current: components["schemas"]["CurrencySetting"][];
+            defaultCode: string;
+            removeCodes: string[];
+            newCode: string;
         };
     };
     responses: {
@@ -8603,6 +8651,69 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TransactionActionResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getWorkspaceCurrencySettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Currency settings facts from Go; the configured list is concealed without currencies:read */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurrencySettingsContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    saveWorkspaceCurrencySettings: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveCurrencySettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated currency settings facts from Go */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurrencySettingsContext"];
                 };
             };
             400: components["responses"]["Problem"];

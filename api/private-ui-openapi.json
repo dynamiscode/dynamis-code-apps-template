@@ -9578,6 +9578,132 @@
           }
         }
       }
+    },
+    "/workspaces/{workspaceId}/settings/currencies": {
+      "get": {
+        "operationId": "getWorkspaceCurrencySettings",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Currency settings facts from Go; the configured list is concealed without currencies:read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurrencySettingsContext"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "post": {
+        "operationId": "saveWorkspaceCurrencySettings",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveCurrencySettingsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated currency settings facts from Go",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurrencySettingsContext"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -16503,6 +16629,145 @@
             ]
           }
         }
+      },
+      "CurrencySetting": {
+        "type": "object",
+        "required": [
+          "code",
+          "decimals",
+          "default"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "decimals": {
+            "type": "integer"
+          },
+          "default": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CurrencyAvailable": {
+        "type": "object",
+        "required": [
+          "code",
+          "decimals"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "decimals": {
+            "type": "integer"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CurrencySettingRow": {
+        "type": "object",
+        "required": [
+          "code",
+          "decimals",
+          "default",
+          "legacy",
+          "legacyDefault"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "decimals": {
+            "type": "integer"
+          },
+          "default": {
+            "type": "boolean"
+          },
+          "legacy": {
+            "type": "boolean"
+          },
+          "legacyDefault": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CurrencySettingsContext": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "canRead",
+          "canWrite",
+          "canReadWorkspace",
+          "revision",
+          "currencies",
+          "available"
+        ],
+        "properties": {
+          "workspaceId": {
+            "type": "integer"
+          },
+          "canRead": {
+            "type": "boolean"
+          },
+          "canWrite": {
+            "type": "boolean"
+          },
+          "canReadWorkspace": {
+            "type": "boolean"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "currencies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CurrencySettingRow"
+            }
+          },
+          "available": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CurrencyAvailable"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "SaveCurrencySettingsRequest": {
+        "type": "object",
+        "required": [
+          "current",
+          "defaultCode",
+          "removeCodes",
+          "newCode"
+        ],
+        "properties": {
+          "revision": {
+            "type": "integer"
+          },
+          "current": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CurrencySetting"
+            }
+          },
+          "defaultCode": {
+            "type": "string"
+          },
+          "removeCodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "newCode": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       }
     },
     "responses": {
