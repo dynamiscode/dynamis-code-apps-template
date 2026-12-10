@@ -42,6 +42,7 @@ type Handler struct {
 	mcpResource           string
 	files                 fileCopyService
 	managedConnections    managedConnectionService
+	webhooks              webhookDeliveryService
 	inviteMailer          appmail.Sender
 	inviteCatalog         *i18n.Catalog
 	invitePublicURL       string
@@ -169,6 +170,9 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/files/{fileId}/copy", h.fileCopy)
 	}
 	mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings", h.workspaceSettingsLanding)
+	if h.webhooks != nil {
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/webhooks/{webhookId}/deliveries", h.webhookDeliveries)
+	}
 	mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/general", h.workspaceGeneralSettings)
 	mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/invitations", h.workspaceInvitations)
 	mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/invitations/create", h.createWorkspaceInvitation)

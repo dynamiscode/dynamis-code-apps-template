@@ -5592,6 +5592,62 @@
           }
         }
       }
+    },
+    "/workspaces/{workspaceId}/settings/webhooks/{webhookId}/deliveries": {
+      "get": {
+        "operationId": "getWebhookDeliveries",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "webhookId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Redacted delivery history for one webhook",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookDeliveriesContext"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -10037,6 +10093,84 @@
           }
         },
         "additionalProperties": false
+      },
+      "WebhookDelivery": {
+        "type": "object",
+        "required": [
+          "id",
+          "eventType",
+          "attemptCount",
+          "status",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "eventType": {
+            "type": "string"
+          },
+          "attemptCount": {
+            "type": "integer"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "delivered",
+              "failed"
+            ]
+          },
+          "lastStatusCode": {
+            "type": "integer"
+          },
+          "lastErrorKey": {
+            "type": "string",
+            "enum": [
+              "authorization-unavailable",
+              "secret-unavailable",
+              "request-invalid",
+              "network-error",
+              "remote-status",
+              "worker-exhausted",
+              "unknown"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "deliveredAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "WebhookDeliveriesContext": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "webhookId",
+          "webhookName",
+          "deliveries"
+        ],
+        "properties": {
+          "workspaceId": {
+            "type": "integer"
+          },
+          "webhookId": {
+            "type": "string"
+          },
+          "webhookName": {
+            "type": "string"
+          },
+          "deliveries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WebhookDelivery"
+            }
+          }
+        }
       }
     },
     "responses": {
