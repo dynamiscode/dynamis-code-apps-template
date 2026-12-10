@@ -1029,6 +1029,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/connections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getManagedConnections"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/connections/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["applyManagedConnection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/connections/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["removeManagedConnection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1901,6 +1949,36 @@ export interface components {
             /** @enum {string} */
             status: "updated" | "pending-approval";
             expiresAt?: string;
+        };
+        ManagedConnectionSummary: {
+            configured: boolean;
+            provider: string;
+            senderAddress: string;
+            senderName: string;
+            managerId: number;
+            managerName: string;
+            locked: boolean;
+            instanceDefault: boolean;
+        };
+        ManagedConnectionsContext: {
+            workspaceId: number;
+            targetId: number;
+            targetName: string;
+            reviewToken: string;
+            effective: components["schemas"]["ManagedConnectionSummary"];
+            source: components["schemas"]["ManagedConnectionSummary"];
+            applied: components["schemas"]["ManagedConnectionSummary"] | null;
+            afterApply: components["schemas"]["ManagedConnectionSummary"];
+            afterRemoval: components["schemas"]["ManagedConnectionSummary"];
+            appliedOutdated: boolean;
+            deliveryFailed: boolean;
+        };
+        ManagedConnectionMutationRequest: {
+            reviewToken: string;
+        };
+        ManagedConnectionMutationResult: {
+            /** @enum {string} */
+            status: "applied" | "removed";
         };
     };
     responses: {
@@ -4046,6 +4124,97 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ManagedGrantsApplyResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getManagedConnections: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                targetId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Effective, applied, and source connection summaries with a review token for one managed target */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedConnectionsContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    applyManagedConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                targetId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManagedConnectionMutationRequest"];
+            };
+        };
+        responses: {
+            /** @description Saved workspace connection applied to the target */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedConnectionMutationResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    removeManagedConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                targetId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManagedConnectionMutationRequest"];
+            };
+        };
+        responses: {
+            /** @description Applied managed connection removed from the target */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedConnectionMutationResult"];
                 };
             };
             400: components["responses"]["Problem"];

@@ -41,6 +41,7 @@ type Handler struct {
 	presetDeliveryEnabled bool
 	mcpResource           string
 	files                 fileCopyService
+	managedConnections    managedConnectionService
 }
 
 // Option configures optional Handler dependencies.
@@ -95,6 +96,13 @@ func WithMCPOAuth(resourceURL string) Option {
 // page when no file service is composed.
 func WithFiles(files fileCopyService) Option {
 	return func(h *Handler) { h.files = files }
+}
+
+// WithManagedConnections enables the managed-connections operations backed
+// by the workspaceemail service. Without it the operations stay
+// unavailable (404), matching the legacy page registration.
+func WithManagedConnections(service managedConnectionService) Option {
+	return func(h *Handler) { h.managedConnections = service }
 }
 func New(auth *identity.Service, serviceCredential, publicOrigin string, opts ...Option) http.Handler {
 	return newHandler(auth, nil, serviceCredential, publicOrigin, opts)
@@ -152,6 +160,9 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 	mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/grants/apply", h.managedGrantsApply)
 	mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/limits", h.managedLimits)
 	mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/limits", h.saveManagedLimits)
+	mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/connections", h.managedConnectionsContext)
+	mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/connections/apply", h.managedConnectionApply)
+	mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/connections/remove", h.managedConnectionRemove)
 	mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/deletion", h.workspaceDeletionPreview)
 	mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/deletion/delete", h.deleteWorkspace)
 	mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/deletion/schedule", h.scheduleWorkspaceDeletion)

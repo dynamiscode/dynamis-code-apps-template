@@ -4044,6 +4044,191 @@
           }
         }
       }
+    },
+    "/workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/connections": {
+      "get": {
+        "operationId": "getManagedConnections",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "targetId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Effective, applied, and source connection summaries with a review token for one managed target",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagedConnectionsContext"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/connections/apply": {
+      "post": {
+        "operationId": "applyManagedConnection",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "targetId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManagedConnectionMutationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved workspace connection applied to the target",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagedConnectionMutationResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/settings/managed-workspaces/{targetId}/connections/remove": {
+      "post": {
+        "operationId": "removeManagedConnection",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "targetId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManagedConnectionMutationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Applied managed connection removed from the target",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagedConnectionMutationResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -7580,6 +7765,133 @@
           },
           "expiresAt": {
             "type": "string"
+          }
+        }
+      },
+      "ManagedConnectionSummary": {
+        "type": "object",
+        "required": [
+          "configured",
+          "provider",
+          "senderAddress",
+          "senderName",
+          "managerId",
+          "managerName",
+          "locked",
+          "instanceDefault"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "configured": {
+            "type": "boolean"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "senderAddress": {
+            "type": "string"
+          },
+          "senderName": {
+            "type": "string"
+          },
+          "managerId": {
+            "type": "integer"
+          },
+          "managerName": {
+            "type": "string"
+          },
+          "locked": {
+            "type": "boolean"
+          },
+          "instanceDefault": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ManagedConnectionsContext": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "targetId",
+          "targetName",
+          "reviewToken",
+          "effective",
+          "source",
+          "applied",
+          "afterApply",
+          "afterRemoval",
+          "appliedOutdated",
+          "deliveryFailed"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "workspaceId": {
+            "type": "integer"
+          },
+          "targetId": {
+            "type": "integer"
+          },
+          "targetName": {
+            "type": "string"
+          },
+          "reviewToken": {
+            "type": "string"
+          },
+          "effective": {
+            "$ref": "#/components/schemas/ManagedConnectionSummary"
+          },
+          "source": {
+            "$ref": "#/components/schemas/ManagedConnectionSummary"
+          },
+          "applied": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ManagedConnectionSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "afterApply": {
+            "$ref": "#/components/schemas/ManagedConnectionSummary"
+          },
+          "afterRemoval": {
+            "$ref": "#/components/schemas/ManagedConnectionSummary"
+          },
+          "appliedOutdated": {
+            "type": "boolean"
+          },
+          "deliveryFailed": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ManagedConnectionMutationRequest": {
+        "type": "object",
+        "required": [
+          "reviewToken"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "reviewToken": {
+            "type": "string"
+          }
+        }
+      },
+      "ManagedConnectionMutationResult": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "applied",
+              "removed"
+            ]
           }
         }
       }

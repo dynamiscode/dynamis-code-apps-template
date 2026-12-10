@@ -38,6 +38,7 @@ import { Route as WorkspacesWorkspaceIdSettingsGeneralRouteImport } from './rout
 import { Route as WorkspacesWorkspaceIdFilesFileIdCopyRouteImport } from './routes/workspaces/$workspaceId/files/$fileId/copy'
 import { Route as WorkspacesWorkspaceIdSettingsManagedWorkspacesIndexRouteImport } from './routes/workspaces/$workspaceId/settings/managed-workspaces/index'
 import { Route as WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsRouteRouteImport } from './routes/workspaces/$workspaceId/settings/managed-workspaces/presets/route'
+import { Route as WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdConnectionsRouteImport } from './routes/workspaces/$workspaceId/settings/managed-workspaces/$targetId/connections'
 import { Route as WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdFeaturesRouteImport } from './routes/workspaces/$workspaceId/settings/managed-workspaces/$targetId/features'
 import { Route as WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdGrantsRouteImport } from './routes/workspaces/$workspaceId/settings/managed-workspaces/$targetId/grants'
 import { Route as WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdLimitsRouteImport } from './routes/workspaces/$workspaceId/settings/managed-workspaces/$targetId/limits'
@@ -201,6 +202,14 @@ const WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsRouteRoute =
     path: '/managed-workspaces/presets',
     getParentRoute: () => WorkspacesWorkspaceIdSettingsRouteRoute,
   } as any)
+const WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdConnectionsRoute =
+  WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdConnectionsRouteImport.update(
+    {
+      id: '/managed-workspaces/$targetId/connections',
+      path: '/managed-workspaces/$targetId/connections',
+      getParentRoute: () => WorkspacesWorkspaceIdSettingsRouteRoute,
+    } as any,
+  )
 const WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdFeaturesRoute =
   WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdFeaturesRouteImport.update(
     {
@@ -281,6 +290,7 @@ export interface FileRoutesByFullPath {
   '/workspaces/$workspaceId/settings/managed-workspaces/presets': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsRouteRouteWithChildren
   '/workspaces/$workspaceId/files/$fileId/copy': typeof WorkspacesWorkspaceIdFilesFileIdCopyRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesIndexRoute
+  '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/connections': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdConnectionsRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/features': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdFeaturesRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/grants': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdGrantsRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/limits': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdLimitsRoute
@@ -314,6 +324,7 @@ export interface FileRoutesByTo {
   '/workspaces/$workspaceId/settings': typeof WorkspacesWorkspaceIdSettingsIndexRoute
   '/workspaces/$workspaceId/files/$fileId/copy': typeof WorkspacesWorkspaceIdFilesFileIdCopyRoute
   '/workspaces/$workspaceId/settings/managed-workspaces': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesIndexRoute
+  '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/connections': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdConnectionsRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/features': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdFeaturesRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/grants': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdGrantsRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/limits': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdLimitsRoute
@@ -352,6 +363,7 @@ export interface FileRoutesById {
   '/workspaces/$workspaceId/settings/managed-workspaces/presets': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsRouteRouteWithChildren
   '/workspaces/$workspaceId/files/$fileId/copy': typeof WorkspacesWorkspaceIdFilesFileIdCopyRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesIndexRoute
+  '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/connections': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdConnectionsRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/features': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdFeaturesRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/grants': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdGrantsRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/limits': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdLimitsRoute
@@ -391,6 +403,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/settings/managed-workspaces/presets'
     | '/workspaces/$workspaceId/files/$fileId/copy'
     | '/workspaces/$workspaceId/settings/managed-workspaces/'
+    | '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/connections'
     | '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/features'
     | '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/grants'
     | '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/limits'
@@ -424,6 +437,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/settings'
     | '/workspaces/$workspaceId/files/$fileId/copy'
     | '/workspaces/$workspaceId/settings/managed-workspaces'
+    | '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/connections'
     | '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/features'
     | '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/grants'
     | '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/limits'
@@ -461,6 +475,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/settings/managed-workspaces/presets'
     | '/workspaces/$workspaceId/files/$fileId/copy'
     | '/workspaces/$workspaceId/settings/managed-workspaces/'
+    | '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/connections'
     | '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/features'
     | '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/grants'
     | '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/limits'
@@ -692,6 +707,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsRouteRouteImport
       parentRoute: typeof WorkspacesWorkspaceIdSettingsRouteRoute
     }
+    '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/connections': {
+      id: '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/connections'
+      path: '/managed-workspaces/$targetId/connections'
+      fullPath: '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/connections'
+      preLoaderRoute: typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdConnectionsRouteImport
+      parentRoute: typeof WorkspacesWorkspaceIdSettingsRouteRoute
+    }
     '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/features': {
       id: '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/features'
       path: '/managed-workspaces/$targetId/features'
@@ -796,6 +818,7 @@ interface WorkspacesWorkspaceIdSettingsRouteRouteChildren {
   WorkspacesWorkspaceIdSettingsIndexRoute: typeof WorkspacesWorkspaceIdSettingsIndexRoute
   WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsRouteRoute: typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsRouteRouteWithChildren
   WorkspacesWorkspaceIdSettingsManagedWorkspacesIndexRoute: typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesIndexRoute
+  WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdConnectionsRoute: typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdConnectionsRoute
   WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdFeaturesRoute: typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdFeaturesRoute
   WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdGrantsRoute: typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdGrantsRoute
   WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdLimitsRoute: typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdLimitsRoute
@@ -813,6 +836,8 @@ const WorkspacesWorkspaceIdSettingsRouteRouteChildren: WorkspacesWorkspaceIdSett
       WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsRouteRouteWithChildren,
     WorkspacesWorkspaceIdSettingsManagedWorkspacesIndexRoute:
       WorkspacesWorkspaceIdSettingsManagedWorkspacesIndexRoute,
+    WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdConnectionsRoute:
+      WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdConnectionsRoute,
     WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdFeaturesRoute:
       WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdFeaturesRoute,
     WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdGrantsRoute:
