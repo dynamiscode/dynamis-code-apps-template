@@ -81,7 +81,7 @@ export const loadManagedInvitationContinuation = createServerFn({ method: 'GET' 
 )
 
 export type AcceptManagedInvitationContinuationOutcome =
-  | { outcome: 'accepted'; workspaceId: string }
+  | { outcome: 'accepted'; workspaceId: ManagedContinuationAcceptResult['workspaceId'] }
   | { outcome: 'signed-out' }
   | { outcome: 'unavailable' }
   | { outcome: 'refused'; code: string; detail: string | undefined }
