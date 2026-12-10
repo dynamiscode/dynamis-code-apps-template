@@ -54,7 +54,7 @@ func TestIdentifiedMigrationStreams(t *testing.T) {
 		companyC:  migrationSQL("INSERT INTO result VALUES ('company');"),
 	})
 	for range 2 {
-		if err := migrateFS(ctx, db, config.SQLite, files); err != nil {
+		if err := migrateFS(ctx, db, config.SQLite, MigrationSource{FS: files}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -98,15 +98,15 @@ func TestIdentifiedMigrationProfilePrunedPrefix(t *testing.T) {
 		base:   migrationSQL("CREATE TABLE result (value TEXT);"),
 		shared: migrationSQL("INSERT INTO result VALUES ('shared');"),
 	})
-	if err := migrateFS(ctx, db, config.SQLite, files); err != nil {
+	if err := migrateFS(ctx, db, config.SQLite, MigrationSource{FS: files}); err != nil {
 		t.Fatal(err)
 	}
 	files[next] = migrationSQL("INSERT INTO result VALUES ('next');")
-	if err := migrateFS(ctx, db, config.SQLite, files); err != nil {
+	if err := migrateFS(ctx, db, config.SQLite, MigrationSource{FS: files}); err != nil {
 		t.Fatal(err)
 	}
 	files[optional] = migrationSQL("INSERT INTO result VALUES ('optional');")
-	if err := migrateFS(ctx, db, config.SQLite, files); err == nil {
+	if err := migrateFS(ctx, db, config.SQLite, MigrationSource{FS: files}); err == nil {
 		t.Fatal("changing the applied profile must be refused")
 	}
 	var count int
@@ -127,7 +127,7 @@ func TestIdentifiedMigrationPreflight(t *testing.T) {
 			b := streamFile(stream, "20240103000000", identityB, "pending")
 			earlier := streamFile(stream, "20240101000000", identityC, "earlier")
 			original := migrationSQL("CREATE TABLE result (value TEXT); INSERT INTO result VALUES ('original');")
-			if err := migrateFS(ctx, db, config.SQLite, migrationSource(fstest.MapFS{a: original})); err != nil {
+			if err := migrateFS(ctx, db, config.SQLite, MigrationSource{FS: migrationSource(fstest.MapFS{a: original})}); err != nil {
 				t.Fatal(err)
 			}
 			for _, tc := range []struct {
@@ -140,7 +140,7 @@ func TestIdentifiedMigrationPreflight(t *testing.T) {
 			} {
 				t.Run(tc.name, func(t *testing.T) {
 					tc.files[streamFile("template", "20250101000000", "44444444-4444-4444-8444-444444444444", "pending")] = migrationSQL("CREATE TABLE should_not_exist (id TEXT);")
-					if err := migrateFS(ctx, db, config.SQLite, migrationSource(tc.files)); err == nil {
+					if err := migrateFS(ctx, db, config.SQLite, MigrationSource{FS: migrationSource(tc.files)}); err == nil {
 						t.Fatal("expected preflight error")
 					}
 					var count int
@@ -180,7 +180,7 @@ func TestIdentifiedMigrationInvalidSource(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			db := identitySQLiteDB(t)
 			tc.files[streamFile("template", "20250101000000", "44444444-4444-4444-8444-444444444444", "pending")] = migrationSQL("CREATE TABLE should_not_exist (id TEXT);")
-			if err := migrateFS(context.Background(), db, config.SQLite, migrationSource(tc.files)); err == nil {
+			if err := migrateFS(context.Background(), db, config.SQLite, MigrationSource{FS: migrationSource(tc.files)}); err == nil {
 				t.Fatal("expected invalid source error")
 			}
 			var count int
@@ -199,7 +199,7 @@ func TestIdentifiedMigrationLegacyHistory(t *testing.T) {
 		if _, err := db.Exec("CREATE TABLE schema_migrations (version BIGINT PRIMARY KEY, applied_at TEXT NOT NULL); INSERT INTO schema_migrations VALUES (100, 'then')"); err != nil {
 			t.Fatal(err)
 		}
-		err := migrateFS(ctx, db, config.SQLite, migrationSource(fstest.MapFS{file: migrationSQL("CREATE TABLE should_not_exist (id TEXT);")}))
+		err := migrateFS(ctx, db, config.SQLite, MigrationSource{FS: migrationSource(fstest.MapFS{file: migrationSQL("CREATE TABLE should_not_exist (id TEXT);")})})
 		if err == nil {
 			t.Fatalf("error = %v", err)
 		}
@@ -213,7 +213,7 @@ func TestIdentifiedMigrationLegacyHistory(t *testing.T) {
 		if _, err := db.Exec("CREATE TABLE schema_migrations (version BIGINT PRIMARY KEY, applied_at TEXT NOT NULL); INSERT INTO schema_migrations VALUES (1, 'then'), (75, 'earlier')"); err != nil {
 			t.Fatal(err)
 		}
-		if err := migrateFS(ctx, db, config.SQLite, migrationSource(fstest.MapFS{file: migrationSQL("CREATE TABLE result (id TEXT);")})); err == nil {
+		if err := migrateFS(ctx, db, config.SQLite, MigrationSource{FS: migrationSource(fstest.MapFS{file: migrationSQL("CREATE TABLE result (id TEXT);")})}); err == nil {
 			t.Fatal("expected numeric history refusal")
 		}
 		var count int
@@ -235,7 +235,7 @@ func TestIdentifiedMigrationLegacyHistory(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			err := migrateFS(ctx, db, config.SQLite, migrationSource(fstest.MapFS{file: migrationSQL("CREATE TABLE result (id TEXT);")}))
+			err := migrateFS(ctx, db, config.SQLite, MigrationSource{FS: migrationSource(fstest.MapFS{file: migrationSQL("CREATE TABLE result (id TEXT);")})})
 			if (err != nil) != populated {
 				t.Fatalf("populated=%t: %v", populated, err)
 			}
@@ -295,14 +295,14 @@ func TestIdentifiedMigrationInvalidStoredHistory(t *testing.T) {
 			db := identitySQLiteDB(t)
 			a := streamFile("template", "20240101000000", identityA, "create")
 			files := migrationSource(fstest.MapFS{a: migrationSQL("CREATE TABLE result (id TEXT);")})
-			if err := migrateFS(ctx, db, config.SQLite, files); err != nil {
+			if err := migrateFS(ctx, db, config.SQLite, MigrationSource{FS: files}); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := db.Exec(tc.mutation); err != nil {
 				t.Fatal(err)
 			}
 			files[streamFile("template", "20250101000000", identityC, "pending")] = migrationSQL("CREATE TABLE should_not_exist (id TEXT);")
-			if err := migrateFS(ctx, db, config.SQLite, files); err == nil {
+			if err := migrateFS(ctx, db, config.SQLite, MigrationSource{FS: files}); err == nil {
 				t.Fatal("expected invalid history error")
 			}
 			var count int
@@ -319,7 +319,7 @@ func TestIdentifiedMigrationFailureRollsBack(t *testing.T) {
 		streamFile("template", "20240101000000", identityA, "create"): migrationSQL("CREATE TABLE result (value TEXT);"),
 		streamFile("company", "20240101000000", identityB, "fail"):    migrationSQL("INSERT INTO missing VALUES (1);"),
 	})
-	if err := migrateFS(context.Background(), db, config.SQLite, files); err == nil {
+	if err := migrateFS(context.Background(), db, config.SQLite, MigrationSource{FS: files}); err == nil {
 		t.Fatal("expected SQL failure")
 	}
 	var count int
@@ -341,11 +341,11 @@ func TestIdentifiedMigrationReviewedCompanyFirst(t *testing.T) {
 	companySQL := "CREATE TABLE result (value TEXT); INSERT INTO result VALUES ('company');"
 	templateSQL := "INSERT INTO result VALUES ('template');"
 	files := migrationSource(fstest.MapFS{company: migrationSQL(companySQL)})
-	if err := migrateFS(ctx, db, config.SQLite, files); err != nil {
+	if err := migrateFS(ctx, db, config.SQLite, MigrationSource{FS: files}); err != nil {
 		t.Fatal(err)
 	}
 	files[template] = migrationSQL(templateSQL)
-	err := migrateFS(ctx, db, config.SQLite, files)
+	err := migrateFS(ctx, db, config.SQLite, MigrationSource{FS: files})
 	if err == nil || !strings.Contains(err.Error(), identityA) || !strings.Contains(err.Error(), identityB) {
 		t.Fatalf("missing approval error = %v", err)
 	}
@@ -358,7 +358,7 @@ func TestIdentifiedMigrationReviewedCompanyFirst(t *testing.T) {
 	}
 	files["migration_reviews.json"] = migrationSQL(reviewJSON(identityB, templateSQL, identityA, companySQL))
 	for range 2 {
-		if err := migrateFS(ctx, db, config.SQLite, files); err != nil {
+		if err := migrateFS(ctx, db, config.SQLite, MigrationSource{FS: files}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -377,16 +377,16 @@ func TestIdentifiedMigrationStaleReview(t *testing.T) {
 	secondSQL := "INSERT INTO result VALUES ('company');"
 	templateSQL := "INSERT INTO result VALUES ('template');"
 	files := migrationSource(fstest.MapFS{companyA: migrationSQL(firstSQL)})
-	if err := migrateFS(ctx, db, config.SQLite, files); err != nil {
+	if err := migrateFS(ctx, db, config.SQLite, MigrationSource{FS: files}); err != nil {
 		t.Fatal(err)
 	}
 	files[companyB] = migrationSQL(secondSQL)
-	if err := migrateFS(ctx, db, config.SQLite, files); err != nil {
+	if err := migrateFS(ctx, db, config.SQLite, MigrationSource{FS: files}); err != nil {
 		t.Fatal(err)
 	}
 	files[template] = migrationSQL(templateSQL)
 	files["migration_reviews.json"] = migrationSQL(reviewJSON(identityC, templateSQL, identityA, firstSQL))
-	err := migrateFS(ctx, db, config.SQLite, files)
+	err := migrateFS(ctx, db, config.SQLite, MigrationSource{FS: files})
 	if err == nil || !strings.Contains(err.Error(), identityB) || !strings.Contains(err.Error(), identityC) {
 		t.Fatalf("stale approval error = %v", err)
 	}
@@ -398,7 +398,7 @@ func TestIdentifiedMigrationStaleReview(t *testing.T) {
 		t.Fatalf("history rows = %d: %v", count, err)
 	}
 	files["migration_reviews.json"] = migrationSQL(reviewJSON(identityC, templateSQL, identityB, secondSQL))
-	if err := migrateFS(ctx, db, config.SQLite, files); err != nil {
+	if err := migrateFS(ctx, db, config.SQLite, MigrationSource{FS: files}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -432,7 +432,7 @@ func TestIdentifiedMigrationInvalidReviews(t *testing.T) {
 			if tc.manifest != "" {
 				files["migration_reviews.json"] = migrationSQL(tc.manifest)
 			}
-			if err := migrateFS(context.Background(), db, config.SQLite, files); err == nil {
+			if err := migrateFS(context.Background(), db, config.SQLite, MigrationSource{FS: files}); err == nil {
 				t.Fatal("expected manifest error")
 			}
 			var count int
@@ -451,12 +451,12 @@ func TestIdentifiedMigrationReviewedIncompatibleSQLRollsBack(t *testing.T) {
 	companySQL := "CREATE TABLE result (value TEXT); INSERT INTO result VALUES ('company');"
 	templateSQL := "CREATE TABLE pending_effect (id TEXT); INSERT INTO missing_table VALUES (1);"
 	files := migrationSource(fstest.MapFS{company: migrationSQL(companySQL)})
-	if err := migrateFS(ctx, db, config.SQLite, files); err != nil {
+	if err := migrateFS(ctx, db, config.SQLite, MigrationSource{FS: files}); err != nil {
 		t.Fatal(err)
 	}
 	files[template] = migrationSQL(templateSQL)
 	files["migration_reviews.json"] = migrationSQL(reviewJSON(identityB, templateSQL, identityA, companySQL))
-	if err := migrateFS(ctx, db, config.SQLite, files); err == nil {
+	if err := migrateFS(ctx, db, config.SQLite, MigrationSource{FS: files}); err == nil {
 		t.Fatal("expected incompatible SQL to fail")
 	}
 	var count int
@@ -490,14 +490,14 @@ func TestIdentifiedMigrationCompatibleInstallOrders(t *testing.T) {
 			} else {
 				files[template], files[company] = migrationSQL(templateSQL), migrationSQL(companySQL)
 			}
-			if err := migrateFS(ctx, db, config.SQLite, files); err != nil {
+			if err := migrateFS(ctx, db, config.SQLite, MigrationSource{FS: files}); err != nil {
 				t.Fatal(err)
 			}
 			files[template], files[company] = migrationSQL(templateSQL), migrationSQL(companySQL)
 			if order == "company-first" {
 				files["migration_reviews.json"] = migrationSQL(reviewJSON(identityA, templateSQL, identityB, companySQL))
 			}
-			if err := migrateFS(ctx, db, config.SQLite, files); err != nil {
+			if err := migrateFS(ctx, db, config.SQLite, MigrationSource{FS: files}); err != nil {
 				t.Fatal(err)
 			}
 			var schema string
@@ -535,12 +535,12 @@ func TestIdentifiedMigrationReviewUsesStartingCompanyHead(t *testing.T) {
 	templateSQL := "INSERT INTO result VALUES ('template');"
 	nextSQL := "INSERT INTO result VALUES ('company');"
 	files := migrationSource(fstest.MapFS{first: migrationSQL(firstSQL)})
-	if err := migrateFS(ctx, db, config.SQLite, files); err != nil {
+	if err := migrateFS(ctx, db, config.SQLite, MigrationSource{FS: files}); err != nil {
 		t.Fatal(err)
 	}
 	files[template], files[next] = migrationSQL(templateSQL), migrationSQL(nextSQL)
 	files["migration_reviews.json"] = migrationSQL(reviewJSON(identityB, templateSQL, identityA, firstSQL))
-	if err := migrateFS(ctx, db, config.SQLite, files); err != nil {
+	if err := migrateFS(ctx, db, config.SQLite, MigrationSource{FS: files}); err != nil {
 		t.Fatal(err)
 	}
 	var firstValue, secondValue string

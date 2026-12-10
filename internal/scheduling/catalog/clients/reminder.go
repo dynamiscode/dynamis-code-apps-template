@@ -1,4 +1,4 @@
-package scheduling
+package catalogclients
 
 import (
 	"context"
@@ -15,7 +15,12 @@ import (
 	"example.com/dynamis-code/apps-template/internal/jobs"
 	"example.com/dynamis-code/apps-template/internal/notifications"
 	"example.com/dynamis-code/apps-template/internal/platform/mail"
+
+	bookingcatalog "example.com/dynamis-code/apps-template/internal/scheduling/catalog"
 )
+
+type BookingID = bookingcatalog.BookingID
+type BookingStatus = bookingcatalog.BookingStatus
 
 // SetReminderAuthority designates the caller's API token for reminder delivery.
 // Passing a zero token removes the designation.

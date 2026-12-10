@@ -32,7 +32,7 @@ func TestWorkspaceCurrenciesMigrationPreservesCatalog(t *testing.T) {
 		}
 		legacy[name] = &fstest.MapFile{Data: data}
 	}
-	if err := migrateFS(ctx, db, config.SQLite, legacy); err != nil {
+	if err := migrateFS(ctx, db, config.SQLite, MigrationSource{FS: legacy}); err != nil {
 		t.Fatal(err)
 	}
 	_, err = db.ExecContext(ctx, `INSERT INTO workspaces (id, name, created_at) VALUES (1, 'Legacy', '2026-01-01');
@@ -73,7 +73,7 @@ func TestWorkspaceCurrenciesMigrationWithoutCatalog(t *testing.T) {
 		streamFile("template", "20200101000001", identityA, "workspaces"):                                  &fstest.MapFile{Data: []byte(`CREATE TABLE workspaces (id BIGINT PRIMARY KEY); INSERT INTO workspaces (id) VALUES (1);`)},
 		"migrations/template_20200101000103_2a1c66a9-5f36-442c-8849-387cf5ca964b_workspace_currencies.sql": &fstest.MapFile{Data: data},
 	}
-	if err := migrateFS(ctx, db, config.SQLite, source); err != nil {
+	if err := migrateFS(ctx, db, config.SQLite, MigrationSource{FS: source, Hooks: []MigrationHook{WorkspaceCurrenciesMigrationHook()}}); err != nil {
 		t.Fatal(err)
 	}
 	var code string

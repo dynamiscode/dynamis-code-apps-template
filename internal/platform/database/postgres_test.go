@@ -47,11 +47,11 @@ func TestPostgresMigrations(t *testing.T) {
 func TestPostgresMigrationFailureRollsBack(t *testing.T) {
 	db := identityPostgresDB(t)
 
-	err := migrateFS(context.Background(), db, config.Postgres, fstest.MapFS{"migration_reviews.json": &fstest.MapFile{Data: []byte(`{"reviews":[]}`)},
+	err := migrateFS(context.Background(), db, config.Postgres, MigrationSource{FS: fstest.MapFS{"migration_reviews.json": &fstest.MapFile{Data: []byte(`{"reviews":[]}`)},
 		"migrations/template_20260101000000_11111111-1111-4111-8111-111111111111_interrupted.sql": {Data: []byte(
 			"CREATE TABLE interrupted (id TEXT); INSERT INTO interrupted (missing_column) VALUES (1);",
 		)},
-	})
+	}})
 	if err == nil {
 		t.Fatal("migrateFS() error = nil, want failure")
 	}

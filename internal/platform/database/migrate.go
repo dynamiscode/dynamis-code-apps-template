@@ -3,9 +3,7 @@ package database
 import (
 	"context"
 	"database/sql"
-	"embed"
 	"fmt"
-	"io/fs"
 	"regexp"
 	"strings"
 	"time"
@@ -14,25 +12,17 @@ import (
 	"example.com/dynamis-code/apps-template/internal/platform/id"
 )
 
-//go:embed migrations/*.sql migration_reviews.json
-var migrationFiles embed.FS
-
-func Migrate(
-	ctx context.Context,
-	db *sql.DB,
-	driver config.DatabaseDriver,
-) error {
-	return MigrateFrom(ctx, db, driver, migrationFiles)
-}
-
-// MigrateFrom applies the migrations and review metadata present in source.
-// A composed application supplies only its selected migration assets.
+// MigrateFrom applies migrations and hooks from selected sources.
 func MigrateFrom(
 	ctx context.Context,
 	db *sql.DB,
 	driver config.DatabaseDriver,
-	source fs.FS,
+	sources ...MigrationSource,
 ) error {
+	source, err := CombineMigrationSources(sources...)
+	if err != nil {
+		return err
+	}
 	return migrateFS(ctx, db, driver, source)
 }
 
@@ -40,16 +30,20 @@ func migrateFS(
 	ctx context.Context,
 	db *sql.DB,
 	driver config.DatabaseDriver,
-	source fs.FS,
+	source MigrationSource,
 ) error {
-	identified, err := loadIdentifiedMigrations(source)
+	identified, err := loadIdentifiedMigrations(source.FS)
 	if err != nil {
 		return err
 	}
 
-	reviews, err := loadMigrationReviews(source, identified)
+	reviews, err := loadMigrationReviews(source.FS, identified)
 	if err != nil {
 		return err
+	}
+	hooks := make(map[string]MigrationHook, len(source.Hooks))
+	for _, hook := range source.Hooks {
+		hooks[hook.ID] = hook
 	}
 
 	tx, err := db.BeginTx(ctx, nil)
@@ -98,23 +92,9 @@ func migrateFS(
 				return fmt.Errorf("apply migration %s: %w", migration.name, err)
 			}
 		}
-		if migration.id == "fe3aa7cf-8c2e-4c3a-a717-71ca34327861" {
-			if err := backfillEngagementNames(ctx, tx, driver); err != nil {
-				return fmt.Errorf("backfill engagement names: %w", err)
-			}
-		}
-		if migration.id == "2a1c66a9-5f36-442c-8849-387cf5ca964b" {
-			hasCatalogCurrencies, err := migrationTableExists(ctx, tx, driver, "catalog_currencies")
-			if err != nil {
-				return fmt.Errorf("check catalog currencies: %w", err)
-			}
-			if err := backfillWorkspaceCurrencies(ctx, tx, hasCatalogCurrencies); err != nil {
-				return fmt.Errorf("backfill workspace currencies: %w", err)
-			}
-		}
-		if migration.id == "c3589860-2255-4320-95c4-2b5e55435596" {
-			if err := backfillPresetProposalExpiry(ctx, tx, driver); err != nil {
-				return fmt.Errorf("backfill preset proposal expiry: %w", err)
+		if hook, ok := hooks[migration.id]; ok {
+			if err := hook.Apply(ctx, tx, driver); err != nil {
+				return fmt.Errorf("apply migration hook %s: %w", hook.ID, err)
 			}
 		}
 		query := Rebind(driver, "INSERT INTO schema_migrations_streamed (stream, migration_id, checksum, position, applied_at) VALUES (?, ?, ?, ?, ?)")

@@ -1,4 +1,4 @@
-package scheduling
+package catalogclients
 
 import (
 	"context"

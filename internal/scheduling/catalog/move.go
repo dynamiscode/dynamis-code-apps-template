@@ -1,4 +1,4 @@
-package scheduling
+package catalog
 
 import (
 	"context"
@@ -154,7 +154,7 @@ func (s *Service) moveBooking(ctx context.Context, actor identity.Principal, wor
 	if _, err := tx.ExecContext(ctx, `INSERT INTO scheduling_booking_moves (workspace_id, booking_id, actor_id, old_start, old_end, new_start, new_end, moved_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`, workspace, booking, actor.UserID, oldStart, oldEnd, newStart, newEnd, time.Now().UTC().Format(bookingTimeLayout)); err != nil {
 		return err
 	}
-	if err := refreshReminder(ctx, tx, workspace, booking, false); err != nil {
+	if err := s.refresh(ctx, tx, workspace, booking, false); err != nil {
 		return err
 	}
 	return tx.Commit()
