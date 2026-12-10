@@ -64,6 +64,7 @@ type Handler struct {
 	schedulingCatalog     schedulingCatalogService
 	newClient             clientCreateService
 	clientsList           clientsListService
+	clientFields          clientFieldService
 }
 
 // Option configures optional Handler dependencies.
@@ -342,6 +343,15 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/transactions/categories", h.createExpenseCategory)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/transactions/categories/{categoryId}/rename", h.renameExpenseCategory)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/transactions/categories/{categoryId}/archive", h.archiveExpenseCategory)
+	}
+	if h.clientFields != nil {
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/client-fields", h.clientFieldsContext)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/client-fields", h.createClientField)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/client-fields/{fieldId}/archive", h.archiveClientField)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/client-fields/{fieldId}/restore", h.restoreClientField)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/client-fields/{fieldId}/delete", h.deleteClientField)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/client-fields/{fieldId}/options", h.createClientFieldOption)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/client-fields/{fieldId}/options/{optionId}/delete", h.deleteClientFieldOption)
 	}
 	if h.currencySettings != nil {
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/currencies", h.workspaceCurrencySettings)

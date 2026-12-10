@@ -45,6 +45,7 @@ import { Route as WorkspacesWorkspaceIdClientsIndexRouteImport } from './routes/
 import { Route as WorkspacesWorkspaceIdClientsNewRouteImport } from './routes/workspaces/$workspaceId/clients/new'
 import { Route as WorkspacesWorkspaceIdSettingsIndexRouteImport } from './routes/workspaces/$workspaceId/settings/index'
 import { Route as WorkspacesWorkspaceIdSettingsAuditRouteImport } from './routes/workspaces/$workspaceId/settings/audit'
+import { Route as WorkspacesWorkspaceIdSettingsClientFieldsRouteImport } from './routes/workspaces/$workspaceId/settings/client-fields'
 import { Route as WorkspacesWorkspaceIdSettingsCurrenciesRouteImport } from './routes/workspaces/$workspaceId/settings/currencies'
 import { Route as WorkspacesWorkspaceIdSettingsDeletionRouteImport } from './routes/workspaces/$workspaceId/settings/deletion'
 import { Route as WorkspacesWorkspaceIdSettingsEmailRouteImport } from './routes/workspaces/$workspaceId/settings/email'
@@ -272,6 +273,12 @@ const WorkspacesWorkspaceIdSettingsAuditRoute =
   WorkspacesWorkspaceIdSettingsAuditRouteImport.update({
     id: '/audit',
     path: '/audit',
+    getParentRoute: () => WorkspacesWorkspaceIdSettingsRouteRoute,
+  } as any)
+const WorkspacesWorkspaceIdSettingsClientFieldsRoute =
+  WorkspacesWorkspaceIdSettingsClientFieldsRouteImport.update({
+    id: '/client-fields',
+    path: '/client-fields',
     getParentRoute: () => WorkspacesWorkspaceIdSettingsRouteRoute,
   } as any)
 const WorkspacesWorkspaceIdSettingsCurrenciesRoute =
@@ -523,6 +530,7 @@ export interface FileRoutesByFullPath {
   '/auth/oidc/$providerId/callback': typeof AuthOidcProviderIdCallbackRoute
   '/workspaces/$workspaceId/clients/new': typeof WorkspacesWorkspaceIdClientsNewRoute
   '/workspaces/$workspaceId/settings/audit': typeof WorkspacesWorkspaceIdSettingsAuditRoute
+  '/workspaces/$workspaceId/settings/client-fields': typeof WorkspacesWorkspaceIdSettingsClientFieldsRoute
   '/workspaces/$workspaceId/settings/currencies': typeof WorkspacesWorkspaceIdSettingsCurrenciesRoute
   '/workspaces/$workspaceId/settings/deletion': typeof WorkspacesWorkspaceIdSettingsDeletionRoute
   '/workspaces/$workspaceId/settings/email': typeof WorkspacesWorkspaceIdSettingsEmailRoute
@@ -589,6 +597,7 @@ export interface FileRoutesByTo {
   '/auth/oidc/$providerId/callback': typeof AuthOidcProviderIdCallbackRoute
   '/workspaces/$workspaceId/clients/new': typeof WorkspacesWorkspaceIdClientsNewRoute
   '/workspaces/$workspaceId/settings/audit': typeof WorkspacesWorkspaceIdSettingsAuditRoute
+  '/workspaces/$workspaceId/settings/client-fields': typeof WorkspacesWorkspaceIdSettingsClientFieldsRoute
   '/workspaces/$workspaceId/settings/currencies': typeof WorkspacesWorkspaceIdSettingsCurrenciesRoute
   '/workspaces/$workspaceId/settings/deletion': typeof WorkspacesWorkspaceIdSettingsDeletionRoute
   '/workspaces/$workspaceId/settings/email': typeof WorkspacesWorkspaceIdSettingsEmailRoute
@@ -660,6 +669,7 @@ export interface FileRoutesById {
   '/auth/oidc/$providerId/callback': typeof AuthOidcProviderIdCallbackRoute
   '/workspaces/$workspaceId/clients/new': typeof WorkspacesWorkspaceIdClientsNewRoute
   '/workspaces/$workspaceId/settings/audit': typeof WorkspacesWorkspaceIdSettingsAuditRoute
+  '/workspaces/$workspaceId/settings/client-fields': typeof WorkspacesWorkspaceIdSettingsClientFieldsRoute
   '/workspaces/$workspaceId/settings/currencies': typeof WorkspacesWorkspaceIdSettingsCurrenciesRoute
   '/workspaces/$workspaceId/settings/deletion': typeof WorkspacesWorkspaceIdSettingsDeletionRoute
   '/workspaces/$workspaceId/settings/email': typeof WorkspacesWorkspaceIdSettingsEmailRoute
@@ -733,6 +743,7 @@ export interface FileRouteTypes {
     | '/auth/oidc/$providerId/callback'
     | '/workspaces/$workspaceId/clients/new'
     | '/workspaces/$workspaceId/settings/audit'
+    | '/workspaces/$workspaceId/settings/client-fields'
     | '/workspaces/$workspaceId/settings/currencies'
     | '/workspaces/$workspaceId/settings/deletion'
     | '/workspaces/$workspaceId/settings/email'
@@ -799,6 +810,7 @@ export interface FileRouteTypes {
     | '/auth/oidc/$providerId/callback'
     | '/workspaces/$workspaceId/clients/new'
     | '/workspaces/$workspaceId/settings/audit'
+    | '/workspaces/$workspaceId/settings/client-fields'
     | '/workspaces/$workspaceId/settings/currencies'
     | '/workspaces/$workspaceId/settings/deletion'
     | '/workspaces/$workspaceId/settings/email'
@@ -869,6 +881,7 @@ export interface FileRouteTypes {
     | '/auth/oidc/$providerId/callback'
     | '/workspaces/$workspaceId/clients/new'
     | '/workspaces/$workspaceId/settings/audit'
+    | '/workspaces/$workspaceId/settings/client-fields'
     | '/workspaces/$workspaceId/settings/currencies'
     | '/workspaces/$workspaceId/settings/deletion'
     | '/workspaces/$workspaceId/settings/email'
@@ -1180,6 +1193,13 @@ declare module '@tanstack/react-router' {
       path: '/audit'
       fullPath: '/workspaces/$workspaceId/settings/audit'
       preLoaderRoute: typeof WorkspacesWorkspaceIdSettingsAuditRouteImport
+      parentRoute: typeof WorkspacesWorkspaceIdSettingsRouteRoute
+    }
+    '/workspaces/$workspaceId/settings/client-fields': {
+      id: '/workspaces/$workspaceId/settings/client-fields'
+      path: '/client-fields'
+      fullPath: '/workspaces/$workspaceId/settings/client-fields'
+      preLoaderRoute: typeof WorkspacesWorkspaceIdSettingsClientFieldsRouteImport
       parentRoute: typeof WorkspacesWorkspaceIdSettingsRouteRoute
     }
     '/workspaces/$workspaceId/settings/currencies': {
@@ -1507,6 +1527,7 @@ const WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsRouteRouteWithChildre
 interface WorkspacesWorkspaceIdSettingsRouteRouteChildren {
   WorkspacesWorkspaceIdSettingsWebhooksRouteRoute: typeof WorkspacesWorkspaceIdSettingsWebhooksRouteRouteWithChildren
   WorkspacesWorkspaceIdSettingsAuditRoute: typeof WorkspacesWorkspaceIdSettingsAuditRoute
+  WorkspacesWorkspaceIdSettingsClientFieldsRoute: typeof WorkspacesWorkspaceIdSettingsClientFieldsRoute
   WorkspacesWorkspaceIdSettingsCurrenciesRoute: typeof WorkspacesWorkspaceIdSettingsCurrenciesRoute
   WorkspacesWorkspaceIdSettingsDeletionRoute: typeof WorkspacesWorkspaceIdSettingsDeletionRoute
   WorkspacesWorkspaceIdSettingsEmailRoute: typeof WorkspacesWorkspaceIdSettingsEmailRoute
@@ -1541,6 +1562,8 @@ const WorkspacesWorkspaceIdSettingsRouteRouteChildren: WorkspacesWorkspaceIdSett
       WorkspacesWorkspaceIdSettingsWebhooksRouteRouteWithChildren,
     WorkspacesWorkspaceIdSettingsAuditRoute:
       WorkspacesWorkspaceIdSettingsAuditRoute,
+    WorkspacesWorkspaceIdSettingsClientFieldsRoute:
+      WorkspacesWorkspaceIdSettingsClientFieldsRoute,
     WorkspacesWorkspaceIdSettingsCurrenciesRoute:
       WorkspacesWorkspaceIdSettingsCurrenciesRoute,
     WorkspacesWorkspaceIdSettingsDeletionRoute:
