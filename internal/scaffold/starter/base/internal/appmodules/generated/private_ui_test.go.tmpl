@@ -75,6 +75,44 @@ func TestPrivateUIComposition(t *testing.T) {
 	settingsPath := fmt.Sprintf("%s/workspaces/%d/settings", prefix, workspaceID)
 	if got := request("GET", settingsPath, "", credential, "", "").Code; got != http.StatusUnauthorized { t.Fatalf("workspace settings without session: %d", got) }
 	if response := request("GET", settingsPath, "", credential, "session="+session.SessionSecret, ""); response.Code != http.StatusOK { t.Fatalf("workspace settings: %d %s", response.Code, response.Body.String()) }
+	for _, list := range []struct { key, query, column string; visible bool }{
+		{key: "members", query: "role=owner", column: "created_at", visible: true},
+{{if .Clients}}		{key: "clients", query: "sort=email", column: "phone", visible: true},
+{{end}}{{if .Files}}		{key: "files", query: "mime=text%2Fplain", column: "size", visible: true},
+{{end}}{{if .Transactions}}		{key: "transactions", query: "direction=in", column: "note", visible: false},
+{{end}}	} {
+		path := fmt.Sprintf("%s/workspaces/%d/lists/%s/views", prefix, workspaceID, list.key)
+		cookie := "session="+session.SessionSecret
+		if response := request("GET", path, "", credential, cookie, ""); response.Code != http.StatusOK { t.Fatalf("%s views: %d %s", list.key, response.Code, response.Body.String()) }
+		columns, err := json.Marshal(map[string]any{"visible": map[string]bool{list.column: list.visible}, "order": []string{list.column}})
+		if err != nil { t.Fatal(err) }
+		if response := request("POST", path+"/columns", string(columns), credential, cookie, session.CSRFSecret); response.Code != http.StatusOK { t.Fatalf("%s save columns: %d %s", list.key, response.Code, response.Body.String()) }
+		payload, err := json.Marshal(map[string]string{"name": "Saved", "query": list.query})
+		if err != nil { t.Fatal(err) }
+		if response := request("POST", path, string(payload), credential, cookie, ""); response.Code != http.StatusForbidden { t.Fatalf("%s missing CSRF: %d", list.key, response.Code) }
+		created := request("POST", path, string(payload), credential, cookie, session.CSRFSecret)
+		if created.Code != http.StatusCreated { t.Fatalf("%s create view: %d %s", list.key, created.Code, created.Body.String()) }
+		var views struct { Views []struct { ID int64 `json:"id"` } `json:"views"` }
+		if err := json.Unmarshal(created.Body.Bytes(), &views); err != nil || len(views.Views) != 1 { t.Fatalf("%s created views: %v %s", list.key, err, created.Body.String()) }
+		changed, err := json.Marshal(map[string]any{"visible": map[string]bool{list.column: !list.visible}, "order": []string{}})
+		if err != nil { t.Fatal(err) }
+		if response := request("POST", path+"/columns", string(changed), credential, cookie, session.CSRFSecret); response.Code != http.StatusOK { t.Fatalf("%s change columns: %d %s", list.key, response.Code, response.Body.String()) }
+		applied := request("POST", fmt.Sprintf("%s/%d/apply", path, views.Views[0].ID), `{}`, credential, cookie, session.CSRFSecret)
+		if applied.Code != http.StatusOK { t.Fatalf("%s apply view: %d %s", list.key, applied.Code, applied.Body.String()) }
+		var state struct { Query string `json:"query"` }
+		if err := json.Unmarshal(applied.Body.Bytes(), &state); err != nil || state.Query != list.query { t.Fatalf("%s applied query %q: %v", list.key, state.Query, err) }
+		restored := request("GET", path, "", credential, cookie, "")
+		var preferences struct { Visible map[string]bool `json:"visible"`; Order []string `json:"order"` }
+		if err := json.Unmarshal(restored.Body.Bytes(), &preferences); err != nil || preferences.Visible[list.column] != list.visible || len(preferences.Order) != 1 || preferences.Order[0] != list.column { t.Fatalf("%s restored columns: %+v %v", list.key, preferences, err) }
+	}
+	for _, omitted := range []string{
+{{if not .Clients}}		"clients",
+{{end}}{{if not .Files}}		"files",
+{{end}}{{if not .Transactions}}		"transactions",
+{{end}}	} {
+		path := fmt.Sprintf("%s/workspaces/%d/lists/%s/views", prefix, workspaceID, omitted)
+		if response := request("GET", path, "", credential, "session="+session.SessionSecret, ""); response.Code == http.StatusOK { t.Fatalf("omitted %s views exposed", omitted) }
+	}
 	rolePath := settingsPath+"/roles/new/detail"
 	if response := request("GET", rolePath, "", credential, "session="+session.SessionSecret, ""); response.Code != http.StatusOK { t.Fatalf("role editor: %d %s", response.Code, response.Body.String()) }
 	roleDraft := `{"kind":"create","expectedVersion":0,"name":"Reviewer","parentIds":[],"grants":[{"permission":"clients:read","conditions":[]}]}`

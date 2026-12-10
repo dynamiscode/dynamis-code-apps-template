@@ -12,6 +12,7 @@ import {
   type CompleteTOTPResult,
 } from '../../server/security'
 import type { Problem, TOTPEnrollment } from '../../server/private-ui-types'
+import { handleSecurityForm } from '../../server/security-form'
 
 type Locale = 'en' | 'es'
 
@@ -95,6 +96,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
 const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/account/security')({
+  server: { handlers: { POST: ({ request }) => handleSecurityForm(request) } },
   head: () => ({ meta: [{ title: 'Security' }] }),
   loader: async () => {
     const result = await loadSecurity()
@@ -367,7 +369,9 @@ function SecurityPage() {
                 {status.recoveryCodesRemaining}
               </p>
 
-              <form className="mt-6" onSubmit={onPasskeyAdd} aria-busy={busy === 'passkey-start'}>
+              <form method="post" action="/account/security" className="mt-6" onSubmit={onPasskeyAdd} aria-busy={busy === 'passkey-start'}>
+                <input type="hidden" name="action" value="passkey-start" />
+                <input type="hidden" name="csrf" value={csrf} />
                 <h3 className="font-semibold">{labels.addPasskey}</h3>
                 {!passkeySupported ? <p className="mt-1">{labels.passkeyUnavailable}</p> : null}
                 {passwordField('passkey-password')}
@@ -381,7 +385,9 @@ function SecurityPage() {
               </form>
 
               {!status.totpEnabled && !enrollment ? (
-                <form className="mt-6" onSubmit={onTOTPStart} aria-busy={busy === 'totp-start'}>
+                <form method="post" action="/account/security" className="mt-6" onSubmit={onTOTPStart} aria-busy={busy === 'totp-start'}>
+                  <input type="hidden" name="action" value="totp-start" />
+                  <input type="hidden" name="csrf" value={csrf} />
                   {passwordField('totp-password')}
                   <button type="submit" disabled={busy !== null} className="btn btn-primary mt-3 min-h-11">
                     {labels.setupAuthenticator}
@@ -397,7 +403,10 @@ function SecurityPage() {
                   <p className="mt-2 break-all">
                     {labels.setupLink}: <code className="break-all">{enrollment.otpauthUrl}</code>
                   </p>
-                  <form className="mt-3" onSubmit={onTOTPComplete} aria-busy={busy === 'totp-complete'}>
+                  <form method="post" action="/account/security" className="mt-3" onSubmit={onTOTPComplete} aria-busy={busy === 'totp-complete'}>
+                    <input type="hidden" name="action" value="totp-complete" />
+                    <input type="hidden" name="csrf" value={csrf} />
+                    <input type="hidden" name="challenge" value={enrollment.challenge} />
                     <label className="form-control w-full" htmlFor="totp-enrollment-code">
                       <span className="label-text pb-1 font-semibold">{labels.authenticatorCode}</span>
                       <input
@@ -431,7 +440,9 @@ function SecurityPage() {
               ) : null}
 
               {status.totpEnabled ? (
-                <form className="mt-6" onSubmit={onRemove('totp')} aria-busy={busy === 'totp-remove'}>
+                <form method="post" action="/account/security" className="mt-6" onSubmit={onRemove('totp')} aria-busy={busy === 'totp-remove'}>
+                  <input type="hidden" name="action" value="totp-remove" />
+                  <input type="hidden" name="csrf" value={csrf} />
                   {passwordField('remove-totp-password')}
                   {confirmField('confirm-remove-totp', labels.confirmRemoveAuthenticator!)}
                   <button type="submit" disabled={busy !== null} className="btn btn-outline mt-2 min-h-11">
@@ -443,10 +454,15 @@ function SecurityPage() {
               {passkeys.map((passkey) => (
                 <form
                   key={passkey.id}
+                  method="post"
+                  action="/account/security"
                   className="mt-6 border-t border-base-200 pt-4"
                   onSubmit={onRemove('passkey', passkey.id)}
                   aria-busy={busy === 'passkey-remove'}
                 >
+                  <input type="hidden" name="action" value="passkey-remove" />
+                  <input type="hidden" name="csrf" value={csrf} />
+                  <input type="hidden" name="passkeyId" value={passkey.id} />
                   <p className="font-semibold break-all">{passkey.name}</p>
                   <p className="mt-1 text-sm opacity-70">
                     {labels.added} {new Date(passkey.createdAt).toLocaleDateString(locale === 'es' ? 'es' : 'en')}

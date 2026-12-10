@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { createFileRoute, useNavigate, useRouter } from '@tanstack/react-router'
-import { createFirstOwner, loadSetupStatus } from '../server/setup'
+import { createFirstOwner, handleSetupForm, loadSetupStatus } from '../server/setup'
 
 type FieldErrors = {
   setupToken?: string
@@ -16,12 +16,17 @@ const setupExpiredMessage = 'The setup form expired. Reload and try again.'
 
 export const Route = createFileRoute('/setup')({
   head: () => ({ meta: [{ title: 'Set up Dynamis Code' }] }),
+  validateSearch: (search: Record<string, unknown>) => ({
+    error: typeof search.error === 'string' ? search.error : undefined,
+  }),
+  server: { handlers: { POST: ({ request }) => handleSetupForm(request) } },
   loader: () => loadSetupStatus(),
   component: SetupPage,
 })
 
 function SetupPage() {
   const { status, csrf } = Route.useLoaderData()
+  const { error } = Route.useSearch()
   if (!status.available) {
     return (
       <div className="mx-auto max-w-xl p-6">
@@ -33,13 +38,18 @@ function SetupPage() {
       </div>
     )
   }
-  return <SetupForm setupTokenRequired={status.setupTokenRequired} csrf={csrf} />
+  return <SetupForm setupTokenRequired={status.setupTokenRequired} csrf={csrf} error={error} />
 }
 
-function SetupForm({ setupTokenRequired, csrf }: { setupTokenRequired: boolean; csrf: string | null }) {
+function SetupForm({ setupTokenRequired, csrf, error }: { setupTokenRequired: boolean; csrf: string | null; error?: string }) {
   const navigate = useNavigate()
   const router = useRouter()
-  const [formError, setFormError] = useState<string | null>(null)
+  const [formError, setFormError] = useState<string | null>(
+    error === 'password-mismatch' ? passwordMismatchMessage :
+    error === 'setup-token-invalid' ? 'The setup token is invalid.' :
+    error === 'expired' ? setupExpiredMessage :
+    error ? 'Unable to complete setup. Please try again.' : null,
+  )
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
   const [unavailable, setUnavailable] = useState(false)
   const [submitting, setSubmitting] = useState(false)
@@ -141,7 +151,8 @@ function SetupForm({ setupTokenRequired, csrf }: { setupTokenRequired: boolean; 
           <span>{formError}</span>
         </div>
       ) : null}
-      <form method="post" onSubmit={onSubmit} aria-busy={submitting}>
+      <form method="post" action="/setup" onSubmit={onSubmit} aria-busy={submitting}>
+        <input type="hidden" name="csrf" value={csrf ?? ''} />
         <fieldset className="mt-6">
           <legend className="text-lg font-semibold">Your owner account</legend>
           {setupTokenRequired ? (

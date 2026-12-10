@@ -13540,467 +13540,6 @@
         }
       }
     },
-    "/workspaces/{workspaceId}/settings/roles/{roleId}/detail": {
-      "get": {
-        "operationId": "getRoleDetail",
-        "security": [
-          {
-            "ServiceCredential": [],
-            "SessionCookie": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "workspaceId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer"
-            }
-          },
-          {
-            "name": "roleId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Role editor facts from Go; role is null in create mode (roleId new)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RoleDetailContext"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/Problem"
-          },
-          "401": {
-            "$ref": "#/components/responses/Problem"
-          },
-          "403": {
-            "$ref": "#/components/responses/Problem"
-          },
-          "404": {
-            "$ref": "#/components/responses/Problem"
-          },
-          "500": {
-            "$ref": "#/components/responses/Problem"
-          }
-        }
-      }
-    },
-    "/workspaces/{workspaceId}/settings/roles/{roleId}/detail/preview": {
-      "post": {
-        "operationId": "previewRoleDetail",
-        "security": [
-          {
-            "ServiceCredential": [],
-            "SessionCookie": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "workspaceId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer"
-            }
-          },
-          {
-            "name": "roleId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "Origin",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "X-CSRF-Token",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RoleChangeRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Impact preview with single-use preview token from Go",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RoleDetailImpact"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/Problem"
-          },
-          "401": {
-            "$ref": "#/components/responses/Problem"
-          },
-          "403": {
-            "$ref": "#/components/responses/Problem"
-          },
-          "404": {
-            "$ref": "#/components/responses/Problem"
-          },
-          "409": {
-            "$ref": "#/components/responses/Problem"
-          },
-          "422": {
-            "$ref": "#/components/responses/Problem"
-          },
-          "500": {
-            "$ref": "#/components/responses/Problem"
-          }
-        }
-      }
-    },
-    "/workspaces/{workspaceId}/settings/roles/{roleId}/detail/apply": {
-      "post": {
-        "operationId": "applyRoleDetail",
-        "security": [
-          {
-            "ServiceCredential": [],
-            "SessionCookie": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "workspaceId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer"
-            }
-          },
-          {
-            "name": "roleId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "Origin",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "X-CSRF-Token",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RoleChangeRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Applied role change saved",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RoleDetailApplyResult"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/Problem"
-          },
-          "401": {
-            "$ref": "#/components/responses/Problem"
-          },
-          "403": {
-            "$ref": "#/components/responses/Problem"
-          },
-          "404": {
-            "$ref": "#/components/responses/Problem"
-          },
-          "409": {
-            "$ref": "#/components/responses/Problem"
-          },
-          "422": {
-            "$ref": "#/components/responses/Problem"
-          },
-          "500": {
-            "$ref": "#/components/responses/Problem"
-          }
-        }
-      }
-    },
-    "/workspaces/{workspaceId}/engagements/actions": {
-      "get": {
-        "operationId": "getDueActions",
-        "security": [
-          {
-            "ServiceCredential": [],
-            "SessionCookie": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "workspaceId",
-            "in": "path",
-            "schema": {
-              "type": "integer"
-            },
-            "required": true
-          },
-          {
-            "name": "filter",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "",
-                "overdue",
-                "today",
-                "upcoming",
-                "undated",
-                "completed"
-              ]
-            }
-          },
-          {
-            "name": "owner",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "page",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Due-action queue page with owner choices (engagements:read holders only)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DueActionsContext"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/Problem"
-          },
-          "401": {
-            "$ref": "#/components/responses/Problem"
-          },
-          "403": {
-            "$ref": "#/components/responses/Problem"
-          },
-          "404": {
-            "$ref": "#/components/responses/Problem"
-          },
-          "500": {
-            "$ref": "#/components/responses/Problem"
-          }
-        }
-      }
-    },
-    "/workspaces/{workspaceId}/engagements/actions/{operation}": {
-      "post": {
-        "operationId": "mutateDueAction",
-        "security": [
-          {
-            "ServiceCredential": [],
-            "SessionCookie": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "workspaceId",
-            "in": "path",
-            "schema": {
-              "type": "integer"
-            },
-            "required": true
-          },
-          {
-            "name": "operation",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "complete",
-                "reschedule",
-                "reopen"
-              ]
-            }
-          },
-          {
-            "name": "Origin",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "X-CSRF-Token",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/DueActionMutationRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Queued action completed, rescheduled, or reopened",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DueActionMutationResult"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/Problem"
-          },
-          "401": {
-            "$ref": "#/components/responses/Problem"
-          },
-          "403": {
-            "$ref": "#/components/responses/Problem"
-          },
-          "404": {
-            "$ref": "#/components/responses/Problem"
-          },
-          "409": {
-            "$ref": "#/components/responses/Problem"
-          },
-          "422": {
-            "$ref": "#/components/responses/Problem"
-          },
-          "500": {
-            "$ref": "#/components/responses/Problem"
-          }
-        }
-      }
-    },
-    "/workspaces/{workspaceId}/engagements/actions/{engagementId}/recovery": {
-      "get": {
-        "operationId": "getDueActionRecovery",
-        "security": [
-          {
-            "ServiceCredential": [],
-            "SessionCookie": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "workspaceId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer"
-            }
-          },
-          {
-            "name": "engagementId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Current action available to an authorized writer",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DueActionRecovery"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/Problem"
-          },
-          "401": {
-            "$ref": "#/components/responses/Problem"
-          },
-          "403": {
-            "$ref": "#/components/responses/Problem"
-          },
-          "404": {
-            "$ref": "#/components/responses/Problem"
-          },
-          "500": {
-            "$ref": "#/components/responses/Problem"
-          }
-        }
-      }
-    },
     "/workspaces/{workspaceId}/engagements/{engagementId}/detail": {
       "get": {
         "operationId": "getEngagementDetail",
@@ -14670,6 +14209,1161 @@
           },
           "422": {
             "$ref": "#/components/schemas/EngagementDetailValidationProblem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/settings/roles/{roleId}/detail": {
+      "get": {
+        "operationId": "getRoleDetail",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "roleId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Role editor facts from Go; role is null in create mode (roleId new)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleDetailContext"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/settings/roles/{roleId}/detail/preview": {
+      "post": {
+        "operationId": "previewRoleDetail",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "roleId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoleChangeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Impact preview with single-use preview token from Go",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleDetailImpact"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/settings/roles/{roleId}/detail/apply": {
+      "post": {
+        "operationId": "applyRoleDetail",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "roleId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoleChangeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Applied role change saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleDetailApplyResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/engagements/actions": {
+      "get": {
+        "operationId": "getDueActions",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "schema": {
+              "type": "integer"
+            },
+            "required": true
+          },
+          {
+            "name": "filter",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "",
+                "overdue",
+                "today",
+                "upcoming",
+                "undated",
+                "completed"
+              ]
+            }
+          },
+          {
+            "name": "owner",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Due-action queue page with owner choices (engagements:read holders only)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DueActionsContext"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/engagements/actions/{operation}": {
+      "post": {
+        "operationId": "mutateDueAction",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "schema": {
+              "type": "integer"
+            },
+            "required": true
+          },
+          {
+            "name": "operation",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "complete",
+                "reschedule",
+                "reopen"
+              ]
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DueActionMutationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Queued action completed, rescheduled, or reopened",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DueActionMutationResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/engagements/actions/{engagementId}/recovery": {
+      "get": {
+        "operationId": "getDueActionRecovery",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "engagementId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current action available to an authorized writer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DueActionRecovery"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/lists/{list}/views": {
+      "get": {
+        "operationId": "getWorkspaceListViews",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "schema": {
+              "type": "integer"
+            },
+            "required": true
+          },
+          {
+            "name": "list",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "clients",
+                "files",
+                "members",
+                "transactions"
+              ]
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Saved views for one list with default and share facts (per-list read gate in Go)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListViewsContext"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createWorkspaceListView",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "schema": {
+              "type": "integer"
+            },
+            "required": true
+          },
+          {
+            "name": "list",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "clients",
+                "files",
+                "members",
+                "transactions"
+              ]
+            },
+            "required": true
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateListViewRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created saved view in updated list context",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListViewsContext"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/lists/{list}/views/columns": {
+      "post": {
+        "operationId": "setWorkspaceListColumns",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "list",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "clients",
+                "files",
+                "members",
+                "transactions"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ListViewColumnsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated list column preferences",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListViewsContext"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/lists/{list}/views/{viewId}/update": {
+      "post": {
+        "operationId": "updateWorkspaceListView",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "schema": {
+              "type": "integer"
+            },
+            "required": true
+          },
+          {
+            "name": "list",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "clients",
+                "files",
+                "members",
+                "transactions"
+              ]
+            },
+            "required": true
+          },
+          {
+            "name": "viewId",
+            "in": "path",
+            "schema": {
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateListViewRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated saved view in updated list context",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListViewsContext"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/lists/{list}/views/{viewId}/apply": {
+      "post": {
+        "operationId": "applyWorkspaceListView",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "schema": {
+              "type": "integer"
+            },
+            "required": true
+          },
+          {
+            "name": "list",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "clients",
+                "files",
+                "members",
+                "transactions"
+              ]
+            },
+            "required": true
+          },
+          {
+            "name": "viewId",
+            "in": "path",
+            "schema": {
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplyListViewRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved view state for the list screen to apply (filters query plus column settings)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedViewState"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/lists/{list}/views/{viewId}/rename": {
+      "post": {
+        "operationId": "renameWorkspaceListView",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "schema": {
+              "type": "integer"
+            },
+            "required": true
+          },
+          {
+            "name": "list",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "clients",
+                "files",
+                "members",
+                "transactions"
+              ]
+            },
+            "required": true
+          },
+          {
+            "name": "viewId",
+            "in": "path",
+            "schema": {
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenameListViewRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Renamed saved view in updated list context",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListViewsContext"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/lists/{list}/views/{viewId}/delete": {
+      "post": {
+        "operationId": "deleteWorkspaceListView",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "schema": {
+              "type": "integer"
+            },
+            "required": true
+          },
+          {
+            "name": "list",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "clients",
+                "files",
+                "members",
+                "transactions"
+              ]
+            },
+            "required": true
+          },
+          {
+            "name": "viewId",
+            "in": "path",
+            "schema": {
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List context after deleting the saved view",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListViewsContext"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/lists/{list}/views/{viewId}/default": {
+      "post": {
+        "operationId": "setWorkspaceListViewDefault",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "schema": {
+              "type": "integer"
+            },
+            "required": true
+          },
+          {
+            "name": "list",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "clients",
+                "files",
+                "members",
+                "transactions"
+              ]
+            },
+            "required": true
+          },
+          {
+            "name": "viewId",
+            "in": "path",
+            "schema": {
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List context with the saved view as default",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListViewsContext"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}/lists/{list}/views/clear/default": {
+      "post": {
+        "operationId": "clearWorkspaceListViewDefault",
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "schema": {
+              "type": "integer"
+            },
+            "required": true
+          },
+          {
+            "name": "list",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "clients",
+                "files",
+                "members",
+                "transactions"
+              ]
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List context with no default saved view",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListViewsContext"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
           },
           "500": {
             "$ref": "#/components/responses/Problem"
@@ -24139,6 +24833,476 @@
           }
         }
       },
+      "EngagementDetailNextAction": {
+        "type": "object",
+        "required": [
+          "text",
+          "dueDate",
+          "ownerId",
+          "version"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "dueDate": {
+            "type": "string"
+          },
+          "ownerId": {
+            "type": "integer"
+          },
+          "version": {
+            "type": "integer"
+          }
+        }
+      },
+      "EngagementDetailQuote": {
+        "type": "object",
+        "required": [
+          "status",
+          "amount",
+          "dateSent"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "string"
+          },
+          "dateSent": {
+            "type": "string"
+          }
+        }
+      },
+      "EngagementDetailAgreement": {
+        "type": "object",
+        "required": [
+          "recorded",
+          "fileId"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "recorded": {
+            "type": "boolean"
+          },
+          "fileId": {
+            "type": "string"
+          }
+        }
+      },
+      "EngagementDetailEngagement": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "clientId",
+          "clientName",
+          "stageId",
+          "notes",
+          "notesRevision",
+          "nextAction",
+          "actionVersion",
+          "quote",
+          "assigneeId",
+          "agreement"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "clientId": {
+            "type": "string"
+          },
+          "clientName": {
+            "type": "string"
+          },
+          "stageId": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string"
+          },
+          "notesRevision": {
+            "type": "string"
+          },
+          "nextAction": {
+            "$ref": "#/components/schemas/EngagementDetailNextAction"
+          },
+          "actionVersion": {
+            "type": "integer"
+          },
+          "quote": {
+            "$ref": "#/components/schemas/EngagementDetailQuote"
+          },
+          "assigneeId": {
+            "type": "integer"
+          },
+          "agreement": {
+            "$ref": "#/components/schemas/EngagementDetailAgreement"
+          }
+        }
+      },
+      "EngagementDetailStage": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "archived"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "archived": {
+            "type": "boolean"
+          }
+        }
+      },
+      "EngagementDetailMember": {
+        "type": "object",
+        "required": [
+          "id",
+          "email"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "email": {
+            "type": "string"
+          }
+        }
+      },
+      "EngagementDetailActivityEntry": {
+        "type": "object",
+        "required": [
+          "kind",
+          "text",
+          "dueDate",
+          "ownerName",
+          "outcome",
+          "actorName",
+          "createdAt",
+          "fromStageId",
+          "toStageId"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "dueDate": {
+            "type": "string"
+          },
+          "ownerName": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "actorName": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "fromStageId": {
+            "type": "string"
+          },
+          "toStageId": {
+            "type": "string"
+          }
+        }
+      },
+      "EngagementDetailFile": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "EngagementDetailContext": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "locale",
+          "engagement",
+          "canUpdate",
+          "canReadStages",
+          "stages",
+          "members",
+          "activity",
+          "activityPage",
+          "activityHasMore",
+          "agreementFiles",
+          "agreementFilesAvailable",
+          "agreementFilesPage",
+          "agreementFilesTotal"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "workspaceId": {
+            "type": "integer"
+          },
+          "locale": {
+            "type": "string"
+          },
+          "engagement": {
+            "$ref": "#/components/schemas/EngagementDetailEngagement"
+          },
+          "canUpdate": {
+            "type": "boolean"
+          },
+          "canReadStages": {
+            "type": "boolean"
+          },
+          "stages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EngagementDetailStage"
+            }
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EngagementDetailMember"
+            }
+          },
+          "activity": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EngagementDetailActivityEntry"
+            }
+          },
+          "activityPage": {
+            "type": "integer"
+          },
+          "activityHasMore": {
+            "type": "boolean"
+          },
+          "agreementFiles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EngagementDetailFile"
+            }
+          },
+          "agreementFilesAvailable": {
+            "type": "boolean"
+          },
+          "agreementFilesPage": {
+            "type": "integer"
+          },
+          "agreementFilesTotal": {
+            "type": "integer"
+          }
+        }
+      },
+      "EngagementDetailResult": {
+        "type": "object",
+        "required": [
+          "engagementId",
+          "saved"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "engagementId": {
+            "type": "string"
+          },
+          "saved": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SetEngagementNameRequest": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "SetEngagementNotesRequest": {
+        "type": "object",
+        "required": [
+          "notes",
+          "revision"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "notes": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "string"
+          }
+        }
+      },
+      "MoveEngagementDetailRequest": {
+        "type": "object",
+        "required": [
+          "stageId",
+          "expectedStageId"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "stageId": {
+            "type": "string"
+          },
+          "expectedStageId": {
+            "type": "string"
+          }
+        }
+      },
+      "SetEngagementNextActionRequest": {
+        "type": "object",
+        "required": [
+          "text",
+          "dueDate",
+          "ownerId",
+          "version",
+          "clear"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "dueDate": {
+            "type": "string"
+          },
+          "ownerId": {
+            "type": "integer"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "clear": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SetEngagementQuoteRequest": {
+        "type": "object",
+        "required": [
+          "status",
+          "amount",
+          "dateSent"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "string"
+          },
+          "dateSent": {
+            "type": "string"
+          }
+        }
+      },
+      "SetEngagementAgreementRequest": {
+        "type": "object",
+        "required": [
+          "recorded",
+          "fileId"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "recorded": {
+            "type": "boolean"
+          },
+          "fileId": {
+            "type": "string"
+          }
+        }
+      },
+      "SetEngagementAssigneeRequest": {
+        "type": "object",
+        "required": [
+          "assigneeId"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "assigneeId": {
+            "type": "integer"
+          }
+        }
+      },
+      "EngagementDetailValidationProblem": {
+        "type": "object",
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "code",
+          "requestId"
+        ],
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "fields": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
       "RoleDetailGrant": {
         "type": "object",
         "required": [
@@ -24657,315 +25821,187 @@
           }
         }
       },
-      "EngagementDetailNextAction": {
-        "type": "object",
-        "required": [
-          "text",
-          "dueDate",
-          "ownerId",
-          "version"
-        ],
-        "additionalProperties": false,
-        "properties": {
-          "text": {
-            "type": "string"
-          },
-          "dueDate": {
-            "type": "string"
-          },
-          "ownerId": {
-            "type": "integer"
-          },
-          "version": {
-            "type": "integer"
-          }
-        }
-      },
-      "EngagementDetailQuote": {
-        "type": "object",
-        "required": [
-          "status",
-          "amount",
-          "dateSent"
-        ],
-        "additionalProperties": false,
-        "properties": {
-          "status": {
-            "type": "string"
-          },
-          "amount": {
-            "type": "string"
-          },
-          "dateSent": {
-            "type": "string"
-          }
-        }
-      },
-      "EngagementDetailAgreement": {
-        "type": "object",
-        "required": [
-          "recorded",
-          "fileId"
-        ],
-        "additionalProperties": false,
-        "properties": {
-          "recorded": {
-            "type": "boolean"
-          },
-          "fileId": {
-            "type": "string"
-          }
-        }
-      },
-      "EngagementDetailEngagement": {
+      "SavedView": {
         "type": "object",
         "required": [
           "id",
           "name",
-          "clientId",
-          "clientName",
-          "stageId",
-          "notes",
-          "notesRevision",
-          "nextAction",
-          "actionVersion",
-          "quote",
-          "assigneeId",
-          "agreement"
+          "shared",
+          "default",
+          "editable",
+          "deletable",
+          "query"
         ],
         "additionalProperties": false,
         "properties": {
           "id": {
-            "type": "string"
+            "type": "integer"
           },
           "name": {
             "type": "string"
           },
-          "clientId": {
-            "type": "string"
-          },
-          "clientName": {
-            "type": "string"
-          },
-          "stageId": {
-            "type": "string"
-          },
-          "notes": {
-            "type": "string"
-          },
-          "notesRevision": {
-            "type": "string"
-          },
-          "nextAction": {
-            "$ref": "#/components/schemas/EngagementDetailNextAction"
-          },
-          "actionVersion": {
-            "type": "integer"
-          },
-          "quote": {
-            "$ref": "#/components/schemas/EngagementDetailQuote"
-          },
-          "assigneeId": {
-            "type": "integer"
-          },
-          "agreement": {
-            "$ref": "#/components/schemas/EngagementDetailAgreement"
-          }
-        }
-      },
-      "EngagementDetailStage": {
-        "type": "object",
-        "required": [
-          "id",
-          "name",
-          "kind",
-          "archived"
-        ],
-        "additionalProperties": false,
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "kind": {
-            "type": "string"
-          },
-          "archived": {
+          "shared": {
             "type": "boolean"
+          },
+          "default": {
+            "type": "boolean"
+          },
+          "editable": {
+            "type": "boolean"
+          },
+          "deletable": {
+            "type": "boolean"
+          },
+          "query": {
+            "type": "string"
+          },
+          "visible": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "boolean"
+            }
+          },
+          "order": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
-      "EngagementDetailMember": {
+      "ListViewColumnsRequest": {
         "type": "object",
-        "required": [
-          "id",
-          "email"
-        ],
         "additionalProperties": false,
+        "required": [
+          "visible",
+          "order"
+        ],
         "properties": {
-          "id": {
-            "type": "integer"
+          "visible": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "boolean"
+            }
           },
-          "email": {
-            "type": "string"
+          "order": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
-      "EngagementDetailActivityEntry": {
-        "type": "object",
-        "required": [
-          "kind",
-          "text",
-          "dueDate",
-          "ownerName",
-          "outcome",
-          "actorName",
-          "createdAt",
-          "fromStageId",
-          "toStageId"
-        ],
-        "additionalProperties": false,
-        "properties": {
-          "kind": {
-            "type": "string"
-          },
-          "text": {
-            "type": "string"
-          },
-          "dueDate": {
-            "type": "string"
-          },
-          "ownerName": {
-            "type": "string"
-          },
-          "outcome": {
-            "type": "string"
-          },
-          "actorName": {
-            "type": "string"
-          },
-          "createdAt": {
-            "type": "string"
-          },
-          "fromStageId": {
-            "type": "string"
-          },
-          "toStageId": {
-            "type": "string"
-          }
-        }
-      },
-      "EngagementDetailFile": {
-        "type": "object",
-        "required": [
-          "id",
-          "name"
-        ],
-        "additionalProperties": false,
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          }
-        }
-      },
-      "EngagementDetailContext": {
+      "ListViewsContext": {
         "type": "object",
         "required": [
           "workspaceId",
-          "locale",
-          "engagement",
-          "canUpdate",
-          "canReadStages",
-          "stages",
-          "members",
-          "activity",
-          "activityPage",
-          "activityHasMore",
-          "agreementFiles",
-          "agreementFilesAvailable",
-          "agreementFilesPage",
-          "agreementFilesTotal"
+          "listKey",
+          "views",
+          "defaultViewId",
+          "canShare"
         ],
         "additionalProperties": false,
         "properties": {
           "workspaceId": {
             "type": "integer"
           },
-          "locale": {
+          "listKey": {
             "type": "string"
           },
-          "engagement": {
-            "$ref": "#/components/schemas/EngagementDetailEngagement"
-          },
-          "canUpdate": {
-            "type": "boolean"
-          },
-          "canReadStages": {
-            "type": "boolean"
-          },
-          "stages": {
+          "views": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/EngagementDetailStage"
+              "$ref": "#/components/schemas/SavedView"
             }
           },
-          "members": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/EngagementDetailMember"
-            }
-          },
-          "activity": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/EngagementDetailActivityEntry"
-            }
-          },
-          "activityPage": {
+          "defaultViewId": {
             "type": "integer"
           },
-          "activityHasMore": {
+          "canShare": {
             "type": "boolean"
           },
-          "agreementFiles": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/EngagementDetailFile"
+          "visible": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "boolean"
             }
           },
-          "agreementFilesAvailable": {
-            "type": "boolean"
-          },
-          "agreementFilesPage": {
-            "type": "integer"
-          },
-          "agreementFilesTotal": {
-            "type": "integer"
+          "order": {
+            "type": "array",
+            "nullable": true,
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
-      "EngagementDetailResult": {
+      "SavedViewState": {
         "type": "object",
         "required": [
-          "engagementId",
-          "saved"
+          "id",
+          "name",
+          "query"
         ],
         "additionalProperties": false,
         "properties": {
-          "engagementId": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
             "type": "string"
           },
-          "saved": {
-            "type": "boolean"
+          "query": {
+            "type": "string"
+          },
+          "visible": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "boolean"
+            }
+          },
+          "order": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
-      "SetEngagementNameRequest": {
+      "CreateListViewRequest": {
+        "type": "object",
+        "required": [
+          "name",
+          "query"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "shared": {
+            "type": "boolean"
+          },
+          "query": {
+            "type": "string"
+          }
+        }
+      },
+      "UpdateListViewRequest": {
+        "type": "object",
+        "required": [
+          "query"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "query": {
+            "type": "string"
+          }
+        }
+      },
+      "RenameListViewRequest": {
         "type": "object",
         "required": [
           "name"
@@ -24977,155 +26013,14 @@
           }
         }
       },
-      "SetEngagementNotesRequest": {
+      "ApplyListViewRequest": {
         "type": "object",
-        "required": [
-          "notes",
-          "revision"
-        ],
         "additionalProperties": false,
         "properties": {
-          "notes": {
-            "type": "string"
-          },
-          "revision": {
+          "q": {
             "type": "string"
           }
         }
-      },
-      "MoveEngagementDetailRequest": {
-        "type": "object",
-        "required": [
-          "stageId",
-          "expectedStageId"
-        ],
-        "additionalProperties": false,
-        "properties": {
-          "stageId": {
-            "type": "string"
-          },
-          "expectedStageId": {
-            "type": "string"
-          }
-        }
-      },
-      "SetEngagementNextActionRequest": {
-        "type": "object",
-        "required": [
-          "text",
-          "dueDate",
-          "ownerId",
-          "version",
-          "clear"
-        ],
-        "additionalProperties": false,
-        "properties": {
-          "text": {
-            "type": "string"
-          },
-          "dueDate": {
-            "type": "string"
-          },
-          "ownerId": {
-            "type": "integer"
-          },
-          "version": {
-            "type": "integer"
-          },
-          "clear": {
-            "type": "boolean"
-          }
-        }
-      },
-      "SetEngagementQuoteRequest": {
-        "type": "object",
-        "required": [
-          "status",
-          "amount",
-          "dateSent"
-        ],
-        "additionalProperties": false,
-        "properties": {
-          "status": {
-            "type": "string"
-          },
-          "amount": {
-            "type": "string"
-          },
-          "dateSent": {
-            "type": "string"
-          }
-        }
-      },
-      "SetEngagementAgreementRequest": {
-        "type": "object",
-        "required": [
-          "recorded",
-          "fileId"
-        ],
-        "additionalProperties": false,
-        "properties": {
-          "recorded": {
-            "type": "boolean"
-          },
-          "fileId": {
-            "type": "string"
-          }
-        }
-      },
-      "SetEngagementAssigneeRequest": {
-        "type": "object",
-        "required": [
-          "assigneeId"
-        ],
-        "additionalProperties": false,
-        "properties": {
-          "assigneeId": {
-            "type": "integer"
-          }
-        }
-      },
-      "EngagementDetailValidationProblem": {
-        "type": "object",
-        "required": [
-          "type",
-          "title",
-          "status",
-          "detail",
-          "instance",
-          "code",
-          "requestId"
-        ],
-        "properties": {
-          "type": {
-            "type": "string"
-          },
-          "title": {
-            "type": "string"
-          },
-          "status": {
-            "type": "integer"
-          },
-          "detail": {
-            "type": "string"
-          },
-          "instance": {
-            "type": "string"
-          },
-          "code": {
-            "type": "string"
-          },
-          "requestId": {
-            "type": "string"
-          },
-          "fields": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "string"
-            }
-          }
-        },
-        "additionalProperties": false
       }
     },
     "responses": {

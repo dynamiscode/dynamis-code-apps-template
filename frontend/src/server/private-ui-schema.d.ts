@@ -2885,102 +2885,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/workspaces/{workspaceId}/settings/roles/{roleId}/detail": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["getRoleDetail"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/settings/roles/{roleId}/detail/preview": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["previewRoleDetail"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/settings/roles/{roleId}/detail/apply": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["applyRoleDetail"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/engagements/actions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["getDueActions"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/engagements/actions/{operation}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["mutateDueAction"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{workspaceId}/engagements/actions/{engagementId}/recovery": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["getDueActionRecovery"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/workspaces/{workspaceId}/engagements/{engagementId}/detail": {
         parameters: {
             query?: never;
@@ -3103,6 +3007,230 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["setEngagementDetailAssignee"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/roles/{roleId}/detail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getRoleDetail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/roles/{roleId}/detail/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["previewRoleDetail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/roles/{roleId}/detail/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["applyRoleDetail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/engagements/actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getDueActions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/engagements/actions/{operation}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["mutateDueAction"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/engagements/actions/{engagementId}/recovery": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getDueActionRecovery"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/lists/{list}/views": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getWorkspaceListViews"];
+        put?: never;
+        post: operations["createWorkspaceListView"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/lists/{list}/views/columns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["setWorkspaceListColumns"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/lists/{list}/views/{viewId}/update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["updateWorkspaceListView"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/lists/{list}/views/{viewId}/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["applyWorkspaceListView"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/lists/{list}/views/{viewId}/rename": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["renameWorkspaceListView"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/lists/{list}/views/{viewId}/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["deleteWorkspaceListView"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/lists/{list}/views/{viewId}/default": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["setWorkspaceListViewDefault"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/lists/{list}/views/clear/default": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["clearWorkspaceListViewDefault"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5435,6 +5563,122 @@ export interface components {
             stageId: string;
             saved: boolean;
         };
+        EngagementDetailNextAction: {
+            text: string;
+            dueDate: string;
+            ownerId: number;
+            version: number;
+        };
+        EngagementDetailQuote: {
+            status: string;
+            amount: string;
+            dateSent: string;
+        };
+        EngagementDetailAgreement: {
+            recorded: boolean;
+            fileId: string;
+        };
+        EngagementDetailEngagement: {
+            id: string;
+            name: string;
+            clientId: string;
+            clientName: string;
+            stageId: string;
+            notes: string;
+            notesRevision: string;
+            nextAction: components["schemas"]["EngagementDetailNextAction"];
+            actionVersion: number;
+            quote: components["schemas"]["EngagementDetailQuote"];
+            assigneeId: number;
+            agreement: components["schemas"]["EngagementDetailAgreement"];
+        };
+        EngagementDetailStage: {
+            id: string;
+            name: string;
+            kind: string;
+            archived: boolean;
+        };
+        EngagementDetailMember: {
+            id: number;
+            email: string;
+        };
+        EngagementDetailActivityEntry: {
+            kind: string;
+            text: string;
+            dueDate: string;
+            ownerName: string;
+            outcome: string;
+            actorName: string;
+            createdAt: string;
+            fromStageId: string;
+            toStageId: string;
+        };
+        EngagementDetailFile: {
+            id: string;
+            name: string;
+        };
+        EngagementDetailContext: {
+            workspaceId: number;
+            locale: string;
+            engagement: components["schemas"]["EngagementDetailEngagement"];
+            canUpdate: boolean;
+            canReadStages: boolean;
+            stages: components["schemas"]["EngagementDetailStage"][];
+            members: components["schemas"]["EngagementDetailMember"][];
+            activity: components["schemas"]["EngagementDetailActivityEntry"][];
+            activityPage: number;
+            activityHasMore: boolean;
+            agreementFiles: components["schemas"]["EngagementDetailFile"][];
+            agreementFilesAvailable: boolean;
+            agreementFilesPage: number;
+            agreementFilesTotal: number;
+        };
+        EngagementDetailResult: {
+            engagementId: string;
+            saved: boolean;
+        };
+        SetEngagementNameRequest: {
+            name: string;
+        };
+        SetEngagementNotesRequest: {
+            notes: string;
+            revision: string;
+        };
+        MoveEngagementDetailRequest: {
+            stageId: string;
+            expectedStageId: string;
+        };
+        SetEngagementNextActionRequest: {
+            text: string;
+            dueDate: string;
+            ownerId: number;
+            version: number;
+            clear: boolean;
+        };
+        SetEngagementQuoteRequest: {
+            status: string;
+            amount: string;
+            dateSent: string;
+        };
+        SetEngagementAgreementRequest: {
+            recorded: boolean;
+            fileId: string;
+        };
+        SetEngagementAssigneeRequest: {
+            assigneeId: number;
+        };
+        EngagementDetailValidationProblem: {
+            type: string;
+            title: string;
+            status: number;
+            detail: string;
+            instance: string;
+            code: string;
+            requestId: string;
+            fields?: {
+                [key: string]: string;
+            };
+        };
         RoleDetailGrant: {
             permission: string;
             conditions: string[];
@@ -5552,121 +5796,59 @@ export interface components {
             dueDate: string;
             version: number;
         };
-        EngagementDetailNextAction: {
-            text: string;
-            dueDate: string;
-            ownerId: number;
-            version: number;
-        };
-        EngagementDetailQuote: {
-            status: string;
-            amount: string;
-            dateSent: string;
-        };
-        EngagementDetailAgreement: {
-            recorded: boolean;
-            fileId: string;
-        };
-        EngagementDetailEngagement: {
-            id: string;
-            name: string;
-            clientId: string;
-            clientName: string;
-            stageId: string;
-            notes: string;
-            notesRevision: string;
-            nextAction: components["schemas"]["EngagementDetailNextAction"];
-            actionVersion: number;
-            quote: components["schemas"]["EngagementDetailQuote"];
-            assigneeId: number;
-            agreement: components["schemas"]["EngagementDetailAgreement"];
-        };
-        EngagementDetailStage: {
-            id: string;
-            name: string;
-            kind: string;
-            archived: boolean;
-        };
-        EngagementDetailMember: {
+        SavedView: {
             id: number;
-            email: string;
-        };
-        EngagementDetailActivityEntry: {
-            kind: string;
-            text: string;
-            dueDate: string;
-            ownerName: string;
-            outcome: string;
-            actorName: string;
-            createdAt: string;
-            fromStageId: string;
-            toStageId: string;
-        };
-        EngagementDetailFile: {
-            id: string;
             name: string;
-        };
-        EngagementDetailContext: {
-            workspaceId: number;
-            locale: string;
-            engagement: components["schemas"]["EngagementDetailEngagement"];
-            canUpdate: boolean;
-            canReadStages: boolean;
-            stages: components["schemas"]["EngagementDetailStage"][];
-            members: components["schemas"]["EngagementDetailMember"][];
-            activity: components["schemas"]["EngagementDetailActivityEntry"][];
-            activityPage: number;
-            activityHasMore: boolean;
-            agreementFiles: components["schemas"]["EngagementDetailFile"][];
-            agreementFilesAvailable: boolean;
-            agreementFilesPage: number;
-            agreementFilesTotal: number;
-        };
-        EngagementDetailResult: {
-            engagementId: string;
-            saved: boolean;
-        };
-        SetEngagementNameRequest: {
-            name: string;
-        };
-        SetEngagementNotesRequest: {
-            notes: string;
-            revision: string;
-        };
-        MoveEngagementDetailRequest: {
-            stageId: string;
-            expectedStageId: string;
-        };
-        SetEngagementNextActionRequest: {
-            text: string;
-            dueDate: string;
-            ownerId: number;
-            version: number;
-            clear: boolean;
-        };
-        SetEngagementQuoteRequest: {
-            status: string;
-            amount: string;
-            dateSent: string;
-        };
-        SetEngagementAgreementRequest: {
-            recorded: boolean;
-            fileId: string;
-        };
-        SetEngagementAssigneeRequest: {
-            assigneeId: number;
-        };
-        EngagementDetailValidationProblem: {
-            type: string;
-            title: string;
-            status: number;
-            detail: string;
-            instance: string;
-            code: string;
-            requestId: string;
-            fields?: {
-                [key: string]: string;
+            shared: boolean;
+            default: boolean;
+            editable: boolean;
+            deletable: boolean;
+            query: string;
+            visible?: {
+                [key: string]: boolean;
             };
+            order?: string[];
+        };
+        ListViewColumnsRequest: {
+            visible: {
+                [key: string]: boolean;
+            };
+            order: string[];
+        };
+        ListViewsContext: {
+            workspaceId: number;
+            listKey: string;
+            views: components["schemas"]["SavedView"][];
+            defaultViewId: number;
+            canShare: boolean;
+            visible?: {
+                [key: string]: boolean;
+            };
+            order?: string[] | null;
+        };
+        SavedViewState: {
+            id: number;
+            name: string;
+            query: string;
+            visible?: {
+                [key: string]: boolean;
+            };
+            order?: string[];
+        };
+        CreateListViewRequest: {
+            name: string;
+            shared?: boolean;
+            query: string;
+        };
+        UpdateListViewRequest: {
+            name?: string;
+            query: string;
+        };
+        RenameListViewRequest: {
+            name: string;
+        };
+        ApplyListViewRequest: {
+            q?: string;
         };
     };
     responses: {
@@ -12144,204 +12326,6 @@ export interface operations {
             500: components["responses"]["Problem"];
         };
     };
-    getRoleDetail: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workspaceId: number;
-                roleId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Role editor facts from Go; role is null in create mode (roleId new) */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RoleDetailContext"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    previewRoleDetail: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-                roleId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RoleChangeRequest"];
-            };
-        };
-        responses: {
-            /** @description Impact preview with single-use preview token from Go */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RoleDetailImpact"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    applyRoleDetail: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-                roleId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RoleChangeRequest"];
-            };
-        };
-        responses: {
-            /** @description Applied role change saved */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RoleDetailApplyResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    getDueActions: {
-        parameters: {
-            query?: {
-                filter?: "" | "overdue" | "today" | "upcoming" | "undated" | "completed";
-                owner?: string;
-                page?: number;
-            };
-            header?: never;
-            path: {
-                workspaceId: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Due-action queue page with owner choices (engagements:read holders only) */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DueActionsContext"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    mutateDueAction: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path: {
-                workspaceId: number;
-                operation: "complete" | "reschedule" | "reopen";
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DueActionMutationRequest"];
-            };
-        };
-        responses: {
-            /** @description Queued action completed, rescheduled, or reopened */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DueActionMutationResult"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
-    getDueActionRecovery: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workspaceId: number;
-                engagementId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Current action available to an authorized writer */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DueActionRecovery"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-            500: components["responses"]["Problem"];
-        };
-    };
     getEngagementDetail: {
         parameters: {
             query?: {
@@ -12625,6 +12609,497 @@ export interface operations {
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
             422: components["schemas"]["EngagementDetailValidationProblem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getRoleDetail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                roleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Role editor facts from Go; role is null in create mode (roleId new) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleDetailContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    previewRoleDetail: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                roleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoleChangeRequest"];
+            };
+        };
+        responses: {
+            /** @description Impact preview with single-use preview token from Go */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleDetailImpact"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    applyRoleDetail: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                roleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoleChangeRequest"];
+            };
+        };
+        responses: {
+            /** @description Applied role change saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleDetailApplyResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getDueActions: {
+        parameters: {
+            query?: {
+                filter?: "" | "overdue" | "today" | "upcoming" | "undated" | "completed";
+                owner?: string;
+                page?: number;
+            };
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Due-action queue page with owner choices (engagements:read holders only) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DueActionsContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    mutateDueAction: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+                operation: "complete" | "reschedule" | "reopen";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DueActionMutationRequest"];
+            };
+        };
+        responses: {
+            /** @description Queued action completed, rescheduled, or reopened */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DueActionMutationResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getDueActionRecovery: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                engagementId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current action available to an authorized writer */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DueActionRecovery"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getWorkspaceListViews: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                list: "clients" | "files" | "members" | "transactions";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Saved views for one list with default and share facts (per-list read gate in Go) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListViewsContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    createWorkspaceListView: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                list: "clients" | "files" | "members" | "transactions";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateListViewRequest"];
+            };
+        };
+        responses: {
+            /** @description Created saved view in updated list context */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListViewsContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    setWorkspaceListColumns: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                list: "clients" | "files" | "members" | "transactions";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ListViewColumnsRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated list column preferences */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListViewsContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    updateWorkspaceListView: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                list: "clients" | "files" | "members" | "transactions";
+                viewId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateListViewRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated saved view in updated list context */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListViewsContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    applyWorkspaceListView: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                list: "clients" | "files" | "members" | "transactions";
+                viewId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApplyListViewRequest"];
+            };
+        };
+        responses: {
+            /** @description Saved view state for the list screen to apply (filters query plus column settings) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedViewState"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    renameWorkspaceListView: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                list: "clients" | "files" | "members" | "transactions";
+                viewId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RenameListViewRequest"];
+            };
+        };
+        responses: {
+            /** @description Renamed saved view in updated list context */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListViewsContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    deleteWorkspaceListView: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                list: "clients" | "files" | "members" | "transactions";
+                viewId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List context after deleting the saved view */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListViewsContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    setWorkspaceListViewDefault: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                list: "clients" | "files" | "members" | "transactions";
+                viewId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List context with the saved view as default */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListViewsContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    clearWorkspaceListViewDefault: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                list: "clients" | "files" | "members" | "transactions";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List context with no default saved view */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListViewsContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };
     };

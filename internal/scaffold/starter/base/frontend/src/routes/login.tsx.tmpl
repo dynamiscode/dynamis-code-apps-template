@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, redirect } from '@tanstack/react-router'
 import { loadShellContext } from '../server/shell'
 import { loadSignInContext, signIn } from '../server/sign-in'
+import { publicOrigin } from '../server/private-ui'
 
 const MFA_ENDED_ERROR =
   'The verification attempt ended. It may have expired or had too many failed attempts. Sign in again to retry.'
@@ -27,29 +28,62 @@ function safeReturnTo(value: string | undefined): string {
 }
 
 export const Route = createFileRoute('/login')({
+  server: {
+    handlers: {
+      POST: async ({ request }) => {
+        const headers = { 'Cache-Control': 'private, no-store' }
+        if (!publicOrigin || request.headers.get('origin') !== publicOrigin) {
+          return new Response('Forbidden', { status: 403, headers })
+        }
+        let returnTo = '/'
+        let error = 'unavailable'
+        try {
+          const form = await request.formData()
+          const email = form.get('email')
+          const password = form.get('password')
+          const target = form.get('returnTo')
+          returnTo = safeReturnTo(typeof target === 'string' ? target : undefined)
+          if (typeof email === 'string' && typeof password === 'string') {
+            const result = await signIn({ data: { email, password, returnTo } })
+            if (result.outcome === 'signed_in') {
+              return new Response(null, { status: 303, headers: { ...headers, Location: safeReturnTo(result.returnTo) } })
+            }
+            if (result.outcome === 'mfa_required') {
+              return new Response(null, { status: 303, headers: { ...headers, Location: `/mfa?return_to=${encodeURIComponent(safeReturnTo(result.returnTo))}` } })
+            }
+            error = result.status === 400 || result.status === 401 ? 'invalid' : 'unavailable'
+          } else {
+            error = 'invalid'
+          }
+        } catch {
+          // Return to a usable form without putting credentials in the URL.
+        }
+        return new Response(null, { status: 303, headers: { ...headers, Location: `/login?return_to=${encodeURIComponent(returnTo)}&error=${error}` } })
+      },
+    },
+  },
   validateSearch: (search: Record<string, unknown>) => ({
     return_to: typeof search.return_to === 'string' ? search.return_to : undefined,
     mfa: typeof search.mfa === 'string' ? search.mfa : undefined,
     oidc: typeof search.oidc === 'string' ? search.oidc : undefined,
+    error: typeof search.error === 'string' ? search.error : undefined,
   }),
-  loaderDeps: ({ search }) => ({ returnTo: search.return_to, mfa: search.mfa, oidc: search.oidc }),
+  loaderDeps: ({ search }) => ({ returnTo: search.return_to, mfa: search.mfa, oidc: search.oidc, error: search.error }),
   loader: async ({ deps }) => {
     const { shell } = await loadShellContext({ data: {} })
     if (shell) throw redirect({ href: safeReturnTo(deps.returnTo) })
     const context = await loadSignInContext({ data: { returnTo: deps.returnTo } })
     if (context.setupAvailable) throw redirect({ href: '/setup' })
-    return { ...context, mfaEnded: deps.mfa === 'ended', oidcFailed: deps.oidc === 'failed' }
+    return { ...context, mfaEnded: deps.mfa === 'ended', oidcFailed: deps.oidc === 'failed', signInError: deps.error }
   },
   head: () => ({ meta: [{ title: 'Sign in' }] }),
   component: SignIn,
 })
 
 function SignIn() {
-  const { oidcProviders, returnTo, mfaEnded, oidcFailed } = Route.useLoaderData()
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
+  const { oidcProviders, returnTo, mfaEnded, oidcFailed, signInError } = Route.useLoaderData()
   const [error, setError] = useState<string | null>(
-    mfaEnded ? MFA_ENDED_ERROR : oidcFailed ? OIDC_ERROR : null,
+    mfaEnded ? MFA_ENDED_ERROR : oidcFailed ? OIDC_ERROR : signInError === 'invalid' ? GENERIC_ERROR : signInError === 'unavailable' ? 'Unable to sign in. Please try again.' : null,
   )
   const [submitting, setSubmitting] = useState(false)
   const errorRef = useRef<HTMLDivElement>(null)
@@ -66,7 +100,8 @@ function SignIn() {
     setSubmitting(true)
     setError(null)
     try {
-      const result = await signIn({ data: { email, password, returnTo } })
+      const form = new FormData(event.currentTarget)
+      const result = await signIn({ data: { email: String(form.get('email') ?? ''), password: String(form.get('password') ?? ''), returnTo } })
       if (result.outcome === 'signed_in') {
         window.location.href = safeReturnTo(result.returnTo)
         return
@@ -102,7 +137,8 @@ function SignIn() {
             </div>
           ) : null}
 
-          <form className="mt-4" onSubmit={onSubmit} aria-busy={submitting} noValidate={false}>
+          <form method="post" action="/login" className="mt-4" onSubmit={onSubmit} aria-busy={submitting} noValidate={false}>
+            <input type="hidden" name="returnTo" value={returnTo} />
             <label className="form-control mt-4 w-full" htmlFor="email">
               <span className="label-text pb-1 font-semibold">Email</span>
               <input
@@ -113,8 +149,6 @@ function SignIn() {
                 required
                 maxLength={320}
                 autoFocus
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
                 className="input input-bordered min-h-11 w-full"
               />
             </label>
@@ -127,8 +161,6 @@ function SignIn() {
                 autoComplete="current-password"
                 required
                 maxLength={1024}
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
                 className="input input-bordered min-h-11 w-full"
               />
             </label>

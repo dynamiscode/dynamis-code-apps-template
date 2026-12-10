@@ -1,7 +1,9 @@
 import { useState, type FormEvent } from 'react'
-import { createFileRoute, getRouteApi } from '@tanstack/react-router'
+import { createFileRoute, getRouteApi, redirect } from '@tanstack/react-router'
 import { loadWorkspaceClients } from '../../../../server/clients'
-import type { ClientField } from '../../../../server/private-ui-types'
+import { loadWorkspaceListViews, resolveDefaultListView } from '../../../../server/list-views'
+import type { ClientField, ListViewsContext } from '../../../../server/private-ui-types'
+import { ListViewSwitcher } from '../../../../components/ListViewSwitcher'
 
 type Locale = 'en' | 'es'
 
@@ -153,10 +155,14 @@ export const Route = createFileRoute('/workspaces/$workspaceId/clients/')({
     }
   },
   loaderDeps: ({ search }: { search: ClientsSearch }) => search,
-  loader: ({ params, deps }: { params: { workspaceId: string }; deps: ClientsSearch }) =>
-    loadWorkspaceClients({
-      data: { workspaceId: Number(params.workspaceId), ...deps, filters: deps.filter },
-    }),
+  loader: async ({ params, deps, location }: { params: { workspaceId: string }; deps: ClientsSearch; location: { searchStr: string } }) => {
+    const workspaceId = Number(params.workspaceId)
+    const page = await loadWorkspaceClients({ data: { workspaceId, ...deps, filters: deps.filter } })
+    const saved = page.status === 'ok' ? await loadWorkspaceListViews({ data: { workspaceId, list: 'clients' } }) : null
+    const resolved = resolveDefaultListView(saved, location.searchStr)
+    if (resolved.redirectQuery) throw redirect({ href: `/workspaces/${workspaceId}/clients?${resolved.redirectQuery}` })
+    return { page, saved: resolved.result }
+  },
   component: WorkspaceClientsPage,
 })
 
@@ -206,13 +212,16 @@ function sortHref(path: string, search: ClientsSearch, key: string): string {
 
 function WorkspaceClientsPage() {
   const search: ClientsSearch = Route.useSearch()
-  const data = Route.useLoaderData()
+  const { page: data, saved } = Route.useLoaderData()
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user?.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
   const [builderField, setBuilderField] = useState('displayName')
   const [builderOp, setBuilderOp] = useState('equals')
   const [builderError, setBuilderError] = useState<string | null>(null)
+  const [columns, setColumns] = useState<Pick<ListViewsContext, 'visible' | 'order'> | null>(
+    saved?.status === 'ok' ? saved.views : null,
+  )
 
   if (data.status === 'signed-out') {
     return (
@@ -308,8 +317,10 @@ function WorkspaceClientsPage() {
 
   const columnDefs: { key: string; label: string; render: (client: (typeof context.clients)[number]) => string }[] = [
     { key: 'displayName', label: labels.displayName, render: (client) => client.displayName },
+    { key: 'id', label: 'ID', render: (client) => client.id },
     { key: 'email', label: labels.email, render: (client) => blank(client.email) },
     { key: 'phone', label: labels.phone, render: (client) => blank(client.phone) },
+    { key: 'notes', label: labels.notes, render: (client) => blank(client.notes) },
     { key: 'createdAt', label: labels.createdAt, render: (client) => formatDate(client.createdAt) },
     { key: 'updatedAt', label: labels.updatedAt, render: (client) => formatDate(client.updatedAt) },
     ...customFields.map((field) => ({
@@ -322,6 +333,14 @@ function WorkspaceClientsPage() {
       },
     })),
   ]
+  const shownColumns = columnDefs
+    .filter((column) => columns?.visible?.[column.key] ?? true)
+    .sort((a, b) => {
+      const order = columns?.order ?? []
+      const ai = order.indexOf(a.key)
+      const bi = order.indexOf(b.key)
+      return (ai < 0 ? order.length : ai) - (bi < 0 ? order.length : bi)
+    })
 
   function onAddFilter(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -353,11 +372,35 @@ function WorkspaceClientsPage() {
     <div className="flex flex-col gap-6">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <h1 className="text-2xl font-bold">{labels.title}</h1>
-        {!isEmptyList && context.canCreate ? (
-          <a className="btn btn-primary min-h-11" href={`${pagePath}/new`}>
-            {labels.newClient}
-          </a>
-        ) : null}
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+            <ListViewSwitcher
+              workspaceId={workspaceId}
+              listKey="clients"
+              csrf={data.csrf}
+              initialViews={saved?.status === 'ok' ? saved.views : null}
+              columnLabels={Object.fromEntries(columnDefs.map((column) => [column.key, column.label]))}
+              currentQuery={(() => {
+                const params = buildParams(search, {})
+                params.delete('q')
+                params.delete('page')
+                params.delete('limit')
+                params.delete('archived')
+                return params.toString()
+              })()}
+              currentQ={search.q}
+              canSave={archived === 'active'}
+              locale={locale}
+              onColumns={setColumns}
+              onApplied={(query) => {
+                window.location.href = `${pagePath}?${query || 'all=1'}`
+              }}
+            />
+          {!isEmptyList && context.canCreate ? (
+            <a className="btn btn-primary min-h-11" href={`${pagePath}/new`}>
+              {labels.newClient}
+            </a>
+          ) : null}
+        </div>
       </header>
 
       {!isEmptyList && !context.canUpdate ? (
@@ -618,15 +661,17 @@ function WorkspaceClientsPage() {
               <table className="table w-full" aria-label={labels.title}>
                 <thead>
                   <tr>
-                    {columnDefs.map((column) => {
+                    {shownColumns.map((column) => {
                       const active = search.sort === column.key
                       const direction = active ? (search.order === 'desc' ? 'descending' : 'ascending') : undefined
                       return (
                         <th key={column.key} aria-sort={direction}>
-                          <a href={sortHref(pagePath, search, column.key)} aria-label={labels.sortBy.replace('{name}', column.label)}>
-                            {column.label}
-                            {active ? (search.order === 'desc' ? ' ↓' : ' ↑') : ''}
-                          </a>
+                          {column.key === 'id' ? column.label : (
+                            <a href={sortHref(pagePath, search, column.key)} aria-label={labels.sortBy.replace('{name}', column.label)}>
+                              {column.label}
+                              {active ? (search.order === 'desc' ? ' ↓' : ' ↑') : ''}
+                            </a>
+                          )}
                         </th>
                       )
                     })}
@@ -635,7 +680,7 @@ function WorkspaceClientsPage() {
                 <tbody>
                   {context.clients.map((client) => (
                     <tr key={client.id}>
-                      {columnDefs.map((column, index) => (
+                      {shownColumns.map((column, index) => (
                         <td key={column.key}>
                           {index === 0 ? (
                             <a className="link" href={`${base}/clients/${client.id}`}>

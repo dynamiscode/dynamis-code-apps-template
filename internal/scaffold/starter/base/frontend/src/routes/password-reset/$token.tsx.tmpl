@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
-import { completePasswordReset, loadPasswordResetToken } from '../../server/password-reset-token'
+import { completePasswordReset, handlePasswordResetTokenForm, loadPasswordResetToken } from '../../server/password-reset-token'
 
 type FieldErrors = {
   password?: string
@@ -11,6 +11,8 @@ const passwordMismatchMessage = 'The passwords do not match.'
 const unavailableMessage = 'This password reset link is invalid or has expired.'
 
 export const Route = createFileRoute('/password-reset/$token')({
+  validateSearch: (search: Record<string, unknown>) => ({ state: typeof search.state === 'string' ? search.state : '' }),
+  server: { handlers: { POST: ({ request, params }) => handlePasswordResetTokenForm(request, params.token) } },
   loader: ({ params }) => loadPasswordResetToken({ data: { token: params.token } }),
   head: () => ({ meta: [{ title: 'Choose a new password' }] }),
   component: PasswordResetTokenPage,
@@ -18,7 +20,8 @@ export const Route = createFileRoute('/password-reset/$token')({
 
 function PasswordResetTokenPage() {
   const { valid } = Route.useLoaderData()
-  if (!valid) {
+  const { state } = Route.useSearch()
+  if (!valid || state === 'unavailable') {
     return (
       <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
         <section aria-labelledby="reset-heading" className="card bg-base-100 shadow-xl">
@@ -49,8 +52,13 @@ function PasswordResetTokenPage() {
 
 function ResetForm() {
   const { token } = Route.useParams()
-  const [formError, setFormError] = useState<string | null>(null)
-  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
+  const { state } = Route.useSearch()
+  const [formError, setFormError] = useState<string | null>(state === 'error' ? 'Unable to reset the password. Please try again.' : null)
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>(
+    state === 'mismatch'
+      ? { password: passwordMismatchMessage, passwordConfirmation: passwordMismatchMessage }
+      : state === 'invalid' ? { password: 'The password must be 12 to 1024 characters.' } : {},
+  )
   const [unavailable, setUnavailable] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const submittingRef = useRef(false)

@@ -6,6 +6,8 @@ const unavailableMessage =
   'This invitation link is unavailable. It may have expired, been revoked, or already been used. The inviter\'s authority or the offered roles may also have changed. Ask the inviter to review the access and send a new invitation.'
 
 export const Route = createFileRoute('/invitations/$token/verify')({
+  // Keep the private API adapter out of the client bundle.
+  server: { handlers: { POST: async ({ request, params }) => (await import('../../../server/native-invitation-proof')).handleNativeInvitationProof(request, params.token, false) } },
   loader: ({ params }) => loadInvitationProof({ data: { token: params.token } }),
   head: () => ({ meta: [{ title: 'Workspace invitation' }] }),
   component: InvitationProofPage,
@@ -135,7 +137,7 @@ function ProofForm({ email }: { email: string }) {
             </div>
           ) : null}
 
-          <form className="mt-4" method="post" onSubmit={onSubmit} aria-busy={submitting}>
+          <form className="mt-4" method="post" action={`/invitations/${encodeURIComponent(token)}/verify`} onSubmit={onSubmit} aria-busy={submitting}>
             <label className="form-control mt-4 w-full" htmlFor="password">
               <span className="label-text pb-1 font-semibold">Password</span>
               <input

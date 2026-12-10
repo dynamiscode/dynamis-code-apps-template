@@ -1,4 +1,4 @@
-import { createServerFn } from '@tanstack/react-start'
+import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type { PasswordResetRequest } from './private-ui-types'
 import { privateUIFetch, readProblem } from './private-ui'
@@ -28,3 +28,31 @@ export const requestPasswordReset = createServerFn({ method: 'POST' })
     }
     return { outcome: 'accepted' }
   })
+
+export const handlePasswordResetForm = createServerOnlyFn(async (request: Request): Promise<Response> => {
+  let state = 'error'
+  try {
+    const form = await request.formData()
+    const email = form.get('email')
+    if (typeof email !== 'string') {
+      state = 'invalid'
+    } else {
+      const response = await privateUIFetch({
+        path: '/_internal/ui/v1/auth/password-reset',
+        method: 'POST',
+        unauthenticated: true,
+        origin: request.headers.get('origin') ?? undefined,
+        requestId: request.headers.get('x-request-id') ?? undefined,
+        body: JSON.stringify({ email }),
+      })
+      if (response.ok) state = 'sent'
+      else if ((await readProblem(response))?.code === 'invalid-email') state = 'invalid'
+    }
+  } catch {
+    state = 'error'
+  }
+  return new Response(null, {
+    status: 303,
+    headers: { Location: `/password-reset?state=${state}`, 'Cache-Control': 'private, no-store' },
+  })
+})

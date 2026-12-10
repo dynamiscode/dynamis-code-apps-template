@@ -3,6 +3,9 @@ import type { FormEvent } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
 import { downloadFile, loadFiles, uploadFile } from '../../../../server/files'
 import { acknowledgeFileUpload, cancelFileUpload } from '../../../../server/file-versions'
+import { loadWorkspaceListViews, resolveDefaultListView } from '../../../../server/list-views'
+import { ListViewSwitcher } from '../../../../components/ListViewSwitcher'
+import type { ListViewsContext } from '../../../../server/private-ui-types'
 
 type Locale = 'en' | 'es'
 
@@ -159,16 +162,20 @@ export const Route = createFileRoute('/workspaces/$workspaceId/files/')({
     }
   },
   loaderDeps: ({ search }: { search: FilesSearch }) => search,
-  loader: ({ params, deps }: { params: { workspaceId: string }; deps: FilesSearch }) => {
+  loader: async ({ params, deps, location }: { params: { workspaceId: string }; deps: FilesSearch; location: { searchStr: string } }) => {
     const workspaceId = Number(params.workspaceId)
     const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/files`
-    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return Promise.resolve({ status: 'denied' as const })
-    return loadFiles({ data: { workspaceId, ...deps } }).then((result) => {
-      if (result.status === 'signed-out') {
-        throw redirect({ href: `/login?return_to=${encodeURIComponent(returnTo)}` })
-      }
-      return result
-    })
+    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return { page: { status: 'denied' as const }, saved: null }
+    const page = await loadFiles({ data: { workspaceId, ...deps } })
+    if (page.status === 'signed-out') {
+      throw redirect({ href: `/login?return_to=${encodeURIComponent(returnTo)}` })
+    }
+    const saved = page.status === 'ok' && page.context.canRead
+      ? await loadWorkspaceListViews({ data: { workspaceId, list: 'files' } })
+      : null
+    const resolved = resolveDefaultListView(saved, location.searchStr)
+    if (resolved.redirectQuery) throw redirect({ href: `${returnTo}?${resolved.redirectQuery}` })
+    return { page, saved: resolved.result }
   },
   component: FilesPage,
 })
@@ -195,7 +202,7 @@ function hrefFor(path: string, search: FilesSearch, overrides: Partial<FilesSear
 
 function FilesPage() {
   const search: FilesSearch = Route.useSearch()
-  const data = Route.useLoaderData()
+  const { page: data, saved } = Route.useLoaderData()
   const params = Route.useParams()
   const router = useRouter()
   const rootData = rootApi.useLoaderData()
@@ -208,6 +215,9 @@ function FilesPage() {
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [downloading, setDownloading] = useState<string | null>(null)
+  const [columnPrefs, setColumnPrefs] = useState<Pick<ListViewsContext, 'visible' | 'order'> | null>(
+    saved?.status === 'ok' ? saved.views : null,
+  )
 
   useEffect(() => { if (error) errorRef.current?.focus() }, [error])
   useEffect(() => { if (notice) successRef.current?.focus() }, [notice])
@@ -364,10 +374,19 @@ function FilesPage() {
 
   const columns = [
     { key: 'original_name', label: labels.name },
+    { key: 'id', label: 'ID' },
     { key: 'detected_mime', label: labels.type },
     { key: 'size', label: labels.size },
     { key: 'created_at', label: labels.createdAt },
   ]
+  const visibleColumns = columns
+    .filter((column) => columnPrefs?.visible?.[column.key] ?? true)
+    .sort((a, b) => {
+      const order = columnPrefs?.order ?? []
+      const ai = order.indexOf(a.key)
+      const bi = order.indexOf(b.key)
+      return (ai < 0 ? order.length : ai) - (bi < 0 ? order.length : bi)
+    })
 
   return (
     <div className="flex flex-col gap-6">
@@ -375,6 +394,28 @@ function FilesPage() {
         <h1 tabIndex={-1} autoFocus className="text-2xl font-bold outline-none">{labels.title}</h1>
         <p>{labels.description}</p>
       </div>
+      {context.canRead ? (
+        <ListViewSwitcher
+          workspaceId={workspaceId}
+          listKey="files"
+          csrf={data.csrf}
+          initialViews={saved?.status === 'ok' ? saved.views : null}
+          columnLabels={Object.fromEntries(columns.map((column) => [column.key, column.label]))}
+          currentQuery={(() => {
+            const query = buildParams(search, {})
+            query.delete('q')
+            query.delete('page')
+            query.delete('limit')
+            return query.toString()
+          })()}
+          currentQ={search.q}
+          locale={locale}
+          onColumns={setColumnPrefs}
+          onApplied={(query) => {
+            window.location.href = `${pagePath}?${query || 'all=1'}`
+          }}
+        />
+      ) : null}
 
       {error ? (
         <div ref={errorRef} tabIndex={-1} role="alert" className="alert alert-error outline-none">
@@ -497,9 +538,9 @@ function FilesPage() {
               <table className="table w-full" aria-label={labels.recent}>
                 <thead>
                   <tr>
-                    {columns.map((column) => (
-                      <th key={column.key} aria-sort={column.key === 'detected_mime' ? undefined : sortState(column.key)}>
-                        {column.key === 'detected_mime' ? (
+                    {visibleColumns.map((column) => (
+                      <th key={column.key} aria-sort={column.key === 'detected_mime' || column.key === 'id' ? undefined : sortState(column.key)}>
+                        {column.key === 'detected_mime' || column.key === 'id' ? (
                           column.label
                         ) : (
                           <a href={sortHref(column.key)} aria-label={labels.sortBy.replace('{name}', column.label)}>
@@ -515,10 +556,15 @@ function FilesPage() {
                 <tbody>
                   {context.files.map((file) => (
                     <tr key={file.id}>
-                      <td>{file.name}</td>
-                      <td>{file.mime}</td>
-                      <td>{file.size} {labels.bytes}</td>
-                      <td>{formatDate(file.createdAt)}</td>
+                      {visibleColumns.map((column) => (
+                        <td key={column.key}>
+                          {column.key === 'original_name' ? file.name
+                            : column.key === 'id' ? file.id
+                            : column.key === 'detected_mime' ? file.mime
+                              : column.key === 'size' ? `${file.size} ${labels.bytes}`
+                                : formatDate(file.createdAt)}
+                        </td>
+                      ))}
                       <td>
                         <div className="flex flex-wrap gap-2">
                           <button

@@ -1,7 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import { deleteCookie, getCookies, getRequestHeader, setCookie, setResponseHeader } from '@tanstack/react-start/server'
 import type { MFAContext, MFAVerifiedResult, Problem } from './private-ui-types'
-import { privateUIFetch, readProblem } from './private-ui'
+import { privateUIFetch, publicOrigin, readProblem } from './private-ui'
 
 const CHALLENGE_COOKIE = '__Host-mfa-challenge'
 const CSRF_COOKIE = '__Host-mfa-csrf'
@@ -68,6 +68,9 @@ async function completeMFAVerify(
 ): Promise<MFAVerifyOutcome> {
   setResponseHeader('Cache-Control', 'private, no-store')
   const cookies = getCookies()
+  if (!publicOrigin || getRequestHeader('origin') !== publicOrigin || !csrf || csrf !== cookies[CSRF_COOKIE]) {
+    return { outcome: 'error', status: 403, problem: null }
+  }
   const response = await privateUIFetch({
     path,
     method: 'POST',

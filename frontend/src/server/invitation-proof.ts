@@ -12,6 +12,7 @@ export const loadInvitationProof = createServerFn({ method: 'POST' })
   .validator((input: { token: string }) => input)
   .handler(async ({ data }): Promise<InvitationProofStatus> => {
     setResponseHeader('Cache-Control', 'private, no-store')
+    setResponseHeader('Referrer-Policy', 'strict-origin')
     // Checking never mutates and the caller is this server (the document
     // request that runs the loader may carry no Origin); fall back to the
     // configured public origin the Go middleware expects.

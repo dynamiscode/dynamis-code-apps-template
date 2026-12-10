@@ -91,6 +91,12 @@ const LABELS: Record<Locale, Record<string, string>> = {
 const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/email')({
+  // A static import of the native handler exposes server-only dependencies to the client bundle.
+  server: { handlers: { POST: async ({ request, params }) => (await import('../../../../server/workspace-email')).handleWorkspaceEmailForm(request, Number(params.workspaceId)) } },
+  validateSearch: (search: Record<string, unknown>) => ({
+    saved: search.saved === '1' || search.saved === 1 || search.saved === true,
+    error: typeof search.error === 'string' ? search.error : undefined,
+  }),
   loader: ({ params }) => {
     const workspaceId = Number(params.workspaceId)
     if (!Number.isInteger(workspaceId) || workspaceId <= 0) return Promise.resolve({ status: 'denied' as const })
@@ -101,6 +107,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/email')(
 
 function WorkspaceEmailSettingsPage() {
   const data = Route.useLoaderData()
+  const search = Route.useSearch()
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
@@ -118,13 +125,15 @@ function WorkspaceEmailSettingsPage() {
   const [apiKey, setApiKey] = useState('')
   const [serverToken, setServerToken] = useState('')
   const [accountToken, setAccountToken] = useState('')
-  const [saved, setSaved] = useState(false)
+  const [saved, setSaved] = useState(search.saved)
   const [saving, setSaving] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(search.error ? labels.unableSave : null)
+  const [hydrated, setHydrated] = useState(false)
   const [reason, setReason] = useState<string | null>(null)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const errorRef = useRef<HTMLDivElement>(null)
 
+  useEffect(() => { setHydrated(true) }, [])
   useEffect(() => { if (error) errorRef.current?.focus() }, [error])
 
   if (data.status === 'signed-out') {
@@ -296,7 +305,8 @@ function WorkspaceEmailSettingsPage() {
 
       <section className="card bg-base-100 shadow-xl" aria-label={labels.title}>
         <div className="card-body p-5">
-          <form method="post" onSubmit={onSubmit} aria-busy={saving}>
+          <form method="post" action={`${base}/settings/email`} onSubmit={onSubmit} aria-busy={saving}>
+            <input type="hidden" name="csrf" value={csrfToken} />
             <fieldset disabled={formDisabled}>
               <label htmlFor="email-provider" className={labelClass}>{labels.provider}</label>
               <select
@@ -343,7 +353,7 @@ function WorkspaceEmailSettingsPage() {
               />
               {renderFieldError('senderAddress', 'email-sender-address-error')}
 
-              {provider === 'smtp' ? (
+              {!hydrated || provider === 'smtp' ? (
                 <fieldset className="mt-6">
                   <legend className="font-semibold">{labels.smtpSection}</legend>
                   <p id="email-smtp-required" className="mt-1 text-sm opacity-80">{labels.smtpRequired}</p>
@@ -410,7 +420,7 @@ function WorkspaceEmailSettingsPage() {
                 </fieldset>
               ) : null}
 
-              {provider === 'resend' ? (
+              {!hydrated || provider === 'resend' ? (
                 <fieldset className="mt-6">
                   <legend className="font-semibold">{labels.resendSection}</legend>
                   <ol className="mt-2 max-w-3xl list-decimal space-y-1 pl-5">
@@ -437,7 +447,7 @@ function WorkspaceEmailSettingsPage() {
                 </fieldset>
               ) : null}
 
-              {provider === 'postmark' ? (
+              {!hydrated || provider === 'postmark' ? (
                 <fieldset className="mt-6">
                   <legend className="font-semibold">{labels.postmarkSection}</legend>
                   <ol className="mt-2 max-w-3xl list-decimal space-y-1 pl-5">

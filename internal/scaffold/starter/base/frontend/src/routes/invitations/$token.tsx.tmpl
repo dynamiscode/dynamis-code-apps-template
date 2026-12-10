@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, Outlet, useMatches } from '@tanstack/react-router'
 import { loadInvitationLanding, sendInvitationVerification } from '../../server/invitation-landing'
 import { beginInvitationContinuation } from '../../server/invitation-continuation'
 
@@ -20,6 +20,11 @@ export const Route = createFileRoute('/invitations/$token')({
 })
 
 function InvitationLandingPage() {
+  const matches = useMatches()
+  return matches.some((match) => match.routeId === '/invitations/$token/verify') ? <Outlet /> : <InvitationLanding />
+}
+
+function InvitationLanding() {
   const { valid, email, workspaceName, role, authenticated } = Route.useLoaderData()
   if (!valid) {
     return <Unavailable />
