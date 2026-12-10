@@ -7,9 +7,11 @@ cd "$root"
 work=$(mktemp -d "${TMPDIR:-/tmp}/dynamis-scaffold.XXXXXX")
 go_pid=
 front_pid=
+api_pid=
 cleanup() {
   [ -z "$go_pid" ] || kill "$go_pid" 2>/dev/null || true
   [ -z "$front_pid" ] || kill "$front_pid" 2>/dev/null || true
+  [ -z "$api_pid" ] || kill "$api_pid" 2>/dev/null || true
   rm -rf "$work"
 }
 trap cleanup EXIT HUP INT TERM
@@ -222,4 +224,62 @@ grep -q 'Cue Ledger' "$work/frontend-response"
 kill "$front_pid"
 wait "$front_pid" 2>/dev/null || true
 front_pid=
-printf '%s\n' 'Scaffold smoke passed: generated Go module tests, representative Go builds and starts, and independent frontend build and start.'
+
+# Exercise the real SSR route against an unauthenticated private API response.
+cat >"$work/private-ui.js" <<'EOF'
+import { createServer } from 'node:http'
+import { writeFileSync } from 'node:fs'
+
+const server = createServer((request, response) => {
+  if (request.url !== '/_internal/ui/v1/session' ||
+      request.headers.authorization !== 'Bearer ssr-service-secret' ||
+      request.headers.cookie !== 'session=ssr-session-secret') {
+    response.writeHead(500).end()
+    return
+  }
+  writeFileSync(process.env.PRIVATE_UI_SEEN, 'yes')
+  response.writeHead(401, {
+    'Cache-Control': 'private, no-store',
+    'Content-Type': 'application/problem+json',
+  }).end('{"status":401,"detail":"signed out"}')
+})
+server.listen(0, '127.0.0.1', () => {
+  writeFileSync(process.env.PRIVATE_UI_PORT_FILE, String(server.address().port))
+})
+EOF
+PRIVATE_UI_PORT_FILE="$work/api-port" PRIVATE_UI_SEEN="$work/api-seen" \
+  node "$work/private-ui.js" &
+api_pid=$!
+for attempt in $(seq 1 40); do
+  [ -s "$work/api-port" ] && break
+  sleep 0.25
+done
+test -s "$work/api-port"
+(cd "$root/frontend" && npm ci && npm run build)
+PRIVATE_UI_API_URL="http://127.0.0.1:$(cat "$work/api-port")" \
+  PRIVATE_UI_SERVICE_CREDENTIAL=ssr-service-secret PUBLIC_ORIGIN=https://app.example \
+  npm --prefix "$root/frontend" run dev -- --host 127.0.0.1 --port 3002 >"$work/ssr-frontend.log" 2>&1 &
+front_pid=$!
+for attempt in $(seq 1 40); do
+  if curl --fail --silent --include --cookie '__Host-session=ssr-session-secret; __Host-csrf=csrf-secret; unrelated=private-marker' \
+    http://127.0.0.1:3002/ >"$work/ssr-response"; then break; fi
+  kill -0 "$front_pid" 2>/dev/null || { cat "$work/ssr-frontend.log" >&2; exit 1; }
+  sleep 0.25
+done
+test -s "$work/api-seen"
+grep -q 'Dynamis Code Apps Template' "$work/ssr-response"
+grep -q 'session:null,csrf:null' "$work/ssr-response"
+grep -qi 'cache-control: private, no-store' "$work/ssr-response"
+for secret in ssr-session-secret csrf-secret ssr-service-secret private-marker; do
+  if grep -q "$secret" "$work/ssr-response"; then
+    echo "SSR response leaked $secret" >&2
+    exit 1
+  fi
+done
+kill "$front_pid"
+wait "$front_pid" 2>/dev/null || true
+front_pid=
+kill "$api_pid"
+wait "$api_pid" 2>/dev/null || true
+api_pid=
+printf '%s\n' 'Scaffold and signed-out SSR smoke passed.'
