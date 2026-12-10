@@ -19,6 +19,7 @@ import (
 	"example.com/dynamis-code/apps-template/internal/i18n"
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/intake"
+	"example.com/dynamis-code/apps-template/internal/listprefs"
 	appmail "example.com/dynamis-code/apps-template/internal/platform/mail"
 )
 
@@ -69,6 +70,8 @@ type Handler struct {
 	clientFields          clientFieldService
 	newEngagement         newEngagementCreateService
 	newEngagementClients  newEngagementClientsService
+	listViews             listViewService
+	listViewPrefs         *listprefs.Service
 }
 
 // Option configures optional Handler dependencies.
@@ -358,6 +361,16 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/detail/timeline", h.addClientTimelineEntryDetail)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/detail/archive", h.archiveClientDetail)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/clients/{clientId}/detail/unarchive", h.unarchiveClientDetail)
+	}
+	if h.listViews != nil {
+		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/lists/{list}/views", h.listViewsList)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/lists/{list}/views", h.createListViewUI)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/lists/{list}/views/{viewId}/update", h.updateListViewUI)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/lists/{list}/views/{viewId}/apply", h.applyListViewUI)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/lists/{list}/views/{viewId}/rename", h.renameListViewUI)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/lists/{list}/views/{viewId}/delete", h.deleteListViewUI)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/lists/{list}/views/{viewId}/default", h.setListViewDefaultUI)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/lists/{list}/views/clear/default", h.setListViewDefaultUI)
 	}
 	mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/audit", h.workspaceAuditHistory)
 	if h.transactionSettings != nil {

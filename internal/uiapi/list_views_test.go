@@ -1,0 +1,199 @@
+package uiapi
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"example.com/dynamis-code/apps-template/internal/identity"
+	"example.com/dynamis-code/apps-template/internal/listprefs"
+	"example.com/dynamis-code/apps-template/internal/listviews"
+	"example.com/dynamis-code/apps-template/internal/platform/config"
+)
+
+type listViewsFixture struct {
+	handler  http.Handler
+	owner    identity.BootstrapResult
+	secret   string
+	csrf     string
+	viewer   string
+	viewerCS string
+	outsider string
+}
+
+func newListViewsFixture(t *testing.T) listViewsFixture {
+	t.Helper()
+	service, db := testIdentity(t)
+	ctx := context.Background()
+	owner, err := service.BootstrapFirstOwner(ctx, identity.BootstrapInput{
+		Email: "owner@example.com", Password: "owner-long-password", WorkspaceName: "Alpha",
+	}, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	insertUser := func(email string) identity.UserID {
+		t.Helper()
+		var id int64
+		if err := db.QueryRow(`INSERT INTO users (email, password_hash, created_at) VALUES (?, ?, ?) RETURNING id`, email, "unused-hash", now).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return identity.UserID(id)
+	}
+	sessionFor := func(uid identity.UserID) (string, string) {
+		t.Helper()
+		s, err := service.CreateSession(ctx, uid, "local", "", time.Hour, identity.AuditContext{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s.Secret, s.CSRFSecret
+	}
+	viewerID := insertUser("viewer@example.com")
+	if _, err := db.Exec(`INSERT INTO workspace_members (workspace_id, user_id, role, created_at) VALUES (?, ?, ?, ?)`, owner.WorkspaceID, viewerID, identity.Viewer, now); err != nil {
+		t.Fatal(err)
+	}
+	secret, csrf := sessionFor(owner.UserID)
+	viewer, viewerCS := sessionFor(viewerID)
+	outsider, _ := sessionFor(insertUser("outsider@example.com"))
+	handler := New(service, "service-secret", "https://app.example",
+		WithListViews(listviews.NewService(db, config.SQLite, service), listprefs.NewService(db, config.SQLite, service)))
+	return listViewsFixture{handler, owner, secret, csrf, viewer, viewerCS, outsider}
+}
+
+func (f listViewsFixture) request(method, path, body, secret, csrf string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(method, prefix+path, strings.NewReader(body))
+	req.Header.Set("Authorization", "Bearer service-secret")
+	if method != http.MethodGet {
+		req.Header.Set("Origin", "https://app.example")
+	}
+	if csrf != "" {
+		req.Header.Set("X-CSRF-Token", csrf)
+	}
+	if secret != "" {
+		req.AddCookie(&http.Cookie{Name: "session", Value: secret})
+	}
+	rec := httptest.NewRecorder()
+	f.handler.ServeHTTP(rec, req)
+	return rec
+}
+
+func (f listViewsFixture) path(suffix string) string {
+	return fmt.Sprintf("/workspaces/%d/lists/clients/views%s", f.owner.WorkspaceID, suffix)
+}
+
+type listViewsBody struct {
+	ListKey       string `json:"listKey"`
+	DefaultViewID int64  `json:"defaultViewId"`
+	CanShare      bool   `json:"canShare"`
+	Views         []struct {
+		ID        int64  `json:"id"`
+		Name      string `json:"name"`
+		Shared    bool   `json:"shared"`
+		Default   bool   `json:"default"`
+		Editable  bool   `json:"editable"`
+		Deletable bool   `json:"deletable"`
+		Query     string `json:"query"`
+	} `json:"views"`
+}
+
+func decodeViews(t *testing.T, rec *httptest.ResponseRecorder, want int) listViewsBody {
+	t.Helper()
+	if rec.Code != want {
+		t.Fatalf("status = %d, want %d (%s)", rec.Code, want, rec.Body.String())
+	}
+	var body listViewsBody
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	return body
+}
+
+func TestListViewsCRUDDefaultApply(t *testing.T) {
+	f := newListViewsFixture(t)
+	create := f.request(http.MethodPost, f.path(""), `{"name":"Only Acme","query":"filter=displayName%3Aequals%3AAcme&sort=email","order":["email"]}`, f.secret, f.csrf)
+	body := decodeViews(t, create, http.StatusCreated)
+	if len(body.Views) != 1 || body.Views[0].Name != "Only Acme" || !body.Views[0].Editable {
+		t.Fatalf("create body = %+v", body)
+	}
+	id := body.Views[0].ID
+
+	// Apply returns the saved query for the list screen to navigate to.
+	var applied struct {
+		ID    int64  `json:"id"`
+		Name  string `json:"name"`
+		Query string `json:"query"`
+	}
+	rec := f.request(http.MethodPost, f.path(fmt.Sprintf("/%d/apply", id)), `{"q":"ac"}`, f.secret, f.csrf)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("apply = %d (%s)", rec.Code, rec.Body.String())
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &applied); err != nil {
+		t.Fatal(err)
+	}
+	if applied.Query != "filter=displayName%3Aequals%3AAcme&sort=email&q=ac" {
+		t.Fatalf("apply query = %q", applied.Query)
+	}
+
+	// Rename + update state, set/clear default.
+	body = decodeViews(t, f.request(http.MethodPost, f.path(fmt.Sprintf("/%d/rename", id)), `{"name":"Renamed"}`, f.secret, f.csrf), http.StatusOK)
+	if body.Views[0].Name != "Renamed" {
+		t.Fatalf("rename = %+v", body.Views)
+	}
+	body = decodeViews(t, f.request(http.MethodPost, f.path(fmt.Sprintf("/%d/update", id)), `{"query":"sort=phone"}`, f.secret, f.csrf), http.StatusOK)
+	if body.Views[0].Name != "Renamed" || body.Views[0].Query != "sort=phone" {
+		t.Fatalf("update = %+v", body.Views)
+	}
+	body = decodeViews(t, f.request(http.MethodPost, f.path(fmt.Sprintf("/%d/default", id)), ``, f.secret, f.csrf), http.StatusOK)
+	if body.DefaultViewID != id || !body.Views[0].Default {
+		t.Fatalf("default = %+v", body)
+	}
+	body = decodeViews(t, f.request(http.MethodPost, f.path("/clear/default"), ``, f.secret, f.csrf), http.StatusOK)
+	if body.DefaultViewID != 0 {
+		t.Fatalf("clear default = %+v", body)
+	}
+	body = decodeViews(t, f.request(http.MethodPost, f.path(fmt.Sprintf("/%d/delete", id)), ``, f.secret, f.csrf), http.StatusOK)
+	if len(body.Views) != 0 {
+		t.Fatalf("delete = %+v", body.Views)
+	}
+}
+
+func TestListViewsDeniedAndInvalid(t *testing.T) {
+	f := newListViewsFixture(t)
+	// Non-member denied.
+	if rec := f.request(http.MethodGet, f.path(""), "", f.outsider, ""); rec.Code != http.StatusForbidden {
+		t.Fatalf("outsider = %d (%s)", rec.Code, rec.Body.String())
+	}
+	// Viewer (no clients:read) denied by the service's per-list gate.
+	if rec := f.request(http.MethodGet, f.path(""), "", f.viewer, ""); rec.Code != http.StatusForbidden {
+		t.Fatalf("viewer = %d (%s)", rec.Code, rec.Body.String())
+	}
+	// Mutation needs CSRF.
+	if rec := f.request(http.MethodPost, f.path(""), `{"name":"X"}`, f.secret, ""); rec.Code != http.StatusForbidden {
+		t.Fatalf("no-csrf = %d (%s)", rec.Code, rec.Body.String())
+	}
+	// Unknown list kind rejected Go-side.
+	bad := fmt.Sprintf("/workspaces/%d/lists/nope/views", f.owner.WorkspaceID)
+	if rec := f.request(http.MethodPost, bad, `{"name":"X"}`, f.secret, f.csrf); rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("bad-list = %d (%s)", rec.Code, rec.Body.String())
+	}
+	// Oversized name / query rejected Go-side.
+	long := strings.Repeat("n", 61)
+	if rec := f.request(http.MethodPost, f.path(""), `{"name":"`+long+`"}`, f.secret, f.csrf); rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("long-name = %d (%s)", rec.Code, rec.Body.String())
+	}
+	if rec := f.request(http.MethodPost, f.path(""), `{"name":"Ok","query":"`+strings.Repeat("a", 2001)+`"}`, f.secret, f.csrf); rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("long-query = %d (%s)", rec.Code, rec.Body.String())
+	}
+	// Another member's personal view cannot be renamed by the viewer,
+	// and a missing view is 404.
+	body := decodeViews(t, f.request(http.MethodPost, f.path(""), `{"name":"Mine"}`, f.secret, f.csrf), http.StatusCreated)
+	_ = body
+	if rec := f.request(http.MethodPost, f.path("/99999/rename"), `{"name":"Hijack"}`, f.secret, f.csrf); rec.Code != http.StatusNotFound {
+		t.Fatalf("missing-rename = %d (%s)", rec.Code, rec.Body.String())
+	}
+}

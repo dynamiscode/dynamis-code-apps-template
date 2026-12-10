@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi } from '@tanstack/react-router'
 import { loadWorkspaceClients } from '../../../../server/clients'
-import type { ClientField } from '../../../../server/private-ui-types'
+import type { ClientField, ListViewsContext } from '../../../../server/private-ui-types'
+import { ListViewSwitcher } from '../../../../components/ListViewSwitcher'
 
 type Locale = 'en' | 'es'
 
@@ -213,6 +214,7 @@ function WorkspaceClientsPage() {
   const [builderField, setBuilderField] = useState('displayName')
   const [builderOp, setBuilderOp] = useState('equals')
   const [builderError, setBuilderError] = useState<string | null>(null)
+  const [columns, setColumns] = useState<Pick<ListViewsContext, 'visible' | 'order'> | null>(null)
 
   if (data.status === 'signed-out') {
     return (
@@ -322,6 +324,14 @@ function WorkspaceClientsPage() {
       },
     })),
   ]
+  const shownColumns = columnDefs
+    .filter((column) => columns?.visible?.[column.key] ?? true)
+    .sort((a, b) => {
+      const order = columns?.order ?? []
+      const ai = order.indexOf(a.key)
+      const bi = order.indexOf(b.key)
+      return (ai < 0 ? order.length : ai) - (bi < 0 ? order.length : bi)
+    })
 
   function onAddFilter(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -353,11 +363,35 @@ function WorkspaceClientsPage() {
     <div className="flex flex-col gap-6">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <h1 className="text-2xl font-bold">{labels.title}</h1>
-        {!isEmptyList && context.canCreate ? (
-          <a className="btn btn-primary min-h-11" href={`${pagePath}/new`}>
-            {labels.newClient}
-          </a>
-        ) : null}
+        <div className="flex flex-wrap items-center gap-2">
+          {!isEmptyList ? (
+            <ListViewSwitcher
+              workspaceId={workspaceId}
+              listKey="clients"
+              csrf={data.csrf}
+              currentQuery={(() => {
+                const params = buildParams(search, {})
+                params.delete('q')
+                params.delete('page')
+                params.delete('limit')
+                params.delete('archived')
+                return params.toString()
+              })()}
+              currentQ={search.q}
+              canSave={archived === 'active'}
+              locale={locale}
+              onColumns={setColumns}
+              onApplied={(query) => {
+                window.location.href = `${pagePath}?${query || 'all=1'}`
+              }}
+            />
+          ) : null}
+          {!isEmptyList && context.canCreate ? (
+            <a className="btn btn-primary min-h-11" href={`${pagePath}/new`}>
+              {labels.newClient}
+            </a>
+          ) : null}
+        </div>
       </header>
 
       {!isEmptyList && !context.canUpdate ? (
@@ -618,7 +652,7 @@ function WorkspaceClientsPage() {
               <table className="table w-full" aria-label={labels.title}>
                 <thead>
                   <tr>
-                    {columnDefs.map((column) => {
+                    {shownColumns.map((column) => {
                       const active = search.sort === column.key
                       const direction = active ? (search.order === 'desc' ? 'descending' : 'ascending') : undefined
                       return (
@@ -635,7 +669,7 @@ function WorkspaceClientsPage() {
                 <tbody>
                   {context.clients.map((client) => (
                     <tr key={client.id}>
-                      {columnDefs.map((column, index) => (
+                      {shownColumns.map((column, index) => (
                         <td key={column.key}>
                           {index === 0 ? (
                             <a className="link" href={`${base}/clients/${client.id}`}>

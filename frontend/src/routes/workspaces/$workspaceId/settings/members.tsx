@@ -6,6 +6,7 @@ import {
   removeWorkspaceMember,
 } from '../../../../server/workspace-members'
 import type { WorkspaceMember } from '../../../../server/private-ui-types'
+import { ListViewSwitcher } from '../../../../components/ListViewSwitcher'
 
 type Locale = 'en' | 'es'
 
@@ -363,6 +364,20 @@ function WorkspaceMembersPage() {
         <h1 className="text-2xl font-bold">{labels.title}</h1>
         <p className="mt-1 text-sm opacity-80">{labels.subtitle}</p>
       </header>
+      <ListViewSwitcher
+        workspaceId={workspaceId}
+        listKey="members"
+        csrf={data.csrf}
+        currentQuery={new URLSearchParams(
+          Object.entries({ email: search.email, role: search.role, sort: search.sort })
+            .filter((entry): entry is [string, string] => Boolean(entry[1])),
+        ).toString()}
+        currentQ={search.q}
+        locale={locale}
+        onApplied={(query) => {
+          window.location.href = `${pagePath}${query ? `?${query}` : ''}`
+        }}
+      />
 
       <p className="text-sm opacity-80">{labels.roleHelp}</p>
       {members.canTransfer ? <p className="text-sm opacity-80">{labels.transferConsequence}</p> : null}

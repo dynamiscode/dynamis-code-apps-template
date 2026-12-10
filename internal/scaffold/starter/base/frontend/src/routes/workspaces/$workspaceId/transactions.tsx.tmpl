@@ -11,6 +11,7 @@ import type {
   TransactionEntry,
   TransactionMethod,
 } from '../../../server/private-ui-types'
+import { ListViewSwitcher } from '../../../components/ListViewSwitcher'
 
 type Locale = 'en' | 'es'
 
@@ -623,6 +624,26 @@ function WorkspaceTransactionsPage() {
       <header>
         <h1 className="text-2xl font-bold">{labels.title}</h1>
       </header>
+      {!createOnly ? (
+        <ListViewSwitcher
+          workspaceId={workspaceId}
+          listKey="transactions"
+          csrf={data.csrf}
+          currentQuery={new URLSearchParams(
+            Object.entries({
+              direction: search.direction, payment_method: search.payment_method,
+              category_id: search.category_id, client_id: search.client_id,
+              entry_id: search.entry_id, refund_of_entry_id: search.refund_of_entry_id,
+              from: search.from, to: search.to, sort: search.sort, order: search.order,
+            }).filter((entry): entry is [string, string] => Boolean(entry[1])),
+          ).toString()}
+          currentQ={search.q}
+          locale={locale}
+          onApplied={(query) => {
+            window.location.href = `${basePath}${query ? `?${query}` : ''}`
+          }}
+        />
+      ) : null}
 
       {createOnly ? <p className="text-sm opacity-80">{labels.createOnlyNote}</p> : null}
       {search.saved === '1' ? (

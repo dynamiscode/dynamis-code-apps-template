@@ -1,0 +1,314 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { loadWorkspaceListViews, mutateWorkspaceListView } from '../server/list-views'
+import type { ListViewsContext } from '../server/private-ui-types'
+
+type Locale = 'en' | 'es'
+
+const LABELS: Record<Locale, Record<string, string>> = {
+  en: {
+    title: 'Saved views',
+    intro: 'Apply a saved view, or save the current filters as a new one.',
+    all: 'All',
+    applied: 'Applied',
+    default: 'Default',
+    shared: 'Shared',
+    manage: 'Manage',
+    makeDefault: 'Make default',
+    clearDefault: 'Clear default',
+    rename: 'Rename',
+    name: 'Name',
+    sharedLabel: 'Share with workspace',
+    saveView: 'Save view',
+    updateView: 'Update view to current filters',
+    deleteView: 'Delete view',
+    applyFailed: 'That saved view could not be applied.',
+    saveFailed: 'That saved view could not be saved.',
+    loading: 'Loading saved views…',
+    unavailable: 'Saved views are not available here.',
+    deleteConfirm: 'Delete this saved view?',
+  },
+  es: {
+    title: 'Vistas guardadas',
+    intro: 'Aplica una vista guardada o guarda los filtros actuales como una nueva.',
+    all: 'Todas',
+    applied: 'Aplicada',
+    default: 'Predeterminada',
+    shared: 'Compartida',
+    manage: 'Administrar',
+    makeDefault: 'Hacer predeterminada',
+    clearDefault: 'Quitar predeterminada',
+    rename: 'Renombrar',
+    name: 'Nombre',
+    sharedLabel: 'Compartir con el espacio de trabajo',
+    saveView: 'Guardar vista',
+    updateView: 'Actualizar vista con los filtros actuales',
+    deleteView: 'Eliminar vista',
+    applyFailed: 'No se pudo aplicar esa vista guardada.',
+    saveFailed: 'No se pudo guardar esa vista guardada.',
+    loading: 'Cargando vistas guardadas…',
+    unavailable: 'Las vistas guardadas no están disponibles aquí.',
+    deleteConfirm: '¿Eliminar esta vista guardada?',
+  },
+}
+
+export type ListViewSwitcherProps = {
+  workspaceId: number
+  listKey: string
+  csrf: string | null
+  /** Query string this list would save (filters/sort/order, no search or paging). */
+  currentQuery: string
+  /** Current search text, preserved across apply like the legacy routes. */
+  currentQ?: string
+  /** False when the current state cannot be saved (e.g. archived scope). */
+  canSave?: boolean
+  locale?: Locale
+  /** Navigate to a saved query string ('' = bare list). */
+  onApplied: (query: string) => void
+  onColumns?: (columns: Pick<ListViewsContext, 'visible' | 'order'>) => void
+}
+
+function sameQuery(a: string, b: string): boolean {
+  const norm = (value: string) => {
+    const params = new URLSearchParams(value)
+    params.sort()
+    return params.toString()
+  }
+  return norm(a) === norm(b)
+}
+
+export function ListViewSwitcher({
+  workspaceId,
+  listKey,
+  csrf,
+  currentQuery,
+  currentQ,
+  canSave = true,
+  locale = 'en',
+  onApplied,
+  onColumns,
+}: ListViewSwitcherProps) {
+  const labels = LABELS[locale]
+  const [context, setContext] = useState<ListViewsContext | null>(null)
+  const [state, setState] = useState<'loading' | 'ok' | 'denied' | 'unavailable'>('loading')
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const openedDefault = useRef(false)
+
+  useEffect(() => {
+    let alive = true
+    loadWorkspaceListViews({ data: { workspaceId, list: listKey } })
+      .then((result) => {
+        if (!alive) return
+        if (result.status === 'ok') {
+          setContext(result.views)
+          setState('ok')
+        } else {
+          setState(result.status === 'denied' ? 'denied' : 'unavailable')
+        }
+      })
+      .catch(() => {
+        if (alive) setState('unavailable')
+      })
+    return () => {
+      alive = false
+    }
+  }, [workspaceId, listKey])
+
+  useEffect(() => {
+    if (context) onColumns?.({ visible: context.visible, order: context.order })
+  }, [context, onColumns])
+
+  // Legacy openDefaultListView: a bare list address opens the default view.
+  useEffect(() => {
+    if (state !== 'ok' || !context || openedDefault.current) return
+    if (window.location.search !== '') return
+    const fallback = context.views.find((view) => view.id === context.defaultViewId)
+    if (fallback && fallback.query !== '') {
+      openedDefault.current = true
+      onApplied(fallback.query)
+    }
+  }, [state, context, currentQuery, currentQ, onApplied])
+
+  if (!csrf || state === 'denied' || state === 'unavailable') return null
+
+  async function mutate(action: Parameters<typeof mutateWorkspaceListView>[0]['data']['action'], viewId?: number, extra: { name?: string; shared?: boolean } = {}) {
+    if (!csrf) return
+    setBusy(true)
+    setError(null)
+    try {
+      const result = await mutateWorkspaceListView({
+        data: { workspaceId, list: listKey, csrf, action, viewId, query: currentQuery, q: currentQ, ...extra },
+      })
+      if (result.status === 'ok') {
+        setContext(result.context)
+      } else if (result.status === 'applied' && result.applied) {
+        onApplied(result.applied.query)
+      } else if (result.status === 'error') {
+        setError(result.problem?.detail ?? labels.saveFailed)
+      } else {
+        setError(labels.applyFailed)
+      }
+    } catch {
+      setError(labels.saveFailed)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function onCreate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    const name = String(form.get('view_name') ?? '').trim()
+    if (!name) return
+    void mutate('create', undefined, { name, shared: form.get('view_shared') === '1' })
+  }
+
+  const noneApplied = currentQuery === '' && !(context?.views.some((view) => sameQuery(view.query, currentQuery)) ?? false)
+
+  return (
+    <details className="dropdown">
+      <summary className="btn btn-outline min-h-11" aria-label={labels.title}>
+        {labels.title}
+        {context?.views.some((view) => sameQuery(view.query, currentQuery)) ? (
+          <span className="badge badge-primary badge-sm">
+            {context.views.find((view) => sameQuery(view.query, currentQuery))?.name}
+          </span>
+        ) : null}
+      </summary>
+      <div className="dropdown-content z-10 w-80 max-w-[90vw] rounded-box border border-base-200 bg-base-100 p-3 shadow-lg">
+        <p className="text-sm">{labels.intro}</p>
+        {state === 'loading' ? (
+          <p role="status" className="mt-2 text-sm">
+            {labels.loading}
+          </p>
+        ) : null}
+        {error ? (
+          <p role="alert" className="mt-2 text-sm text-error">
+            {error}
+          </p>
+        ) : null}
+        {context ? (
+          <>
+            <ul className="mt-3 flex flex-col gap-2">
+              <li>
+                <button
+                  type="button"
+                  className={`btn btn-ghost min-h-11 w-full justify-start ${noneApplied ? 'bg-base-200 font-bold' : ''}`}
+                  onClick={() => onApplied('')}
+                >
+                  {labels.all}
+                  {noneApplied ? <span className="badge badge-ghost badge-sm">{labels.applied}</span> : null}
+                </button>
+              </li>
+              {context.views.map((view) => {
+                const applied = sameQuery(view.query, currentQuery)
+                return (
+                  <li key={view.id} className="flex flex-col gap-1">
+                    <div className="flex flex-wrap items-center gap-1">
+                      <button
+                        type="button"
+                        className={`btn btn-ghost min-h-11 flex-1 justify-start ${applied ? 'bg-base-200 font-bold' : ''}`}
+                        disabled={busy}
+                        onClick={() => void mutate('apply', view.id)}
+                      >
+                        {view.name}
+                        {applied ? <span className="badge badge-primary badge-sm">{labels.applied}</span> : null}
+                        {view.default ? <span className="badge badge-outline badge-sm">{labels.default}</span> : null}
+                        {view.shared ? <span className="badge badge-outline badge-sm">{labels.shared}</span> : null}
+                      </button>
+                        <details className="dropdown dropdown-end">
+                          <summary className="btn btn-outline btn-xs min-h-11" aria-label={`${labels.manage}: ${view.name}`}>
+                            {labels.manage}
+                          </summary>
+                          <div className="dropdown-content z-20 flex w-72 max-w-[90vw] flex-col gap-3 rounded-box border border-base-200 bg-base-100 p-3 shadow-lg">
+                            <button
+                              type="button"
+                              className="btn btn-outline min-h-11"
+                              disabled={busy}
+                              onClick={() => void mutate(view.default ? 'clear-default' : 'default', view.id)}
+                            >
+                              {view.default ? labels.clearDefault : labels.makeDefault}
+                            </button>
+                            {view.editable ? (
+                              <form
+                                className="flex flex-col gap-2"
+                                onSubmit={(event) => {
+                                  event.preventDefault()
+                                  const name = String(new FormData(event.currentTarget).get('view_rename') ?? '').trim()
+                                  if (name) void mutate('rename', view.id, { name })
+                                }}
+                              >
+                                <label htmlFor={`list-view-rename-${view.id}`} className="text-sm font-medium">
+                                  {labels.name}
+                                </label>
+                                <input
+                                  id={`list-view-rename-${view.id}`}
+                                  name="view_rename"
+                                  type="text"
+                                  required
+                                  maxLength={60}
+                                  defaultValue={view.name}
+                                  className="input input-bordered min-h-11 w-full"
+                                />
+                                <button type="submit" className="btn btn-outline min-h-11" disabled={busy}>
+                                  {labels.rename}
+                                </button>
+                              </form>
+                            ) : null}
+                            {view.editable && canSave ? (
+                              <button
+                                type="button"
+                                className="btn btn-outline min-h-11"
+                                disabled={busy}
+                                onClick={() => void mutate('update', view.id)}
+                              >
+                                {labels.updateView}
+                              </button>
+                            ) : null}
+                            {view.deletable ? (
+                              <button
+                                type="button"
+                                className="btn btn-error btn-outline min-h-11"
+                                disabled={busy}
+                                onClick={() => {
+                                  if (window.confirm(labels.deleteConfirm)) void mutate('delete', view.id)
+                                }}
+                              >
+                                {labels.deleteView}
+                              </button>
+                            ) : null}
+                          </div>
+                        </details>
+                    </div>
+                  </li>
+                )
+              })}
+            </ul>
+            {canSave ? (
+              <form onSubmit={onCreate} className="mt-4 flex flex-col gap-2 border-t border-base-200 pt-3">
+                <label htmlFor="list-view-new-name" className="text-sm font-medium">
+                  {labels.name}
+                </label>
+                <input
+                  id="list-view-new-name"
+                  name="view_name"
+                  type="text"
+                  required
+                  maxLength={60}
+                  className="input input-bordered min-h-11 w-full"
+                />
+                <label className="flex min-h-11 items-center gap-2 text-sm">
+                  <input type="checkbox" name="view_shared" value="1" className="checkbox" disabled={!context.canShare} />
+                  {labels.sharedLabel}
+                </label>
+                <button type="submit" className="btn btn-primary min-h-11" disabled={busy}>
+                  {labels.saveView}
+                </button>
+              </form>
+            ) : null}
+          </>
+        ) : null}
+      </div>
+    </details>
+  )
+}
