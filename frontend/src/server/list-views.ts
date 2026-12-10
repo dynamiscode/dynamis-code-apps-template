@@ -10,6 +10,43 @@ export type WorkspaceListViewsLoadResult =
   | { status: 'denied' }
   | { status: 'unavailable' }
 
+export function resolveDefaultListView(result: WorkspaceListViewsLoadResult | null, search: string) {
+  if (result?.status !== 'ok' || !result.views.defaultViewId) return { result, redirectQuery: null }
+  const view = result.views.views.find((item) => item.id === result.views.defaultViewId)
+  if (!view) return { result, redirectQuery: null }
+  if (!search) {
+    const query = new URLSearchParams(view.query)
+    query.set('_defaultView', String(view.id))
+    return { result, redirectQuery: query.toString() }
+  }
+  const query = new URLSearchParams(search)
+  const marker = query.get('_defaultView')
+  query.delete('_defaultView')
+  const expected = new URLSearchParams(view.query)
+  const encodedFilters = query.getAll('filter')
+  if (encodedFilters.length === 1 && encodedFilters[0].startsWith('[')) {
+    try {
+      const parsed: unknown = JSON.parse(encodedFilters[0])
+      if (Array.isArray(parsed) && parsed.every((value) => typeof value === 'string')) {
+        query.delete('filter')
+        for (const value of parsed) query.append('filter', value)
+      }
+    } catch {
+      // An invalid encoded filter cannot match a saved view.
+    }
+  }
+  query.sort()
+  expected.sort()
+  if (marker !== String(view.id) || query.toString() !== expected.toString()) return { result, redirectQuery: null }
+  return {
+    result: {
+      ...result,
+      views: { ...result.views, visible: { ...result.views.visible, ...view.visible }, order: view.order ?? [] },
+    },
+    redirectQuery: null,
+  }
+}
+
 export type ListViewAction = 'create' | 'update' | 'apply' | 'rename' | 'delete' | 'default' | 'clear-default' | 'columns'
 
 export type MutateListViewInput = {

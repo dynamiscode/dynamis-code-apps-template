@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { loadWorkspaceListViews, mutateWorkspaceListView } from '../server/list-views'
+import { mutateWorkspaceListView } from '../server/list-views'
 import type { ListViewsContext } from '../server/private-ui-types'
 
 type Locale = 'en' | 'es'
@@ -10,6 +10,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     intro: 'Apply a saved view, or save the current filters as a new one.',
     all: 'All',
     applied: 'Applied',
+    apply: 'Apply',
     default: 'Default',
     shared: 'Shared',
     manage: 'Manage',
@@ -35,6 +36,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     intro: 'Aplica una vista guardada o guarda los filtros actuales como una nueva.',
     all: 'Todas',
     applied: 'Aplicada',
+    apply: 'Aplicar',
     default: 'Predeterminada',
     shared: 'Compartida',
     manage: 'Administrar',
@@ -61,6 +63,8 @@ export type ListViewSwitcherProps = {
   workspaceId: number
   listKey: string
   csrf: string | null
+  initialViews: ListViewsContext | null
+  columnLabels: Record<string, string>
   /** Query string this list would save (filters/sort/order, no search or paging). */
   currentQuery: string
   /** Current search text, preserved across apply like the legacy routes. */
@@ -86,6 +90,8 @@ export function ListViewSwitcher({
   workspaceId,
   listKey,
   csrf,
+  initialViews,
+  columnLabels,
   currentQuery,
   currentQ,
   canSave = true,
@@ -94,48 +100,31 @@ export function ListViewSwitcher({
   onColumns,
 }: ListViewSwitcherProps) {
   const labels = LABELS[locale]
-  const [context, setContext] = useState<ListViewsContext | null>(null)
-  const [state, setState] = useState<'loading' | 'ok' | 'denied' | 'unavailable'>('loading')
+  const [context, setContext] = useState<ListViewsContext | null>(initialViews)
+  const state = context ? 'ok' : 'unavailable'
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const openedDefault = useRef(false)
 
   useEffect(() => {
-    let alive = true
-    loadWorkspaceListViews({ data: { workspaceId, list: listKey } })
-      .then((result) => {
-        if (!alive) return
-        if (result.status === 'ok') {
-          setContext(result.views)
-          setState('ok')
-        } else {
-          setState(result.status === 'denied' ? 'denied' : 'unavailable')
-        }
-      })
-      .catch(() => {
-        if (alive) setState('unavailable')
-      })
-    return () => {
-      alive = false
-    }
-  }, [workspaceId, listKey])
+    setContext(initialViews)
+  }, [initialViews])
 
   useEffect(() => {
     if (context) onColumns?.({ visible: context.visible, order: context.order })
   }, [context, onColumns])
 
-  // Legacy openDefaultListView: a bare list address opens the default view.
   useEffect(() => {
     if (state !== 'ok' || !context || openedDefault.current) return
-    if (window.location.search !== '') return
     const fallback = context.views.find((view) => view.id === context.defaultViewId)
-    if (fallback && csrf) {
+    const marker = new URLSearchParams(window.location.search).get('_defaultView')
+    if (fallback && csrf && marker === String(fallback.id) && sameQuery(currentQuery, fallback.query)) {
       openedDefault.current = true
       void mutate('apply', fallback.id)
     }
   }, [state, context, currentQuery, currentQ, onApplied])
 
-  if (!csrf || state === 'denied' || state === 'unavailable') return null
+  if (!csrf || !context) return null
 
   async function mutate(action: Parameters<typeof mutateWorkspaceListView>[0]['data']['action'], viewId?: number, extra: { name?: string; shared?: boolean; visible?: Record<string, boolean>; order?: string[] } = {}) {
     if (!csrf) return
@@ -170,9 +159,90 @@ export function ListViewSwitcher({
   }
 
   const noneApplied = currentQuery === '' && !(context?.views.some((view) => sameQuery(view.query, currentQuery)) ?? false)
+  const pageSegments: Record<string, string> = {
+    clients: 'clients', files: 'files', members: 'settings/members', transactions: 'transactions',
+  }
+  const pagePath = `/workspaces/${workspaceId}/${pageSegments[listKey]}`
+  const actionPath = `/workspaces/${workspaceId}/lists/${listKey}/views`
+  const returnParams = new URLSearchParams(currentQuery)
+  if (currentQ) returnParams.set('q', currentQ)
+  const common = (
+    <>
+      <input type="hidden" name="csrf" value={csrf} />
+      <input type="hidden" name="locale" value={locale} />
+      <input type="hidden" name="query" value={currentQuery} />
+      <input type="hidden" name="q" value={currentQ ?? ''} />
+      <input type="hidden" name="returnQuery" value={returnParams.toString()} />
+    </>
+  )
+  const nativeVisible = context?.visible ?? {}
+  const nativeOrder = [...(context?.order ?? []).filter((key) => key in nativeVisible)]
+  for (const key of Object.keys(nativeVisible)) if (!nativeOrder.includes(key)) nativeOrder.push(key)
 
   return (
-    <details className="dropdown">
+    <>
+    <noscript>
+      <style>{'.saved-views-enhanced{display:none}'}</style>
+      <details className="rounded-box border border-base-200 p-3">
+        <summary className="btn btn-outline min-h-11">{labels.title}</summary>
+        <p>{labels.intro}</p>
+        <p><a className="link" href={`${pagePath}?all=1`}>{labels.all}</a></p>
+        {context?.views.map((view) => (
+          <section key={view.id} className="my-3 border-t border-base-200 pt-3">
+            <h3 className="font-semibold">{view.name}{view.default ? ` · ${labels.default}` : ''}</h3>
+            <form method="post" action={actionPath}>
+              {common}<input type="hidden" name="action" value="apply" /><input type="hidden" name="viewId" value={view.id} />
+              <button className="btn btn-outline min-h-11" type="submit">{labels.apply}</button>
+            </form>
+            <form method="post" action={actionPath}>
+              {common}<input type="hidden" name="action" value={view.default ? 'clear-default' : 'default'} /><input type="hidden" name="viewId" value={view.id} />
+              <button className="btn btn-outline min-h-11" type="submit">{view.default ? labels.clearDefault : labels.makeDefault}</button>
+            </form>
+            {view.editable ? (
+              <>
+                <form method="post" action={actionPath}>
+                  {common}<input type="hidden" name="action" value="rename" /><input type="hidden" name="viewId" value={view.id} />
+                  <label>{labels.name}<input className="input input-bordered" name="name" defaultValue={view.name} required maxLength={60} /></label>
+                  <button className="btn btn-outline min-h-11" type="submit">{labels.rename}</button>
+                </form>
+                {canSave ? <form method="post" action={actionPath}>
+                  {common}<input type="hidden" name="action" value="update" /><input type="hidden" name="viewId" value={view.id} />
+                  <button className="btn btn-outline min-h-11" type="submit">{labels.updateView}</button>
+                </form> : null}
+              </>
+            ) : null}
+            {view.deletable ? <form method="post" action={actionPath}>
+              {common}<input type="hidden" name="action" value="confirm-delete" /><input type="hidden" name="viewId" value={view.id} />
+              <input type="hidden" name="viewName" value={view.name} />
+              <button className="btn btn-error btn-outline min-h-11" type="submit">{labels.deleteView}</button>
+            </form> : null}
+          </section>
+        ))}
+        <form method="post" action={actionPath} className="my-3 border-t border-base-200 pt-3">
+          {common}<input type="hidden" name="action" value="columns" />
+          <fieldset><legend>{labels.columns}</legend>
+            {nativeOrder.map((key, index) => (
+              <div key={key} className="flex flex-wrap items-center gap-2">
+                <input type="hidden" name="column" value={key} />
+                <label className="flex min-h-11 items-center gap-2">
+                  <input className="checkbox" type="checkbox" name="visible" value={key} defaultChecked={nativeVisible[key]} />{columnLabels[key] ?? key}
+                </label>
+                <button className="btn btn-outline min-h-11" type="submit" name="move" value={`up:${key}`} disabled={index === 0} aria-label={`${labels.moveUp}: ${columnLabels[key] ?? key}`}>↑</button>
+                <button className="btn btn-outline min-h-11" type="submit" name="move" value={`down:${key}`} disabled={index === nativeOrder.length - 1} aria-label={`${labels.moveDown}: ${columnLabels[key] ?? key}`}>↓</button>
+              </div>
+            ))}
+          </fieldset>
+          <button className="btn btn-outline min-h-11" type="submit">{labels.columns}</button>
+        </form>
+        {canSave ? <form method="post" action={actionPath} className="my-3 border-t border-base-200 pt-3">
+          {common}<input type="hidden" name="action" value="create" />
+          <label>{labels.name}<input className="input input-bordered" name="name" required maxLength={60} /></label>
+          {context?.canShare ? <label><input className="checkbox" type="checkbox" name="shared" value="1" />{labels.sharedLabel}</label> : null}
+          <button className="btn btn-primary min-h-11" type="submit">{labels.saveView}</button>
+        </form> : null}
+      </details>
+    </noscript>
+    <details className="dropdown saved-views-enhanced">
       <summary className="btn btn-outline min-h-11" aria-label={labels.title}>
         {labels.title}
         {context?.views.some((view) => sameQuery(view.query, currentQuery)) ? (
@@ -183,11 +253,6 @@ export function ListViewSwitcher({
       </summary>
       <div className="dropdown-content left-0 z-10 max-h-[75vh] w-80 max-w-[90vw] overflow-y-auto rounded-box border border-base-200 bg-base-100 p-3 shadow-lg sm:left-auto sm:right-0">
         <p className="text-sm">{labels.intro}</p>
-        {state === 'loading' ? (
-          <p role="status" className="mt-2 text-sm">
-            {labels.loading}
-          </p>
-        ) : null}
         {error ? (
           <p role="alert" className="mt-2 text-sm text-error">
             {error}
@@ -217,7 +282,7 @@ export function ListViewSwitcher({
                                 order: context.order ?? [],
                               })}
                             />
-                            {key}
+                            {columnLabels[key] ?? key}
                           </label>
                           {[-1, 1].map((step) => (
                             <button
@@ -225,7 +290,7 @@ export function ListViewSwitcher({
                               type="button"
                               className="btn btn-outline btn-sm min-h-11"
                               disabled={busy || index + step < 0 || index + step >= order.length}
-                              aria-label={`${step < 0 ? labels.moveUp : labels.moveDown}: ${key}`}
+                              aria-label={`${step < 0 ? labels.moveUp : labels.moveDown}: ${columnLabels[key] ?? key}`}
                               onClick={() => {
                                 const next = [...order]
                                 ;[next[index], next[index + step]] = [next[index + step], next[index]]
@@ -363,5 +428,6 @@ export function ListViewSwitcher({
         ) : null}
       </div>
     </details>
+    </>
   )
 }

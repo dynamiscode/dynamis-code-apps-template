@@ -1,11 +1,12 @@
 import { useRef, useState, type FormEvent } from 'react'
-import { createFileRoute, getRouteApi, useRouter } from '@tanstack/react-router'
+import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
 import {
   createWorkspaceTransaction,
   loadWorkspaceTransactions,
   updateWorkspaceTransactionField,
   voidWorkspaceTransaction,
 } from '../../../server/workspace-transactions'
+import { loadWorkspaceListViews, resolveDefaultListView } from '../../../server/list-views'
 import type {
   CreateTransactionRequest,
   ListViewsContext,
@@ -243,10 +244,11 @@ export const Route = createFileRoute('/workspaces/$workspaceId/transactions')({
     }
   },
   loaderDeps: ({ search }: { search: TransactionsSearch }) => search,
-  loader: ({ params, deps }: { params: { workspaceId: string }; deps: TransactionsSearch }) =>
-    loadWorkspaceTransactions({
+  loader: async ({ params, deps, location }: { params: { workspaceId: string }; deps: TransactionsSearch; location: { searchStr: string } }) => {
+    const workspaceId = Number(params.workspaceId)
+    const page = await loadWorkspaceTransactions({
       data: {
-        workspaceId: Number(params.workspaceId),
+        workspaceId,
         q: deps.q,
         direction: deps.direction,
         payment_method: deps.payment_method,
@@ -264,7 +266,14 @@ export const Route = createFileRoute('/workspaces/$workspaceId/transactions')({
         client_q: deps.client_q,
         client_page: deps.client_page,
       },
-    }),
+    })
+    const saved = page.status === 'ok' && page.transactions.mode !== 'create-only'
+      ? await loadWorkspaceListViews({ data: { workspaceId, list: 'transactions' } })
+      : null
+    const resolved = resolveDefaultListView(saved, location.searchStr)
+    if (resolved.redirectQuery) throw redirect({ href: `/workspaces/${workspaceId}/transactions?${resolved.redirectQuery}` })
+    return { page, saved: resolved.result }
+  },
   component: WorkspaceTransactionsPage,
 })
 
@@ -337,7 +346,7 @@ function correctionKind(entry: TransactionEntry): 'refund' | 'non_refund' {
 
 function WorkspaceTransactionsPage() {
   const search: TransactionsSearch = Route.useSearch()
-  const data = Route.useLoaderData()
+  const { page: data, saved } = Route.useLoaderData()
   const router = useRouter()
   const navigate = Route.useNavigate()
   const [actionError, setActionError] = useState<string | null>(null)
@@ -350,7 +359,9 @@ function WorkspaceTransactionsPage() {
 
   const [draft, setDraft] = useState<CreateDraft | null>(null)
   const [editValues, setEditValues] = useState<Record<string, string>>({})
-  const [columnPrefs, setColumnPrefs] = useState<Pick<ListViewsContext, 'visible' | 'order'> | null>(null)
+  const [columnPrefs, setColumnPrefs] = useState<Pick<ListViewsContext, 'visible' | 'order'> | null>(
+    saved?.status === 'ok' ? saved.views : null,
+  )
 
   if (data.status === 'signed-out') {
     return (
@@ -648,6 +659,8 @@ function WorkspaceTransactionsPage() {
           workspaceId={workspaceId}
           listKey="transactions"
           csrf={data.csrf}
+          initialViews={saved?.status === 'ok' ? saved.views : null}
+          columnLabels={{"{{"}} date: labels.date, description: labels.description, direction: labels.direction, amount: labels.amount, method: labels.method, category: labels.category, client: labels.client, note: labels.note, status: labels.statusVoided {{"}}"}}
           currentQuery={new URLSearchParams(
             Object.entries({
               direction: search.direction, payment_method: search.payment_method,
@@ -661,7 +674,7 @@ function WorkspaceTransactionsPage() {
           onColumns={setColumnPrefs}
           onApplied={(query) => {
             window.location.href = `${basePath}?${query || 'all=1'}`
-          }}
+          {{"}}"}}
         />
       ) : null}
 
@@ -1286,7 +1299,7 @@ function WorkspaceTransactionsPage() {
                           client_page: 1,
                         }),
                       })
-                    }}
+                    {{"}}"}}
                   >
                     {labels.search}
                   </button>

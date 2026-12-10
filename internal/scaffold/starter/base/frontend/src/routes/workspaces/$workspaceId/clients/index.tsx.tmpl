@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
-import { createFileRoute, getRouteApi } from '@tanstack/react-router'
+import { createFileRoute, getRouteApi, redirect } from '@tanstack/react-router'
 import { loadWorkspaceClients } from '../../../../server/clients'
+import { loadWorkspaceListViews, resolveDefaultListView } from '../../../../server/list-views'
 import type { ClientField, ListViewsContext } from '../../../../server/private-ui-types'
 import { ListViewSwitcher } from '../../../../components/ListViewSwitcher'
 
@@ -154,10 +155,14 @@ export const Route = createFileRoute('/workspaces/$workspaceId/clients/')({
     }
   },
   loaderDeps: ({ search }: { search: ClientsSearch }) => search,
-  loader: ({ params, deps }: { params: { workspaceId: string }; deps: ClientsSearch }) =>
-    loadWorkspaceClients({
-      data: { workspaceId: Number(params.workspaceId), ...deps, filters: deps.filter },
-    }),
+  loader: async ({ params, deps, location }: { params: { workspaceId: string }; deps: ClientsSearch; location: { searchStr: string } }) => {
+    const workspaceId = Number(params.workspaceId)
+    const page = await loadWorkspaceClients({ data: { workspaceId, ...deps, filters: deps.filter } })
+    const saved = page.status === 'ok' ? await loadWorkspaceListViews({ data: { workspaceId, list: 'clients' } }) : null
+    const resolved = resolveDefaultListView(saved, location.searchStr)
+    if (resolved.redirectQuery) throw redirect({ href: `/workspaces/${workspaceId}/clients?${resolved.redirectQuery}` })
+    return { page, saved: resolved.result }
+  },
   component: WorkspaceClientsPage,
 })
 
@@ -207,14 +212,16 @@ function sortHref(path: string, search: ClientsSearch, key: string): string {
 
 function WorkspaceClientsPage() {
   const search: ClientsSearch = Route.useSearch()
-  const data = Route.useLoaderData()
+  const { page: data, saved } = Route.useLoaderData()
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user?.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
   const [builderField, setBuilderField] = useState('displayName')
   const [builderOp, setBuilderOp] = useState('equals')
   const [builderError, setBuilderError] = useState<string | null>(null)
-  const [columns, setColumns] = useState<Pick<ListViewsContext, 'visible' | 'order'> | null>(null)
+  const [columns, setColumns] = useState<Pick<ListViewsContext, 'visible' | 'order'> | null>(
+    saved?.status === 'ok' ? saved.views : null,
+  )
 
   if (data.status === 'signed-out') {
     return (
@@ -370,6 +377,8 @@ function WorkspaceClientsPage() {
               workspaceId={workspaceId}
               listKey="clients"
               csrf={data.csrf}
+              initialViews={saved?.status === 'ok' ? saved.views : null}
+              columnLabels={Object.fromEntries(columnDefs.map((column) => [column.key, column.label]))}
               currentQuery={(() => {
                 const params = buildParams(search, {})
                 params.delete('q')
@@ -384,7 +393,7 @@ function WorkspaceClientsPage() {
               onColumns={setColumns}
               onApplied={(query) => {
                 window.location.href = `${pagePath}?${query || 'all=1'}`
-              }}
+              {{"}}"}}
             />
           {!isEmptyList && context.canCreate ? (
             <a className="btn btn-primary min-h-11" href={`${pagePath}/new`}>
@@ -538,7 +547,7 @@ function WorkspaceClientsPage() {
                   const next = filterFields.find((field) => field.key === event.target.value)
                   setBuilderField(event.target.value)
                   setBuilderOp(next ? opsForKind(next.kind)[0] : 'equals')
-                }}
+                {{"}}"}}
               >
                 {filterFields.map((field) => (
                   <option key={field.key} value={field.key}>
