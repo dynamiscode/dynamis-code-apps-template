@@ -58,6 +58,7 @@ import { Route as WorkspacesWorkspaceIdSettingsExportDownloadRouteImport } from 
 import { Route as WorkspacesWorkspaceIdSettingsManagedWorkspacesIndexRouteImport } from './routes/workspaces/$workspaceId/settings/managed-workspaces/index'
 import { Route as WorkspacesWorkspaceIdSettingsManagedWorkspacesPresetsRouteRouteImport } from './routes/workspaces/$workspaceId/settings/managed-workspaces/presets/route'
 import { Route as WorkspacesWorkspaceIdSettingsTransactionsIndexRouteImport } from './routes/workspaces/$workspaceId/settings/transactions/index'
+import { Route as WorkspacesWorkspaceIdSettingsTransactionsCategoriesRouteImport } from './routes/workspaces/$workspaceId/settings/transactions/categories'
 import { Route as WorkspacesWorkspaceIdSettingsTransactionsPaymentMethodsRouteImport } from './routes/workspaces/$workspaceId/settings/transactions/payment-methods'
 import { Route as WorkspacesWorkspaceIdSettingsWebhooksIndexRouteImport } from './routes/workspaces/$workspaceId/settings/webhooks/index'
 import { Route as WorkspacesWorkspaceIdSettingsManagedWorkspacesTargetIdConnectionsRouteImport } from './routes/workspaces/$workspaceId/settings/managed-workspaces/$targetId/connections'
@@ -342,6 +343,12 @@ const WorkspacesWorkspaceIdSettingsTransactionsIndexRoute =
     path: '/transactions/',
     getParentRoute: () => WorkspacesWorkspaceIdSettingsRouteRoute,
   } as any)
+const WorkspacesWorkspaceIdSettingsTransactionsCategoriesRoute =
+  WorkspacesWorkspaceIdSettingsTransactionsCategoriesRouteImport.update({
+    id: '/transactions/categories',
+    path: '/transactions/categories',
+    getParentRoute: () => WorkspacesWorkspaceIdSettingsRouteRoute,
+  } as any)
 const WorkspacesWorkspaceIdSettingsTransactionsPaymentMethodsRoute =
   WorkspacesWorkspaceIdSettingsTransactionsPaymentMethodsRouteImport.update({
     id: '/transactions/payment-methods',
@@ -466,6 +473,7 @@ export interface FileRoutesByFullPath {
   '/workspaces/$workspaceId/settings/authorities/intake-email': typeof WorkspacesWorkspaceIdSettingsAuthoritiesIntakeEmailRoute
   '/workspaces/$workspaceId/settings/authorities/reminders': typeof WorkspacesWorkspaceIdSettingsAuthoritiesRemindersRoute
   '/workspaces/$workspaceId/settings/export/download': typeof WorkspacesWorkspaceIdSettingsExportDownloadRoute
+  '/workspaces/$workspaceId/settings/transactions/categories': typeof WorkspacesWorkspaceIdSettingsTransactionsCategoriesRoute
   '/workspaces/$workspaceId/settings/transactions/payment-methods': typeof WorkspacesWorkspaceIdSettingsTransactionsPaymentMethodsRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesIndexRoute
   '/workspaces/$workspaceId/settings/transactions/': typeof WorkspacesWorkspaceIdSettingsTransactionsIndexRoute
@@ -522,6 +530,7 @@ export interface FileRoutesByTo {
   '/workspaces/$workspaceId/settings/authorities/intake-email': typeof WorkspacesWorkspaceIdSettingsAuthoritiesIntakeEmailRoute
   '/workspaces/$workspaceId/settings/authorities/reminders': typeof WorkspacesWorkspaceIdSettingsAuthoritiesRemindersRoute
   '/workspaces/$workspaceId/settings/export/download': typeof WorkspacesWorkspaceIdSettingsExportDownloadRoute
+  '/workspaces/$workspaceId/settings/transactions/categories': typeof WorkspacesWorkspaceIdSettingsTransactionsCategoriesRoute
   '/workspaces/$workspaceId/settings/transactions/payment-methods': typeof WorkspacesWorkspaceIdSettingsTransactionsPaymentMethodsRoute
   '/workspaces/$workspaceId/settings/managed-workspaces': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesIndexRoute
   '/workspaces/$workspaceId/settings/transactions': typeof WorkspacesWorkspaceIdSettingsTransactionsIndexRoute
@@ -584,6 +593,7 @@ export interface FileRoutesById {
   '/workspaces/$workspaceId/settings/authorities/intake-email': typeof WorkspacesWorkspaceIdSettingsAuthoritiesIntakeEmailRoute
   '/workspaces/$workspaceId/settings/authorities/reminders': typeof WorkspacesWorkspaceIdSettingsAuthoritiesRemindersRoute
   '/workspaces/$workspaceId/settings/export_/download': typeof WorkspacesWorkspaceIdSettingsExportDownloadRoute
+  '/workspaces/$workspaceId/settings/transactions/categories': typeof WorkspacesWorkspaceIdSettingsTransactionsCategoriesRoute
   '/workspaces/$workspaceId/settings/transactions/payment-methods': typeof WorkspacesWorkspaceIdSettingsTransactionsPaymentMethodsRoute
   '/workspaces/$workspaceId/settings/managed-workspaces/': typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesIndexRoute
   '/workspaces/$workspaceId/settings/transactions/': typeof WorkspacesWorkspaceIdSettingsTransactionsIndexRoute
@@ -647,6 +657,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/settings/authorities/intake-email'
     | '/workspaces/$workspaceId/settings/authorities/reminders'
     | '/workspaces/$workspaceId/settings/export/download'
+    | '/workspaces/$workspaceId/settings/transactions/categories'
     | '/workspaces/$workspaceId/settings/transactions/payment-methods'
     | '/workspaces/$workspaceId/settings/managed-workspaces/'
     | '/workspaces/$workspaceId/settings/transactions/'
@@ -703,6 +714,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/settings/authorities/intake-email'
     | '/workspaces/$workspaceId/settings/authorities/reminders'
     | '/workspaces/$workspaceId/settings/export/download'
+    | '/workspaces/$workspaceId/settings/transactions/categories'
     | '/workspaces/$workspaceId/settings/transactions/payment-methods'
     | '/workspaces/$workspaceId/settings/managed-workspaces'
     | '/workspaces/$workspaceId/settings/transactions'
@@ -764,6 +776,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/settings/authorities/intake-email'
     | '/workspaces/$workspaceId/settings/authorities/reminders'
     | '/workspaces/$workspaceId/settings/export_/download'
+    | '/workspaces/$workspaceId/settings/transactions/categories'
     | '/workspaces/$workspaceId/settings/transactions/payment-methods'
     | '/workspaces/$workspaceId/settings/managed-workspaces/'
     | '/workspaces/$workspaceId/settings/transactions/'
@@ -1145,6 +1158,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspacesWorkspaceIdSettingsTransactionsIndexRouteImport
       parentRoute: typeof WorkspacesWorkspaceIdSettingsRouteRoute
     }
+    '/workspaces/$workspaceId/settings/transactions/categories': {
+      id: '/workspaces/$workspaceId/settings/transactions/categories'
+      path: '/transactions/categories'
+      fullPath: '/workspaces/$workspaceId/settings/transactions/categories'
+      preLoaderRoute: typeof WorkspacesWorkspaceIdSettingsTransactionsCategoriesRouteImport
+      parentRoute: typeof WorkspacesWorkspaceIdSettingsRouteRoute
+    }
     '/workspaces/$workspaceId/settings/transactions/payment-methods': {
       id: '/workspaces/$workspaceId/settings/transactions/payment-methods'
       path: '/transactions/payment-methods'
@@ -1307,6 +1327,7 @@ interface WorkspacesWorkspaceIdSettingsRouteRouteChildren {
   WorkspacesWorkspaceIdSettingsAuthoritiesIntakeEmailRoute: typeof WorkspacesWorkspaceIdSettingsAuthoritiesIntakeEmailRoute
   WorkspacesWorkspaceIdSettingsAuthoritiesRemindersRoute: typeof WorkspacesWorkspaceIdSettingsAuthoritiesRemindersRoute
   WorkspacesWorkspaceIdSettingsExportDownloadRoute: typeof WorkspacesWorkspaceIdSettingsExportDownloadRoute
+  WorkspacesWorkspaceIdSettingsTransactionsCategoriesRoute: typeof WorkspacesWorkspaceIdSettingsTransactionsCategoriesRoute
   WorkspacesWorkspaceIdSettingsTransactionsPaymentMethodsRoute: typeof WorkspacesWorkspaceIdSettingsTransactionsPaymentMethodsRoute
   WorkspacesWorkspaceIdSettingsManagedWorkspacesIndexRoute: typeof WorkspacesWorkspaceIdSettingsManagedWorkspacesIndexRoute
   WorkspacesWorkspaceIdSettingsTransactionsIndexRoute: typeof WorkspacesWorkspaceIdSettingsTransactionsIndexRoute
@@ -1352,6 +1373,8 @@ const WorkspacesWorkspaceIdSettingsRouteRouteChildren: WorkspacesWorkspaceIdSett
       WorkspacesWorkspaceIdSettingsAuthoritiesRemindersRoute,
     WorkspacesWorkspaceIdSettingsExportDownloadRoute:
       WorkspacesWorkspaceIdSettingsExportDownloadRoute,
+    WorkspacesWorkspaceIdSettingsTransactionsCategoriesRoute:
+      WorkspacesWorkspaceIdSettingsTransactionsCategoriesRoute,
     WorkspacesWorkspaceIdSettingsTransactionsPaymentMethodsRoute:
       WorkspacesWorkspaceIdSettingsTransactionsPaymentMethodsRoute,
     WorkspacesWorkspaceIdSettingsManagedWorkspacesIndexRoute:
