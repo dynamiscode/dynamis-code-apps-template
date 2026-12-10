@@ -5,8 +5,8 @@ import {
   deleteWorkspaceWebhook,
   loadWorkspaceWebhooks,
   rotateWorkspaceWebhookSecret,
-} from '../../../../server/webhooks'
-import type { WorkspaceWebhookItem } from '../../../../server/private-ui-types'
+} from '../../../../../server/webhooks'
+import type { WorkspaceWebhookItem } from '../../../../../server/private-ui-types'
 
 type Locale = 'en' | 'es'
 
@@ -88,7 +88,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
 
 const rootApi = getRouteApi('__root__')
 
-export const Route = createFileRoute('/workspaces/$workspaceId/settings/webhooks')({
+export const Route = createFileRoute('/workspaces/$workspaceId/settings/webhooks/')({
   head: () => ({ meta: [{ title: 'Webhooks' }] }),
   loader: ({ params }) => {
     const workspaceId = Number(params.workspaceId)
