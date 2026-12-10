@@ -2069,6 +2069,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/settings/roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getWorkspaceRoles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspaceId}/settings/transactions": {
         parameters: {
             query?: never;
@@ -4409,6 +4425,21 @@ export interface components {
         AuditHistoryContext: {
             workspaceId: number;
             events: components["schemas"]["AuditHistoryEvent"][];
+        };
+        WorkspaceRoleSummary: {
+            id: string;
+            name: string;
+            version: number;
+            parentIds: string[];
+            grantCount: number;
+            memberCount: number | null;
+        };
+        WorkspaceRolesContext: {
+            workspaceId: number;
+            canCreate: boolean;
+            canUpdate: boolean;
+            canDelete: boolean;
+            roles: components["schemas"]["WorkspaceRoleSummary"][];
         };
         TransactionSettingsContext: {
             workspaceId: number;
@@ -9607,6 +9638,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuditHistoryContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getWorkspaceRoles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Workspace roles for a holder of any roles permission; direct member counts only when the caller can read members */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceRolesContext"];
                 };
             };
             400: components["responses"]["Problem"];
