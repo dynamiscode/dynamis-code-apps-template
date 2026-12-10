@@ -8,6 +8,7 @@ import {
 } from '../../../server/workspace-transactions'
 import type {
   CreateTransactionRequest,
+  ListViewsContext,
   TransactionEntry,
   TransactionMethod,
 } from '../../../server/private-ui-types'
@@ -349,6 +350,7 @@ function WorkspaceTransactionsPage() {
 
   const [draft, setDraft] = useState<CreateDraft | null>(null)
   const [editValues, setEditValues] = useState<Record<string, string>>({})
+  const [columnPrefs, setColumnPrefs] = useState<Pick<ListViewsContext, 'visible' | 'order'> | null>(null)
 
   if (data.status === 'signed-out') {
     return (
@@ -378,6 +380,23 @@ function WorkspaceTransactionsPage() {
   const page = txns.page
   const limit = txns.limit
   const pageCount = limit > 0 ? Math.max(1, Math.ceil(txns.total / limit)) : 1
+  const columns = [
+    { key: 'date', label: labels.date },
+    { key: 'description', label: labels.description },
+    { key: 'direction', label: labels.direction },
+    { key: 'amount', label: labels.amount },
+    { key: 'method', label: labels.method },
+    { key: 'category', label: labels.category },
+    { key: 'client', label: labels.client },
+    { key: 'note', label: labels.note },
+    { key: 'status', label: labels.statusVoided },
+  ].filter((column) => columnPrefs?.visible?.[column.key] ?? true)
+    .sort((a, b) => {
+      const order = columnPrefs?.order ?? []
+      const ai = order.indexOf(a.key)
+      const bi = order.indexOf(b.key)
+      return (ai < 0 ? order.length : ai) - (bi < 0 ? order.length : bi)
+    })
   const methods = txns.methods
   const filterMethods = txns.filterMethods.length > 0 ? txns.filterMethods : methods
   const activeCategories = txns.categories.filter((c) => !c.archived)
@@ -639,8 +658,9 @@ function WorkspaceTransactionsPage() {
           ).toString()}
           currentQ={search.q}
           locale={locale}
+          onColumns={setColumnPrefs}
           onApplied={(query) => {
-            window.location.href = `${basePath}${query ? `?${query}` : ''}`
+            window.location.href = `${basePath}?${query || 'all=1'}`
           }}
         />
       ) : null}
@@ -843,72 +863,34 @@ function WorkspaceTransactionsPage() {
               <table className="table w-full">
                 <thead>
                   <tr>
-                    <th>
-                      <a href={sortLink('date')} aria-label={`${labels.date} ${labels.sortBy}`}>
-                        {labels.date}
-                      </a>
-                    </th>
-                    <th>{labels.description}</th>
-                    <th>
-                      <a
-                        href={sortLink('direction')}
-                        aria-label={`${labels.direction} ${labels.sortBy}`}
-                      >
-                        {labels.direction}
-                      </a>
-                    </th>
-                    <th>
-                      <a href={sortLink('amount')} aria-label={`${labels.amount} ${labels.sortBy}`}>
-                        {labels.amount}
-                      </a>
-                    </th>
-                    <th>
-                      <a href={sortLink('method')} aria-label={`${labels.method} ${labels.sortBy}`}>
-                        {labels.method}
-                      </a>
-                    </th>
-                    <th>
-                      <a
-                        href={sortLink('category')}
-                        aria-label={`${labels.category} ${labels.sortBy}`}
-                      >
-                        {labels.category}
-                      </a>
-                    </th>
-                    <th>
-                      <a href={sortLink('client')} aria-label={`${labels.client} ${labels.sortBy}`}>
-                        {labels.client}
-                      </a>
-                    </th>
-                    <th>
-                      <a href={sortLink('note')} aria-label={`${labels.note} ${labels.sortBy}`}>
-                        {labels.note}
-                      </a>
-                    </th>
-                    <th>
-                      <a href={sortLink('status')} aria-label={`${labels.statusVoided} ${labels.sortBy}`}>
-                        {labels.statusVoided}
-                      </a>
-                    </th>
+                    {columns.map((column) => (
+                      <th key={column.key}>
+                        {column.key === 'description' ? column.label : (
+                          <a href={sortLink(column.key)} aria-label={`${column.label} ${labels.sortBy}`}>
+                            {column.label}
+                          </a>
+                        )}
+                      </th>
+                    ))}
                     <th>{labels.detailsActions}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {txns.entries.map((entry) => (
                     <tr key={entry.id}>
-                      <td>{entry.occurredOn}</td>
-                      <td className="font-medium">{entry.description}</td>
-                      <td>{entry.direction === 'in' ? labels.moneyIn : labels.moneyOut}</td>
-                      <td>{entry.amountFormatted}</td>
-                      <td>{entry.paymentMethodName || entry.paymentMethod}</td>
-                      <td>{entry.categoryName}</td>
-                      <td>{entry.clientName}</td>
-                      <td>{entry.note}</td>
-                      <td>
-                        {entry.voidedAt ? (
-                          <span className="badge badge-outline">{labels.statusVoided}</span>
-                        ) : null}
-                      </td>
+                      {columns.map((column) => (
+                        <td key={column.key}>
+                          {column.key === 'date' ? entry.occurredOn
+                            : column.key === 'description' ? entry.description
+                              : column.key === 'direction' ? (entry.direction === 'in' ? labels.moneyIn : labels.moneyOut)
+                                : column.key === 'amount' ? entry.amountFormatted
+                                  : column.key === 'method' ? (entry.paymentMethodName || entry.paymentMethod)
+                                    : column.key === 'category' ? entry.categoryName
+                                      : column.key === 'client' ? entry.clientName
+                                        : column.key === 'note' ? entry.note
+                                          : entry.voidedAt ? <span className="badge badge-outline">{labels.statusVoided}</span> : null}
+                        </td>
+                      ))}
                       <td>
                         <a
                           className="link"

@@ -2869,6 +2869,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/lists/{list}/views/columns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["setWorkspaceListColumns"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspaceId}/lists/{list}/views/{viewId}/update": {
         parameters: {
             query?: never;
@@ -5299,6 +5315,12 @@ export interface components {
             };
             order?: string[];
         };
+        ListViewColumnsRequest: {
+            visible: {
+                [key: string]: boolean;
+            };
+            order: string[];
+        };
         ListViewsContext: {
             workspaceId: number;
             listKey: string;
@@ -5323,18 +5345,10 @@ export interface components {
             name: string;
             shared?: boolean;
             query: string;
-            visible?: {
-                [key: string]: boolean;
-            };
-            order?: string[];
         };
         UpdateListViewRequest: {
             name?: string;
             query: string;
-            visible?: {
-                [key: string]: boolean;
-            };
-            order?: string[];
         };
         RenameListViewRequest: {
             name: string;
@@ -11769,7 +11783,7 @@ export interface operations {
             header?: never;
             path: {
                 workspaceId: number;
-                list: "clients" | "items" | "files" | "members" | "transactions";
+                list: "clients" | "files" | "members" | "transactions";
             };
             cookie?: never;
         };
@@ -11799,7 +11813,7 @@ export interface operations {
             header?: never;
             path: {
                 workspaceId: number;
-                list: "clients" | "items" | "files" | "members" | "transactions";
+                list: "clients" | "files" | "members" | "transactions";
             };
             cookie?: never;
         };
@@ -11827,13 +11841,45 @@ export interface operations {
             500: components["responses"]["Problem"];
         };
     };
+    setWorkspaceListColumns: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                list: "clients" | "files" | "members" | "transactions";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ListViewColumnsRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated list column preferences */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListViewsContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
     updateWorkspaceListView: {
         parameters: {
             query?: never;
             header?: never;
             path: {
                 workspaceId: number;
-                list: "clients" | "items" | "files" | "members" | "transactions";
+                list: "clients" | "files" | "members" | "transactions";
                 viewId: number;
             };
             cookie?: never;
@@ -11868,7 +11914,7 @@ export interface operations {
             header?: never;
             path: {
                 workspaceId: number;
-                list: "clients" | "items" | "files" | "members" | "transactions";
+                list: "clients" | "files" | "members" | "transactions";
                 viewId: number;
             };
             cookie?: never;
@@ -11903,7 +11949,7 @@ export interface operations {
             header?: never;
             path: {
                 workspaceId: number;
-                list: "clients" | "items" | "files" | "members" | "transactions";
+                list: "clients" | "files" | "members" | "transactions";
                 viewId: number;
             };
             cookie?: never;
@@ -11938,7 +11984,7 @@ export interface operations {
             header?: never;
             path: {
                 workspaceId: number;
-                list: "clients" | "items" | "files" | "members" | "transactions";
+                list: "clients" | "files" | "members" | "transactions";
                 viewId: number;
             };
             cookie?: never;
@@ -11969,7 +12015,7 @@ export interface operations {
             header?: never;
             path: {
                 workspaceId: number;
-                list: "clients" | "items" | "files" | "members" | "transactions";
+                list: "clients" | "files" | "members" | "transactions";
                 viewId: number;
             };
             cookie?: never;
@@ -12000,7 +12046,7 @@ export interface operations {
             header?: never;
             path: {
                 workspaceId: number;
-                list: "clients" | "items" | "files" | "members" | "transactions";
+                list: "clients" | "files" | "members" | "transactions";
             };
             cookie?: never;
         };

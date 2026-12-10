@@ -310,8 +310,10 @@ function WorkspaceClientsPage() {
 
   const columnDefs: { key: string; label: string; render: (client: (typeof context.clients)[number]) => string }[] = [
     { key: 'displayName', label: labels.displayName, render: (client) => client.displayName },
+    { key: 'id', label: 'ID', render: (client) => client.id },
     { key: 'email', label: labels.email, render: (client) => blank(client.email) },
     { key: 'phone', label: labels.phone, render: (client) => blank(client.phone) },
+    { key: 'notes', label: labels.notes, render: (client) => blank(client.notes) },
     { key: 'createdAt', label: labels.createdAt, render: (client) => formatDate(client.createdAt) },
     { key: 'updatedAt', label: labels.updatedAt, render: (client) => formatDate(client.updatedAt) },
     ...customFields.map((field) => ({
@@ -364,7 +366,6 @@ function WorkspaceClientsPage() {
       <header className="flex flex-wrap items-start justify-between gap-4">
         <h1 className="text-2xl font-bold">{labels.title}</h1>
         <div className="flex flex-wrap items-center gap-2">
-          {!isEmptyList ? (
             <ListViewSwitcher
               workspaceId={workspaceId}
               listKey="clients"
@@ -385,7 +386,6 @@ function WorkspaceClientsPage() {
                 window.location.href = `${pagePath}?${query || 'all=1'}`
               }}
             />
-          ) : null}
           {!isEmptyList && context.canCreate ? (
             <a className="btn btn-primary min-h-11" href={`${pagePath}/new`}>
               {labels.newClient}
@@ -657,10 +657,12 @@ function WorkspaceClientsPage() {
                       const direction = active ? (search.order === 'desc' ? 'descending' : 'ascending') : undefined
                       return (
                         <th key={column.key} aria-sort={direction}>
-                          <a href={sortHref(pagePath, search, column.key)} aria-label={labels.sortBy.replace('{name}', column.label)}>
-                            {column.label}
-                            {active ? (search.order === 'desc' ? ' ↓' : ' ↑') : ''}
-                          </a>
+                          {column.key === 'id' ? column.label : (
+                            <a href={sortHref(pagePath, search, column.key)} aria-label={labels.sortBy.replace('{name}', column.label)}>
+                              {column.label}
+                              {active ? (search.order === 'desc' ? ' ↓' : ' ↑') : ''}
+                            </a>
+                          )}
                         </th>
                       )
                     })}

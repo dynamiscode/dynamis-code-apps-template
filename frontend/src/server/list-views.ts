@@ -10,7 +10,7 @@ export type WorkspaceListViewsLoadResult =
   | { status: 'denied' }
   | { status: 'unavailable' }
 
-export type ListViewAction = 'create' | 'update' | 'apply' | 'rename' | 'delete' | 'default' | 'clear-default'
+export type ListViewAction = 'create' | 'update' | 'apply' | 'rename' | 'delete' | 'default' | 'clear-default' | 'columns'
 
 export type MutateListViewInput = {
   workspaceId: number
@@ -69,12 +69,16 @@ export const mutateWorkspaceListView = createServerFn({ method: 'POST' })
     let path = base
     let body: unknown = {}
     switch (data.action) {
+      case 'columns':
+        path = `${base}/columns`
+        body = { visible: data.visible ?? {}, order: data.order ?? [] }
+        break
       case 'create':
-        body = { name: data.name ?? '', shared: data.shared ?? false, query: data.query ?? '', visible: data.visible, order: data.order }
+        body = { name: data.name ?? '', shared: data.shared ?? false, query: data.query ?? '' }
         break
       case 'update':
         path = `${base}/${data.viewId}/update`
-        body = { name: data.name, query: data.query ?? '', visible: data.visible, order: data.order }
+        body = { name: data.name, query: data.query ?? '' }
         break
       case 'apply':
         path = `${base}/${data.viewId}/apply`

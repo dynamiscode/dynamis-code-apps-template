@@ -26,6 +26,9 @@ const LABELS: Record<Locale, Record<string, string>> = {
     loading: 'Loading saved views…',
     unavailable: 'Saved views are not available here.',
     deleteConfirm: 'Delete this saved view?',
+    columns: 'Columns',
+    moveUp: 'Move up',
+    moveDown: 'Move down',
   },
   es: {
     title: 'Vistas guardadas',
@@ -48,6 +51,9 @@ const LABELS: Record<Locale, Record<string, string>> = {
     loading: 'Cargando vistas guardadas…',
     unavailable: 'Las vistas guardadas no están disponibles aquí.',
     deleteConfirm: '¿Eliminar esta vista guardada?',
+    columns: 'Columnas',
+    moveUp: 'Subir',
+    moveDown: 'Bajar',
   },
 }
 
@@ -123,15 +129,15 @@ export function ListViewSwitcher({
     if (state !== 'ok' || !context || openedDefault.current) return
     if (window.location.search !== '') return
     const fallback = context.views.find((view) => view.id === context.defaultViewId)
-    if (fallback && fallback.query !== '') {
+    if (fallback && csrf) {
       openedDefault.current = true
-      onApplied(fallback.query)
+      void mutate('apply', fallback.id)
     }
   }, [state, context, currentQuery, currentQ, onApplied])
 
   if (!csrf || state === 'denied' || state === 'unavailable') return null
 
-  async function mutate(action: Parameters<typeof mutateWorkspaceListView>[0]['data']['action'], viewId?: number, extra: { name?: string; shared?: boolean } = {}) {
+  async function mutate(action: Parameters<typeof mutateWorkspaceListView>[0]['data']['action'], viewId?: number, extra: { name?: string; shared?: boolean; visible?: Record<string, boolean>; order?: string[] } = {}) {
     if (!csrf) return
     setBusy(true)
     setError(null)
@@ -175,7 +181,7 @@ export function ListViewSwitcher({
           </span>
         ) : null}
       </summary>
-      <div className="dropdown-content z-10 w-80 max-w-[90vw] rounded-box border border-base-200 bg-base-100 p-3 shadow-lg">
+      <div className="dropdown-content left-0 z-10 max-h-[75vh] w-80 max-w-[90vw] overflow-y-auto rounded-box border border-base-200 bg-base-100 p-3 shadow-lg sm:left-auto sm:right-0">
         <p className="text-sm">{labels.intro}</p>
         {state === 'loading' ? (
           <p role="status" className="mt-2 text-sm">
@@ -189,6 +195,53 @@ export function ListViewSwitcher({
         ) : null}
         {context ? (
           <>
+            {context.visible ? (
+              <details className="mt-3 border-b border-base-200 pb-3">
+                <summary className="btn btn-outline min-h-11 w-full">{labels.columns}</summary>
+                {(() => {
+                  const visible = context.visible ?? {}
+                  const order = [...(context.order ?? []).filter((key) => key in visible)]
+                  for (const key of Object.keys(visible)) if (!order.includes(key)) order.push(key)
+                  return (
+                    <ul className="mt-2 flex flex-col gap-2">
+                      {order.map((key, index) => (
+                        <li key={key} className="flex items-center gap-2">
+                          <label className="flex min-h-11 flex-1 items-center gap-2">
+                            <input
+                              className="checkbox"
+                              type="checkbox"
+                              checked={visible[key]}
+                              disabled={busy}
+                              onChange={(event) => void mutate('columns', undefined, {
+                                visible: { [key]: event.target.checked },
+                                order: context.order ?? [],
+                              })}
+                            />
+                            {key}
+                          </label>
+                          {[-1, 1].map((step) => (
+                            <button
+                              key={step}
+                              type="button"
+                              className="btn btn-outline btn-sm min-h-11"
+                              disabled={busy || index + step < 0 || index + step >= order.length}
+                              aria-label={`${step < 0 ? labels.moveUp : labels.moveDown}: ${key}`}
+                              onClick={() => {
+                                const next = [...order]
+                                ;[next[index], next[index + step]] = [next[index + step], next[index]]
+                                void mutate('columns', undefined, { visible: {}, order: next })
+                              }}
+                            >
+                              {step < 0 ? '↑' : '↓'}
+                            </button>
+                          ))}
+                        </li>
+                      ))}
+                    </ul>
+                  )
+                })()}
+              </details>
+            ) : null}
             <ul className="mt-3 flex flex-col gap-2">
               <li>
                 <button
@@ -216,11 +269,11 @@ export function ListViewSwitcher({
                         {view.default ? <span className="badge badge-outline badge-sm">{labels.default}</span> : null}
                         {view.shared ? <span className="badge badge-outline badge-sm">{labels.shared}</span> : null}
                       </button>
-                        <details className="dropdown dropdown-end">
+                        <details className="w-full">
                           <summary className="btn btn-outline btn-xs min-h-11" aria-label={`${labels.manage}: ${view.name}`}>
                             {labels.manage}
                           </summary>
-                          <div className="dropdown-content z-20 flex w-72 max-w-[90vw] flex-col gap-3 rounded-box border border-base-200 bg-base-100 p-3 shadow-lg">
+                          <div className="mt-2 flex w-full flex-col gap-3 rounded-box border border-base-200 bg-base-100 p-3">
                             <button
                               type="button"
                               className="btn btn-outline min-h-11"

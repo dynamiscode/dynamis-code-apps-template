@@ -13457,7 +13457,6 @@
               "type": "string",
               "enum": [
                 "clients",
-                "items",
                 "files",
                 "members",
                 "transactions"
@@ -13524,7 +13523,6 @@
               "type": "string",
               "enum": [
                 "clients",
-                "items",
                 "files",
                 "members",
                 "transactions"
@@ -13578,6 +13576,28 @@
         }
       }
     },
+    "/workspaces/{workspaceId}/lists/{list}/views/columns": {
+      "post": {
+        "operationId": "setWorkspaceListColumns",
+        "security": [{ "ServiceCredential": [], "SessionCookie": [] }],
+        "parameters": [
+          { "name": "workspaceId", "in": "path", "required": true, "schema": { "type": "integer" } },
+          { "name": "list", "in": "path", "required": true, "schema": { "type": "string", "enum": ["clients", "files", "members", "transactions"] } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ListViewColumnsRequest" } } }
+        },
+        "responses": {
+          "200": { "description": "Updated list column preferences", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ListViewsContext" } } } },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/Problem" },
+          "422": { "$ref": "#/components/responses/Problem" },
+          "500": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
     "/workspaces/{workspaceId}/lists/{list}/views/{viewId}/update": {
       "post": {
         "operationId": "updateWorkspaceListView",
@@ -13603,7 +13623,6 @@
               "type": "string",
               "enum": [
                 "clients",
-                "items",
                 "files",
                 "members",
                 "transactions"
@@ -13690,7 +13709,6 @@
               "type": "string",
               "enum": [
                 "clients",
-                "items",
                 "files",
                 "members",
                 "transactions"
@@ -13777,7 +13795,6 @@
               "type": "string",
               "enum": [
                 "clients",
-                "items",
                 "files",
                 "members",
                 "transactions"
@@ -13864,7 +13881,6 @@
               "type": "string",
               "enum": [
                 "clients",
-                "items",
                 "files",
                 "members",
                 "transactions"
@@ -13941,7 +13957,6 @@
               "type": "string",
               "enum": [
                 "clients",
-                "items",
                 "files",
                 "members",
                 "transactions"
@@ -14018,7 +14033,6 @@
               "type": "string",
               "enum": [
                 "clients",
-                "items",
                 "files",
                 "members",
                 "transactions"
@@ -23550,6 +23564,15 @@
           }
         }
       },
+      "ListViewColumnsRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["visible", "order"],
+        "properties": {
+          "visible": { "type": "object", "additionalProperties": { "type": "boolean" } },
+          "order": { "type": "array", "items": { "type": "string" } }
+        }
+      },
       "ListViewsContext": {
         "type": "object",
         "required": [
@@ -23638,18 +23661,6 @@
           },
           "query": {
             "type": "string"
-          },
-          "visible": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "boolean"
-            }
-          },
-          "order": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
           }
         }
       },
@@ -23665,18 +23676,6 @@
           },
           "query": {
             "type": "string"
-          },
-          "visible": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "boolean"
-            }
-          },
-          "order": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
           }
         }
       },

@@ -13,13 +13,8 @@ import (
 	"example.com/dynamis-code/apps-template/internal/listviews"
 )
 
-// Saved list views (DCS-423): generic view CRUD keyed by list kind, embedded
-// in owning list screens (no standalone page). The adapter drives the
-// existing listviews service only; that service owns per-list authorization
-// (clients/files/transactions/members/items), shared-view permissions,
-// limits and payload validation. Mutations take session + CSRF; the
-// principal is probed once with an empty permission (membership) and the
-// service re-authorizes every operation.
+// Saved list views are embedded in owning list screens. The services
+// re-authorize each operation, and mutations require session and CSRF.
 
 type listViewService interface {
 	List(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, listKey string) ([]listviews.View, int64, error)
@@ -68,18 +63,14 @@ type savedViewStateJSON struct {
 }
 
 type createListViewRequest struct {
-	Name    string          `json:"name"`
-	Shared  bool            `json:"shared"`
-	Query   string          `json:"query"`
-	Visible map[string]bool `json:"visible"`
-	Order   []string        `json:"order"`
+	Name   string `json:"name"`
+	Shared bool   `json:"shared"`
+	Query  string `json:"query"`
 }
 
 type updateListViewRequest struct {
-	Name    *string         `json:"name"`
-	Query   string          `json:"query"`
-	Visible map[string]bool `json:"visible"`
-	Order   []string        `json:"order"`
+	Name  *string `json:"name"`
+	Query string  `json:"query"`
 }
 
 type renameListViewRequest struct {
@@ -310,7 +301,7 @@ func (h *Handler) applyListViewUI(w http.ResponseWriter, r *http.Request) {
 		h.listViewProblem(w, r, err)
 		return
 	}
-	var order []string
+	order := make([]string, 0, len(view.State.Order))
 	for _, key := range view.State.Order {
 		if _, known := defaults[key]; known {
 			order = append(order, key)

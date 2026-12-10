@@ -24,6 +24,8 @@ type listViewsFixture struct {
 	viewer   string
 	viewerCS string
 	outsider string
+	auth     *identity.Service
+	prefs    *listprefs.Service
 }
 
 func newListViewsFixture(t *testing.T) listViewsFixture {
@@ -60,9 +62,10 @@ func newListViewsFixture(t *testing.T) listViewsFixture {
 	secret, csrf := sessionFor(owner.UserID)
 	viewer, viewerCS := sessionFor(viewerID)
 	outsider, _ := sessionFor(insertUser("outsider@example.com"))
+	prefs := listprefs.NewService(db, config.SQLite, service)
 	handler := New(service, "service-secret", "https://app.example",
-		WithListViews(listviews.NewService(db, config.SQLite, service), listprefs.NewService(db, config.SQLite, service)))
-	return listViewsFixture{handler, owner, secret, csrf, viewer, viewerCS, outsider}
+		WithListViews(listviews.NewService(db, config.SQLite, service), prefs))
+	return listViewsFixture{handler, owner, secret, csrf, viewer, viewerCS, outsider, service, prefs}
 }
 
 func (f listViewsFixture) request(method, path, body, secret, csrf string) *httptest.ResponseRecorder {
@@ -87,9 +90,11 @@ func (f listViewsFixture) path(suffix string) string {
 }
 
 type listViewsBody struct {
-	ListKey       string `json:"listKey"`
-	DefaultViewID int64  `json:"defaultViewId"`
-	CanShare      bool   `json:"canShare"`
+	ListKey       string          `json:"listKey"`
+	DefaultViewID int64           `json:"defaultViewId"`
+	CanShare      bool            `json:"canShare"`
+	Visible       map[string]bool `json:"visible"`
+	Order         []string        `json:"order"`
 	Views         []struct {
 		ID        int64  `json:"id"`
 		Name      string `json:"name"`
@@ -115,12 +120,27 @@ func decodeViews(t *testing.T, rec *httptest.ResponseRecorder, want int) listVie
 
 func TestListViewsCRUDDefaultApply(t *testing.T) {
 	f := newListViewsFixture(t)
-	create := f.request(http.MethodPost, f.path(""), `{"name":"Only Acme","query":"filter=displayName%3Aequals%3AAcme&sort=email","order":["email"]}`, f.secret, f.csrf)
+	ctx := context.Background()
+	actor, err := f.auth.Authorize(ctx, f.owner.UserID, f.owner.WorkspaceID, "clients:read")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defaults := map[string]bool{"displayName": true, "id": false, "email": true, "phone": false, "notes": false, "createdAt": false, "updatedAt": false}
+	if err := f.prefs.Set(ctx, actor, f.owner.WorkspaceID, "clients", "phone", true, defaults); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.prefs.SetOrder(ctx, actor, f.owner.WorkspaceID, "clients", []string{"phone", "email"}, defaults); err != nil {
+		t.Fatal(err)
+	}
+	create := f.request(http.MethodPost, f.path(""), `{"name":"Only Acme","query":"filter=displayName%3Aequals%3AAcme&sort=email"}`, f.secret, f.csrf)
 	body := decodeViews(t, create, http.StatusCreated)
 	if len(body.Views) != 1 || body.Views[0].Name != "Only Acme" || !body.Views[0].Editable {
 		t.Fatalf("create body = %+v", body)
 	}
 	id := body.Views[0].ID
+	if err := f.prefs.Reset(ctx, actor, f.owner.WorkspaceID, "clients"); err != nil {
+		t.Fatal(err)
+	}
 
 	// Apply returns the saved query for the list screen to navigate to.
 	var applied struct {
@@ -137,6 +157,14 @@ func TestListViewsCRUDDefaultApply(t *testing.T) {
 	}
 	if applied.Query != "filter=displayName%3Aequals%3AAcme&sort=email&q=ac" {
 		t.Fatalf("apply query = %q", applied.Query)
+	}
+	visible, err := f.prefs.Get(ctx, actor, f.owner.WorkspaceID, "clients", defaults)
+	if err != nil || !visible["phone"] {
+		t.Fatalf("applied visibility = %v, %v", visible, err)
+	}
+	order, err := f.prefs.GetOrder(ctx, actor, f.owner.WorkspaceID, "clients", defaults)
+	if err != nil || len(order) != 2 || order[0] != "phone" || order[1] != "email" {
+		t.Fatalf("applied order = %v, %v", order, err)
 	}
 
 	// Rename + update state, set/clear default.
@@ -195,5 +223,22 @@ func TestListViewsDeniedAndInvalid(t *testing.T) {
 	_ = body
 	if rec := f.request(http.MethodPost, f.path("/99999/rename"), `{"name":"Hijack"}`, f.secret, f.csrf); rec.Code != http.StatusNotFound {
 		t.Fatalf("missing-rename = %d (%s)", rec.Code, rec.Body.String())
+	}
+}
+
+func TestListViewColumns(t *testing.T) {
+	f := newListViewsFixture(t)
+	body := decodeViews(t, f.request(http.MethodPost, f.path("/columns"), `{"visible":{"phone":true},"order":["phone","email"]}`, f.secret, f.csrf), http.StatusOK)
+	if !body.Visible["phone"] || len(body.Order) != 2 || body.Order[0] != "phone" || body.Order[1] != "email" {
+		t.Fatalf("updated columns = %+v", body)
+	}
+	body = decodeViews(t, f.request(http.MethodGet, f.path(""), "", f.secret, ""), http.StatusOK)
+	if !body.Visible["phone"] || len(body.Order) != 2 || body.Order[0] != "phone" {
+		t.Fatalf("persisted columns = %+v", body)
+	}
+	for _, payload := range []string{`{"visible":{"unknown":true},"order":[]}`, `{"visible":{},"order":["phone","phone"]}`} {
+		if rec := f.request(http.MethodPost, f.path("/columns"), payload, f.secret, f.csrf); rec.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("invalid columns = %d (%s)", rec.Code, rec.Body.String())
+		}
 	}
 }

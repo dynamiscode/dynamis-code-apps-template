@@ -5,7 +5,7 @@ import {
   loadWorkspaceMembers,
   removeWorkspaceMember,
 } from '../../../../server/workspace-members'
-import type { WorkspaceMember } from '../../../../server/private-ui-types'
+import type { ListViewsContext, WorkspaceMember } from '../../../../server/private-ui-types'
 import { ListViewSwitcher } from '../../../../components/ListViewSwitcher'
 
 type Locale = 'en' | 'es'
@@ -177,6 +177,7 @@ function WorkspaceMembersPage() {
   const [actionError, setActionError] = useState<string | null>(null)
   const [actionWarning, setActionWarning] = useState(false)
   const [blindProcessed, setBlindProcessed] = useState(false)
+  const [columnPrefs, setColumnPrefs] = useState<Pick<ListViewsContext, 'visible' | 'order'> | null>(null)
   const errorRef = useRef<HTMLDivElement>(null)
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user?.locale === 'es' ? 'es' : 'en'
@@ -211,6 +212,18 @@ function WorkspaceMembersPage() {
   const page = members.page
   const limit = members.limit
   const pageCount = limit > 0 ? Math.max(1, Math.ceil(members.total / limit)) : 1
+  const columns = [
+    { key: 'id', label: labels.memberId },
+    { key: 'email', label: labels.email },
+    { key: 'role', label: labels.role },
+    { key: 'created_at', label: labels.joined },
+  ].filter((column) => columnPrefs?.visible?.[column.key] ?? column.key !== 'id')
+    .sort((a, b) => {
+      const order = columnPrefs?.order ?? []
+      const ai = order.indexOf(a.key)
+      const bi = order.indexOf(b.key)
+      return (ai < 0 ? order.length : ai) - (bi < 0 ? order.length : bi)
+    })
 
   const problemText = (problem: { code?: string; detail?: string } | null) => {
     switch (problem?.code) {
@@ -374,8 +387,9 @@ function WorkspaceMembersPage() {
         ).toString()}
         currentQ={search.q}
         locale={locale}
+        onColumns={setColumnPrefs}
         onApplied={(query) => {
-          window.location.href = `${pagePath}${query ? `?${query}` : ''}`
+          window.location.href = `${pagePath}?${query || 'all=1'}`
         }}
       />
 
@@ -458,21 +472,15 @@ function WorkspaceMembersPage() {
           <table className="table w-full">
             <thead>
               <tr>
-                <th>
-                  <a href={sortHref(pagePath, search, 'email')} aria-label={`${labels.email} sort`}>
-                    {labels.email}
-                  </a>
-                </th>
-                <th>
-                  <a href={sortHref(pagePath, search, 'role')} aria-label={`${labels.role} sort`}>
-                    {labels.role}
-                  </a>
-                </th>
-                <th>
-                  <a href={sortHref(pagePath, search, 'created_at')} aria-label={`${labels.joined} sort`}>
-                    {labels.joined}
-                  </a>
-                </th>
+                {columns.map((column) => (
+                  <th key={column.key}>
+                    {column.key === 'id' ? column.label : (
+                      <a href={sortHref(pagePath, search, column.key)} aria-label={`${column.label} sort`}>
+                        {column.label}
+                      </a>
+                    )}
+                  </th>
+                ))}
                 <th>{labels.actions}</th>
               </tr>
             </thead>
@@ -488,9 +496,14 @@ function WorkspaceMembersPage() {
                   members.canDelete && !isSelf && (member.role !== 'admin' || members.canTransfer)
                 return (
                   <tr key={member.id}>
-                    <td className="font-medium">{member.email}</td>
-                    <td>{roleLabel(member.role)}</td>
-                    <td>{member.createdAt.slice(0, 10)}</td>
+                    {columns.map((column) => (
+                      <td key={column.key}>
+                        {column.key === 'id' ? member.id
+                          : column.key === 'email' ? member.email
+                            : column.key === 'role' ? roleLabel(member.role)
+                              : member.createdAt.slice(0, 10)}
+                      </td>
+                    ))}
                     <td>
                       <div className="flex flex-col gap-4">
                         {showRoles ? (

@@ -3,9 +3,11 @@ package uiapi
 import (
 	"context"
 	"errors"
+	"net/http"
 
 	"example.com/dynamis-code/apps-template/internal/clients"
 	"example.com/dynamis-code/apps-template/internal/identity"
+	"example.com/dynamis-code/apps-template/internal/listprefs"
 	"example.com/dynamis-code/apps-template/internal/listviews"
 )
 
@@ -32,4 +34,37 @@ func (h *Handler) listViewColumnDefaults(ctx context.Context, actor identity.Pri
 	default:
 		return nil, listviews.ErrInvalidInput
 	}
+}
+
+func (h *Handler) setListViewColumns(w http.ResponseWriter, r *http.Request) {
+	actor, workspace, list, ok := h.listViewActor(w, r, true)
+	if !ok {
+		return
+	}
+	var input struct {
+		Visible map[string]bool `json:"visible"`
+		Order   []string        `json:"order"`
+	}
+	if !decodeListViewBody(w, r, &input) {
+		return
+	}
+	defaults, err := h.listViewColumnDefaults(r.Context(), actor, workspace, list)
+	if err != nil {
+		h.listViewProblem(w, r, err)
+		return
+	}
+	for key := range input.Visible {
+		if _, ok := defaults[key]; !ok {
+			h.listViewProblem(w, r, listviews.ErrInvalidInput)
+			return
+		}
+	}
+	if err := h.listViewPrefs.ApplyView(r.Context(), actor, workspace, list, input.Visible, input.Order, defaults); err != nil {
+		if errors.Is(err, listprefs.ErrInvalidInput) {
+			err = listviews.ErrInvalidInput
+		}
+		h.listViewProblem(w, r, err)
+		return
+	}
+	h.listViewsContext(w, r, actor, workspace, list, http.StatusOK)
 }

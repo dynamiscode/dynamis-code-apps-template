@@ -368,6 +368,7 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 	if h.listViews != nil {
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/lists/{list}/views", h.listViewsList)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/lists/{list}/views", h.createListViewUI)
+		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/lists/{list}/views/columns", h.setListViewColumns)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/lists/{list}/views/{viewId}/update", h.updateListViewUI)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/lists/{list}/views/{viewId}/apply", h.applyListViewUI)
 		mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/lists/{list}/views/{viewId}/rename", h.renameListViewUI)
