@@ -139,6 +139,9 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 	mux.HandleFunc("POST "+prefix+"/account/verify-email/complete", h.completeEmailVerification)
 	mux.HandleFunc("POST "+prefix+"/invitations/proof/check", h.invitationProofCheck)
 	mux.HandleFunc("POST "+prefix+"/invitations/proof/complete", h.invitationProofComplete)
+	mux.HandleFunc("POST "+prefix+"/invitations/continue/begin", h.invitationContinuationBegin)
+	mux.HandleFunc("POST "+prefix+"/invitations/continue/check", h.invitationContinuationCheck)
+	mux.HandleFunc("POST "+prefix+"/invitations/continue/accept", h.invitationContinuationAccept)
 	mux.HandleFunc("POST "+prefix+"/intake/check", h.publicIntakeCheck)
 	mux.HandleFunc("POST "+prefix+"/intake/submit", h.publicIntakeSubmit)
 	if eng != nil {

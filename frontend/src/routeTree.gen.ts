@@ -22,6 +22,7 @@ import { Route as AccountSecurityRouteImport } from './routes/account/security'
 import { Route as AccountSessionsRouteImport } from './routes/account/sessions'
 import { Route as AdminWorkspaceAllowancesRouteImport } from './routes/admin/workspace-allowances'
 import { Route as IntakeTokenRouteImport } from './routes/intake/$token'
+import { Route as InvitationsContinueRouteImport } from './routes/invitations/continue'
 import { Route as OauthAuthorizeRouteImport } from './routes/oauth/authorize'
 import { Route as PasswordResetTokenRouteImport } from './routes/password-reset/$token'
 import { Route as WorkspacesWorkspaceIdRouteRouteImport } from './routes/workspaces/$workspaceId/route'
@@ -110,6 +111,11 @@ const AdminWorkspaceAllowancesRoute =
 const IntakeTokenRoute = IntakeTokenRouteImport.update({
   id: '/intake/$token',
   path: '/intake/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const InvitationsContinueRoute = InvitationsContinueRouteImport.update({
+  id: '/invitations/continue',
+  path: '/invitations/continue',
   getParentRoute: () => rootRouteImport,
 } as any)
 const OauthAuthorizeRoute = OauthAuthorizeRouteImport.update({
@@ -274,6 +280,7 @@ export interface FileRoutesByFullPath {
   '/account/sessions': typeof AccountSessionsRoute
   '/admin/workspace-allowances': typeof AdminWorkspaceAllowancesRoute
   '/intake/$token': typeof IntakeTokenRoute
+  '/invitations/continue': typeof InvitationsContinueRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/password-reset/$token': typeof PasswordResetTokenRoute
   '/workspaces/recoverable': typeof WorkspacesRecoverableRoute
@@ -310,6 +317,7 @@ export interface FileRoutesByTo {
   '/account/sessions': typeof AccountSessionsRoute
   '/admin/workspace-allowances': typeof AdminWorkspaceAllowancesRoute
   '/intake/$token': typeof IntakeTokenRoute
+  '/invitations/continue': typeof InvitationsContinueRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/password-reset/$token': typeof PasswordResetTokenRoute
   '/workspaces/recoverable': typeof WorkspacesRecoverableRoute
@@ -347,6 +355,7 @@ export interface FileRoutesById {
   '/account/sessions': typeof AccountSessionsRoute
   '/admin/workspace-allowances': typeof AdminWorkspaceAllowancesRoute
   '/intake/$token': typeof IntakeTokenRoute
+  '/invitations/continue': typeof InvitationsContinueRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/password-reset/$token': typeof PasswordResetTokenRoute
   '/workspaces/recoverable': typeof WorkspacesRecoverableRoute
@@ -387,6 +396,7 @@ export interface FileRouteTypes {
     | '/account/sessions'
     | '/admin/workspace-allowances'
     | '/intake/$token'
+    | '/invitations/continue'
     | '/oauth/authorize'
     | '/password-reset/$token'
     | '/workspaces/recoverable'
@@ -423,6 +433,7 @@ export interface FileRouteTypes {
     | '/account/sessions'
     | '/admin/workspace-allowances'
     | '/intake/$token'
+    | '/invitations/continue'
     | '/oauth/authorize'
     | '/password-reset/$token'
     | '/workspaces/recoverable'
@@ -459,6 +470,7 @@ export interface FileRouteTypes {
     | '/account/sessions'
     | '/admin/workspace-allowances'
     | '/intake/$token'
+    | '/invitations/continue'
     | '/oauth/authorize'
     | '/password-reset/$token'
     | '/workspaces/recoverable'
@@ -495,6 +507,7 @@ export interface RootRouteChildren {
   WorkspacesWorkspaceIdRouteRoute: typeof WorkspacesWorkspaceIdRouteRouteWithChildren
   AdminWorkspaceAllowancesRoute: typeof AdminWorkspaceAllowancesRoute
   IntakeTokenRoute: typeof IntakeTokenRoute
+  InvitationsContinueRoute: typeof InvitationsContinueRoute
   OauthAuthorizeRoute: typeof OauthAuthorizeRoute
   WorkspacesRecoverableRoute: typeof WorkspacesRecoverableRoute
   InvitationsTokenVerifyRoute: typeof InvitationsTokenVerifyRoute
@@ -593,6 +606,13 @@ declare module '@tanstack/react-router' {
       path: '/intake/$token'
       fullPath: '/intake/$token'
       preLoaderRoute: typeof IntakeTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/invitations/continue': {
+      id: '/invitations/continue'
+      path: '/invitations/continue'
+      fullPath: '/invitations/continue'
+      preLoaderRoute: typeof InvitationsContinueRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/oauth/authorize': {
@@ -882,6 +902,7 @@ const rootRouteChildren: RootRouteChildren = {
   WorkspacesWorkspaceIdRouteRoute: WorkspacesWorkspaceIdRouteRouteWithChildren,
   AdminWorkspaceAllowancesRoute: AdminWorkspaceAllowancesRoute,
   IntakeTokenRoute: IntakeTokenRoute,
+  InvitationsContinueRoute: InvitationsContinueRoute,
   OauthAuthorizeRoute: OauthAuthorizeRoute,
   WorkspacesRecoverableRoute: WorkspacesRecoverableRoute,
   InvitationsTokenVerifyRoute: InvitationsTokenVerifyRoute,

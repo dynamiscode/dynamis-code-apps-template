@@ -244,6 +244,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/invitations/continue/begin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["beginInvitationContinuation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/invitations/continue/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["checkInvitationContinuation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/invitations/continue/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["acceptInvitationContinuation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/account": {
         parameters: {
             query?: never;
@@ -1980,6 +2028,29 @@ export interface components {
             /** @enum {string} */
             status: "applied" | "removed";
         };
+        InvitationContinuationBeginRequest: {
+            token: string;
+        };
+        InvitationContinuationBeginResult: {
+            handoffToken: string;
+            handoffBinding: string;
+            /** Format: date-time */
+            expiresAt: string;
+        };
+        InvitationContinuationRequest: {
+            handoffToken: string;
+            handoffBinding: string;
+        };
+        InvitationContinuationOffer: {
+            email: string;
+            workspaceName: string;
+            role: string;
+            workspaceId: string;
+        };
+        InvitationContinuationAcceptResult: {
+            workspaceId: string;
+            notificationFailed: boolean;
+        };
     };
     responses: {
         /** @description RFC 9457 problem details */
@@ -2450,6 +2521,101 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    beginInvitationContinuation: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvitationContinuationBeginRequest"];
+            };
+        };
+        responses: {
+            /** @description Opaque return handoff issued for a live invitation secret; checking never consumes it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitationContinuationBeginResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    checkInvitationContinuation: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                session?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvitationContinuationRequest"];
+            };
+        };
+        responses: {
+            /** @description The pending invitation offer for a valid handoff and signed-in invitee, without consuming it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitationContinuationOffer"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    acceptInvitationContinuation: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                session?: string;
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvitationContinuationRequest"];
+            };
+        };
+        responses: {
+            /** @description Invitation accepted into the workspace; a membership-notification failure still joins and is flagged */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitationContinuationAcceptResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };
     };
