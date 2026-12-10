@@ -89,3 +89,5 @@ Go authorizes file downloads and event streams. TanStack forwards their response
 ## Minimum implementation proof
 
 Use focused behavior checks for service-auth rejection, expired or revoked sessions, missing or invalid CSRF, current-permission changes, signed-out SSR, and one representative BFF mutation. Do not add a page-by-page end-to-end suite.
+
+Workspace deletion contract (DCS-373): the browser returns only to the TanStack route `/workspaces/$workspaceId/settings/deletion`. Go owns owner-only deletion via `GET /_internal/ui/v1/workspaces/{workspaceId}/settings/deletion` (preview with consequence token, direct children, affected controls, recovery deadline, and any scheduled time), `POST .../deletion/delete`, `POST .../deletion/schedule`, and `POST .../deletion/cancel`. Mutations require session, exact origin, CSRF, explicit confirmation, and the current consequence token; unmanaged roots are the blocked 409 `workspace-deletion-root` state and stale previews are 409 `workspace-deletion-changed`. The BFF never carries a permission rule: Go rechecks current owner authority inside the identity service transaction.

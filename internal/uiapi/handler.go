@@ -111,6 +111,10 @@ func newHandler(auth *identity.Service, eng *engagement.Service, serviceCredenti
 		mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/home", h.workspaceHome)
 	}
 	mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings", h.workspaceSettingsLanding)
+	mux.HandleFunc("GET "+prefix+"/workspaces/{workspaceId}/settings/deletion", h.workspaceDeletionPreview)
+	mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/deletion/delete", h.deleteWorkspace)
+	mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/deletion/schedule", h.scheduleWorkspaceDeletion)
+	mux.HandleFunc("POST "+prefix+"/workspaces/{workspaceId}/settings/deletion/cancel", h.cancelWorkspaceDeletion)
 	mux.HandleFunc("PATCH "+prefix+"/account/locale", h.locale)
 	mux.HandleFunc("GET "+prefix+"/account", h.accountContext)
 	mux.HandleFunc("PATCH "+prefix+"/account", h.accountProfile)
