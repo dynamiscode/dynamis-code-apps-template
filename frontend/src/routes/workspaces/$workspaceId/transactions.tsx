@@ -14,6 +14,8 @@ import type {
   TransactionMethod,
 } from '../../../server/private-ui-types'
 import { ListViewSwitcher } from '../../../components/ListViewSwitcher'
+import { buttonVariants } from '../../../components/ui/button'
+import { Input } from '../../../components/ui/input'
 import { handleTransactionForm } from '../../../server/transaction-form'
 
 type Locale = 'en' | 'es'
@@ -622,7 +624,7 @@ function WorkspaceTransactionsPage() {
     return buildHref(basePath, search, { sort: key, order, page: undefined })
   }
 
-  const inputCls = 'input input-bordered mt-1 min-h-11 w-full'
+  const inputCls = 'mt-1 min-h-11 w-full'
   const selectCls = 'select select-bordered mt-1 min-h-11 w-full'
 
   const editField = (entry: TransactionEntry, field: string, label: string, current: string) => {
@@ -637,14 +639,14 @@ function WorkspaceTransactionsPage() {
           <label htmlFor={`edit-${key}`} className="block text-sm font-medium">
             {label}
           </label>
-          <input
+          <Input
             id={`edit-${key}`}
-            className="input input-bordered mt-1 min-h-11 w-full sm:w-auto"
+            className="mt-1 min-h-11 w-full sm:w-auto"
             value={editValues[key] ?? current}
             onChange={(e) => setEditValues((v) => ({ ...v, [key]: e.target.value }))}
           />
         </div>
-        <button type="submit" className="btn btn-outline min-h-11">
+        <button type="submit" className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}>
           {labels.updateField}
         </button>
       </form>
@@ -714,12 +716,12 @@ function WorkspaceTransactionsPage() {
                   <label htmlFor="txn-search" className="block font-medium">
                     {labels.search}
                   </label>
-                  <input
+                  <Input
                     id="txn-search"
                     name="q"
                     type="search"
                     defaultValue={search.q ?? ''}
-                    className="input input-bordered mt-1 min-h-11 w-full"
+                    className="mt-1 min-h-11 w-full"
                   />
                 </div>
                 <div>
@@ -795,7 +797,7 @@ function WorkspaceTransactionsPage() {
                   <label htmlFor="txn-entry-id" className="block font-medium">
                     {labels.entryId}
                   </label>
-                  <input
+                  <Input
                     id="txn-entry-id"
                     name="entry_id"
                     type="text"
@@ -807,7 +809,7 @@ function WorkspaceTransactionsPage() {
                   <label htmlFor="txn-from" className="block font-medium">
                     {labels.fromDate}
                   </label>
-                  <input
+                  <Input
                     id="txn-from"
                     name="from"
                     type="date"
@@ -819,7 +821,7 @@ function WorkspaceTransactionsPage() {
                   <label htmlFor="txn-to" className="block font-medium">
                     {labels.toDate}
                   </label>
-                  <input
+                  <Input
                     id="txn-to"
                     name="to"
                     type="date"
@@ -832,7 +834,7 @@ function WorkspaceTransactionsPage() {
               {search.order ? <input type="hidden" name="order" value={search.order} /> : null}
               {search.limit ? <input type="hidden" name="limit" value={String(search.limit)} /> : null}
               <div className="flex flex-wrap items-center gap-4">
-                <button type="submit" className="btn btn-primary min-h-11 w-full sm:w-auto">
+                <button type="submit" className={buttonVariants({ variant: 'default', className: 'min-h-11 w-full sm:w-auto' })}>
                   {labels.applyFilters}
                 </button>
                 {hasFilters ? (
@@ -924,7 +926,7 @@ function WorkspaceTransactionsPage() {
             <nav aria-label={labels.title} className="mt-4 flex flex-wrap items-center gap-4">
               {page > 1 ? (
                 <a
-                  className="btn btn-outline min-h-11"
+                  className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}
                   href={buildHref(basePath, search, { page: page - 1, details: undefined })}
                 >
                   {labels.previous}
@@ -935,7 +937,7 @@ function WorkspaceTransactionsPage() {
               </span>
               {page < pageCount ? (
                 <a
-                  className="btn btn-outline min-h-11"
+                  className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}
                   href={buildHref(basePath, search, { page: page + 1, details: undefined })}
                 >
                   {labels.next}
@@ -1047,7 +1049,7 @@ function WorkspaceTransactionsPage() {
               {txns.canCreate && detail.direction === 'in' && !detail.voidedAt ? (
                 <button
                   type="button"
-                  className="btn btn-outline min-h-11 w-full sm:w-auto"
+                  className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-full sm:w-auto' })}
                   onClick={() => prefillRefund(detail)}
                 >
                   {labels.refundAction}
@@ -1056,7 +1058,7 @@ function WorkspaceTransactionsPage() {
               {txns.canCreate && detail.voidedAt ? (
                 <button
                   type="button"
-                  className="btn btn-outline min-h-11 w-full sm:w-auto"
+                  className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-full sm:w-auto' })}
                   onClick={() => prefillReplace(detail)}
                 >
                   {labels.replaceAction}
@@ -1079,17 +1081,17 @@ function WorkspaceTransactionsPage() {
                   <label htmlFor={`void-reason-${detail.id}`} className="mt-2 block font-medium">
                     {labels.voidReason}
                   </label>
-                  <input
+                  <Input
                     id={`void-reason-${detail.id}`}
                     name="reason"
                     type="text"
-                    className="input input-bordered mt-1 min-h-11 w-full max-w-md"
+                    className="mt-1 min-h-11 w-full max-w-md"
                   />
                   <label className="mt-3 flex min-h-11 items-center gap-2">
                     <input type="checkbox" name="confirm_void" value="yes" required className="checkbox" />
                     <span>{labels.voidConfirm}</span>
                   </label>
-                  <button type="submit" className="btn btn-error mt-2 min-h-11 w-full sm:w-auto">
+                  <button type="submit" className={buttonVariants({ variant: 'destructive', className: 'mt-2 min-h-11 w-full sm:w-auto' })}>
                     {labels.voidEntry}
                   </button>
                 </form>
@@ -1139,7 +1141,7 @@ function WorkspaceTransactionsPage() {
                 <label htmlFor="create-description" className="block font-medium">
                   {labels.description}
                 </label>
-                <input
+                <Input
                   id="create-description"
                   name="description"
                   required
@@ -1168,7 +1170,7 @@ function WorkspaceTransactionsPage() {
                 <label htmlFor="create-amount" className="block font-medium">
                   {formDraft.amountMode === 'minor' ? labels.amountMinor : labels.amountDecimal}
                 </label>
-                <input
+                <Input
                   id="create-amount"
                   name="amount"
                   required
@@ -1239,7 +1241,7 @@ function WorkspaceTransactionsPage() {
                 <label htmlFor="create-date" className="block font-medium">
                   {labels.date}
                 </label>
-                <input
+                <Input
                   id="create-date"
                   name="occurredOn"
                   type="date"
@@ -1290,17 +1292,17 @@ function WorkspaceTransactionsPage() {
                   ))}
                 </select>
                 <div className="mt-2 flex gap-2">
-                  <input
+                  <Input
                     aria-label={labels.searchClients}
                     type="search"
                     placeholder={labels.searchClients}
-                    className="input input-bordered min-h-11 w-full"
+                    className="min-h-11 w-full"
                     defaultValue={search.client_q ?? ''}
                     id="create-client-search"
                   />
                   <button
                     type="button"
-                    className="btn btn-outline min-h-11"
+                    className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}
                     onClick={() => {
                       const el = document.getElementById(
                         'create-client-search',
@@ -1322,7 +1324,7 @@ function WorkspaceTransactionsPage() {
                 <label htmlFor="create-note" className="block font-medium">
                   {labels.note}
                 </label>
-                <input
+                <Input
                   id="create-note"
                   name="note"
                   value={formDraft.note}
@@ -1331,7 +1333,7 @@ function WorkspaceTransactionsPage() {
                 />
               </div>
               <div className="sm:col-span-2">
-                <button type="submit" className="btn btn-primary min-h-11 w-full sm:w-auto">
+                <button type="submit" className={buttonVariants({ variant: 'default', className: 'min-h-11 w-full sm:w-auto' })}>
                   {labels.create}
                 </button>
               </div>

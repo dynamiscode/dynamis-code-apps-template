@@ -1,3 +1,5 @@
+import { Button, buttonVariants } from '../../../components/ui/button'
+import { Input } from '../../../components/ui/input'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
 import {
@@ -484,11 +486,11 @@ function CatalogPage() {
       </div>
       <div>
         <label htmlFor={`${props.idPrefix}-amount`} className="mt-1 block font-medium">{props.amountLabel}</label>
-        <input
+        <Input
           id={`${props.idPrefix}-amount`} name="amount" type="text" inputMode="decimal" autoComplete="off"
           value={props.draft.amount} disabled={props.draft.mode === 'manual'}
           onChange={(event) => props.onChange({ ...props.draft, amount: event.target.value })}
-          className="input input-bordered mt-1 min-h-11 w-full max-w-md"
+          className="mt-1 min-h-11 w-full max-w-md"
         />
       </div>
       <p className="text-sm opacity-80">{labels.priceHelp}</p>
@@ -500,20 +502,20 @@ function CatalogPage() {
       })}
       <div>
         <label htmlFor={`${props.idPrefix}-variant`} className="mt-1 block font-medium">{labels.variant}</label>
-        <input
+        <Input
           id={`${props.idPrefix}-variant`} name="variant" type="text" required autoComplete="off"
           value={props.draft.variant}
           onChange={(event) => props.onChange({ ...props.draft, variant: event.target.value })}
-          className="input input-bordered mt-1 min-h-11 w-full max-w-md"
+          className="mt-1 min-h-11 w-full max-w-md"
         />
       </div>
       <div>
         <label htmlFor={`${props.idPrefix}-eligibility`} className="mt-1 block font-medium">{labels.eligibility}</label>
-        <input
+        <Input
           id={`${props.idPrefix}-eligibility`} name="eligibility" type="text" autoComplete="off"
           value={props.draft.eligibility}
           onChange={(event) => props.onChange({ ...props.draft, eligibility: event.target.value })}
-          className="input input-bordered mt-1 min-h-11 w-full max-w-md"
+          className="mt-1 min-h-11 w-full max-w-md"
         />
       </div>
     </>
@@ -528,7 +530,7 @@ function CatalogPage() {
       <div className="feature-list-heading flex flex-wrap items-start justify-between gap-3">
         <h1 className="text-2xl font-bold">{search.entry && detailEntry ? detailEntry.name : labels.title}</h1>
         {!search.entry && canCreate && context?.canRead ? (
-          <a className="btn btn-primary min-h-11" href={`${basePath}?create=true`}>{labels.create}</a>
+          <a className={buttonVariants({ className: "min-h-11" })} href={`${basePath}?create=true`}>{labels.create}</a>
         ) : null}
       </div>
       <p className="text-sm opacity-80">{labels.description}</p>
@@ -559,29 +561,29 @@ function CatalogPage() {
               <h3 className="font-semibold">{labels.entryDetails}</h3>
               <div>
                 <label htmlFor="catalog-create-name" className="mt-1 block font-medium">{labels.name}</label>
-                <input
+                <Input
                   id="catalog-create-name" name="name" type="text" required autoComplete="off"
                   value={createName} onChange={(event) => setCreateName(event.target.value)}
-                  className="input input-bordered mt-1 min-h-11 w-full max-w-md"
+                  className="mt-1 min-h-11 w-full max-w-md"
                 />
               </div>
               <div>
                 <label htmlFor="catalog-create-duration" className="mt-1 block font-medium">{labels.duration}</label>
-                <input
+                <Input
                   id="catalog-create-duration" name="duration_minutes" type="number" min="1" step="1"
                   value={createDuration} onChange={(event) => setCreateDuration(event.target.value)}
-                  className="input input-bordered mt-1 min-h-11 w-full max-w-md"
+                  className="mt-1 min-h-11 w-full max-w-md"
                 />
               </div>
               <h3 className="font-semibold">{labels.firstPrice}</h3>
               <p className="text-sm opacity-80">{labels.priceHelp}</p>
               <div>
                 <label htmlFor="catalog-create-amount" className="mt-1 block font-medium">{labels.createAmount}</label>
-                <input
+                <Input
                   id="catalog-create-amount" name="amount" type="text" inputMode="decimal" autoComplete="off"
                   value={createAmount} onChange={(event) => setCreateAmount(event.target.value)}
                   aria-describedby="catalog-create-amount-help"
-                  className="input input-bordered mt-1 min-h-11 w-full max-w-md"
+                  className="mt-1 min-h-11 w-full max-w-md"
                 />
                 <p id="catalog-create-amount-help" className="mt-1 text-sm opacity-80">{labels.priceHelp}</p>
               </div>
@@ -598,11 +600,11 @@ function CatalogPage() {
                 </div>
               </details>
               <div className="flex flex-wrap gap-2">
-                <button type="submit" className="btn btn-primary min-h-11" disabled={busy !== null}>
+                <Button type="submit" className="min-h-11" disabled={busy !== null}>
                   {labels.createAction}
-                </button>
+                </Button>
                 {context?.canRead ? (
-                  <a className="btn btn-outline min-h-11" href={basePath}>{labels.cancel}</a>
+                  <a className={buttonVariants({ variant: "outline", className: "min-h-11" })} href={basePath}>{labels.cancel}</a>
                 ) : null}
               </div>
             </form>
@@ -633,7 +635,7 @@ function CatalogPage() {
               <option value="true">{labels.archived}</option>
             </select>
           </div>
-          <button type="submit" className="btn btn-primary min-h-11">{labels.open}</button>
+          <Button type="submit" className="min-h-11">{labels.open}</Button>
         </form>
       ) : null}
 
@@ -648,7 +650,7 @@ function CatalogPage() {
           <h2 className="text-xl font-semibold">{labels.emptyTitle}</h2>
           <p>{labels.emptyDescription}</p>
           {canCreate ? (
-            <a className="btn btn-primary min-h-11" href={`${basePath}?create=true`}>{labels.create}</a>
+            <a className={buttonVariants({ className: "min-h-11" })} href={`${basePath}?create=true`}>{labels.create}</a>
           ) : null}
         </section>
       ) : context?.canRead && !search.entry && visible.length === 0 ? (
@@ -686,16 +688,16 @@ function CatalogPage() {
                     </td>
                     <td>
                       <span className="flex flex-wrap gap-2">
-                        <a className="btn btn-outline btn-sm min-h-11" href={detailHref(entry)}>{labels.open}</a>
+                        <a className={buttonVariants({ variant: "outline", size: "sm", className: "min-h-11" })} href={detailHref(entry)}>{labels.open}</a>
                         {!entry.archived && canArchive ? (
-                          <button type="button" className="btn btn-outline btn-sm min-h-11" disabled={busy !== null} onClick={() => void onArchive(entry, true)}>
+                          <Button type="button" variant="outline" size="sm" className="min-h-11" disabled={busy !== null} onClick={() => void onArchive(entry, true)}>
                             {labels.archive}
-                          </button>
+                          </Button>
                         ) : null}
                         {entry.archived && canRestore ? (
-                          <button type="button" className="btn btn-outline btn-sm min-h-11" disabled={busy !== null} onClick={() => void onArchive(entry, false)}>
+                          <Button type="button" variant="outline" size="sm" className="min-h-11" disabled={busy !== null} onClick={() => void onArchive(entry, false)}>
                             {labels.restore}
-                          </button>
+                          </Button>
                         ) : null}
                       </span>
                     </td>
@@ -722,16 +724,16 @@ function CatalogPage() {
                   </dd>
                 </dl>
                 <div className="mt-3 flex flex-wrap gap-2">
-                  <a className="btn btn-outline btn-sm min-h-11" href={detailHref(entry)}>{labels.open}</a>
+                  <a className={buttonVariants({ variant: "outline", size: "sm", className: "min-h-11" })} href={detailHref(entry)}>{labels.open}</a>
                   {!entry.archived && canArchive ? (
-                    <button type="button" className="btn btn-outline btn-sm min-h-11" disabled={busy !== null} onClick={() => void onArchive(entry, true)}>
+                    <Button type="button" variant="outline" size="sm" className="min-h-11" disabled={busy !== null} onClick={() => void onArchive(entry, true)}>
                       {labels.archive}
-                    </button>
+                    </Button>
                   ) : null}
                   {entry.archived && canRestore ? (
-                    <button type="button" className="btn btn-outline btn-sm min-h-11" disabled={busy !== null} onClick={() => void onArchive(entry, false)}>
+                    <Button type="button" variant="outline" size="sm" className="min-h-11" disabled={busy !== null} onClick={() => void onArchive(entry, false)}>
                       {labels.restore}
-                    </button>
+                    </Button>
                   ) : null}
                 </div>
               </li>
@@ -755,12 +757,12 @@ function CatalogPage() {
           {canUpdate && !editingEntry ? (
             <div className="mt-3">
               <p><span className="font-medium">{labels.name}:</span> {detailEntry.name}</p>
-              <button
-                type="button" className="btn btn-sm min-h-11 mt-2" disabled={busy !== null}
+              <Button
+                type="button" variant="secondary" size="sm" className="min-h-11 mt-2" disabled={busy !== null}
                 onClick={() => openEditEntry(detailEntry)}
               >
                 {labels.editEntry}
-              </button>
+              </Button>
             </div>
           ) : null}
 
@@ -768,25 +770,25 @@ function CatalogPage() {
             <form className="mt-4 flex flex-col gap-4" noValidate onSubmit={(event) => void onEditEntry(detailEntry, event)}>
               <div>
                 <label htmlFor="catalog-entry-name" className="mt-1 block font-medium">{labels.name}</label>
-                <input
+                <Input
                   id="catalog-entry-name" name="name" type="text" required autoComplete="off"
                   value={editName} onChange={(event) => setEditName(event.target.value)}
-                  className="input input-bordered mt-1 min-h-11 w-full max-w-md"
+                  className="mt-1 min-h-11 w-full max-w-md"
                 />
               </div>
               <div>
                 <label htmlFor="catalog-entry-duration" className="mt-1 block font-medium">{labels.duration}</label>
-                <input
+                <Input
                   id="catalog-entry-duration" name="duration_minutes" type="number" min="1" step="1"
                   value={editDuration} onChange={(event) => setEditDuration(event.target.value)}
-                  className="input input-bordered mt-1 min-h-11 w-full max-w-md"
+                  className="mt-1 min-h-11 w-full max-w-md"
                 />
               </div>
               <div className="flex flex-wrap gap-2">
-                <button type="submit" className="btn btn-primary min-h-11" disabled={busy !== null}>{labels.save}</button>
-                <button type="button" className="btn btn-outline min-h-11" disabled={busy !== null} onClick={() => setEditingEntry(false)}>
+                <Button type="submit" className="min-h-11" disabled={busy !== null}>{labels.save}</Button>
+                <Button type="button" variant="outline" className="min-h-11" disabled={busy !== null} onClick={() => setEditingEntry(false)}>
                   {labels.cancel}
-                </button>
+                </Button>
               </div>
             </form>
           ) : null}
@@ -794,9 +796,9 @@ function CatalogPage() {
           <h3 className="mt-6 text-lg font-semibold">{labels.prices}</h3>
           {canPriceCreate && !detailEntry.archived && !addingPrice ? (
             <div className="mt-2">
-              <button type="button" className="btn btn-sm min-h-11" disabled={busy !== null} onClick={openAddPrice}>
+              <Button type="button" variant="secondary" size="sm" className="min-h-11" disabled={busy !== null} onClick={openAddPrice}>
                 {labels.addPrice}
-              </button>
+              </Button>
             </div>
           ) : null}
 
@@ -809,13 +811,13 @@ function CatalogPage() {
                 onChange: setNewPrice,
               })}
               <div className="flex flex-wrap gap-2">
-                <button type="submit" className="btn btn-primary min-h-11" disabled={busy !== null}>{labels.addPrice}</button>
-                <button
-                  type="button" className="btn btn-outline min-h-11" disabled={busy !== null}
+                <Button type="submit" className="min-h-11" disabled={busy !== null}>{labels.addPrice}</Button>
+                <Button
+                  type="button" variant="outline" className="min-h-11" disabled={busy !== null}
                   onClick={() => { setAddingPrice(false); setNewPrice(null) }}
                 >
                   {labels.cancel}
-                </button>
+                </Button>
               </div>
             </form>
           ) : null}
@@ -827,31 +829,31 @@ function CatalogPage() {
                 <li key={price.id} className="rounded-box border border-base-300 p-3">
                   {!draft ? <p>{priceSummary(price)}</p> : null}
                   {!draft && canPriceUpdate ? (
-                    <button
-                      type="button" className="btn btn-sm min-h-11 mt-2" disabled={busy !== null}
+                    <Button
+                      type="button" variant="secondary" size="sm" className="min-h-11 mt-2" disabled={busy !== null}
                       onClick={() => openEditPrice(price)}
                     >
                       {labels.editPrice}
-                    </button>
+                    </Button>
                   ) : null}
                   {!draft && canPriceDelete ? (
                     <>
-                      <button
-                        type="button" className="btn btn-sm btn-outline btn-error min-h-11 mt-2 ml-2"
+                      <Button
+                        type="button" variant="outline" size="sm" className="min-h-11 mt-2 ml-2 border-destructive text-destructive"
                         disabled={busy !== null} aria-expanded={confirmDeletePriceId === price.id}
                         onClick={() => setConfirmDeletePriceId(confirmDeletePriceId === price.id ? '' : price.id)}
                       >
                         {labels.deletePrice}
-                      </button>
+                      </Button>
                       {confirmDeletePriceId === price.id ? (
                         <div role="alert" className="alert alert-warning mt-3 outline-none">
                           <span>{labels.deletePriceConfirm}</span>
-                          <button type="button" className="btn btn-error min-h-11" disabled={busy !== null} onClick={() => void onDeletePrice(detailEntry, price)}>
+                          <Button type="button" variant="destructive" className="min-h-11" disabled={busy !== null} onClick={() => void onDeletePrice(detailEntry, price)}>
                             {labels.confirm}
-                          </button>
-                          <button type="button" className="btn btn-outline min-h-11" onClick={() => setConfirmDeletePriceId('')}>
+                          </Button>
+                          <Button type="button" variant="outline" className="min-h-11" onClick={() => setConfirmDeletePriceId('')}>
                             {labels.cancel}
-                          </button>
+                          </Button>
                         </div>
                       ) : null}
                     </>
@@ -866,9 +868,9 @@ function CatalogPage() {
                         onChange: (next) => setPriceDrafts((current) => ({ ...current, [price.id]: next })),
                       })}
                       <div className="flex flex-wrap gap-2">
-                        <button type="submit" className="btn btn-primary min-h-11" disabled={busy !== null}>{labels.save}</button>
-                        <button
-                          type="button" className="btn btn-outline min-h-11" disabled={busy !== null}
+                        <Button type="submit" className="min-h-11" disabled={busy !== null}>{labels.save}</Button>
+                        <Button
+                          type="button" variant="outline" className="min-h-11" disabled={busy !== null}
                           onClick={() => setPriceDrafts((current) => {
                             const next = { ...current }
                             delete next[price.id]
@@ -876,7 +878,7 @@ function CatalogPage() {
                           })}
                         >
                           {labels.cancel}
-                        </button>
+                        </Button>
                       </div>
                     </form>
                   ) : null}
@@ -888,23 +890,23 @@ function CatalogPage() {
           {(canArchive && !detailEntry.archived) || (canRestore && detailEntry.archived) || context?.canDelete ? (
             <div className="mt-6 flex flex-wrap gap-2">
               {detailEntry.archived && canRestore ? (
-                <button type="button" className="btn btn-sm min-h-11" disabled={busy !== null} onClick={() => void onArchive(detailEntry, false)}>
+                <Button type="button" variant="secondary" size="sm" className="min-h-11" disabled={busy !== null} onClick={() => void onArchive(detailEntry, false)}>
                   {labels.restore}
-                </button>
+                </Button>
               ) : null}
               {!detailEntry.archived && canArchive ? (
-                <button type="button" className="btn btn-sm min-h-11" disabled={busy !== null} onClick={() => void onArchive(detailEntry, true)}>
+                <Button type="button" variant="secondary" size="sm" className="min-h-11" disabled={busy !== null} onClick={() => void onArchive(detailEntry, true)}>
                   {labels.archive}
-                </button>
+                </Button>
               ) : null}
               {context?.canDelete ? (
-                <button
-                  type="button" className="btn btn-sm btn-outline btn-error min-h-11" disabled={busy !== null}
+                <Button
+                  type="button" variant="outline" size="sm" className="min-h-11 border-destructive text-destructive" disabled={busy !== null}
                   aria-expanded={confirmDeleteEntry}
                   onClick={() => setConfirmDeleteEntry(!confirmDeleteEntry)}
                 >
                   {labels.delete}
-                </button>
+                </Button>
               ) : null}
             </div>
           ) : null}
@@ -912,12 +914,12 @@ function CatalogPage() {
           {confirmDeleteEntry && context?.canDelete ? (
             <div role="alert" className="alert alert-warning mt-3 outline-none">
               <span>{labels.deleteConfirm}</span>
-              <button type="button" className="btn btn-error min-h-11" disabled={busy !== null} onClick={() => void onDeleteEntry(detailEntry)}>
+              <Button type="button" variant="destructive" className="min-h-11" disabled={busy !== null} onClick={() => void onDeleteEntry(detailEntry)}>
                 {labels.confirm}
-              </button>
-              <button type="button" className="btn btn-outline min-h-11" onClick={() => setConfirmDeleteEntry(false)}>
+              </Button>
+              <Button type="button" variant="outline" className="min-h-11" onClick={() => setConfirmDeleteEntry(false)}>
                 {labels.cancel}
-              </button>
+              </Button>
             </div>
           ) : null}
         </article>

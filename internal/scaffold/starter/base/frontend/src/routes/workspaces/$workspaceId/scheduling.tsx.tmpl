@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
+import { Button, buttonVariants } from '../../../components/ui/button'
+import { Input } from '../../../components/ui/input'
 import {
   bookWorkspaceScheduling,
   createWorkspaceSchedulingResource,
@@ -222,7 +224,7 @@ function SchedulingPage() {
     }
   }
 
-  const fieldClass = 'input input-bordered mt-1 min-h-11 w-full max-w-md'
+  const fieldClass = 'mt-1 min-h-11 w-full max-w-md'
   const selectClass = 'select select-bordered mt-1 min-h-11 w-full max-w-md'
 
   const userSelect = (props: { id: string; value: string; onChange: (value: string) => void }) => (
@@ -369,12 +371,12 @@ function SchedulingPage() {
             <form className="mt-4 flex flex-col gap-4" noValidate onSubmit={onZone}>
               <div>
                 <label htmlFor="scheduling-zone" className="mt-1 block font-medium">{labels.zone}</label>
-                <input
+                <Input
                   id="scheduling-zone" name="time_zone" type="text" required autoComplete="off"
                   value={zoneDraft} onChange={(e) => setZoneDraft(e.target.value)} className={fieldClass}
                 />
               </div>
-              <button type="submit" className="btn btn-primary min-h-11 w-fit" disabled={busy !== null}>{labels.save}</button>
+              <Button type="submit" className="min-h-11 w-fit" disabled={busy !== null}>{labels.save}</Button>
             </form>
           </div>
         </section>
@@ -388,13 +390,13 @@ function SchedulingPage() {
               <input type="hidden" name="csrf" value={csrf} />
               <div>
                 <label htmlFor="scheduling-create-name" className="mt-1 block font-medium">{labels.name}</label>
-                <input
+                <Input
                   id="scheduling-create-name" name="name" type="text" required autoComplete="off"
                   value={createName} onChange={(e) => setCreateName(e.target.value)} className={fieldClass}
                 />
               </div>
               {userSelect({ id: 'scheduling-create-user', value: createUser, onChange: setCreateUser })}
-              <button type="submit" className="btn btn-primary min-h-11 w-fit" disabled={busy !== null}>{labels.create}</button>
+              <Button type="submit" className="min-h-11 w-fit" disabled={busy !== null}>{labels.create}</Button>
             </form>
           </div>
         </section>
@@ -407,20 +409,20 @@ function SchedulingPage() {
             <form className="mt-4 flex flex-col gap-4" noValidate onSubmit={onTarget}>
               <div>
                 <label htmlFor="scheduling-target-id" className="mt-1 block font-medium">{`${labels.name} ID`}</label>
-                <input
+                <Input
                   id="scheduling-target-id" name="resource_id" type="text" required autoComplete="off"
                   value={targetId} onChange={(e) => setTargetId(e.target.value)} className={fieldClass}
                 />
               </div>
               <div>
                 <label htmlFor="scheduling-target-name" className="mt-1 block font-medium">{labels.name}</label>
-                <input
+                <Input
                   id="scheduling-target-name" name="name" type="text" required autoComplete="off"
                   value={targetName} onChange={(e) => setTargetName(e.target.value)} className={fieldClass}
                 />
               </div>
               {userSelect({ id: 'scheduling-target-user', value: targetUser, onChange: setTargetUser })}
-              <button type="submit" className="btn btn-primary min-h-11 w-fit" disabled={busy !== null}>{labels.save}</button>
+              <Button type="submit" className="min-h-11 w-fit" disabled={busy !== null}>{labels.save}</Button>
             </form>
           </div>
         </section>
@@ -451,7 +453,7 @@ function SchedulingPage() {
                               </p>
                               {booking.history.length > 0 ? (
                                 <details>
-                                  <summary className="btn btn-outline btn-sm min-h-11">{labels.history}</summary>
+                                  <summary className={buttonVariants({ variant: 'outline', size: 'sm', className: 'min-h-11' })}>{labels.history}</summary>
                                   <ul className="mt-2 flex flex-col gap-1">
                                     {booking.history.map((move, index) => (
                                       <li key={index} className="break-words">
@@ -477,15 +479,15 @@ function SchedulingPage() {
                                     <label htmlFor={`booking-start-${booking.id}`} className="block font-medium">
                                       {`${labels.start} (${zone})`}
                                     </label>
-                                    <input
+                                    <Input
                                       id={`booking-start-${booking.id}`} name="start" type="datetime-local" required
                                       value={moveStart[booking.id] ?? booking.startInput}
                                       onChange={(e) => setMoveStart((prev) => ({ ...prev, [booking.id]: e.target.value }))}
-                                      className="input input-bordered mt-1 min-h-11 w-full max-w-xs"
+                                      className="mt-1 min-h-11 w-full max-w-xs"
                                     />
                                   </div>
-                                  <button type="submit" className="btn btn-sm min-h-11" disabled={busy !== null}>{labels.move}</button>
-                                  <a className="btn btn-sm min-h-11" href={`/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`}>{labels.cancel}</a>
+                                  <Button type="submit" variant="secondary" size="sm" className="min-h-11" disabled={busy !== null}>{labels.move}</Button>
+                                  <a className={buttonVariants({ variant: 'secondary', size: 'sm', className: 'min-h-11' })} href={`/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`}>{labels.cancel}</a>
                                 </form>
                               ) : null}
                               {context.canUpdateBooking && context.canChangeEngagement && engagements.length > 0 && enabled ? (
@@ -495,14 +497,14 @@ function SchedulingPage() {
                                     value: engagementChoice[booking.id] ?? booking.engagementId ?? '',
                                     onChange: (value) => setEngagementChoice((prev) => ({ ...prev, [booking.id]: value })),
                                   })}
-                                  <button type="submit" className="btn btn-sm min-h-11" disabled={busy !== null}>{labels.save}</button>
+                                  <Button type="submit" variant="secondary" size="sm" className="min-h-11" disabled={busy !== null}>{labels.save}</Button>
                                 </form>
                               ) : null}
                               {booking.canStatus && enabled ? (
                                 <div className="flex flex-wrap gap-2">
-                                  <button type="button" className="btn btn-sm min-h-11" disabled={busy !== null} onClick={() => onStatus(resource.id, booking.id, 'done')}>{labels.done}</button>
-                                  <button type="button" className="btn btn-sm min-h-11" disabled={busy !== null} onClick={() => onStatus(resource.id, booking.id, 'cancelled')}>{labels.cancelled}</button>
-                                  <button type="button" className="btn btn-sm min-h-11" disabled={busy !== null} onClick={() => onStatus(resource.id, booking.id, 'no-show')}>{labels.noShow}</button>
+                                  <Button type="button" variant="secondary" size="sm" className="min-h-11" disabled={busy !== null} onClick={() => onStatus(resource.id, booking.id, 'done')}>{labels.done}</Button>
+                                  <Button type="button" variant="secondary" size="sm" className="min-h-11" disabled={busy !== null} onClick={() => onStatus(resource.id, booking.id, 'cancelled')}>{labels.cancelled}</Button>
+                                  <Button type="button" variant="secondary" size="sm" className="min-h-11" disabled={busy !== null} onClick={() => onStatus(resource.id, booking.id, 'no-show')}>{labels.noShow}</Button>
                                 </div>
                               ) : null}
                             </li>
@@ -514,7 +516,7 @@ function SchedulingPage() {
 
                   {canCreateBooking ? (
                     <details>
-                      <summary className="btn btn-sm min-h-11 w-fit">{labels.book}</summary>
+                      <summary className={buttonVariants({ variant: 'secondary', size: 'sm', className: 'min-h-11 w-fit' })}>{labels.book}</summary>
                       <form className="mt-4 flex flex-col gap-4" noValidate onSubmit={(e) => onBook(e, resource)}>
                         <div>
                           <label htmlFor={`booking-entry-${resource.id}`} className="mt-1 block font-medium">{labels.entry}</label>
@@ -540,14 +542,14 @@ function SchedulingPage() {
                           <label htmlFor={`booking-new-start-${resource.id}`} className="mt-1 block font-medium">
                             {`${labels.start} (${zone})`}
                           </label>
-                          <input
+                          <Input
                             id={`booking-new-start-${resource.id}`} name="start" type="datetime-local" required
                             value={bookingStart[resource.id] ?? ''}
                             onChange={(e) => setBookingStart((prev) => ({ ...prev, [resource.id]: e.target.value }))}
                             className={fieldClass}
                           />
                         </div>
-                        <button type="submit" className="btn btn-primary min-h-11 w-fit" disabled={busy !== null}>{labels.book}</button>
+                        <Button type="submit" className="min-h-11 w-fit" disabled={busy !== null}>{labels.book}</Button>
                       </form>
                     </details>
                   ) : null}
@@ -590,11 +592,11 @@ function SchedulingPage() {
 
                   {canUpdateResource ? (
                     <details>
-                      <summary className="btn btn-sm min-h-11 w-fit">{labels.edit}</summary>
+                      <summary className={buttonVariants({ variant: 'secondary', size: 'sm', className: 'min-h-11 w-fit' })}>{labels.edit}</summary>
                       <form className="mt-4 flex flex-col gap-4" noValidate onSubmit={(e) => onEdit(e, resource)}>
                         <div>
                           <label htmlFor={`scheduling-edit-name-${resource.id}`} className="mt-1 block font-medium">{labels.name}</label>
-                          <input
+                          <Input
                             id={`scheduling-edit-name-${resource.id}`} name="name" type="text" required autoComplete="off"
                             value={editName[resource.id] ?? resource.name}
                             onChange={(e) => setEditName((prev) => ({ ...prev, [resource.id]: e.target.value }))}
@@ -606,7 +608,7 @@ function SchedulingPage() {
                           value: editUser[resource.id] ?? resource.userId ?? '',
                           onChange: (value) => setEditUser((prev) => ({ ...prev, [resource.id]: value })),
                         })}
-                        <button type="submit" className="btn btn-primary min-h-11 w-fit" disabled={busy !== null}>{labels.save}</button>
+                        <Button type="submit" className="min-h-11 w-fit" disabled={busy !== null}>{labels.save}</Button>
                       </form>
                     </details>
                   ) : null}
@@ -637,7 +639,7 @@ function HoursEditor(props: {
 
   return (
     <details>
-      <summary className="btn btn-sm min-h-11 w-fit">{labels.editHours}</summary>
+      <summary className={buttonVariants({ variant: 'secondary', size: 'sm', className: 'min-h-11 w-fit' })}>{labels.editHours}</summary>
       <form
         className="mt-4 flex flex-col gap-4"
         noValidate
@@ -664,23 +666,23 @@ function HoursEditor(props: {
             </div>
             <div>
               <label htmlFor={`scheduling-hours-${props.resourceId}-${index}-start`} className="block font-medium">{labels.start}</label>
-              <input
+              <Input
                 id={`scheduling-hours-${props.resourceId}-${index}-start`} name="start" type="time"
                 value={row.start} onChange={(e) => update(index, { start: e.target.value })}
-                className="input input-bordered mt-1 min-h-11 w-full max-w-xs"
+                className="mt-1 min-h-11 w-full max-w-xs"
               />
             </div>
             <div>
               <label htmlFor={`scheduling-hours-${props.resourceId}-${index}-end`} className="block font-medium">{labels.end}</label>
-              <input
+              <Input
                 id={`scheduling-hours-${props.resourceId}-${index}-end`} name="end" type="time"
                 value={row.end} onChange={(e) => update(index, { end: e.target.value })}
-                className="input input-bordered mt-1 min-h-11 w-full max-w-xs"
+                className="mt-1 min-h-11 w-full max-w-xs"
               />
             </div>
           </fieldset>
         ))}
-        <button type="submit" className="btn btn-primary min-h-11 w-fit" disabled={props.disabled}>{labels.save}</button>
+        <Button type="submit" className="min-h-11 w-fit" disabled={props.disabled}>{labels.save}</Button>
       </form>
     </details>
   )
