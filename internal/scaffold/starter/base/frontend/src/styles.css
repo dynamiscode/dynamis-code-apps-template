@@ -172,6 +172,18 @@ body {
   border-top: 1px solid var(--border-color);
 }
 
+/* Skip link: visually hidden until focused, then first in tab order. */
+.skip-link {
+  position: absolute;
+  left: 0.75rem;
+  top: -4rem;
+  z-index: 60;
+  transition: top 0.15s ease-out;
+}
+.skip-link:focus-visible {
+  top: 0.75rem;
+}
+
 *:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
