@@ -138,12 +138,11 @@ function WorkspaceAuditHistoryPage() {
         <>
           <p id="audit-table-scroll-help">{labels.scrollHelp}</p>
           <div
-            className="table-scroll"
+            className="max-w-full overflow-x-auto"
             role="region"
             tabIndex={0}
             aria-label={labels.title}
             aria-describedby="audit-table-scroll-help"
-            style={{ overflowX: 'auto' }}
           >
             <table className="w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr:not(:last-child)]:border-b [&_tr]:border-border">
               <caption className="sr-only">{labels.title}</caption>

@@ -265,7 +265,6 @@ function IntakeForm({ consentText }: { consentText: string }) {
                   }}
                   className="mt-0.5 shrink-0"
                   id="consent"
-                  type="checkbox"
                   name="consent"
                   required
                   aria-invalid={consentError.invalid}

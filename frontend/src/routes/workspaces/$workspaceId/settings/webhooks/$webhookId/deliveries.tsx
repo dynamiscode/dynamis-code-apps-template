@@ -128,12 +128,11 @@ function WebhookDeliveriesPage() {
         <>
           <p id="webhook-deliveries-scroll-help">{labels.scrollHelp}</p>
           <div
-            className="table-scroll"
+            className="max-w-full overflow-x-auto"
             role="region"
             tabIndex={0}
             aria-label={labels.history}
             aria-describedby="webhook-deliveries-scroll-help"
-            style={{ overflowX: 'auto' }}
           >
             <table className="w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr:not(:last-child)]:border-b [&_tr]:border-border">
               <caption className="sr-only">{labels.history}</caption>
@@ -141,8 +140,8 @@ function WebhookDeliveriesPage() {
                 <tr>
                   <th scope="col">{labels.event}</th>
                   <th scope="col">{labels.status}</th>
-                  <th scope="col" className="num">{labels.attempts}</th>
-                  <th scope="col" className="num">{labels.httpStatus}</th>
+                  <th scope="col" className="text-right tabular-nums">{labels.attempts}</th>
+                  <th scope="col" className="text-right tabular-nums">{labels.httpStatus}</th>
                   <th scope="col">{labels.created}</th>
                   <th scope="col">{labels.delivered}</th>
                   <th scope="col">{labels.error}</th>

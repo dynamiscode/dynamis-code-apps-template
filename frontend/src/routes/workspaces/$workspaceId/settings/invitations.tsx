@@ -453,7 +453,7 @@ function WorkspaceInvitationsPage() {
               <>
                 <p id="invitation-table-scroll-help" className="mt-2 text-sm opacity-80">{labels.tableScroll}</p>
                 <div
-                  className="table-wrap mt-4 overflow-x-auto"
+                  className="mt-4 max-w-full overflow-x-auto"
                   tabIndex={0} role="region" aria-labelledby="invitation-list-title"
                   aria-describedby="invitation-table-scroll-help"
                 >

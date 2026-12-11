@@ -306,7 +306,7 @@ function PresetInvitationPage() {
                 applyPreset(preset)
               }}>{labels.load}</button>
             </div>
-            <label className="label cursor-pointer justify-start gap-2">
+            <label className="flex cursor-pointer items-center justify-start gap-2">
               <Checkbox checked={confirmReplace} onChange={(event) => setConfirmReplace(event.target.checked)} />
               <span>{labels.replaceConfirm}</span>
             </label>
@@ -326,7 +326,7 @@ function PresetInvitationPage() {
                 <fieldset key={category} className="flex flex-col gap-2 rounded-sm border border-border p-3">
                   <legend className="px-1">{labels[category]}</legend>
                   {grantKeys.filter(([key]) => key.startsWith(category)).map(([key, label]) => (
-                    <label key={key} className="label cursor-pointer justify-start gap-2">
+                    <label key={key} className="flex cursor-pointer items-center justify-start gap-2">
                       <Checkbox checked={grants[key]}
                         onChange={(event) => setGrants((current) => ({ ...current, [key]: event.target.checked }))} />
                       <span>{label}</span>
