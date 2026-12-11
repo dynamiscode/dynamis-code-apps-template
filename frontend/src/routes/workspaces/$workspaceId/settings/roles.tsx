@@ -1,3 +1,4 @@
+import { buttonVariants } from '../../../../components/ui/button'
 import { Outlet, createFileRoute, getRouteApi, useMatches } from '@tanstack/react-router'
 import { loadWorkspaceRoles } from '../../../../server/workspace-roles'
 import type { WorkspaceRoleSummary } from '../../../../server/private-ui-types'
@@ -100,7 +101,7 @@ function WorkspaceRolesPage() {
       <p className="settings-intro">{labels.description}</p>
       {data.roles.canCreate ? (
         <p className="mt-3">
-          <a className="btn btn-primary min-h-11" href={`/workspaces/${data.roles.workspaceId}/settings/roles/new`}>
+          <a className={buttonVariants({ className: 'min-h-11' })} href={`/workspaces/${data.roles.workspaceId}/settings/roles/new`}>
             {labels.create}
           </a>
         </p>

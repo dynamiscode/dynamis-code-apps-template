@@ -1,3 +1,6 @@
+import { Button, buttonVariants } from '../../../../components/ui/button'
+import { Input } from '../../../../components/ui/input'
+import { Textarea } from '../../../../components/ui/textarea'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi } from '@tanstack/react-router'
 import {
@@ -239,10 +242,10 @@ function IntakeSettingsPage() {
             <>
               <p className="mt-4">{labels.copy}</p>
               <p className="mt-2">
-                <input
+                <Input
                   ref={linkRef}
                   id="intake-link"
-                  className="input input-bordered w-full min-h-11"
+                  className="w-full min-h-11"
                   aria-label={labels.link}
                   readOnly
                   value={context.publicLink}
@@ -250,11 +253,11 @@ function IntakeSettingsPage() {
               </p>
               {formUsable ? (
                 <div className="mt-4 flex flex-wrap items-center gap-3">
-                  <button type="button" className="btn btn-primary min-h-11" onClick={onCopy}>
+                  <Button type="button" className="min-h-11" onClick={onCopy}>
                     {labels.copyButton}
-                  </button>
+                  </Button>
                   <span role="status" aria-live="polite">{copied ? labels.copied : ''}</span>
-                  <a className="btn btn-outline min-h-11" href={context.publicLink} target="_blank" rel="noopener noreferrer">
+                  <a className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} href={context.publicLink} target="_blank" rel="noopener noreferrer">
                     {labels.testLink}
                   </a>
                 </div>
@@ -274,7 +277,7 @@ function IntakeSettingsPage() {
           <form method="post" onSubmit={onSaveConsent} aria-busy={busyAction === 'consent'} className="mt-4">
             <p id="intake-consent-help">{labels.consentHelp}</p>
             <label htmlFor="intake-consent" className="mt-4 block font-medium">{labels.consent}</label>
-            <textarea
+            <Textarea
               id="intake-consent"
               name="consent"
               required
@@ -284,7 +287,7 @@ function IntakeSettingsPage() {
               disabled={busy}
               onChange={(event) => setConsent(event.target.value)}
               aria-describedby="intake-consent-help"
-              className="textarea textarea-bordered mt-1 w-full"
+              className="mt-1 w-full"
             />
             {context.consentText ? (
               <>
@@ -293,31 +296,31 @@ function IntakeSettingsPage() {
               </>
             ) : null}
             <div className="mt-6 flex flex-wrap gap-3">
-              <button
+              <Button
                 type="submit"
                 disabled={busy}
-                className={context.active ? 'btn btn-primary min-h-11' : 'btn btn-outline min-h-11'}
+                variant={context.active ? 'default' : 'outline'} className="min-h-11"
               >
                 {busyAction === 'consent' ? labels.saving : labels.save}
-              </button>
+              </Button>
               {context.active ? (
-                <button
+                <Button
                   type="button"
                   disabled={busy}
                   onClick={() => setConfirmAction('rotate')}
-                  className="btn btn-outline btn-error min-h-11"
+                  variant="outline" className="min-h-11 border-error text-error hover:text-error"
                 >
                   {labels.rotate}
-                </button>
+                </Button>
               ) : (
-                <button
+                <Button
                   type="button"
                   disabled={busy}
                   onClick={() => void run('create', { consentText: consent })}
-                  className="btn btn-primary min-h-11"
+                  className="min-h-11"
                 >
                   {busyAction === 'create' ? labels.creating : labels.create}
-                </button>
+                </Button>
               )}
             </div>
           </form>
@@ -326,38 +329,38 @@ function IntakeSettingsPage() {
             <div ref={confirmRef} tabIndex={-1} role="alert" className="alert alert-warning mt-6 outline-none">
               <span>{confirmAction === 'rotate' ? labels.rotateConfirm : labels.disableConfirm}</span>
               <div className="flex flex-wrap gap-3">
-                <button
+                <Button
                   type="button"
                   disabled={busy}
                   onClick={() => void run(confirmAction, confirmAction === 'rotate' ? { consentText: consent, confirmed: true } : { confirmed: true })}
-                  className="btn btn-error min-h-11"
+                  variant="destructive" className="min-h-11"
                 >
                   {confirmAction === 'rotate'
                     ? (busyAction === 'rotate' ? labels.rotating : labels.confirmRotate)
                     : (busyAction === 'disable' ? labels.disabling : labels.confirmDisable)}
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
                   disabled={busy}
                   onClick={() => setConfirmAction(null)}
-                  className="btn btn-outline min-h-11"
+                  variant="outline" className="min-h-11"
                 >
                   {labels.cancel}
-                </button>
+                </Button>
               </div>
             </div>
           ) : null}
 
           {context.active ? (
             <div className="mt-6">
-              <button
+              <Button
                 type="button"
                 disabled={busy}
                 onClick={() => setConfirmAction('disable')}
-                className="btn btn-outline btn-error min-h-11"
+                variant="outline" className="min-h-11 border-error text-error hover:text-error"
               >
                 {labels.disable}
-              </button>
+              </Button>
             </div>
           ) : null}
         </div>
@@ -368,8 +371,8 @@ function IntakeSettingsPage() {
           <h2 id="intake-delivery-title" className="text-lg font-semibold">{labels.delivery}</h2>
           <p className="mt-4">{labels.deliveryHelp}</p>
           <div className="mt-4 flex flex-wrap gap-3">
-            <a className="btn btn-outline min-h-11" href={`/workspaces/${workspaceId}/settings/email`}>{labels.emailSettings}</a>
-            <a className="btn btn-outline min-h-11" href={`/workspaces/${workspaceId}/clients`}>{labels.viewClients}</a>
+            <a className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} href={`/workspaces/${workspaceId}/settings/email`}>{labels.emailSettings}</a>
+            <a className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} href={`/workspaces/${workspaceId}/clients`}>{labels.viewClients}</a>
           </div>
         </div>
       </section>

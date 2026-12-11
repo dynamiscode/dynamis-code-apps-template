@@ -6,6 +6,8 @@ import { acknowledgeFileUpload, cancelFileUpload } from '../../../../server/file
 import { loadWorkspaceListViews, resolveDefaultListView } from '../../../../server/list-views'
 import { ListViewSwitcher } from '../../../../components/ListViewSwitcher'
 import type { ListViewsContext } from '../../../../server/private-ui-types'
+import { Button, buttonVariants } from '../../../../components/ui/button'
+import { Input } from '../../../../components/ui/input'
 
 type Locale = 'en' | 'es'
 
@@ -406,12 +408,12 @@ function FilesPage() {
               <p>{recoveryText}</p>
               {recovery.state === 'pending' ? (
                 <div className="flex flex-wrap gap-3">
-                  <a className="btn min-h-11" href={pagePath}>{labels.checkUpload}</a>
+                  <a className={buttonVariants({ variant: 'secondary', className: 'min-h-11' })} href={pagePath}>{labels.checkUpload}</a>
                   <form method="post" action={`${pagePath}/actions`} onSubmit={(event) => { event.preventDefault(); void act('cancel') }}>
                     <input type="hidden" name="csrf" value={csrf} />
                     <input type="hidden" name="fileId" value={recovery.fileId} />
                     <input type="hidden" name="action" value="cancel" />
-                    <button type="submit" className="btn min-h-11" disabled={busy}>{labels.cancelUpload}</button>
+                    <Button type="submit" variant="secondary" className="min-h-11" disabled={busy}>{labels.cancelUpload}</Button>
                   </form>
                 </div>
               ) : (
@@ -419,7 +421,7 @@ function FilesPage() {
                   <input type="hidden" name="csrf" value={csrf} />
                   <input type="hidden" name="fileId" value={recovery.fileId} />
                   <input type="hidden" name="action" value="acknowledge" />
-                  <button type="submit" className="btn min-h-11 self-start" disabled={busy}>{labels.done}</button>
+                  <Button type="submit" variant="secondary" className="min-h-11 self-start" disabled={busy}>{labels.done}</Button>
                 </form>
               )}
             </div>
@@ -436,9 +438,9 @@ function FilesPage() {
                 <p role="status" aria-live="polite">{labels.uploading}</p>
               </>
             ) : null}
-            <button type="submit" className="btn btn-primary min-h-11 self-start" disabled={busy} aria-busy={busy}>
+            <Button type="submit" className="min-h-11 self-start" disabled={busy} aria-busy={busy}>
               {busy ? labels.uploading : labels.upload}
-            </button>
+            </Button>
           </form>
         </section>
       ) : null}
@@ -450,26 +452,26 @@ function FilesPage() {
           <form method="get" action={pagePath} className="flex flex-col gap-3" aria-label={labels.filterLegend}>
             <div>
               <label htmlFor="file-q" className="block font-medium">{labels.search}</label>
-              <input
+              <Input
                 id="file-q"
                 name="q"
                 type="search"
                 defaultValue={context.search}
-                className="input input-bordered mt-1 min-h-11 w-full sm:w-auto"
+                className="mt-1 min-h-11 w-full sm:w-auto"
               />
             </div>
             <div className="flex flex-wrap items-end gap-3">
               <div>
                 <label htmlFor="file-mime" className="block font-medium">{labels.type}</label>
-                <input id="file-mime" name="mime" type="text" defaultValue={context.mime} className="input input-bordered mt-1 min-h-11 w-full sm:w-auto" />
+                <Input id="file-mime" name="mime" type="text" defaultValue={context.mime} className="mt-1 min-h-11 w-full sm:w-auto" />
               </div>
               <div>
                 <label htmlFor="file-min-size" className="block font-medium">{labels.minSize}</label>
-                <input id="file-min-size" name="min_size" type="number" min={0} defaultValue={context.minSize ?? ''} className="input input-bordered mt-1 min-h-11 w-full sm:w-40" />
+                <Input id="file-min-size" name="min_size" type="number" min={0} defaultValue={context.minSize ?? ''} className="mt-1 min-h-11 w-full sm:w-40" />
               </div>
               <div>
                 <label htmlFor="file-max-size" className="block font-medium">{labels.maxSize}</label>
-                <input id="file-max-size" name="max_size" type="number" min={0} defaultValue={context.maxSize ?? ''} className="input input-bordered mt-1 min-h-11 w-full sm:w-40" />
+                <Input id="file-max-size" name="max_size" type="number" min={0} defaultValue={context.maxSize ?? ''} className="mt-1 min-h-11 w-full sm:w-40" />
               </div>
               <div>
                 <label htmlFor="file-match" className="block font-medium">{labels.filterLegend}</label>
@@ -478,7 +480,7 @@ function FilesPage() {
                   <option value="any">{labels.matchAny}</option>
                 </select>
               </div>
-              <button type="submit" className="btn btn-outline min-h-11 w-full sm:w-auto">{labels.apply}</button>
+              <Button type="submit" variant="outline" className="min-h-11 w-full sm:w-auto">{labels.apply}</Button>
             </div>
             {hasFilters ? (
               <p>
@@ -503,7 +505,7 @@ function FilesPage() {
                 <h3 className="text-xl font-semibold">{labels.emptyTitle}</h3>
                 <p>{labels.emptyDescription}</p>
                 {context.canUpload ? (
-                  <a className="btn btn-primary min-h-11" href="#file-upload-heading">{labels.upload}</a>
+                  <a className={buttonVariants({ className: 'min-h-11' })} href="#file-upload-heading">{labels.upload}</a>
                 ) : null}
               </div>
             )
@@ -541,14 +543,14 @@ function FilesPage() {
                       ))}
                       <td>
                         <div className="flex flex-wrap gap-2">
-                          <a className="btn btn-outline min-h-11" href={`${pagePath}/${encodeURIComponent(file.id)}/download`} aria-label={`${labels.download}: ${file.name}`}>
+                          <a className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} href={`${pagePath}/${encodeURIComponent(file.id)}/download`} aria-label={`${labels.download}: ${file.name}`}>
                             {labels.download}
                           </a>
-                          <a className="btn btn-ghost min-h-11 content-center" href={`${pagePath}/${encodeURIComponent(file.id)}/versions`}>
+                          <a className={buttonVariants({ variant: 'ghost', className: 'min-h-11 content-center' })} href={`${pagePath}/${encodeURIComponent(file.id)}/versions`}>
                             {labels.versions}
                           </a>
                           {context.canUpload ? (
-                            <a className="btn btn-ghost min-h-11 content-center" href={`${pagePath}/${encodeURIComponent(file.id)}/copy`}>
+                            <a className={buttonVariants({ variant: 'ghost', className: 'min-h-11 content-center' })} href={`${pagePath}/${encodeURIComponent(file.id)}/copy`}>
                               {labels.copy}
                             </a>
                           ) : null}
@@ -564,17 +566,17 @@ function FilesPage() {
           {context.total > 0 ? (
             <nav className="flex flex-wrap items-center gap-3" aria-label={labels.recent}>
               {page > 1 ? (
-                <a className="btn btn-outline min-h-11 content-center" href={hrefFor(pagePath, search, { page: page - 1 })}>{labels.previous}</a>
+                <a className={buttonVariants({ variant: 'outline', className: 'min-h-11 content-center' })} href={hrefFor(pagePath, search, { page: page - 1 })}>{labels.previous}</a>
               ) : (
-                <span className="btn btn-outline min-h-11 btn-disabled" aria-disabled="true">{labels.previous}</span>
+                <span className={buttonVariants({ variant: 'outline', className: 'pointer-events-none min-h-11 opacity-50' })} aria-disabled="true">{labels.previous}</span>
               )}
               <span role="status" className="text-sm">
                 {labels.pageOf.replace('{page}', String(page)).replace('{pages}', String(pageCount))}
               </span>
               {page < pageCount ? (
-                <a className="btn btn-outline min-h-11 content-center" href={hrefFor(pagePath, search, { page: page + 1 })}>{labels.next}</a>
+                <a className={buttonVariants({ variant: 'outline', className: 'min-h-11 content-center' })} href={hrefFor(pagePath, search, { page: page + 1 })}>{labels.next}</a>
               ) : (
-                <span className="btn btn-outline min-h-11 btn-disabled" aria-disabled="true">{labels.next}</span>
+                <span className={buttonVariants({ variant: 'outline', className: 'pointer-events-none min-h-11 opacity-50' })} aria-disabled="true">{labels.next}</span>
               )}
               <form method="get" action={pagePath} className="ml-auto flex items-end gap-2">
                 <div>
@@ -591,7 +593,7 @@ function FilesPage() {
                 {search.max_size !== undefined ? <input type="hidden" name="max_size" value={search.max_size} /> : null}
                 {search.sort ? <input type="hidden" name="sort" value={search.sort} /> : null}
                 {search.match ? <input type="hidden" name="match" value={search.match} /> : null}
-                <button type="submit" className="btn btn-outline min-h-11">{labels.apply}</button>
+                <Button type="submit" variant="outline" className="min-h-11">{labels.apply}</Button>
               </form>
             </nav>
           ) : null}

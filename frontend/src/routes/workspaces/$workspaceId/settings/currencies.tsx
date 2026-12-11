@@ -1,3 +1,5 @@
+import { Button, buttonVariants } from '../../../../components/ui/button'
+import { Input } from '../../../../components/ui/input'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, useRouter } from '@tanstack/react-router'
 import { loadWorkspaceCurrencies, saveWorkspaceCurrencies } from '../../../../server/workspace-currencies'
@@ -176,7 +178,7 @@ function CurrencySettingsPage() {
     <div className="flex flex-col gap-8">
       {context.canReadWorkspace ? (
         <p>
-          <a className="btn btn-outline min-h-11" href={`${base}/settings/general`}>{labels.back}</a>
+          <a className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} href={`${base}/settings/general`}>{labels.back}</a>
         </p>
       ) : null}
 
@@ -222,12 +224,12 @@ function CurrencySettingsPage() {
         <div className="card bg-base-100 shadow-xl">
           <div className="card-body p-6 sm:p-8">
             <label htmlFor="currency-search" className="block font-medium">{labels.search}</label>
-            <input
+            <Input
               id="currency-search"
               type="search"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              className="input input-bordered mt-1 min-h-11 w-full max-w-md"
+              className="mt-1 min-h-11 w-full max-w-md"
             />
           </div>
         </div>
@@ -299,9 +301,9 @@ function CurrencySettingsPage() {
                     {labels.makeNewDefault}
                   </label>
                 </fieldset>
-                <button type="submit" disabled={saving} className="btn btn-primary min-h-11 w-full sm:w-auto">
+                <Button type="submit" disabled={saving} className="min-h-11 w-full sm:w-auto">
                   {saving ? labels.saving : labels.save}
-                </button>
+                </Button>
               </>
             ) : null}
           </div>

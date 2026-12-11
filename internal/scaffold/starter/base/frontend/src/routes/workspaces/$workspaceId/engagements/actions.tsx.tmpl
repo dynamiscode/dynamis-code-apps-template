@@ -1,3 +1,6 @@
+import { NativeSelect as ShadcnNativeSelect } from '../../../../components/ui/native-select'
+import { Input as ShadcnInput } from '../../../../components/ui/input'
+import { buttonVariants } from '../../../../components/ui/button'
 import { useEffect, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
 import { loadDueActions, type DueActionsFilter } from '../../../../server/engagement-actions'
@@ -200,7 +203,7 @@ function DueActionsPage() {
             key={f || 'urgent'}
             href={hrefFor({ filter: f, page: 1 })}
             aria-current={f === search.filter ? 'page' : undefined}
-            className={f === search.filter ? 'btn btn-primary min-h-11' : 'btn btn-outline min-h-11'}
+            className={buttonVariants({ variant: f === search.filter ? 'default' : 'outline', className: 'min-h-11' })}
           >
             {labels[FILTER_LABEL[f]]}
           </a>
@@ -215,9 +218,9 @@ function DueActionsPage() {
         <input type="hidden" name="filter" value={search.filter} />
         <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm font-medium sm:flex-none">
           {labels.owner}
-          <select
+          <ShadcnNativeSelect
             name="owner"
-            className="select select-bordered min-h-11 w-full sm:w-56"
+            className="min-h-11 w-full sm:w-56"
             value={ownerDraft}
             onChange={(event) => setOwnerDraft(event.target.value)}
           >
@@ -228,9 +231,9 @@ function DueActionsPage() {
                 {member.email}
               </option>
             ))}
-          </select>
+          </ShadcnNativeSelect>
         </label>
-        <button type="submit" className="btn btn-primary min-h-11">
+        <button type="submit" className={buttonVariants({ variant: 'default', className: 'min-h-11' })}>
           {labels.apply}
         </button>
       </form>
@@ -255,10 +258,10 @@ function DueActionsPage() {
               </>
             )}
             <div className="flex flex-wrap gap-2">
-              <a className="btn btn-outline min-h-11" href={hrefFor({ filter: 'upcoming', page: 1 })}>
+              <a className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} href={hrefFor({ filter: 'upcoming', page: 1 })}>
                 {labels.filterUpcoming}
               </a>
-              <a className="btn btn-outline min-h-11" href={hrefFor({ filter: 'undated', page: 1 })}>
+              <a className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} href={hrefFor({ filter: 'undated', page: 1 })}>
                 {labels.filterUndated}
               </a>
             </div>
@@ -270,7 +273,7 @@ function DueActionsPage() {
               const isCompleted = entry.historyId !== 0
               return (
                 <li key={`${entry.engagementId}:${entry.historyId}`} className="border-b border-base-300 py-4">
-                  <a className="btn btn-outline h-auto min-h-11 whitespace-normal" href={detailHref}>
+                  <a className={buttonVariants({ variant: 'outline', className: 'h-auto min-h-11 whitespace-normal' })} href={detailHref}>
                     {entry.actionText}
                   </a>
                   <p className="mt-2 text-sm">
@@ -310,17 +313,17 @@ function DueActionsPage() {
                             htmlFor={`reschedule-${entry.engagementId}`}
                           >
                             {labels.rescheduleDate}: {entry.actionText}
-                            <input
+                            <ShadcnInput
                               id={`reschedule-${entry.engagementId}`}
                               name="dueDate"
                               type="date"
                               defaultValue={entry.dueDate}
-                              className="input input-bordered min-h-11 w-full sm:w-48"
+                              className="min-h-11 w-full sm:w-48"
                             />
                           </label>
                           <button
                             type="submit"
-                            className="btn btn-outline min-h-11"
+                            className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}
                           >
                             {labels.reschedule}
                           </button>
@@ -337,7 +340,7 @@ function DueActionsPage() {
                         <input type="hidden" name="page" value={search.page} />
                         <button
                           type="submit"
-                          className="btn btn-outline min-h-11"
+                          className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}
                           aria-label={`${isCompleted ? labels.reopen : labels.complete}: ${entry.actionText}`}
                         >
                           {isCompleted ? labels.reopen : labels.complete}
@@ -354,12 +357,12 @@ function DueActionsPage() {
 
       <nav aria-label={labels.pagination} className="flex flex-wrap gap-2">
         {search.page > 1 ? (
-          <a className="btn btn-outline min-h-11" href={hrefFor({ page: search.page - 1 })}>
+          <a className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} href={hrefFor({ page: search.page - 1 })}>
             {labels.previous}
           </a>
         ) : null}
         {queue?.hasMore ? (
-          <a className="btn btn-outline min-h-11" href={hrefFor({ page: search.page + 1 })}>
+          <a className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} href={hrefFor({ page: search.page + 1 })}>
             {labels.next}
           </a>
         ) : null}

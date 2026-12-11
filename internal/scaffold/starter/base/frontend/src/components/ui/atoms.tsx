@@ -1,22 +1,25 @@
 import type { ButtonHTMLAttributes, ComponentProps, ReactNode, SVGProps } from 'react'
+import { Button as ShadcnButton } from './button'
+import { Input as ShadcnInput } from './input'
+import { NativeSelect } from './native-select'
 
 type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'quiet'
 
 const buttonVariants = {
-  primary: 'btn atom-button atom-button--primary',
-  secondary: 'btn atom-button atom-button--secondary',
-  danger: 'btn atom-button atom-button--danger',
-  quiet: 'btn atom-button atom-button--quiet',
-} satisfies Record<ButtonVariant, string>
+  primary: 'default',
+  secondary: 'outline',
+  danger: 'destructive',
+  quiet: 'ghost',
+} as const satisfies Record<ButtonVariant, 'default' | 'outline' | 'destructive' | 'ghost'>
 
 export function Button({ variant = 'primary', loading = false, className = '', disabled, children, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: ButtonVariant; loading?: boolean }) {
-  return <button {...props} className={`${buttonVariants[variant]} ${className}`} disabled={disabled || loading} aria-busy={loading || undefined}>
+  return <ShadcnButton {...props} variant={buttonVariants[variant]} className={`atom-button atom-button--${variant} ${className}`} disabled={disabled || loading} aria-busy={loading || undefined}>
     {loading && <Icon name="loader" aria-hidden="true" className="atom-spinner" />}{children}
-  </button>
+  </ShadcnButton>
 }
 
 export function Link({ className = '', ...props }: ComponentProps<'a'>) {
-  return <a {...props} className={`link atom-link ${className}`} />
+  return <a {...props} className={`atom-link underline ${className}`} />
 }
 
 export function Label({ className = '', ...props }: ComponentProps<'label'>) {
@@ -24,23 +27,23 @@ export function Label({ className = '', ...props }: ComponentProps<'label'>) {
 }
 
 export function Input({ className = '', 'aria-invalid': invalid, ...props }: ComponentProps<'input'>) {
-  return <input {...props} aria-invalid={invalid || undefined} className={`input atom-control ${invalid ? 'atom-control--invalid' : ''} ${className}`} />
+  return <ShadcnInput {...props} aria-invalid={invalid || undefined} className={`atom-control ${invalid ? 'atom-control--invalid' : ''} ${className}`} />
 }
 
 export function Select({ className = '', 'aria-invalid': invalid, ...props }: ComponentProps<'select'>) {
-  return <select {...props} aria-invalid={invalid || undefined} className={`select atom-control atom-select ${invalid ? 'atom-control--invalid' : ''} ${className}`} />
+  return <NativeSelect {...props} aria-invalid={invalid || undefined} className={`atom-control atom-select ${invalid ? 'atom-control--invalid' : ''} ${className}`} />
 }
 
 export function Checkbox({ className = '', ...props }: ComponentProps<'input'>) {
-  return <input {...props} type="checkbox" className={`checkbox atom-check atom-checkbox ${className}`} />
+  return <input {...props} type="checkbox" className={`atom-check atom-checkbox ${className}`} />
 }
 
 export function Radio({ className = '', ...props }: ComponentProps<'input'>) {
-  return <input {...props} type="radio" className={`radio atom-check atom-radio ${className}`} />
+  return <input {...props} type="radio" className={`atom-check atom-radio ${className}`} />
 }
 
 export function Switch({ className = '', ...props }: ComponentProps<'input'>) {
-  return <input {...props} type="checkbox" role="switch" className={`toggle atom-switch ${className}`} />
+  return <input {...props} type="checkbox" role="switch" className={`atom-switch ${className}`} />
 }
 
 export function FieldError({ className = '', ...props }: ComponentProps<'p'>) {
@@ -50,21 +53,21 @@ export function FieldError({ className = '', ...props }: ComponentProps<'p'>) {
 type BadgeTone = 'neutral' | 'priority' | 'overdue' | 'success'
 
 export function Badge({ tone = 'neutral', className = '', ...props }: ComponentProps<'span'> & { tone?: BadgeTone }) {
-  return <span {...props} className={`badge atom-badge atom-badge--${tone} ${className}`} />
+  return <span {...props} className={`inline-flex items-center atom-badge atom-badge--${tone} ${className}`} />
 }
 
 type AlertTone = 'info' | 'success' | 'warning' | 'error'
 
 export function Alert({ tone = 'info', className = '', ...props }: ComponentProps<'div'> & { tone?: AlertTone }) {
-  return <div {...props} role="alert" className={`alert atom-alert atom-alert--${tone} ${className}`} />
+  return <div {...props} role="alert" className={`atom-alert atom-alert--${tone} ${className}`} />
 }
 
 export function Skeleton({ className = '', ...props }: ComponentProps<'div'>) {
-  return <div {...props} aria-hidden="true" className={`skeleton atom-skeleton ${className}`} />
+  return <div {...props} aria-hidden="true" className={`atom-skeleton ${className}`} />
 }
 
 export function Progress({ className = '', ...props }: ComponentProps<'progress'>) {
-  return <progress {...props} className={`progress atom-progress ${className}`} />
+  return <progress {...props} className={`atom-progress ${className}`} />
 }
 
 type IconName = 'check' | 'alert' | 'arrow' | 'loader' | 'calendar' | 'search'

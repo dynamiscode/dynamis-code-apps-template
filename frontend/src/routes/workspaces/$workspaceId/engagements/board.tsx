@@ -1,3 +1,4 @@
+import { Button, buttonVariants } from '../../../../components/ui/button'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
 import { loadEngagementBoard, moveEngagementBoardItem, type EngagementBoardKind } from '../../../../server/engagement-board'
@@ -177,7 +178,7 @@ function EngagementBoardPage() {
             key={k}
             href={`/workspaces/${encodeURIComponent(params.workspaceId)}/engagements/board?kind=${k}`}
             aria-current={k === kind ? 'page' : undefined}
-            className={k === kind ? 'btn btn-primary min-h-11' : 'btn btn-outline min-h-11'}
+            className={k === kind ? buttonVariants({ className: 'min-h-11' }) : buttonVariants({ variant: 'outline', className: 'min-h-11' })}
           >
             {labels[k]}
           </a>
@@ -203,12 +204,12 @@ function EngagementBoardPage() {
             {labels.confirmText} <strong>{pending.item.name}</strong> → <strong>{moveTargetName(pending.stageId)}</strong>
           </p>
           <div className="mt-4 flex flex-wrap gap-2">
-            <button type="button" className="btn btn-primary min-h-11" disabled={busyId !== ''} onClick={() => void onConfirmMove()}>
+            <Button type="button" className="min-h-11" disabled={busyId !== ''} onClick={() => void onConfirmMove()}>
               {busyId !== '' ? labels.moving : labels.confirmMove}
-            </button>
-            <button type="button" className="btn btn-outline min-h-11" disabled={busyId !== ''} onClick={() => setPending(null)}>
+            </Button>
+            <Button type="button" variant="outline" className="min-h-11" disabled={busyId !== ''} onClick={() => setPending(null)}>
               {labels.cancel}
-            </button>
+            </Button>
           </div>
         </section>
       ) : null}
@@ -265,9 +266,9 @@ function EngagementBoardPage() {
                                 <option key={stage.id} value={stage.id}>{stage.name}</option>
                               ))}
                           </select>
-                          <button type="submit" className="btn btn-outline min-h-11" disabled={busyId !== ''}>
+                          <Button type="submit" variant="outline" className="min-h-11" disabled={busyId !== ''}>
                             {labels.move}
-                          </button>
+                          </Button>
                         </form>
                       ) : null}
                     </li>

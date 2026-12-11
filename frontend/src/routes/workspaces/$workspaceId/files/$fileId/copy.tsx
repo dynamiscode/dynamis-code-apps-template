@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { createFileRoute, getRouteApi, redirect } from '@tanstack/react-router'
 import { copyFile, loadFileCopy } from '../../../../../server/file-copy'
+import { Button, buttonVariants } from '../../../../../components/ui/button'
 
 type Locale = 'en' | 'es'
 
@@ -177,7 +178,7 @@ function FileCopyPage() {
           </div>
           <p>{labels.result}: {copiedName}</p>
           <p>
-            <a className="btn" href={filesPath}>{labels.ret}</a>
+            <a className={buttonVariants({ variant: 'secondary' })} href={filesPath}>{labels.ret}</a>
           </p>
         </>
       ) : (
@@ -186,13 +187,13 @@ function FileCopyPage() {
           <p>{labels.help}</p>
           {phase === 'pending' ? <p role="status">{labels.pending}</p> : null}
           <p>
-            <a className="btn" href={filesPath}>{labels.cancel}</a>
+            <a className={buttonVariants({ variant: 'secondary' })} href={filesPath}>{labels.cancel}</a>
           </p>
           {phase !== 'terminal' ? (
             <form onSubmit={(event) => void submit(event)}>
-              <button className="btn btn-primary" type="submit" disabled={busy} aria-busy={busy}>
+              <Button type="submit" disabled={busy} aria-busy={busy}>
                 {phase === 'pending' ? labels.check : labels.copy}
-              </button>
+              </Button>
             </form>
           ) : (
             <p>

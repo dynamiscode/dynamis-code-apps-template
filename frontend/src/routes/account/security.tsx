@@ -13,6 +13,8 @@ import {
 } from '../../server/security'
 import type { Problem, TOTPEnrollment } from '../../server/private-ui-types'
 import { handleSecurityForm } from '../../server/security-form'
+import { Button } from '../../components/ui/button'
+import { Input } from '../../components/ui/input'
 
 type Locale = 'en' | 'es'
 
@@ -320,13 +322,13 @@ function SecurityPage() {
   const passwordField = (id: string) => (
     <label className="form-control mt-2 w-full" htmlFor={id}>
       <span className="label-text pb-1 font-semibold">{labels.passwordOptional}</span>
-      <input
+      <Input
         id={id}
         name="password"
         type="password"
         autoComplete="current-password"
         disabled={busy !== null}
-        className="input input-bordered min-h-11 w-full"
+        className="min-h-11 w-full"
       />
     </label>
   )
@@ -375,13 +377,13 @@ function SecurityPage() {
                 <h3 className="font-semibold">{labels.addPasskey}</h3>
                 {!passkeySupported ? <p className="mt-1">{labels.passkeyUnavailable}</p> : null}
                 {passwordField('passkey-password')}
-                <button
+                <Button
                   type="submit"
                   disabled={busy !== null || !passkeySupported}
-                  className="btn btn-primary mt-3 min-h-11"
+                  className="mt-3 min-h-11"
                 >
                   {labels.addPasskey}
-                </button>
+                </Button>
               </form>
 
               {!status.totpEnabled && !enrollment ? (
@@ -389,9 +391,9 @@ function SecurityPage() {
                   <input type="hidden" name="action" value="totp-start" />
                   <input type="hidden" name="csrf" value={csrf} />
                   {passwordField('totp-password')}
-                  <button type="submit" disabled={busy !== null} className="btn btn-primary mt-3 min-h-11">
+                  <Button type="submit" disabled={busy !== null} className="mt-3 min-h-11">
                     {labels.setupAuthenticator}
-                  </button>
+                  </Button>
                 </form>
               ) : null}
 
@@ -409,7 +411,7 @@ function SecurityPage() {
                     <input type="hidden" name="challenge" value={enrollment.challenge} />
                     <label className="form-control w-full" htmlFor="totp-enrollment-code">
                       <span className="label-text pb-1 font-semibold">{labels.authenticatorCode}</span>
-                      <input
+                      <Input
                         id="totp-enrollment-code"
                         name="code"
                         type="text"
@@ -419,21 +421,22 @@ function SecurityPage() {
                         minLength={6}
                         maxLength={9}
                         disabled={busy !== null}
-                        className="input input-bordered min-h-11 w-full"
+                        className="min-h-11 w-full"
                       />
                     </label>
                     <div className="mt-3 flex flex-wrap gap-2">
-                      <button type="submit" disabled={busy !== null} className="btn btn-primary min-h-11">
+                      <Button type="submit" disabled={busy !== null} className="min-h-11">
                         {labels.confirmAuthenticator}
-                      </button>
-                      <button
+                      </Button>
+                      <Button
                         type="button"
                         disabled={busy !== null}
-                        className="btn btn-ghost min-h-11"
+                        variant="ghost"
+                        className="min-h-11"
                         onClick={() => setEnrollment(null)}
                       >
                         {labels.cancel}
-                      </button>
+                      </Button>
                     </div>
                   </form>
                 </div>
@@ -445,9 +448,9 @@ function SecurityPage() {
                   <input type="hidden" name="csrf" value={csrf} />
                   {passwordField('remove-totp-password')}
                   {confirmField('confirm-remove-totp', labels.confirmRemoveAuthenticator!)}
-                  <button type="submit" disabled={busy !== null} className="btn btn-outline mt-2 min-h-11">
+                  <Button type="submit" disabled={busy !== null} variant="outline" className="mt-2 min-h-11">
                     {labels.removeAuthenticator}
-                  </button>
+                  </Button>
                 </form>
               ) : null}
 
@@ -469,14 +472,15 @@ function SecurityPage() {
                   </p>
                   {passwordField(`remove-${passkey.id}`)}
                   {confirmField(`confirm-remove-${passkey.id}`, `${labels.confirmRemovePasskey} — ${passkey.name}`)}
-                  <button
+                  <Button
                     type="submit"
                     disabled={busy !== null}
-                    className="btn btn-outline mt-2 min-h-11"
+                    variant="outline"
+                    className="mt-2 min-h-11"
                     aria-label={`${labels.removePasskey} — ${passkey.name}`}
                   >
                     {labels.removePasskey}
-                  </button>
+                  </Button>
                 </form>
               ))}
 

@@ -1,3 +1,4 @@
+import { buttonVariants } from '../../components/ui/button'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
 import { loadAccount, updateAccountLocale } from '../../server/account'
@@ -129,7 +130,7 @@ function LanguagePage() {
               </div>
               {error ? <p id="language-error" className="mt-1 text-sm">{error}</p> : null}
             </fieldset>
-            <button type="submit" disabled={saving} className="btn btn-primary mt-6 min-h-11 w-full sm:w-auto">{saving ? labels.saving : labels.save}</button>
+            <button type="submit" disabled={saving} className={buttonVariants({ variant: 'default', className: 'mt-6 min-h-11 w-full sm:w-auto' })}>{saving ? labels.saving : labels.save}</button>
           </form>
         </div>
       </section>

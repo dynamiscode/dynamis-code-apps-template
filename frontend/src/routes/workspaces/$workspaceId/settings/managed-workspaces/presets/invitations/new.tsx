@@ -1,3 +1,5 @@
+import { Button } from '../../../../../../../components/ui/button'
+import { Input } from '../../../../../../../components/ui/input'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi } from '@tanstack/react-router'
 import type { PresetAction, PresetControls, PresetInvitationPreset } from '../../../../../../../server/private-ui-types'
@@ -246,8 +248,8 @@ function PresetInvitationPage() {
           <h2 ref={sentRef} tabIndex={-1} className="text-lg font-semibold">{labels.linkReady}</h2>
           {sent.deliveryWarning ? <div role="alert" className="alert alert-warning"><span>{sent.deliveryWarning}</span></div> : null}
           <label htmlFor="preset-invitation-link">{labels.copyLink}</label>
-          <input id="preset-invitation-link" className="input w-full max-w-xl" value={sent.link} readOnly />
-          <button type="button" className="btn btn-outline w-fit" onClick={resetDraft}>{labels.another}</button>
+          <Input id="preset-invitation-link" className="w-full max-w-xl" value={sent.link} readOnly />
+          <Button type="button" variant="outline" className="w-fit" onClick={resetDraft}>{labels.another}</Button>
         </div>
       ) : null}
 
@@ -273,15 +275,15 @@ function PresetInvitationPage() {
             <li>{labels.connection}: {review.controls.connection ? (review.controls.connection === 'set' ? labels.youSet : labels.youReset) : labels.noChange}</li>
           </ul>
           <div className="flex flex-wrap gap-3">
-            <button type="button" className="btn btn-outline" onClick={() => setReview(null)}>{labels.edit}</button>
-            <button type="button" className="btn" disabled={!context.modeEnabled || busy} onClick={() => void submitSend()}>{busy ? labels.sending : labels.send}</button>
+            <Button type="button" variant="outline" onClick={() => setReview(null)}>{labels.edit}</Button>
+            <Button type="button" disabled={!context.modeEnabled || busy} onClick={() => void submitSend()}>{busy ? labels.sending : labels.send}</Button>
           </div>
         </section>
       ) : (
         <form onSubmit={(event) => void submitReview(event)} noValidate className="flex flex-col gap-6">
           <div className="flex flex-col gap-1">
             <label htmlFor="preset-email">{labels.email}</label>
-            <input id="preset-email" type="text" inputMode="email" autoComplete="email" className="input w-full max-w-xl"
+            <Input id="preset-email" type="text" inputMode="email" autoComplete="email" className="w-full max-w-xl"
               value={email} aria-invalid={fields.email ? true : undefined} aria-describedby={fields.email ? 'preset-email-error' : undefined}
               onChange={(event) => setEmail(event.target.value)} />
             {fields.email ? <p id="preset-email-error" className="text-error text-sm">{fields.email}</p> : null}
@@ -294,12 +296,12 @@ function PresetInvitationPage() {
                 <option value="">{labels.choosePrompt}</option>
                 {context.presets.map((preset) => <option key={preset.id} value={preset.id}>{preset.name}</option>)}
               </select>
-              <button type="button" className="btn btn-outline" onClick={() => {
+              <Button type="button" variant="outline" onClick={() => {
                 const preset = context.presets.find((candidate) => candidate.id === selectedPresetId)
                 if (!preset) { setError(labels.choosePresetFirst); return }
                 if (!confirmReplace) { setError(labels.confirmReplaceFirst); return }
                 applyPreset(preset)
-              }}>{labels.load}</button>
+              }}>{labels.load}</Button>
             </div>
             <label className="label cursor-pointer justify-start gap-2">
               <input type="checkbox" className="checkbox" checked={confirmReplace} onChange={(event) => setConfirmReplace(event.target.checked)} />
@@ -308,7 +310,7 @@ function PresetInvitationPage() {
             {attachedPresetId ? (
               <div className="flex flex-col gap-1">
                 <p className="text-sm opacity-80">{labels.detachHelp}</p>
-                <button type="button" className="btn btn-outline w-fit" onClick={() => { setAttachedPresetId(''); setSelectedPresetId(''); setReview(null) }}>{labels.detach}</button>
+                <Button type="button" variant="outline" className="w-fit" onClick={() => { setAttachedPresetId(''); setSelectedPresetId(''); setReview(null) }}>{labels.detach}</Button>
               </div>
             ) : null}
           </div>
@@ -363,7 +365,7 @@ function PresetInvitationPage() {
             </div>
           </details>
 
-          <button type="submit" className="btn w-fit" disabled={!context.modeEnabled || busy}>{busy ? labels.sending : labels.review}</button>
+          <Button type="submit" className="w-fit" disabled={!context.modeEnabled || busy}>{busy ? labels.sending : labels.review}</Button>
         </form>
       )}
     </div>
@@ -392,7 +394,7 @@ function LimitControl(props: { id: string; label: string; draft: LimitDraft; lab
     <div className="flex flex-col gap-2">
       <ActionSelect id={props.id} label={props.label} value={props.draft.action} labels={props.labels} onChange={props.onAction} />
       <label htmlFor={valueId}>{props.labels.value}</label>
-      <input id={valueId} type="text" inputMode="numeric" className="input w-full max-w-xl" value={props.draft.value}
+      <Input id={valueId} type="text" inputMode="numeric" className="w-full max-w-xl" value={props.draft.value}
         aria-invalid={props.fieldError ? true : undefined} aria-describedby={props.fieldError ? `${valueId}-error` : undefined}
         onChange={(event) => props.onValue(event.target.value)} />
       {props.fieldError ? <p id={`${valueId}-error`} className="text-error text-sm">{props.fieldError}</p> : null}

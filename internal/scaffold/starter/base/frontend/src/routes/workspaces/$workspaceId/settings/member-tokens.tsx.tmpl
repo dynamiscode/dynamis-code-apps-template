@@ -1,3 +1,7 @@
+import { badgeVariants } from '../../../../components/ui/badge'
+import { NativeSelect as ShadcnNativeSelect } from '../../../../components/ui/native-select'
+import { Input as ShadcnInput } from '../../../../components/ui/input'
+import { buttonVariants } from '../../../../components/ui/button'
 import { useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, useRouter } from '@tanstack/react-router'
 import {
@@ -258,13 +262,13 @@ function MemberTokensPage() {
         <label htmlFor={id} className="block font-medium">
           {labels.memberId}
         </label>
-        <input
+        <ShadcnInput
           id={id}
           name="member_id"
           type="number"
           min={1}
           required
-          className="input input-bordered mt-1 min-h-11 w-full max-w-md"
+          className="mt-1 min-h-11 w-full max-w-md"
         />
       </div>
     ) : (
@@ -272,12 +276,12 @@ function MemberTokensPage() {
         <label htmlFor={id} className="block font-medium">
           {labels.member}
         </label>
-        <select
+        <ShadcnNativeSelect
           id={id}
           name="member_id"
           required
           defaultValue={String(ctx.selectedMemberId || '')}
-          className="select select-bordered mt-1 min-h-11 w-full max-w-md"
+          className="mt-1 min-h-11 w-full max-w-md"
         >
           <option value="">{labels.selectMember}</option>
           {ctx.members.map((member) => (
@@ -285,7 +289,7 @@ function MemberTokensPage() {
               {member.email}
             </option>
           ))}
-        </select>
+        </ShadcnNativeSelect>
       </div>
     )
 
@@ -299,13 +303,13 @@ function MemberTokensPage() {
       <label htmlFor={id} className="block font-medium">
         {label}
       </label>
-      <input
+      <ShadcnInput
         id={id}
         name={name}
         type={attrs.type ?? 'text'}
         required={attrs.required}
         maxLength={attrs.maxLength}
-        className="input input-bordered mt-1 min-h-11 w-full max-w-md"
+        className="mt-1 min-h-11 w-full max-w-md"
       />
     </div>
   )
@@ -347,7 +351,7 @@ function MemberTokensPage() {
         <>
           <form method="get" action={pagePath}>
             {targetField('view-member')}
-            <button type="submit" className="btn btn-outline mt-4 min-h-11 w-full sm:w-auto">
+            <button type="submit" className={buttonVariants({ variant: 'outline', className: 'mt-4 min-h-11 w-full sm:w-auto' })}>
               {labels.view}
             </button>
           </form>
@@ -365,11 +369,11 @@ function MemberTokensPage() {
                       <strong>{token.name}</strong>
                       <code>{token.id}</code>
                       {token.scopes.map((scope) => (
-                        <code key={scope} className="badge">
+                        <code key={scope} className={badgeVariants({ variant: 'secondary' })}>
                           {scope}
                         </code>
                       ))}
-                      {token.revokedAt ? <span className="badge badge-error">{labels.revoked}</span> : null}
+                      {token.revokedAt ? <span className={badgeVariants({ variant: 'destructive' })}>{labels.revoked}</span> : null}
                     </li>
                   ))}
                 </ul>
@@ -390,7 +394,7 @@ function MemberTokensPage() {
             {textField('member-token-name', labels.name, 'name', { required: true, maxLength: 100 })}
             {textField('member-token-scopes-create', labels.scopes, 'scopes', { required: true })}
             {textField('member-token-expiry', labels.expiry, 'expires_at', { type: 'date' })}
-            <button type="submit" className="btn btn-primary mt-4 min-h-11 w-full sm:w-auto">
+            <button type="submit" className={buttonVariants({ variant: 'default', className: 'mt-4 min-h-11 w-full sm:w-auto' })}>
               {labels.create}
             </button>
           </form>
@@ -410,7 +414,7 @@ function MemberTokensPage() {
               required: true,
             })}
             {textField('member-token-scopes-update', labels.scopes, 'scopes', { required: true })}
-            <button type="submit" className="btn btn-primary mt-4 min-h-11 w-full sm:w-auto">
+            <button type="submit" className={buttonVariants({ variant: 'default', className: 'mt-4 min-h-11 w-full sm:w-auto' })}>
               {labels.update}
             </button>
           </form>
@@ -429,7 +433,7 @@ function MemberTokensPage() {
               type: 'number',
               required: true,
             })}
-            <button type="submit" className="btn btn-error mt-4 min-h-11 w-full sm:w-auto">
+            <button type="submit" className={buttonVariants({ variant: 'destructive', className: 'mt-4 min-h-11 w-full sm:w-auto' })}>
               {labels.revoke}
             </button>
           </form>
