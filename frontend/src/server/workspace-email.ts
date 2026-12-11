@@ -37,14 +37,26 @@ export const loadWorkspaceEmailSettings = createServerFn({ method: 'GET' })
     }
   })
 
-// QUERY-07/14: shared key+fn for loader prefetch and component useQuery.
-// Server identity is workspaceId only; key/input hold no session/CSRF/token values.
+// QUERY-11: component-facing shape after select. The cache stores the raw
+// load result; select derives this on every read (loader query() and
+// useSuspenseQuery alike), so server and client render the same view.
+export type WorkspaceEmailSettingsView =
+  | { status: 'ok'; email: WorkspaceEmailSettings; csrf: string | null }
+  | { status: 'signed-out' }
+  | { status: 'denied' }
+
+// QUERY-07/14: shared key+fn for loader prefetch and component suspense
+// read. Server identity is workspaceId only; key/input hold no session/CSRF/token values.
 export function workspaceEmailSettingsOptions(query: { workspaceId: number }) {
   return queryOptions({
     // staleTime 0: loader prefetches carry authorized data; never serve the router-wide cache across navigations.
     staleTime: 0,
     queryKey: ['workspace-email-settings', { workspaceId: query.workspaceId }] as const,
     queryFn: () => loadWorkspaceEmailSettings({ data: { workspaceId: query.workspaceId } }),
+    select: (result): WorkspaceEmailSettingsView =>
+      result.status === 'ok'
+        ? { status: 'ok', email: result.email, csrf: result.csrf }
+        : result,
   })
 }
 

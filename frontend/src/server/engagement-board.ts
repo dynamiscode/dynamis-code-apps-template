@@ -48,8 +48,19 @@ export type EngagementBoardQuery = {
   kind: EngagementBoardKind
 }
 
-// QUERY-07/14: shared key+fn for loader prefetch and component useQuery.
-// Key carries workspaceId + validated kind only; the query input holds no
+// QUERY-11: component-facing shape after select. The cache stores the raw
+// load result (the board's optimistic move snapshots/rolls back
+// EngagementBoardLoadResult values directly); select derives this view on
+// every read (loader query() and useSuspenseQuery alike), so server and
+// client render the same view. signed-out/denied stay bare discriminants:
+// no EngagementBoardContext exists for them, so none is fabricated.
+export type EngagementBoardView =
+  | { status: 'ok'; board: EngagementBoardContext; csrf: string | null }
+  | { status: 'signed-out' }
+  | { status: 'denied' }
+
+// QUERY-07/14: shared key+fn for loader prefetch and component suspense
+// read. Key carries workspaceId + validated kind only; the query input holds no
 // session/CSRF/token values (those stay server-side in the fn).
 export function engagementBoardOptions(query: EngagementBoardQuery) {
   return queryOptions({
@@ -64,6 +75,10 @@ export function engagementBoardOptions(query: EngagementBoardQuery) {
       },
     ] as const,
     queryFn: () => loadEngagementBoard({ data: query }),
+    select: (result): EngagementBoardView =>
+      result.status === 'ok'
+        ? { status: 'ok', board: result.board, csrf: result.csrf }
+        : result,
   })
 }
 

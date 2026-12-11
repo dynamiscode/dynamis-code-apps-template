@@ -5,8 +5,8 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { useAppForm } from '../../../../lib/app-form'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
 import { z } from 'zod'
-import { keepPreviousData, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
-import { mutateDueAction, workspaceDueActionsOptions, type DueActionsFilter, type WorkspaceDueActionsQuery } from '../../../../server/engagement-actions'
+import { useSuspenseQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { mutateDueAction, workspaceDueActionsOptions, type DueActionsFilter, type WorkspaceDueActionsQuery, type WorkspaceDueActionsView } from '../../../../server/engagement-actions'
 import { submitDueActionForm } from '../../../../server/engagement-actions-form'
 
 type Locale = 'en' | 'es'
@@ -92,6 +92,33 @@ function dueActionsQueryFor(workspaceId: number, search: ActionsSearch): Workspa
 
 const rootApi = getRouteApi('__root__')
 
+// ROUTER-16 (board/transactions pattern): outlet-local skeleton; the root
+// AppShell chrome stays mounted while this route's loader/suspense settles.
+function RoutePending() {
+  return (
+    <div aria-busy="true" className="mx-auto max-w-xl p-6">
+      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <span className="sr-only">Loading…</span>
+    </div>
+  )
+}
+
+function RouteError({ error, reset }: { error: unknown; reset?: () => void }) {
+  const message = error instanceof Error && error.message ? error.message : 'Unable to load this page. Please try again.'
+  return (
+    <div role="alert" className="mx-auto max-w-xl p-6">
+      <h1 className="text-2xl font-bold">Something went wrong</h1>
+      <p className="mt-2">{message}</p>
+      {reset ? (
+        <button type="button" className={`mt-4 ${buttonVariants()}`} onClick={reset}>
+          Try again
+        </button>
+      ) : null}
+    </div>
+  )
+}
+
 export const Route = createFileRoute('/workspaces/$workspaceId/engagements/actions')({
   server: {
     handlers: {
@@ -117,14 +144,18 @@ export const Route = createFileRoute('/workspaces/$workspaceId/engagements/actio
     if (deps.page > 1) query.set('page', String(deps.page))
     const suffix = query.toString() ? `?${query}` : ''
     const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/engagements/actions${suffix}`
-    // QUERY-17: the queue is critical page data, so await (no .catch noop);
-    // a failed load propagates to the error boundary as before.
+    // QUERY-10/17: mandatory awaited query() prefetch (no .catch noop);
+    // the queue is critical page data and a failed load propagates to
+    // the error boundary as before. The suspense read in the component
+    // resolves synchronously from this entry on SSR and client nav alike.
     const result = await context.queryClient.query(workspaceDueActionsOptions(dueActionsQueryFor(workspaceId, deps)))
     if (result.status === 'signed-out') {
       throw redirect({ href: `/login?return_to=${encodeURIComponent(returnTo)}` })
     }
     return result
   },
+  pendingComponent: RoutePending,
+  errorComponent: RouteError,
   component: DueActionsPage,
 })
 
@@ -204,22 +235,67 @@ function RescheduleForm({ engagementId, version, initialDueDate, actionText, csr
   )
 }
 
+function DueActionsStatusView({ data }: { data: WorkspaceDueActionsView }) {
+  const params = Route.useParams()
+  const rootData = rootApi.useLoaderData()
+  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const labels = LABELS[locale]
+  if (data.status !== 'denied') return null
+  const engagementsHref = `/workspaces/${encodeURIComponent(params.workspaceId)}/engagements`
+  return (
+    <div className="flex flex-col gap-4">
+      <a className="underline underline-offset-2 w-fit" href={engagementsHref}>
+        {labels.back}
+      </a>
+      <section
+        className="flex min-w-0 flex-col rounded-2xl bg-background p-5 shadow-xl"
+        aria-labelledby="due-actions-denied-heading"
+      >
+        <h1 id="due-actions-denied-heading" className="text-2xl font-bold">
+          {labels.denied}
+        </h1>
+        <p className="mt-2">{labels.deniedBody}</p>
+      </section>
+    </div>
+  )
+}
+
 function DueActionsPage() {
   const loaderData = Route.useLoaderData()
+  const params = Route.useParams()
+  const workspaceIdNum = Number(params.workspaceId)
+  // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
+  // invalid-id case (never prefetched by the loader) branches to the
+  // loader-provided denied view here instead of querying. Valid ids
+  // render via DueActionsContent, whose options the loader already
+  // prefetched through queryClient.query.
+  if (!Number.isInteger(workspaceIdNum) || workspaceIdNum <= 0) {
+    return <DueActionsStatusView data={loaderData} />
+  }
+  return <DueActionsContent workspaceIdNum={workspaceIdNum} />
+}
+
+function DueActionsContent({ workspaceIdNum }: { workspaceIdNum: number }) {
   const search = Route.useSearch()
   const params = Route.useParams()
-  // QUERY-08 (this route): same options the loader prefetched, so the
-  // dehydrated cache entry renders identically; loader data is only the
-  // pre-hydration fallback. Search params stay the source of truth above.
-  // Invalid workspace ids never query (loader returns denied pre-fetch).
-  const routeWorkspaceId = Number(params.workspaceId)
-  const { data: queryData } = useQuery({
-    ...workspaceDueActionsOptions(dueActionsQueryFor(routeWorkspaceId, search)),
-    enabled: Number.isInteger(routeWorkspaceId) && routeWorkspaceId > 0,
-    // QUERY-12: keep previous page visible while filter/page switch loads.
-    placeholderData: keepPreviousData,
-  })
-  const data = queryData ?? loaderData
+  const routeWorkspaceId = workspaceIdNum
+  // QUERY-10: useSuspenseQuery over the same options the loader prefetched
+  // via queryClient.query (mandatory, awaited). Hydration-safe by
+  // construction: on SSR the loader await fills the dehydrated entry before
+  // hydration, and on client navigation the loader awaits the same key
+  // before this component commits — so the suspense read resolves
+  // synchronously in both paths and never suspends cold (no mismatch, no
+  // loader-data fallback needed; the old useQuery + keepPreviousData
+  // placeholder is dropped because the loader now blocks the commit on a
+  // filter/page switch, with RoutePending inside the shell covering any
+  // absent-entry suspend). signed-out/denied arrive as resolved values,
+  // not throws, so the denied branch below renders them unchanged; only a
+  // failed load throws, to RouteError/the loader await. Search params
+  // stay the source of truth above, and QUERY-19 invalidations in
+  // RescheduleForm are unchanged.
+  const { data } = useSuspenseQuery(
+    workspaceDueActionsOptions(dueActionsQueryFor(routeWorkspaceId, search)),
+  )
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
@@ -258,7 +334,7 @@ function DueActionsPage() {
   }
 
   // 'signed-out' cannot arrive here from the loader (it redirects), but a
-  // client refetch can surface it via useQuery; fail closed to denied copy.
+  // client refetch can surface it via suspense; fail closed to denied copy.
   if (data.status === 'denied' || data.status === 'signed-out') {
     return (
       <div className="flex flex-col gap-4">

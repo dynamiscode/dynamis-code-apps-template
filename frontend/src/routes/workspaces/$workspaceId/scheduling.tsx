@@ -1,7 +1,8 @@
 import { alertVariants } from '../../../components/ui/alert'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createFileRoute, getRouteApi, Link, redirect, useRouter } from '@tanstack/react-router'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
+import { useServerFn } from '@tanstack/react-start'
 import { useSelector } from '@tanstack/react-form'
 import { z } from 'zod'
 import { Button, buttonVariants } from '../../../components/ui/button'
@@ -16,9 +17,18 @@ import {
   updateWorkspaceSchedulingResource,
   updateWorkspaceSchedulingTimeZone,
   workspaceSchedulingOptions,
+  type WorkspaceSchedulingView,
 } from '../../../server/scheduling'
 import type {
+  BookSchedulingRequest,
+  CreateSchedulingResourceRequest,
+  MoveSchedulingBookingRequest,
   SchedulingWorkingHours,
+  SetSchedulingBookingEngagementRequest,
+  SetSchedulingBookingStatusRequest,
+  UpdateSchedulingHoursRequest,
+  UpdateSchedulingResourceRequest,
+  UpdateSchedulingTimeZoneRequest,
   WorkspaceSchedulingContext,
 } from '../../../server/private-ui-types'
 import { handleSchedulingCreate } from '../../../server/scheduling-form'
@@ -154,71 +164,22 @@ type HoursRow = { weekday: string; start: string; end: string }
 function SchedulingPage() {
   const loaderData = Route.useLoaderData()
   const params = Route.useParams()
-  const search = Route.useSearch()
-  // QUERY-08 (this route): same options the loader prefetched, so the
-  // dehydrated cache entry renders identically; loader data is only the
-  // pre-hydration fallback. Search params stay the source of truth above.
-  // Invalid workspace ids never fetch (loader returns denied pre-fetch).
   const workspaceIdNum = Number(params.workspaceId)
-  const { data: queryData } = useQuery({
-    ...workspaceSchedulingOptions({ workspaceId: workspaceIdNum }),
-    enabled: Number.isInteger(workspaceIdNum) && workspaceIdNum > 0,
-  })
-  const data = queryData ?? loaderData
+  // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
+  // invalid-id case (never prefetched by the loader) branches to the
+  // loader-provided denied view here instead of querying. Valid ids
+  // render via SchedulingContent, whose options the loader already
+  // prefetched through queryClient.query (awaited, mandatory above).
+  if (!Number.isInteger(workspaceIdNum) || workspaceIdNum <= 0) {
+    return <SchedulingStatusView data={loaderData} />
+  }
+  return <SchedulingContent workspaceIdNum={workspaceIdNum} />
+}
+
+function SchedulingStatusView({ data }: { data: WorkspaceSchedulingView }) {
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
-  const router = useRouter()
-  const queryClient = useQueryClient()
-  const errorRef = useRef<HTMLDivElement>(null)
-
-  const [busy, setBusy] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [notice, setNotice] = useState<string | null>(search.saved ? labels.saved : null)
-
-  useEffect(() => { if (error) errorRef.current?.focus() }, [error])
-
-  const context: WorkspaceSchedulingContext | null = data.status === 'ok' ? data.context : null
-  const workspaceId = context ? context.workspaceId : Number(params.workspaceId)
-  const csrf = data.status === 'ok' ? (data.csrf ?? '') : ''
-
-  const zoneForm = useAppForm({
-    defaultValues: { timeZone: data.status === 'ok' ? data.context.timeZone : '' },
-    onSubmit: async ({ value }) => {
-      await run('zone', () => updateWorkspaceSchedulingTimeZone({ data: { workspaceId, body: { timeZone: value.timeZone }, csrf } }))
-    },
-  })
-  const createForm = useAppForm({
-    defaultValues: { name: '', userId: '' },
-    onSubmit: async ({ value }) => {
-      await run('create', () =>
-        createWorkspaceSchedulingResource({
-          data: { workspaceId, body: { name: value.name, userId: value.userId === '' ? null : value.userId }, csrf },
-        }),
-      )
-    },
-  })
-  const targetForm = useAppForm({
-    defaultValues: { resourceId: '', name: '', userId: '' },
-    onSubmit: async ({ value }) => {
-      await run('target', () =>
-        updateWorkspaceSchedulingResource({
-          data: {
-            workspaceId,
-            resourceId: value.resourceId.trim(),
-            body: { name: value.name, userId: value.userId === '' ? null : value.userId },
-            csrf,
-          },
-        }),
-      )
-    },
-  })
-
-  useEffect(() => {
-    if (context) zoneForm.setFieldValue('timeZone', context.timeZone)
-  }, [context?.timeZone])
-  useEffect(() => { setError(null); setNotice(search.saved ? labels.saved : null) }, [workspaceId, search.saved, labels.saved])
-
   if (data.status === 'denied') {
     return (
       <main role="alert">
@@ -237,18 +198,56 @@ function SchedulingPage() {
       </main>
     )
   }
+  return null
+}
 
-  const enabled = Boolean(context?.schedulingEnabled)
-  const canCreateResource = Boolean(context?.canCreateResource && enabled)
-  const canUpdateResource = Boolean(context?.canUpdateResource && enabled)
-  const canUpdateHours = Boolean(context?.canUpdateHours && enabled)
-  const canCreateBooking = Boolean(context?.canCreateBooking && enabled)
-  const readOnly = Boolean(context?.readOnly) || !enabled
-  const members = context?.members ?? []
-  const entries = context?.entries ?? []
-  const engagements = context?.engagements ?? []
-  const resources = context?.resources ?? []
-  const zone = context?.timeZone ?? ''
+function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
+  const params = Route.useParams()
+  const search = Route.useSearch()
+  // QUERY-10: useSuspenseQuery over the same options the loader prefetched
+  // via queryClient.query (mandatory, awaited). Hydration-safe by
+  // construction: on SSR the loader await fills the dehydrated entry before
+  // hydration, and on client navigation the loader awaits the same key
+  // before this component commits — so the suspense read resolves
+  // synchronously in both paths and never suspends cold (no mismatch, no
+  // loader-data fallback needed). Suspend-on-keychange can only occur if
+  // the cache entry is absent at commit (e.g. evicted), which the route
+  // pendingComponent above covers inside the shell. signed-out/denied/
+  // unavailable arrive as resolved values, not throws, so the branches
+  // below render them unchanged; only a failed load throws, to RouteError
+  // /the loader await. Search params stay the source of truth above.
+  const { data } = useSuspenseQuery(workspaceSchedulingOptions({ workspaceId: workspaceIdNum }))
+  const rootData = rootApi.useLoaderData()
+  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const labels = LABELS[locale]
+  const router = useRouter()
+  const queryClient = useQueryClient()
+  const errorRef = useRef<HTMLDivElement>(null)
+
+  const [error, setError] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(search.saved ? labels.saved : null)
+
+  useEffect(() => { if (error) errorRef.current?.focus() }, [error])
+
+  const context: WorkspaceSchedulingContext | null = data.status === 'ok' ? data.context : null
+  const workspaceId = context ? context.workspaceId : Number(params.workspaceId)
+  const csrf = data.status === 'ok' ? (data.csrf ?? '') : ''
+
+  // QUERY-21/23 + START-06: JS mutations over the scheduling server fns via
+  // useServerFn (same {data} call shape as the direct calls they replace);
+  // native POST forms / server handler fallback below are untouched.
+  // onSuccess keeps the old run() outcome branching (problem-code →
+  // message, specific-code/401 invalidation); onError covers thrown
+  // failures only. Busy derives from any pending mutation, preserving the
+  // old global-disable semantics (disabled={busy !== null} everywhere).
+  const createResourceFn = useServerFn(createWorkspaceSchedulingResource)
+  const updateTimeZoneFn = useServerFn(updateWorkspaceSchedulingTimeZone)
+  const updateResourceFn = useServerFn(updateWorkspaceSchedulingResource)
+  const updateHoursFn = useServerFn(updateWorkspaceSchedulingHours)
+  const bookFn = useServerFn(bookWorkspaceScheduling)
+  const moveBookingFn = useServerFn(moveWorkspaceSchedulingBooking)
+  const setBookingStatusFn = useServerFn(setWorkspaceSchedulingBookingStatus)
+  const setBookingEngagementFn = useServerFn(setWorkspaceSchedulingBookingEngagement)
 
   function showProblem(code: string | undefined, status: number) {
     if (code === 'booking-overlap') { setError(labels.overlap); return }
@@ -265,25 +264,130 @@ function SchedulingPage() {
     setError(labels.failure)
   }
 
-  async function run(key: string, action: () => Promise<{ status: number; problem: { code?: string } | null }>) {
-    setBusy(key)
-    setError(null)
-    try {
-      const outcome = await action()
-      if (outcome.status >= 200 && outcome.status < 300) {
-        setNotice(labels.saved)
-        void queryClient.invalidateQueries({ queryKey: ['workspace-scheduling', { workspaceId }] })
-      } else {
-        setNotice(null)
-        showProblem(outcome.problem?.code, outcome.status)
-      }
-    } catch {
+  function settleOutcome(outcome: { status: number; problem: { code?: string } | null }) {
+    if (outcome.status >= 200 && outcome.status < 300) {
+      setNotice(labels.saved)
+      void queryClient.invalidateQueries({ queryKey: ['workspace-scheduling', { workspaceId }] })
+    } else {
       setNotice(null)
-      setError(labels.failure)
-    } finally {
-      setBusy(null)
+      showProblem(outcome.problem?.code, outcome.status)
     }
   }
+
+  const onSchedulingError = () => { setNotice(null); setError(labels.failure) }
+  const onSchedulingMutate = () => { setError(null) }
+
+  const zoneMutation = useMutation({
+    mutationFn: (vars: { workspaceId: number; csrf: string; body: UpdateSchedulingTimeZoneRequest }) =>
+      updateTimeZoneFn({ data: vars }),
+    onSuccess: settleOutcome,
+    onError: onSchedulingError,
+    onMutate: onSchedulingMutate,
+  })
+  const createMutation = useMutation({
+    mutationFn: (vars: { workspaceId: number; csrf: string; body: CreateSchedulingResourceRequest }) =>
+      createResourceFn({ data: vars }),
+    onSuccess: settleOutcome,
+    onError: onSchedulingError,
+    onMutate: onSchedulingMutate,
+  })
+  const updateResourceMutation = useMutation({
+    mutationFn: (vars: { workspaceId: number; resourceId: string; csrf: string; body: UpdateSchedulingResourceRequest }) =>
+      updateResourceFn({ data: vars }),
+    onSuccess: settleOutcome,
+    onError: onSchedulingError,
+    onMutate: onSchedulingMutate,
+  })
+  const hoursMutation = useMutation({
+    mutationFn: (vars: { workspaceId: number; resourceId: string; csrf: string; body: UpdateSchedulingHoursRequest }) =>
+      updateHoursFn({ data: vars }),
+    onSuccess: settleOutcome,
+    onError: onSchedulingError,
+    onMutate: onSchedulingMutate,
+  })
+  const bookMutation = useMutation({
+    mutationFn: (vars: { workspaceId: number; resourceId: string; csrf: string; body: BookSchedulingRequest }) =>
+      bookFn({ data: vars }),
+    onSuccess: settleOutcome,
+    onError: onSchedulingError,
+    onMutate: onSchedulingMutate,
+  })
+  const moveMutation = useMutation({
+    mutationFn: (vars: { workspaceId: number; resourceId: string; bookingId: string; csrf: string; body: MoveSchedulingBookingRequest }) =>
+      moveBookingFn({ data: vars }),
+    onSuccess: settleOutcome,
+    onError: onSchedulingError,
+    onMutate: onSchedulingMutate,
+  })
+  const statusMutation = useMutation({
+    mutationFn: (vars: { workspaceId: number; resourceId: string; bookingId: string; csrf: string; body: SetSchedulingBookingStatusRequest }) =>
+      setBookingStatusFn({ data: vars }),
+    onSuccess: settleOutcome,
+    onError: onSchedulingError,
+    onMutate: onSchedulingMutate,
+  })
+  const engagementMutation = useMutation({
+    mutationFn: (vars: { workspaceId: number; bookingId: string; csrf: string; body: SetSchedulingBookingEngagementRequest }) =>
+      setBookingEngagementFn({ data: vars }),
+    onSuccess: settleOutcome,
+    onError: onSchedulingError,
+    onMutate: onSchedulingMutate,
+  })
+
+  const busy =
+    zoneMutation.isPending || createMutation.isPending || updateResourceMutation.isPending ||
+    hoursMutation.isPending || bookMutation.isPending || moveMutation.isPending ||
+    statusMutation.isPending || engagementMutation.isPending
+      ? 'pending'
+      : null
+
+  const zoneForm = useAppForm({
+    defaultValues: { timeZone: data.status === 'ok' ? data.context.timeZone : '' },
+    onSubmit: ({ value }) => {
+      zoneMutation.mutate({ workspaceId, csrf, body: { timeZone: value.timeZone } })
+    },
+  })
+  const createForm = useAppForm({
+    defaultValues: { name: '', userId: '' },
+    onSubmit: ({ value }) => {
+      createMutation.mutate({
+        workspaceId, csrf,
+        body: { name: value.name, userId: value.userId === '' ? null : value.userId },
+      })
+    },
+  })
+  const targetForm = useAppForm({
+    defaultValues: { resourceId: '', name: '', userId: '' },
+    onSubmit: ({ value }) => {
+      updateResourceMutation.mutate({
+        workspaceId,
+        resourceId: value.resourceId.trim(),
+        csrf,
+        body: { name: value.name, userId: value.userId === '' ? null : value.userId },
+      })
+    },
+  })
+
+  useEffect(() => {
+    if (context) zoneForm.setFieldValue('timeZone', context.timeZone)
+  }, [context?.timeZone])
+  useEffect(() => { setError(null); setNotice(search.saved ? labels.saved : null) }, [workspaceId, search.saved, labels.saved])
+
+  if (data.status === 'denied' || data.status === 'unavailable') {
+    return <SchedulingStatusView data={data} />
+  }
+
+  const enabled = Boolean(context?.schedulingEnabled)
+  const canCreateResource = Boolean(context?.canCreateResource && enabled)
+  const canUpdateResource = Boolean(context?.canUpdateResource && enabled)
+  const canUpdateHours = Boolean(context?.canUpdateHours && enabled)
+  const canCreateBooking = Boolean(context?.canCreateBooking && enabled)
+  const readOnly = Boolean(context?.readOnly) || !enabled
+  const members = context?.members ?? []
+  const entries = context?.entries ?? []
+  const engagements = context?.engagements ?? []
+  const resources = context?.resources ?? []
+  const zone = context?.timeZone ?? ''
 
   const fieldClass = 'mt-1 min-h-11 w-full max-w-md'
 
@@ -305,9 +409,7 @@ function SchedulingPage() {
   )
 
   const onStatus = (resourceId: string, bookingId: string, status: string) => {
-    void run(`status-${bookingId}-${status}`, () =>
-      setWorkspaceSchedulingBookingStatus({ data: { workspaceId, resourceId, bookingId, body: { status }, csrf } }),
-    )
+    statusMutation.mutate({ workspaceId, resourceId, bookingId, csrf, body: { status } })
   }
 
   return (
@@ -504,7 +606,7 @@ function SchedulingPage() {
                                   labels={labels}
                                   zone={zone}
                                   disabled={busy !== null}
-                                  onRun={run}
+                                  onMove={moveMutation.mutate}
                                 />
                               ) : null}
                               {context.canUpdateBooking && context.canChangeEngagement && engagements.length > 0 && enabled ? (
@@ -517,7 +619,7 @@ function SchedulingPage() {
                                   engagementOptions={engagementOptions}
                                   labels={labels}
                                   disabled={busy !== null}
-                                  onRun={run}
+                                  onLink={engagementMutation.mutate}
                                 />
                               ) : null}
                               {booking.canStatus && enabled ? (
@@ -558,7 +660,7 @@ function SchedulingPage() {
                         labels={labels}
                         zone={zone}
                         disabled={busy !== null}
-                        onRun={run}
+                        onBook={bookMutation.mutate}
                       />
                     </details>
                   ) : null}
@@ -587,16 +689,12 @@ function SchedulingPage() {
                       labels={labels}
                       disabled={busy !== null}
                       onSave={(rows) =>
-                        run(`hours-${resource.id}`, () =>
-                          updateWorkspaceSchedulingHours({
-                            data: {
-                              workspaceId,
-                              resourceId: resource.id,
-                              body: { hours: rows.map((row) => ({ weekday: Number(row.weekday), start: row.start, end: row.end })) },
-                              csrf,
-                            },
-                          }),
-                        )
+                        hoursMutation.mutate({
+                          workspaceId,
+                          resourceId: resource.id,
+                          csrf,
+                          body: { hours: rows.map((row) => ({ weekday: Number(row.weekday), start: row.start, end: row.end })) },
+                        })
                       }
                     />
                   ) : null}
@@ -614,7 +712,7 @@ function SchedulingPage() {
                         memberOptions={memberOptions}
                         labels={labels}
                         disabled={busy !== null}
-                        onRun={run}
+                        onUpdate={updateResourceMutation.mutate}
                       />
                     </details>
                   ) : null}
@@ -628,8 +726,6 @@ function SchedulingPage() {
   )
 }
 
-type RunFn = (key: string, action: () => Promise<{ status: number; problem: { code?: string } | null }>) => Promise<void>
-
 function MoveBookingForm(props: {
   action: string
   workspaceId: number
@@ -641,17 +737,13 @@ function MoveBookingForm(props: {
   labels: Record<string, string>
   zone: string
   disabled: boolean
-  onRun: RunFn
+  onMove: (vars: { workspaceId: number; resourceId: string; bookingId: string; csrf: string; body: MoveSchedulingBookingRequest }) => void
 }) {
   const { labels } = props
   const form = useAppForm({
     defaultValues: { start: props.startInput },
-    onSubmit: async ({ value }) => {
-      await props.onRun(`move-${props.bookingId}`, () =>
-        moveWorkspaceSchedulingBooking({
-          data: { workspaceId: props.workspaceId, resourceId: props.resourceId, bookingId: props.bookingId, body: { start: value.start }, csrf: props.csrf },
-        }),
-      )
+    onSubmit: ({ value }) => {
+      props.onMove({ workspaceId: props.workspaceId, resourceId: props.resourceId, bookingId: props.bookingId, csrf: props.csrf, body: { start: value.start } })
     },
   })
   return (
@@ -688,17 +780,13 @@ function LinkBookingForm(props: {
   engagementOptions: ReactNode
   labels: Record<string, string>
   disabled: boolean
-  onRun: RunFn
+  onLink: (vars: { workspaceId: number; bookingId: string; csrf: string; body: SetSchedulingBookingEngagementRequest }) => void
 }) {
   const { labels } = props
   const form = useAppForm({
     defaultValues: { engagementId: props.initialEngagementId },
-    onSubmit: async ({ value }) => {
-      await props.onRun(`engagement-${props.bookingId}`, () =>
-        setWorkspaceSchedulingBookingEngagement({
-          data: { workspaceId: props.workspaceId, bookingId: props.bookingId, body: { engagementId: value.engagementId === '' ? null : value.engagementId }, csrf: props.csrf },
-        }),
-      )
+    onSubmit: ({ value }) => {
+      props.onLink({ workspaceId: props.workspaceId, bookingId: props.bookingId, csrf: props.csrf, body: { engagementId: value.engagementId === '' ? null : value.engagementId } })
     },
   })
   return (
@@ -737,22 +825,18 @@ function BookEntryForm(props: {
   labels: Record<string, string>
   zone: string
   disabled: boolean
-  onRun: RunFn
+  onBook: (vars: { workspaceId: number; resourceId: string; csrf: string; body: BookSchedulingRequest }) => void
 }) {
   const { labels } = props
   const form = useAppForm({
     defaultValues: { entryId: props.initialEntryId, engagementId: '', start: '' },
-    onSubmit: async ({ value }) => {
-      await props.onRun(`book-${props.resourceId}`, () =>
-        bookWorkspaceScheduling({
-          data: {
-            workspaceId: props.workspaceId,
-            resourceId: props.resourceId,
-            body: { entryId: value.entryId, start: value.start, engagementId: value.engagementId === '' ? null : value.engagementId },
-            csrf: props.csrf,
-          },
-        }),
-      )
+    onSubmit: ({ value }) => {
+      props.onBook({
+        workspaceId: props.workspaceId,
+        resourceId: props.resourceId,
+        csrf: props.csrf,
+        body: { entryId: value.entryId, start: value.start, engagementId: value.engagementId === '' ? null : value.engagementId },
+      })
     },
   })
   const fieldClass = 'mt-1 min-h-11 w-full max-w-md'
@@ -814,22 +898,18 @@ function RenameResourceForm(props: {
   memberOptions: ReactNode
   labels: Record<string, string>
   disabled: boolean
-  onRun: RunFn
+  onUpdate: (vars: { workspaceId: number; resourceId: string; csrf: string; body: UpdateSchedulingResourceRequest }) => void
 }) {
   const { labels } = props
   const form = useAppForm({
     defaultValues: { name: props.initialName, userId: props.initialUserId },
-    onSubmit: async ({ value }) => {
-      await props.onRun(`edit-${props.resourceId}`, () =>
-        updateWorkspaceSchedulingResource({
-          data: {
-            workspaceId: props.workspaceId,
-            resourceId: props.resourceId,
-            body: { name: value.name, userId: value.userId === '' ? null : value.userId },
-            csrf: props.csrf,
-          },
-        }),
-      )
+    onSubmit: ({ value }) => {
+      props.onUpdate({
+        workspaceId: props.workspaceId,
+        resourceId: props.resourceId,
+        csrf: props.csrf,
+        body: { name: value.name, userId: value.userId === '' ? null : value.userId },
+      })
     },
   })
   const fieldClass = 'mt-1 min-h-11 w-full max-w-md'
@@ -873,7 +953,7 @@ function HoursEditor(props: {
   initial: SchedulingWorkingHours[]
   labels: Record<string, string>
   disabled: boolean
-  onSave: (rows: HoursRow[]) => Promise<void>
+  onSave: (rows: HoursRow[]) => void
 }) {
   const { labels } = props
   const form = useAppForm({
@@ -883,8 +963,8 @@ function HoursEditor(props: {
         { weekday: '1', start: '', end: '' },
       ] as HoursRow[],
     },
-    onSubmit: async ({ value }) => {
-      await props.onSave(value.rows)
+    onSubmit: ({ value }) => {
+      props.onSave(value.rows)
     },
   })
   const rows = useSelector(form.store, (state) => state.values.rows)

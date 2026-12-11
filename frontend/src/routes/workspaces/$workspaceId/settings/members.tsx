@@ -7,7 +7,7 @@ import { Input } from '../../../../components/ui/input'
 import { useRef, useState } from 'react'
 import { createFileRoute, getRouteApi, Link, redirect } from '@tanstack/react-router'
 import { z } from 'zod'
-import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { useSuspenseQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import {
   type ColumnDef,
   type ColumnFilter,
@@ -165,6 +165,18 @@ function membersQueryFor(workspaceId: number, search: MembersSearch): WorkspaceM
 
 const rootApi = getRouteApi('__root__')
 
+// ROUTER-16 pattern (audit/clients): outlet-local skeleton; the root
+// AppShell chrome stays mounted while this route's loader/suspense settles.
+function RoutePending() {
+  return (
+    <div aria-busy="true" className="mx-auto max-w-xl p-6">
+      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <span className="sr-only">Loading…</span>
+    </div>
+  )
+}
+
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/members')({
   // Keep server-only dependencies out of the client bundle.
   server: { handlers: { POST: async ({ request, params }) => (await import('../../../../server/workspace-members-form')).handleWorkspaceMembersForm(request, Number(params.workspaceId)) } },
@@ -173,18 +185,21 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/members'
   loaderDeps: ({ search }: { search: MembersSearch }) => search,
   loader: async ({ params, deps, location, context }: { params: { workspaceId: string }; deps: MembersSearch; location: { searchStr: string }; context: { queryClient: QueryClient } }) => {
     const workspaceId = Number(params.workspaceId)
-    // QUERY-17: members is critical page data, so await (no .catch noop);
-    // a failed load propagates to the error boundary as before.
+    // QUERY-10/17: members is critical page data, so await (no .catch noop);
+    // a failed load propagates to the error boundary as before. This await
+    // is the mandatory prefetch for the component's useSuspenseQuery:
+    // the same key resolves before render on SSR and client navigation.
     // ROUTER-43: start independent ListViews alongside page query; gate
     // below (ok/!blind) discards it.
     const savedPromise = loadWorkspaceListViews({ data: { workspaceId, list: 'members' } })
     savedPromise.catch(() => {})
     const page = await context.queryClient.query(workspaceMembersOptions(membersQueryFor(workspaceId, deps)))
-    const saved = page.status === 'ok' && !page.members.blind ? await savedPromise : null
+    const saved = page.status === 'ok' && !page.context.blind ? await savedPromise : null
     const resolved = resolveDefaultListView(saved, location.searchStr)
     if (resolved.redirectQuery) throw redirect({ href: `/workspaces/${workspaceId}/settings/members?${resolved.redirectQuery}` })
     return { page, saved: resolved.result }
   },
+  pendingComponent: RoutePending,
   component: WorkspaceMembersPage,
 })
 
@@ -349,14 +364,22 @@ function BlindRemoveForm({ labels, csrfToken, onSubmitRemove }: {
 function WorkspaceMembersPage() {
   const search: MembersSearch = Route.useSearch()
   const { workspaceId: workspaceIdParam } = Route.useParams()
-  const { page: loaderPage, saved } = Route.useLoaderData()
-  // QUERY-08 (this route): same options the loader prefetched, so the
-  // dehydrated cache entry renders identically; loader page is only the
-  // pre-hydration fallback. Search params stay the source of truth above.
-  const { data: queryPage } = useQuery(
+  const { saved } = Route.useLoaderData()
+  // QUERY-10: useSuspenseQuery over the same options the loader prefetched
+  // via queryClient.query (mandatory, awaited). Hydration-safe by
+  // construction: on SSR the loader await fills the dehydrated entry before
+  // hydration, and on client navigation the loader awaits the same key
+  // before this component commits — so the suspense read resolves
+  // synchronously in both paths and never suspends cold (no mismatch, no
+  // loader-page fallback needed). Suspend-on-keychange can only occur if
+  // the cache entry is absent at commit (e.g. evicted), which the route
+  // pendingComponent above covers inside the shell. signed-out/denied
+  // arrive as resolved values, not throws, so the branches below render
+  // them unchanged; only a failed load throws, to the error boundary.
+  // Search params stay the source of truth above.
+  const { data } = useSuspenseQuery(
     workspaceMembersOptions(membersQueryFor(Number(workspaceIdParam), search)),
   )
-  const data = queryPage ?? loaderPage
   const queryClient = useQueryClient()
   const navigate = Route.useNavigate()
   const [actionError, setActionError] = useState<string | null>(null)
@@ -420,13 +443,13 @@ function WorkspaceMembersPage() {
   const seededColumnFilters = columnFiltersFromSearch(search)
   const seededPagination: PaginationState = {
     pageIndex:
-      data.status === 'ok' ? Math.max(0, data.members.page - 1) : Math.max(0, (search.page ?? 1) - 1),
+      data.status === 'ok' ? Math.max(0, data.page - 1) : Math.max(0, (search.page ?? 1) - 1),
     // Go limit 0 means "all rows" (single page); clamp to the finite row
     // total (min 1) instead of Infinity, which breaks Table page math and
     // whose onPaginationChange drop would fall back to Go's default limit.
     pageSize:
       search.limit ??
-      (data.status === 'ok' ? (data.members.limit > 0 ? data.members.limit : Math.max(data.members.total, 1)) : 25),
+      (data.status === 'ok' ? (data.limit > 0 ? data.limit : Math.max(data.total, 1)) : 25),
   }
 
   // State is seeded from URL search and synced back to the same params.
@@ -438,8 +461,8 @@ function WorkspaceMembersPage() {
 
   const table = useServerTable({
     columns: tableColumns,
-    data: data.status === 'ok' ? data.members.members : [],
-    rowCount: data.status === 'ok' ? data.members.total : 0,
+    data: data.status === 'ok' ? data.members : [],
+    rowCount: data.status === 'ok' ? data.total : 0,
     sorting: seededSorting,
     columnFilters: seededColumnFilters,
     globalFilter: search.q || undefined,
@@ -490,7 +513,7 @@ function WorkspaceMembersPage() {
     )
   }
 
-  const members = data.members
+  const members = data.context
   const csrfToken = data.csrf ?? ''
   const workspaceId = members.workspaceId
   const base = `/workspaces/${workspaceId}`

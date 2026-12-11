@@ -586,7 +586,16 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
           locale={locale}
           onColumns={setColumnPrefs}
           onApplied={(query) => {
-            window.location.href = `${pagePath}?${query || 'all=1'}`
+            const target = query || 'all=1'
+            const parsed = filesSearchSchema.parse(Object.fromEntries(new URLSearchParams(target)))
+            // Validated-empty (incl. the `all=1` clear sentinel) must stay in
+            // the URL verbatim: typed search would serialize bare and the
+            // loader's default-view redirect would bounce it back.
+            if (Object.values(parsed).every((value) => value === undefined)) {
+              window.location.href = `${pagePath}?${target}`
+              return
+            }
+            void navigate({ search: parsed })
           }}
         />
       ) : null}

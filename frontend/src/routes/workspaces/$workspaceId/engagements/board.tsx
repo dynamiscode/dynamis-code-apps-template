@@ -5,8 +5,8 @@ import { useEffect, useRef, useState } from 'react'
 import { useAppForm } from '../../../../lib/app-form'
 import { createFileRoute, getRouteApi, Link, redirect } from '@tanstack/react-router'
 import { z } from 'zod'
-import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
-import { engagementBoardOptions, moveEngagementBoardItem, type EngagementBoardKind, type EngagementBoardLoadResult } from '../../../../server/engagement-board'
+import { useMutation, useSuspenseQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { engagementBoardOptions, moveEngagementBoardItem, type EngagementBoardKind, type EngagementBoardLoadResult, type EngagementBoardView } from '../../../../server/engagement-board'
 import type { EngagementBoardItem } from '../../../../server/private-ui-types'
 
 type Locale = 'en' | 'es'
@@ -96,8 +96,10 @@ export const Route = createFileRoute('/workspaces/$workspaceId/engagements/board
     if (!Number.isInteger(workspaceId) || workspaceId <= 0) {
       return { status: 'denied' as const }
     }
-    // QUERY-17: board is critical page data, so await (no .catch noop);
-    // a failed load propagates to the error boundary as before.
+    // QUERY-10/17: mandatory awaited query() prefetch (no .catch noop);
+    // board is critical page data and a failed load propagates to the
+    // error boundary as before. The suspense read in the component
+    // resolves synchronously from this entry on SSR and client nav alike.
     const result = await context.queryClient.query(
       engagementBoardOptions({ workspaceId, kind: deps.kind }),
     )
@@ -148,28 +150,65 @@ function BoardMoveForm({ item, options, moveTo, move, busy, onPick }: {
   )
 }
 
+function EngagementBoardStatusView({ data }: { data: EngagementBoardView }) {
+  const params = Route.useParams()
+  const rootData = rootApi.useLoaderData()
+  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const labels = LABELS[locale]
+  if (data.status !== 'denied') return null
+  const engagementsHref = `/workspaces/${encodeURIComponent(params.workspaceId)}/engagements`
+  return (
+    <div className="flex flex-col gap-4">
+      <a className="underline underline-offset-2 w-fit" href={engagementsHref}>{labels.back}</a>
+      <section className="flex min-w-0 flex-col rounded-2xl bg-background p-5 shadow-xl" aria-labelledby="engagement-board-denied-heading">
+        <h1 id="engagement-board-denied-heading" className="text-2xl font-bold">{labels.denied}</h1>
+        <p className="mt-2">{labels.deniedBody}</p>
+      </section>
+    </div>
+  )
+}
+
 function EngagementBoardPage() {
   const loaderData = Route.useLoaderData()
+  const params = Route.useParams()
+  const workspaceIdNum = Number(params.workspaceId)
+  // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
+  // invalid-id case (never prefetched by the loader) branches to the
+  // loader-provided denied view here instead of querying. Valid ids
+  // render via EngagementBoardContent, whose options the loader already
+  // prefetched through queryClient.query.
+  if (!Number.isInteger(workspaceIdNum) || workspaceIdNum <= 0) {
+    return <EngagementBoardStatusView data={loaderData} />
+  }
+  return <EngagementBoardContent workspaceIdNum={workspaceIdNum} />
+}
+
+function EngagementBoardContent({ workspaceIdNum }: { workspaceIdNum: number }) {
   const search = Route.useSearch()
   const params = Route.useParams()
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
   const errorRef = useRef<HTMLDivElement>(null)
-  const workspaceId = Number(params.workspaceId)
+  const workspaceId = workspaceIdNum
   const kind = search.kind
-  // QUERY-08 (this route): same options the loader prefetched, so the
-  // dehydrated cache entry renders identically; loader data is only the
-  // pre-hydration fallback. Invalid workspaceId never queries (loader
-  // returns denied without a server call); signed-out never reaches here
-  // (loader throws redirect first), so fall back unless ok/denied.
+  // QUERY-10: useSuspenseQuery over the same options the loader prefetched
+  // via queryClient.query (mandatory, awaited). Hydration-safe by
+  // construction: on SSR the loader await fills the dehydrated entry before
+  // hydration, and on client navigation the loader awaits the same key
+  // before this component commits — so the suspense read resolves
+  // synchronously in both paths and never suspends cold (no mismatch, no
+  // loader-data fallback needed). Suspend-on-kind-change can only occur
+  // if the cache entry is absent at commit (e.g. evicted), which the
+  // route pendingComponent above covers inside the shell. signed-out/
+  // denied arrive as resolved values, not throws, so the denied branch
+  // below renders them unchanged; only a failed load throws, to
+  // RouteError/the loader await. QUERY-24 optimistic move is unchanged:
+  // it snapshots and writes raw EngagementBoardLoadResult cache entries,
+  // and select only shapes this read.
   const boardOptions = engagementBoardOptions({ workspaceId, kind })
   const queryClient = useQueryClient()
-  const { data: queryData } = useQuery({
-    ...boardOptions,
-    enabled: Number.isInteger(workspaceId) && workspaceId > 0,
-  })
-  const data = queryData && queryData.status !== 'signed-out' ? queryData : loaderData
+  const { data } = useSuspenseQuery(boardOptions)
 
   const board = data.status === 'ok' ? data.board : null
   const csrf = data.status === 'ok' ? data.csrf : null
@@ -281,7 +320,9 @@ function EngagementBoardPage() {
     }
   }
 
-  if (data.status === 'denied') {
+  // 'signed-out' cannot arrive here from the loader (it redirects), but a
+  // client refetch can surface it via suspense; fail closed to denied copy.
+  if (data.status === 'denied' || data.status === 'signed-out') {
     return (
       <div className="flex flex-col gap-4">
         <a className="underline underline-offset-2 w-fit" href={engagementsHref}>{labels.back}</a>

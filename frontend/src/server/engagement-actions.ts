@@ -60,8 +60,18 @@ export type WorkspaceDueActionsQuery = {
   page: number
 }
 
-// QUERY-07/14: shared key+fn for loader prefetch and component useQuery.
-// Key carries workspaceId + validated filter/owner/page identity only; the
+// QUERY-11: component-facing shape after select. The cache stores the raw
+// load result; select derives this on every read (loader query() and
+// useSuspenseQuery alike), so server and client render the same view.
+// signed-out/denied stay bare discriminants: no DueActionsContext exists
+// for them, so none is fabricated.
+export type WorkspaceDueActionsView =
+  | { status: 'ok'; queue: DueActionsContext; csrf: string | null }
+  | { status: 'signed-out' }
+  | { status: 'denied' }
+
+// QUERY-07/14: shared key+fn for loader prefetch and component suspense
+// read. Key carries workspaceId + validated filter/owner/page identity only; the
 // query input holds no session/CSRF/token values (those stay server-side).
 export function workspaceDueActionsOptions(query: WorkspaceDueActionsQuery) {
   return queryOptions({
@@ -78,6 +88,10 @@ export function workspaceDueActionsOptions(query: WorkspaceDueActionsQuery) {
       },
     ] as const,
     queryFn: () => loadDueActions({ data: query }),
+    select: (result): WorkspaceDueActionsView =>
+      result.status === 'ok'
+        ? { status: 'ok', queue: result.queue, csrf: result.csrf }
+        : result,
   })
 }
 

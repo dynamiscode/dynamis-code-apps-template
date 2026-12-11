@@ -42,8 +42,19 @@ export type EngagementDetailQuery = {
   agreementPage: number
 }
 
-// QUERY-07/14: shared key+fn for loader prefetch and component useQuery.
-// Key carries workspaceId + engagementId + validated page identity only; the
+// QUERY-11: component-facing shape after select. The cache stores the raw
+// load result; select derives this on every read (loader query() and
+// useSuspenseQuery alike), so server and client render the same view.
+// signed-out/denied stay bare discriminants: no EngagementDetailContext
+// exists for them, so none is fabricated (the loader maps them to
+// redirect/notFound before this component renders).
+export type EngagementDetailView =
+  | { status: 'ok'; context: Context; csrf: string | null }
+  | { status: 'signed-out' }
+  | { status: 'denied' }
+
+// QUERY-07/14: shared key+fn for loader prefetch and component suspense
+// read. Key carries workspaceId + engagementId + validated page identity only; the
 // query input holds no session/CSRF/token values (those stay server-side).
 export function engagementDetailOptions(query: EngagementDetailQuery) {
   return queryOptions({
@@ -60,6 +71,10 @@ export function engagementDetailOptions(query: EngagementDetailQuery) {
       },
     ] as const,
     queryFn: () => loadEngagementDetail({ data: query }),
+    select: (result): EngagementDetailView =>
+      result.status === 'ok'
+        ? { status: 'ok', context: result.context, csrf: result.csrf }
+        : result,
   })
 }
 

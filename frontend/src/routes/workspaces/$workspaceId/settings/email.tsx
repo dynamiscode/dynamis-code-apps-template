@@ -5,8 +5,8 @@ import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, getRouteApi, Link } from '@tanstack/react-router'
 import { z } from 'zod'
-import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
-import { updateWorkspaceEmailSettings, workspaceEmailSettingsOptions } from '../../../../server/workspace-email'
+import { useQueryClient, useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
+import { updateWorkspaceEmailSettings, workspaceEmailSettingsOptions, type WorkspaceEmailSettingsView } from '../../../../server/workspace-email'
 
 type Locale = 'en' | 'es'
 type Provider = 'smtp' | 'resend' | 'postmark'
@@ -96,6 +96,18 @@ const LABELS: Record<Locale, Record<string, string>> = {
 
 const rootApi = getRouteApi('__root__')
 
+// ROUTER-16 pattern (audit/members): outlet-local skeleton; the root
+// AppShell chrome stays mounted while this route's loader/suspense settles.
+function RoutePending() {
+  return (
+    <div aria-busy="true" className="mx-auto max-w-xl p-6">
+      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <span className="sr-only">Loading…</span>
+    </div>
+  )
+}
+
 // saved: '1' | 1 | true -> true, else false; catch+prefault keeps keys always present, as manual validator.
 const emailSettingsSearchSchema = z.object({
   saved: z.union([z.literal('1'), z.literal(1), z.literal(true), z.undefined()]).transform((value) => value === '1' || value === 1 || value === true).catch(false).prefault(undefined),
@@ -112,19 +124,59 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/email')(
     // QUERY-17: critical page data, await (no .catch noop); failure propagates to error boundary as before.
     return context.queryClient.query(workspaceEmailSettingsOptions({ workspaceId }))
   },
+  pendingComponent: RoutePending,
   component: WorkspaceEmailSettingsPage,
 })
 
 function WorkspaceEmailSettingsPage() {
   const loaderData = Route.useLoaderData()
   const { workspaceId: workspaceIdParam } = Route.useParams()
-  // QUERY-08 (this route): same options the loader prefetched; loader data is only pre-hydration fallback. Invalid ids never prefetched, never query them; loader-provided denied renders as before.
   const routeWorkspaceId = Number(workspaceIdParam)
-  const { data: queryData } = useQuery({
-    ...workspaceEmailSettingsOptions({ workspaceId: routeWorkspaceId }),
-    enabled: Number.isInteger(routeWorkspaceId) && routeWorkspaceId > 0,
-  })
-  const data = queryData ?? loaderData
+  // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
+  // invalid-id case (never prefetched by the loader) branches to the
+  // loader-provided denied view here instead of querying. Valid ids
+  // render via WorkspaceEmailSettingsContent, whose options the loader
+  // already prefetched through queryClient.query (awaited, mandatory
+  // above), so the suspense read resolves synchronously on SSR and on
+  // client navigation alike.
+  if (!Number.isInteger(routeWorkspaceId) || routeWorkspaceId <= 0) {
+    return <WorkspaceEmailSettingsStatusView data={loaderData} />
+  }
+  return <WorkspaceEmailSettingsContent routeWorkspaceId={routeWorkspaceId} />
+}
+
+function WorkspaceEmailSettingsStatusView({ data }: { data: WorkspaceEmailSettingsView }) {
+  const rootData = rootApi.useLoaderData()
+  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const labels = LABELS[locale]
+  if (data.status === 'signed-out') {
+    return (
+      <main>
+        <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
+        <p className="mt-2">
+          <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
+        </p>
+      </main>
+    )
+  }
+  if (data.status === 'denied') {
+    return (
+      <main role="alert">
+        <h1 className="text-2xl font-bold">{labels.denied}</h1>
+        <p className="mt-2">{labels.deniedBody}</p>
+      </main>
+    )
+  }
+  return null
+}
+
+function WorkspaceEmailSettingsContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
+  // QUERY-10: useSuspenseQuery over the same options the loader prefetched
+  // via queryClient.query (mandatory, awaited). signed-out/denied arrive
+  // as resolved values, not throws, so their branches below render
+  // unchanged; only a failed load throws, to the same boundary as the
+  // loader await.
+  const { data } = useSuspenseQuery(workspaceEmailSettingsOptions({ workspaceId: routeWorkspaceId }))
   const search = Route.useSearch()
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'

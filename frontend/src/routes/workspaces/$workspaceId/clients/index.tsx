@@ -731,7 +731,22 @@ function WorkspaceClientsPage() {
               locale={locale}
               onColumns={setColumns}
               onApplied={(query) => {
-                window.location.href = `${pagePath}?${query || 'all=1'}`
+                const target = query || 'all=1'
+                const params = new URLSearchParams(target)
+                const raw: Record<string, string | string[]> = {}
+                for (const key of new Set(params.keys())) {
+                  const values = params.getAll(key)
+                  raw[key] = values.length > 1 ? values : values[0]
+                }
+                const parsed = clientsSearchSchema.parse(raw)
+                // Validated-empty (incl. the `all=1` clear sentinel) must stay
+                // in the URL verbatim: typed search would serialize bare and
+                // the loader's default-view redirect would bounce it back.
+                if (Object.values(parsed).every((value) => value === undefined)) {
+                  window.location.href = `${pagePath}?${target}`
+                  return
+                }
+                void navigate({ search: parsed })
               }}
             />
           {!isEmptyList && context.canCreate ? (

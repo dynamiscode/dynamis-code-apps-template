@@ -5,6 +5,7 @@ import type {
   ClientFieldValidationProblem,
   ClientSettingsChangeResult,
   ClientSettingsContext,
+  ClientSettingsFieldItem,
 } from './private-ui-types'
 import { privateUIFetch, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
@@ -44,8 +45,18 @@ export const loadClientFields = createServerFn({ method: 'GET' })
     }
   })
 
-// QUERY-07/14/17: shared key+fn for loader prefetch and component useQuery.
-// Server identity is workspaceId only: verified loader input is
+// QUERY-11: component-facing shape after select. The cache stores the raw
+// load result; select derives this on every read (loader query() and
+// useSuspenseQuery alike), so server and client render the same view.
+// signed-out/denied stay bare discriminants: no ClientSettingsContext
+// exists for them, so none is fabricated.
+export type ClientFieldsView =
+  | { status: 'ok'; context: ClientSettingsContext; csrf: string | null; fields: ClientSettingsFieldItem[] }
+  | { status: 'signed-out' }
+  | { status: 'denied' }
+
+// QUERY-07/14/17: shared key+fn for loader prefetch and component suspense
+// read. Server identity is workspaceId only: verified loader input is
 // { workspaceId } with no validateSearch/filters/page, so no further
 // identity exists to add. Key holds no session/CSRF/token values.
 export function clientFieldsOptions(query: { workspaceId: number }) {
@@ -55,6 +66,10 @@ export function clientFieldsOptions(query: { workspaceId: number }) {
     staleTime: 0,
     queryKey: ['client-fields', { workspaceId: query.workspaceId }] as const,
     queryFn: () => loadClientFields({ data: { workspaceId: query.workspaceId } }),
+    select: (result): ClientFieldsView =>
+      result.status === 'ok'
+        ? { status: 'ok', context: result.context, csrf: result.csrf, fields: result.context.fields }
+        : result,
   })
 }
 

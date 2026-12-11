@@ -2,6 +2,7 @@ import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type {
+  EngagementStageItem,
   EngagementStageLabelResult,
   EngagementStageResult,
   EngagementStageValidationProblem,
@@ -46,8 +47,18 @@ export const loadEngagementStages = createServerFn({ method: 'GET' })
     }
   })
 
-// QUERY-07/14/17: shared key+fn for loader prefetch and component useQuery.
-// Server identity is workspaceId only: verified loader input is
+// QUERY-11: component-facing shape after select. The cache stores the raw
+// load result; select derives this on every read (loader query() and
+// useSuspenseQuery alike), so server and client render the same view.
+// signed-out/denied stay bare discriminants: no EngagementStagesContext
+// exists for them, so none is fabricated.
+export type EngagementStagesView =
+  | { status: 'ok'; context: EngagementStagesContext; csrf: string | null; stages: EngagementStageItem[] }
+  | { status: 'signed-out' }
+  | { status: 'denied' }
+
+// QUERY-07/14/17: shared key+fn for loader prefetch and component suspense
+// read. Server identity is workspaceId only: verified loader input is
 // { workspaceId } with no validateSearch/filters/page, so no further
 // identity exists to add. Key holds no session/CSRF/token values.
 export function engagementStagesOptions(query: { workspaceId: number }) {
@@ -57,6 +68,10 @@ export function engagementStagesOptions(query: { workspaceId: number }) {
     staleTime: 0,
     queryKey: ['engagement-stages', { workspaceId: query.workspaceId }] as const,
     queryFn: () => loadEngagementStages({ data: { workspaceId: query.workspaceId } }),
+    select: (result): EngagementStagesView =>
+      result.status === 'ok'
+        ? { status: 'ok', context: result.context, csrf: result.csrf, stages: result.context.stages }
+        : result,
   })
 }
 

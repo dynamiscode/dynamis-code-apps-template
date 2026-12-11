@@ -1,7 +1,7 @@
 import { NativeSelect } from '../../../components/ui/native-select'
 import { badgeVariants } from '../../../components/ui/badge'
 import { alertVariants } from '../../../components/ui/alert'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, getRouteApi, Link, redirect } from '@tanstack/react-router'
 import { useSuspenseQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { z } from 'zod'
@@ -21,12 +21,23 @@ import type {
 } from '../../../server/private-ui-types'
 import { ListViewSwitcher } from '../../../components/ListViewSwitcher'
 import {
+  columnFilteringFeature,
+  columnPinningFeature,
+  columnResizingFeature,
+  columnSizingFeature,
+  globalFilteringFeature,
+  rowPaginationFeature,
+  rowSortingFeature,
+  tableFeatures,
+  useTable,
   type ColumnDef,
   type ColumnFilter,
+  type ColumnPinningState,
+  type ColumnSizingState,
   type PaginationState,
   type SortingState,
 } from '@tanstack/react-table'
-import { useServerTable, type ServerTableFeatures } from '../../../lib/server-table'
+import { resolveUpdater } from '../../../lib/server-table'
 import { buttonVariants } from '../../../components/ui/button'
 import { Input } from '../../../components/ui/input'
 import { handleTransactionForm } from '../../../server/transaction-form'
@@ -80,6 +91,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     previous: 'Previous',
     next: 'Next',
     detailsActions: 'Details and actions',
+    resizeColumn: 'Resize column',
     closeDetails: 'Close details',
     author: 'Recorded by',
     created: 'Recorded at',
@@ -168,6 +180,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     previous: 'Anterior',
     next: 'Siguiente',
     detailsActions: 'Detalles y acciones',
+    resizeColumn: 'Redimensionar columna',
     closeDetails: 'Cerrar detalles',
     author: 'Registrado por',
     created: 'Fecha de registro',
@@ -534,7 +547,28 @@ function EditTransactionFieldForm({
   )
 }
 
-// Table features/setup shared via lib/server-table (useServerTable).
+// Manual/server-mode table (TABLE-02) plus TABLE-12/13/14 pilot: pinning +
+// sizing + resizing registered locally (lib/server-table stays
+// registration-shared for the other lists). Module-scope features are plain
+// descriptors (SSR-safe). columnResizingFeature requires columnSizingFeature
+// (installed v9 FeatureSlotPrereqs): it owns the transient drag state and
+// commits columnSizing via header.getResizeHandler() (mouse + touch).
+// Persistence gap: Go list-view prefs store only visible/order — no width
+// or pinning field — so pinning/sizing state below is ephemeral per mount.
+const transactionsTableFeatures = tableFeatures({
+  rowSortingFeature,
+  rowPaginationFeature,
+  columnFilteringFeature,
+  globalFilteringFeature,
+  columnPinningFeature,
+  columnSizingFeature,
+  columnResizingFeature,
+})
+// Bounds for the drag handler (via ColumnDef min/maxSize) and for the
+// keyboard separator's aria-valuemin/valuemax — same numbers, one place.
+const COLUMN_MIN_WIDTH = 40
+const COLUMN_MAX_WIDTH = 600
+type TransactionsTableFeatures = typeof transactionsTableFeatures
 
 // Go whitelist (internal/uiapi/transactions_list.go): separate `sort` +
 // `order` params; `description` is not sortable. Absent sort defaults to
@@ -664,6 +698,20 @@ function WorkspaceTransactionsPage() {
   const [columnPrefs, setColumnPrefs] = useState<Pick<ListViewsContext, 'visible' | 'order'> | null>(
     saved?.status === 'ok' ? saved.views : null,
   )
+  // TABLE-12/13 pilot (ephemeral; see persistence-gap note above): the
+  // description column is pinned to the logical start (left in LTR) so it
+  // stays visible while the wide table scrolls horizontally. A stale
+  // 'description' id (column hidden by saved-view prefs) is skipped by
+  // the pinning feature when ordering regions.
+  const [columnPinning, setColumnPinning] = useState<ColumnPinningState>({ start: ['description'], end: [] })
+  const [columnSizing, setColumnSizing] = useState<ColumnSizingState>({})
+  // TABLE-14: resize handles render only after hydration (effect runs
+  // client-side only), so SSR markup has no handle and the first client
+  // render matches it — no hydration mismatch, no-JS keeps the plain table.
+  const [hydrated, setHydrated] = useState(false)
+  useEffect(() => {
+    setHydrated(true)
+  }, [])
 
   const columns = [
     { key: 'date', label: labels.date },
@@ -686,9 +734,11 @@ function WorkspaceTransactionsPage() {
   // views own them via ListViewSwitcher onColumns), so every column handed
   // to the table is visible — same pre-filter as the hand-built table.
   // Go `q` searches description/note/method/category/client names.
-  const tableColumns: ColumnDef<ServerTableFeatures, TransactionEntry>[] = columns.map((column) => ({
+  const tableColumns: ColumnDef<TransactionsTableFeatures, TransactionEntry>[] = columns.map((column) => ({
     id: column.key,
     header: column.label,
+    minSize: COLUMN_MIN_WIDTH,
+    maxSize: COLUMN_MAX_WIDTH,
     accessorFn: (entry: TransactionEntry) =>
       column.key === 'date'
         ? entry.occurredOn
@@ -745,15 +795,28 @@ function WorkspaceTransactionsPage() {
   const syncSearch = (patch: Partial<TransactionsSearch>) => {
     void navigate({ replace: true, search: (prev: TransactionsSearch) => ({ ...prev, ...patch }) })
   }
-  const table = useServerTable({
+  const table = useTable({
+    features: transactionsTableFeatures,
     columns: tableColumns,
     data: data.status === 'ok' ? data.entries : [],
     rowCount: data.status === 'ok' ? data.total : 0,
-    sorting: sortingFromSearch(search),
-    columnFilters: columnFiltersFromSearch(search),
-    globalFilter: search.q || undefined,
-    pagination: seededPagination,
-    onSortingChange: (next) => {
+    // TABLE-02 manual mode: Go returns one page + total; never sort,
+    // filter, or paginate client-side (same contract as useServerTable).
+    manualSorting: true,
+    manualFiltering: true,
+    manualPagination: true,
+    state: {
+      sorting: sortingFromSearch(search),
+      columnFilters: columnFiltersFromSearch(search),
+      globalFilter: search.q || undefined,
+      pagination: seededPagination,
+      columnPinning,
+      columnSizing,
+    },
+    onColumnPinningChange: (updater) => setColumnPinning(resolveUpdater(updater, columnPinning)),
+    onColumnSizingChange: (updater) => setColumnSizing(resolveUpdater(updater, columnSizing)),
+    onSortingChange: (updater) => {
+      const next = resolveUpdater(updater, sortingFromSearch(search))
       const first = next[0]
       syncSearch({
         // Separate `sort`/`order` params (not a `-key` prefix); clearing
@@ -763,7 +826,8 @@ function WorkspaceTransactionsPage() {
         page: undefined,
       })
     },
-    onColumnFiltersChange: (next) => {
+    onColumnFiltersChange: (updater) => {
+      const next = resolveUpdater(updater, columnFiltersFromSearch(search))
       const valueOf = (id: string) => {
         const value = next.find((filter) => filter.id === id)?.value
         return typeof value === 'string' && value !== '' ? value : undefined
@@ -782,10 +846,12 @@ function WorkspaceTransactionsPage() {
         page: undefined,
       })
     },
-    onGlobalFilterChange: (next) => {
+    onGlobalFilterChange: (updater) => {
+      const next = resolveUpdater(updater, search.q || undefined)
       syncSearch({ q: typeof next === 'string' && next !== '' ? next : undefined, page: undefined })
     },
-    onPaginationChange: (next) => {
+    onPaginationChange: (updater) => {
+      const next = resolveUpdater(updater, seededPagination)
       syncSearch({
         // Search encoding keeps any set page, incl. 1; keep that encoding.
         page: next.pageIndex + 1,
@@ -1280,8 +1346,12 @@ function WorkspaceTransactionsPage() {
               <table className="w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr:not(:last-child)]:border-b [&_tr]:border-border">
                 <thead>
                   <tr>
-                    {table.getHeaderGroups()[0]?.headers.map((header) => (
-                      <th key={header.id}>
+                    {[...table.getStartFlatHeaders(), ...table.getCenterFlatHeaders(), ...table.getEndFlatHeaders()].map((header) => (
+                      <th
+                        key={header.id}
+                        className={header.column.getIsPinned() === 'start' ? 'sticky left-0 z-20 bg-background' : 'relative'}
+                        style={{ width: header.getSize() }}
+                      >
                         {header.column.id === 'description' ? (
                           <table.FlexRender header={header} />
                         ) : (
@@ -1289,6 +1359,42 @@ function WorkspaceTransactionsPage() {
                             <table.FlexRender header={header} />
                           </Link>
                         )}
+                        {/* TABLE-14 handle: sibling of the sort link, so a
+                            drag never navigates. Separator (window-splitter)
+                            pattern: focusable, aria-valuenow = current px
+                            width bounded by the ColumnDef min/max above;
+                            arrows resize (Shift = larger step, flipped in
+                            RTL), Home/End jump to the bounds. */}
+                        {hydrated && header.column.getCanResize() ? (
+                          <span
+                            role="separator"
+                            aria-orientation="vertical"
+                            aria-label={`${labels.resizeColumn}: ${String(header.column.columnDef.header ?? header.column.id)}`}
+                            aria-valuemin={COLUMN_MIN_WIDTH}
+                            aria-valuemax={COLUMN_MAX_WIDTH}
+                            aria-valuenow={header.getSize()}
+                            aria-valuetext={`${header.getSize()}px`}
+                            tabIndex={0}
+                            data-resizing={header.column.getIsResizing() || undefined}
+                            className={`absolute inset-y-0 right-0 z-30 w-2 cursor-col-resize touch-none select-none focus-visible:bg-primary/30 focus-visible:outline-2 focus-visible:outline-primary ${header.column.getIsResizing() ? 'bg-primary/50' : 'hover:bg-primary/30'}`}
+                            onMouseDown={header.getResizeHandler()}
+                            onTouchStart={header.getResizeHandler()}
+                            onKeyDown={(event) => {
+                              const size = header.column.getSize()
+                              const step = event.shiftKey ? 50 : 10
+                              const rtl = document.dir === 'rtl'
+                              let next: number | undefined
+                              if (event.key === 'ArrowRight') next = size + (rtl ? -step : step)
+                              else if (event.key === 'ArrowLeft') next = size + (rtl ? step : -step)
+                              else if (event.key === 'Home') next = COLUMN_MIN_WIDTH
+                              else if (event.key === 'End') next = COLUMN_MAX_WIDTH
+                              if (next === undefined) return
+                              event.preventDefault()
+                              const clamped = Math.min(COLUMN_MAX_WIDTH, Math.max(COLUMN_MIN_WIDTH, next))
+                              table.setColumnSizing((old) => ({ ...old, [header.column.id]: clamped }))
+                            }}
+                          />
+                        ) : null}
                       </th>
                     ))}
                     <th>{labels.detailsActions}</th>
@@ -1299,8 +1405,12 @@ function WorkspaceTransactionsPage() {
                     const entry = row.original
                     return (
                       <tr key={entry.id}>
-                        {row.getAllCells().map((cell) => (
-                          <td key={cell.id}>
+                        {[...row.getStartVisibleCells(), ...row.getCenterVisibleCells(), ...row.getEndVisibleCells()].map((cell) => (
+                          <td
+                            key={cell.id}
+                            className={cell.column.getIsPinned() === 'start' ? 'sticky left-0 z-10 bg-background' : undefined}
+                            style={{ width: cell.column.getSize() }}
+                          >
                             <table.FlexRender cell={cell} />
                           </td>
                         ))}

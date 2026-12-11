@@ -1,7 +1,7 @@
 import { buttonVariants } from '../../../../components/ui/button'
 import { Link, Outlet, createFileRoute, getRouteApi, useMatches } from '@tanstack/react-router'
-import { useQuery } from '@tanstack/react-query'
-import { workspaceRolesOptions } from '../../../../server/workspace-roles'
+import { useSuspenseQuery } from '@tanstack/react-query'
+import { workspaceRolesOptions, type WorkspaceRolesView } from '../../../../server/workspace-roles'
 import type { WorkspaceRoleSummary } from '../../../../server/private-ui-types'
 
 type Locale = 'en' | 'es'
@@ -43,6 +43,18 @@ const LABELS: Record<Locale, Record<string, string>> = {
 
 const rootApi = getRouteApi('__root__')
 
+// ROUTER-16 pattern (audit/members): outlet-local skeleton; the root
+// AppShell chrome stays mounted while this route's loader/suspense settles.
+function RoutePending() {
+  return (
+    <div aria-busy="true" className="mx-auto max-w-xl p-6">
+      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <span className="sr-only">Loading…</span>
+    </div>
+  )
+}
+
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/roles')({
   // Reference data: within the gc window revisits reuse this loader's data
   // (shouldReload:false); role mutations in $roleId invalidate, or full-reload
@@ -59,9 +71,11 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/roles')(
     // loader reuse within the gc window is router-level, query staleTime:0
     // is the separate Query cache policy. Loader input is { workspaceId }
     // only — no validateSearch, filters, or page — so workspaceId is the
-    // complete query identity.
+    // complete query identity. QUERY-10: this await is the mandatory
+    // prefetch for the component's useSuspenseQuery.
     return context.queryClient.query(workspaceRolesOptions({ workspaceId }))
   },
+  pendingComponent: RoutePending,
   component: WorkspaceRolesRoute,
 })
 
@@ -76,16 +90,39 @@ function WorkspaceRolesRoute() {
 function WorkspaceRolesPage() {
   const loaderData = Route.useLoaderData()
   const params = Route.useParams()
-  // QUERY-08 (this route): same options the loader prefetched, so the
-  // dehydrated cache entry renders identically; loader data is only the
-  // pre-hydration fallback. Invalid workspace ids never prefetched, so
-  // never query them either; their loader-provided denied renders as before.
   const routeWorkspaceId = Number(params.workspaceId)
-  const { data: queryData } = useQuery({
-    ...workspaceRolesOptions({ workspaceId: routeWorkspaceId }),
-    enabled: Number.isInteger(routeWorkspaceId) && routeWorkspaceId > 0,
-  })
-  const data = queryData ?? loaderData
+  // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
+  // invalid-id case (never prefetched by the loader) branches to the
+  // loader-provided denied view here instead of querying. Valid ids
+  // render via WorkspaceRolesContent, whose options the loader already
+  // prefetched through queryClient.query.
+  if (!Number.isInteger(routeWorkspaceId) || routeWorkspaceId <= 0) {
+    return <WorkspaceRolesStatusView data={loaderData} />
+  }
+  return <WorkspaceRolesContent workspaceId={routeWorkspaceId} />
+}
+
+function WorkspaceRolesStatusView({ data }: { data: WorkspaceRolesView }) {
+  const rootData = rootApi.useLoaderData()
+  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const labels = LABELS[locale]
+  return (
+    <div role="alert">
+      <h1 className="text-2xl font-bold">{labels.denied}</h1>
+      <p className="mt-2">{labels.deniedBody}</p>
+    </div>
+  )
+}
+
+function WorkspaceRolesContent({ workspaceId: routeWorkspaceId }: { workspaceId: number }) {
+  // QUERY-10: useSuspenseQuery over the same options the loader prefetched
+  // via queryClient.query (mandatory, awaited). The suspense read resolves
+  // synchronously on SSR (dehydrated entry) and on client navigation
+  // (loader awaits the same key before commit); any cold suspend is
+  // covered by the route pendingComponent inside the shell.
+  // signed-out/denied/unavailable arrive as resolved values, not throws,
+  // so the branches below render them unchanged.
+  const { data } = useSuspenseQuery(workspaceRolesOptions({ workspaceId: routeWorkspaceId }))
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
@@ -109,7 +146,7 @@ function WorkspaceRolesPage() {
     )
   }
 
-  const roles = data.roles.roles
+  const roles = data.roles
   const namesById = new Map(roles.map((role) => [role.id, role.name]))
 
   function parentNames(role: WorkspaceRoleSummary): string {
@@ -124,9 +161,9 @@ function WorkspaceRolesPage() {
       <p className="eyebrow">{labels.eyebrow}</p>
       <h1 className="text-2xl font-bold wrap-anywhere">{labels.title}</h1>
       <p className="settings-intro">{labels.description}</p>
-      {data.roles.canCreate ? (
+      {data.canCreate ? (
         <p className="mt-3">
-          <Link className={buttonVariants({ className: 'min-h-11' })} to="/workspaces/$workspaceId/settings/roles/$roleId" params={{ workspaceId: String(data.roles.workspaceId), roleId: 'new' }}>
+          <Link className={buttonVariants({ className: 'min-h-11' })} to="/workspaces/$workspaceId/settings/roles/$roleId" params={{ workspaceId: String(data.workspaceId), roleId: 'new' }}>
             {labels.create}
           </Link>
         </p>
@@ -139,7 +176,7 @@ function WorkspaceRolesPage() {
             const parents = parentNames(role)
             return (
               <li key={role.id}>
-                <Link className="cursor-pointer underline wrap-anywhere" to="/workspaces/$workspaceId/settings/roles/$roleId" params={{ workspaceId: String(data.roles.workspaceId), roleId: String(role.id) }}>
+                <Link className="cursor-pointer underline wrap-anywhere" to="/workspaces/$workspaceId/settings/roles/$roleId" params={{ workspaceId: String(data.workspaceId), roleId: String(role.id) }}>
                   {role.name}
                 </Link>
                 {parents !== '' ? <span> — {labels.parents}: {parents}</span> : null}

@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react
 import { useSelector } from '@tanstack/react-form'
 import { createFileRoute, getRouteApi, redirect, useBlocker } from '@tanstack/react-router'
 import { useQuery, type QueryClient } from '@tanstack/react-query'
-import { useAppForm } from '../../../../lib/app-form'
+import { busyFormOptions, useAppForm } from '../../../../lib/app-form'
 import { getCookies } from '@tanstack/react-start/server'
 import { createNewClient, newClientOptions, type NewClientOutcome } from '../../../../server/client-new'
 import { publicOrigin, csrfCookieName, sessionCookieName } from '../../../../server/private-ui'
@@ -125,6 +125,7 @@ function NewClientPage() {
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
   const [confirmDiscard, setConfirmDiscard] = useState(false)
   const [submitted, setSubmitted] = useState(false)
+  const [busyKey, setBusyKey] = useState<string | null>(null)
 
   const context = data.status === 'ok' ? data.context : null
   const workspaceId = context ? context.workspaceId : Number(params.workspaceId)
@@ -133,9 +134,10 @@ function NewClientPage() {
   const backHref = context?.canReadClients ? clientsPath : `/workspaces/${encodeURIComponent(params.workspaceId)}`
   const backLabel = context?.canReadClients ? labels.back : labels.backWorkspaces
 
-  const form = useAppForm({
+  const form = useAppForm(busyFormOptions({
+    busyKey: 'create', setBusy: setBusyKey,
     defaultValues: { displayName: '', email: '', phone: '', notes: '' },
-    onSubmit: async ({ value }) => {
+    onSubmit: async (value) => {
       setError(null); setFieldErrors({}); setConfirmDiscard(false)
       try {
         const outcome = await createNewClient({
@@ -158,10 +160,12 @@ function NewClientPage() {
         setError(labels.failure)
       }
     },
-  })
-  const submitting = useSelector(form.store, (state) => state.isSubmitting)
-  // Busy spanned the whole JS submit, including the navigation after success.
-  const busy = submitting || submitted
+  }))
+  // Busy spanned the whole JS submit, including the navigation after success:
+  // busyKey covers the in-flight submit (helper clears it in finally); the
+  // submitted latch keeps busy set until that navigation lands.
+  const busy = busyKey !== null || submitted
+
   // FORM-15: dirty derives from field meta. isDefaultValue (not persistent
   // isDirty) keeps the old semantics: reverting every field to '' is clean.
   const dirty = useSelector(form.store, (state) =>

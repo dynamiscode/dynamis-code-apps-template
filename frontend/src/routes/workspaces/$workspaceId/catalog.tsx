@@ -834,6 +834,27 @@ function CatalogPage() {
     return () => window.removeEventListener('resize', measure)
   }, [virtualActive])
 
+  // UNBLOCK-R207: on a ?entry= deep link, once the post-hydration swap
+  // activates the >500 virtualized gate, jump the window virtualizer to
+  // that entry's index. Client-effect only, so SSR/no-JS never see it and
+  // non-virtualized catalogs keep the existing detail behavior untouched.
+  // The rAF lets the scrollMargin measurement above apply before jumping;
+  // the ref keeps it to once per entry (reset when ?entry= clears).
+  const entryIndex = search.entry ? visible.findIndex((entry) => entry.id === search.entry) : -1
+  const scrolledEntryRef = useRef<string | null>(null)
+  useEffect(() => {
+    if (!search.entry) {
+      scrolledEntryRef.current = null
+      return
+    }
+    if (!virtualActive || entryIndex < 0 || scrolledEntryRef.current === search.entry) return
+    scrolledEntryRef.current = search.entry
+    const frame = requestAnimationFrame(() => {
+      rowVirtualizer.scrollToIndex(entryIndex, { align: 'start' })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [virtualActive, search.entry, entryIndex, rowVirtualizer])
+
   // QUERY-21/23 + START-06: JS mutations over the catalog server fns via
   // useServerFn (same {data} call shape as the direct calls they replace);
   // native POST forms / <noscript> fallbacks below are untouched. onError

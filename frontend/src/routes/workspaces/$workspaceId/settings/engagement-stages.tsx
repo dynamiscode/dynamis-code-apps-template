@@ -1,12 +1,12 @@
 import { Alert } from '../../../../components/ui/alert'
 import { Badge } from '../../../../components/ui/badge'
 import { Button, buttonVariants } from '../../../../components/ui/button'
-import { useAppForm } from '../../../../lib/app-form'
+import { busyFormOptions, useAppForm } from '../../../../lib/app-form'
 import { useSelector } from '@tanstack/react-form'
 import { Toggle } from '@ui-sdk/react/toggle'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, getRouteApi, Link, redirect, useRouter } from '@tanstack/react-router'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import {
   archiveEngagementStage,
   createEngagementStage,
@@ -14,6 +14,7 @@ import {
   handleEngagementStagesNative,
   reorderEngagementStages,
   setEngagementStageLabel,
+  type EngagementStagesView,
 } from '../../../../server/engagement-stages'
 import type { EngagementStageItem } from '../../../../server/private-ui-types'
 
@@ -84,6 +85,18 @@ const LABELS: Record<Locale, Record<string, string>> = {
 
 const rootApi = getRouteApi('__root__')
 
+// ROUTER-16 pattern (audit/members): outlet-local skeleton; the root
+// AppShell chrome stays mounted while this route's loader/suspense settles.
+function RoutePending() {
+  return (
+    <div aria-busy="true" className="mx-auto max-w-xl p-6">
+      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <span className="sr-only">Loading…</span>
+    </div>
+  )
+}
+
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/engagement-stages')({
   head: () => ({ meta: [{ title: 'Engagement stages' }] }),
   server: { handlers: { POST: ({ request, params }) => handleEngagementStagesNative(request, params.workspaceId) } },
@@ -107,6 +120,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/engageme
     }
     return result
   },
+  pendingComponent: RoutePending,
   component: EngagementStagesPage,
 })
 
@@ -115,18 +129,44 @@ type PendingMove = { stage: EngagementStageItem; newKind: StageKind; beforeId: s
 function EngagementStagesPage() {
   const loaderData = Route.useLoaderData()
   const params = Route.useParams()
-  // QUERY-08 (this route): same options the loader prefetched, so the
-  // dehydrated cache entry renders identically; loader data is only the
-  // pre-hydration fallback. 'signed-out' cannot arrive from the loader
-  // (it redirects), so a client refetch returning it also falls back.
-  // Invalid workspace ids never prefetched, so never query them either;
-  // their loader-provided denied renders as before.
-  const routeWorkspaceId = Number(params.workspaceId)
-  const { data: queryData } = useQuery({
-    ...engagementStagesOptions({ workspaceId: routeWorkspaceId }),
-    enabled: Number.isInteger(routeWorkspaceId) && routeWorkspaceId > 0,
-  })
-  const data = queryData && queryData.status !== 'signed-out' ? queryData : loaderData
+  const workspaceIdNum = Number(params.workspaceId)
+  // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
+  // invalid-id case (never prefetched by the loader) branches to the
+  // loader-provided denied view here instead of querying. Valid ids
+  // render via EngagementStagesContent, whose options the loader already
+  // prefetched through queryClient.query.
+  if (!Number.isInteger(workspaceIdNum) || workspaceIdNum <= 0) {
+    return <EngagementStagesStatusView data={loaderData} />
+  }
+  return <EngagementStagesContent workspaceIdNum={workspaceIdNum} loaderData={loaderData} />
+}
+
+function EngagementStagesStatusView({ data }: { data: EngagementStagesView }) {
+  const rootData = rootApi.useLoaderData()
+  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const labels = LABELS[locale]
+  if (data.status === 'denied') {
+    return (
+      <main role="alert">
+        <h1 className="text-2xl font-bold">{labels.denied}</h1>
+        <p className="mt-2">{labels.deniedBody}</p>
+      </main>
+    )
+  }
+  return null
+}
+
+function EngagementStagesContent({ workspaceIdNum, loaderData }: { workspaceIdNum: number; loaderData: EngagementStagesView }) {
+  const params = Route.useParams()
+  // QUERY-10: useSuspenseQuery over the same options the loader prefetched
+  // via queryClient.query (mandatory, awaited). 'signed-out' cannot arrive
+  // from the loader (it redirects), so a client refetch returning it still
+  // falls back to the loader-provided view, as before. Form drafts and
+  // invalidations below are untouched. Any cold suspend is covered by
+  // the route pendingComponent inside the shell.
+  const routeWorkspaceId = workspaceIdNum
+  const { data: queryData } = useSuspenseQuery(engagementStagesOptions({ workspaceId: routeWorkspaceId }))
+  const data = queryData.status !== 'signed-out' ? queryData : loaderData
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
@@ -151,11 +191,11 @@ function EngagementStagesPage() {
   // FORM-18 array field does not fit reorder: the server RPC moves one stage
   // (stageId/kind/beforeId/snapshot/confirmMove/count) with a confirmation
   // round-trip, so buttons sync these controlled form values then submit.
-  const labelForm = useAppForm({
+  const labelForm = useAppForm(busyFormOptions({
+    busyKey: 'label', setBusy,
     defaultValues: { label: context?.label ?? '' },
-    onSubmit: async ({ value }) => {
+    onSubmit: async (value) => {
       clearNotice()
-      setBusy('label')
       try {
         const outcome = await setEngagementStageLabel({ data: { workspaceId, label: value.label, csrf } })
         if (outcome.status === 200 && outcome.result) {
@@ -169,16 +209,14 @@ function EngagementStagesPage() {
         }
       } catch {
         setError(labels.failure)
-      } finally {
-        setBusy(null)
       }
     },
-  })
-  const createForm = useAppForm({
+  }))
+  const createForm = useAppForm(busyFormOptions({
+    busyKey: 'create', setBusy,
     defaultValues: { name: '', kind: 'open' },
-    onSubmit: async ({ value }) => {
+    onSubmit: async (value) => {
       clearNotice()
-      setBusy('create')
       try {
         const outcome = await createEngagementStage({ data: { workspaceId, name: value.name, kind: value.kind as StageKind, csrf } })
         if ((outcome.status === 200 || outcome.status === 201) && outcome.result) {
@@ -192,11 +230,10 @@ function EngagementStagesPage() {
         }
       } catch {
         setError(labels.failure)
-      } finally {
-        setBusy(null)
       }
     },
-  })
+  }))
+  // Busy key is the per-row stage id (from value.stageId), which busyFormOptions' static key cannot express — keep manual set/clear (tokens revoke precedent).
   const archiveForm = useAppForm({
     defaultValues: { stageId: '', confirm: false },
     onSubmit: async ({ value }) => {
@@ -222,6 +259,7 @@ function EngagementStagesPage() {
       }
     },
   })
+  // Busy key is the per-row stage id (set via submitReorder into value.stageId), which busyFormOptions' static key cannot express — keep manual set/clear (tokens revoke precedent).
   const reorderForm = useAppForm({
     defaultValues: { stageId: '', kind: 'open', beforeId: '', confirmMove: false, count: 0 },
     onSubmit: async ({ value }) => {
@@ -279,7 +317,7 @@ function EngagementStagesPage() {
   }
 
   const stagesAction = `/workspaces/${encodeURIComponent(params.workspaceId)}/settings/engagement-stages`
-  const stages = context?.stages ?? []
+  const stages = data.status === 'ok' ? data.stages : []
   const hasArchived = stages.some((stage) => stage.archived)
   const visible = stages.filter((stage) => stage.archived === showArchived)
   const groupOf = (kind: StageKind) => visible.filter((stage) => stage.kind === kind)

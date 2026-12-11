@@ -5,8 +5,8 @@ import { useAppForm } from '../../../../lib/app-form'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, getRouteApi, Link, redirect, useRouter } from '@tanstack/react-router'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { clientFieldsOptions, createClientFieldBatch, createClientFieldOption } from '../../../../server/client-fields'
+import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
+import { clientFieldsOptions, createClientFieldBatch, createClientFieldOption, type ClientFieldsView } from '../../../../server/client-fields'
 import type { ClientSettingsFieldItem } from '../../../../server/private-ui-types'
 
 type Locale = 'en' | 'es'
@@ -71,6 +71,18 @@ const TYPE_LABELS: Record<string, string> = {
 
 const rootApi = getRouteApi('__root__')
 
+// ROUTER-16 pattern (audit/members): outlet-local skeleton; the root
+// AppShell chrome stays mounted while this route's loader/suspense settles.
+function RoutePending() {
+  return (
+    <div aria-busy="true" className="mx-auto max-w-xl p-6">
+      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <span className="sr-only">Loading…</span>
+    </div>
+  )
+}
+
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/client-fields')({
   // Keep server-only dependencies out of the client bundle.
   server: { handlers: { POST: async ({ request, params }) => (await import('../../../../server/client-fields-form')).handleClientFieldsForm(request, params.workspaceId) } },
@@ -95,24 +107,50 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/client-f
     }
     return result
   },
+  pendingComponent: RoutePending,
   component: ClientFieldsPage,
 })
 
 function ClientFieldsPage() {
   const loaderData = Route.useLoaderData()
   const params = Route.useParams()
-  // QUERY-08 (this route): same options the loader prefetched, so the
-  // dehydrated cache entry renders identically; loader data is only the
-  // pre-hydration fallback. 'signed-out' cannot arrive from the loader
-  // (it redirects), so a client refetch returning it also falls back.
-  // Invalid workspace ids never prefetched, so never query them either;
-  // their loader-provided denied renders as before.
-  const routeWorkspaceId = Number(params.workspaceId)
-  const { data: queryData } = useQuery({
-    ...clientFieldsOptions({ workspaceId: routeWorkspaceId }),
-    enabled: Number.isInteger(routeWorkspaceId) && routeWorkspaceId > 0,
-  })
-  const data = queryData && queryData.status !== 'signed-out' ? queryData : loaderData
+  const workspaceIdNum = Number(params.workspaceId)
+  // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
+  // invalid-id case (never prefetched by the loader) branches to the
+  // loader-provided denied view here instead of querying. Valid ids
+  // render via ClientFieldsContent, whose options the loader already
+  // prefetched through queryClient.query.
+  if (!Number.isInteger(workspaceIdNum) || workspaceIdNum <= 0) {
+    return <ClientFieldsStatusView data={loaderData} />
+  }
+  return <ClientFieldsContent workspaceIdNum={workspaceIdNum} loaderData={loaderData} />
+}
+
+function ClientFieldsStatusView({ data }: { data: ClientFieldsView }) {
+  const rootData = rootApi.useLoaderData()
+  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const labels = LABELS[locale]
+  if (data.status === 'denied') {
+    return (
+      <main role="alert">
+        <h1 className="text-2xl font-bold">{labels.denied}</h1>
+        <p className="mt-2">{labels.deniedBody}</p>
+      </main>
+    )
+  }
+  return null
+}
+
+function ClientFieldsContent({ workspaceIdNum, loaderData }: { workspaceIdNum: number; loaderData: ClientFieldsView }) {
+  const params = Route.useParams()
+  // QUERY-10: useSuspenseQuery over the same options the loader prefetched
+  // via queryClient.query (mandatory, awaited). 'signed-out' cannot arrive
+  // from the loader (it redirects), so a client refetch returning it still
+  // falls back to the loader-provided view, as before. Form drafts and
+  // invalidations below are untouched. Any cold suspend is covered by
+  // the route pendingComponent inside the shell.
+  const { data: queryData } = useSuspenseQuery(clientFieldsOptions({ workspaceId: workspaceIdNum }))
+  const data = queryData.status !== 'signed-out' ? queryData : loaderData
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
@@ -127,6 +165,7 @@ function ClientFieldsPage() {
   const [saved, setSaved] = useState(false)
 
   const context = data.status === 'ok' ? data.context : null
+  const fields = data.status === 'ok' ? data.fields : []
   const workspaceId = context ? context.workspaceId : Number(params.workspaceId)
   const csrf = data.status === 'ok' ? (data.csrf ?? '') : ''
 
@@ -310,11 +349,11 @@ function ClientFieldsPage() {
         ) : null}
 
         {context?.canRead ? (
-          context.fields.length === 0 ? (
+          fields.length === 0 ? (
             <p className="mt-4 text-sm opacity-80">{labels.none}</p>
           ) : (
             <ul className="settings-records mt-4 grid list-none gap-4 p-0">
-              {context.fields.map((field) => {
+              {fields.map((field) => {
                 const failed = error !== null && errorTarget === field.id
                 const isChoice = field.type === 'single_choice'
                 return (

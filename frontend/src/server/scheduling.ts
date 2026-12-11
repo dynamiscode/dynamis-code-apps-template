@@ -56,8 +56,19 @@ export const loadWorkspaceScheduling = createServerFn({ method: 'GET' })
     }
   })
 
-// QUERY-07/14: shared key+fn for loader prefetch and component useQuery.
-// Key carries workspaceId only; the query input holds no session/CSRF/token
+// QUERY-11: component-facing shape after select. The cache stores the raw
+// load result; select derives this on every read (loader query() and
+// useSuspenseQuery alike), so server and client render the same view.
+// signed-out/denied/unavailable stay bare discriminants: no
+// WorkspaceSchedulingContext exists for them, so none is fabricated.
+export type WorkspaceSchedulingView =
+  | { status: 'ok'; context: WorkspaceSchedulingContext; csrf: string | null }
+  | { status: 'signed-out' }
+  | { status: 'denied' }
+  | { status: 'unavailable' }
+
+// QUERY-07/14: shared key+fn for loader prefetch and component suspense
+// read. Key carries workspaceId only; the query input holds no session/CSRF/token
 // values (those stay server-side in the fn).
 export function workspaceSchedulingOptions(query: { workspaceId: number }) {
   return queryOptions({
@@ -66,6 +77,10 @@ export function workspaceSchedulingOptions(query: { workspaceId: number }) {
     staleTime: 0,
     queryKey: ['workspace-scheduling', { workspaceId: query.workspaceId }] as const,
     queryFn: () => loadWorkspaceScheduling({ data: query }),
+    select: (result): WorkspaceSchedulingView =>
+      result.status === 'ok'
+        ? { status: 'ok', context: result.context, csrf: result.csrf }
+        : result,
   })
 }
 

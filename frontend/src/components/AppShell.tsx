@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Link, useLocation, useMatch, useMatchRoute } from '@tanstack/react-router'
+import { Link, useLocation, useMatch, useMatchRoute, useNavigate } from '@tanstack/react-router'
 import { useIsMutating } from '@tanstack/react-query'
 import { buttonVariants } from './ui/button'
 import type { ShellContext, ShellWorkspace } from '../server/private-ui-types'
@@ -17,6 +17,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     scheduling: 'Scheduling', transactions: 'Transactions', webhooks: 'Webhooks', tokens: 'API tokens',
     provisioning: 'Provisioning (SCIM)', invitations: 'Invitations', roles: 'Roles', role: 'Role', newRole: 'New role', general: 'General',
     email: 'Email', currencies: 'Currencies', intake: 'Intake', managed: 'Managed workspaces',
+    navShortcuts: 'Workspace navigation keyboard shortcuts',
   },
   es: {
     skip: 'Saltar al contenido', menu: 'Menú', closeMenu: 'Cerrar menú', workspaceNav: 'Navegación del espacio de trabajo',
@@ -28,6 +29,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     scheduling: 'Programación', transactions: 'Transacciones', webhooks: 'Webhooks', tokens: 'Tokens de API',
     provisioning: 'Aprovisionamiento (SCIM)', invitations: 'Invitaciones', roles: 'Roles', role: 'Rol', newRole: 'Nuevo rol', general: 'General',
     email: 'Correo electrónico', currencies: 'Monedas', intake: 'Admisión', managed: 'Espacios gestionados',
+    navShortcuts: 'Atajos de teclado de navegación del espacio de trabajo',
   },
 }
 
@@ -118,10 +120,17 @@ function Menu({ buttonLabel, children, alignEnd = false }: { buttonLabel: ReactN
   )
 }
 
-function NavLink({ href, active, onClick, children }: { href: string; active: boolean; onClick?: () => void; children: ReactNode }) {
+function NavLink({ href, active, onClick, shortcut, children }: { href: string; active: boolean; onClick?: () => void; shortcut?: number; children: ReactNode }) {
   return (
     <li>
-      <Link to={href} onClick={onClick} aria-current={active ? 'page' : undefined} className={`flex min-h-11 items-center rounded-md px-3 hover:bg-accent hover:text-accent-foreground ${active ? 'bg-accent font-semibold text-accent-foreground' : ''}`}>
+      <Link
+        to={href}
+        onClick={onClick}
+        aria-current={active ? 'page' : undefined}
+        aria-keyshortcuts={shortcut ? `Alt+${shortcut}` : undefined}
+        title={shortcut ? `Alt+${shortcut}: ${children}` : undefined}
+        className={`flex min-h-11 items-center rounded-md px-3 hover:bg-accent hover:text-accent-foreground ${active ? 'bg-accent font-semibold text-accent-foreground' : ''}`}
+      >
         {children}
       </Link>
     </li>
@@ -172,6 +181,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
   const pathname = useLocation({ select: (location) => location.pathname })
   const matchRoute = useMatchRoute()
   const mutating = useIsMutating()
+  const navigate = useNavigate()
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const toggleRef = useRef<HTMLButtonElement>(null)
   const current: ShellWorkspace | null = shell.currentWorkspace
@@ -208,6 +218,29 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
           ? pathname === link.href || (pathname.startsWith(`${link.href}/`) && !visibleWorkspaceLinks.some((other) => other.to !== link.to && pathname.startsWith(other.href)))
           : Boolean(matchRoute({ to: link.to, params: { workspaceId }, includeSearch: false, caseSensitive: true })),
   }))
+
+  // Alt+1..5 pilot: first five visible workspace links only. event.code (not
+  // key) so macOS Option+digit glyphs still match; ignored while typing or
+  // with Ctrl/Cmd/Shift held.
+  const shortcutHrefs = workspaceLinks.slice(0, 5).map((link) => link.href).join(',')
+  useEffect(() => {
+    const hrefs = shortcutHrefs ? shortcutHrefs.split(',') : []
+    if (hrefs.length === 0) return
+    const onKey = (event: KeyboardEvent) => {
+      if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.repeat) return
+      const match = /^Digit([1-5])$/.exec(event.code)
+      if (!match) return
+      const target = event.target instanceof HTMLElement ? event.target : null
+      if (target?.isContentEditable || target?.closest('input, textarea, select, [contenteditable]')) return
+      const href = hrefs[Number(match[1]) - 1]
+      if (!href) return
+      event.preventDefault()
+      setSidebarOpen(false)
+      void navigate({ to: href })
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [shortcutHrefs, navigate])
 
   const accountLinks = [
     { href: '/account', to: '/account' as const, label: labels.account! },
@@ -323,10 +356,15 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
           <nav aria-label={labels.workspaceNav} className="p-3">
             <ul className="w-full list-none p-0">
               <li className="px-3 py-2 text-sm font-semibold text-foreground">{labels.workspace}</li>
-              {workspaceLinks.map((link) => (
-                <NavLink key={link.href} href={link.href} onClick={() => setSidebarOpen(false)} active={link.active}>
+              {workspaceLinks.map((link, index) => (
+                <NavLink key={link.href} href={link.href} onClick={() => setSidebarOpen(false)} active={link.active} shortcut={index < 5 ? index + 1 : undefined}>
                   {link.label}
                 </NavLink>
+              ))}
+            </ul>
+            <ul className="sr-only" aria-label={labels.navShortcuts}>
+              {workspaceLinks.slice(0, 5).map((link, index) => (
+                <li key={link.href}>Alt+{index + 1}: {link.label}</li>
               ))}
             </ul>
           </nav>

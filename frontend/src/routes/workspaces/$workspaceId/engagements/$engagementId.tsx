@@ -3,7 +3,7 @@ import { useRef, useState } from 'react'
 import { useAppForm } from '../../../../lib/app-form'
 import { createFileRoute, getRouteApi, Link, notFound, redirect } from '@tanstack/react-router'
 import { z } from 'zod'
-import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { useSuspenseQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { engagementDetailOptions, handleEngagementDetailPost, mutateEngagementDetail } from '../../../../server/engagement-detail'
 import { EngagementNotesDisplay, EngagementNotesInput } from '../../../../components/engagement-notes'
 
@@ -17,13 +17,44 @@ const engagementDetailSearchSchema = z.object({
   agreement_page: pageParam,
 })
 
+// ROUTER-16 (board/transactions pattern): outlet-local skeleton; the root
+// AppShell chrome stays mounted while this route's loader/suspense settles.
+function RoutePending() {
+  return (
+    <div aria-busy="true" className="mx-auto max-w-xl p-6">
+      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <span className="sr-only">Loading…</span>
+    </div>
+  )
+}
+
+function RouteError({ error, reset }: { error: unknown; reset?: () => void }) {
+  const message = error instanceof Error && error.message ? error.message : 'Unable to load this page. Please try again.'
+  return (
+    <div role="alert" className="mx-auto max-w-xl p-6">
+      <h1 className="text-2xl font-bold">Something went wrong</h1>
+      <p className="mt-2">{message}</p>
+      {reset ? (
+        <button type="button" className={`mt-4 ${buttonVariants()}`} onClick={reset}>
+          Try again
+        </button>
+      ) : null}
+    </div>
+  )
+}
+
 export const Route = createFileRoute('/workspaces/$workspaceId/engagements/$engagementId')({
   server: { handlers: { POST: ({ request, params }) => handleEngagementDetailPost(request, params.workspaceId, params.engagementId) } },
   validateSearch: engagementDetailSearchSchema,
   loaderDeps: ({ search }) => search,
   loader: async ({ params, deps, context }: { params: { workspaceId: string; engagementId: string }; deps: { activity_page: number; agreement_page: number }; context: { queryClient: QueryClient } }) => {
-    // QUERY-17: engagement detail is critical page data, so await (no
-    // .catch noop); a failed load propagates to the error boundary as before.
+    // QUERY-10/17: mandatory awaited query() prefetch (no .catch noop);
+    // engagement detail is critical page data and a failed load
+    // propagates to the error boundary as before. The suspense read in
+    // the component resolves synchronously from this entry on SSR and
+    // client nav alike. ROUTER-14 unchanged: signed-out redirects and
+    // denied throws notFound() below, before the component renders.
     const result = await context.queryClient.query(
       engagementDetailOptions({ workspaceId: Number(params.workspaceId), engagementId: params.engagementId, activityPage: deps.activity_page, agreementPage: deps.agreement_page }),
     )
@@ -32,6 +63,8 @@ export const Route = createFileRoute('/workspaces/$workspaceId/engagements/$enga
     if (result.status === 'denied') throw notFound()
     return result
   },
+  pendingComponent: RoutePending,
+  errorComponent: RouteError,
   component: EngagementDetailPage,
   notFoundComponent: EngagementNotFound,
 })
@@ -54,14 +87,23 @@ function EngagementDetailPage() {
   const loaderData = Route.useLoaderData()
   const params = Route.useParams()
   const search = Route.useSearch()
-  // QUERY-08 (this route): same options the loader prefetched, so the
-  // dehydrated cache entry renders identically; loader data is only the
-  // pre-hydration fallback. Signed-out/denied never reach this component
-  // (the loader throws redirect/notFound first), so fall back unless 'ok'.
-  const { data: queryData } = useQuery(
+  // QUERY-10: useSuspenseQuery over the same options the loader prefetched
+  // via queryClient.query (mandatory, awaited). Hydration-safe by
+  // construction: on SSR the loader await fills the dehydrated entry before
+  // hydration, and on client navigation the loader awaits the same key
+  // (workspaceId + engagementId + validated activity/agreement pages)
+  // before this component commits — so the suspense read resolves
+  // synchronously in both paths and never suspends cold (no mismatch).
+  // Suspend-on-page-change can only occur if the cache entry is absent at
+  // commit (e.g. evicted), which the route pendingComponent above covers
+  // inside the shell. Signed-out/denied never reach this component (the
+  // loader throws redirect/notFound first), so loaderData — the same
+  // query() result, narrowed to ok — stays only as the type fallback for
+  // unreachable non-ok refetch values; it is never a cold read.
+  const { data: queryData } = useSuspenseQuery(
     engagementDetailOptions({ workspaceId: Number(params.workspaceId), engagementId: params.engagementId, activityPage: search.activity_page, agreementPage: search.agreement_page }),
   )
-  const data = queryData?.status === 'ok' ? queryData : loaderData
+  const data = queryData.status === 'ok' ? queryData : loaderData
   const queryClient = useQueryClient()
   const [error, setError] = useState('')
   const [saved, setSaved] = useState(false)

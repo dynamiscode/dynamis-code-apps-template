@@ -4,6 +4,7 @@ import { getCookies, getRequestHeader } from '@tanstack/react-start/server'
 
 import type {
   CreateWorkspaceInvitationRequest,
+  WorkspaceInvitationItem,
   WorkspaceInvitationResult,
   WorkspaceInvitationValidationProblem,
   WorkspaceInvitationsContext,
@@ -47,8 +48,23 @@ export const loadWorkspaceInvitations = createServerFn({ method: 'GET' }).middle
     }
   })
 
-// QUERY-07/14: shared key+fn for loader prefetch and component useQuery.
-// Key carries workspaceId only; the query input holds no session/CSRF/token
+// QUERY-11: component-facing shape after select. The cache stores the raw
+// load result; select derives this on every read (loader query() and
+// useSuspenseQuery alike), so server and client render the same view.
+// signed-out/denied stay bare discriminants: no
+// WorkspaceInvitationsContext exists for them, so none is fabricated.
+export type WorkspaceInvitationsView =
+  | {
+      status: 'ok'
+      context: WorkspaceInvitationsContext
+      csrf: string | null
+      invitations: WorkspaceInvitationItem[]
+    }
+  | { status: 'signed-out' }
+  | { status: 'denied' }
+
+// QUERY-07/14: shared key+fn for loader prefetch and component suspense
+// read. Key carries workspaceId only; the query input holds no session/CSRF/token
 // values (those stay server-side in the fn).
 export function workspaceInvitationsOptions(query: { workspaceId: number }) {
   return queryOptions({
@@ -57,6 +73,15 @@ export function workspaceInvitationsOptions(query: { workspaceId: number }) {
     staleTime: 0,
     queryKey: ['workspace-invitations', { workspaceId: query.workspaceId }] as const,
     queryFn: () => loadWorkspaceInvitations({ data: { workspaceId: query.workspaceId } }),
+    select: (result): WorkspaceInvitationsView =>
+      result.status === 'ok'
+        ? {
+            status: 'ok',
+            context: result.context,
+            csrf: result.csrf,
+            invitations: result.context.invitations,
+          }
+        : result,
   })
 }
 

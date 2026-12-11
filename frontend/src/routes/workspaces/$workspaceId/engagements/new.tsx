@@ -8,7 +8,7 @@ import { createFileRoute, getRouteApi, redirect, useBlocker } from '@tanstack/re
 import { useQuery, type QueryClient } from '@tanstack/react-query'
 import { z } from 'zod'
 import { useAsyncDebouncer } from '@tanstack/react-pacer'
-import { useAppForm } from '../../../../lib/app-form'
+import { busyFormOptions, useAppForm } from '../../../../lib/app-form'
 import { createNewEngagement, handleNewEngagementPost, loadNewEngagement, newEngagementOptions, type NewEngagementLoadResult } from '../../../../server/engagement-new'
 import type { NewEngagementClientOption } from '../../../../server/private-ui-types'
 
@@ -138,6 +138,7 @@ function NewEngagementPage() {
   const [confirmDiscard, setConfirmDiscard] = useState(false)
   const [enhanced, setEnhanced] = useState(false)
   const [submitted, setSubmitted] = useState(false)
+  const [busyKey, setBusyKey] = useState<string | null>(null)
 
   const context = data.status === 'ok' ? data.context : null
   const workspaceId = context ? context.workspaceId : Number(params.workspaceId)
@@ -146,9 +147,10 @@ function NewEngagementPage() {
   const engagementsPath = `${workspacePath}/engagements`
   const backHref = engagementsPath
 
-  const form = useAppForm({
+  const form = useAppForm(busyFormOptions({
+    busyKey: 'create', setBusy: setBusyKey,
     defaultValues: { name: '', clientId: initial?.selectedClient?.id ?? '', stageId: '', notes: '' },
-    onSubmit: async ({ value }) => {
+    onSubmit: async (value) => {
       setError(null); setFieldErrors({}); setConfirmDiscard(false)
       try {
         const outcome = await createNewEngagement({
@@ -171,10 +173,11 @@ function NewEngagementPage() {
         setError(labels.failure)
       }
     },
-  })
-  const submitting = useSelector(form.store, (state) => state.isSubmitting)
-  // Busy spanned the whole JS submit, including the navigation after success.
-  const busy = submitting || submitted
+  }))
+  // Busy spanned the whole JS submit, including the navigation after success:
+  // busyKey covers the in-flight submit (helper clears it in finally); the
+  // submitted latch keeps busy set until that navigation lands.
+  const busy = busyKey !== null || submitted
   const clientId = useSelector(form.store, (state) => state.values.clientId)
   // FORM-15: values selector keeps the original dirty predicate exactly,
   // including a preselected client alone counting as dirty.

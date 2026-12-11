@@ -7,6 +7,7 @@ import type {
   Problem,
   RemoveWorkspaceMemberRequest,
   UpdateWorkspaceMemberRoleRequest,
+  WorkspaceMember,
   WorkspaceMembersContext,
 } from './private-ui-types'
 import { privateUIFetch, readProblem, sessionCookieName } from './private-ui'
@@ -63,9 +64,27 @@ export const loadWorkspaceMembers = createServerFn({ method: 'GET' }).middleware
     }
   })
 
-// QUERY-07/14: shared key+fn for loader prefetch and component useQuery.
-// Key carries workspaceId + validated list identity only; the query input
-// holds no session/CSRF/token values (those stay server-side in the fn).
+// QUERY-11: component-facing shape after select. The cache stores the raw
+// load result; select derives this on every read (loader query() and
+// useSuspenseQuery alike), so server and client render the same view.
+// signed-out/denied stay bare discriminants: no WorkspaceMembersContext
+// exists for them, so none is fabricated; guards above each use stay.
+export type WorkspaceMembersView =
+  | {
+      status: 'ok'
+      context: WorkspaceMembersContext
+      members: WorkspaceMember[]
+      csrf: string | null
+      total: number
+      page: number
+      limit: number
+    }
+  | { status: 'signed-out' }
+  | { status: 'denied' }
+
+// QUERY-07/14: shared key+fn for loader prefetch and component suspense
+// read. Key carries workspaceId + validated list identity only; the query
+// input holds no session/CSRF/token values (those stay server-side in the fn).
 export function workspaceMembersOptions(query: WorkspaceMembersQuery) {
   return queryOptions({
     // staleTime 0: loader prefetches carry authorized data; never serve the
@@ -84,6 +103,18 @@ export function workspaceMembersOptions(query: WorkspaceMembersQuery) {
       },
     ] as const,
     queryFn: () => loadWorkspaceMembers({ data: query }),
+    select: (result): WorkspaceMembersView =>
+      result.status === 'ok'
+        ? {
+            status: 'ok',
+            context: result.members,
+            members: result.members.members,
+            csrf: result.csrf,
+            total: result.members.total,
+            page: result.members.page,
+            limit: result.members.limit,
+          }
+        : result,
   })
 }
 

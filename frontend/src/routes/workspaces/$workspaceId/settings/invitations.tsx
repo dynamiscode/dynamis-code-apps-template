@@ -6,7 +6,7 @@ import { busyFormOptions, useAppForm } from '../../../../lib/app-form'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createFileRoute, getRouteApi, redirect } from '@tanstack/react-router'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { tableFeatures, useTable, type ColumnDef } from '@tanstack/react-table'
 import {
   checkWorkspaceInvitation,
@@ -14,6 +14,7 @@ import {
   workspaceInvitationsOptions,
   resendWorkspaceInvitation,
   revokeWorkspaceInvitation,
+  type WorkspaceInvitationsView,
 } from '../../../../server/workspace-invitations'
 import type { WorkspaceInvitationItem } from '../../../../server/private-ui-types'
 import { confirmedAction } from '../../../../confirmed-action'
@@ -81,6 +82,18 @@ const LABELS: Record<Locale, Record<string, string>> = {
 
 const rootApi = getRouteApi('__root__')
 
+// ROUTER-16 pattern (audit/members): outlet-local skeleton; the root
+// AppShell chrome stays mounted while this route's loader/suspense settles.
+function RoutePending() {
+  return (
+    <div aria-busy="true" className="mx-auto max-w-xl p-6">
+      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <span className="sr-only">Loading…</span>
+    </div>
+  )
+}
+
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/invitations')({
   // Keep the server-only handler out of the client bundle.
   server: { handlers: { POST: async ({ request, params }) => (await import('../../../../server/invitations-form')).handleInvitationsForm(request, params.workspaceId) } },
@@ -100,6 +113,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/invitati
     }
     return result
   },
+  pendingComponent: RoutePending,
   component: WorkspaceInvitationsPage,
 })
 
@@ -112,17 +126,42 @@ function formatTime(locale: Locale, iso: string): string {
 function WorkspaceInvitationsPage() {
   const loaderData = Route.useLoaderData()
   const params = Route.useParams()
-  // QUERY-08 (this route): same options the loader prefetched, so the
-  // dehydrated cache entry renders identically; loader data is only the
-  // pre-hydration fallback. Form draft state below is untouched: it is
-  // seeded once from this data and never reset by a query refetch.
-  // Invalid workspace ids never prefetched, so never query them either.
-  const routeWorkspaceId = Number(params.workspaceId)
-  const { data: queryData } = useQuery({
-    ...workspaceInvitationsOptions({ workspaceId: routeWorkspaceId }),
-    enabled: Number.isInteger(routeWorkspaceId) && routeWorkspaceId > 0,
-  })
-  const data = queryData ?? loaderData
+  const workspaceIdNum = Number(params.workspaceId)
+  // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
+  // invalid-id case (never prefetched by the loader) branches to the
+  // loader-provided denied view here instead of querying. Valid ids
+  // render via WorkspaceInvitationsContent, whose options the loader
+  // already prefetched through queryClient.query.
+  if (!Number.isInteger(workspaceIdNum) || workspaceIdNum <= 0) {
+    return <WorkspaceInvitationsStatusView data={loaderData} />
+  }
+  return <WorkspaceInvitationsContent workspaceIdNum={workspaceIdNum} />
+}
+
+function WorkspaceInvitationsStatusView({ data }: { data: WorkspaceInvitationsView }) {
+  const rootData = rootApi.useLoaderData()
+  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const labels = LABELS[locale]
+  if (data.status === 'denied') {
+    return (
+      <main role="alert">
+        <h1 className="text-2xl font-bold">{labels.denied}</h1>
+        <p className="mt-2">{labels.deniedBody}</p>
+      </main>
+    )
+  }
+  return null
+}
+
+function WorkspaceInvitationsContent({ workspaceIdNum }: { workspaceIdNum: number }) {
+  const params = Route.useParams()
+  // QUERY-10: useSuspenseQuery over the same options the loader prefetched
+  // via queryClient.query (mandatory, awaited). Form draft state below is
+  // untouched: it is seeded once from this data and never reset by a
+  // query refetch. Any cold suspend is covered by the route
+  // pendingComponent inside the shell.
+  const routeWorkspaceId = workspaceIdNum
+  const { data } = useSuspenseQuery(workspaceInvitationsOptions({ workspaceId: routeWorkspaceId }))
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
@@ -349,7 +388,7 @@ function WorkspaceInvitationsPage() {
     },
   ]
 
-  const table = useTable({ features: invitationTableFeatures, columns: invitationColumns, data: context?.invitations ?? [] })
+  const table = useTable({ features: invitationTableFeatures, columns: invitationColumns, data: data.status === 'ok' ? data.invitations : [] })
 
   if (data.status === 'denied') {
     return (
@@ -440,7 +479,7 @@ function WorkspaceInvitationsPage() {
     }
   }
 
-  const pendingInvitations = (context?.invitations ?? []).filter((item) => item.status === 'pending')
+  const pendingInvitations = (data.status === 'ok' ? data.invitations : []).filter((item) => item.status === 'pending')
 
   return (
     <div className="flex flex-col gap-6">
