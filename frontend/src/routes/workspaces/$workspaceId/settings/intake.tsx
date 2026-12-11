@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending } from '../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../lib/status-screen'
-import { useLocale, type Locale } from '../../../../lib/locale'
+import { createLabels, useLocale, type Locale } from '../../../../lib/locale'
 import { useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
 import {
   intakeSettingsOptions,
@@ -19,8 +19,7 @@ import { handleIntakeSettingsForm } from '../../../../server/intake-settings-for
 import type { IntakeSettingsContext, IntakeSettingsRequest } from '../../../../server/private-ui-types'
 
 
-const LABELS: Record<Locale, Record<string, string>> = {
-  en: {
+const LABELS = createLabels({
     title: 'Client request form', subtitle: 'Workspace setup',
     description: 'Share a form to receive new client requests.',
     signedOut: 'Sign in to view client request form settings.',
@@ -54,8 +53,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     unable: 'Unable to save intake settings. Please try again.',
     deliveryHelp: 'Owners and admins receive an in-app notification. Email delivery requires configured email settings.',
     emailSettings: 'Email settings', viewClients: 'View clients',
-  },
-  es: {
+}, {
     title: 'Formulario de solicitud de clientes', subtitle: 'Configuración del espacio de trabajo',
     description: 'Comparte un formulario para recibir solicitudes de nuevos clientes.',
     signedOut: 'Inicia sesión para ver la configuración del formulario de solicitud.',
@@ -89,8 +87,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     unable: 'No se pudo guardar la configuración de admisión. Inténtalo de nuevo.',
     deliveryHelp: 'Los propietarios y administradores reciben una notificación en la aplicación. El envío de correo requiere configurar el correo.',
     emailSettings: 'Configuración de correo', viewClients: 'Ver clientes',
-  },
-}
+  })
 
 
 
@@ -190,12 +187,7 @@ function IntakeSettingsContent({ routeWorkspaceId }: { routeWorkspaceId: number 
     )
   }
   if (data.status === 'denied') {
-    return (
-      <main role="alert">
-        <h1 className="text-2xl font-bold">{labels.denied}</h1>
-        <p className="mt-2">{labels.deniedBody}</p>
-      </main>
-    )
+    return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
   }
   if (data.status === 'unavailable' || !context) {
     return (

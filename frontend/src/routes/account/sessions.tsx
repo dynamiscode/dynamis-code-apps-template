@@ -12,13 +12,12 @@ import { Button } from '../../components/ui/button'
 import { Alert } from '../../components/ui/alert'
 import { Badge } from '../../components/ui/badge'
 import { RoutePending } from '../../lib/route-boundaries'
-import { useLocale, intlLocale, type Locale } from '../../lib/locale'
+import { createLabels, useLocale, intlLocale, type Locale } from '../../lib/locale'
 import { loginReturnTo, throwSignedOut } from '../../lib/auth-redirects'
 import { headingPageClass } from '../../lib/table-classes'
 
 
-const LABELS: Record<Locale, Record<string, string>> = {
-  en: {
+const LABELS = createLabels({
     eyebrow: 'Security', title: 'Sessions',
     description: 'Review your browser sessions. Revoke any session you do not recognize.',
     active: 'Active', expired: 'Expired', current: 'This session',
@@ -29,8 +28,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     localPassword: 'Local password', oidc: 'OIDC',
     session: 'Session', status: 'Status', action: 'Action',
     scrollHelp: 'Scroll horizontally, or focus the table and use the arrow keys.',
-  },
-  es: {
+}, {
     eyebrow: 'Seguridad', title: 'Sesiones',
     description: 'Revisa tus sesiones del navegador. Revoca las que no reconozcas.',
     active: 'Activa', expired: 'Vencida', current: 'Esta sesión',
@@ -41,8 +39,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     localPassword: 'Contraseña local', oidc: 'OIDC',
     session: 'Sesión', status: 'Estado', action: 'Acción',
     scrollHelp: 'Desplázate horizontalmente o enfoca la tabla y usa las teclas de flecha.',
-  },
-}
+  })
 
 // TABLE-25 pilot (UNBLOCK-R13, user-directed): sessions render as a plain
 // table. Core-only — no sort/filter/selection features registered: no

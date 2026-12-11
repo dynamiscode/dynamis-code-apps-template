@@ -7,7 +7,8 @@ import { CsrfHidden, useAppForm } from '../../../../lib/app-form'
 import { useRef, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending } from '../../../../lib/route-boundaries'
-import { useLocale, type Locale } from '../../../../lib/locale'
+import { DeniedScreen } from '../../../../lib/status-screen'
+import { createLabels, useLocale, type Locale } from '../../../../lib/locale'
 import { useSuspenseQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import {
   createWorkspaceMemberToken,
@@ -20,8 +21,7 @@ import { handleWorkspaceTokenForm } from '../../../../server/workspace-token-for
 import { z } from 'zod'
 
 
-const LABELS: Record<Locale, Record<string, string>> = {
-  en: {
+const LABELS = createLabels({
     title: 'Member API tokens',
     subtitle: 'Access & integrations',
     tokensLink: 'API tokens',
@@ -57,8 +57,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     selectMember: 'Select a member',
     memberId: 'Member ID',
     notFound: 'The requested member was not found.',
-  },
-  es: {
+}, {
     title: 'Tokens API de miembros',
     subtitle: 'Acceso e integraciones',
     tokensLink: 'Tokens de API',
@@ -96,8 +95,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     selectMember: 'Selecciona un miembro',
     memberId: 'ID del miembro',
     notFound: 'No se encontró al miembro solicitado.',
-  },
-}
+  })
 
 // catch+prefault: missing/invalid -> undefined (key always present, as manual validator).
 const memberTokensSearchSchema = z.object({
@@ -266,12 +264,7 @@ function MemberTokensContent() {
     )
   }
   if (data.status === 'denied' || data.status !== 'ok') {
-    return (
-      <main role="alert">
-        <h1 className="text-2xl font-bold">{labels.denied}</h1>
-        <p className="mt-2">{labels.deniedBody}</p>
-      </main>
-    )
+    return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
   }
   if (!ctx) return null
 

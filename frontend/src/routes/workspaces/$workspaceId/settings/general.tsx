@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending } from '../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../lib/status-screen'
-import { useLocale, type Locale } from '../../../../lib/locale'
+import { createLabels, useLocale, type Locale } from '../../../../lib/locale'
 import { useQueryClient, useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
 import { updateWorkspaceGeneralNotificationPreference, updateWorkspaceGeneralSettings, workspaceGeneralSettingsOptions, type WorkspaceGeneralSettingsView } from '../../../../server/workspace-general'
 import { submitWorkspaceGeneralForm } from '../../../../server/workspace-general-form'
@@ -17,8 +17,7 @@ type NotificationKind = 'security' | 'workspace' | 'system'
 const LOCALES: WorkspaceLocale[] = ['', 'en', 'es']
 const NOTIFICATION_KINDS: NotificationKind[] = ['security', 'workspace', 'system']
 
-const LABELS: Record<Locale, Record<string, string>> = {
-  en: {
+const LABELS = createLabels({
     title: 'General workspace settings', subtitle: 'Workspace setup',
     signedOut: 'Sign in to view workspace settings.',
     denied: 'Workspace not available', deniedBody: 'This workspace is not available with your current permissions.',
@@ -37,8 +36,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     reminderDelivery: 'Reminder delivery', deleteWorkspace: 'Delete workspace',
     currencies: 'Currencies', currenciesIntro: 'Choose the currencies available across your workspace.', manageCurrencies: 'Manage currencies',
     owner: 'Owner', admin: 'Admin', member: 'Member', viewer: 'Viewer',
-  },
-  es: {
+}, {
     title: 'Configuración general del espacio de trabajo', subtitle: 'Configuración del espacio de trabajo',
     signedOut: 'Inicia sesión para ver la configuración del espacio de trabajo.',
     denied: 'Espacio de trabajo no disponible', deniedBody: 'Este espacio de trabajo no está disponible con tus permisos actuales.',
@@ -57,8 +55,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     reminderDelivery: 'Entrega de recordatorios', deleteWorkspace: 'Eliminar espacio de trabajo',
     currencies: 'Monedas', currenciesIntro: 'Elige las monedas disponibles en tu espacio de trabajo.', manageCurrencies: 'Administrar monedas',
     owner: 'Propietario', admin: 'Administrador', member: 'Miembro', viewer: 'Visualizador',
-  },
-}
+  })
 
 
 
@@ -198,12 +195,7 @@ function WorkspaceGeneralSettingsContent({ routeWorkspaceId }: { routeWorkspaceI
     )
   }
   if (data.status === 'denied' || !general) {
-    return (
-      <main role="alert">
-        <h1 className="text-2xl font-bold">{labels.denied}</h1>
-        <p className="mt-2">{labels.deniedBody}</p>
-      </main>
-    )
+    return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
   }
 
   const roleLabel = labels[general.role]

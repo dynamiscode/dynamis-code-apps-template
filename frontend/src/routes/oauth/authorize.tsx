@@ -10,21 +10,13 @@ import { catchPrefault } from '../../lib/search-schemas'
 import { decideOAuthAuthorize, oauthAuthorizeOptions } from '../../server/oauth-authorize'
 import type { OAuthAuthorizeContext } from '../../server/private-ui-types'
 import { RoutePending } from '../../lib/route-boundaries'
-import { useLocale, type Locale } from '../../lib/locale'
+import { createLabels, useLocale, type Locale } from '../../lib/locale'
 import { loginReturnTo, throwSignedOut } from '../../lib/auth-redirects'
 import { StatePage } from '../../lib/state-page'
 import { headingPageClass } from '../../lib/table-classes'
 
 
-const LABELS: Record<Locale, {
-  title: string; intro: string; client: string; scopes: string; workspace: string;
-  help: string; approve: string; deny: string; home: string;
-  unavailableTitle: string; unavailableText: string;
-  invalidTitle: string; invalidText: string;
-  forbiddenTitle: string; forbiddenText: string;
-  decisionFailed: string; scopeLabels: Record<string, string>
-}> = {
-  en: {
+const LABELS = createLabels({
     title: 'Authorize MCP client',
     intro: 'An MCP client asks for access to one of your workspaces.',
     client: 'Client', scopes: 'Requested access', workspace: 'Workspace',
@@ -37,7 +29,22 @@ const LABELS: Record<Locale, {
     forbiddenTitle: 'Request cannot be completed',
     forbiddenText: 'You do not have access to a workspace with the requested permissions.',
     decisionFailed: 'Unable to complete authorization. Please try again.',
-    scopeLabels: {
+}, {
+    title: 'Autorizar cliente MCP',
+    intro: 'Un cliente MCP solicita acceso a uno de sus espacios de trabajo.',
+    client: 'Cliente', scopes: 'Acceso solicitado', workspace: 'Espacio de trabajo',
+    help: 'Elija el espacio de trabajo que este cliente puede usar. Puede revocar el acceso más tarde. Solo estará disponible el espacio de trabajo seleccionado, con el nivel de acceso indicado. El acceso sigue sujeto a su rol en el espacio de trabajo y a sus condiciones.',
+    approve: 'Permitir acceso', deny: 'Denegar', home: 'Ir al inicio',
+    unavailableTitle: 'La autorización no está disponible',
+    unavailableText: 'Esta solicitud de autorización no se puede completar porque el servidor de autorización no está disponible.',
+    invalidTitle: 'Solicitud no válida',
+    invalidText: 'La solicitud de autorización no es válida. Pida al cliente que inicie una nueva solicitud de autorización.',
+    forbiddenTitle: 'No se puede completar la solicitud',
+    forbiddenText: 'No tiene acceso a un espacio de trabajo con los permisos solicitados.',
+    decisionFailed: 'No se pudo completar la autorización. Inténtelo de nuevo.',
+})
+
+const SCOPE_LABELS = createLabels({
       'resources:read': 'Read items', 'resources:write': 'Create, update, and delete items',
       'workspace:read': 'Read workspace settings and review management requests',
       'workspace:update': 'Update workspace settings and approve or reject management requests',
@@ -59,22 +66,7 @@ const LABELS: Record<Locale, {
       'expense_categories:read': 'Read expense categories', 'expense_categories:create': 'Create expense categories',
       'expense_categories:update': 'Update expense categories', 'expense_categories:archive': 'Archive expense categories',
       'currencies:read': 'Read currencies',
-    },
-  },
-  es: {
-    title: 'Autorizar cliente MCP',
-    intro: 'Un cliente MCP solicita acceso a uno de sus espacios de trabajo.',
-    client: 'Cliente', scopes: 'Acceso solicitado', workspace: 'Espacio de trabajo',
-    help: 'Elija el espacio de trabajo que este cliente puede usar. Puede revocar el acceso más tarde. Solo estará disponible el espacio de trabajo seleccionado, con el nivel de acceso indicado. El acceso sigue sujeto a su rol en el espacio de trabajo y a sus condiciones.',
-    approve: 'Permitir acceso', deny: 'Denegar', home: 'Ir al inicio',
-    unavailableTitle: 'La autorización no está disponible',
-    unavailableText: 'Esta solicitud de autorización no se puede completar porque el servidor de autorización no está disponible.',
-    invalidTitle: 'Solicitud no válida',
-    invalidText: 'La solicitud de autorización no es válida. Pida al cliente que inicie una nueva solicitud de autorización.',
-    forbiddenTitle: 'No se puede completar la solicitud',
-    forbiddenText: 'No tiene acceso a un espacio de trabajo con los permisos solicitados.',
-    decisionFailed: 'No se pudo completar la autorización. Inténtelo de nuevo.',
-    scopeLabels: {
+}, {
       'resources:read': 'Leer elementos', 'resources:write': 'Crear, actualizar y eliminar elementos',
       'workspace:read': 'Leer ajustes del espacio y revisar solicitudes de gestión',
       'workspace:update': 'Actualizar ajustes del espacio y aprobar o rechazar solicitudes de gestión',
@@ -96,9 +88,7 @@ const LABELS: Record<Locale, {
       'expense_categories:read': 'Leer categorías de gastos', 'expense_categories:create': 'Crear categorías de gastos',
       'expense_categories:update': 'Actualizar categorías de gastos', 'expense_categories:archive': 'Archivar categorías de gastos',
       'currencies:read': 'Leer monedas',
-    },
-  },
-}
+  })
 
 
 const oauthAuthorizeSearchSchema = z.object({
@@ -153,12 +143,12 @@ function OAuthAuthorizePage() {
     return <StatePage title={labels.forbiddenTitle} text={labels.forbiddenText} textClassName="mt-4" textAlert sectionClassName={null} headingTabIndex={-1} autoFocus><p className="mt-6"><Link className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} to="/">{labels.home}</Link></p></StatePage>
   }
 
-  return <ConsentForm labels={labels} context={data.context} csrf={data.csrf} />
+  return <ConsentForm labels={labels} scopeLabels={SCOPE_LABELS[locale]} context={data.context} csrf={data.csrf} />
 }
 
 type Labels = (typeof LABELS)[Locale]
 
-function ConsentForm({ labels, context, csrf }: { labels: Labels; context: OAuthAuthorizeContext; csrf: string | null }) {
+function ConsentForm({ labels, scopeLabels, context, csrf }: { labels: Labels; scopeLabels: Record<string, string>; context: OAuthAuthorizeContext; csrf: string | null }) {
   const [error, setError] = useState<string | null>(null)
   const errorRef = useRef<HTMLDivElement>(null)
 
@@ -228,7 +218,7 @@ function ConsentForm({ labels, context, csrf }: { labels: Labels; context: OAuth
           <dd className="mt-1">
             <ul className="list-disc ps-5">
               {context.scopes.map((scope) => (
-                <li key={scope}>{labels.scopeLabels[scope] ?? scope}</li>
+                <li key={scope}>{scopeLabels[scope] ?? scope}</li>
               ))}
             </ul>
           </dd>

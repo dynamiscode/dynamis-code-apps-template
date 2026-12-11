@@ -7,7 +7,8 @@ import type {
   NewClientContext,
   NewClientValidationProblem,
 } from './private-ui-types'
-import { loadPrivateGet, privateMutation, privateUIFetch, csrfCookieName, sessionCookieName } from './private-ui'
+import { loadAuthedGet, mutateAuthed, csrfCookieName, sessionCookieName } from './private-ui'
+import type { PrivateUIContext } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type NewClientLoadResult =
@@ -23,19 +24,19 @@ export const loadNewClient = createServerFn({ method: 'GET' })
   .handler(async ({ data }): Promise<NewClientLoadResult> => {
     setResponseHeader('Cache-Control', 'private, no-store')
     const cookies = getCookies()
-    const result = await loadPrivateGet<NewClientContext>(
-      () =>
-        privateUIFetch({
-          path: newClientPath(data.workspaceId),
-          method: 'GET',
-          session: cookies[sessionCookieName],
-          requestId: getRequestHeader('x-request-id'),
-        }),
+    const context: PrivateUIContext = {
+      session: cookies[sessionCookieName],
+      origin: undefined,
+      requestId: getRequestHeader('x-request-id'),
+    }
+    const result = await loadAuthedGet<NewClientContext>(
+      context,
       {
-        onUnauthorized: () => clearSessionCookies(),
+        path: newClientPath(data.workspaceId),
         deniedStatuses: [403],
         errorMessage: 'Unable to load new client',
       },
+      { onUnauthorized: () => clearSessionCookies() },
     )
     if (result.status !== 'ok') return result
     return {
@@ -84,17 +85,14 @@ export const createNewClient = createServerFn({ method: 'POST' })
   .validator((input: { workspaceId: number; body: CreateNewClientRequest; csrf: string }) => input)
   .handler(async ({ data }): Promise<NewClientOutcome> => {
     setResponseHeader('Cache-Control', 'private, no-store')
-    const outcome = await privateMutation<CreateNewClientResult>(
-      () =>
-        privateUIFetch({
-          path: newClientPath(data.workspaceId),
-          method: 'POST',
-          session: getCookies()[sessionCookieName],
-          csrf: data.csrf,
-          origin: getRequestHeader('origin'),
-          requestId: getRequestHeader('x-request-id'),
-          body: JSON.stringify(data.body),
-        }),
+    const context: PrivateUIContext = {
+      session: getCookies()[sessionCookieName],
+      origin: getRequestHeader('origin'),
+      requestId: getRequestHeader('x-request-id'),
+    }
+    const outcome = await mutateAuthed<CreateNewClientResult>(
+      context,
+      { path: newClientPath(data.workspaceId), csrf: data.csrf, body: data.body },
       { onUnauthorized: () => clearSessionCookies() },
     )
     return {

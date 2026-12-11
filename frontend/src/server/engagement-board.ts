@@ -2,7 +2,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 
 import type { EngagementBoardContext, EngagementBoardMoveResult, Problem } from './private-ui-types'
-import { loadPrivateGet, privateMutation, privateUIFetch } from './private-ui'
+import { loadAuthedGet, mutateAuthed } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -21,19 +21,14 @@ export const loadEngagementBoard = createServerFn({ method: 'GET' }).middleware(
   .handler(async ({ data, context }): Promise<EngagementBoardLoadResult> => {
     // 403 (member without engagements:read) and 404 (non-member concealed by
     // Go) are the one denied state; no board data accompanies either.
-    const result = await loadPrivateGet<EngagementBoardContext>(
-      () =>
-        privateUIFetch({
-          path: `${boardBase(data.workspaceId)}?kind=${encodeURIComponent(data.kind)}`,
-          method: 'GET',
-          session: context.session,
-          requestId: context.requestId,
-        }),
+    const result = await loadAuthedGet<EngagementBoardContext>(
+      context,
       {
-        onUnauthorized: () => clearSessionCookies(),
+        path: `${boardBase(data.workspaceId)}?kind=${encodeURIComponent(data.kind)}`,
         deniedStatuses: [403, 404],
         errorMessage: 'Unable to load the engagement board',
       },
+      { onUnauthorized: () => clearSessionCookies() },
     )
     if (result.status !== 'ok') return result
     return {
@@ -96,21 +91,17 @@ export const moveEngagementBoardItem = createServerFn({ method: 'POST' }).middle
     }) => input,
   )
   .handler(async ({ data, context }): Promise<EngagementBoardMoveOutcome> =>
-    privateMutation<EngagementBoardMoveResult>(
-      () =>
-        privateUIFetch({
-          path: `${boardBase(data.workspaceId)}/move`,
-          method: 'POST',
-          session: context.session,
-          csrf: data.csrf,
-          origin: context.origin,
-          requestId: context.requestId,
-          body: JSON.stringify({
-            engagementId: data.engagementId,
-            stageId: data.stageId,
-            expectedStageId: data.expectedStageId,
-          }),
-        }),
+    mutateAuthed<EngagementBoardMoveResult>(
+      context,
+      {
+        path: `${boardBase(data.workspaceId)}/move`,
+        csrf: data.csrf,
+        body: {
+          engagementId: data.engagementId,
+          stageId: data.stageId,
+          expectedStageId: data.expectedStageId,
+        },
+      },
       { onUnauthorized: () => clearSessionCookies() },
     ),
   )

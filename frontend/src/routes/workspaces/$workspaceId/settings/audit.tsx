@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending } from '../../../../lib/route-boundaries'
-import { useLocale, type Locale } from '../../../../lib/locale'
+import { DeniedScreen } from '../../../../lib/status-screen'
+import { createLabels, useLocale, type Locale } from '../../../../lib/locale'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { tableFeatures, useTable, type ColumnDef } from '@tanstack/react-table'
 import { workspaceAuditHistoryOptions, type WorkspaceAuditHistoryView } from '../../../../server/audit-history'
@@ -13,8 +14,7 @@ const auditTableFeatures = tableFeatures({})
 type AuditTableFeatures = typeof auditTableFeatures
 
 
-const LABELS: Record<Locale, Record<string, string>> = {
-  en: {
+const LABELS = createLabels({
     eyebrow: 'Data & activity',
     title: 'Audit history',
     description: 'Shows up to 100 recent workspace events. Payment method IDs are shown; other target IDs, metadata, request details, and source addresses are hidden.',
@@ -39,8 +39,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     unavailable: 'Audit history not available',
     unavailableBody: 'This workspace is not available with your current permissions.',
     home: 'Home',
-  },
-  es: {
+}, {
     eyebrow: 'Datos y actividad',
     title: 'Historial de auditoría',
     description: 'Muestra hasta 100 eventos recientes del espacio de trabajo. Se muestran los identificadores de métodos de pago; se ocultan otros identificadores de destino, los metadatos, los detalles de solicitud y las direcciones de origen.',
@@ -65,8 +64,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     unavailable: 'Historial de auditoría no disponible',
     unavailableBody: 'Este espacio de trabajo no está disponible con tus permisos actuales.',
     home: 'Inicio',
-  },
-}
+  })
 
 
 
@@ -225,12 +223,7 @@ function AuditHistoryView({ data }: { data: WorkspaceAuditHistoryView }) {
     )
   }
   if (data.status === 'denied' || data.status === 'unavailable') {
-    return (
-      <main role="alert">
-        <h1 className="text-2xl font-bold">{labels.denied}</h1>
-        <p className="mt-2">{data.status === 'denied' ? labels.deniedBody : labels.unavailableBody}</p>
-      </main>
-    )
+    return <DeniedScreen title={labels.denied} body={data.status === 'denied' ? labels.deniedBody : labels.unavailableBody} />
   }
 
   return (

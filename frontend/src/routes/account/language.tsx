@@ -6,7 +6,7 @@ import { accountOptions, updateAccountLocale } from '../../server/account'
 import { useAppForm } from '../../lib/app-form'
 import { Alert } from '../../components/ui/alert'
 import { RoutePending } from '../../lib/route-boundaries'
-import { useLocale, type Locale } from '../../lib/locale'
+import { createLabels, useLocale, type Locale } from '../../lib/locale'
 import { loginReturnTo, throwSignedOut } from '../../lib/auth-redirects'
 import { headingPageClass } from '../../lib/table-classes'
 
@@ -14,8 +14,7 @@ type AccountLocale = '' | 'en' | 'es'
 
 const OPTIONS: AccountLocale[] = ['', 'en', 'es']
 
-const LABELS: Record<Locale, Record<string, string>> = {
-  en: {
+const LABELS = createLabels({
     title: 'Language', heading: 'Language',
     description: 'Choose the language used for your account.',
     current: 'Current language',
@@ -25,8 +24,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     save: 'Save', saved: 'Language settings saved.', saving: 'Saving…',
     invalid: 'The selected language is invalid.',
     unable: 'Unable to save language settings. Please try again.',
-  },
-  es: {
+}, {
     title: 'Idioma', heading: 'Idioma',
     description: 'Elige el idioma usado para tu cuenta.',
     current: 'Idioma actual',
@@ -36,8 +34,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     save: 'Guardar', saved: 'Configuración de idioma guardada.', saving: 'Guardando…',
     invalid: 'El idioma seleccionado no es válido.',
     unable: 'No se pudo guardar la configuración de idioma. Inténtalo de nuevo.',
-  },
-}
+  })
 
 
 export const Route = createFileRoute('/account/language')({

@@ -2,7 +2,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 
 import type { DueActionMutationResult, DueActionsContext, Problem } from './private-ui-types'
-import { loadPrivateGet, privateMutation, privateUIFetch } from './private-ui'
+import { loadAuthedGet, mutateAuthed } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -31,19 +31,14 @@ export const loadDueActions = createServerFn({ method: 'GET' }).middleware([sess
     const suffix = query.toString() ? `?${query}` : ''
     // 403 (member without engagements:read) and 404 (non-member concealed by
     // Go) are the one denied state; no queue data accompanies either.
-    const result = await loadPrivateGet<DueActionsContext>(
-      () =>
-        privateUIFetch({
-          path: `${actionsBase(data.workspaceId)}${suffix}`,
-          method: 'GET',
-          session: context.session,
-          requestId: context.requestId,
-        }),
+    const result = await loadAuthedGet<DueActionsContext>(
+      context,
       {
-        onUnauthorized: () => clearSessionCookies(),
+        path: `${actionsBase(data.workspaceId)}${suffix}`,
         deniedStatuses: [403, 404],
         errorMessage: 'Unable to load the action queue',
       },
+      { onUnauthorized: () => clearSessionCookies() },
     )
     if (result.status !== 'ok') return result
     return {
@@ -111,22 +106,18 @@ export const mutateDueAction = createServerFn({ method: 'POST' }).middleware([se
     }) => input,
   )
   .handler(async ({ data, context }): Promise<DueActionOutcome> =>
-    privateMutation<DueActionMutationResult>(
-      () =>
-        privateUIFetch({
-          path: `${actionsBase(data.workspaceId)}/${data.operation}`,
-          method: 'POST',
-          session: context.session,
-          csrf: data.csrf,
-          origin: context.origin,
-          requestId: context.requestId,
-          body: JSON.stringify({
-            engagementId: data.engagementId,
-            version: data.version,
-            dueDate: data.dueDate,
-            historyId: data.historyId,
-          }),
-        }),
+    mutateAuthed<DueActionMutationResult>(
+      context,
+      {
+        path: `${actionsBase(data.workspaceId)}/${data.operation}`,
+        csrf: data.csrf,
+        body: {
+          engagementId: data.engagementId,
+          version: data.version,
+          dueDate: data.dueDate,
+          historyId: data.historyId,
+        },
+      },
       { onUnauthorized: () => clearSessionCookies() },
     ),
   )

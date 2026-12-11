@@ -1,6 +1,5 @@
 import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
-import { getCookies, getRequestHeader } from '@tanstack/react-start/server'
 
 import type {
   CreateTransactionRequest,
@@ -10,7 +9,7 @@ import type {
   UpdateTransactionFieldRequest,
   VoidTransactionRequest,
 } from './private-ui-types'
-import { loadPrivateGet, privateMutation, privateUIFetch, sessionCookieName } from './private-ui'
+import { loadAuthedGet, mutateAuthed } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -67,19 +66,14 @@ export const loadWorkspaceTransactions = createServerFn({ method: 'GET' }).middl
     if (data.limit) params.set('limit', String(data.limit))
     if (data.client_page) params.set('client_page', String(data.client_page))
     const suffix = params.toString() ? `?${params.toString()}` : ''
-    const result = await loadPrivateGet<TransactionsContext>(
-      () =>
-        privateUIFetch({
-          path: `${transactionsBase(data.workspaceId)}${suffix}`,
-          method: 'GET',
-          session: context.session,
-          requestId: context.requestId,
-        }),
+    const result = await loadAuthedGet<TransactionsContext>(
+      context,
       {
-        onUnauthorized: () => clearSessionCookies(),
+        path: `${transactionsBase(data.workspaceId)}${suffix}`,
         deniedStatuses: [403],
         errorMessage: 'Unable to load transactions',
       },
+      { onUnauthorized: () => clearSessionCookies() },
     )
     if (result.status !== 'ok') return result
     return { status: 'ok', transactions: result.data, csrf: context.csrfCookie }
@@ -156,29 +150,22 @@ export type WorkspaceTransactionActionOutcome = {
 }
 
 async function postTransactionAction(
+  context: { session: string | undefined; origin: string | undefined; requestId: string | undefined },
   path: string,
   body: CreateTransactionRequest | VoidTransactionRequest | UpdateTransactionFieldRequest,
   csrf: string,
 ): Promise<WorkspaceTransactionActionOutcome> {
-  return privateMutation<TransactionActionResult>(
-    () =>
-      privateUIFetch({
-        path,
-        method: 'POST',
-        session: getCookies()[sessionCookieName],
-        csrf,
-        origin: getRequestHeader('origin'),
-        requestId: getRequestHeader('x-request-id'),
-        body: JSON.stringify(body),
-      }),
+  return mutateAuthed<TransactionActionResult>(
+    context,
+    { path, csrf, body },
     { onUnauthorized: () => clearSessionCookies() },
   )
 }
 
 export const createWorkspaceTransaction = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; body: CreateTransactionRequest; csrf: string }) => input)
-  .handler(async ({ data }): Promise<WorkspaceTransactionActionOutcome> =>
-    postTransactionAction(transactionsBase(data.workspaceId), data.body, data.csrf),
+  .handler(async ({ data, context }): Promise<WorkspaceTransactionActionOutcome> =>
+    postTransactionAction(context, transactionsBase(data.workspaceId), data.body, data.csrf),
   )
 
 export const voidWorkspaceTransaction = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
@@ -186,8 +173,9 @@ export const voidWorkspaceTransaction = createServerFn({ method: 'POST' }).middl
     (input: { workspaceId: number; entryId: string; body: VoidTransactionRequest; csrf: string }) =>
       input,
   )
-  .handler(async ({ data }): Promise<WorkspaceTransactionActionOutcome> =>
+  .handler(async ({ data, context }): Promise<WorkspaceTransactionActionOutcome> =>
     postTransactionAction(
+      context,
       `${transactionsBase(data.workspaceId)}/${encodeURIComponent(data.entryId)}/void`,
       data.body,
       data.csrf,
@@ -203,8 +191,9 @@ export const updateWorkspaceTransactionField = createServerFn({ method: 'POST' }
       csrf: string
     }) => input,
   )
-  .handler(async ({ data }): Promise<WorkspaceTransactionActionOutcome> =>
+  .handler(async ({ data, context }): Promise<WorkspaceTransactionActionOutcome> =>
     postTransactionAction(
+      context,
       `${transactionsBase(data.workspaceId)}/${encodeURIComponent(data.entryId)}/update-field`,
       data.body,
       data.csrf,

@@ -1,7 +1,7 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { RoutePending } from '../../../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../../../lib/status-screen'
-import { useLocale, type Locale } from '../../../../../../lib/locale'
+import { createLabels, useLocale, type Locale } from '../../../../../../lib/locale'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { tableFeatures, useTable, type ColumnDef } from '@tanstack/react-table'
 import { webhookDeliveriesOptions, type WebhookDeliveriesView } from '../../../../../../server/webhook-deliveries'
@@ -17,8 +17,7 @@ const deliveriesTableFeatures = tableFeatures({})
 type DeliveriesTableFeatures = typeof deliveriesTableFeatures
 
 
-const LABELS: Record<Locale, Record<string, string>> = {
-  en: {
+const LABELS = createLabels({
     eyebrow: 'Access & integrations',
     back: 'Back to webhooks',
     history: 'Delivery history',
@@ -49,8 +48,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     invalid: 'Webhook not available',
     invalidBody: 'This webhook selection is invalid.',
     home: 'Home',
-  },
-  es: {
+}, {
     eyebrow: 'Acceso e integraciones',
     back: 'Volver a webhooks',
     history: 'Historial de entregas',
@@ -81,8 +79,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     invalid: 'Webhook no disponible',
     invalidBody: 'Esta selección de webhook no es válida.',
     home: 'Inicio',
-  },
-}
+  })
 
 
 
@@ -222,11 +219,9 @@ function WebhookDeliveriesContent({ workspaceId, webhookId, workspaceIdParam }: 
   }
   if (data.status === 'denied') {
     return (
-      <main>
-        <h1 className="text-2xl font-bold">{labels.denied}</h1>
-        <p className="mt-2">{labels.deniedBody}</p>
+      <DeniedScreen title={labels.denied} body={labels.deniedBody} alert={false}>
         <p className="mt-2"><Link className="cursor-pointer underline" to="/">{labels.home}</Link></p>
-      </main>
+      </DeniedScreen>
     )
   }
   if (data.status === 'not-found' || data.status === 'invalid') {

@@ -18,12 +18,11 @@ import { Alert } from '../../components/ui/alert'
 import { busyFormOptions, useAppForm } from '../../lib/app-form'
 import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
 import { RoutePending } from '../../lib/route-boundaries'
-import { useLocale, type Locale } from '../../lib/locale'
+import { createLabels, useLocale, type Locale } from '../../lib/locale'
 import { loginReturnTo, throwSignedOut } from '../../lib/auth-redirects'
 
 
-const LABELS: Record<Locale, Record<string, string>> = {
-  en: {
+const LABELS = createLabels({
     account: 'Account',
     security: 'Security',
     description: 'Protect sign-in with passkeys, an authenticator, and linked identity providers.',
@@ -59,8 +58,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     passkeyFailed: 'Passkey registration failed.',
     genericError: 'Unable to complete the request. Please try again.',
     added: 'Added',
-  },
-  es: {
+}, {
     account: 'Cuenta',
     security: 'Seguridad',
     description: 'Protege el inicio de sesión con llaves de acceso, una aplicación autenticadora y proveedores vinculados.',
@@ -96,8 +94,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     passkeyFailed: 'El registro de la llave de acceso falló.',
     genericError: 'No se pudo completar la solicitud. Inténtalo de nuevo.',
     added: 'Añadida',
-  },
-}
+  })
 
 
 export const Route = createFileRoute('/account/security')({

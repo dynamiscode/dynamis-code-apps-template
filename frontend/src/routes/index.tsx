@@ -8,13 +8,12 @@ import { Input } from '../components/ui/input'
 import type { ShellWorkspace } from '../server/private-ui-types'
 import { loadShellContext } from '../server/shell'
 import { createWorkspace, handleWorkspaceCreateNative } from '../server/workspace-selection'
-import type { Locale } from '../lib/locale'
+import { createLabels, type Locale } from '../lib/locale'
 import { throwSignedOut } from '../lib/auth-redirects'
 import { headingPageClass } from '../lib/table-classes'
 
 
-const LABELS: Record<Locale, Record<string, string>> = {
-  en: {
+const LABELS = createLabels({
     chooseWorkspace: 'Choose a workspace',
     chooseHint: 'Select a workspace to continue. Use the arrow keys to move between workspaces.',
     noWorkspace: 'No workspace yet',
@@ -26,8 +25,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     creating: 'Creating…',
     createFailed: 'Unable to create the workspace. Please try again.',
     role: 'Role',
-  },
-  es: {
+}, {
     chooseWorkspace: 'Elige un espacio de trabajo',
     chooseHint: 'Selecciona un espacio de trabajo para continuar. Usa las flechas para moverte entre espacios.',
     noWorkspace: 'Aún no hay un espacio de trabajo',
@@ -39,8 +37,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     creating: 'Creando…',
     createFailed: 'No se pudo crear el espacio de trabajo. Inténtalo de nuevo.',
     role: 'Rol',
-  },
-}
+  })
 
 function workspaceParam(search: Record<string, unknown>): string | undefined {
   const raw = search.workspaceId

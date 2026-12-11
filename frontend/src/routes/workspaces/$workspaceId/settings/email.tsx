@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending } from '../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../lib/status-screen'
-import { useLocale, type Locale } from '../../../../lib/locale'
+import { createLabels, useLocale, type Locale } from '../../../../lib/locale'
 import { z } from 'zod'
 import { useQueryClient, useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
 import { updateWorkspaceEmailSettings, workspaceEmailSettingsOptions, type WorkspaceEmailSettingsView } from '../../../../server/workspace-email'
@@ -15,8 +15,7 @@ type Provider = 'smtp' | 'resend' | 'postmark'
 
 const PROVIDERS: Provider[] = ['smtp', 'resend', 'postmark']
 
-const LABELS: Record<Locale, Record<string, string>> = {
-  en: {
+const LABELS = createLabels({
     title: 'Email delivery', subtitle: 'Workspace setup',
     signedOut: 'Sign in to view email settings.', denied: 'Workspace not available', deniedBody: 'This workspace is not available with your current permissions.',
     home: 'Home', saved: 'Email settings saved.', save: 'Check and save', saving: 'Saving…',
@@ -54,8 +53,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     stale: 'Email settings changed while you were saving. Review the current settings and try again.',
     secretKey: 'Secret encryption is not configured. Set ENCRYPTION_KEY and restart the server.',
     owner: 'Owner', admin: 'Admin', member: 'Member', viewer: 'Viewer',
-  },
-  es: {
+}, {
     title: 'Entrega de correo', subtitle: 'Configuración del espacio de trabajo',
     signedOut: 'Inicia sesión para ver la configuración de correo.', denied: 'Espacio de trabajo no disponible', deniedBody: 'Este espacio de trabajo no está disponible con tus permisos actuales.',
     home: 'Inicio', saved: 'Configuración de correo guardada.', save: 'Comprobar y guardar', saving: 'Guardando…',
@@ -93,8 +91,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     stale: 'La configuración de correo cambió mientras guardabas. Revisa la configuración actual y vuelve a intentarlo.',
     secretKey: 'La clave de cifrado de secretos no está configurada. Define ENCRYPTION_KEY y reinicia el servidor.',
     owner: 'Propietario', admin: 'Administrador', member: 'Miembro', viewer: 'Visualizador',
-  },
-}
+  })
 
 
 
@@ -232,12 +229,7 @@ function WorkspaceEmailSettingsContent({ routeWorkspaceId }: { routeWorkspaceId:
     )
   }
   if (data.status === 'denied' || !email) {
-    return (
-      <main role="alert">
-        <h1 className="text-2xl font-bold">{labels.denied}</h1>
-        <p className="mt-2">{labels.deniedBody}</p>
-      </main>
-    )
+    return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
   }
 
   const base = `/workspaces/${workspaceId}`

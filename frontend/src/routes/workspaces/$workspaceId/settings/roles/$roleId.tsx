@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { RoutePending } from '../../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../../lib/status-screen'
-import { useLocale, type Locale } from '../../../../../lib/locale'
+import { createLabels, useLocale, type Locale } from '../../../../../lib/locale'
 import { useSelector } from '@tanstack/react-form'
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { CsrfHidden, useAppForm } from '../../../../../lib/app-form'
@@ -23,8 +23,7 @@ type ChangeKind = RoleChangeRequest['kind']
 type ErrorKind = 'invalid' | 'stale' | 'denied' | 'confirm-required' | 'not-found' | 'failure'
 
 // Legacy roles.* strings, kept word for word in both locales.
-const LABELS: Record<Locale, Record<string, string>> = {
-  en: {
+const LABELS = createLabels({
     title: 'Roles', subtitle: 'Access & integrations', back: 'Back to roles',
     intro: 'Manage workspace roles and their access.',
     signedOut: 'Sign in to view this role.',
@@ -51,8 +50,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     forbidden: 'You no longer have authority for this change. Adjust your draft or ask an administrator.',
     invalid: 'The change is invalid. Review the role name, inheritance and grants.',
     failure: 'Unable to save this role. Please try again.',
-  },
-  es: {
+}, {
     title: 'Roles', subtitle: 'Acceso e integraciones', back: 'Volver a roles',
     intro: 'Administra los roles del espacio de trabajo y sus accesos.',
     signedOut: 'Inicia sesión para ver este rol.',
@@ -79,11 +77,9 @@ const LABELS: Record<Locale, Record<string, string>> = {
     forbidden: 'Ya no tienes autorización para este cambio. Ajusta el borrador o consulta a un administrador.',
     invalid: 'El cambio no es válido. Revisa el nombre, la herencia y los permisos del rol.',
     failure: 'No se pudo guardar este rol. Inténtalo de nuevo.',
-  },
-}
+  })
 
-const GROUPS: Record<Locale, Record<string, string>> = {
-  en: {
+const GROUPS = createLabels({
     workspace: 'Workspace settings', members: 'Members', invitations: 'Invitations', roles: 'Roles',
     audit: 'Audit history', exports: 'Exports', member_tokens: "Other members' tokens", provisioning: 'Provisioning',
     clients: 'Clients', client_fields: 'Client fields', engagements: 'Engagements', engagement_stages: 'Engagement stages',
@@ -91,8 +87,7 @@ const GROUPS: Record<Locale, Record<string, string>> = {
     working_hours: 'Working hours', bookings: 'Bookings', transactions: 'Transactions', transaction_totals: 'Transaction totals',
     payment_methods: 'Payment methods', expense_categories: 'Expense categories', files: 'Files',
     public_intake: 'Public intake', webhooks: 'Webhooks', workspace_email: 'Workspace email', shared_views: 'Shared views',
-  },
-  es: {
+}, {
     workspace: 'Configuración del espacio', members: 'Miembros', invitations: 'Invitaciones', roles: 'Roles',
     audit: 'Historial de auditoría', exports: 'Exportaciones', member_tokens: 'Tokens de otros miembros', provisioning: 'Aprovisionamiento',
     clients: 'Clientes', client_fields: 'Campos de clientes', engagements: 'Gestiones', engagement_stages: 'Etapas de gestión',
@@ -100,32 +95,25 @@ const GROUPS: Record<Locale, Record<string, string>> = {
     working_hours: 'Horario de trabajo', bookings: 'Reservas', transactions: 'Transacciones', transaction_totals: 'Totales de transacciones',
     payment_methods: 'Métodos de pago', expense_categories: 'Categorías de gastos', files: 'Archivos',
     public_intake: 'Solicitud pública', webhooks: 'Webhooks', workspace_email: 'Correo del espacio', shared_views: 'Vistas compartidas',
-  },
-}
+  })
 
-const ACTIONS: Record<Locale, Record<string, string>> = {
-  en: {
+const ACTIONS = createLabels({
     read: 'Read', create: 'Create', update: 'Update', archive: 'Archive', restore: 'Restore',
     delete: 'Delete', assign: 'Assign', resend: 'Resend', manage_others: 'Manage', manage: 'Manage',
     void: 'Void', rotate: 'Rotate',
-  },
-  es: {
+}, {
     read: 'Leer', create: 'Crear', update: 'Actualizar', archive: 'Archivar', restore: 'Restaurar',
     delete: 'Eliminar', assign: 'Asignar', resend: 'Reenviar', manage_others: 'Administrar', manage: 'Administrar',
     void: 'Anular', rotate: 'Rotar',
-  },
-}
+  })
 
-const CONDITIONS: Record<Locale, Record<string, string>> = {
-  en: {
+const CONDITIONS = createLabels({
     created_by_current_member: 'Created by current member',
     assigned_to_current_member: 'Assigned to current member',
-  },
-  es: {
+}, {
     created_by_current_member: 'Creado por el miembro actual',
     assigned_to_current_member: 'Asignado al miembro actual',
-  },
-}
+  })
 
 
 
@@ -291,12 +279,7 @@ function RoleDetailContent({ workspaceIdNum, roleId: routeRoleId }: { workspaceI
     )
   }
   if (data.status === 'denied') {
-    return (
-      <main role="alert">
-        <h1 className="text-2xl font-bold">{labels.denied}</h1>
-        <p className="mt-2">{labels.deniedBody}</p>
-      </main>
-    )
+    return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
   }
   if (data.status === 'not-found' || !context) {
     return (

@@ -7,6 +7,7 @@ import { Button, buttonVariants } from './ui/button'
 import { Input } from './ui/input'
 import { Badge } from './ui/badge'
 import { Checkbox } from './ui/checkbox'
+import { cn } from '../lib/utils'
 
 type Locale = 'en' | 'es'
 
@@ -309,7 +310,7 @@ export function ListViewSwitcher({
           </Badge>
         ) : null}
       </summary>
-      <div className={`absolute ${listKey === 'clients' ? 'right-0' : 'left-0'} z-10 max-h-[75vh] w-80 max-w-[90vw] overflow-y-auto rounded-lg border bg-background p-3 shadow-lg sm:left-auto sm:right-0`}>
+      <div className={cn('absolute', listKey === 'clients' ? 'right-0' : 'left-0', 'z-10 max-h-[75vh] w-80 max-w-[90vw] overflow-y-auto rounded-lg border bg-background p-3 shadow-lg sm:left-auto sm:right-0')}>
         <p className="text-sm">{labels.intro}</p>
         {error ? (
           <p role="alert" className="mt-2 text-sm text-destructive">
@@ -369,7 +370,7 @@ export function ListViewSwitcher({
                 <Button
                   type="button"
                   variant="ghost"
-                  className={`min-h-11 w-full justify-start ${noneApplied ? 'bg-muted font-bold' : ''}`}
+                  className={cn('min-h-11 w-full justify-start', noneApplied && 'bg-muted font-bold')}
                   onClick={() => onApplied('')}
                 >
                   {labels.all}
@@ -384,7 +385,7 @@ export function ListViewSwitcher({
                       <Button
                         type="button"
                         variant="ghost"
-                        className={`min-h-11 flex-1 justify-start ${applied ? 'bg-muted font-bold' : ''}`}
+                        className={cn('min-h-11 flex-1 justify-start', applied && 'bg-muted font-bold')}
                         disabled={busy}
                         onClick={() => void mutate('apply', view.id)}
                       >

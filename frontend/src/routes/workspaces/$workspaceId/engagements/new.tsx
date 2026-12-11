@@ -11,7 +11,7 @@ import { useAsyncDebouncer } from '@tanstack/react-pacer'
 import { busyFormOptions, useAppForm } from '../../../../lib/app-form'
 import { createNewEngagement, handleNewEngagementPost, newEngagementOptions, type NewEngagementView } from '../../../../server/engagement-new'
 import type { NewEngagementClientOption } from '../../../../server/private-ui-types'
-import { useLocale, type Locale } from '../../../../lib/locale'
+import { createLabels, useLocale } from '../../../../lib/locale'
 import { RoutePending } from '../../../../lib/route-boundaries'
 import { StatePage } from '../../../../lib/state-page'
 import { DeniedScreen } from '../../../../lib/status-screen'
@@ -20,52 +20,49 @@ import { headingPageClass } from '../../../../lib/table-classes'
 
 
 // Legacy new-engagement strings, kept word for word in both locales.
-const LABELS: Record<Locale, Record<string, string>> = {
-  en: {
-    create: 'Create engagement', title: 'Engagements', back: 'Back to engagements',
-    name: 'Name', client: 'Client', chooseClient: 'Choose a client', searchClients: 'Search clients',
-    noClients: 'There are no clients yet. Create a client before creating an engagement.',
-    noClientMatches: 'No clients match your search.', newClient: 'New client',
-    stage: 'Stage', selectStage: 'Select an open stage',
-    noOpenStage: 'The workspace has no open stage.', setupStages: 'Set up stages',
-    askAdmin: 'Ask a workspace administrator to set up an open stage.',
-    notes: 'Notes', optional: '(optional)',
-    requirements: 'Enter a name and select a client and stage to create an engagement.',
-    invalidName: 'Enter a valid name of up to 200 characters.',
-    invalidClient: 'Select an available client in this workspace.',
-    invalidStage: 'Select a valid open stage.',
-    invalidNotes: 'Notes must be valid text of at most 5,000 characters.',
-    invalid: 'The engagement is invalid.',
-    search: 'Search', previousPage: 'Previous page', nextPage: 'Next page', pages: 'Pages',
-    cancel: 'Cancel', saving: 'Saving…', loading: 'Loading…',
-    forbidden: 'You do not have permission to make this change.',
-    failure: 'Something went wrong. Try again.',
-    denied: 'Workspace not available', deniedBody: 'This workspace is not available with your current permissions.',
-    unsaved: 'You have unsaved changes.', discard: 'Discard changes', keepEditing: 'Keep editing',
-  },
-  es: {
-    create: 'Crear gestión', title: 'Gestiones', back: 'Volver a gestiones',
-    name: 'Nombre', client: 'Cliente', chooseClient: 'Elige un cliente', searchClients: 'Buscar clientes',
-    noClients: 'Aún no hay clientes. Crea un cliente antes de crear una gestión.',
-    noClientMatches: 'Ningún cliente coincide con la búsqueda.', newClient: 'Nuevo cliente',
-    stage: 'Etapa', selectStage: 'Selecciona una etapa abierta',
-    noOpenStage: 'El espacio de trabajo no tiene una etapa abierta.', setupStages: 'Configurar etapas',
-    askAdmin: 'Pide a un administrador del espacio de trabajo que configure una etapa abierta.',
-    notes: 'Notas', optional: '(opcional)',
-    requirements: 'Introduce un nombre y selecciona un cliente y una etapa para crear una gestión.',
-    invalidName: 'Introduzca un nombre válido de hasta 200 caracteres.',
-    invalidClient: 'Selecciona un cliente disponible de este espacio de trabajo.',
-    invalidStage: 'Seleccione una etapa abierta válida.',
-    invalidNotes: 'Las notas deben contener texto válido de hasta 5.000 caracteres.',
-    invalid: 'La gestión no es válida.',
-    search: 'Buscar', previousPage: 'Página anterior', nextPage: 'Página siguiente', pages: 'Páginas',
-    cancel: 'Cancelar', saving: 'Guardando…', loading: 'Cargando…',
-    forbidden: 'No tienes permiso para hacer este cambio.',
-    failure: 'Algo salió mal. Vuelve a intentarlo.',
-    denied: 'Espacio de trabajo no disponible', deniedBody: 'Este espacio de trabajo no está disponible con tus permisos actuales.',
-    unsaved: 'Tienes cambios sin guardar.', discard: 'Descartar cambios', keepEditing: 'Seguir editando',
-  },
-}
+const LABELS = createLabels({
+  create: 'Create engagement', title: 'Engagements', back: 'Back to engagements',
+  name: 'Name', client: 'Client', chooseClient: 'Choose a client', searchClients: 'Search clients',
+  noClients: 'There are no clients yet. Create a client before creating an engagement.',
+  noClientMatches: 'No clients match your search.', newClient: 'New client',
+  stage: 'Stage', selectStage: 'Select an open stage',
+  noOpenStage: 'The workspace has no open stage.', setupStages: 'Set up stages',
+  askAdmin: 'Ask a workspace administrator to set up an open stage.',
+  notes: 'Notes', optional: '(optional)',
+  requirements: 'Enter a name and select a client and stage to create an engagement.',
+  invalidName: 'Enter a valid name of up to 200 characters.',
+  invalidClient: 'Select an available client in this workspace.',
+  invalidStage: 'Select a valid open stage.',
+  invalidNotes: 'Notes must be valid text of at most 5,000 characters.',
+  invalid: 'The engagement is invalid.',
+  search: 'Search', previousPage: 'Previous page', nextPage: 'Next page', pages: 'Pages',
+  cancel: 'Cancel', saving: 'Saving…', loading: 'Loading…',
+  forbidden: 'You do not have permission to make this change.',
+  failure: 'Something went wrong. Try again.',
+  denied: 'Workspace not available', deniedBody: 'This workspace is not available with your current permissions.',
+  unsaved: 'You have unsaved changes.', discard: 'Discard changes', keepEditing: 'Keep editing',
+}, {
+  create: 'Crear gestión', title: 'Gestiones', back: 'Volver a gestiones',
+  name: 'Nombre', client: 'Cliente', chooseClient: 'Elige un cliente', searchClients: 'Buscar clientes',
+  noClients: 'Aún no hay clientes. Crea un cliente antes de crear una gestión.',
+  noClientMatches: 'Ningún cliente coincide con la búsqueda.', newClient: 'Nuevo cliente',
+  stage: 'Etapa', selectStage: 'Selecciona una etapa abierta',
+  noOpenStage: 'El espacio de trabajo no tiene una etapa abierta.', setupStages: 'Configurar etapas',
+  askAdmin: 'Pide a un administrador del espacio de trabajo que configure una etapa abierta.',
+  notes: 'Notas', optional: '(opcional)',
+  requirements: 'Introduce un nombre y selecciona un cliente y una etapa para crear una gestión.',
+  invalidName: 'Introduzca un nombre válido de hasta 200 caracteres.',
+  invalidClient: 'Selecciona un cliente disponible de este espacio de trabajo.',
+  invalidStage: 'Seleccione una etapa abierta válida.',
+  invalidNotes: 'Las notas deben contener texto válido de hasta 5.000 caracteres.',
+  invalid: 'La gestión no es válida.',
+  search: 'Buscar', previousPage: 'Página anterior', nextPage: 'Página siguiente', pages: 'Páginas',
+  cancel: 'Cancelar', saving: 'Guardando…', loading: 'Cargando…',
+  forbidden: 'No tienes permiso para hacer este cambio.',
+  failure: 'Algo salió mal. Vuelve a intentarlo.',
+  denied: 'Espacio de trabajo no disponible', deniedBody: 'Este espacio de trabajo no está disponible con tus permisos actuales.',
+  unsaved: 'Tienes cambios sin guardar.', discard: 'Descartar cambios', keepEditing: 'Seguir editando',
+})
 
 
 // ROUTER-16 pattern (audit): outlet-local skeleton; the root AppShell

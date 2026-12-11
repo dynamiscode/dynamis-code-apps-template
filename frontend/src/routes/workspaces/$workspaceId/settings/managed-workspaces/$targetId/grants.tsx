@@ -6,7 +6,7 @@ import { CsrfHidden, useAppForm } from '../../../../../../lib/app-form'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending } from '../../../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../../../lib/status-screen'
-import { useLocale, type Locale } from '../../../../../../lib/locale'
+import { createLabels, useLocale, type Locale } from '../../../../../../lib/locale'
 import type { ManagementGrants, ManagementRight } from '../../../../../../server/private-ui-types'
 import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
 import { applyManagedGrants, managedGrantsOptions, previewManagedGrants, type ManagedGrantsView } from '../../../../../../server/managed-grants'
@@ -18,8 +18,7 @@ const CATEGORIES: GrantCategory[] = ['limits', 'features', 'connections']
 
 type Labels = Record<string, string>
 
-const LABELS: Record<Locale, Labels> = {
-  en: {
+const LABELS = createLabels({
     title: 'Management grants', home: 'Home', managedTitle: 'Managed workspaces',
     signedOut: 'Sign in to view management grants.', denied: 'Workspace not available',
     deniedBody: 'These grants are not available with your current permissions.',
@@ -51,8 +50,7 @@ const LABELS: Record<Locale, Labels> = {
     updated: 'The grants were updated.', requested: 'The owner has been asked to approve the changes.',
     stale: 'This request or your authority changed, or the request predates the current review. Review the current grants and submit a new request.',
     failed: 'The change could not be made. Check your authority and try again.',
-  },
-  es: {
+}, {
     title: 'Derechos de gestión', home: 'Inicio', managedTitle: 'Espacios de trabajo gestionados',
     signedOut: 'Inicia sesión para ver los derechos de gestión.', denied: 'Espacio de trabajo no disponible',
     deniedBody: 'Estos derechos no están disponibles con tus permisos actuales.',
@@ -84,8 +82,7 @@ const LABELS: Record<Locale, Labels> = {
     updated: 'Los derechos se actualizaron.', requested: 'Se ha pedido al propietario que apruebe los cambios.',
     stale: 'Esta solicitud o tu autoridad cambiaron, o la solicitud es anterior a la revisión actual. Revisa los derechos actuales y envía una nueva solicitud.',
     failed: 'No se pudo hacer el cambio. Revisa tu autoridad e inténtalo de nuevo.',
-  },
-}
+  })
 
 
 
@@ -289,13 +286,11 @@ function ManagedGrantsContent({ workspaceId, targetId }: { workspaceId: number; 
   if (data.status === 'denied' || data.status === 'invalid-target') {
     const invalid = data.status === 'invalid-target'
     return (
-      <main role="alert">
-        <h1 className="text-2xl font-bold">{invalid ? labels.invalidTarget : labels.denied}</h1>
-        <p className="mt-2">{invalid ? labels.invalidTargetBody : labels.deniedBody}</p>
+      <DeniedScreen title={invalid ? labels.invalidTarget : labels.denied} body={invalid ? labels.invalidTargetBody : labels.deniedBody}>
         <p className="mt-2">
           <Link className="cursor-pointer underline" to="/workspaces/$workspaceId/settings/managed-workspaces" params={{ workspaceId: String(workspaceId) }}>{labels.managedTitle}</Link>
         </p>
-      </main>
+      </DeniedScreen>
     )
   }
 

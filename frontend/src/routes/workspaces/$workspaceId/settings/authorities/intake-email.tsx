@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending } from '../../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../../lib/status-screen'
-import { useLocale, type Locale } from '../../../../../lib/locale'
+import { createLabels, useLocale, type Locale } from '../../../../../lib/locale'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import {
   clearIntakeEmailAuthority,
@@ -17,8 +17,7 @@ import {
 import type { IntakeEmailAuthorityContext } from '../../../../../server/private-ui-types'
 
 
-const LABELS: Record<Locale, Record<string, string>> = {
-  en: {
+const LABELS = createLabels({
     title: 'Intake email delivery', subtitle: 'Workspace setup',
     signedOut: 'Sign in to view intake email delivery settings.',
     denied: 'Workspace not available', deniedBody: 'This workspace is not available with your current permissions.',
@@ -37,8 +36,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     retry: 'Retry failed deliveries', retrying: 'Retrying…',
     retried: 'Failed deliveries queued for retry.',
     retryFailed: 'Some deliveries could not be retried. Check the delivery token and access, then try again.',
-  },
-  es: {
+}, {
     title: 'Envío de correos de admisión', subtitle: 'Configuración del espacio de trabajo',
     signedOut: 'Inicia sesión para ver la configuración de correos de admisión.',
     denied: 'Espacio de trabajo no disponible', deniedBody: 'Este espacio de trabajo no está disponible con tus permisos actuales.',
@@ -57,8 +55,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     retry: 'Reintentar envíos fallidos', retrying: 'Reintentando…',
     retried: 'Envíos fallidos en cola para reintento.',
     retryFailed: 'No se pudieron reintentar algunos envíos. Comprueba el token y el acceso de entrega, y vuelve a intentarlo.',
-  },
-}
+  })
 
 
 
@@ -223,12 +220,7 @@ function IntakeEmailAuthorityContent({ routeWorkspaceId }: { routeWorkspaceId: n
     )
   }
   if (data.status === 'denied') {
-    return (
-      <main role="alert">
-        <h1 className="text-2xl font-bold">{labels.denied}</h1>
-        <p className="mt-2">{labels.deniedBody}</p>
-      </main>
-    )
+    return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
   }
   if (data.status === 'unavailable' || !context) {
     return (

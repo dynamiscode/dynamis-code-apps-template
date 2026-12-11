@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending } from '../../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../../lib/status-screen'
-import { useLocale, type Locale } from '../../../../../lib/locale'
+import { createLabels, useLocale, type Locale } from '../../../../../lib/locale'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { tableFeatures, useTable, type ColumnDef } from '@tanstack/react-table'
 import type { ManagedInvitationSummary, ManagedWorkspaceSummary } from '../../../../../server/private-ui-types'
@@ -14,8 +14,7 @@ const managedInvitationsTableFeatures = tableFeatures({})
 type ManagedInvitationsTableFeatures = typeof managedInvitationsTableFeatures
 
 
-const LABELS: Record<Locale, Record<string, string>> = {
-  en: {
+const LABELS = createLabels({
     title: 'Managed workspaces', home: 'Home',
     signedOut: 'Sign in to view managed workspaces.',
     denied: 'Managed workspaces not available', deniedBody: 'This workspace is not available with your current permissions.',
@@ -33,8 +32,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     offerExplanation: 'The recipient owns the new workspace. Management grants do not give access to workspace data.',
     connections: 'Connections', limits: 'Limits', features: 'Feature restrictions',
     presets: 'Management presets', presetInvite: 'Create an invitation using a preset', presetApply: 'Apply a preset',
-  },
-  es: {
+}, {
     title: 'Espacios de trabajo gestionados', home: 'Inicio',
     signedOut: 'Inicia sesión para ver los espacios de trabajo gestionados.',
     denied: 'Espacios de trabajo gestionados no disponibles', deniedBody: 'Este espacio de trabajo no está disponible con tus permisos actuales.',
@@ -52,8 +50,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     offerExplanation: 'La persona destinataria será propietaria del nuevo espacio. Los permisos de gestión no dan acceso a los datos del espacio.',
     connections: 'Conexiones', limits: 'Límites', features: 'Restricciones de funciones',
     presets: 'Preajustes de administración', presetInvite: 'Crear una invitación con un preajuste', presetApply: 'Aplicar un preajuste',
-  },
-}
+  })
 
 
 
@@ -156,12 +153,7 @@ function ManagedWorkspacesContent({ workspaceId: routeWorkspaceId }: { workspace
     )
   }
   if (data.status === 'denied') {
-    return (
-      <main role="alert">
-        <h1 className="text-2xl font-bold">{labels.denied}</h1>
-        <p className="mt-2">{labels.deniedBody}</p>
-      </main>
-    )
+    return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
   }
 
   const overview = data.overview

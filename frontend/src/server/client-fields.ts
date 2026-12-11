@@ -7,7 +7,8 @@ import type {
   ClientSettingsContext,
   ClientSettingsFieldItem,
 } from './private-ui-types'
-import { loadPrivateGet, privateMutation, privateUIFetch, csrfCookieName, sessionCookieName } from './private-ui'
+import { loadAuthedGet, mutateAuthed, csrfCookieName, sessionCookieName } from './private-ui'
+import type { PrivateUIContext } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type ClientFieldsLoadResult =
@@ -23,19 +24,19 @@ export const loadClientFields = createServerFn({ method: 'GET' })
   .handler(async ({ data }): Promise<ClientFieldsLoadResult> => {
     setResponseHeader('Cache-Control', 'private, no-store')
     const cookies = getCookies()
-    const result = await loadPrivateGet<ClientSettingsContext>(
-      () =>
-        privateUIFetch({
-          path: fieldsPath(data.workspaceId),
-          method: 'GET',
-          session: cookies[sessionCookieName],
-          requestId: getRequestHeader('x-request-id'),
-        }),
+    const context: PrivateUIContext = {
+      session: cookies[sessionCookieName],
+      origin: undefined,
+      requestId: getRequestHeader('x-request-id'),
+    }
+    const result = await loadAuthedGet<ClientSettingsContext>(
+      context,
       {
-        onUnauthorized: () => clearSessionCookies(),
+        path: fieldsPath(data.workspaceId),
         deniedStatuses: [403, 404],
         errorMessage: 'Unable to load custom fields',
       },
+      { onUnauthorized: () => clearSessionCookies() },
     )
     if (result.status !== 'ok') return result
     return {
@@ -84,17 +85,14 @@ async function fieldPost(
   body: { label: string; type?: string; options?: string[] } | Record<string, never>,
 ): Promise<ClientFieldOutcome> {
   setResponseHeader('Cache-Control', 'private, no-store')
-  const outcome = await privateMutation<ClientSettingsChangeResult>(
-    () =>
-      privateUIFetch({
-        path,
-        method: 'POST',
-        session: getCookies()[sessionCookieName],
-        csrf,
-        origin: getRequestHeader('origin'),
-        requestId: getRequestHeader('x-request-id'),
-        body: JSON.stringify(body),
-      }),
+  const context: PrivateUIContext = {
+    session: getCookies()[sessionCookieName],
+    origin: getRequestHeader('origin'),
+    requestId: getRequestHeader('x-request-id'),
+  }
+  const outcome = await mutateAuthed<ClientSettingsChangeResult>(
+    context,
+    { path, csrf, body },
     { onUnauthorized: () => clearSessionCookies() },
   )
   return {

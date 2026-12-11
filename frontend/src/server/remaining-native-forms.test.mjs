@@ -38,7 +38,8 @@ mock.module('@tanstack/react-start/server', () => ({
   setResponseHeader: () => undefined,
 }))
 mock.module('./session', () => ({ clearSessionCookies: () => undefined }))
-mock.module('./private-ui', () => ({
+mock.module('./private-ui', () => {
+  const mocked = {
   publicOrigin: 'https://example.test',
   secureCookies: true,
   sessionCookieName: '__Host-session',
@@ -150,7 +151,12 @@ mock.module('./private-ui', () => ({
     }
     return Response.json({}, { status: 404 })
   },
-}))
+  }
+  mocked.fetchAuthed = (context, input) => mocked.privateUIFetch({ path: input.path, method: input.method, session: context?.session, origin: context?.origin, requestId: context?.requestId, csrf: input.csrf, signal: input.signal, body: input.body === undefined || typeof input.body === 'string' ? input.body : JSON.stringify(input.body) })
+  mocked.loadAuthedGet = (context, input, options) => mocked.loadPrivateGet(() => mocked.fetchAuthed(context, { path: input.path, method: 'GET' }), { onUnauthorized: options.onUnauthorized, deniedStatuses: input.deniedStatuses, mapNotFound: input.mapNotFound, errorMessage: input.errorMessage })
+  mocked.mutateAuthed = (context, input, options) => mocked.privateMutation(() => mocked.fetchAuthed(context, { path: input.path, method: input.method ?? 'POST', csrf: input.csrf, body: input.body }), options)
+  return mocked
+})
 
 const { handleWorkspaceCreateNative } = await import('./workspace-selection')
 const { handleWorkspaceAllowanceNative } = await import('./workspace-allowances')

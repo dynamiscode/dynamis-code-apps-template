@@ -8,7 +8,7 @@ import type {
   EngagementItem,
   Problem,
 } from './private-ui-types'
-import { loadPrivateGet, privateMutation, privateUIFetch } from './private-ui'
+import { loadAuthedGet, mutateAuthed } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -41,19 +41,14 @@ export const loadWorkspaceEngagements = createServerFn({ method: 'GET' }).middle
     const suffix = params.toString() ? `?${params.toString()}` : ''
     // 403 (member without engagements:read) and 404 (non-member concealed
     // by Go) are the one denied state; no engagement data accompanies either.
-    const result = await loadPrivateGet<EngagementsContext>(
-      () =>
-        privateUIFetch({
-          path: `${engagementsBase(data.workspaceId)}${suffix}`,
-          method: 'GET',
-          session: context.session,
-          requestId: context.requestId,
-        }),
+    const result = await loadAuthedGet<EngagementsContext>(
+      context,
       {
-        onUnauthorized: () => clearSessionCookies(),
+        path: `${engagementsBase(data.workspaceId)}${suffix}`,
         deniedStatuses: [403, 404],
         errorMessage: 'Unable to load engagements',
       },
+      { onUnauthorized: () => clearSessionCookies() },
     )
     if (result.status !== 'ok') return result
     return { status: 'ok', engagements: result.data, csrf: context.csrfCookie }
@@ -123,17 +118,13 @@ export const bulkMoveWorkspaceEngagements = createServerFn({ method: 'POST' }).m
   .validator((input: BulkMoveEngagementsRequest & { workspaceId: number; csrf: string }) => input)
   .handler(async ({ data, context }): Promise<BulkMoveEngagementsOutcome> => {
     const { workspaceId, csrf, ...body } = data
-    return privateMutation<BulkMoveEngagementsResult>(
-      () =>
-        privateUIFetch({
-          path: `${engagementsBase(workspaceId)}/bulk-move`,
-          method: 'POST',
-          session: context.session,
-          csrf,
-          origin: context.origin,
-          requestId: context.requestId,
-          body: JSON.stringify(body),
-        }),
+    return mutateAuthed<BulkMoveEngagementsResult>(
+      context,
+      {
+        path: `${engagementsBase(workspaceId)}/bulk-move`,
+        csrf,
+        body,
+      },
       { onUnauthorized: () => clearSessionCookies() },
     )
   })

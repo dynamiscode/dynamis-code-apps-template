@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending } from '../../../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../../../lib/status-screen'
-import { useLocale, type Locale } from '../../../../../../lib/locale'
+import { createLabels, useLocale, type Locale } from '../../../../../../lib/locale'
 import { useSelector } from '@tanstack/react-form'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { CsrfHidden, useAppForm } from '../../../../../../lib/app-form'
@@ -21,8 +21,7 @@ import {
 type Review = '' | 'apply' | 'remove'
 type Labels = Record<string, string>
 
-const LABELS: Record<Locale, Labels> = {
-  en: {
+const LABELS = createLabels({
     title: 'Connections', managedTitle: 'Managed workspaces', home: 'Home',
     signedOut: 'Sign in to view managed connections.', denied: 'Workspace not available',
     deniedBody: 'Only a managing owner or admin with the connections grant can manage this connection.',
@@ -44,8 +43,7 @@ const LABELS: Record<Locale, Labels> = {
     forbidden: 'Your authority changed. Ask an owner to review your management grants.',
     unavailable: 'No valid source or fallback connection is available. Configure one and try again.',
     failed: 'The connection could not be updated. Check the source configuration and try again. Nothing was changed.',
-  },
-  es: {
+}, {
     title: 'Conexiones', managedTitle: 'Espacios de trabajo gestionados', home: 'Inicio',
     signedOut: 'Inicia sesión para ver las conexiones gestionadas.', denied: 'Espacio de trabajo no disponible',
     deniedBody: 'Solo un propietario o administrador gestor con el derecho de conexiones puede gestionar esta conexión.',
@@ -67,8 +65,7 @@ const LABELS: Record<Locale, Labels> = {
     forbidden: 'Tus permisos cambiaron. Pide a un propietario que revise tus permisos de gestión.',
     unavailable: 'No hay una conexión de origen o alternativa válida. Configura una y vuelve a intentarlo.',
     failed: 'No se pudo actualizar la conexión. Comprueba la configuración de origen y vuelve a intentarlo. No se cambió nada.',
-  },
-}
+  })
 
 
 // saved: '1' | 1 | true -> true, else false; catch+prefault keeps keys always present, as manual validator.
@@ -216,13 +213,11 @@ function ManagedConnectionsContent({ workspaceId, targetId }: { workspaceId: num
   if (data.status === 'denied' || data.status === 'invalid-target') {
     const invalid = data.status === 'invalid-target'
     return (
-      <main role="alert">
-        <h1 className="text-2xl font-bold">{invalid ? labels.invalidTarget : labels.denied}</h1>
-        <p className="mt-2">{invalid ? labels.invalidTargetBody : labels.deniedBody}</p>
+      <DeniedScreen title={invalid ? labels.invalidTarget : labels.denied} body={invalid ? labels.invalidTargetBody : labels.deniedBody}>
         <p className="mt-2">
           <Link className="cursor-pointer underline" to="/workspaces/$workspaceId/settings/managed-workspaces" params={{ workspaceId: String(workspaceId) }}>{labels.managedTitle}</Link>
         </p>
-      </main>
+      </DeniedScreen>
     )
   }
   if (!view) return null

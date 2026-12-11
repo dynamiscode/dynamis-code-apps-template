@@ -8,7 +8,7 @@ import { CsrfHidden, useAppForm } from '../../../../../../../lib/app-form'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending } from '../../../../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../../../../lib/status-screen'
-import { useLocale, type Locale } from '../../../../../../../lib/locale'
+import { createLabels, useLocale, type Locale } from '../../../../../../../lib/locale'
 import type { ManagementPresetControls, PresetPreviewResult } from '../../../../../../../server/private-ui-types'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { applyPreset, presetApplyOptions, previewPresetApply, type PresetApplyView } from '../../../../../../../server/workspace-preset-apply'
@@ -98,8 +98,7 @@ const controlsFromDraft = (draft: Draft): ManagementPresetControls | null => {
 
 type Labels = Record<string, string>
 
-const LABELS: Record<Locale, Labels> = {
-  en: {
+const LABELS = createLabels({
     title: 'Apply a preset', managedTitle: 'Managed workspaces', home: 'Home',
     signedOut: 'Sign in to apply a preset.', denied: 'Workspace not available',
     deniedBody: 'Only a managing owner or admin can apply a preset to a managed workspace.',
@@ -133,8 +132,7 @@ const LABELS: Record<Locale, Labels> = {
     stale: 'The reviewed settings or your authority changed. Review this update again before submitting.',
     unavailable: 'A control in this request is unavailable. Remove it from this snapshot or install the required feature, then review again.',
     failed: 'The update could not be reviewed or applied. Check the controls and your authority, confirm before loading a preset, then review again.',
-  },
-  es: {
+}, {
     title: 'Aplicar un preajuste', managedTitle: 'Espacios de trabajo gestionados', home: 'Inicio',
     signedOut: 'Inicia sesión para aplicar un preajuste.', denied: 'Espacio de trabajo no disponible',
     deniedBody: 'Solo un propietario o administrador gestor puede aplicar un preajuste a un espacio gestionado.',
@@ -168,8 +166,7 @@ const LABELS: Record<Locale, Labels> = {
     stale: 'Los ajustes revisados o tu autoridad cambiaron. Vuelve a revisar esta actualización antes de enviarla.',
     unavailable: 'Un control de esta solicitud no está disponible. Elimínalo de esta copia o instala la función necesaria antes de enviar una nueva solicitud.',
     failed: 'No se pudo revisar o aplicar la actualización. Revisa los controles y tu autoridad, confirma antes de cargar un preajuste y vuelve a revisar.',
-  },
-}
+  })
 
 
 
@@ -303,13 +300,11 @@ function PresetApplyContent({ workspaceId, targetId }: { workspaceId: number; ta
   if (data.status === 'denied' || data.status === 'invalid-target') {
     const invalid = data.status === 'invalid-target'
     return (
-      <main role="alert">
-        <h1 className="text-2xl font-bold">{invalid ? labels.invalidTarget : labels.denied}</h1>
-        <p className="mt-2">{invalid ? labels.invalidTargetBody : labels.deniedBody}</p>
+      <DeniedScreen title={invalid ? labels.invalidTarget : labels.denied} body={invalid ? labels.invalidTargetBody : labels.deniedBody}>
         <p className="mt-2">
           <Link className="cursor-pointer underline" to="/workspaces/$workspaceId/settings/managed-workspaces" params={{ workspaceId: String(workspaceId) }}>{labels.managedTitle}</Link>
         </p>
-      </main>
+      </DeniedScreen>
     )
   }
 

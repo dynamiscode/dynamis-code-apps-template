@@ -1,13 +1,12 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { RoutePending } from '../../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../../lib/status-screen'
-import { useLocale, type Locale } from '../../../../../lib/locale'
+import { createLabels, useLocale, type Locale } from '../../../../../lib/locale'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { transactionSettingsOptions, type TransactionSettingsView } from '../../../../../server/transaction-settings'
 
 
-const LABELS: Record<Locale, Record<string, string>> = {
-  en: {
+const LABELS = createLabels({
     title: 'Manage transactions', subtitle: 'Workspace setup',
     back: 'Back to transactions',
     methods: 'Manage payment methods',
@@ -27,8 +26,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     unavailable: 'Transaction settings unavailable',
     unavailableBody: 'Transaction settings are not available.',
     home: 'Home',
-  },
-  es: {
+}, {
     title: 'Administrar transacciones', subtitle: 'Configuración del espacio de trabajo',
     back: 'Volver a transacciones',
     methods: 'Administrar métodos de pago',
@@ -48,8 +46,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     unavailable: 'Ajustes de transacciones no disponibles',
     unavailableBody: 'Los ajustes de transacciones no están disponibles.',
     home: 'Inicio',
-  },
-}
+  })
 
 
 
@@ -142,12 +139,7 @@ function TransactionSettingsContent({ workspaceIdNum }: { workspaceIdNum: number
     )
   }
   if (data.status === 'denied') {
-    return (
-      <main role="alert">
-        <h1 className="text-2xl font-bold">{labels.denied}</h1>
-        <p className="mt-2">{labels.deniedBody}</p>
-      </main>
-    )
+    return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
   }
   if (data.status === 'unavailable') {
     return (

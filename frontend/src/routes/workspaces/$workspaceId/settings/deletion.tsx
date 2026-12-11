@@ -5,7 +5,7 @@ import { CsrfHidden, useAppForm } from '../../../../lib/app-form'
 import { createFileRoute, redirect } from '@tanstack/react-router'
 import { RoutePending } from '../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../lib/status-screen'
-import { formatTime, useLocale, type Locale } from '../../../../lib/locale'
+import { createLabels, formatTime, useLocale, type Locale } from '../../../../lib/locale'
 import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
 import {
   cancelWorkspaceDeletion,
@@ -19,8 +19,7 @@ import type { WorkspaceDeletionControl, WorkspaceDeletionPreview } from '../../.
 
 
 // Legacy lifecycle strings, kept word for word in both locales.
-const LABELS: Record<Locale, Record<string, string>> = {
-  en: {
+const LABELS = createLabels({
     title: 'Delete workspace', home: 'Home',
     signedOut: 'Sign in to delete this workspace.',
     denied: 'Workspace not available', deniedBody: 'This workspace is not available with your current permissions.',
@@ -48,8 +47,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     effect_fallback: 'An instance default may be needed; its availability is not known here.',
     instanceDefault: 'Instance default connection',
     right_none: 'None', right_exercise: 'Manage', right_exercise_delegate: 'Manage and delegate',
-  },
-  es: {
+}, {
     title: 'Eliminar espacio de trabajo', home: 'Inicio',
     signedOut: 'Inicia sesión para eliminar este espacio de trabajo.',
     denied: 'Espacio de trabajo no disponible', deniedBody: 'Este espacio de trabajo no está disponible con tus permisos actuales.',
@@ -77,8 +75,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     effect_fallback: 'Puede ser necesaria una conexión predeterminada de la instancia; su disponibilidad no se conoce aquí.',
     instanceDefault: 'Conexión predeterminada de la instancia',
     right_none: 'Ninguna', right_exercise: 'Gestionar', right_exercise_delegate: 'Gestionar y delegar',
-  },
-}
+  })
 
 
 
@@ -171,12 +168,7 @@ function WorkspaceDeletionContent({ routeWorkspaceId }: { routeWorkspaceId: numb
   useEffect(() => { if (notice) successRef.current?.focus() }, [notice])
 
   if (data.status === 'denied') {
-    return (
-      <main role="alert">
-        <h1 className="text-2xl font-bold">{labels.denied}</h1>
-        <p className="mt-2">{labels.deniedBody}</p>
-      </main>
-    )
+    return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
   }
 
   const workspaceId = data.status === 'ok' ? data.preview.workspaceId : Number(params.workspaceId)

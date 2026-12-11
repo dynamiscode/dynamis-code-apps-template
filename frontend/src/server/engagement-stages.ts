@@ -9,7 +9,7 @@ import type {
   EngagementStagesContext,
   ReorderEngagementStagesResult,
 } from './private-ui-types'
-import { loadPrivateGet, privateMutation, privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { fetchAuthed, loadAuthedGet, mutateAuthed, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type EngagementStagesLoadResult =
@@ -25,19 +25,18 @@ export const loadEngagementStages = createServerFn({ method: 'GET' })
   .handler(async ({ data }): Promise<EngagementStagesLoadResult> => {
     setResponseHeader('Cache-Control', 'private, no-store')
     const cookies = getCookies()
-    const result = await loadPrivateGet<EngagementStagesContext>(
-      () =>
-        privateUIFetch({
-          path: stagesPath(data.workspaceId),
-          method: 'GET',
-          session: cookies[sessionCookieName],
-          requestId: getRequestHeader('x-request-id'),
-        }),
+    const result = await loadAuthedGet<EngagementStagesContext>(
       {
-        onUnauthorized: () => clearSessionCookies(),
+        session: cookies[sessionCookieName],
+        origin: getRequestHeader('origin'),
+        requestId: getRequestHeader('x-request-id'),
+      },
+      {
+        path: stagesPath(data.workspaceId),
         deniedStatuses: [403, 404],
         errorMessage: 'Unable to load engagement stages',
       },
+      { onUnauthorized: () => clearSessionCookies() },
     )
     if (result.status !== 'ok') return result
     return {
@@ -86,17 +85,13 @@ async function stagePost<T>(
   body: Record<string, unknown>,
 ): Promise<EngagementStageOutcome<T>> {
   setResponseHeader('Cache-Control', 'private, no-store')
-  const outcome = await privateMutation<T>(
-    () =>
-      privateUIFetch({
-        path,
-        method: 'POST',
-        session: getCookies()[sessionCookieName],
-        csrf,
-        origin: getRequestHeader('origin'),
-        requestId: getRequestHeader('x-request-id'),
-        body: JSON.stringify(body),
-      }),
+  const outcome = await mutateAuthed<T>(
+    {
+      session: getCookies()[sessionCookieName],
+      origin: getRequestHeader('origin'),
+      requestId: getRequestHeader('x-request-id'),
+    },
+    { path, csrf, body },
     { onUnauthorized: () => clearSessionCookies() },
   )
   return {
@@ -179,6 +174,7 @@ export const handleEngagementStagesNative = createServerOnlyFn(async (request: R
   const session = cookies[sessionCookieName]
   const origin = request.headers.get('origin') ?? undefined
   const requestId = request.headers.get('x-request-id') ?? undefined
+  const auth = { session, origin, requestId }
   const label = text('label')
   const name = text('name')
   const kind = text('kind')
@@ -203,7 +199,9 @@ export const handleEngagementStagesNative = createServerOnlyFn(async (request: R
       : operation === 'create' ? { name, kind }
       : operation === 'reorder' ? { stageId, kind, beforeId, snapshot, confirmMove, count }
       : { confirm: true }
-    response = await privateUIFetch({ path, method: 'POST', session, csrf, origin, requestId, body: JSON.stringify(body) }).catch(() => undefined)
+    // fetchAuthed (not mutateAuthed): native handler needs the raw Response
+    // (confirmationRequired body / problem are re-rendered below).
+    response = await fetchAuthed(auth, { path, method: 'POST', csrf, body }).catch(() => undefined)
     if (response?.status === 401) { clearSessionCookies(); return login() }
     if (response?.ok) {
       if (operation === 'reorder') {
@@ -221,7 +219,7 @@ export const handleEngagementStagesNative = createServerOnlyFn(async (request: R
   const message = !valid || problem?.code === 'stage-invalid' ? labels.invalid : problem?.code === 'stage-label-invalid' ? labels.invalidLabel : labels.failure
   const status = response?.status ?? (valid ? 503 : 422)
   if (operation === 'reorder' || operation === 'archive') {
-    const contextResponse = await privateUIFetch({ path: stagesPath(workspaceId), method: 'GET', session, requestId }).catch(() => undefined)
+    const contextResponse = await fetchAuthed(auth, { path: stagesPath(workspaceId), method: 'GET' }).catch(() => undefined)
     const context = contextResponse?.ok ? (await contextResponse.json().catch(() => null)) as EngagementStagesContext | null : null
     const hidden = (n: string, v: string) => `<input type="hidden" name="${n}" value="${escapeHTML(v)}">`
     const head = hidden('csrf', csrf) + hidden('locale', spanish ? 'es' : 'en')
@@ -244,7 +242,7 @@ export const handleEngagementStagesNative = createServerOnlyFn(async (request: R
     return shell(`<p role="alert">${reorderMessage}</p>${details}<form method="post" action="${escapeHTML(page)}">${head}${hidden('operation', 'reorder')}${hidden('stageId', stageId)}${hidden('kind', kind)}${hidden('beforeId', beforeId)}${hidden('snapshot', context.snapshot)}${hidden('confirmMove', 'false')}${hidden('count', '0')}<p><button type="submit">${labels.retry}</button></p></form>`, status)
   }
   if (operation === 'label') {
-    const contextResponse = await privateUIFetch({ path: stagesPath(workspaceId), method: 'GET', session, requestId }).catch(() => undefined)
+    const contextResponse = await fetchAuthed(auth, { path: stagesPath(workspaceId), method: 'GET' }).catch(() => undefined)
     const context = contextResponse?.ok ? (await contextResponse.json().catch(() => null)) as EngagementStagesContext | null : null
     if (!context?.canManageLabel) return shell(`<p role="alert">${labels.forbidden}</p>`, 403)
     return shell(`<p role="alert">${message}</p><form method="post" action="${escapeHTML(page)}"><input type="hidden" name="csrf" value="${escapeHTML(csrf)}"><input type="hidden" name="locale" value="${spanish ? 'es' : 'en'}"><input type="hidden" name="operation" value="label"><p><label>${labels.label} <input name="label" maxlength="100" value="${escapeHTML(label)}"></label></p><p><button type="submit">${labels.saveLabel}</button></p></form>`, status)

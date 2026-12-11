@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
 import { clientWriteResultOptions, type ClientWriteResultView } from '../../../../server/client-write-result'
-import { useLocale, type Locale } from '../../../../lib/locale'
+import { createLabels, useLocale } from '../../../../lib/locale'
 import { RoutePending } from '../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../lib/status-screen'
 import { throwSignedOut } from '../../../../lib/auth-redirects'
@@ -11,16 +11,13 @@ import { headingPageClass } from '../../../../lib/table-classes'
 // Legacy client write-result strings, kept word for word in both locales
 // (clients.write_processed, navigation.home, and the workspace-denied
 // pair the sibling new-client page uses).
-const LABELS: Record<Locale, Record<string, string>> = {
-  en: {
-    processed: 'The request was processed.', home: 'Home',
-    denied: 'Workspace not available', deniedBody: 'This workspace is not available with your current permissions.',
-  },
-  es: {
-    processed: 'La solicitud se procesó.', home: 'Inicio',
-    denied: 'Espacio de trabajo no disponible', deniedBody: 'Este espacio de trabajo no está disponible con tus permisos actuales.',
-  },
-}
+const LABELS = createLabels({
+  processed: 'The request was processed.', home: 'Home',
+  denied: 'Workspace not available', deniedBody: 'This workspace is not available with your current permissions.',
+}, {
+  processed: 'La solicitud se procesó.', home: 'Inicio',
+  denied: 'Espacio de trabajo no disponible', deniedBody: 'Este espacio de trabajo no está disponible con tus permisos actuales.',
+})
 
 
 // ROUTER-16 pattern (audit): outlet-local skeleton; the root AppShell

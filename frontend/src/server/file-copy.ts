@@ -2,7 +2,7 @@ import { queryOptions } from '@tanstack/react-query'
 import { createServerFn } from '@tanstack/react-start'
 
 import type { FileCopyContext, FileCopyResult, Problem } from './private-ui-types'
-import { loadPrivateGet, privateMutation, privateUIFetch } from './private-ui'
+import { loadAuthedGet, mutateAuthed } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -18,20 +18,15 @@ const copyPath = (workspaceId: number, fileId: string) =>
 export const loadFileCopy = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; fileId: string }) => input)
   .handler(async ({ data, context }): Promise<FileCopyLoadResult> => {
-    const result = await loadPrivateGet<FileCopyContext, true>(
-      () =>
-        privateUIFetch({
-          path: copyPath(data.workspaceId, data.fileId),
-          method: 'GET',
-          session: context.session,
-          requestId: context.requestId,
-        }),
+    const result = await loadAuthedGet<FileCopyContext, true>(
+      context,
       {
-        onUnauthorized: () => clearSessionCookies(),
+        path: copyPath(data.workspaceId, data.fileId),
         deniedStatuses: [403],
         mapNotFound: true,
         errorMessage: 'Unable to load the file copy',
       },
+      { onUnauthorized: () => clearSessionCookies() },
     )
     if (result.status !== 'ok') return result
     return {
@@ -62,17 +57,13 @@ export type FileCopyOutcome =
 export const copyFile = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; fileId: string; operationId: string; csrf: string }) => input)
   .handler(async ({ data, context }): Promise<FileCopyOutcome> =>
-    privateMutation<FileCopyResult>(
-      () =>
-        privateUIFetch({
-          path: copyPath(data.workspaceId, data.fileId),
-          method: 'POST',
-          session: context.session,
-          csrf: data.csrf,
-          origin: context.origin,
-          requestId: context.requestId,
-          body: JSON.stringify({ operationId: data.operationId }),
-        }),
+    mutateAuthed<FileCopyResult>(
+      context,
+      {
+        path: copyPath(data.workspaceId, data.fileId),
+        csrf: data.csrf,
+        body: { operationId: data.operationId },
+      },
       { onUnauthorized: () => clearSessionCookies() },
     ),
   )

@@ -9,7 +9,7 @@ import { Input } from '../../components/ui/input'
 import { useAppForm } from '../../lib/app-form'
 import { useSelector } from '@tanstack/react-form'
 import { RoutePending } from '../../lib/route-boundaries'
-import { useLocale, type Locale } from '../../lib/locale'
+import { createLabels, useLocale, type Locale } from '../../lib/locale'
 import { loginReturnTo, throwSignedOut } from '../../lib/auth-redirects'
 import { headingPageClass } from '../../lib/table-classes'
 
@@ -19,8 +19,7 @@ type AccountLocale = '' | 'en' | 'es'
 
 const NOTIFICATION_TYPES: NotificationType[] = ['security', 'workspace', 'system']
 
-const LABELS: Record<Locale, Record<string, string>> = {
-  en: {
+const LABELS = createLabels({
     account: 'Account', pageDescription: 'Manage your profile, preferences, and sign-in security.',
     profile: 'Profile and preferences', profileDescription: 'Set the name, language, time zone, and appearance used for your account.',
     displayName: 'Display name', optional: '(optional)', email: 'Email', timezone: 'Timezone',
@@ -33,8 +32,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     notificationSecurity: 'Security', notificationWorkspace: 'Workspace', notificationSystem: 'System',
     enabled: 'enabled', disabled: 'disabled', unableNotifications: 'Unable to save notification preferences. Please try again.',
     notificationInvalid: 'The notification preference is invalid.',
-  },
-  es: {
+}, {
     account: 'Cuenta', pageDescription: 'Administra tu perfil, tus preferencias y la seguridad de inicio de sesión.',
     profile: 'Perfil y preferencias', profileDescription: 'Define el nombre, el idioma, la zona horaria y la apariencia de tu cuenta.',
     displayName: 'Nombre para mostrar', optional: '(opcional)', email: 'Correo electrónico', timezone: 'Zona horaria',
@@ -47,8 +45,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     notificationSecurity: 'Seguridad', notificationWorkspace: 'Espacio de trabajo', notificationSystem: 'Sistema',
     enabled: 'activadas', disabled: 'desactivadas', unableNotifications: 'No se pudieron guardar las preferencias de notificaciones. Inténtalo de nuevo.',
     notificationInvalid: 'La preferencia de notificación no es válida.',
-  },
-}
+  })
 
 
 export const Route = createFileRoute('/account/')({

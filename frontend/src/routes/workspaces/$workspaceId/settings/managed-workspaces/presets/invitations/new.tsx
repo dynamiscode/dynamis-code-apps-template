@@ -4,7 +4,7 @@ import { Input } from '../../../../../../../components/ui/input'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending } from '../../../../../../../lib/route-boundaries'
-import { useLocale, type Locale } from '../../../../../../../lib/locale'
+import { createLabels, useLocale, type Locale } from '../../../../../../../lib/locale'
 import { useSelector } from '@tanstack/react-form'
 import { CsrfHidden, useAppForm } from '../../../../../../../lib/app-form'
 import type { PresetAction, PresetControls, PresetInvitationPreset } from '../../../../../../../server/private-ui-types'
@@ -18,8 +18,7 @@ type LimitKey = 'descendants' | 'memberships' | 'clients' | 'retainedBytes'
 const LIMIT_KEYS: LimitKey[] = ['descendants', 'memberships', 'clients', 'retainedBytes']
 const GRANT_CATEGORIES = ['limits', 'features', 'connections'] as const
 
-const LABELS: Record<Locale, Record<string, string>> = {
-  en: {
+const LABELS = createLabels({
     title: 'Send a preset invitation', subtitle: 'Customize the preset for this invitation, review it, then send it.',
     signedOut: 'Sign in to send a preset invitation.', denied: 'Workspace not available',
     deniedBody: 'Only a managing owner or administrator can send preset invitations.',
@@ -42,8 +41,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     stale: 'This review is no longer valid. Review the invitation again.',
     provider: 'Provider', sender: 'Sender',
     checkFields: 'Check the highlighted fields, then try again.',
-  },
-  es: {
+}, {
     title: 'Enviar una invitación con preajuste', subtitle: 'Personaliza el preajuste para esta invitación, revísalo y envíalo.',
     signedOut: 'Inicia sesión para enviar una invitación con preajuste.', denied: 'Espacio de trabajo no disponible',
     deniedBody: 'Solo un propietario o administrador gestor puede enviar invitaciones con preajuste.',
@@ -66,8 +64,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     stale: 'Esta revisión ya no es válida. Revisa la invitación de nuevo.',
     provider: 'Proveedor', sender: 'Remitente',
     checkFields: 'Revisa los campos marcados y vuelve a intentarlo.',
-  },
-}
+  })
 
 interface LimitDraft { action: ActionChoice; value: string }
 interface ReviewSnapshot { email: string; controls: PresetControls; reviewToken: string }

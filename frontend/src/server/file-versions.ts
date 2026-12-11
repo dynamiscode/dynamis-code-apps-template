@@ -2,7 +2,7 @@ import { queryOptions } from '@tanstack/react-query'
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type { FileVersionsContext, FileVersionUploadResult, Problem } from './private-ui-types'
-import { loadPrivateGet, privateMutation, privateUIFetch, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { fetchAuthed, loadAuthedGet, privateMutation, privateUIFetch, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type FileVersionsLoadResult =
@@ -19,20 +19,19 @@ export const loadFileVersions = createServerFn({ method: 'GET' })
   .handler(async ({ data }): Promise<FileVersionsLoadResult> => {
     setResponseHeader('Cache-Control', 'private, no-store')
     const cookies = getCookies()
-    const result = await loadPrivateGet<FileVersionsContext, true>(
-      () =>
-        privateUIFetch({
-          path: versionsPath(data.workspaceId, data.fileId),
-          method: 'GET',
-          session: cookies[sessionCookieName],
-          requestId: getRequestHeader('x-request-id'),
-        }),
+    const result = await loadAuthedGet<FileVersionsContext, true>(
       {
-        onUnauthorized: () => clearSessionCookies(),
+        session: cookies[sessionCookieName],
+        origin: getRequestHeader('origin'),
+        requestId: getRequestHeader('x-request-id'),
+      },
+      {
+        path: versionsPath(data.workspaceId, data.fileId),
         deniedStatuses: [403],
         mapNotFound: true,
         errorMessage: 'Unable to load file versions',
       },
+      { onUnauthorized: () => clearSessionCookies() },
     )
     if (result.status !== 'ok') return result
     return {
@@ -70,6 +69,7 @@ export const uploadFileVersion = createServerFn({ method: 'POST' })
     data.delete('workspaceId')
     data.delete('fileId')
     data.delete('csrf')
+    // Raw multipart body: fetchAuthed has no rawBody/FormData path, keep privateUIFetch direct.
     return privateMutation<FileVersionUploadResult>(
       () =>
         privateUIFetch({
@@ -109,15 +109,21 @@ export const cancelFileUpload = createServerFn({ method: 'POST' })
   .validator((input: { workspaceId: number; fileId: string; csrf: string }) => input)
   .handler(async ({ data }): Promise<{ status: number; problem: Problem | null }> => {
     setResponseHeader('Cache-Control', 'private, no-store')
-    const response = await privateUIFetch({
-      path: `/_internal/ui/v1/workspaces/${data.workspaceId}/files/${encodeURIComponent(data.fileId)}/operation/cancel`,
-      method: 'POST',
-      session: getCookies()[sessionCookieName],
-      csrf: data.csrf,
-      origin: getRequestHeader('origin'),
-      requestId: getRequestHeader('x-request-id'),
-      body: JSON.stringify({}),
-    })
+    // fetchAuthed (not mutateAuthed): OK body is never parsed here, so a
+    // non-JSON/empty OK response must not throw like privateMutation would.
+    const response = await fetchAuthed(
+      {
+        session: getCookies()[sessionCookieName],
+        origin: getRequestHeader('origin'),
+        requestId: getRequestHeader('x-request-id'),
+      },
+      {
+        path: `/_internal/ui/v1/workspaces/${data.workspaceId}/files/${encodeURIComponent(data.fileId)}/operation/cancel`,
+        method: 'POST',
+        csrf: data.csrf,
+        body: {},
+      },
+    )
     if (response.status === 401) clearSessionCookies()
     if (!response.ok) return { status: response.status, problem: (await readProblem(response)) ?? null }
     return { status: response.status, problem: null }
@@ -127,15 +133,21 @@ export const acknowledgeFileUpload = createServerFn({ method: 'POST' })
   .validator((input: { workspaceId: number; fileId: string; csrf: string }) => input)
   .handler(async ({ data }): Promise<{ status: number; problem: Problem | null }> => {
     setResponseHeader('Cache-Control', 'private, no-store')
-    const response = await privateUIFetch({
-      path: `/_internal/ui/v1/workspaces/${data.workspaceId}/files/${encodeURIComponent(data.fileId)}/operation/acknowledge`,
-      method: 'POST',
-      session: getCookies()[sessionCookieName],
-      csrf: data.csrf,
-      origin: getRequestHeader('origin'),
-      requestId: getRequestHeader('x-request-id'),
-      body: JSON.stringify({}),
-    })
+    // fetchAuthed (not mutateAuthed): OK body is never parsed here, so a
+    // non-JSON/empty OK response must not throw like privateMutation would.
+    const response = await fetchAuthed(
+      {
+        session: getCookies()[sessionCookieName],
+        origin: getRequestHeader('origin'),
+        requestId: getRequestHeader('x-request-id'),
+      },
+      {
+        path: `/_internal/ui/v1/workspaces/${data.workspaceId}/files/${encodeURIComponent(data.fileId)}/operation/acknowledge`,
+        method: 'POST',
+        csrf: data.csrf,
+        body: {},
+      },
+    )
     if (response.status === 401) clearSessionCookies()
     if (!response.ok) return { status: response.status, problem: (await readProblem(response)) ?? null }
     return { status: response.status, problem: null }

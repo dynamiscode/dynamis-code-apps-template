@@ -3,8 +3,9 @@ import { Button } from '../../../../../../components/ui/button'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending } from '../../../../../../lib/route-boundaries'
+import { DeniedScreen } from '../../../../../../lib/status-screen'
 import { CsrfHidden } from '../../../../../../lib/app-form'
-import { useLocale, type Locale } from '../../../../../../lib/locale'
+import { createLabels, useLocale, type Locale } from '../../../../../../lib/locale'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { z } from 'zod'
 import type { ManagedFeaturesContext } from '../../../../../../server/private-ui-types'
@@ -12,8 +13,7 @@ import { loadManagedFeatures, managedFeaturesOptions, setManagedFeatureRestricti
 
 type Labels = Record<string, string>
 
-const LABELS: Record<Locale, Labels> = {
-  en: {
+const LABELS = createLabels({
     title: 'Feature restrictions', managedTitle: 'Managed workspaces', home: 'Home',
     signedOut: 'Sign in to view feature restrictions.',
     denied: 'Feature restrictions not available',
@@ -30,8 +30,7 @@ const LABELS: Record<Locale, Labels> = {
     direct: 'direct', inherited: 'inherited, read-only',
     remove: 'Remove restriction on', restrict: 'Restrict',
     feature_clients: 'Clients', feature_catalog: 'Catalog', feature_transactions: 'Transactions', feature_files: 'Files',
-  },
-  es: {
+}, {
     title: 'Restricciones de funciones', managedTitle: 'Espacios de trabajo gestionados', home: 'Inicio',
     signedOut: 'Inicia sesión para ver las restricciones de funciones.',
     denied: 'Restricciones de funciones no disponibles',
@@ -48,8 +47,7 @@ const LABELS: Record<Locale, Labels> = {
     direct: 'directa', inherited: 'heredada, de solo lectura',
     remove: 'Eliminar restricción de', restrict: 'Restringir',
     feature_clients: 'Clientes', feature_catalog: 'Catálogo', feature_transactions: 'Transacciones', feature_files: 'Archivos',
-  },
-}
+  })
 
 
 // saved: '1' | 1 | true -> true, else false; catch+prefault keeps keys always present, as manual validator.
@@ -140,12 +138,7 @@ function ManagedFeaturesContent({ workspaceId, targetId }: { workspaceId: number
     )
   }
   if (data.status === 'denied') {
-    return (
-      <main role="alert">
-        <h1 className="text-2xl font-bold">{labels.denied}</h1>
-        <p className="mt-2">{labels.deniedBody}</p>
-      </main>
-    )
+    return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
   }
   if (data.status === 'invalid-target' || !context) {
     return (

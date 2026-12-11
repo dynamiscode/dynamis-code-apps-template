@@ -7,7 +7,8 @@ import { Input } from '../../../../components/ui/input'
 import { useRef, useState } from 'react'
 import { createFileRoute, Link, redirect } from '@tanstack/react-router'
 import { RoutePending } from '../../../../lib/route-boundaries'
-import { useLocale, type Locale } from '../../../../lib/locale'
+import { DeniedScreen } from '../../../../lib/status-screen'
+import { createLabels, useLocale, type Locale } from '../../../../lib/locale'
 import { z } from 'zod'
 import { useSuspenseQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import {
@@ -29,8 +30,7 @@ import { ListViewSwitcher } from '../../../../components/ListViewSwitcher'
 import { CsrfHidden, useAppForm } from '../../../../lib/app-form'
 
 
-const LABELS: Record<Locale, Record<string, string>> = {
-  en: {
+const LABELS = createLabels({
     title: 'Members',
     subtitle: 'People with access to this workspace.',
     signedOut: 'You are signed out.',
@@ -81,8 +81,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     pendingIncoming: 'Review ownership transfer',
     transferConsequence:
       'Ownership changes only when the selected member accepts. You then become an admin.',
-  },
-  es: {
+}, {
     title: 'Miembros',
     subtitle: 'Personas con acceso a este espacio de trabajo.',
     signedOut: 'Has cerrado sesión.',
@@ -133,8 +132,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     pendingIncoming: 'Revisar la transferencia de propiedad',
     transferConsequence:
       'La propiedad cambia solo cuando el miembro seleccionado acepta. Luego serás administrador.',
-  },
-}
+  })
 
 // catch+prefault: missing/invalid -> undefined (key always present, as manual validator)
 const textParam = z.string().min(1).optional().catch(undefined).prefault(undefined)
@@ -493,12 +491,7 @@ function WorkspaceMembersPage() {
     )
   }
   if (data.status === 'denied' || data.status !== 'ok') {
-    return (
-      <main role="alert">
-        <h1 className="text-2xl font-bold">{labels.denied}</h1>
-        <p className="mt-2">{labels.deniedBody}</p>
-      </main>
-    )
+    return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
   }
 
   const members = data.context

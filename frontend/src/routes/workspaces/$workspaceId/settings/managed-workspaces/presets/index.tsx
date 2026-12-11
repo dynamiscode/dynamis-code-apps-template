@@ -3,15 +3,14 @@ import { Badge } from '../../../../../../components/ui/badge'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending } from '../../../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../../../lib/status-screen'
-import { useLocale, type Locale } from '../../../../../../lib/locale'
+import { createLabels, useLocale, type Locale } from '../../../../../../lib/locale'
 import { z } from 'zod'
 import type { ManagementPreset } from '../../../../../../server/private-ui-types'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { managementPresetsOptions, type ManagementPresetsView } from '../../../../../../server/management-presets'
 
 
-const LABELS: Record<Locale, Record<string, string>> = {
-  en: {
+const LABELS = createLabels({
     title: 'Management presets',
     settings: 'Settings',
     managedWorkspaces: 'Managed workspaces',
@@ -48,8 +47,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     restrict: 'Restrict',
     reset: 'Reset my control',
     setValue: 'Set',
-  },
-  es: {
+}, {
     title: 'Preajustes de administración',
     settings: 'Configuración',
     managedWorkspaces: 'Espacios administrados',
@@ -86,8 +84,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     restrict: 'Restringir',
     reset: 'Restablecer mi control',
     setValue: 'Establecer',
-  },
-}
+  })
 
 
 // catch+prefault: missing/invalid -> undefined (key always present, as manual validator)
@@ -192,12 +189,7 @@ function ManagementPresetsContent({ routeWorkspaceId, preset }: { routeWorkspace
     )
   }
   if (data.status === 'denied') {
-    return (
-      <main role="alert">
-        <h1 className="text-2xl font-bold">{labels.denied}</h1>
-        <p className="mt-2">{labels.deniedBody}</p>
-      </main>
-    )
+    return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
   }
 
   const context = data.presets

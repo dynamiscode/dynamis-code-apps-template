@@ -21,7 +21,7 @@ import {
 } from '../../../../server/client-detail'
 import type { ClientDetailOutcome } from '../../../../server/client-detail'
 import type { ClientDetailValue } from '../../../../server/private-ui-types'
-import { useLocale, type Locale } from '../../../../lib/locale'
+import { createLabels, useLocale, type Locale } from '../../../../lib/locale'
 import { RoutePending } from '../../../../lib/route-boundaries'
 import { StatePage } from '../../../../lib/state-page'
 import { throwSignedOut } from '../../../../lib/auth-redirects'
@@ -29,75 +29,66 @@ import { headingPageClass, headingSectionClass } from '../../../../lib/table-cla
 
 
 // Legacy client-detail strings, kept word for word in both locales.
-const LABELS: Record<Locale, Record<string, string>> = {
-  en: {
-    back: 'Back to clients', title: 'Clients', displayName: 'Display name', email: 'Email', phone: 'Phone', notes: 'Notes',
-    optional: '(optional)', edit: 'Edit', save: 'Save value', cancel: 'Cancel', saving: 'Saving…',
-    valueNone: 'Not set', readOnly: 'You can view clients you have access to.',
-    customFields: 'Custom fields', valuesNone: 'No custom fields are defined yet.',
-    clear: 'Clear value', chooseValue: 'Choose a value', yes: 'Yes', no: 'No',
-    possibleDuplicate: 'Possible duplicate client. Review existing clients before proceeding.',
-    archivedStatus: 'This client is archived. It is hidden from the default list.',
-    archive: 'Archive', unarchive: 'Unarchive', manageFields: 'Manage custom fields',
-    archiveConfirm: 'Archive this client? It will be hidden from the active list and can be restored.',
-    changed: 'This client changed. Review the current values and try again.',
-    nameRequired: 'The display name is required.', emailInvalid: 'The email address is invalid.',
-    valueRequired: 'Enter a value. To remove a value, use Clear.', valueInvalid: 'The value is invalid.',
-    valueOption: "Choose one of this field's options.", fieldArchived: 'This custom field is archived.',
-    invalid: 'The client values are invalid.', forbidden: 'You do not have permission to make this change.',
-    failure: 'Something went wrong. Try again.',
-    denied: 'Workspace not available', deniedBody: 'This workspace is not available with your current permissions.',
-    notFound: 'Client not found.', notFoundBody: 'The requested client was not found.',
-    timeline: 'Timeline', timelineEmpty: 'No timeline entries yet.', timelineAdd: 'Add entry',
-    timelineText: 'Text', timelineType: 'Type', timelineChannel: 'Channel', timelineAuthor: 'Author',
-    timelineDeletedAuthor: 'Deleted user', timelineCorrects: 'Corrects entry', timelineNone: 'None',
-    timelineRequired: 'Text is required.', timelineLong: 'Text must be 2,000 characters or fewer.',
-    timelineTypeError: 'Choose a valid entry type.', timelineChannelError: 'Choose a valid channel.',
-    timelineCorrectionError: 'Choose an entry from this client.', timelineInvalid: 'The entry is invalid.',
-    previous: 'Previous page', next: 'Next page', reload: 'Reload',
-    engagements: 'Engagements', engagementsEmpty: 'No work yet.', stage: 'Stage',
-    newEngagement: 'Create engagement', noOpenStage: 'The workspace has no open stage.',
-    setupStages: 'Set up stages', askAdmin: 'Ask a workspace administrator to set up an open stage.',
-  },
-  es: {
-    back: 'Volver a clientes', title: 'Clientes', displayName: 'Nombre para mostrar', email: 'Correo electrónico', phone: 'Teléfono', notes: 'Notas',
-    optional: '(opcional)', edit: 'Editar', save: 'Guardar valor', cancel: 'Cancelar', saving: 'Guardando…',
-    valueNone: 'Sin establecer', readOnly: 'Puedes ver los clientes a los que tienes acceso.',
-    customFields: 'Campos personalizados', valuesNone: 'Aún no hay campos personalizados definidos.',
-    clear: 'Borrar valor', chooseValue: 'Elige un valor', yes: 'Sí', no: 'No',
-    possibleDuplicate: 'Posible cliente duplicado. Revisa los clientes existentes antes de continuar.',
-    archivedStatus: 'Este cliente está archivado. No aparece en la lista predeterminada.',
-    archive: 'Archivar', unarchive: 'Desarchivar', manageFields: 'Administrar campos personalizados',
-    archiveConfirm: '¿Archivar este cliente? Se ocultará de la lista activa y podrá restaurarse.',
-    changed: 'Este cliente cambió. Revisa los valores actuales e inténtalo de nuevo.',
-    nameRequired: 'El nombre para mostrar es obligatorio.', emailInvalid: 'La dirección de correo electrónico no es válida.',
-    valueRequired: 'Escribe un valor. Para quitar un valor, usa Borrar.', valueInvalid: 'El valor no es válido.',
-    valueOption: 'Elija una de las opciones de este campo.', fieldArchived: 'Este campo personalizado está archivado.',
-    invalid: 'Los valores del cliente no son válidos.', forbidden: 'No tienes permiso para hacer este cambio.',
-    failure: 'Algo salió mal. Vuelve a intentarlo.',
-    denied: 'Espacio de trabajo no disponible', deniedBody: 'Este espacio de trabajo no está disponible con tus permisos actuales.',
-    notFound: 'Cliente no encontrado.', notFoundBody: 'No se encontró el cliente solicitado.',
-    timeline: 'Cronología', timelineEmpty: 'Aún no hay entradas en la cronología.', timelineAdd: 'Agregar entrada',
-    timelineText: 'Texto', timelineType: 'Tipo', timelineChannel: 'Canal', timelineAuthor: 'Autor',
-    timelineDeletedAuthor: 'Usuario eliminado', timelineCorrects: 'Corrige la entrada', timelineNone: 'Ninguna',
-    timelineRequired: 'El texto es obligatorio.', timelineLong: 'El texto debe tener 2.000 caracteres o menos.',
-    timelineTypeError: 'Elige un tipo de entrada válido.', timelineChannelError: 'Elige un canal válido.',
-    timelineCorrectionError: 'Elige una entrada de este cliente.', timelineInvalid: 'La entrada no es válida.',
-    previous: 'Página anterior', next: 'Página siguiente', reload: 'Recargar',
-    engagements: 'Gestiones', engagementsEmpty: 'Aún no hay trabajo.', stage: 'Etapa',
-    newEngagement: 'Crear gestión', noOpenStage: 'El espacio de trabajo no tiene una etapa abierta.',
-    setupStages: 'Configurar etapas', askAdmin: 'Pide a un administrador del espacio de trabajo que agregue una etapa abierta.',
-  },
-}
+const LABELS = createLabels({
+  back: 'Back to clients', title: 'Clients', displayName: 'Display name', email: 'Email', phone: 'Phone', notes: 'Notes',
+  optional: '(optional)', edit: 'Edit', save: 'Save value', cancel: 'Cancel', saving: 'Saving…',
+  valueNone: 'Not set', readOnly: 'You can view clients you have access to.',
+  customFields: 'Custom fields', valuesNone: 'No custom fields are defined yet.',
+  clear: 'Clear value', chooseValue: 'Choose a value', yes: 'Yes', no: 'No',
+  possibleDuplicate: 'Possible duplicate client. Review existing clients before proceeding.',
+  archivedStatus: 'This client is archived. It is hidden from the default list.',
+  archive: 'Archive', unarchive: 'Unarchive', manageFields: 'Manage custom fields',
+  archiveConfirm: 'Archive this client? It will be hidden from the active list and can be restored.',
+  changed: 'This client changed. Review the current values and try again.',
+  nameRequired: 'The display name is required.', emailInvalid: 'The email address is invalid.',
+  valueRequired: 'Enter a value. To remove a value, use Clear.', valueInvalid: 'The value is invalid.',
+  valueOption: "Choose one of this field's options.", fieldArchived: 'This custom field is archived.',
+  invalid: 'The client values are invalid.', forbidden: 'You do not have permission to make this change.',
+  failure: 'Something went wrong. Try again.',
+  denied: 'Workspace not available', deniedBody: 'This workspace is not available with your current permissions.',
+  notFound: 'Client not found.', notFoundBody: 'The requested client was not found.',
+  timeline: 'Timeline', timelineEmpty: 'No timeline entries yet.', timelineAdd: 'Add entry',
+  timelineText: 'Text', timelineType: 'Type', timelineChannel: 'Channel', timelineAuthor: 'Author',
+  timelineDeletedAuthor: 'Deleted user', timelineCorrects: 'Corrects entry', timelineNone: 'None',
+  timelineRequired: 'Text is required.', timelineLong: 'Text must be 2,000 characters or fewer.',
+  timelineTypeError: 'Choose a valid entry type.', timelineChannelError: 'Choose a valid channel.',
+  timelineCorrectionError: 'Choose an entry from this client.', timelineInvalid: 'The entry is invalid.',
+  previous: 'Previous page', next: 'Next page', reload: 'Reload',
+  engagements: 'Engagements', engagementsEmpty: 'No work yet.', stage: 'Stage',
+  newEngagement: 'Create engagement', noOpenStage: 'The workspace has no open stage.',
+  setupStages: 'Set up stages', askAdmin: 'Ask a workspace administrator to set up an open stage.',
+}, {
+  back: 'Volver a clientes', title: 'Clientes', displayName: 'Nombre para mostrar', email: 'Correo electrónico', phone: 'Teléfono', notes: 'Notas',
+  optional: '(opcional)', edit: 'Editar', save: 'Guardar valor', cancel: 'Cancelar', saving: 'Guardando…',
+  valueNone: 'Sin establecer', readOnly: 'Puedes ver los clientes a los que tienes acceso.',
+  customFields: 'Campos personalizados', valuesNone: 'Aún no hay campos personalizados definidos.',
+  clear: 'Borrar valor', chooseValue: 'Elige un valor', yes: 'Sí', no: 'No',
+  possibleDuplicate: 'Posible cliente duplicado. Revisa los clientes existentes antes de continuar.',
+  archivedStatus: 'Este cliente está archivado. No aparece en la lista predeterminada.',
+  archive: 'Archivar', unarchive: 'Desarchivar', manageFields: 'Administrar campos personalizados',
+  archiveConfirm: '¿Archivar este cliente? Se ocultará de la lista activa y podrá restaurarse.',
+  changed: 'Este cliente cambió. Revisa los valores actuales e inténtalo de nuevo.',
+  nameRequired: 'El nombre para mostrar es obligatorio.', emailInvalid: 'La dirección de correo electrónico no es válida.',
+  valueRequired: 'Escribe un valor. Para quitar un valor, usa Borrar.', valueInvalid: 'El valor no es válido.',
+  valueOption: 'Elija una de las opciones de este campo.', fieldArchived: 'Este campo personalizado está archivado.',
+  invalid: 'Los valores del cliente no son válidos.', forbidden: 'No tienes permiso para hacer este cambio.',
+  failure: 'Algo salió mal. Vuelve a intentarlo.',
+  denied: 'Espacio de trabajo no disponible', deniedBody: 'Este espacio de trabajo no está disponible con tus permisos actuales.',
+  notFound: 'Cliente no encontrado.', notFoundBody: 'No se encontró el cliente solicitado.',
+  timeline: 'Cronología', timelineEmpty: 'Aún no hay entradas en la cronología.', timelineAdd: 'Agregar entrada',
+  timelineText: 'Texto', timelineType: 'Tipo', timelineChannel: 'Canal', timelineAuthor: 'Autor',
+  timelineDeletedAuthor: 'Usuario eliminado', timelineCorrects: 'Corrige la entrada', timelineNone: 'Ninguna',
+  timelineRequired: 'El texto es obligatorio.', timelineLong: 'El texto debe tener 2.000 caracteres o menos.',
+  timelineTypeError: 'Elige un tipo de entrada válido.', timelineChannelError: 'Elige un canal válido.',
+  timelineCorrectionError: 'Elige una entrada de este cliente.', timelineInvalid: 'La entrada no es válida.',
+  previous: 'Página anterior', next: 'Página siguiente', reload: 'Recargar',
+  engagements: 'Gestiones', engagementsEmpty: 'Aún no hay trabajo.', stage: 'Etapa',
+  newEngagement: 'Crear gestión', noOpenStage: 'El espacio de trabajo no tiene una etapa abierta.',
+  setupStages: 'Configurar etapas', askAdmin: 'Pide a un administrador del espacio de trabajo que agregue una etapa abierta.',
+})
 
-const TYPE_LABELS: Record<Locale, Record<string, string>> = {
-  en: { note: 'Note', call: 'Call', visit: 'Visit', document: 'Document', update: 'Update', change: 'Change', delay: 'Delay' },
-  es: { note: 'Nota', call: 'Llamada', visit: 'Visita', document: 'Documento', update: 'Actualización', change: 'Cambio', delay: 'Demora' },
-}
-const CHANNEL_LABELS: Record<Locale, Record<string, string>> = {
-  en: { '': 'None', phone: 'Phone', whatsapp: 'WhatsApp', email: 'Email', in_person: 'In person', other: 'Other' },
-  es: { '': 'Ninguno', phone: 'Teléfono', whatsapp: 'WhatsApp', email: 'Correo electrónico', in_person: 'En persona', other: 'Otro' },
-}
+const TYPE_LABELS = createLabels({ note: 'Note', call: 'Call', visit: 'Visit', document: 'Document', update: 'Update', change: 'Change', delay: 'Delay' }, { note: 'Nota', call: 'Llamada', visit: 'Visita', document: 'Documento', update: 'Actualización', change: 'Cambio', delay: 'Demora' })
+const CHANNEL_LABELS = createLabels({ '': 'None', phone: 'Phone', whatsapp: 'WhatsApp', email: 'Email', in_person: 'In person', other: 'Other' }, { '': 'Ninguno', phone: 'Teléfono', whatsapp: 'WhatsApp', email: 'Correo electrónico', in_person: 'En persona', other: 'Otro' })
 
 
 // Manual semantics kept: string-only, Number(value) > 0 (Infinity kept), else 1 (key always present).

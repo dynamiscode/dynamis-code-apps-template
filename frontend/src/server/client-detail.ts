@@ -12,7 +12,8 @@ import type {
   UpdateClientFieldRequest,
   UpdateClientRequest,
 } from './private-ui-types'
-import { loadPrivateGet, privateMutation, privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { fetchAuthed, loadAuthedGet, mutateAuthed, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import type { PrivateUIContext } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type ClientDetailLoadResult =
@@ -28,20 +29,20 @@ export const loadClientDetail = createServerFn({ method: 'GET' })
   .handler(async ({ data }): Promise<ClientDetailLoadResult> => {
     setResponseHeader('Cache-Control', 'private, no-store')
     const cookies = getCookies()
+    const context: PrivateUIContext = {
+      session: cookies[sessionCookieName],
+      origin: undefined,
+      requestId: getRequestHeader('x-request-id'),
+    }
     const suffix = data.timelinePage && data.timelinePage > 1 ? `?timeline_page=${data.timelinePage}` : ''
-    const result = await loadPrivateGet<ClientDetailContext>(
-      () =>
-        privateUIFetch({
-          path: `${detailPath(data.workspaceId, data.clientId)}${suffix}`,
-          method: 'GET',
-          session: cookies[sessionCookieName],
-          requestId: getRequestHeader('x-request-id'),
-        }),
+    const result = await loadAuthedGet<ClientDetailContext>(
+      context,
       {
-        onUnauthorized: () => clearSessionCookies(),
+        path: `${detailPath(data.workspaceId, data.clientId)}${suffix}`,
         deniedStatuses: [403, 404],
         errorMessage: 'Unable to load client detail',
       },
+      { onUnauthorized: () => clearSessionCookies() },
     )
     if (result.status !== 'ok') return result
     return {
@@ -92,17 +93,18 @@ async function mutate<T>(
   csrf: string,
 ): Promise<ClientDetailOutcome<T>> {
   setResponseHeader('Cache-Control', 'private, no-store')
-  const outcome = await privateMutation<T>(
-    () =>
-      privateUIFetch({
-        path: `${detailPath(workspaceId, clientId)}${suffix}`,
-        method: 'POST',
-        session: getCookies()[sessionCookieName],
-        csrf,
-        origin: getRequestHeader('origin'),
-        requestId: getRequestHeader('x-request-id'),
-        body: JSON.stringify(body ?? {}),
-      }),
+  const context: PrivateUIContext = {
+    session: getCookies()[sessionCookieName],
+    origin: getRequestHeader('origin'),
+    requestId: getRequestHeader('x-request-id'),
+  }
+  const outcome = await mutateAuthed<T>(
+    context,
+    {
+      path: `${detailPath(workspaceId, clientId)}${suffix}`,
+      csrf,
+      body: typeof body === 'string' ? JSON.stringify(body) : ((body ?? {}) as object),
+    },
     { onUnauthorized: () => clearSessionCookies() },
   )
   return {
@@ -192,6 +194,7 @@ export const handleClientDetailNative = createServerOnlyFn(async (request: Reque
   const session = cookies[sessionCookieName]
   const origin = request.headers.get('origin') ?? undefined
   const requestId = request.headers.get('x-request-id') ?? undefined
+  const authContext: PrivateUIContext = { session, origin, requestId }
   const base = detailPath(workspaceId, clientId)
   const version = Number(text('version'))
   const field = text('field')
@@ -211,7 +214,7 @@ export const handleClientDetailNative = createServerOnlyFn(async (request: Reque
   if (valid) {
     const suffix = operation === 'field' ? '/field' : operation === 'value' ? `/values/${encodeURIComponent(fieldId)}` : operation === 'clear-value' ? `/values/${encodeURIComponent(fieldId)}/clear` : operation === 'archive' ? '/archive' : operation === 'unarchive' ? '/unarchive' : '/timeline'
     const body = operation === 'field' ? { field, value, version } : operation === 'value' ? { value, version } : operation === 'clear-value' ? { version } : operation === 'archive' || operation === 'unarchive' ? {} : { type: timelineType, channel: timelineChannel, text: timelineText, correctsId: correctsId || null }
-    response = await privateUIFetch({ path: `${base}${suffix}`, method: 'POST', session, csrf, origin, requestId, body: JSON.stringify(body) }).catch(() => undefined)
+    response = await fetchAuthed(authContext, { path: `${base}${suffix}`, method: 'POST', csrf, body }).catch(() => undefined)
     if (response?.status === 401) { clearSessionCookies(); return login() }
     if (response?.ok) return new Response(null, { status: 303, headers: { ...headers, Location: operation === 'timeline' ? `${page}#client-timeline-heading` : page } })
   }
@@ -224,7 +227,7 @@ export const handleClientDetailNative = createServerOnlyFn(async (request: Reque
     : operation === 'timeline' ? (!timelineText.trim() ? labels.timelineRequired : timelineText.length > 2000 ? labels.timelineLong : fields.text?.includes('2000') ? labels.timelineLong : labels.timelineInvalid)
     : fields.displayName ? labels.nameRequired : fields.email ? labels.emailInvalid : fields.value?.includes('options') || fields.value?.includes('opciones') ? labels.valueOption : fields.value ? (operation === 'value' ? labels.valueInvalid : labels.invalid) : conflict ? labels.changed : labels.invalid
   const status = response?.status ?? (valid ? 503 : 422)
-  const contextResponse = await privateUIFetch({ path: base, method: 'GET', session, requestId }).catch(() => undefined)
+  const contextResponse = await fetchAuthed(authContext, { path: base, method: 'GET' }).catch(() => undefined)
   if (contextResponse?.status === 403 || contextResponse?.status === 404) return shell(`<p role="alert">${labels.forbidden}</p>`, 403)
   const context = contextResponse?.ok ? (await contextResponse.json().catch(() => null)) as ClientDetailContext | null : null
   const permitted = operation === 'archive' ? context?.canArchive : operation === 'unarchive' ? context?.canRestore : context?.canUpdate

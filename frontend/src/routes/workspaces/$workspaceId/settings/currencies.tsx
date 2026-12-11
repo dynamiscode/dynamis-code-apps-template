@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending } from '../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../lib/status-screen'
-import { useLocale, type Locale } from '../../../../lib/locale'
+import { createLabels, useLocale, type Locale } from '../../../../lib/locale'
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { saveWorkspaceCurrencies, workspaceCurrenciesOptions, type WorkspaceCurrenciesView } from '../../../../server/workspace-currencies'
 import { submitWorkspaceCurrenciesForm } from '../../../../server/workspace-currencies-form'
@@ -15,8 +15,7 @@ import type { CurrencySettingRow } from '../../../../server/private-ui-types'
 
 
 // Legacy currency.settings strings, kept word for word in both locales.
-const LABELS: Record<Locale, Record<string, string>> = {
-  en: {
+const LABELS = createLabels({
     title: 'Currencies', subtitle: 'Workspace setup', back: 'Back to general settings',
     intro: 'Choose the currencies available across your workspace.',
     signedOut: 'Sign in to view currency settings.',
@@ -35,8 +34,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     inUse: 'A currency used by existing records cannot be disabled.',
     stale: 'The reviewed settings or your authority changed. Review this update again before submitting.',
     failure: 'Unable to save currency settings. Please try again.',
-  },
-  es: {
+}, {
     title: 'Monedas', subtitle: 'Configuración del espacio de trabajo', back: 'Volver a configuración general',
     intro: 'Elige las monedas disponibles en tu espacio de trabajo.',
     signedOut: 'Inicia sesión para ver la configuración de monedas.',
@@ -55,8 +53,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     inUse: 'No se puede desactivar una moneda utilizada por registros existentes.',
     stale: 'Los ajustes revisados o tu autoridad cambiaron. Vuelve a revisar esta actualización antes de enviarla.',
     failure: 'No se pudieron guardar los ajustes de monedas. Inténtalo de nuevo.',
-  },
-}
+  })
 
 
 
@@ -173,12 +170,7 @@ function CurrencySettingsContent({ routeWorkspaceId }: { routeWorkspaceId: numbe
     )
   }
   if (data.status === 'denied' || !context) {
-    return (
-      <main role="alert">
-        <h1 className="text-2xl font-bold">{labels.denied}</h1>
-        <p className="mt-2">{labels.deniedBody}</p>
-      </main>
-    )
+    return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
   }
 
   const canWrite = context.canWrite

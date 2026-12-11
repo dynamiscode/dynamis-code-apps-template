@@ -5,7 +5,8 @@ import { useSelector } from '@tanstack/react-form'
 import { CsrfHidden, useAppForm } from '../../../../../../lib/app-form'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending } from '../../../../../../lib/route-boundaries'
-import { useLocale, type Locale } from '../../../../../../lib/locale'
+import { DeniedScreen } from '../../../../../../lib/status-screen'
+import { createLabels, useLocale, type Locale } from '../../../../../../lib/locale'
 import type { ManagedLimits, ManagedLimitsContext } from '../../../../../../server/private-ui-types'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { loadManagedLimits, managedLimitsOptions, saveManagedLimits, type ManagedLimitsView } from '../../../../../../server/managed-limits'
@@ -17,8 +18,7 @@ const ALL_LIMITS: LimitName[] = ['descendants', 'memberships', 'clients', 'retai
 
 type Labels = Record<string, string>
 
-const LABELS: Record<Locale, Labels> = {
-  en: {
+const LABELS = createLabels({
     title: 'Limits', home: 'Home', signedOut: 'Sign in to view these limits.',
     denied: 'Workspace not available',
     deniedBody: 'These limits are not available with your current permissions.',
@@ -42,8 +42,7 @@ const LABELS: Record<Locale, Labels> = {
     stale: 'The reviewed settings or your authority changed. Review this update again before submitting.',
     failed: 'Limits could not be saved. Try again.',
     saving: 'Saving…',
-  },
-  es: {
+}, {
     title: 'Límites', home: 'Inicio', signedOut: 'Inicia sesión para ver estos límites.',
     denied: 'Espacio de trabajo no disponible',
     deniedBody: 'Estos límites no están disponibles con tus permisos actuales.',
@@ -67,8 +66,7 @@ const LABELS: Record<Locale, Labels> = {
     stale: 'Los ajustes revisados o tu autoridad cambiaron. Vuelve a revisar esta actualización antes de enviarla.',
     failed: 'No se pudieron guardar los límites. Inténtalo de nuevo.',
     saving: 'Guardando…',
-  },
-}
+  })
 
 const draftFrom = (limits: ManagedLimits): Record<LimitName, string> => ({
   descendants: limits.descendants === null ? '' : String(limits.descendants),
@@ -226,11 +224,9 @@ function ManagedLimitsContent({ workspaceId, targetId }: { workspaceId: number; 
   }
   if (data.status === 'denied') {
     return (
-      <main>
-        <h1 className="text-2xl font-bold">{labels.denied}</h1>
-        <p className="mt-2">{labels.deniedBody}</p>
+      <DeniedScreen title={labels.denied} body={labels.deniedBody} alert={false}>
         <p className="mt-2"><Link className="cursor-pointer underline" to="/">{labels.home}</Link></p>
-      </main>
+      </DeniedScreen>
     )
   }
   if (data.status === 'invalid-target' || !context) {

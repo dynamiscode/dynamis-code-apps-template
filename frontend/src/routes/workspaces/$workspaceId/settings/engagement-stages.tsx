@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link, redirect, useRouter } from '@tanstack/react-router'
 import { RoutePending } from '../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../lib/status-screen'
-import { useLocale, type Locale } from '../../../../lib/locale'
+import { createLabels, useLocale, type Locale } from '../../../../lib/locale'
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import {
   archiveEngagementStage,
@@ -26,8 +26,7 @@ type StageKind = 'open' | 'won' | 'lost'
 const KINDS: StageKind[] = ['open', 'won', 'lost']
 
 // Legacy engagement-stage strings, kept word for word in both locales.
-const LABELS: Record<Locale, Record<string, string>> = {
-  en: {
+const LABELS = createLabels({
     title: 'Engagement stages', shortTitle: 'Stages', setup: 'Workspace setup', back: 'Back to engagements',
     help: 'Stages group engagements from open to won or lost. Reorder within a group or move a stage to another group.',
     signedOut: 'Sign in to manage engagement stages.',
@@ -54,8 +53,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     failure: 'The engagement stages could not be saved. Review the current stages and try again.',
     checkFields: 'Check the highlighted fields, then try again.',
     none: 'No stages yet.', filteredEmpty: 'No stages match this status.',
-  },
-  es: {
+}, {
     title: 'Etapas de gestión', shortTitle: 'Etapas', setup: 'Configuración del espacio de trabajo', back: 'Volver a gestiones',
     help: 'Las etapas agrupan las gestiones de abiertas a ganadas o perdidas. Reordena dentro de un grupo o mueve una etapa a otro grupo.',
     signedOut: 'Inicia sesión para administrar las etapas de gestión.',
@@ -82,8 +80,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     failure: 'Las etapas de gestión no se pudieron guardar. Revisa las etapas actuales e inténtalo de nuevo.',
     checkFields: 'Comprueba los campos marcados e inténtalo de nuevo.',
     none: 'Aún no hay etapas.', filteredEmpty: 'No hay etapas que coincidan con este estado.',
-  },
-}
+  })
 
 
 
@@ -294,12 +291,7 @@ function EngagementStagesContent({ workspaceIdNum, loaderData }: { workspaceIdNu
   }
 
   if (data.status === 'denied') {
-    return (
-      <main role="alert">
-        <h1 className="text-2xl font-bold">{labels.denied}</h1>
-        <p className="mt-2">{labels.deniedBody}</p>
-      </main>
-    )
+    return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
   }
 
   const stagesAction = `/workspaces/${encodeURIComponent(params.workspaceId)}/settings/engagement-stages`

@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, redirect, useRouter } from '@tanstack/react-router'
 import { RoutePending } from '../../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../../lib/status-screen'
-import { useLocale, type Locale } from '../../../../../lib/locale'
+import { createLabels, useLocale, type Locale } from '../../../../../lib/locale'
 import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
 import {
   checkWorkspacePaymentMethod,
@@ -18,8 +18,7 @@ import type { WorkspacePaymentMethod } from '../../../../../server/private-ui-ty
 
 
 // Legacy payment-method strings, kept word for word in both locales.
-const LABELS: Record<Locale, Record<string, string>> = {
-  en: {
+const LABELS = createLabels({
     title: 'Manage payment methods',
     help: 'Disabled methods remain on past entries but cannot be used for new entries.',
     name: 'Payment method name',
@@ -38,8 +37,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     seed_transfer: 'Transfer',
     seed_cash: 'Cash',
     seed_card: 'Card',
-  },
-  es: {
+}, {
     title: 'Administrar métodos de pago',
     help: 'Los métodos deshabilitados se conservan en movimientos anteriores, pero no pueden usarse en movimientos nuevos.',
     name: 'Nombre del método de pago',
@@ -58,8 +56,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     seed_transfer: 'Transferencia',
     seed_cash: 'Efectivo',
     seed_card: 'Tarjeta',
-  },
-}
+  })
 
 
 
@@ -161,12 +158,7 @@ function WorkspacePaymentMethodsContent({ workspaceIdNum, loaderData }: { worksp
   useEffect(() => { if (error) errorRef.current?.focus() }, [error])
 
   if (data.status === 'denied') {
-    return (
-      <main role="alert">
-        <h1 className="text-2xl font-bold">{labels.denied}</h1>
-        <p className="mt-2">{labels.deniedBody}</p>
-      </main>
-    )
+    return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
   }
 
   // Legacy label rule: an untouched seeded method shows its localized seed

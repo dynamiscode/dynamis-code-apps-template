@@ -9,7 +9,7 @@ import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { Link, createFileRoute, redirect, useRouter } from '@tanstack/react-router'
 import { RoutePending } from '../../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../../lib/status-screen'
-import { formatTime, useLocale, type Locale } from '../../../../../lib/locale'
+import { createLabels, formatTime, useLocale, type Locale } from '../../../../../lib/locale'
 import { CsrfHidden } from '../../../../../lib/app-form'
 import {
   createWorkspaceWebhook,
@@ -23,8 +23,7 @@ import type { WorkspaceWebhookItem } from '../../../../../server/private-ui-type
 
 
 // Legacy webhook strings, kept word for word in both locales.
-const LABELS: Record<Locale, Record<string, string>> = {
-  en: {
+const LABELS = createLabels({
     title: 'Webhooks', home: 'Home',
     description: 'Send selected workspace events to an HTTPS endpoint you control.',
     signedOut: 'Sign in to manage webhooks.',
@@ -59,8 +58,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     failure: 'The webhook could not be processed. Review the current list and try again.',
     checkFields: 'Check the highlighted fields, then try again.',
     tableScroll: 'Scroll horizontally, or focus the table and use the arrow keys.',
-  },
-  es: {
+}, {
     title: 'Webhooks', home: 'Inicio',
     description: 'Envía los eventos seleccionados del espacio de trabajo a un endpoint HTTPS que controles.',
     signedOut: 'Inicia sesión para gestionar los webhooks.',
@@ -95,8 +93,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     failure: 'No se pudo procesar el webhook. Revisa la lista actual e inténtalo de nuevo.',
     checkFields: 'Comprueba los campos marcados e inténtalo de nuevo.',
     tableScroll: 'Desplázate horizontalmente o enfoca la tabla y usa las teclas de flecha.',
-  },
-}
+  })
 
 
 
@@ -235,12 +232,7 @@ function WorkspaceWebhooksContent({ routeWorkspaceId }: { routeWorkspaceId: numb
   }, [context, tokenIdValue, form])
 
   if (data.status === 'denied') {
-    return (
-      <main role="alert">
-        <h1 className="text-2xl font-bold">{labels.denied}</h1>
-        <p className="mt-2">{labels.deniedBody}</p>
-      </main>
-    )
+    return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
   }
 
   const authorityLabel = (item: WorkspaceWebhookItem) => {

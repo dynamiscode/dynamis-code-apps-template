@@ -5,14 +5,13 @@ import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending } from '../../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../../lib/status-screen'
-import { useLocale, type Locale } from '../../../../../lib/locale'
+import { createLabels, useLocale, type Locale } from '../../../../../lib/locale'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import type { ReminderAuthorityContext } from '../../../../../server/private-ui-types'
 import { updateWorkspaceReminderAuthority, workspaceReminderAuthorityOptions, type WorkspaceReminderAuthorityView } from '../../../../../server/reminder-authority'
 
 
-const LABELS: Record<Locale, Record<string, string>> = {
-  en: {
+const LABELS = createLabels({
     title: 'Reminder delivery', settings: 'Settings',
     intro: 'Choose an API token for booking reminders.',
     statusDisabled: 'Disabled. Choose a token to enable reminders.',
@@ -28,8 +27,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     unavailable: 'Reminder delivery is not available in this workspace.',
     signedOut: 'Sign in to view reminder delivery settings.', home: 'Home',
     denied: 'Workspace not available', deniedBody: 'This workspace is not available with your current permissions.',
-  },
-  es: {
+}, {
     title: 'Entrega de recordatorios', settings: 'Configuración',
     intro: 'Elige un token de API para los recordatorios de reservas.',
     statusDisabled: 'Desactivado. Elige un token para activar los recordatorios.',
@@ -45,8 +43,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     unavailable: 'La entrega de recordatorios no está disponible en este espacio de trabajo.',
     signedOut: 'Inicia sesión para ver la configuración de recordatorios.', home: 'Inicio',
     denied: 'Espacio de trabajo no disponible', deniedBody: 'Este espacio de trabajo no está disponible con tus permisos actuales.',
-  },
-}
+  })
 
 
 
@@ -171,12 +168,7 @@ function ReminderAuthorityContent({ routeWorkspaceId }: { routeWorkspaceId: numb
     )
   }
   if (data.status === 'denied') {
-    return (
-      <main role="alert">
-        <h1 className="text-2xl font-bold">{labels.denied}</h1>
-        <p className="mt-2">{labels.deniedBody}</p>
-      </main>
-    )
+    return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
   }
   if (data.status === 'unavailable' || !authority) {
     return (

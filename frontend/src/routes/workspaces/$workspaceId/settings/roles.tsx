@@ -1,14 +1,13 @@
 import { buttonVariants } from '../../../../components/ui/button'
 import { Link, Outlet, createFileRoute, useMatches } from '@tanstack/react-router'
 import { RoutePending } from '../../../../lib/route-boundaries'
-import { useLocale, type Locale } from '../../../../lib/locale'
+import { createLabels, useLocale, type Locale } from '../../../../lib/locale'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { workspaceRolesOptions, type WorkspaceRolesView } from '../../../../server/workspace-roles'
 import type { WorkspaceRoleSummary } from '../../../../server/private-ui-types'
 
 
-const LABELS: Record<Locale, Record<string, string>> = {
-  en: {
+const LABELS = createLabels({
     eyebrow: 'Access & integrations',
     title: 'Roles',
     description: 'Manage workspace roles and their access.',
@@ -23,8 +22,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     unavailable: 'Roles not available',
     unavailableBody: 'This workspace is not available with your current permissions.',
     home: 'Home',
-  },
-  es: {
+}, {
     eyebrow: 'Acceso e integraciones',
     title: 'Roles',
     description: 'Administra los roles del espacio de trabajo y sus accesos.',
@@ -39,8 +37,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     unavailable: 'Roles no disponibles',
     unavailableBody: 'Este espacio de trabajo no está disponible con tus permisos actuales.',
     home: 'Inicio',
-  },
-}
+  })
 
 
 

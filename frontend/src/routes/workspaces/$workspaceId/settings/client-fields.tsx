@@ -7,15 +7,14 @@ import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link, redirect, useRouter } from '@tanstack/react-router'
 import { RoutePending } from '../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../lib/status-screen'
-import { useLocale, type Locale } from '../../../../lib/locale'
+import { createLabels, useLocale, type Locale } from '../../../../lib/locale'
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { clientFieldsOptions, createClientFieldBatch, createClientFieldOption, type ClientFieldsView } from '../../../../server/client-fields'
 import type { ClientSettingsFieldItem } from '../../../../server/private-ui-types'
 
 
 // Legacy client-field strings, kept word for word in both locales.
-const LABELS: Record<Locale, Record<string, string>> = {
-  en: {
+const LABELS = createLabels({
     title: 'Custom fields', setup: 'Workspace setup', back: 'Back to clients',
     help: 'Custom fields add your own information to every client. Archived fields leave forms and keep their values.',
     signedOut: 'Sign in to manage custom fields.',
@@ -39,8 +38,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     failure: 'The custom field could not be saved. Review the current list and try again.',
     checkFields: 'Check the highlighted fields, then try again.',
     none: 'No custom fields yet.',
-  },
-  es: {
+}, {
     title: 'Campos personalizados', setup: 'Configuración del espacio de trabajo', back: 'Volver a clientes',
     help: 'Los campos personalizados agregan tu propia información a cada cliente. Los campos archivados salen de los formularios y conservan sus valores.',
     signedOut: 'Inicia sesión para administrar los campos personalizados.',
@@ -64,8 +62,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     failure: 'El campo personalizado no se pudo guardar. Revisa la lista actual e inténtalo de nuevo.',
     checkFields: 'Comprueba los campos marcados e inténtalo de nuevo.',
     none: 'Aún no hay campos personalizados.',
-  },
-}
+  })
 
 const TYPE_LABELS: Record<string, string> = {
   text: 'typeText', number: 'typeNumber', date: 'typeDate', yes_no: 'typeYesNo', single_choice: 'typeSingleChoice',
@@ -175,12 +172,7 @@ function ClientFieldsContent({ workspaceIdNum, loaderData }: { workspaceIdNum: n
   useEffect(() => { if (error) errorRef.current?.focus() }, [error])
 
   if (data.status === 'denied') {
-    return (
-      <main role="alert">
-        <h1 className="text-2xl font-bold">{labels.denied}</h1>
-        <p className="mt-2">{labels.deniedBody}</p>
-      </main>
-    )
+    return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
   }
 
   function showProblem(code: string | undefined, status: number, target: string) {

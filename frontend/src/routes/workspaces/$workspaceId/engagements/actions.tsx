@@ -8,7 +8,7 @@ import { z } from 'zod'
 import { useSuspenseQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { mutateDueAction, workspaceDueActionsOptions, type DueActionsFilter, type WorkspaceDueActionsQuery } from '../../../../server/engagement-actions'
 import { submitDueActionForm } from '../../../../server/engagement-actions-form'
-import { useLocale, type Locale } from '../../../../lib/locale'
+import { createLabels, useLocale } from '../../../../lib/locale'
 import { RoutePending, RouteError } from '../../../../lib/route-boundaries'
 import { StatePage } from '../../../../lib/state-page'
 import { throwSignedOut } from '../../../../lib/auth-redirects'
@@ -17,56 +17,53 @@ import { headingPageClass } from '../../../../lib/table-classes'
 
 const FILTERS: DueActionsFilter[] = ['', 'overdue', 'today', 'upcoming', 'undated', 'completed']
 
-const LABELS: Record<Locale, Record<string, string>> = {
-  en: {
-    title: 'Action queue', back: 'Back to engagements',
-    signedOut: 'Sign in to view the action queue.',
-    denied: 'Action queue not available',
-    deniedBody: 'You do not have access to the action queue in this workspace.',
-    filterUrgent: 'Urgent (overdue and today)', filterOverdue: 'Overdue', filterToday: 'Due today',
-    filterUpcoming: 'Upcoming', filterUndated: 'Undated', filterCompleted: 'Completed',
-    owner: 'Owner', all: 'All', unassigned: 'Unassigned', apply: 'Apply filters',
-    client: 'Client', engagement: 'Engagement', stage: 'Stage', due: 'Due date',
-    completedAt: 'Completed at', undated: 'Undated',
-    rescheduleDate: 'Due date (optional)', reschedule: 'Reschedule',
-    complete: 'Complete', reopen: 'Reopen',
-    emptyUrgent: 'No urgent actions. Review upcoming or undated work.',
-    empty: 'No actions match these filters.', clearFilters: 'Clear filters',
-    previous: 'Previous', next: 'Next', pagination: 'Action queue pages',
-    queueLabel: 'Action queue filters',
-    savedCompleted: 'Action completed.', savedRescheduled: 'Action rescheduled.', savedReopened: 'Action reopened.',
-    stale: 'This action changed or is no longer available. Refresh the queue and try again.',
-    invalidDate: 'Enter a valid due date.',
-    deniedAction: 'This action queue action is not available.',
-    failure: 'The action could not be saved. Review the queue and try again.',
-    notAvailable: 'This action is not available.',
-    busy: 'Saving…',
-  },
-  es: {
-    title: 'Cola de acciones', back: 'Volver a gestiones',
-    signedOut: 'Inicia sesión para ver la cola de acciones.',
-    denied: 'Cola de acciones no disponible',
-    deniedBody: 'No tienes acceso a la cola de acciones en este espacio de trabajo.',
-    filterUrgent: 'Urgentes (vencidas y de hoy)', filterOverdue: 'Vencidas', filterToday: 'Para hoy',
-    filterUpcoming: 'Próximas', filterUndated: 'Sin fecha', filterCompleted: 'Completadas',
-    owner: 'Responsable', all: 'Todo', unassigned: 'Sin asignar', apply: 'Aplicar filtros',
-    client: 'Cliente', engagement: 'Gestión', stage: 'Etapa', due: 'Fecha límite',
-    completedAt: 'Completada el', undated: 'Sin fecha',
-    rescheduleDate: 'Fecha límite (opcional)', reschedule: 'Reprogramar',
-    complete: 'Completar', reopen: 'Reabrir',
-    emptyUrgent: 'No hay acciones urgentes. Revisa las próximas o las que no tienen fecha.',
-    empty: 'No hay acciones que coincidan con estos filtros.', clearFilters: 'Borrar filtros',
-    previous: 'Anterior', next: 'Siguiente', pagination: 'Páginas de la cola de acciones',
-    queueLabel: 'Filtros de la cola de acciones',
-    savedCompleted: 'Acción completada.', savedRescheduled: 'Acción reprogramada.', savedReopened: 'Acción reabierta.',
-    stale: 'Esta acción cambió o ya no está disponible. Actualiza la cola e inténtalo de nuevo.',
-    invalidDate: 'Introduce una fecha válida.',
-    deniedAction: 'Esta acción de la cola no está disponible.',
-    failure: 'No se pudo guardar la acción. Revisa la cola e inténtalo de nuevo.',
-    notAvailable: 'Esta acción no está disponible.',
-    busy: 'Guardando…',
-  },
-}
+const LABELS = createLabels({
+  title: 'Action queue', back: 'Back to engagements',
+  signedOut: 'Sign in to view the action queue.',
+  denied: 'Action queue not available',
+  deniedBody: 'You do not have access to the action queue in this workspace.',
+  filterUrgent: 'Urgent (overdue and today)', filterOverdue: 'Overdue', filterToday: 'Due today',
+  filterUpcoming: 'Upcoming', filterUndated: 'Undated', filterCompleted: 'Completed',
+  owner: 'Owner', all: 'All', unassigned: 'Unassigned', apply: 'Apply filters',
+  client: 'Client', engagement: 'Engagement', stage: 'Stage', due: 'Due date',
+  completedAt: 'Completed at', undated: 'Undated',
+  rescheduleDate: 'Due date (optional)', reschedule: 'Reschedule',
+  complete: 'Complete', reopen: 'Reopen',
+  emptyUrgent: 'No urgent actions. Review upcoming or undated work.',
+  empty: 'No actions match these filters.', clearFilters: 'Clear filters',
+  previous: 'Previous', next: 'Next', pagination: 'Action queue pages',
+  queueLabel: 'Action queue filters',
+  savedCompleted: 'Action completed.', savedRescheduled: 'Action rescheduled.', savedReopened: 'Action reopened.',
+  stale: 'This action changed or is no longer available. Refresh the queue and try again.',
+  invalidDate: 'Enter a valid due date.',
+  deniedAction: 'This action queue action is not available.',
+  failure: 'The action could not be saved. Review the queue and try again.',
+  notAvailable: 'This action is not available.',
+  busy: 'Saving…',
+}, {
+  title: 'Cola de acciones', back: 'Volver a gestiones',
+  signedOut: 'Inicia sesión para ver la cola de acciones.',
+  denied: 'Cola de acciones no disponible',
+  deniedBody: 'No tienes acceso a la cola de acciones en este espacio de trabajo.',
+  filterUrgent: 'Urgentes (vencidas y de hoy)', filterOverdue: 'Vencidas', filterToday: 'Para hoy',
+  filterUpcoming: 'Próximas', filterUndated: 'Sin fecha', filterCompleted: 'Completadas',
+  owner: 'Responsable', all: 'Todo', unassigned: 'Sin asignar', apply: 'Aplicar filtros',
+  client: 'Cliente', engagement: 'Gestión', stage: 'Etapa', due: 'Fecha límite',
+  completedAt: 'Completada el', undated: 'Sin fecha',
+  rescheduleDate: 'Fecha límite (opcional)', reschedule: 'Reprogramar',
+  complete: 'Completar', reopen: 'Reabrir',
+  emptyUrgent: 'No hay acciones urgentes. Revisa las próximas o las que no tienen fecha.',
+  empty: 'No hay acciones que coincidan con estos filtros.', clearFilters: 'Borrar filtros',
+  previous: 'Anterior', next: 'Siguiente', pagination: 'Páginas de la cola de acciones',
+  queueLabel: 'Filtros de la cola de acciones',
+  savedCompleted: 'Acción completada.', savedRescheduled: 'Acción reprogramada.', savedReopened: 'Acción reabierta.',
+  stale: 'Esta acción cambió o ya no está disponible. Actualiza la cola e inténtalo de nuevo.',
+  invalidDate: 'Introduce una fecha válida.',
+  deniedAction: 'Esta acción de la cola no está disponible.',
+  failure: 'No se pudo guardar la acción. Revisa la cola e inténtalo de nuevo.',
+  notAvailable: 'Esta acción no está disponible.',
+  busy: 'Guardando…',
+})
 
 const FILTER_LABEL: Record<DueActionsFilter, string> = {
   '': 'filterUrgent',

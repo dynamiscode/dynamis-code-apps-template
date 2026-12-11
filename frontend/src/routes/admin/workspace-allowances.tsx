@@ -10,13 +10,12 @@ import { Checkbox } from '../../components/ui/checkbox'
 import { useSelector } from '@tanstack/react-form'
 import { useAppForm } from '../../lib/app-form'
 import { RoutePending } from '../../lib/route-boundaries'
-import { useLocale, type Locale } from '../../lib/locale'
+import { createLabels, useLocale, type Locale } from '../../lib/locale'
 import { loginReturnTo, throwSignedOut } from '../../lib/auth-redirects'
 import { headingPageClass } from '../../lib/table-classes'
 
 
-const LABELS: Record<Locale, Record<string, string>> = {
-  en: {
+const LABELS = createLabels({
     eyebrow: 'Administration', title: 'Workspace allowances',
     description: 'Set how many workspaces each account may create. Leave an allowance blank for unlimited.',
     forbidden: 'Instance administrator access is required to view workspace allowances.',
@@ -41,8 +40,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     attestButton: 'Record attestation', attesting: 'Recording…', attestedDone: 'Creator evidence recorded.',
     attestUnable: 'Unable to record this attestation. Please try again.',
     empty: 'No accounts are available.',
-  },
-  es: {
+}, {
     eyebrow: 'Administración', title: 'Límites de espacios de trabajo',
     description: 'Define cuántos espacios puede crear cada cuenta. Deja el límite en blanco para ilimitado.',
     forbidden: 'Se requiere acceso de administrador de la instancia para ver los límites de espacios.',
@@ -67,8 +65,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     attestButton: 'Registrar atestación', attesting: 'Registrando…', attestedDone: 'Evidencia del creador registrada.',
     attestUnable: 'No se pudo registrar esta atestación. Inténtalo de nuevo.',
     empty: 'No hay cuentas disponibles.',
-  },
-}
+  })
 
 
 export const Route = createFileRoute('/admin/workspace-allowances')({

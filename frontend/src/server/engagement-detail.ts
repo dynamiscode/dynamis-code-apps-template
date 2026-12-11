@@ -13,7 +13,7 @@ import type {
   SetEngagementNotesRequest,
   SetEngagementQuoteRequest,
 } from './private-ui-types'
-import { loadPrivateGet, privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { fetchAuthed, loadAuthedGet, mutateAuthed, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 type Context = EngagementDetailContext
@@ -36,17 +36,18 @@ export const loadEngagementDetail = createServerFn({ method: 'GET' })
   .handler(async ({ data }): Promise<{ status: 'ok'; context: Context; csrf: string | null } | { status: 'signed-out' } | { status: 'denied' }> => {
     setResponseHeader('Cache-Control', 'private, no-store')
     const cookies = getCookies()
-    const result = await loadPrivateGet<Context>(
-      () =>
-        privateUIFetch({
-          path: `${path(data.workspaceId, data.engagementId)}?activity_page=${data.activityPage}&agreement_page=${data.agreementPage}`,
-          method: 'GET', session: cookies[sessionCookieName], requestId: getRequestHeader('x-request-id'),
-        }),
+    const result = await loadAuthedGet<Context>(
       {
-        onUnauthorized: () => clearSessionCookies(),
+        session: cookies[sessionCookieName],
+        origin: getRequestHeader('origin'),
+        requestId: getRequestHeader('x-request-id'),
+      },
+      {
+        path: `${path(data.workspaceId, data.engagementId)}?activity_page=${data.activityPage}&agreement_page=${data.agreementPage}`,
         deniedStatuses: [403, 404],
         errorMessage: 'Unable to load the engagement',
       },
+      { onUnauthorized: () => clearSessionCookies() },
     )
     if (result.status !== 'ok') return result
     return { status: 'ok', context: result.data, csrf: cookies[csrfCookieName] ?? null }
@@ -104,15 +105,24 @@ export const mutateEngagementDetail = createServerFn({ method: 'POST' })
   })
   .handler(async ({ data }): Promise<{ status: number; result: Result | null; problem: Problem | null }> => {
     setResponseHeader('Cache-Control', 'private, no-store')
-    const response = await privateUIFetch({
-      path: `${path(data.workspaceId, data.engagementId)}/${data.mutation.kind}`,
-      method: 'POST', session: getCookies()[sessionCookieName], csrf: data.csrf,
-      origin: getRequestHeader('origin'), requestId: getRequestHeader('x-request-id'),
-      body: JSON.stringify(data.mutation.body),
-    })
-    if (response.status === 401) clearSessionCookies()
-    if (!response.ok) return { status: response.status, result: null, problem: (await readProblem(response)) as Problem | null }
-    return { status: response.status, result: (await response.json()) as Result, problem: null }
+    const outcome = await mutateAuthed<Result>(
+      {
+        session: getCookies()[sessionCookieName],
+        origin: getRequestHeader('origin'),
+        requestId: getRequestHeader('x-request-id'),
+      },
+      {
+        path: `${path(data.workspaceId, data.engagementId)}/${data.mutation.kind}`,
+        csrf: data.csrf,
+        body: data.mutation.body,
+      },
+      { onUnauthorized: () => clearSessionCookies() },
+    )
+    return {
+      status: outcome.status,
+      result: outcome.result,
+      problem: outcome.problem as Problem | null,
+    }
   })
 
 // Native form submissions use the same private API and explicit CSRF token as
@@ -150,10 +160,16 @@ export const handleEngagementDetailPost = createServerOnlyFn(async (request: Req
   else if (form.has('fileId')) mutation = { kind: 'agreement', body: { recorded: form.has('recorded'), fileId: value('selectedFile') || value('fileId') } }
   else if (form.has('assigneeId')) mutation = { kind: 'assignee', body: { assigneeId: Number(value('assigneeId')) } }
   else mutation = { kind: 'next-action', body: { text: '', dueDate: '', ownerId: 0, version: submitted.version, clear: true } }
-  const response = await privateUIFetch({
+  // fetchAuthed (not mutateAuthed): native retry page needs the raw Response
+  // (status/problem/body are re-rendered below, OK body is never parsed).
+  const auth = {
+    session: cookies[sessionCookieName],
+    origin: request.headers.get('origin') ?? undefined,
+    requestId: request.headers.get('x-request-id') ?? undefined,
+  }
+  const response = await fetchAuthed(auth, {
     path: `${path(workspaceId, engagementId)}/${mutation.kind}`, method: 'POST',
-    session: cookies[sessionCookieName], csrf: submitted.csrf, origin: request.headers.get('origin') ?? undefined,
-    requestId: request.headers.get('x-request-id') ?? undefined, body: JSON.stringify(mutation.body),
+    csrf: submitted.csrf, body: mutation.body,
   })
   if (response.status === 401) {
     clearSessionCookies()
@@ -196,7 +212,7 @@ export const handleEngagementDetailPost = createServerOnlyFn(async (request: Req
   let retryContext = value('_context')
   let retryLabel = t('Retry', 'Volver a intentar')
   if (response.status === 409) {
-    const read = await privateUIFetch({ path: path(workspaceId, engagementId), method: 'GET', session: cookies[sessionCookieName] })
+    const read = await fetchAuthed(auth, { path: path(workspaceId, engagementId), method: 'GET' })
     if (read.ok) {
       const snapshot: Context = await read.json()
       const item = snapshot.engagement

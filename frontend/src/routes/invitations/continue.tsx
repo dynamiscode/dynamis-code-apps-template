@@ -5,15 +5,14 @@ import { Alert } from '../../components/ui/alert'
 import { Button, buttonVariants } from '../../components/ui/button'
 import { acceptInvitationContinuation, invitationContinuationOptions } from '../../server/invitation-continuation'
 import { RoutePending } from '../../lib/route-boundaries'
-import { useLocale, type Locale } from '../../lib/locale'
+import { createLabels, useLocale, type Locale } from '../../lib/locale'
 import { loginReturnTo, throwSignedOut } from '../../lib/auth-redirects'
 import { StatePage } from '../../lib/state-page'
 import { headingPageClass } from '../../lib/table-classes'
 
 
 // Legacy continuation strings, kept word for word in both locales.
-const LABELS: Record<Locale, Record<string, string>> = {
-  en: {
+const LABELS = createLabels({
     title: 'Workspace invitation',
     invitedAs: 'You are invited as',
     toWorkspace: 'to workspace',
@@ -39,8 +38,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     admin: 'Admin',
     member: 'Member',
     viewer: 'Viewer',
-  },
-  es: {
+}, {
     title: 'Invitación al espacio de trabajo',
     invitedAs: 'Has sido invitado como',
     toWorkspace: 'al espacio de trabajo',
@@ -68,8 +66,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     admin: 'Administrador',
     member: 'Miembro',
     viewer: 'Lector',
-  },
-}
+  })
 
 
 export const Route = createFileRoute('/invitations/continue')({

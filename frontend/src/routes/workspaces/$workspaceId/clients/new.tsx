@@ -11,7 +11,7 @@ import { getCookies } from '@tanstack/react-start/server'
 import { createNewClient, newClientOptions, type NewClientOutcome, type NewClientView } from '../../../../server/client-new'
 import { publicOrigin, csrfCookieName, sessionCookieName } from '../../../../server/private-ui'
 import { loadShellContext } from '../../../../server/shell'
-import { useLocale, type Locale } from '../../../../lib/locale'
+import { createLabels, useLocale, type Locale } from '../../../../lib/locale'
 import { RoutePending } from '../../../../lib/route-boundaries'
 import { StatePage } from '../../../../lib/state-page'
 import { DeniedScreen } from '../../../../lib/status-screen'
@@ -20,34 +20,31 @@ import { headingPageClass } from '../../../../lib/table-classes'
 
 
 // Legacy new-client strings, kept word for word in both locales.
-const LABELS: Record<Locale, Record<string, string>> = {
-  en: {
-    newClient: 'New client', title: 'Clients', back: 'Back to clients', backWorkspaces: 'Back to workspaces',
-    displayName: 'Display name', email: 'Email', phone: 'Phone', notes: 'Notes', optional: '(optional)',
-    advanced: 'Advanced', create: 'Create client', cancel: 'Cancel', saving: 'Saving…',
-    nameRequired: 'The display name is required.', emailInvalid: 'The email address is invalid.',
-    invalid: 'The client values are invalid.',
-    capacity: 'The shared client limit has been reached. Permanently delete an unneeded client or contact your workspace manager to change the limit.',
-    capacityUncertain: 'Client capacity could not be checked. Try again or contact your workspace manager.',
-    forbidden: 'You do not have permission to make this change.',
-    failure: 'Something went wrong. Try again.',
-    denied: 'Workspace not available', deniedBody: 'This workspace is not available with your current permissions.',
-    unsaved: 'You have unsaved changes.', discard: 'Discard changes', keepEditing: 'Keep editing',
-  },
-  es: {
-    newClient: 'Nuevo cliente', title: 'Clientes', back: 'Volver a clientes', backWorkspaces: 'Volver a espacios de trabajo',
-    displayName: 'Nombre para mostrar', email: 'Correo electrónico', phone: 'Teléfono', notes: 'Notas', optional: '(opcional)',
-    advanced: 'Opciones avanzadas', create: 'Crear cliente', cancel: 'Cancelar', saving: 'Guardando…',
-    nameRequired: 'El nombre para mostrar es obligatorio.', emailInvalid: 'La dirección de correo electrónico no es válida.',
-    invalid: 'Los valores del cliente no son válidos.',
-    capacity: 'Se alcanzó el límite compartido de clientes. Elimina permanentemente un cliente que ya no necesites o consulta al gestor del espacio para cambiar el límite.',
-    capacityUncertain: 'No se pudo comprobar la capacidad de clientes. Vuelve a intentarlo o consulta al gestor del espacio.',
-    forbidden: 'No tienes permiso para hacer este cambio.',
-    failure: 'Algo salió mal. Vuelve a intentarlo.',
-    denied: 'Espacio de trabajo no disponible', deniedBody: 'Este espacio de trabajo no está disponible con tus permisos actuales.',
-    unsaved: 'Tienes cambios sin guardar.', discard: 'Descartar cambios', keepEditing: 'Seguir editando',
-  },
-}
+const LABELS = createLabels({
+  newClient: 'New client', title: 'Clients', back: 'Back to clients', backWorkspaces: 'Back to workspaces',
+  displayName: 'Display name', email: 'Email', phone: 'Phone', notes: 'Notes', optional: '(optional)',
+  advanced: 'Advanced', create: 'Create client', cancel: 'Cancel', saving: 'Saving…',
+  nameRequired: 'The display name is required.', emailInvalid: 'The email address is invalid.',
+  invalid: 'The client values are invalid.',
+  capacity: 'The shared client limit has been reached. Permanently delete an unneeded client or contact your workspace manager to change the limit.',
+  capacityUncertain: 'Client capacity could not be checked. Try again or contact your workspace manager.',
+  forbidden: 'You do not have permission to make this change.',
+  failure: 'Something went wrong. Try again.',
+  denied: 'Workspace not available', deniedBody: 'This workspace is not available with your current permissions.',
+  unsaved: 'You have unsaved changes.', discard: 'Discard changes', keepEditing: 'Keep editing',
+}, {
+  newClient: 'Nuevo cliente', title: 'Clientes', back: 'Volver a clientes', backWorkspaces: 'Volver a espacios de trabajo',
+  displayName: 'Nombre para mostrar', email: 'Correo electrónico', phone: 'Teléfono', notes: 'Notas', optional: '(opcional)',
+  advanced: 'Opciones avanzadas', create: 'Crear cliente', cancel: 'Cancelar', saving: 'Guardando…',
+  nameRequired: 'El nombre para mostrar es obligatorio.', emailInvalid: 'La dirección de correo electrónico no es válida.',
+  invalid: 'Los valores del cliente no son válidos.',
+  capacity: 'Se alcanzó el límite compartido de clientes. Elimina permanentemente un cliente que ya no necesites o consulta al gestor del espacio para cambiar el límite.',
+  capacityUncertain: 'No se pudo comprobar la capacidad de clientes. Vuelve a intentarlo o consulta al gestor del espacio.',
+  forbidden: 'No tienes permiso para hacer este cambio.',
+  failure: 'Algo salió mal. Vuelve a intentarlo.',
+  denied: 'Espacio de trabajo no disponible', deniedBody: 'Este espacio de trabajo no está disponible con tus permisos actuales.',
+  unsaved: 'Tienes cambios sin guardar.', discard: 'Descartar cambios', keepEditing: 'Seguir editando',
+})
 
 
 // ROUTER-16 pattern (audit): outlet-local skeleton; the root AppShell

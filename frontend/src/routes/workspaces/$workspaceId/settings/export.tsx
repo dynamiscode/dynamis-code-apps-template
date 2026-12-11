@@ -4,13 +4,12 @@ import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending } from '../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../lib/status-screen'
-import { useLocale, type Locale } from '../../../../lib/locale'
+import { createLabels, useLocale, type Locale } from '../../../../lib/locale'
 import { useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
 import { workspaceExportSettingsOptions, type WorkspaceExportSettingsView } from '../../../../server/workspace-export'
 
 
-const LABELS: Record<Locale, Record<string, string>> = {
-  en: {
+const LABELS = createLabels({
     title: 'Export', subtitle: 'Data & activity',
     description: 'Download a bounded JSON copy of this workspace, including its members, items, and audit events.',
     slowGuidance: 'Large exports may take a while. Keep this page open until the download starts; if it fails, try again.',
@@ -21,8 +20,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     denied: 'Export not available', deniedBody: 'This workspace is not available with your current permissions.',
     unavailable: 'Export unavailable', unavailableBody: 'Workspace export is not available.',
     home: 'Home',
-  },
-  es: {
+}, {
     title: 'Exportar', subtitle: 'Datos y actividad',
     description: 'Descarga una copia JSON limitada de este espacio de trabajo, incluidos sus miembros, elementos y eventos de auditoría.',
     slowGuidance: 'Las exportaciones grandes pueden tardar. Mantén esta página abierta hasta que comience la descarga; si falla, inténtalo de nuevo.',
@@ -33,8 +31,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     denied: 'Exportación no disponible', deniedBody: 'Este espacio de trabajo no está disponible con tus permisos actuales.',
     unavailable: 'Exportación no disponible', unavailableBody: 'La exportación del espacio de trabajo no está disponible.',
     home: 'Inicio',
-  },
-}
+  })
 
 
 
@@ -108,12 +105,7 @@ function WorkspaceExportSettingsContent({ routeWorkspaceId }: { routeWorkspaceId
     )
   }
   if (data.status === 'denied') {
-    return (
-      <main role="alert">
-        <h1 className="text-2xl font-bold">{labels.denied}</h1>
-        <p className="mt-2">{labels.deniedBody}</p>
-      </main>
-    )
+    return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
   }
   if (data.status === 'unavailable') {
     return (

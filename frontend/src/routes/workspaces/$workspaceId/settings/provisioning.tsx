@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link, redirect } from '@tanstack/react-router'
 import { RoutePending } from '../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../lib/status-screen'
-import { useLocale, type Locale } from '../../../../lib/locale'
+import { createLabels, useLocale, type Locale } from '../../../../lib/locale'
 import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
 import {
   createProvisioningCredential,
@@ -21,8 +21,7 @@ import { handleProvisioningForm } from '../../../../server/provisioning-form'
 
 
 // Legacy SCIM strings, kept word for word in both locales.
-const LABELS: Record<Locale, Record<string, string>> = {
-  en: {
+const LABELS = createLabels({
     title: 'SCIM provisioning', settingsAccess: 'Access & integrations',
     description: 'Connect your identity provider to provision users and role groups in this workspace.',
     denied: 'Workspace not available', deniedBody: 'This workspace is not available with your current permissions.',
@@ -51,8 +50,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     invalidAction: 'The requested SCIM action is invalid.',
     confirmRequired: 'Confirm credential revocation to continue.',
     failure: 'The request could not be processed. Review the current settings and try again.',
-  },
-  es: {
+}, {
     title: 'Aprovisionamiento SCIM', settingsAccess: 'Acceso e integraciones',
     description: 'Conecta tu proveedor de identidad para aprovisionar usuarios y grupos de roles en este espacio de trabajo.',
     denied: 'Espacio de trabajo no disponible', deniedBody: 'Este espacio de trabajo no está disponible con tus permisos actuales.',
@@ -81,8 +79,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     invalidAction: 'La acción SCIM solicitada no es válida.',
     confirmRequired: 'Confirma la revocación de la credencial para continuar.',
     failure: 'No se pudo procesar la solicitud. Revisa la configuración actual e inténtalo de nuevo.',
-  },
-}
+  })
 
 
 
@@ -228,12 +225,7 @@ function WorkspaceProvisioningContent({ routeWorkspaceId }: { routeWorkspaceId: 
   const savingRole = useSelector(roleForm.store, (state) => state.isSubmitting)
 
   if (data.status === 'denied') {
-    return (
-      <main role="alert">
-        <h1 className="text-2xl font-bold">{labels.denied}</h1>
-        <p className="mt-2">{labels.deniedBody}</p>
-      </main>
-    )
+    return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
   }
 
   async function copySecret() {

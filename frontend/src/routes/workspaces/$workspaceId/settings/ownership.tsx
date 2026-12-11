@@ -6,7 +6,7 @@ import { CsrfHidden, useAppForm } from '../../../../lib/app-form'
 import { createFileRoute, Link, redirect } from '@tanstack/react-router'
 import { RoutePending } from '../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../lib/status-screen'
-import { formatTime, useLocale, type Locale } from '../../../../lib/locale'
+import { createLabels, formatTime, useLocale, type Locale } from '../../../../lib/locale'
 import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
 import {
   acceptOwnership,
@@ -22,8 +22,7 @@ import { z } from 'zod'
 
 
 // Legacy ownership strings, kept word for word in both locales.
-const LABELS: Record<Locale, Record<string, string>> = {
-  en: {
+const LABELS = createLabels({
     title: 'Ownership and membership', back: 'Back to workspaces',
     denied: 'Workspace not available', deniedBody: 'This workspace is not available with your current permissions.',
     unavailable: "This transfer is no longer available. Contact the current owner to confirm the workspace's ownership.",
@@ -51,8 +50,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     leaveFailed: 'You could not leave the workspace. Check your access and try again.',
     mfaRequired: 'Multi-factor authentication is required before this action. Complete it and try again.',
     working: 'Working…',
-  },
-  es: {
+}, {
     title: 'Propiedad y membresía', back: 'Volver a espacios de trabajo',
     denied: 'Espacio de trabajo no disponible', deniedBody: 'Este espacio de trabajo no está disponible con tus permisos actuales.',
     unavailable: 'Esta transferencia ya no está disponible. Contacta al propietario actual para confirmar la propiedad del espacio de trabajo.',
@@ -80,8 +78,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     leaveFailed: 'No pudiste salir del espacio de trabajo. Comprueba tu acceso e inténtalo de nuevo.',
     mfaRequired: 'La autenticación multifactor es necesaria antes de esta acción. Complétala e inténtalo de nuevo.',
     working: 'Procesando…',
-  },
-}
+  })
 
 // catch+prefault: missing/invalid -> undefined/false (keys always present, as manual validator).
 // memberId falls back to member_id only when memberId is not string/number (''/0/NaN still win),
@@ -218,12 +215,7 @@ function OwnershipContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
   useEffect(() => { if (error) errorRef.current?.focus() }, [error])
 
   if (data.status === 'denied') {
-    return (
-      <main role="alert">
-        <h1 className="text-2xl font-bold">{labels.denied}</h1>
-        <p className="mt-2">{labels.deniedBody}</p>
-      </main>
-    )
+    return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
   }
 
   const context: WorkspaceOwnershipContext = data.context

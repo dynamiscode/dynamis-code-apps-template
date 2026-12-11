@@ -11,7 +11,7 @@ import {
 } from '../../server/managed-invitation-continuation'
 import type { ManagedContinuationOffer } from '../../server/private-ui-types'
 import { RoutePending } from '../../lib/route-boundaries'
-import { useLocale, type Locale } from '../../lib/locale'
+import { createLabels, useLocale, type Locale } from '../../lib/locale'
 import { loginReturnTo, throwSignedOut } from '../../lib/auth-redirects'
 import { StatePage } from '../../lib/state-page'
 import { headingPageClass } from '../../lib/table-classes'
@@ -19,8 +19,7 @@ import { headingPageClass } from '../../lib/table-classes'
 type PresetLimit = { action: string; value?: number }
 
 // Legacy continuation strings, kept word for word in both locales.
-const LABELS: Record<Locale, Record<string, string>> = {
-  en: {
+const LABELS = createLabels({
     title: 'Workspace creation invitation',
     offeredBy: 'Invited by',
     explanation: 'The recipient owns the new workspace. Management grants do not give access to workspace data.',
@@ -75,8 +74,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     capacityUnknown: 'Capacity cannot be verified. Ask an instance administrator to investigate, then retry.',
     admissionRetry: 'Membership admission conflicted with another change. Try again.',
     authorityChanged: 'The sender no longer has authority to create this workspace. Ask the managing workspace for help.',
-  },
-  es: {
+}, {
     title: 'Invitación para crear un espacio de trabajo',
     offeredBy: 'Invitación de',
     explanation: 'La persona destinataria será propietaria del nuevo espacio. Los permisos de gestión no dan acceso a los datos del espacio.',
@@ -131,8 +129,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     capacityUnknown: 'No se puede verificar la capacidad. Pide a un administrador de la instancia que investigue y vuelve a intentarlo.',
     admissionRetry: 'La incorporación coincidió con otro cambio. Vuelve a intentarlo.',
     authorityChanged: 'La persona remitente ya no tiene autorización para crear este espacio. Pide ayuda al espacio gestor.',
-  },
-}
+  })
 
 
 export const Route = createFileRoute('/managed-invitations/continue')({

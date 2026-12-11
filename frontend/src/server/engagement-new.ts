@@ -7,7 +7,7 @@ import type {
   NewEngagementContext,
   NewEngagementValidationProblem,
 } from './private-ui-types'
-import { loadPrivateGet, privateMutation, privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { fetchAuthed, loadAuthedGet, mutateAuthed, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type NewEngagementLoadResult =
@@ -31,19 +31,18 @@ export const loadNewEngagement = createServerFn({ method: 'GET' })
   .handler(async ({ data }): Promise<NewEngagementLoadResult> => {
     setResponseHeader('Cache-Control', 'private, no-store')
     const cookies = getCookies()
-    const result = await loadPrivateGet<NewEngagementContext>(
-      () =>
-        privateUIFetch({
-          path: newEngagementPath(data.workspaceId, data),
-          method: 'GET',
-          session: cookies[sessionCookieName],
-          requestId: getRequestHeader('x-request-id'),
-        }),
+    const result = await loadAuthedGet<NewEngagementContext>(
       {
-        onUnauthorized: () => clearSessionCookies(),
+        session: cookies[sessionCookieName],
+        origin: getRequestHeader('origin'),
+        requestId: getRequestHeader('x-request-id'),
+      },
+      {
+        path: newEngagementPath(data.workspaceId, data),
         deniedStatuses: [403],
         errorMessage: 'Unable to load new engagement',
       },
+      { onUnauthorized: () => clearSessionCookies() },
     )
     if (result.status !== 'ok') return result
     return {
@@ -122,17 +121,17 @@ export const createNewEngagement = createServerFn({ method: 'POST' })
   .validator((input: { workspaceId: number; body: CreateNewEngagementRequest; csrf: string }) => input)
   .handler(async ({ data }): Promise<NewEngagementOutcome> => {
     setResponseHeader('Cache-Control', 'private, no-store')
-    const outcome = await privateMutation<CreateNewEngagementResult>(
-      () =>
-        privateUIFetch({
-          path: newEngagementPath(data.workspaceId),
-          method: 'POST',
-          session: getCookies()[sessionCookieName],
-          csrf: data.csrf,
-          origin: getRequestHeader('origin'),
-          requestId: getRequestHeader('x-request-id'),
-          body: JSON.stringify(data.body),
-        }),
+    const outcome = await mutateAuthed<CreateNewEngagementResult>(
+      {
+        session: getCookies()[sessionCookieName],
+        origin: getRequestHeader('origin'),
+        requestId: getRequestHeader('x-request-id'),
+      },
+      {
+        path: newEngagementPath(data.workspaceId),
+        csrf: data.csrf,
+        body: data.body,
+      },
       { onUnauthorized: () => clearSessionCookies() },
     )
     return {
@@ -163,12 +162,18 @@ export const handleNewEngagementPost = createServerOnlyFn(async (request: Reques
     ? Math.max(1, inputPage + (intent === 'next' ? 1 : -1)) : 1
   let status = 200
   let problem: NewEngagementValidationProblem | null = null
+  // fetchAuthed (not mutateAuthed): native handler needs the raw Response to
+  // branch on 401/ok and re-render the draft form below.
+  const auth = {
+    session: cookies[sessionCookieName],
+    origin: request.headers.get('origin') ?? undefined,
+    requestId: request.headers.get('x-request-id') ?? undefined,
+  }
   if (!isPicker) {
     try {
-      const response = await privateUIFetch({
-        path: newEngagementPath(workspaceId), method: 'POST', session: cookies[sessionCookieName], csrf,
-        origin: request.headers.get('origin') ?? undefined, requestId: request.headers.get('x-request-id') ?? undefined,
-        body: JSON.stringify(draft),
+      const response = await fetchAuthed(auth, {
+        path: newEngagementPath(workspaceId), method: 'POST', csrf,
+        body: draft,
       })
       if (response.status === 401) { clearSessionCookies(); return login() }
       if (response.ok) {
@@ -184,9 +189,9 @@ export const handleNewEngagementPost = createServerOnlyFn(async (request: Reques
   }
   let context: NewEngagementContext | null = null
   try {
-    const response = await privateUIFetch({
+    const response = await fetchAuthed(auth, {
       path: newEngagementPath(workspaceId, { workspaceId, client: draft.clientId, q: field('q'), page }),
-      method: 'GET', session: cookies[sessionCookieName],
+      method: 'GET',
     })
     if (response.status === 401) { clearSessionCookies(); return login() }
     if (response.ok) context = await response.json()

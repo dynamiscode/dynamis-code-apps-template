@@ -8,7 +8,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createFileRoute, getRouteApi, redirect } from '@tanstack/react-router'
 import { RoutePending } from '../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../lib/status-screen'
-import { formatTime, useLocale, type Locale } from '../../../../lib/locale'
+import { createLabels, formatTime, useLocale, type Locale } from '../../../../lib/locale'
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { tableFeatures, useTable, type ColumnDef } from '@tanstack/react-table'
 import {
@@ -31,8 +31,7 @@ type InvitationTableFeatures = typeof invitationTableFeatures
 
 
 // Legacy invitation strings, kept word for word in both locales.
-const LABELS: Record<Locale, Record<string, string>> = {
-  en: {
+const LABELS = createLabels({
     title: 'Invitations', home: 'Home',
     signedOut: 'Sign in to manage invitations.',
     denied: 'Workspace not available', deniedBody: 'This workspace is not available with your current permissions.',
@@ -55,8 +54,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     failure: 'The invitation could not be processed. Review the current list and try again.',
     checkFields: 'Check the highlighted fields, then try again.',
     restored: 'Your unsent invitation was restored.', discardDraft: 'Discard changes',
-  },
-  es: {
+}, {
     title: 'Invitaciones', home: 'Inicio',
     signedOut: 'Inicia sesión para gestionar las invitaciones.',
     denied: 'Espacio de trabajo no disponible', deniedBody: 'Este espacio de trabajo no está disponible con tus permisos actuales.',
@@ -79,8 +77,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     failure: 'No se pudo procesar la invitación. Revisa la lista actual e inténtalo de nuevo.',
     checkFields: 'Comprueba los campos marcados e inténtalo de nuevo.',
     restored: 'Se restauró tu invitación sin enviar.', discardDraft: 'Descartar cambios',
-  },
-}
+  })
 
 const rootApi = getRouteApi('__root__')
 
@@ -371,12 +368,7 @@ function WorkspaceInvitationsContent({ workspaceIdNum }: { workspaceIdNum: numbe
   const table = useTable({ features: invitationTableFeatures, columns: invitationColumns, data: data.status === 'ok' ? data.invitations : [] })
 
   if (data.status === 'denied') {
-    return (
-      <main role="alert">
-        <h1 className="text-2xl font-bold">{labels.denied}</h1>
-        <p className="mt-2">{labels.deniedBody}</p>
-      </main>
-    )
+    return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
   }
 
   async function applyOutcome(

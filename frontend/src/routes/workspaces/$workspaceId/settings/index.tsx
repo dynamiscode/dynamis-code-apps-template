@@ -1,7 +1,7 @@
 import { createFileRoute, Link, useRouterState } from '@tanstack/react-router'
 import { RoutePending } from '../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../lib/status-screen'
-import { useLocale, type Locale } from '../../../../lib/locale'
+import { createLabels, useLocale, type Locale } from '../../../../lib/locale'
 import { useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
 import { workspaceSettingsOptions, type WorkspaceSettingsView } from '../../../../server/workspace-settings'
 
@@ -101,8 +101,7 @@ const GROUPS: { key: string; sections: Section[] }[] = [
   },
 ]
 
-const LABELS: Record<Locale, Record<string, string>> = {
-  en: {
+const LABELS = createLabels({
     title: 'Workspace settings', settings: 'Settings', home: 'Home',
     signedOut: 'Sign in to view workspace settings.',
     denied: 'Workspace not available', deniedBody: 'This workspace is not available with your current permissions.',
@@ -115,8 +114,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     export: 'Workspace export', filesExport: 'Files export', audit: 'Audit history',
     ownership: 'Ownership transfer', managedWorkspaces: 'Managed workspaces', deletion: 'Delete workspace',
     owner: 'Owner', admin: 'Admin', member: 'Member', viewer: 'Viewer',
-  },
-  es: {
+}, {
     title: 'Configuración del espacio de trabajo', settings: 'Configuración', home: 'Inicio',
     signedOut: 'Inicia sesión para ver la configuración del espacio de trabajo.',
     denied: 'Espacio de trabajo no disponible', deniedBody: 'Este espacio de trabajo no está disponible con tus permisos actuales.',
@@ -129,8 +127,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     export: 'Exportación del espacio', filesExport: 'Exportación de archivos', audit: 'Historial de auditoría',
     ownership: 'Transferencia de propiedad', managedWorkspaces: 'Espacios administrados', deletion: 'Eliminar espacio de trabajo',
     owner: 'Propietario', admin: 'Administrador', member: 'Miembro', viewer: 'Visualizador',
-  },
-}
+  })
 
 
 
@@ -202,12 +199,7 @@ function WorkspaceSettingsContent({ workspaceIdNum }: { workspaceIdNum: number }
     )
   }
   if (data.status === 'denied') {
-    return (
-      <main role="alert">
-        <h1 className="text-2xl font-bold">{labels.denied}</h1>
-        <p className="mt-2">{labels.deniedBody}</p>
-      </main>
-    )
+    return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
   }
 
   const landing = data

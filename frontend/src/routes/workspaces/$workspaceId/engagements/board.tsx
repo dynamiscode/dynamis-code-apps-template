@@ -8,7 +8,7 @@ import { z } from 'zod'
 import { useMutation, useSuspenseQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { engagementBoardOptions, moveEngagementBoardItem, type EngagementBoardKind, type EngagementBoardLoadResult } from '../../../../server/engagement-board'
 import type { EngagementBoardItem } from '../../../../server/private-ui-types'
-import { useLocale, type Locale } from '../../../../lib/locale'
+import { createLabels, useLocale } from '../../../../lib/locale'
 import { RoutePending, RouteError } from '../../../../lib/route-boundaries'
 import { StatePage } from '../../../../lib/state-page'
 import { throwSignedOut } from '../../../../lib/auth-redirects'
@@ -17,44 +17,41 @@ import { headingPageClass } from '../../../../lib/table-classes'
 
 const KINDS: EngagementBoardKind[] = ['open', 'won', 'lost']
 
-const LABELS: Record<Locale, Record<string, string>> = {
-  en: {
-    title: 'Engagement board', back: 'Back to engagements',
-    signedOut: 'Sign in to view the engagement board.',
-    denied: 'Engagement board not available',
-    deniedBody: 'You do not have access to the engagement board in this workspace.',
-    open: 'Open', won: 'Won', lost: 'Lost',
-    help: 'Engagements grouped by stage. Use the stage picker on an engagement, then confirm, to move it. No drag is required.',
-    emptyColumn: 'No engagements in this stage.', emptyBoard: 'No stages in this group yet.',
-    archived: 'Archived', total: 'engagements', showing: 'Showing',
-    moveTo: 'Move to stage', move: 'Move engagement', confirmMove: 'Confirm move', cancel: 'Cancel',
-    confirmText: 'Move this engagement to the selected stage?',
-    saved: 'Engagement moved.', moving: 'Moving…',
-    stale: 'This engagement has already moved. Review the current board and try again.',
-    invalidMove: 'This stage move is not valid. Review the stages and try again.',
-    deniedMove: 'This engagement board action is not available.',
-    failure: 'The engagement could not be moved. Review the board and try again.',
-    notAvailable: 'This engagement is not available.',
-  },
-  es: {
-    title: 'Tablero de gestiones', back: 'Volver a gestiones',
-    signedOut: 'Inicia sesión para ver el tablero de gestiones.',
-    denied: 'Tablero de gestiones no disponible',
-    deniedBody: 'No tienes acceso al tablero de gestiones en este espacio de trabajo.',
-    open: 'Abiertas', won: 'Ganadas', lost: 'Perdidas',
-    help: 'Gestiones agrupadas por etapa. Usa el selector de etapa en una gestión y confirma para moverla. No necesitas arrastrar.',
-    emptyColumn: 'No hay gestiones en esta etapa.', emptyBoard: 'Aún no hay etapas en este grupo.',
-    archived: 'Archivada', total: 'gestiones', showing: 'Mostrando',
-    moveTo: 'Mover a la etapa', move: 'Mover gestión', confirmMove: 'Confirmar movimiento', cancel: 'Cancelar',
-    confirmText: '¿Mover esta gestión a la etapa seleccionada?',
-    saved: 'Gestión movida.', moving: 'Moviendo…',
-    stale: 'Esta gestión ya se movió. Revisa el tablero actual y vuelve a intentarlo.',
-    invalidMove: 'Este movimiento de etapa no es válido. Revisa las etapas y vuelve a intentarlo.',
-    deniedMove: 'Esta acción del tablero no está disponible.',
-    failure: 'No se pudo mover la gestión. Revisa el tablero y vuelve a intentarlo.',
-    notAvailable: 'Esta gestión no está disponible.',
-  },
-}
+const LABELS = createLabels({
+  title: 'Engagement board', back: 'Back to engagements',
+  signedOut: 'Sign in to view the engagement board.',
+  denied: 'Engagement board not available',
+  deniedBody: 'You do not have access to the engagement board in this workspace.',
+  open: 'Open', won: 'Won', lost: 'Lost',
+  help: 'Engagements grouped by stage. Use the stage picker on an engagement, then confirm, to move it. No drag is required.',
+  emptyColumn: 'No engagements in this stage.', emptyBoard: 'No stages in this group yet.',
+  archived: 'Archived', total: 'engagements', showing: 'Showing',
+  moveTo: 'Move to stage', move: 'Move engagement', confirmMove: 'Confirm move', cancel: 'Cancel',
+  confirmText: 'Move this engagement to the selected stage?',
+  saved: 'Engagement moved.', moving: 'Moving…',
+  stale: 'This engagement has already moved. Review the current board and try again.',
+  invalidMove: 'This stage move is not valid. Review the stages and try again.',
+  deniedMove: 'This engagement board action is not available.',
+  failure: 'The engagement could not be moved. Review the board and try again.',
+  notAvailable: 'This engagement is not available.',
+}, {
+  title: 'Tablero de gestiones', back: 'Volver a gestiones',
+  signedOut: 'Inicia sesión para ver el tablero de gestiones.',
+  denied: 'Tablero de gestiones no disponible',
+  deniedBody: 'No tienes acceso al tablero de gestiones en este espacio de trabajo.',
+  open: 'Abiertas', won: 'Ganadas', lost: 'Perdidas',
+  help: 'Gestiones agrupadas por etapa. Usa el selector de etapa en una gestión y confirma para moverla. No necesitas arrastrar.',
+  emptyColumn: 'No hay gestiones en esta etapa.', emptyBoard: 'Aún no hay etapas en este grupo.',
+  archived: 'Archivada', total: 'gestiones', showing: 'Mostrando',
+  moveTo: 'Mover a la etapa', move: 'Mover gestión', confirmMove: 'Confirmar movimiento', cancel: 'Cancelar',
+  confirmText: '¿Mover esta gestión a la etapa seleccionada?',
+  saved: 'Gestión movida.', moving: 'Moviendo…',
+  stale: 'Esta gestión ya se movió. Revisa el tablero actual y vuelve a intentarlo.',
+  invalidMove: 'Este movimiento de etapa no es válido. Revisa las etapas y vuelve a intentarlo.',
+  deniedMove: 'Esta acción del tablero no está disponible.',
+  failure: 'No se pudo mover la gestión. Revisa el tablero y vuelve a intentarlo.',
+  notAvailable: 'Esta gestión no está disponible.',
+})
 
 // catch+prefault: missing/invalid -> 'open' (key always present, as manual validator)
 const boardSearchSchema = z.object({

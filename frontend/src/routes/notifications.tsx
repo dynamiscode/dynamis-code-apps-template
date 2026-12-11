@@ -11,13 +11,12 @@ import { Alert } from '../components/ui/alert'
 import { Badge } from '../components/ui/badge'
 import { Button, buttonVariants } from '../components/ui/button'
 import { RoutePending } from '../lib/route-boundaries'
-import { useLocale, intlLocale, type Locale } from '../lib/locale'
+import { createLabels, useLocale, intlLocale, type Locale } from '../lib/locale'
 import { loginReturnTo, throwSignedOut } from '../lib/auth-redirects'
 import { headingPageClass } from '../lib/table-classes'
 
 
-const LABELS: Record<Locale, Record<string, string>> = {
-  en: {
+const LABELS = createLabels({
     eyebrow: 'Account', title: 'Notifications',
     description: 'Recent account, workspace, and security updates appear here.',
     unread: 'Unread', read: 'Read', all: 'All',
@@ -37,8 +36,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     unableLoadMore: 'Unable to load more notifications. Please try again.',
     capNotice: 'Showing the 100 most recent — reload to load older.',
     notificationsNav: 'Notification filters', paginationNav: 'Notification pages',
-  },
-  es: {
+}, {
     eyebrow: 'Cuenta', title: 'Notificaciones',
     description: 'Aquí aparecen las actualizaciones recientes de tu cuenta y tus espacios de trabajo.',
     unread: 'No leídas', read: 'Leídas', all: 'Todas',
@@ -58,8 +56,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     unableLoadMore: 'No se pudieron cargar más notificaciones. Inténtalo de nuevo.',
     capNotice: 'Mostrando las 100 más recientes: recarga para cargar las anteriores.',
     notificationsNav: 'Filtros de notificaciones', paginationNav: 'Páginas de notificaciones',
-  },
-}
+  })
 
 const PAGE_SIZE = 20
 

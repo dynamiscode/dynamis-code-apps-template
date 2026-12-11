@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, redirect } from '@tanstack/react-router'
 import { RoutePending } from '../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../lib/status-screen'
-import { formatTime, useLocale, type Locale } from '../../../../lib/locale'
+import { createLabels, formatTime, useLocale, type Locale } from '../../../../lib/locale'
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import {
   createWorkspaceAPIToken,
@@ -21,8 +21,7 @@ import { handleWorkspaceTokenForm } from '../../../../server/workspace-token-for
 
 
 // Legacy token strings, kept word for word in both locales.
-const LABELS: Record<Locale, Record<string, string>> = {
-  en: {
+const LABELS = createLabels({
     title: 'API tokens', settingsAccess: 'Access & integrations',
     description: 'Create limited credentials for integrations. Copy each secret when it appears; it cannot be viewed again.',
     signedOut: 'Sign in to manage API tokens.',
@@ -43,8 +42,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     stale: 'That token is no longer available. The list has been refreshed.',
     confirmRequired: 'Confirm token revocation to continue.',
     failure: 'The request could not be processed. Review the current list and try again.',
-  },
-  es: {
+}, {
     title: 'Tokens de API', settingsAccess: 'Acceso e integraciones',
     description: 'Crea credenciales limitadas para integraciones. Copia cada secreto cuando aparezca; no podrás volver a verlo.',
     signedOut: 'Inicia sesión para gestionar los tokens de API.',
@@ -65,8 +63,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     stale: 'Ese token ya no está disponible. La lista se actualizó.',
     confirmRequired: 'Confirma la revocación del token para continuar.',
     failure: 'No se pudo procesar la solicitud. Revisa la lista actual e inténtalo de nuevo.',
-  },
-}
+  })
 
 const SPECIAL_SCOPES: Record<string, string> = {
   'workspace:read': 'scopeWorkspaceRead', 'resources:read': 'scopeResourcesRead',
@@ -74,8 +71,7 @@ const SPECIAL_SCOPES: Record<string, string> = {
   'workspace:export': 'scopeWorkspaceExport',
 }
 
-const GROUPS: Record<Locale, Record<string, string>> = {
-  en: {
+const GROUPS = createLabels({
     audit: 'Audit history', bookings: 'Bookings', catalog_entries: 'Catalog entries', client_fields: 'Client fields',
     clients: 'Clients', currencies: 'Currencies', engagement_stages: 'Engagement stages', engagements: 'Engagements',
     expense_categories: 'Expense categories', exports: 'Exports', files: 'Files', invitations: 'Invitations',
@@ -83,8 +79,7 @@ const GROUPS: Record<Locale, Record<string, string>> = {
     provisioning: 'Provisioning', public_intake: 'Public intake', roles: 'Roles', scheduling_resources: 'Scheduling resources',
     shared_views: 'Shared views', transaction_totals: 'Transaction totals', transactions: 'Transactions',
     webhooks: 'Webhooks', working_hours: 'Working hours', workspace: 'Workspace settings', workspace_email: 'Workspace email',
-  },
-  es: {
+}, {
     audit: 'Historial de auditoría', bookings: 'Reservas', catalog_entries: 'Elementos del catálogo', client_fields: 'Campos de clientes',
     clients: 'Clientes', currencies: 'Monedas', engagement_stages: 'Etapas de gestión', engagements: 'Gestiones',
     expense_categories: 'Categorías de gastos', exports: 'Exportaciones', files: 'Archivos', invitations: 'Invitaciones',
@@ -92,19 +87,15 @@ const GROUPS: Record<Locale, Record<string, string>> = {
     provisioning: 'Aprovisionamiento', public_intake: 'Solicitud pública', roles: 'Roles', scheduling_resources: 'Recursos de agenda',
     shared_views: 'Vistas compartidas', transaction_totals: 'Totales de transacciones', transactions: 'Transacciones',
     webhooks: 'Webhooks', working_hours: 'Horario de trabajo', workspace: 'Configuración del espacio', workspace_email: 'Correo del espacio',
-  },
-}
+  })
 
-const ACTIONS: Record<Locale, Record<string, string>> = {
-  en: {
+const ACTIONS = createLabels({
     archive: 'Archive', assign: 'Assign', create: 'Create', delete: 'Delete', manage: 'Manage',
     manage_others: 'Manage', read: 'Read', resend: 'Resend', restore: 'Restore', rotate: 'Rotate', update: 'Update', void: 'Void',
-  },
-  es: {
+}, {
     archive: 'Archivar', assign: 'Asignar', create: 'Crear', delete: 'Eliminar', manage: 'Administrar',
     manage_others: 'Administrar', read: 'Leer', resend: 'Reenviar', restore: 'Restaurar', rotate: 'Rotar', update: 'Actualizar', void: 'Anular',
-  },
-}
+  })
 
 
 
@@ -212,12 +203,7 @@ function WorkspaceAPITokensContent({ routeWorkspaceId }: { routeWorkspaceId: num
   useEffect(() => { if (error) errorRef.current?.focus() }, [error])
 
   if (data.status === 'denied') {
-    return (
-      <main role="alert">
-        <h1 className="text-2xl font-bold">{labels.denied}</h1>
-        <p className="mt-2">{labels.deniedBody}</p>
-      </main>
-    )
+    return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
   }
 
   const scopeLabel = (permission: string, group?: string, action?: string): string => {

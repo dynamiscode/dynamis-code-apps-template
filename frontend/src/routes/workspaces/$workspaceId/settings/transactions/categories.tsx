@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, createFileRoute, redirect, useRouter } from '@tanstack/react-router'
 import { RoutePending } from '../../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../../lib/status-screen'
-import { useLocale, type Locale } from '../../../../../lib/locale'
+import { createLabels, useLocale, type Locale } from '../../../../../lib/locale'
 import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
 import {
   archiveExpenseCategory,
@@ -21,8 +21,7 @@ import type { ExpenseCategoryItem } from '../../../../../server/private-ui-types
 
 
 // Legacy transaction category strings, kept word for word in both locales.
-const LABELS: Record<Locale, Record<string, string>> = {
-  en: {
+const LABELS = createLabels({
     title: 'Manage expense categories', setup: 'Workspace setup', back: 'Back to transactions',
     help: 'Archived categories remain on past entries but cannot be used for new entries.',
     signedOut: 'Sign in to manage expense categories.',
@@ -37,8 +36,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     failure: 'The expense category could not be saved. Review the current list and try again.',
     checkFields: 'Check the highlighted fields, then try again.',
     none: 'No expense categories yet.',
-  },
-  es: {
+}, {
     title: 'Administrar categorías de gastos', setup: 'Configuración del espacio de trabajo', back: 'Volver a transacciones',
     help: 'Las categorías archivadas se conservan en movimientos anteriores, pero no pueden usarse en movimientos nuevos.',
     signedOut: 'Inicia sesión para administrar las categorías de gastos.',
@@ -53,8 +51,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     failure: 'La categoría de gasto no se pudo guardar. Revisa la lista actual e inténtalo de nuevo.',
     checkFields: 'Comprueba los campos marcados e inténtalo de nuevo.',
     none: 'Aún no hay categorías de gastos.',
-  },
-}
+  })
 
 
 
@@ -154,12 +151,7 @@ function ExpenseCategoriesContent({ workspaceIdNum, loaderData }: { workspaceIdN
   useEffect(() => { if (error) errorRef.current?.focus() }, [error])
 
   if (data.status === 'denied') {
-    return (
-      <main role="alert">
-        <h1 className="text-2xl font-bold">{labels.denied}</h1>
-        <p className="mt-2">{labels.deniedBody}</p>
-      </main>
-    )
+    return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
   }
 
 

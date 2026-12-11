@@ -6,7 +6,7 @@ import { useSuspenseQuery } from '@tanstack/react-query'
 import { copyFile, fileCopyOptions, type FileCopyLoadResult } from '../../../../../server/file-copy'
 import { handleFileNativePost } from '../../../../../server/file-native'
 import { Button, buttonVariants } from '../../../../../components/ui/button'
-import { useLocale, type Locale } from '../../../../../lib/locale'
+import { createLabels, useLocale } from '../../../../../lib/locale'
 import { RoutePending } from '../../../../../lib/route-boundaries'
 import { StatePage } from '../../../../../lib/state-page'
 import { DeniedScreen } from '../../../../../lib/status-screen'
@@ -14,50 +14,47 @@ import { throwSignedOut } from '../../../../../lib/auth-redirects'
 
 
 // Legacy file-copy strings, kept word for word in both locales.
-const LABELS: Record<Locale, Record<string, string>> = {
-  en: {
-    title: 'Copy file',
-    help: 'A separate copy counts toward retained file storage limits.',
-    cancel: 'Cancel',
-    copy: 'Copy file',
-    check: 'Check copy',
-    pending: 'The copy outcome is not yet known. Check again using this operation; it will not create another copy.',
-    unknown: 'The copy outcome is unknown. Check this operation before starting another copy.',
-    success: 'File copied successfully.',
-    result: 'Copied file',
-    ret: 'Return to files',
-    limit: 'The file storage limit was reached. Contact the workspace owner or manager. Cleanup may delay releasing space.',
-    failed: 'The copy did not complete. Temporary data may remain charged until cleanup finishes.',
-    conflict: 'This operation belongs to a different copy request. Start a new copy.',
-    newCopy: 'Start a new copy',
-    failure: 'The copy could not be completed. Try again.',
-    denied: 'Workspace not available',
-    deniedBody: 'This workspace is not available with your current permissions.',
-    notFound: 'File not found.',
-    notFoundBody: 'The requested file was not found.',
-  },
-  es: {
-    title: 'Copiar archivo',
-    help: 'Una copia independiente cuenta para los límites de almacenamiento de archivos retenidos.',
-    cancel: 'Cancelar',
-    copy: 'Copiar archivo',
-    check: 'Comprobar copia',
-    pending: 'Aún no se conoce el resultado de la copia. Comprueba de nuevo esta operación; no creará otra copia.',
-    unknown: 'Se desconoce el resultado de la copia. Comprueba esta operación antes de iniciar otra copia.',
-    success: 'Archivo copiado correctamente.',
-    result: 'Archivo copiado',
-    ret: 'Volver a archivos',
-    limit: 'Se alcanzó el límite de almacenamiento de archivos. Consulta al propietario o gestor del espacio. La limpieza puede retrasar la liberación de espacio.',
-    failed: 'La copia no se completó. Los datos temporales pueden seguir contando hasta que termine la limpieza.',
-    conflict: 'Esta operación pertenece a una solicitud de copia distinta. Inicia una copia nueva.',
-    newCopy: 'Iniciar una copia nueva',
-    failure: 'La copia no se pudo completar. Inténtalo de nuevo.',
-    denied: 'Espacio de trabajo no disponible',
-    deniedBody: 'Este espacio de trabajo no está disponible con tus permisos actuales.',
-    notFound: 'Archivo no encontrado.',
-    notFoundBody: 'No se encontró el archivo solicitado.',
-  },
-}
+const LABELS = createLabels({
+  title: 'Copy file',
+  help: 'A separate copy counts toward retained file storage limits.',
+  cancel: 'Cancel',
+  copy: 'Copy file',
+  check: 'Check copy',
+  pending: 'The copy outcome is not yet known. Check again using this operation; it will not create another copy.',
+  unknown: 'The copy outcome is unknown. Check this operation before starting another copy.',
+  success: 'File copied successfully.',
+  result: 'Copied file',
+  ret: 'Return to files',
+  limit: 'The file storage limit was reached. Contact the workspace owner or manager. Cleanup may delay releasing space.',
+  failed: 'The copy did not complete. Temporary data may remain charged until cleanup finishes.',
+  conflict: 'This operation belongs to a different copy request. Start a new copy.',
+  newCopy: 'Start a new copy',
+  failure: 'The copy could not be completed. Try again.',
+  denied: 'Workspace not available',
+  deniedBody: 'This workspace is not available with your current permissions.',
+  notFound: 'File not found.',
+  notFoundBody: 'The requested file was not found.',
+}, {
+  title: 'Copiar archivo',
+  help: 'Una copia independiente cuenta para los límites de almacenamiento de archivos retenidos.',
+  cancel: 'Cancelar',
+  copy: 'Copiar archivo',
+  check: 'Comprobar copia',
+  pending: 'Aún no se conoce el resultado de la copia. Comprueba de nuevo esta operación; no creará otra copia.',
+  unknown: 'Se desconoce el resultado de la copia. Comprueba esta operación antes de iniciar otra copia.',
+  success: 'Archivo copiado correctamente.',
+  result: 'Archivo copiado',
+  ret: 'Volver a archivos',
+  limit: 'Se alcanzó el límite de almacenamiento de archivos. Consulta al propietario o gestor del espacio. La limpieza puede retrasar la liberación de espacio.',
+  failed: 'La copia no se completó. Los datos temporales pueden seguir contando hasta que termine la limpieza.',
+  conflict: 'Esta operación pertenece a una solicitud de copia distinta. Inicia una copia nueva.',
+  newCopy: 'Iniciar una copia nueva',
+  failure: 'La copia no se pudo completar. Inténtalo de nuevo.',
+  denied: 'Espacio de trabajo no disponible',
+  deniedBody: 'Este espacio de trabajo no está disponible con tus permisos actuales.',
+  notFound: 'Archivo no encontrado.',
+  notFoundBody: 'No se encontró el archivo solicitado.',
+})
 
 
 // ROUTER-16 pattern (audit): outlet-local skeleton; the root AppShell

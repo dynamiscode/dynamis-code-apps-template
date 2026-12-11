@@ -2,7 +2,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 
 import type { ClientWriteResultContext } from './private-ui-types'
-import { loadPrivateGet, privateUIFetch } from './private-ui'
+import { loadAuthedGet } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -16,19 +16,14 @@ export const loadClientWriteResult = createServerFn({ method: 'GET' }).middlewar
   .handler(async ({ data, context }): Promise<ClientWriteResultLoadResult> => {
     // Go conceals a non-member workspace as 404 and refuses an
     // MFA-incomplete session as 403; both are the denied state here.
-    const result = await loadPrivateGet<ClientWriteResultContext>(
-      () =>
-        privateUIFetch({
-          path: `/_internal/ui/v1/workspaces/${data.workspaceId}/clients/result`,
-          method: 'GET',
-          session: context.session,
-          requestId: context.requestId,
-        }),
+    const result = await loadAuthedGet<ClientWriteResultContext>(
+      context,
       {
-        onUnauthorized: () => clearSessionCookies(),
+        path: `/_internal/ui/v1/workspaces/${data.workspaceId}/clients/result`,
         deniedStatuses: [403, 404],
         errorMessage: 'Unable to load the client result',
       },
+      { onUnauthorized: () => clearSessionCookies() },
     )
     if (result.status !== 'ok') return result
     return {
