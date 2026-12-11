@@ -31,6 +31,7 @@ import {
   type SortingState,
 } from '@tanstack/react-table'
 import { resolveUpdater } from '../../../lib/server-table'
+import { useWindowVirtualizer } from '@tanstack/react-virtual'
 
 // Catalog is the only client-processed list (TABLE-02): the loader returns
 // every entry, so filtering (status) and sorting (name/duration) run in the
@@ -662,6 +663,13 @@ function CatalogPage() {
   const [editingPrices, setEditingPrices] = useState<Record<string, boolean>>({})
   const [confirmDeleteEntry, setConfirmDeleteEntry] = useState(false)
   const [confirmDeletePriceId, setConfirmDeletePriceId] = useState('')
+  // R204/R205 pilot: SSR and first client render always show the full list
+  // (no-JS intact, no hydration mismatch); only this post-hydration flag
+  // may swap the desktop table to window-virtualized rows below.
+  const [hydrated, setHydrated] = useState(false)
+  const [scrollMargin, setScrollMargin] = useState(0)
+  const desktopListRef = useRef<HTMLDivElement>(null)
+  useEffect(() => { setHydrated(true) }, [])
 
   useEffect(() => { if (error) errorRef.current?.focus() }, [error])
   // Message-only problem mapping (QUERY-23): conflict codes (409 family:
@@ -800,6 +808,30 @@ function CatalogPage() {
     },
   })
   const visible = table.getRowModel().rows.map((row) => row.original)
+
+  // R205/R206 count gate: virtualize the desktop table post-hydration only
+  // when the filtered list exceeds 500 rows. Mobile list is deliberately
+  // untouched. Risk accepted by the gate: off-screen rows leave the DOM, so
+  // browser find-in-page and print see only the rendered slice + spacers.
+  const virtualActive = hydrated && visible.length > 500
+  const rowVirtualizer = useWindowVirtualizer({
+    count: visible.length,
+    estimateSize: () => 68,
+    overscan: 10,
+    scrollMargin,
+    enabled: virtualActive,
+    useFlushSync: false,
+  })
+  useEffect(() => {
+    if (!virtualActive) return
+    const measure = () => {
+      const el = desktopListRef.current
+      if (el) setScrollMargin(Math.round(el.getBoundingClientRect().top + window.scrollY))
+    }
+    measure()
+    window.addEventListener('resize', measure)
+    return () => window.removeEventListener('resize', measure)
+  }, [virtualActive])
 
   // QUERY-21/23 + START-06: JS mutations over the catalog server fns via
   // useServerFn (same {data} call shape as the direct calls they replace);
@@ -1018,6 +1050,50 @@ function CatalogPage() {
     ) : null
   )
 
+  const desktopRows = table.getRowModel().rows
+  const desktopColumnCount =
+    (table.getHeaderGroups()[0]?.headers.filter((header) => header.column.id !== 'status' && header.column.id !== 'actions').length ?? 0) + 1
+  const virtualItems = virtualActive ? rowVirtualizer.getVirtualItems() : []
+  const virtualPaddingStart =
+    virtualItems.length > 0 ? Math.max(0, virtualItems[0]!.start - scrollMargin) : 0
+  const virtualPaddingEnd =
+    virtualItems.length > 0
+      ? Math.max(0, rowVirtualizer.getTotalSize() - (virtualItems[virtualItems.length - 1]!.start + virtualItems[virtualItems.length - 1]!.size - scrollMargin))
+      : 0
+
+  // Shared by the full (SSR/pre-hydration/≤500) and virtual tbody branches;
+  // `virtualIndex` only adds the dynamic-size measure ref (R206).
+  const renderDesktopRow = (row: (typeof desktopRows)[number], virtualIndex?: number) => {
+    const entry = row.original
+    return (
+      <tr key={entry.id} ref={virtualIndex === undefined ? undefined : rowVirtualizer.measureElement} data-index={virtualIndex}>
+        {row.getAllCells()
+          .filter((cell) => cell.column.id !== 'status' && cell.column.id !== 'actions')
+          .map((cell) => (
+            <td key={cell.id}>
+              <table.FlexRender cell={cell} />
+            </td>
+          ))}
+        <td>
+          <span className="flex flex-wrap gap-2">
+            <a className={buttonVariants({ variant: "outline", size: "sm", className: "min-h-11" })} href={detailHref(entry)}>{labels.open}</a>
+            {nativeArchive(entry)}
+            {!entry.archived && canArchive ? (
+              <Button type="button" variant="outline" size="sm" className="min-h-11" disabled={busy !== null} onClick={() => void onArchive(entry, true)}>
+                {labels.archive}
+              </Button>
+            ) : null}
+            {entry.archived && canRestore ? (
+              <Button type="button" variant="outline" size="sm" className="min-h-11" disabled={busy !== null} onClick={() => void onArchive(entry, false)}>
+                {labels.restore}
+              </Button>
+            ) : null}
+          </span>
+        </td>
+      </tr>
+    )
+  }
+
   const nativePriceFields = (price?: CatalogPrice) => (
     <>
       <label>{labels.mode} <NativeSelect name="mode" defaultValue={price?.mode ?? 'manual'}>
@@ -1164,7 +1240,7 @@ function CatalogPage() {
       {context?.canRead && !search.entry && visible.length > 0 ? (
         <>
           <p className="text-sm opacity-80 md:hidden">{labels.tableScroll}</p>
-          <div className="hidden overflow-x-auto md:block">
+          <div ref={desktopListRef} className="hidden overflow-x-auto md:block">
             <table className="w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr:not(:last-child)]:border-b [&_tr]:border-border" aria-label={labels.title}>
               <thead>
                 <tr>
@@ -1192,36 +1268,18 @@ function CatalogPage() {
                 </tr>
               </thead>
               <tbody>
-                {table.getRowModel().rows.map((row) => {
-                  const entry = row.original
-                  return (
-                  <tr key={entry.id}>
-                    {row.getAllCells()
-                      .filter((cell) => cell.column.id !== 'status' && cell.column.id !== 'actions')
-                      .map((cell) => (
-                        <td key={cell.id}>
-                          <table.FlexRender cell={cell} />
-                        </td>
-                      ))}
-                    <td>
-                      <span className="flex flex-wrap gap-2">
-                        <a className={buttonVariants({ variant: "outline", size: "sm", className: "min-h-11" })} href={detailHref(entry)}>{labels.open}</a>
-                        {nativeArchive(entry)}
-                        {!entry.archived && canArchive ? (
-                          <Button type="button" variant="outline" size="sm" className="min-h-11" disabled={busy !== null} onClick={() => void onArchive(entry, true)}>
-                            {labels.archive}
-                          </Button>
-                        ) : null}
-                        {entry.archived && canRestore ? (
-                          <Button type="button" variant="outline" size="sm" className="min-h-11" disabled={busy !== null} onClick={() => void onArchive(entry, false)}>
-                            {labels.restore}
-                          </Button>
-                        ) : null}
-                      </span>
-                    </td>
-                  </tr>
-                  )
-                })}
+                {virtualActive ? (
+                  <>
+                    <tr aria-hidden="true"><td colSpan={desktopColumnCount} style={{ height: virtualPaddingStart, padding: 0 }} /></tr>
+                    {virtualItems.map((virtualItem) => {
+                      const row = desktopRows[virtualItem.index]
+                      return row ? renderDesktopRow(row, virtualItem.index) : null
+                    })}
+                    <tr aria-hidden="true"><td colSpan={desktopColumnCount} style={{ height: virtualPaddingEnd, padding: 0 }} /></tr>
+                  </>
+                ) : (
+                  desktopRows.map((row) => renderDesktopRow(row))
+                )}
               </tbody>
             </table>
           </div>

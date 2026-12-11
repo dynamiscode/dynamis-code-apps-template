@@ -2,11 +2,11 @@ import { Alert } from '../../../../components/ui/alert'
 import { Checkbox } from '../../../../components/ui/checkbox'
 import { Button } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
-import { useAppForm } from '../../../../lib/app-form'
+import { busyFormOptions, useAppForm } from '../../../../lib/app-form'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
-import { useQuery } from '@tanstack/react-query'
+import { createFileRoute, getRouteApi, redirect } from '@tanstack/react-router'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { tableFeatures, useTable, type ColumnDef } from '@tanstack/react-table'
 import {
   checkWorkspaceInvitation,
@@ -126,7 +126,7 @@ function WorkspaceInvitationsPage() {
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
-  const router = useRouter()
+  const queryClient = useQueryClient()
   const errorRef = useRef<HTMLDivElement>(null)
   const linkRef = useRef<HTMLInputElement>(null)
 
@@ -147,11 +147,11 @@ function WorkspaceInvitationsPage() {
   const context = data.status === 'ok' ? data.context : null
   const workspaceId = context ? context.workspaceId : Number(params.workspaceId)
   const csrf = data.status === 'ok' ? (data.csrf ?? '') : ''
-  const createForm = useAppForm({
+  const createForm = useAppForm(busyFormOptions({
+    busyKey: 'create', setBusy,
     defaultValues: { email: '', role: 'member' as 'member' | 'admin', roleIds: [] as string[], replaceId: '', lifetime: '10080' },
-    onSubmit: async ({ value }) => {
-      if (busy !== null || !context) return
-      setBusy('create')
+    onSubmit: async (value) => {
+      if (!context) return
       const body: { email: string; role: string; roleIds: string[]; lifetimeMinutes?: number; replaceInvitationId?: string } = {
         email: value.email.trim(), role: value.role, roleIds: value.roleIds,
       }
@@ -168,10 +168,10 @@ function WorkspaceInvitationsPage() {
         createForm.setFieldValue('roleIds', [])
         createForm.setFieldValue('replaceId', '')
         createForm.setFieldValue('lifetime', '10080')
-        await router.invalidate()
+        await queryClient.invalidateQueries({ queryKey: ['workspace-invitations', { workspaceId: routeWorkspaceId }] })
       })
     },
-  })
+  }))
   // FORM-08: availability peek shared by onChangeAsync/onBlurAsync. Any
   // failure resolves undefined — submit-time validation stays authoritative.
   const peekEmail = async ({ value, signal }: { value: string; signal: AbortSignal }): Promise<string | undefined> => {
@@ -386,7 +386,7 @@ function WorkspaceInvitationsPage() {
       else if (code === 'invitation-conflict' || code === 'invitation-not-found') setError(labels.stale)
       else if (code === 'confirmation-required') setError(labels.confirmRequired)
       else setError(labels.failure)
-      await router.invalidate()
+      await queryClient.invalidateQueries({ queryKey: ['workspace-invitations', { workspaceId: routeWorkspaceId }] })
     } catch {
       setProcessed(false)
       setError(labels.failure)
@@ -413,7 +413,7 @@ function WorkspaceInvitationsPage() {
     setBusy(`resend:${invitation.id}`)
     await applyOutcome(resendWorkspaceInvitation({ data: { workspaceId, invitationId: invitation.id, csrf } }), async (result) => {
       showResult(result)
-      await router.invalidate()
+      await queryClient.invalidateQueries({ queryKey: ['workspace-invitations', { workspaceId: routeWorkspaceId }] })
     })
   }
 
@@ -424,7 +424,7 @@ function WorkspaceInvitationsPage() {
         revokeWorkspaceInvitation({ data: { workspaceId, invitationId: invitation.id, confirm: true, csrf } }),
         async () => {
           setRevokeConfirmed((current) => ({ ...current, [invitation.id]: false }))
-          await router.invalidate()
+          await queryClient.invalidateQueries({ queryKey: ['workspace-invitations', { workspaceId: routeWorkspaceId }] })
         },
       )
     })

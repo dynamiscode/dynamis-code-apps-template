@@ -3,8 +3,8 @@ import { buttonVariants } from '../../../../components/ui/button'
 import { useAppForm } from '../../../../lib/app-form'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
-import { createFileRoute, getRouteApi, Link, useRouter } from '@tanstack/react-router'
-import { useQuery, type QueryClient } from '@tanstack/react-query'
+import { createFileRoute, getRouteApi, Link } from '@tanstack/react-router'
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { updateWorkspaceGeneralNotificationPreference, updateWorkspaceGeneralSettings, workspaceGeneralSettingsOptions } from '../../../../server/workspace-general'
 import { submitWorkspaceGeneralForm } from '../../../../server/workspace-general-form'
 
@@ -84,7 +84,7 @@ function WorkspaceGeneralSettingsPage() {
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
-  const router = useRouter()
+  const queryClient = useQueryClient()
 
   const general = data.status === 'ok' ? data.general : null
   const initialChoice: WorkspaceLocale = general?.locale === 'es' || general?.locale === 'en' ? general.locale : ''
@@ -117,7 +117,7 @@ function WorkspaceGeneralSettingsPage() {
         if (result.general?.canRead && (result.general.locale === 'en' || result.general.locale === 'es')) {
           localeForm.setFieldValue('locale', result.general.locale)
         }
-        await router.invalidate()
+        await queryClient.invalidateQueries({ queryKey: ['workspace-general-settings', { workspaceId: routeWorkspaceId }] })
       } catch {
         setLocaleError(labels.unableLocale)
       }
@@ -142,7 +142,7 @@ function WorkspaceGeneralSettingsPage() {
           return
         }
         setSaved(true)
-        await router.invalidate()
+        await queryClient.invalidateQueries({ queryKey: ['workspace-general-settings', { workspaceId: routeWorkspaceId }] })
       } catch {
         setNotificationError(labels.unableNotification)
       }

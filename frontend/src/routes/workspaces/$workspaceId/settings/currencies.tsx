@@ -4,8 +4,8 @@ import { Input } from '../../../../components/ui/input'
 import { useAppForm } from '../../../../lib/app-form'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
-import { createFileRoute, getRouteApi, Link, useRouter } from '@tanstack/react-router'
-import { useQuery } from '@tanstack/react-query'
+import { createFileRoute, getRouteApi, Link } from '@tanstack/react-router'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { saveWorkspaceCurrencies, workspaceCurrenciesOptions } from '../../../../server/workspace-currencies'
 import { submitWorkspaceCurrenciesForm } from '../../../../server/workspace-currencies-form'
 import type { CurrencySettingRow } from '../../../../server/private-ui-types'
@@ -89,7 +89,7 @@ function CurrencySettingsPage() {
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
-  const router = useRouter()
+  const queryClient = useQueryClient()
 
   const context = data.status === 'ok' ? data.currencies : null
   const initialDefault = context?.currencies.find((c) => c.default)?.code ?? ''
@@ -109,7 +109,7 @@ function CurrencySettingsPage() {
         const result = await saveWorkspaceCurrencies({ data: { workspaceId, csrf: csrfToken, revision: value.baselineRevision, current: contextCanRead ? value.rows.map((r) => ({ code: r.code, decimals: r.decimals, default: r.default })) : [], defaultCode: value.makeNewDefault ? '__new' : contextCanRead ? value.defaultCode : '', removeCodes: contextCanRead ? value.removeCodes : [], newCode: value.newCode } })
         if (result.status === 401) { window.location.href = `/login?return_to=${returnTo}`; return }
         if (result.problem) {
-          if (result.problem.code === 'currency-conflict') { setErrorKind('stale'); await router.invalidate() }
+          if (result.problem.code === 'currency-conflict') { setErrorKind('stale'); await queryClient.invalidateQueries({ queryKey: ['workspace-currencies', { workspaceId: routeWorkspaceId }] }) }
           else if (result.problem.code === 'currency-invalid') setErrorKind('invalid')
           else if (result.problem.code === 'currency-in-use') setErrorKind('in-use')
           else if (result.problem.code === 'currencies-denied') setErrorKind('denied')
@@ -121,7 +121,7 @@ function CurrencySettingsPage() {
           form.setFieldValue('defaultCode', result.currencies.currencies.find((c) => c.default)?.code ?? '')
           form.setFieldValue('removeCodes', []); form.setFieldValue('newCode', ''); form.setFieldValue('makeNewDefault', false)
         }
-        setSaved(true); await router.invalidate()
+        setSaved(true); await queryClient.invalidateQueries({ queryKey: ['workspace-currencies', { workspaceId: routeWorkspaceId }] })
       } catch { setErrorKind('failure') }
     },
   })

@@ -1,11 +1,11 @@
 import { Alert } from '../../../../components/ui/alert'
 import { Button } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
-import { useAppForm } from '../../../../lib/app-form'
+import { busyFormOptions, useAppForm } from '../../../../lib/app-form'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
-import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
-import { useQuery } from '@tanstack/react-query'
+import { createFileRoute, getRouteApi, redirect } from '@tanstack/react-router'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   createWorkspaceAPIToken,
   revokeWorkspaceAPIToken,
@@ -158,7 +158,7 @@ function WorkspaceAPITokensPage() {
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
-  const router = useRouter()
+  const queryClient = useQueryClient()
   const errorRef = useRef<HTMLDivElement>(null)
   const secretRef = useRef<HTMLInputElement>(null)
 
@@ -171,9 +171,10 @@ function WorkspaceAPITokensPage() {
   const context = data.status === 'ok' ? data.context : null
   const workspaceId = context ? context.workspaceId : Number(params.workspaceId)
   const csrf = data.status === 'ok' ? (data.csrf ?? '') : ''
-  const createForm = useAppForm({
+  const createForm = useAppForm(busyFormOptions({
+    busyKey: 'create', setBusy,
     defaultValues: { name: '', scopes: [] as string[], expiresAt: defaultExpiry() },
-    onSubmit: async ({ value }) => {
+    onSubmit: async (value) => {
       if (!context) return
       const body: { name: string; scopes: string[]; expiresAt?: string } = {
         name: value.name.trim(), scopes: value.scopes,
@@ -185,10 +186,10 @@ function WorkspaceAPITokensPage() {
         createForm.setFieldValue('name', '')
         createForm.setFieldValue('scopes', [])
         createForm.setFieldValue('expiresAt', defaultExpiry())
-        await router.invalidate()
+        await queryClient.invalidateQueries({ queryKey: ['workspace-api-tokens', { workspaceId: routeWorkspaceId }] })
       }, 'create')
     },
-  })
+  }))
 
   useEffect(() => { if (error) errorRef.current?.focus() }, [error])
 
@@ -238,7 +239,7 @@ function WorkspaceAPITokensPage() {
       else if (kind === 'create') setError(labels.createFailed)
       else if (code === 'forbidden') setError(labels.failure)
       else setError(labels.revokeFailed)
-      await router.invalidate()
+      await queryClient.invalidateQueries({ queryKey: ['workspace-api-tokens', { workspaceId: routeWorkspaceId }] })
       return false
     } catch {
       setError(kind === 'create' ? labels.createFailed : labels.failure)
@@ -254,7 +255,7 @@ function WorkspaceAPITokensPage() {
       setBusy(`revoke:${token.id}`)
       succeeded = await applyOutcome(
         revokeWorkspaceAPIToken({ data: { workspaceId, tokenId: token.id, confirm: true, csrf } }),
-        async () => { await router.invalidate() },
+        async () => { await queryClient.invalidateQueries({ queryKey: ['workspace-api-tokens', { workspaceId: routeWorkspaceId }] }) },
         'revoke',
       )
     })

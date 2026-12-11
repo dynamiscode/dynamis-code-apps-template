@@ -1,11 +1,14 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
+import { useHydrated } from '@tanstack/react-router'
+import { createClientOnlyFn } from '@tanstack/react-start'
 import Markdown from 'react-markdown'
 import rehypeHighlight from 'rehype-highlight'
 import remarkGfm from 'remark-gfm'
 import { canAttemptVisual } from './notes-source'
 import { Textarea } from './ui/textarea'
 
-const RichNotesEditor = lazy(() => import('./rich-notes-editor'))
+const loadRichNotesEditor = createClientOnlyFn(() => import('./rich-notes-editor'))
+const RichNotesEditor = lazy(loadRichNotesEditor)
 
 export function EngagementNotesDisplay({ notes }: { notes: string }) {
   return <div className="break-words [&_pre]:overflow-x-auto [&_pre]:rounded-md [&_pre]:bg-muted [&_pre]:p-3 [&_.hljs-keyword]:text-primary [&_.hljs-built_in]:text-primary [&_.hljs-title]:text-primary [&_.hljs-string]:text-secondary [&_.hljs-regexp]:text-secondary [&_.hljs-comment]:text-foreground/60 [&_.hljs-comment]:italic"><Markdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeHighlight]}>{notes}</Markdown></div>
@@ -13,10 +16,9 @@ export function EngagementNotesDisplay({ notes }: { notes: string }) {
 
 export function EngagementNotesInput({ initial, label, spanish }: { initial: string; label: string; spanish: boolean }) {
   const [notes, setNotes] = useState(initial)
-  const [hydrated, setHydrated] = useState(false)
+  const hydrated = useHydrated()
   const [sourceOnly, setSourceOnly] = useState(() => !canAttemptVisual(initial))
   const [unsupported, setUnsupported] = useState(sourceOnly)
-  useEffect(() => { setHydrated(true) }, [])
   return <div>
     {hydrated && sourceOnly && <>
       <fieldset disabled aria-label={spanish ? 'Formato' : 'Formatting'}>

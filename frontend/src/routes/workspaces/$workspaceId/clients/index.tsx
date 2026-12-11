@@ -4,7 +4,7 @@ import { buttonVariants } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, Link, redirect } from '@tanstack/react-router'
-import { keepPreviousData, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { useSuspenseQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import {
   type ColumnDef,
   type ColumnFilter,
@@ -206,6 +206,34 @@ function clientsQueryFor(workspaceId: number, search: ClientsSearch): WorkspaceC
 
 const rootApi = getRouteApi('__root__')
 
+// ROUTER-16 (transactions pattern): rendered inside the root shell/layout,
+// so chrome survives while this leaf suspends on a search-key change or
+// its loader fails — the root boundary would drop the shell.
+function RoutePending() {
+  return (
+    <div aria-busy="true" className="mx-auto max-w-xl p-6">
+      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <span className="sr-only">Loading…</span>
+    </div>
+  )
+}
+
+function RouteError({ error, reset }: { error: unknown; reset?: () => void }) {
+  const message = error instanceof Error && error.message ? error.message : 'Unable to load this page. Please try again.'
+  return (
+    <div role="alert" className="mx-auto max-w-xl p-6">
+      <h1 className="text-2xl font-bold">Something went wrong</h1>
+      <p className="mt-2">{message}</p>
+      {reset ? (
+        <button type="button" className={`mt-4 ${buttonVariants()}`} onClick={reset}>
+          Try again
+        </button>
+      ) : null}
+    </div>
+  )
+}
+
 export const Route = createFileRoute('/workspaces/$workspaceId/clients/')({
   validateSearch: clientsSearchSchema,
   loaderDeps: ({ search }: { search: ClientsSearch }) => search,
@@ -223,7 +251,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/clients/')({
       const op = deps.filter_op ?? ''
       // The builder's "Not set" facet option submits equals:"" for a
       // choice/yes-no field; Go rejects that but accepts is_empty.
-      const fieldDef = page.status === 'ok' ? page.clients.fields.find((item) => item.id === field) : undefined
+      const fieldDef = page.status === 'ok' ? page.context.fields.find((item) => item.id === field) : undefined
       const submittedOp =
         op === 'equals' && !value && (fieldDef?.type === 'single_choice' || fieldDef?.type === 'yes_no') ? 'is_empty' : op
       const timestamp = field === 'createdAt' || field === 'updatedAt'
@@ -255,6 +283,8 @@ export const Route = createFileRoute('/workspaces/$workspaceId/clients/')({
     if (resolved.redirectQuery) throw redirect({ href: `/workspaces/${workspaceId}/clients?${resolved.redirectQuery}` })
     return { page, saved: resolved.result, builderError }
   },
+  pendingComponent: RoutePending,
+  errorComponent: RouteError,
   component: WorkspaceClientsPage,
 })
 
@@ -331,18 +361,26 @@ function columnFiltersFromSearch(search: ClientsSearch): ColumnFilter[] {
 
 function WorkspaceClientsPage() {
   const search: ClientsSearch = Route.useSearch()
-  const { page: loaderPage, saved, builderError: nativeBuilderError } = Route.useLoaderData()
+  const { saved, builderError: nativeBuilderError } = Route.useLoaderData()
   const rootData = rootApi.useLoaderData()
   const { workspaceId: routeWorkspaceId } = Route.useParams()
-  // QUERY-08 (this route): same options the loader prefetched, so the
-  // dehydrated cache entry renders identically; loader page is only the
-  // pre-hydration fallback. Search params stay the source of truth above.
-  const { data: queryPage } = useQuery({
-    ...workspaceClientsOptions(clientsQueryFor(Number(routeWorkspaceId), search)),
-    // QUERY-12: keep previous page visible while search/filter/page switch loads.
-    placeholderData: keepPreviousData,
-  })
-  const data = queryPage ?? loaderPage
+  // QUERY-10: useSuspenseQuery over the same options the loader prefetched
+  // via queryClient.query (mandatory, awaited). Hydration-safe by
+  // construction: on SSR the loader await fills the dehydrated entry before
+  // hydration, and on client navigation the loader awaits the same key
+  // before this component commits — so the suspense read resolves
+  // synchronously in both paths and never suspends cold (no mismatch, no
+  // loader-page fallback needed). Suspend-on-keychange can only occur if
+  // the cache entry is absent at commit (e.g. evicted), which the route
+  // pendingComponent above covers inside the shell. placeholderData/
+  // keepPreviousData is dropped (QUERY-12's previous-page painting is
+  // superseded here by the pending skeleton). signed-out/denied arrive as
+  // resolved values, not throws, so the branches below render them
+  // unchanged; only a failed load throws, to RouteError/the loader await.
+  // Search params stay the source of truth above.
+  const { data } = useSuspenseQuery(
+    workspaceClientsOptions(clientsQueryFor(Number(routeWorkspaceId), search)),
+  )
   const queryClient = useQueryClient()
   // PACER-03: trailing-only throttle (500ms, no leading) collapses an SSE burst
   // to one invalidateQueries; a single event refreshes after <=500ms. The hook
@@ -394,7 +432,7 @@ function WorkspaceClientsPage() {
   // Facets are values-only: without the matching read permission Go degrades
   // custom fields/choices to empty (never an error), so the builder falls
   // back to builtin fields and a plain value input — no empty facet dropdown.
-  const customFields: FilterFieldDef[] = (data.status === 'ok' ? data.clients.fields : []).map((field: ClientField) => ({
+  const customFields: FilterFieldDef[] = (data.status === 'ok' ? data.fields : []).map((field: ClientField) => ({
     key: field.id,
     label: field.label,
     kind: field.type,
@@ -463,9 +501,9 @@ function WorkspaceClientsPage() {
   const seededSorting = sortingFromSearch(search, [...SORTABLE_CLIENT_KEYS, ...customFields.map((field) => field.key)])
   const seededColumnFilters = columnFiltersFromSearch(search)
   const seededPagination: PaginationState = {
-    pageIndex: data.status === 'ok' ? Math.max(0, data.clients.page - 1) : Math.max(0, (search.page ?? 1) - 1),
+    pageIndex: data.status === 'ok' ? Math.max(0, data.page - 1) : Math.max(0, (search.page ?? 1) - 1),
     // Go limit is 1..100 (default 50); no Infinity/"all rows" spelling here.
-    pageSize: search.limit ?? (data.status === 'ok' ? data.clients.limit : 50),
+    pageSize: search.limit ?? (data.status === 'ok' ? data.limit : 50),
   }
   // State is seeded from URL search and synced back to the same params.
   // Native <a> sort/pagination links and GET filter forms stay primary
@@ -503,8 +541,8 @@ function WorkspaceClientsPage() {
   }
   const table = useServerTable({
     columns: tableColumns,
-    data: data.status === 'ok' ? data.clients.clients : [],
-    rowCount: data.status === 'ok' ? data.clients.total : 0,
+    data: data.status === 'ok' ? data.rows : [],
+    rowCount: data.status === 'ok' ? data.total : 0,
     sorting: seededSorting,
     columnFilters: seededColumnFilters,
     globalFilter: search.q || undefined,
@@ -561,7 +599,7 @@ function WorkspaceClientsPage() {
     )
   }
 
-  const context = data.clients
+  const context = data.context
   const workspaceId = context.workspaceId
   const base = `/workspaces/${workspaceId}`
   const pagePath = `${base}/clients`
