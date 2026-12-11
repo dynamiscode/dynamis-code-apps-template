@@ -6,7 +6,7 @@ import { Button, buttonVariants } from '../../../../../components/ui/button'
 import { handleFileNativePost } from '../../../../../server/file-native'
 import { Input } from '../../../../../components/ui/input'
 import { withCommonLabels, useLocale } from '../../../../../lib/locale'
-import { RoutePending } from '../../../../../lib/route-boundaries'
+import { RoutePending, InvalidIdScreen } from '../../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../../lib/status-screen'
 import { throwSignedOut } from '../../../../../lib/auth-redirects'
 import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
@@ -124,7 +124,7 @@ function FileVersionsPage() {
   // whose options the loader already prefetched through
   // queryClient.query (mandatory, awaited).
   if (!Number.isInteger(workspaceIdNum) || workspaceIdNum <= 0 || params.fileId.length === 0) {
-    return loaderData.status === 'denied' ? <DeniedScreen title={labels.denied} body={labels.deniedBody} /> : null
+    return loaderData.status === 'denied' ? <InvalidIdScreen title={labels.denied} body={labels.deniedBody} /> : null
   }
   return <FileVersionsContent workspaceIdNum={workspaceIdNum} loaderData={loaderData} />
 }
@@ -166,7 +166,7 @@ function FileVersionsContent({ workspaceIdNum, loaderData }: { workspaceIdNum: n
   useEffect(() => { if (notice) successRef.current?.focus() }, [notice])
 
   if (data.status === 'denied') {
-    return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
+    return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
   }
 
   const workspaceId = data.context.workspaceId

@@ -7,7 +7,7 @@ import { copyFile, fileCopyOptions, type FileCopyLoadResult } from '../../../../
 import { handleFileNativePost } from '../../../../../server/file-native'
 import { Button, buttonVariants } from '../../../../../components/ui/button'
 import { withCommonLabels, useLocale } from '../../../../../lib/locale'
-import { RoutePending } from '../../../../../lib/route-boundaries'
+import { RoutePending, InvalidIdScreen } from '../../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../../lib/status-screen'
 import { throwSignedOut } from '../../../../../lib/auth-redirects'
 
@@ -99,7 +99,7 @@ function FileCopyPage() {
   // options the loader already prefetched through queryClient.query
   // (mandatory, awaited).
   if (!Number.isInteger(workspaceIdNum) || workspaceIdNum <= 0 || params.fileId.length === 0) {
-    return loaderData.status === 'denied' ? <DeniedScreen title={labels.denied} body={labels.deniedBody} /> : null
+    return loaderData.status === 'denied' ? <InvalidIdScreen title={labels.denied} body={labels.deniedBody} /> : null
   }
   return <FileCopyContent workspaceIdNum={workspaceIdNum} loaderData={loaderData} />
 }
@@ -137,7 +137,7 @@ function FileCopyContent({ workspaceIdNum, loaderData }: { workspaceIdNum: numbe
   useEffect(() => { if (phase === 'ready') successRef.current?.focus() }, [phase])
 
   if (data.status === 'denied') {
-    return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
+    return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
   }
 
   const workspaceId = data.status === 'ok' ? data.context.workspaceId : Number(params.workspaceId)

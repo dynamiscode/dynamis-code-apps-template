@@ -1,9 +1,9 @@
 import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
-import { getCookies, getRequestHeader } from '@tanstack/react-start/server'
 
 import type { PostSelectView, Problem, UpdateWorkspaceGeneralSettingsRequest, UpdateWorkspaceNotificationPreferenceRequest, WorkspaceGeneralSettings } from './private-ui-types'
-import { loadAuthedGet, mutateAuthed, sessionCookieName } from './private-ui'
+import { loadAuthedGet, mutateAuthed } from './private-ui'
+import type { PrivateUIContext } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -48,12 +48,7 @@ export function workspaceGeneralSettingsOptions(query: { workspaceId: number }) 
 
 export type UpdateWorkspaceGeneralResult = { status: number; general: WorkspaceGeneralSettings | null; problem: Problem | null }
 
-async function patchGeneral(path: string, body: UpdateWorkspaceGeneralSettingsRequest | UpdateWorkspaceNotificationPreferenceRequest, csrf: string): Promise<UpdateWorkspaceGeneralResult> {
-  const context = {
-    session: getCookies()[sessionCookieName],
-    origin: getRequestHeader('origin'),
-    requestId: getRequestHeader('x-request-id'),
-  }
+async function patchGeneral(context: PrivateUIContext, path: string, body: UpdateWorkspaceGeneralSettingsRequest | UpdateWorkspaceNotificationPreferenceRequest, csrf: string): Promise<UpdateWorkspaceGeneralResult> {
   const outcome = await mutateAuthed<WorkspaceGeneralSettings>(
     context,
     { path, method: 'PATCH', csrf, body },
@@ -64,14 +59,14 @@ async function patchGeneral(path: string, body: UpdateWorkspaceGeneralSettingsRe
 
 export const updateWorkspaceGeneralSettings = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: UpdateWorkspaceGeneralSettingsRequest & { workspaceId: number; csrf: string }) => input)
-  .handler(async ({ data }): Promise<UpdateWorkspaceGeneralResult> => {
+  .handler(async ({ data, context }): Promise<UpdateWorkspaceGeneralResult> => {
     const { workspaceId, csrf, ...body } = data
-    return patchGeneral(`/_internal/ui/v1/workspaces/${workspaceId}/settings/general`, body, csrf)
+    return patchGeneral(context, `/_internal/ui/v1/workspaces/${workspaceId}/settings/general`, body, csrf)
   })
 
 export const updateWorkspaceGeneralNotificationPreference = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: UpdateWorkspaceNotificationPreferenceRequest & { workspaceId: number; csrf: string }) => input)
-  .handler(async ({ data }): Promise<UpdateWorkspaceGeneralResult> => {
+  .handler(async ({ data, context }): Promise<UpdateWorkspaceGeneralResult> => {
     const { workspaceId, csrf, ...body } = data
-    return patchGeneral(`/_internal/ui/v1/workspaces/${workspaceId}/settings/general/notification-preferences`, body, csrf)
+    return patchGeneral(context, `/_internal/ui/v1/workspaces/${workspaceId}/settings/general/notification-preferences`, body, csrf)
   })

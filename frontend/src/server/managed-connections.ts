@@ -1,5 +1,4 @@
 import { createServerFn } from '@tanstack/react-start'
-import { getCookies, getRequestHeader } from '@tanstack/react-start/server'
 import { queryOptions } from '@tanstack/react-query'
 
 import type {
@@ -8,7 +7,8 @@ import type {
   MutationOutcome,
   Problem,
 } from './private-ui-types'
-import { clearSessionOn401, fetchAuthed, mutateAuthed, readProblem, sessionCookieName } from './private-ui'
+import { clearSessionOn401, fetchAuthed, mutateAuthed, readProblem } from './private-ui'
+import type { PrivateUIContext } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -74,14 +74,10 @@ export function managedConnectionsOptions(query: { workspaceId: number; targetId
 export type ManagedConnectionOutcome = MutationOutcome<ManagedConnectionMutationResult>
 
 const mutateConnection = async (
+  context: PrivateUIContext,
   data: { workspaceId: number; targetId: number; reviewToken: string; csrf: string },
   action: 'apply' | 'remove',
 ): Promise<ManagedConnectionOutcome> => {
-  const context = {
-    session: getCookies()[sessionCookieName],
-    origin: getRequestHeader('origin'),
-    requestId: getRequestHeader('x-request-id'),
-  }
   return mutateAuthed<ManagedConnectionMutationResult>(
     context,
     { path: `${connectionsPath(data.workspaceId, data.targetId)}/${action}`, csrf: data.csrf, body: { reviewToken: data.reviewToken } },
@@ -91,8 +87,8 @@ const mutateConnection = async (
 
 export const applyManagedConnection = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; targetId: number; reviewToken: string; csrf: string }) => input)
-  .handler(async ({ data }): Promise<ManagedConnectionOutcome> => mutateConnection(data, 'apply'))
+  .handler(async ({ data, context }): Promise<ManagedConnectionOutcome> => mutateConnection(context, data, 'apply'))
 
 export const removeManagedConnection = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; targetId: number; reviewToken: string; csrf: string }) => input)
-  .handler(async ({ data }): Promise<ManagedConnectionOutcome> => mutateConnection(data, 'remove'))
+  .handler(async ({ data, context }): Promise<ManagedConnectionOutcome> => mutateConnection(context, data, 'remove'))

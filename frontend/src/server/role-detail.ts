@@ -1,9 +1,9 @@
 import { createServerFn } from '@tanstack/react-start'
-import { getCookies, getRequestHeader } from '@tanstack/react-start/server'
 import { queryOptions } from '@tanstack/react-query'
 
 import type { Problem, RoleChangeRequest, RoleDetailApplyResult, RoleDetailContext, RoleDetailImpact } from './private-ui-types'
-import { loadAuthedGet, mutateAuthed, sessionCookieName } from './private-ui'
+import { loadAuthedGet, mutateAuthed } from './private-ui'
+import type { PrivateUIContext } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -64,17 +64,13 @@ export type RoleChangeResult<T> = {
 }
 
 async function postRoleChange<T>(
+  context: PrivateUIContext,
   workspaceId: number,
   roleId: string,
   csrf: string,
   body: RoleChangeRequest,
   action: 'preview' | 'apply',
 ): Promise<RoleChangeResult<T>> {
-  const context = {
-    session: getCookies()[sessionCookieName],
-    origin: getRequestHeader('origin'),
-    requestId: getRequestHeader('x-request-id'),
-  }
   const outcome = await mutateAuthed<T>(
     context,
     { path: `${roleDetailPath(workspaceId, roleId)}/${action}`, csrf, body },
@@ -85,14 +81,14 @@ async function postRoleChange<T>(
 
 export const previewRoleChange = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: RoleChangeRequest & { workspaceId: number; roleId: string; csrf: string }) => input)
-  .handler(async ({ data }): Promise<RoleChangeResult<RoleDetailImpact>> => {
+  .handler(async ({ data, context }): Promise<RoleChangeResult<RoleDetailImpact>> => {
     const { workspaceId, roleId, csrf, ...body } = data
-    return postRoleChange<RoleDetailImpact>(workspaceId, roleId, csrf, body, 'preview')
+    return postRoleChange<RoleDetailImpact>(context, workspaceId, roleId, csrf, body, 'preview')
   })
 
 export const applyRoleChange = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: RoleChangeRequest & { workspaceId: number; roleId: string; csrf: string }) => input)
-  .handler(async ({ data }): Promise<RoleChangeResult<RoleDetailApplyResult>> => {
+  .handler(async ({ data, context }): Promise<RoleChangeResult<RoleDetailApplyResult>> => {
     const { workspaceId, roleId, csrf, ...body } = data
-    return postRoleChange<RoleDetailApplyResult>(workspaceId, roleId, csrf, body, 'apply')
+    return postRoleChange<RoleDetailApplyResult>(context, workspaceId, roleId, csrf, body, 'apply')
   })

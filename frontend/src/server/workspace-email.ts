@@ -1,22 +1,16 @@
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
-import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
+import { getCookies } from '@tanstack/react-start/server'
 import type { PostSelectView, Problem, UpdateWorkspaceEmailSettingsRequest, WorkspaceEmailSettings } from './private-ui-types'
 import { fetchAuthed, loadAuthedGet, mutateAuthed, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
 export type WorkspaceEmailLoadResult = PostSelectView<{ email: WorkspaceEmailSettings; csrf: string | null }>
 
-export const loadWorkspaceEmailSettings = createServerFn({ method: 'GET' })
+export const loadWorkspaceEmailSettings = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number }) => input)
-  .handler(async ({ data }): Promise<WorkspaceEmailLoadResult> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
-    const cookies = getCookies()
-    const context = {
-      session: cookies[sessionCookieName],
-      origin: getRequestHeader('origin'),
-      requestId: getRequestHeader('x-request-id'),
-    }
+  .handler(async ({ data, context }): Promise<WorkspaceEmailLoadResult> => {
     const result = await loadAuthedGet<WorkspaceEmailSettings>(
       context,
       {
@@ -27,7 +21,7 @@ export const loadWorkspaceEmailSettings = createServerFn({ method: 'GET' })
       { onUnauthorized: () => clearSessionCookies() },
     )
     if (result.status !== 'ok') return result
-    return { status: 'ok', email: result.data, csrf: cookies[csrfCookieName] ?? null }
+    return { status: 'ok', email: result.data, csrf: context.csrfCookie }
   })
 
 // QUERY-11: component-facing shape after select. The cache stores the raw
@@ -53,16 +47,10 @@ export function workspaceEmailSettingsOptions(query: { workspaceId: number }) {
 
 export type UpdateWorkspaceEmailResult = { status: number; email: WorkspaceEmailSettings | null; problem: Problem | null }
 
-export const updateWorkspaceEmailSettings = createServerFn({ method: 'POST' })
+export const updateWorkspaceEmailSettings = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: UpdateWorkspaceEmailSettingsRequest & { workspaceId: number; csrf: string }) => input)
-  .handler(async ({ data }): Promise<UpdateWorkspaceEmailResult> => {
+  .handler(async ({ data, context }): Promise<UpdateWorkspaceEmailResult> => {
     const { workspaceId, csrf, ...body } = data
-    setResponseHeader('Cache-Control', 'private, no-store')
-    const context = {
-      session: getCookies()[sessionCookieName],
-      origin: getRequestHeader('origin'),
-      requestId: getRequestHeader('x-request-id'),
-    }
     const outcome = await mutateAuthed<WorkspaceEmailSettings>(
       context,
       { path: `/_internal/ui/v1/workspaces/${workspaceId}/settings/email`, method: 'PATCH', csrf, body },

@@ -1,5 +1,4 @@
 import { createServerFn } from '@tanstack/react-start'
-import { getCookies, getRequestHeader } from '@tanstack/react-start/server'
 import { queryOptions } from '@tanstack/react-query'
 
 import type {
@@ -11,7 +10,8 @@ import type {
   WorkspaceMember,
   WorkspaceMembersContext,
 } from './private-ui-types'
-import { loadAuthedGet, mutateAuthed, sessionCookieName } from './private-ui'
+import { loadAuthedGet, mutateAuthed } from './private-ui'
+import type { PrivateUIContext } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -106,15 +106,11 @@ export function workspaceMembersOptions(query: WorkspaceMembersQuery) {
 export type WorkspaceMemberActionOutcome = MutationOutcome<MemberActionResult>
 
 async function postMemberAction(
+  context: PrivateUIContext,
   path: string,
   body: UpdateWorkspaceMemberRoleRequest | RemoveWorkspaceMemberRequest,
   csrf: string,
 ): Promise<WorkspaceMemberActionOutcome> {
-  const context = {
-    session: getCookies()[sessionCookieName],
-    origin: getRequestHeader('origin'),
-    requestId: getRequestHeader('x-request-id'),
-  }
   return mutateAuthed<MemberActionResult>(
     context,
     { path, csrf, body },
@@ -126,14 +122,14 @@ export const changeWorkspaceMemberRole = createServerFn({ method: 'POST' }).midd
   .validator(
     (input: { workspaceId: number; body: UpdateWorkspaceMemberRoleRequest; csrf: string }) => input,
   )
-  .handler(async ({ data }): Promise<WorkspaceMemberActionOutcome> =>
-    postMemberAction(`${membersBase(data.workspaceId)}/role`, data.body, data.csrf),
+  .handler(async ({ data, context }): Promise<WorkspaceMemberActionOutcome> =>
+    postMemberAction(context, `${membersBase(data.workspaceId)}/role`, data.body, data.csrf),
   )
 
 export const removeWorkspaceMember = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator(
     (input: { workspaceId: number; body: RemoveWorkspaceMemberRequest; csrf: string }) => input,
   )
-  .handler(async ({ data }): Promise<WorkspaceMemberActionOutcome> =>
-    postMemberAction(`${membersBase(data.workspaceId)}/remove`, data.body, data.csrf),
+  .handler(async ({ data, context }): Promise<WorkspaceMemberActionOutcome> =>
+    postMemberAction(context, `${membersBase(data.workspaceId)}/remove`, data.body, data.csrf),
   )

@@ -1,6 +1,5 @@
 import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
-import { getCookies, getRequestHeader } from '@tanstack/react-start/server'
 
 import type {
   CreateWorkspaceInvitationRequest,
@@ -11,7 +10,8 @@ import type {
   PostSelectView,
   WorkspaceInvitationsContext,
 } from './private-ui-types'
-import { fetchAuthed, loadPrivateGet, peekAvailable, privateMutation, sessionCookieName } from './private-ui'
+import { fetchAuthed, loadPrivateGet, peekAvailable, privateMutation } from './private-ui'
+import type { PrivateUIContext } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -77,6 +77,7 @@ export function workspaceInvitationsOptions(query: { workspaceId: number }) {
 export type WorkspaceInvitationOutcome = MutationOutcome<WorkspaceInvitationResult, WorkspaceInvitationProblem>
 
 async function invitationPost(
+  context: PrivateUIContext,
   path: string,
   csrf: string,
   body: CreateWorkspaceInvitationRequest | { invitationId: string; confirm?: boolean },
@@ -84,7 +85,7 @@ async function invitationPost(
   const outcome = await privateMutation<WorkspaceInvitationResult>(
     () =>
       fetchAuthed(
-        { session: getCookies()[sessionCookieName], origin: getRequestHeader('origin'), requestId: getRequestHeader('x-request-id') },
+        context,
         { path, method: 'POST', csrf, body: JSON.stringify(body) },
       ),
     { onUnauthorized: () => clearSessionCookies() },
@@ -94,8 +95,8 @@ async function invitationPost(
 
 export const createWorkspaceInvitation = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; body: CreateWorkspaceInvitationRequest; csrf: string }) => input)
-  .handler(async ({ data }): Promise<WorkspaceInvitationOutcome> =>
-    invitationPost(`${invitationsPath(data.workspaceId)}/create`, data.csrf, data.body),
+  .handler(async ({ data, context }): Promise<WorkspaceInvitationOutcome> =>
+    invitationPost(context, `${invitationsPath(data.workspaceId)}/create`, data.csrf, data.body),
   )
 
 export type WorkspaceInvitationCheckResult = { email: string; available: boolean }
@@ -105,10 +106,10 @@ export type WorkspaceInvitationCheckResult = { email: string; available: boolean
 // blocks on a peek failure; submit-time validation stays authoritative.
 export const checkWorkspaceInvitation = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; email: string; replaceInvitationId?: string; csrf: string }) => input)
-  .handler(async ({ data }): Promise<{ available: boolean }> =>
+  .handler(async ({ data, context }): Promise<{ available: boolean }> =>
     peekAvailable(() =>
       fetchAuthed(
-        { session: getCookies()[sessionCookieName], origin: getRequestHeader('origin'), requestId: getRequestHeader('x-request-id') },
+        context,
         {
           path: `${invitationsPath(data.workspaceId)}/check`,
           method: 'POST',
@@ -122,14 +123,14 @@ export const checkWorkspaceInvitation = createServerFn({ method: 'POST' }).middl
 
 export const resendWorkspaceInvitation = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; invitationId: string; csrf: string }) => input)
-  .handler(async ({ data }): Promise<WorkspaceInvitationOutcome> =>
-    invitationPost(`${invitationsPath(data.workspaceId)}/resend`, data.csrf, { invitationId: data.invitationId }),
+  .handler(async ({ data, context }): Promise<WorkspaceInvitationOutcome> =>
+    invitationPost(context, `${invitationsPath(data.workspaceId)}/resend`, data.csrf, { invitationId: data.invitationId }),
   )
 
 export const revokeWorkspaceInvitation = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; invitationId: string; confirm: boolean; csrf: string }) => input)
-  .handler(async ({ data }): Promise<WorkspaceInvitationOutcome> =>
-    invitationPost(`${invitationsPath(data.workspaceId)}/revoke`, data.csrf, {
+  .handler(async ({ data, context }): Promise<WorkspaceInvitationOutcome> =>
+    invitationPost(context, `${invitationsPath(data.workspaceId)}/revoke`, data.csrf, {
       invitationId: data.invitationId,
       confirm: data.confirm,
     }),

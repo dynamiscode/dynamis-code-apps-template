@@ -1,6 +1,5 @@
 import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
-import { getCookies, getRequestHeader } from '@tanstack/react-start/server'
 
 import type {
   CreateWorkspaceAPITokenRequest,
@@ -10,7 +9,8 @@ import type {
   WorkspaceAPITokenValidationProblem,
   WorkspaceAPITokensContext,
 } from './private-ui-types'
-import { loadAuthedGet, mutateAuthed, sessionCookieName } from './private-ui'
+import { loadAuthedGet, mutateAuthed } from './private-ui'
+import type { PrivateUIContext } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -63,15 +63,11 @@ export function workspaceAPITokensOptions(query: { workspaceId: number }) {
 export type WorkspaceAPITokenOutcome = MutationOutcome<WorkspaceAPITokenResult, WorkspaceAPITokenProblem>
 
 async function tokenPost(
+  context: PrivateUIContext,
   path: string,
   csrf: string,
   body: CreateWorkspaceAPITokenRequest | { tokenId: string; confirm?: boolean },
 ): Promise<WorkspaceAPITokenOutcome> {
-  const context = {
-    session: getCookies()[sessionCookieName],
-    origin: getRequestHeader('origin'),
-    requestId: getRequestHeader('x-request-id'),
-  }
   const outcome = await mutateAuthed<WorkspaceAPITokenResult>(
     context,
     { path, csrf, body },
@@ -82,14 +78,14 @@ async function tokenPost(
 
 export const createWorkspaceAPIToken = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; body: CreateWorkspaceAPITokenRequest; csrf: string }) => input)
-  .handler(async ({ data }): Promise<WorkspaceAPITokenOutcome> =>
-    tokenPost(`${tokensPath(data.workspaceId)}/create`, data.csrf, data.body),
+  .handler(async ({ data, context }): Promise<WorkspaceAPITokenOutcome> =>
+    tokenPost(context, `${tokensPath(data.workspaceId)}/create`, data.csrf, data.body),
   )
 
 export const revokeWorkspaceAPIToken = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; tokenId: string; confirm: boolean; csrf: string }) => input)
-  .handler(async ({ data }): Promise<WorkspaceAPITokenOutcome> =>
-    tokenPost(`${tokensPath(data.workspaceId)}/revoke`, data.csrf, {
+  .handler(async ({ data, context }): Promise<WorkspaceAPITokenOutcome> =>
+    tokenPost(context, `${tokensPath(data.workspaceId)}/revoke`, data.csrf, {
       tokenId: data.tokenId,
       confirm: data.confirm,
     }),

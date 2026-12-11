@@ -1,6 +1,5 @@
 import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
-import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type {
   CreateNewClientRequest,
   CreateNewClientResult,
@@ -9,8 +8,8 @@ import type {
   NewClientValidationProblem,
   PostSelectView,
 } from './private-ui-types'
-import { loadAuthedGet, mutateAuthed, csrfCookieName, sessionCookieName } from './private-ui'
-import type { PrivateUIContext } from './private-ui'
+import { loadAuthedGet, mutateAuthed } from './private-ui'
+import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
 export type NewClientLoadResult = PostSelectView<{ context: NewClientContext; csrf: string | null }>
@@ -18,16 +17,9 @@ export type NewClientLoadResult = PostSelectView<{ context: NewClientContext; cs
 const newClientPath = (workspaceId: number) =>
   `/_internal/ui/v1/workspaces/${workspaceId}/clients/new`
 
-export const loadNewClient = createServerFn({ method: 'GET' })
+export const loadNewClient = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number }) => input)
-  .handler(async ({ data }): Promise<NewClientLoadResult> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
-    const cookies = getCookies()
-    const context: PrivateUIContext = {
-      session: cookies[sessionCookieName],
-      origin: undefined,
-      requestId: getRequestHeader('x-request-id'),
-    }
+  .handler(async ({ data, context }): Promise<NewClientLoadResult> => {
     const result = await loadAuthedGet<NewClientContext>(
       context,
       {
@@ -41,7 +33,7 @@ export const loadNewClient = createServerFn({ method: 'GET' })
     return {
       status: 'ok',
       context: result.data,
-      csrf: cookies[csrfCookieName] ?? null,
+      csrf: context.csrfCookie,
     }
   })
 
@@ -80,15 +72,9 @@ export function newClientOptions(query: { workspaceId: number }) {
 
 export type NewClientOutcome = MutationOutcome<CreateNewClientResult, NewClientValidationProblem>
 
-export const createNewClient = createServerFn({ method: 'POST' })
+export const createNewClient = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; body: CreateNewClientRequest; csrf: string }) => input)
-  .handler(async ({ data }): Promise<NewClientOutcome> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
-    const context: PrivateUIContext = {
-      session: getCookies()[sessionCookieName],
-      origin: getRequestHeader('origin'),
-      requestId: getRequestHeader('x-request-id'),
-    }
+  .handler(async ({ data, context }): Promise<NewClientOutcome> => {
     const outcome = await mutateAuthed<CreateNewClientResult>(
       context,
       { path: newClientPath(data.workspaceId), csrf: data.csrf, body: data.body },

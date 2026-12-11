@@ -1,16 +1,12 @@
 import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 
-import type { AuditHistoryContext, AuditHistoryEvent } from './private-ui-types'
+import type { AuditHistoryContext, AuditHistoryEvent, PostSelectView } from './private-ui-types'
 import { clearSessionOn401, fetchAuthed, readProblem } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
-export type WorkspaceAuditHistoryLoadResult =
-  | { status: 'ok'; audit: AuditHistoryContext }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
-  | { status: 'unavailable' }
+export type WorkspaceAuditHistoryLoadResult = PostSelectView<{ audit: AuditHistoryContext }, 'unavailable'>
 
 export const loadWorkspaceAuditHistory = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number }) => input)

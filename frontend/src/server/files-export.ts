@@ -1,19 +1,19 @@
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
-import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
+import { getCookies, getRequestHeader } from '@tanstack/react-start/server'
 import type { FilesExportPage } from './private-ui-types'
 import { clearSessionOn401, fetchAuthed, privateUIFetch, sessionCookieName } from './private-ui'
+import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
 type ExportPage = FilesExportPage
 type ExportResult = { status: 'ok'; page: ExportPage } | { status: 'signed-out' | 'denied' | 'unavailable' | 'invalid' }
 
-export const loadFilesExport = createServerFn({ method: 'GET' })
+export const loadFilesExport = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; page: string }) => input)
-  .handler(async ({ data }): Promise<ExportResult> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
+  .handler(async ({ data, context }): Promise<ExportResult> => {
     const response = await fetchAuthed(
-      { session: getCookies()[sessionCookieName], origin: undefined, requestId: getRequestHeader('x-request-id') },
+      context,
       { path: `/_internal/ui/v1/workspaces/${data.workspaceId}/settings/files/export?page=${encodeURIComponent(data.page)}`, method: 'GET' },
     )
     if (clearSessionOn401(response, clearSessionCookies)) return { status: 'signed-out' }

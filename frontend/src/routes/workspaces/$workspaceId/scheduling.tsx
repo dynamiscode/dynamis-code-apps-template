@@ -33,8 +33,7 @@ import type {
 } from '../../../server/private-ui-types'
 import { handleSchedulingCreate } from '../../../server/scheduling-form'
 import { withCommonLabels, useLocale } from '../../../lib/locale'
-import { RoutePending, RouteError } from '../../../lib/route-boundaries'
-import { DeniedScreen } from '../../../lib/status-screen'
+import { RoutePending, RouteError, InvalidIdScreen } from '../../../lib/route-boundaries'
 import { throwSignedOut } from '../../../lib/auth-redirects'
 import { headingPageClass, headingSectionClass } from '../../../lib/table-classes'
 
@@ -137,16 +136,19 @@ export const Route = createFileRoute('/workspaces/$workspaceId/scheduling')({
 type HoursRow = { weekday: string; start: string; end: string }
 
 function SchedulingPage() {
-  const loaderData = Route.useLoaderData()
   const params = Route.useParams()
   const workspaceIdNum = Number(params.workspaceId)
+  const locale = useLocale()
+  const labels = LABELS[locale]
   // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
-  // invalid-id case (never prefetched by the loader) branches to the
-  // loader-provided denied view here instead of querying. Valid ids
-  // render via SchedulingContent, whose options the loader already
-  // prefetched through queryClient.query (awaited, mandatory above).
+  // invalid-id guard renders here, before any loader-dependent render,
+  // instead of querying. The loader still early-returns the same
+  // 'denied' for invalid ids (untouched), so InvalidIdScreen shows
+  // exactly today's denied screen. Valid ids render via
+  // SchedulingContent, whose options the loader already prefetched
+  // through queryClient.query (awaited, mandatory above).
   if (!Number.isInteger(workspaceIdNum) || workspaceIdNum <= 0) {
-    return <SchedulingStatusView data={loaderData} />
+    return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
   }
   return <SchedulingContent workspaceIdNum={workspaceIdNum} />
 }
@@ -154,9 +156,6 @@ function SchedulingPage() {
 function SchedulingStatusView({ data }: { data: WorkspaceSchedulingView }) {
   const locale = useLocale()
   const labels = LABELS[locale]
-  if (data.status === 'denied') {
-    return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
-  }
   if (data.status === 'unavailable') {
     return (
       <main>
@@ -341,7 +340,10 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
   }, [context?.timeZone])
   useEffect(() => { setError(null); setNotice(search.saved ? labels.saved : null) }, [workspaceId, search.saved, labels.saved])
 
-  if (data.status === 'denied' || data.status === 'unavailable') {
+  if (data.status === 'denied') {
+    return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
+  }
+  if (data.status === 'unavailable') {
     return <SchedulingStatusView data={data} />
   }
 

@@ -1,6 +1,6 @@
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
-import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
+import { getCookies } from '@tanstack/react-start/server'
 import type {
   EngagementStageItem,
   EngagementStageLabelResult,
@@ -12,6 +12,8 @@ import type {
   ReorderEngagementStagesResult,
 } from './private-ui-types'
 import { clearSessionOn401, fetchAuthed, loadAuthedGet, mutateAuthed, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import type { PrivateUIContext } from './private-ui'
+import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
 export type EngagementStagesLoadResult = PostSelectView<{ context: EngagementStagesContext; csrf: string | null }>
@@ -19,17 +21,11 @@ export type EngagementStagesLoadResult = PostSelectView<{ context: EngagementSta
 const stagesPath = (workspaceId: number) =>
   `/_internal/ui/v1/workspaces/${workspaceId}/settings/engagement-stages`
 
-export const loadEngagementStages = createServerFn({ method: 'GET' })
+export const loadEngagementStages = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number }) => input)
-  .handler(async ({ data }): Promise<EngagementStagesLoadResult> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
-    const cookies = getCookies()
+  .handler(async ({ data, context }): Promise<EngagementStagesLoadResult> => {
     const result = await loadAuthedGet<EngagementStagesContext>(
-      {
-        session: cookies[sessionCookieName],
-        origin: getRequestHeader('origin'),
-        requestId: getRequestHeader('x-request-id'),
-      },
+      context,
       {
         path: stagesPath(data.workspaceId),
         deniedStatuses: [403, 404],
@@ -41,7 +37,7 @@ export const loadEngagementStages = createServerFn({ method: 'GET' })
     return {
       status: 'ok',
       context: result.data,
-      csrf: cookies[csrfCookieName] ?? null,
+      csrf: context.csrfCookie,
     }
   })
 
@@ -79,17 +75,13 @@ export type EngagementStageProblem = EngagementStageValidationProblem
 export type EngagementStageOutcome<T> = MutationOutcome<T, EngagementStageProblem>
 
 async function stagePost<T>(
+  context: PrivateUIContext,
   path: string,
   csrf: string,
   body: Record<string, unknown>,
 ): Promise<EngagementStageOutcome<T>> {
-  setResponseHeader('Cache-Control', 'private, no-store')
   const outcome = await mutateAuthed<T>(
-    {
-      session: getCookies()[sessionCookieName],
-      origin: getRequestHeader('origin'),
-      requestId: getRequestHeader('x-request-id'),
-    },
+    context,
     { path, csrf, body },
     { onUnauthorized: () => clearSessionCookies() },
   )
@@ -100,19 +92,19 @@ async function stagePost<T>(
   }
 }
 
-export const createEngagementStage = createServerFn({ method: 'POST' })
+export const createEngagementStage = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; name: string; kind: string; csrf: string }) => input)
-  .handler(async ({ data }): Promise<EngagementStageOutcome<EngagementStageResult>> =>
-    stagePost(stagesPath(data.workspaceId), data.csrf, { name: data.name, kind: data.kind }),
+  .handler(async ({ data, context }): Promise<EngagementStageOutcome<EngagementStageResult>> =>
+    stagePost(context, stagesPath(data.workspaceId), data.csrf, { name: data.name, kind: data.kind }),
   )
 
-export const setEngagementStageLabel = createServerFn({ method: 'POST' })
+export const setEngagementStageLabel = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; label: string; csrf: string }) => input)
-  .handler(async ({ data }): Promise<EngagementStageOutcome<EngagementStageLabelResult>> =>
-    stagePost(`${stagesPath(data.workspaceId)}/label`, data.csrf, { label: data.label }),
+  .handler(async ({ data, context }): Promise<EngagementStageOutcome<EngagementStageLabelResult>> =>
+    stagePost(context, `${stagesPath(data.workspaceId)}/label`, data.csrf, { label: data.label }),
   )
 
-export const reorderEngagementStages = createServerFn({ method: 'POST' })
+export const reorderEngagementStages = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator(
     (input: {
       workspaceId: number
@@ -125,8 +117,8 @@ export const reorderEngagementStages = createServerFn({ method: 'POST' })
       csrf: string
     }) => input,
   )
-  .handler(async ({ data }): Promise<EngagementStageOutcome<ReorderEngagementStagesResult>> =>
-    stagePost(`${stagesPath(data.workspaceId)}/reorder`, data.csrf, {
+  .handler(async ({ data, context }): Promise<EngagementStageOutcome<ReorderEngagementStagesResult>> =>
+    stagePost(context, `${stagesPath(data.workspaceId)}/reorder`, data.csrf, {
       stageId: data.stageId,
       kind: data.kind,
       beforeId: data.beforeId,
@@ -136,10 +128,10 @@ export const reorderEngagementStages = createServerFn({ method: 'POST' })
     }),
   )
 
-export const archiveEngagementStage = createServerFn({ method: 'POST' })
+export const archiveEngagementStage = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; stageId: string; confirm: boolean; csrf: string }) => input)
-  .handler(async ({ data }): Promise<EngagementStageOutcome<EngagementStageResult>> =>
-    stagePost(`${stagesPath(data.workspaceId)}/${encodeURIComponent(data.stageId)}/archive`, data.csrf, {
+  .handler(async ({ data, context }): Promise<EngagementStageOutcome<EngagementStageResult>> =>
+    stagePost(context, `${stagesPath(data.workspaceId)}/${encodeURIComponent(data.stageId)}/archive`, data.csrf, {
       confirm: data.confirm,
     }),
   )

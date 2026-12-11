@@ -1,5 +1,5 @@
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
-import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
+import { getCookies } from '@tanstack/react-start/server'
 import { queryOptions } from '@tanstack/react-query'
 import type {
   CancelWorkspaceDeletionResult,
@@ -10,6 +10,8 @@ import type {
   WorkspaceDeletionPreview,
 } from './private-ui-types'
 import { clearSessionOn401, fetchAuthed, loadAuthedGet, mutateAuthed, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import type { PrivateUIContext } from './private-ui'
+import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
 export type WorkspaceDeletionLoadResult =
@@ -18,16 +20,9 @@ export type WorkspaceDeletionLoadResult =
   | { status: 'denied' }
   | { status: 'blocked' }
 
-export const loadWorkspaceDeletion = createServerFn({ method: 'GET' })
+export const loadWorkspaceDeletion = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number }) => input)
-  .handler(async ({ data }): Promise<WorkspaceDeletionLoadResult> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
-    const cookies = getCookies()
-    const context = {
-      session: cookies[sessionCookieName],
-      origin: getRequestHeader('origin'),
-      requestId: getRequestHeader('x-request-id'),
-    }
+  .handler(async ({ data, context }): Promise<WorkspaceDeletionLoadResult> => {
     const result = await loadAuthedGet<WorkspaceDeletionPreview, false, { status: 'blocked' }>(
       context,
       {
@@ -40,7 +35,7 @@ export const loadWorkspaceDeletion = createServerFn({ method: 'GET' })
       { onUnauthorized: () => clearSessionCookies() },
     )
     if (result.status !== 'ok') return result
-    return { status: 'ok', preview: result.data, csrf: cookies[csrfCookieName] ?? null }
+    return { status: 'ok', preview: result.data, csrf: context.csrfCookie }
   })
 
 // QUERY-11: component-facing shape after select. The cache stores the raw
@@ -73,48 +68,43 @@ export function workspaceDeletionOptions(query: { workspaceId: number }) {
 export type WorkspaceDeletionOutcome<T> = MutationOutcome<T>
 
 async function deletionPost<T>(
+  context: PrivateUIContext,
   path: string,
   csrf: string,
   body: string | undefined,
 ): Promise<WorkspaceDeletionOutcome<T>> {
-  setResponseHeader('Cache-Control', 'private, no-store')
-  const context = {
-    session: getCookies()[sessionCookieName],
-    origin: getRequestHeader('origin'),
-    requestId: getRequestHeader('x-request-id'),
-  }
   return mutateAuthed<T>(context, { path, csrf, body }, { onUnauthorized: () => clearSessionCookies() })
 }
 
-export const deleteWorkspace = createServerFn({ method: 'POST' })
+export const deleteWorkspace = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; confirm: boolean; consequenceToken: string; csrf: string }) => input)
   .handler(
-    async ({ data }): Promise<WorkspaceDeletionOutcome<DeleteWorkspaceResult>> =>
-      deletionPost<DeleteWorkspaceResult>(
+    async ({ data, context }): Promise<WorkspaceDeletionOutcome<DeleteWorkspaceResult>> =>
+      deletionPost<DeleteWorkspaceResult>(context,
         `/_internal/ui/v1/workspaces/${data.workspaceId}/settings/deletion/delete`,
         data.csrf,
         JSON.stringify({ confirm: data.confirm, consequenceToken: data.consequenceToken }),
       ),
   )
 
-export const scheduleWorkspaceDeletion = createServerFn({ method: 'POST' })
+export const scheduleWorkspaceDeletion = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator(
     (input: { workspaceId: number; confirm: boolean; consequenceToken: string; at: string; csrf: string }) => input,
   )
   .handler(
-    async ({ data }): Promise<WorkspaceDeletionOutcome<ScheduleWorkspaceDeletionResult>> =>
-      deletionPost<ScheduleWorkspaceDeletionResult>(
+    async ({ data, context }): Promise<WorkspaceDeletionOutcome<ScheduleWorkspaceDeletionResult>> =>
+      deletionPost<ScheduleWorkspaceDeletionResult>(context,
         `/_internal/ui/v1/workspaces/${data.workspaceId}/settings/deletion/schedule`,
         data.csrf,
         JSON.stringify({ confirm: data.confirm, consequenceToken: data.consequenceToken, at: data.at }),
       ),
   )
 
-export const cancelWorkspaceDeletion = createServerFn({ method: 'POST' })
+export const cancelWorkspaceDeletion = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; csrf: string }) => input)
   .handler(
-    async ({ data }): Promise<WorkspaceDeletionOutcome<CancelWorkspaceDeletionResult>> =>
-      deletionPost<CancelWorkspaceDeletionResult>(
+    async ({ data, context }): Promise<WorkspaceDeletionOutcome<CancelWorkspaceDeletionResult>> =>
+      deletionPost<CancelWorkspaceDeletionResult>(context,
         `/_internal/ui/v1/workspaces/${data.workspaceId}/settings/deletion/cancel`,
         data.csrf,
         undefined,

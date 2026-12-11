@@ -1,35 +1,22 @@
 import { createServerFn } from '@tanstack/react-start'
-import { deleteCookie, getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
+import { deleteCookie } from '@tanstack/react-start/server'
 import type { Session } from './private-ui-types'
 import { clearSessionOn401, fetchAuthed, loadAuthedGet, readProblem, csrfCookieName, secureCookies, sessionCookieName } from './private-ui'
-import type { PrivateUIContext } from './private-ui'
+import { sessionMiddleware } from './middleware'
 
-export const loadCurrentSession = createServerFn({ method: 'GET' }).handler(async () => {
-  setResponseHeader('Cache-Control', 'private, no-store')
-  const cookies = getCookies()
-  const context: PrivateUIContext = {
-    session: cookies[sessionCookieName],
-    origin: undefined,
-    requestId: getRequestHeader('x-request-id'),
-  }
+export const loadCurrentSession = createServerFn({ method: 'GET' }).middleware([sessionMiddleware]).handler(async ({ context }) => {
   const result = await loadAuthedGet<Session>(
     context,
     { path: '/_internal/ui/v1/session', errorMessage: 'Unable to load session' },
     { onUnauthorized: () => clearSessionCookies() },
   )
   if (result.status !== 'ok') return { session: null, csrf: null }
-  return { session: result.data, csrf: cookies[csrfCookieName] ?? null }
+  return { session: result.data, csrf: context.csrfCookie }
 })
 
-export const setUserLocale = createServerFn({ method: 'POST' })
+export const setUserLocale = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { locale: string; csrf: string }) => input)
-  .handler(async ({ data }) => {
-    setResponseHeader('Cache-Control', 'private, no-store')
-    const context: PrivateUIContext = {
-      session: getCookies()[sessionCookieName],
-      origin: getRequestHeader('origin'),
-      requestId: getRequestHeader('x-request-id'),
-    }
+  .handler(async ({ data, context }) => {
     const response = await fetchAuthed(context, {
       path: '/_internal/ui/v1/account/locale',
       method: 'PATCH',

@@ -1,8 +1,8 @@
 import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
-import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type { MutationOutcome, PostSelectView, PresetInvitationContext, PresetInvitationRequest, PresetInvitationReviewResult, PresetInvitationSendRequest, PresetInvitationSendResult, PresetInvitationValidationProblem } from './private-ui-types'
-import { loadAuthedGet, mutateAuthed, csrfCookieName, sessionCookieName } from './private-ui'
+import { loadAuthedGet, mutateAuthed } from './private-ui'
+import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
 export type PresetProblem = PresetInvitationValidationProblem
@@ -12,16 +12,9 @@ export type PresetInvitationLoadResult = PostSelectView<{ context: PresetInvitat
 const basePath = (workspaceId: number) =>
   `/_internal/ui/v1/workspaces/${encodeURIComponent(workspaceId)}/settings/managed-workspaces/preset-invitations`
 
-export const loadPresetInvitation = createServerFn({ method: 'GET' })
+export const loadPresetInvitation = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number }) => input)
-  .handler(async ({ data }): Promise<PresetInvitationLoadResult> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
-    const cookies = getCookies()
-    const context = {
-      session: cookies[sessionCookieName],
-      origin: getRequestHeader('origin'),
-      requestId: getRequestHeader('x-request-id'),
-    }
+  .handler(async ({ data, context }): Promise<PresetInvitationLoadResult> => {
     const result = await loadAuthedGet<PresetInvitationContext>(
       context,
       {
@@ -32,7 +25,7 @@ export const loadPresetInvitation = createServerFn({ method: 'GET' })
       { onUnauthorized: () => clearSessionCookies() },
     )
     if (result.status !== 'ok') return result
-    return { status: 'ok', context: result.data, csrf: cookies[csrfCookieName] ?? null }
+    return { status: 'ok', context: result.data, csrf: context.csrfCookie }
   })
 
 // QUERY-11: component-facing shape after select. The cache stores the raw
@@ -56,15 +49,9 @@ export function presetInvitationOptions(query: { workspaceId: number }) {
 
 export type PresetReviewOutcome = MutationOutcome<PresetInvitationReviewResult, PresetProblem>
 
-export const reviewPresetInvitation = createServerFn({ method: 'POST' })
+export const reviewPresetInvitation = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; body: PresetInvitationRequest; csrf: string }) => input)
-  .handler(async ({ data }): Promise<PresetReviewOutcome> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
-    const context = {
-      session: getCookies()[sessionCookieName],
-      origin: getRequestHeader('origin'),
-      requestId: getRequestHeader('x-request-id'),
-    }
+  .handler(async ({ data, context }): Promise<PresetReviewOutcome> => {
     const outcome = await mutateAuthed<PresetInvitationReviewResult>(
       context,
       { path: `${basePath(data.workspaceId)}/review`, csrf: data.csrf, body: data.body },
@@ -75,15 +62,9 @@ export const reviewPresetInvitation = createServerFn({ method: 'POST' })
 
 export type PresetSendOutcome = MutationOutcome<PresetInvitationSendResult, PresetProblem>
 
-export const sendPresetInvitation = createServerFn({ method: 'POST' })
+export const sendPresetInvitation = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; body: PresetInvitationSendRequest; csrf: string }) => input)
-  .handler(async ({ data }): Promise<PresetSendOutcome> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
-    const context = {
-      session: getCookies()[sessionCookieName],
-      origin: getRequestHeader('origin'),
-      requestId: getRequestHeader('x-request-id'),
-    }
+  .handler(async ({ data, context }): Promise<PresetSendOutcome> => {
     const outcome = await mutateAuthed<PresetInvitationSendResult>(
       context,
       { path: `${basePath(data.workspaceId)}/send`, csrf: data.csrf, body: data.body },

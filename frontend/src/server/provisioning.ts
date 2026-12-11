@@ -1,6 +1,5 @@
 import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
-import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type {
   CreateProvisioningCredentialRequest,
   ProvisioningCredentialResult,
@@ -10,8 +9,9 @@ import type {
   PostSelectView,
   WorkspaceProvisioningContext,
 } from './private-ui-types'
-import { loadAuthedGet, mutateAuthed, csrfCookieName, sessionCookieName } from './private-ui'
+import { loadAuthedGet, mutateAuthed } from './private-ui'
 import type { PrivateUIContext } from './private-ui'
+import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
 export type WorkspaceProvisioningLoadResult = PostSelectView<{ context: WorkspaceProvisioningContext; csrf: string | null }>
@@ -19,16 +19,9 @@ export type WorkspaceProvisioningLoadResult = PostSelectView<{ context: Workspac
 const provisioningPath = (workspaceId: number) =>
   `/_internal/ui/v1/workspaces/${workspaceId}/settings/provisioning`
 
-export const loadWorkspaceProvisioning = createServerFn({ method: 'GET' })
+export const loadWorkspaceProvisioning = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number }) => input)
-  .handler(async ({ data }): Promise<WorkspaceProvisioningLoadResult> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
-    const cookies = getCookies()
-    const context: PrivateUIContext = {
-      session: cookies[sessionCookieName],
-      origin: undefined,
-      requestId: getRequestHeader('x-request-id'),
-    }
+  .handler(async ({ data, context }): Promise<WorkspaceProvisioningLoadResult> => {
     const result = await loadAuthedGet<WorkspaceProvisioningContext>(
       context,
       {
@@ -39,7 +32,7 @@ export const loadWorkspaceProvisioning = createServerFn({ method: 'GET' })
       { onUnauthorized: () => clearSessionCookies() },
     )
     if (result.status !== 'ok') return result
-    return { status: 'ok', context: result.data, csrf: cookies[csrfCookieName] ?? null }
+    return { status: 'ok', context: result.data, csrf: context.csrfCookie }
   })
 
 // QUERY-11: component-facing shape after select. The cache stores the raw
@@ -70,16 +63,11 @@ export type WorkspaceProvisioningOutcome = MutationOutcome<
 >
 
 async function provisioningPost(
+  context: PrivateUIContext,
   path: string,
   csrf: string,
   body: CreateProvisioningCredentialRequest | RevokeProvisioningCredentialRequest | SetProvisioningDefaultRoleRequest,
 ): Promise<WorkspaceProvisioningOutcome> {
-  setResponseHeader('Cache-Control', 'private, no-store')
-  const context: PrivateUIContext = {
-    session: getCookies()[sessionCookieName],
-    origin: getRequestHeader('origin'),
-    requestId: getRequestHeader('x-request-id'),
-  }
   const outcome = await mutateAuthed<ProvisioningCredentialResult>(
     context,
     { path, csrf, body },
@@ -88,20 +76,20 @@ async function provisioningPost(
   return { ...outcome, problem: outcome.problem as WorkspaceProvisioningOutcome['problem'] }
 }
 
-export const createProvisioningCredential = createServerFn({ method: 'POST' })
+export const createProvisioningCredential = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; body: CreateProvisioningCredentialRequest; csrf: string }) => input)
-  .handler(async ({ data }): Promise<WorkspaceProvisioningOutcome> =>
-    provisioningPost(`${provisioningPath(data.workspaceId)}/create`, data.csrf, data.body),
+  .handler(async ({ data, context }): Promise<WorkspaceProvisioningOutcome> =>
+    provisioningPost(context, `${provisioningPath(data.workspaceId)}/create`, data.csrf, data.body),
   )
 
-export const revokeProvisioningCredential = createServerFn({ method: 'POST' })
+export const revokeProvisioningCredential = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; body: RevokeProvisioningCredentialRequest; csrf: string }) => input)
-  .handler(async ({ data }): Promise<WorkspaceProvisioningOutcome> =>
-    provisioningPost(`${provisioningPath(data.workspaceId)}/revoke`, data.csrf, data.body),
+  .handler(async ({ data, context }): Promise<WorkspaceProvisioningOutcome> =>
+    provisioningPost(context, `${provisioningPath(data.workspaceId)}/revoke`, data.csrf, data.body),
   )
 
-export const setProvisioningDefaultRole = createServerFn({ method: 'POST' })
+export const setProvisioningDefaultRole = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; body: SetProvisioningDefaultRoleRequest; csrf: string }) => input)
-  .handler(async ({ data }): Promise<WorkspaceProvisioningOutcome> =>
-    provisioningPost(`${provisioningPath(data.workspaceId)}/default-role`, data.csrf, data.body),
+  .handler(async ({ data, context }): Promise<WorkspaceProvisioningOutcome> =>
+    provisioningPost(context, `${provisioningPath(data.workspaceId)}/default-role`, data.csrf, data.body),
   )

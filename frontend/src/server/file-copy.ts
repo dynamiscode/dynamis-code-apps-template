@@ -1,16 +1,12 @@
 import { queryOptions } from '@tanstack/react-query'
 import { createServerFn } from '@tanstack/react-start'
 
-import type { FileCopyContext, FileCopyResult, MutationOutcome, Problem } from './private-ui-types'
+import type { FileCopyContext, FileCopyResult, MutationOutcome, PostSelectView, Problem } from './private-ui-types'
 import { loadAuthedGet, mutateAuthed } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
-export type FileCopyLoadResult =
-  | { status: 'ok'; context: FileCopyContext; csrf: string | null }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
-  | { status: 'not-found' }
+export type FileCopyLoadResult = PostSelectView<{ context: FileCopyContext; csrf: string | null }, 'not-found'>
 
 const copyPath = (workspaceId: number, fileId: string) =>
   `/_internal/ui/v1/workspaces/${workspaceId}/files/${encodeURIComponent(fileId)}/copy`

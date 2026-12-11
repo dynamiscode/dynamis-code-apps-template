@@ -393,11 +393,19 @@ export type FilesExportPage = components['schemas']['FilesExportPage']
 // DC-V16 pilot: shared discriminants for load results and their post-select
 // views. Ok carries only the ok-branch payload (no status); signed-out and
 // denied stay bare — no payload is fabricated for them. MutationOutcome is
-// the POST counterpart; P defaults to the generic Problem.
-export type PostSelectView<Ok> =
+// the POST counterpart; P defaults to the generic Problem. Extra adds bare
+// extra-status branches (e.g. 'unavailable', 'not-found'); it distributes
+// over unions and collapses to never when omitted. SignedOutOnlyView is
+// the no-denied counterpart for resources whose only failure is signed-out.
+export type PostSelectView<Ok, Extra extends string = never> =
   | ({ status: 'ok' } & Ok)
   | { status: 'signed-out' }
   | { status: 'denied' }
+  | (Extra extends string ? { status: Extra } : never)
+
+export type SignedOutOnlyView<Ok> =
+  | ({ status: 'ok' } & Ok)
+  | { status: 'signed-out' }
 
 export type MutationOutcome<T, P = Problem> = {
   status: number

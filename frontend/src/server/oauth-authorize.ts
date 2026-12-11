@@ -3,6 +3,7 @@ import { queryOptions } from '@tanstack/react-query'
 import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type { OAuthAuthorizeContext, OAuthAuthorizeDecisionRequest, OAuthAuthorizeDecisionResult, Problem } from './private-ui-types'
 import { fetchAuthed, loadPrivateGet, privateMutation, csrfCookieName, sessionCookieName } from './private-ui'
+import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
 export type OAuthAuthorizeSearch = {
@@ -87,15 +88,14 @@ export type DecideOAuthAuthorizeResult = { status: number; redirectUrl: string |
 // Go rebuilds and returns the validated client redirect (authorization code
 // on approve, access_denied on deny). The browser only navigates to the URL
 // Go returned; it never builds a target from the request parameters.
-export const decideOAuthAuthorize = createServerFn({ method: 'POST' })
+export const decideOAuthAuthorize = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: OAuthAuthorizeDecisionRequest & { csrf: string }) => input)
-  .handler(async ({ data }): Promise<DecideOAuthAuthorizeResult> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
+  .handler(async ({ data, context }): Promise<DecideOAuthAuthorizeResult> => {
     const { csrf, ...body } = data
     const outcome = await privateMutation<OAuthAuthorizeDecisionResult>(
       () =>
         fetchAuthed(
-          { session: getCookies()[sessionCookieName], origin: getRequestHeader('origin'), requestId: getRequestHeader('x-request-id') },
+          context,
           {
           path: '/_internal/ui/v1/oauth/authorize',
           method: 'POST',

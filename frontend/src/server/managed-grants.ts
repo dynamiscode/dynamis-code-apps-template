@@ -1,6 +1,5 @@
 import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
-import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type {
   ManagementGrants,
   ManagedGrantsApplyResult,
@@ -9,7 +8,8 @@ import type {
   MutationOutcome,
   Problem,
 } from './private-ui-types'
-import { clearSessionOn401, fetchAuthed, mutateAuthed, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { clearSessionOn401, fetchAuthed, mutateAuthed, readProblem } from './private-ui'
+import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
 export type ManagedGrantsLoadResult =
@@ -21,16 +21,9 @@ export type ManagedGrantsLoadResult =
 const grantsPath = (workspaceId: number, targetId: number) =>
   `/_internal/ui/v1/workspaces/${workspaceId}/settings/managed-workspaces/${targetId}/grants`
 
-export const loadManagedGrants = createServerFn({ method: 'GET' })
+export const loadManagedGrants = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; targetId: number }) => input)
-  .handler(async ({ data }): Promise<ManagedGrantsLoadResult> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
-    const cookies = getCookies()
-    const context = {
-      session: cookies[sessionCookieName],
-      origin: getRequestHeader('origin'),
-      requestId: getRequestHeader('x-request-id'),
-    }
+  .handler(async ({ data, context }): Promise<ManagedGrantsLoadResult> => {
     const response = await fetchAuthed(context, {
       path: grantsPath(data.workspaceId, data.targetId),
       method: 'GET',
@@ -45,7 +38,7 @@ export const loadManagedGrants = createServerFn({ method: 'GET' })
     return {
       status: 'ok',
       context: (await response.json()) as ManagedGrantsContext,
-      csrf: cookies[csrfCookieName] ?? null,
+      csrf: context.csrfCookie,
     }
   })
 
@@ -78,15 +71,9 @@ export function managedGrantsOptions(query: { workspaceId: number; targetId: num
 export type ManagedGrantsPreviewOutcome =
   | { status: number; review: ManagedGrantsPreviewResult | null; problem: Problem | null }
 
-export const previewManagedGrants = createServerFn({ method: 'POST' })
+export const previewManagedGrants = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; targetId: number; revision: number; grants: ManagementGrants; csrf: string }) => input)
-  .handler(async ({ data }): Promise<ManagedGrantsPreviewOutcome> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
-    const context = {
-      session: getCookies()[sessionCookieName],
-      origin: getRequestHeader('origin'),
-      requestId: getRequestHeader('x-request-id'),
-    }
+  .handler(async ({ data, context }): Promise<ManagedGrantsPreviewOutcome> => {
     const outcome = await mutateAuthed<ManagedGrantsPreviewResult>(
       context,
       {
@@ -101,7 +88,7 @@ export const previewManagedGrants = createServerFn({ method: 'POST' })
 
 export type ManagedGrantsApplyOutcome = MutationOutcome<ManagedGrantsApplyResult>
 
-export const applyManagedGrants = createServerFn({ method: 'POST' })
+export const applyManagedGrants = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator(
     (input: {
       workspaceId: number
@@ -112,13 +99,7 @@ export const applyManagedGrants = createServerFn({ method: 'POST' })
       csrf: string
     }) => input,
   )
-  .handler(async ({ data }): Promise<ManagedGrantsApplyOutcome> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
-    const context = {
-      session: getCookies()[sessionCookieName],
-      origin: getRequestHeader('origin'),
-      requestId: getRequestHeader('x-request-id'),
-    }
+  .handler(async ({ data, context }): Promise<ManagedGrantsApplyOutcome> => {
     return mutateAuthed<ManagedGrantsApplyResult>(
       context,
       {

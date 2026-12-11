@@ -1,6 +1,5 @@
 import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
-import { getCookies, getRequestHeader } from '@tanstack/react-start/server'
 
 import type {
   ChangeExpenseCategoryResult,
@@ -9,7 +8,8 @@ import type {
   MutationOutcome,
   PostSelectView,
 } from './private-ui-types'
-import { fetchAuthed, loadPrivateGet, peekAvailable, privateMutation, sessionCookieName } from './private-ui'
+import { fetchAuthed, loadPrivateGet, peekAvailable, privateMutation } from './private-ui'
+import type { PrivateUIContext } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -75,6 +75,7 @@ export type ExpenseCategoryProblem = ExpenseCategoryValidationProblem
 export type ExpenseCategoryOutcome = MutationOutcome<ChangeExpenseCategoryResult, ExpenseCategoryProblem>
 
 async function categoryPost(
+  context: PrivateUIContext,
   path: string,
   csrf: string,
   body: { name: string } | Record<string, never>,
@@ -82,7 +83,7 @@ async function categoryPost(
   const outcome = await privateMutation<ChangeExpenseCategoryResult>(
     () =>
       fetchAuthed(
-        { session: getCookies()[sessionCookieName], origin: getRequestHeader('origin'), requestId: getRequestHeader('x-request-id') },
+        context,
         { path, method: 'POST', csrf, body: JSON.stringify(body) },
       ),
     { onUnauthorized: () => clearSessionCookies() },
@@ -101,10 +102,10 @@ export type ExpenseCategoryCheckResult = { name: string; available: boolean }
 // blocks on a peek failure; submit-time validation stays authoritative.
 export const checkExpenseCategory = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; name: string; categoryId?: string; csrf: string }) => input)
-  .handler(async ({ data }): Promise<{ available: boolean }> =>
+  .handler(async ({ data, context }): Promise<{ available: boolean }> =>
     peekAvailable(() =>
       fetchAuthed(
-        { session: getCookies()[sessionCookieName], origin: getRequestHeader('origin'), requestId: getRequestHeader('x-request-id') },
+        context,
         {
           path: `${categoriesPath(data.workspaceId)}/check`,
           method: 'POST',
@@ -118,14 +119,14 @@ export const checkExpenseCategory = createServerFn({ method: 'POST' }).middlewar
 
 export const createExpenseCategory = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; name: string; csrf: string }) => input)
-  .handler(async ({ data }): Promise<ExpenseCategoryOutcome> =>
-    categoryPost(categoriesPath(data.workspaceId), data.csrf, { name: data.name }),
+  .handler(async ({ data, context }): Promise<ExpenseCategoryOutcome> =>
+    categoryPost(context, categoriesPath(data.workspaceId), data.csrf, { name: data.name }),
   )
 
 export const renameExpenseCategory = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; categoryId: string; name: string; csrf: string }) => input)
-  .handler(async ({ data }): Promise<ExpenseCategoryOutcome> =>
-    categoryPost(
+  .handler(async ({ data, context }): Promise<ExpenseCategoryOutcome> =>
+    categoryPost(context,
       `${categoriesPath(data.workspaceId)}/${encodeURIComponent(data.categoryId)}/rename`,
       data.csrf,
       { name: data.name },
@@ -134,8 +135,8 @@ export const renameExpenseCategory = createServerFn({ method: 'POST' }).middlewa
 
 export const archiveExpenseCategory = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; categoryId: string; csrf: string }) => input)
-  .handler(async ({ data }): Promise<ExpenseCategoryOutcome> =>
-    categoryPost(
+  .handler(async ({ data, context }): Promise<ExpenseCategoryOutcome> =>
+    categoryPost(context,
       `${categoriesPath(data.workspaceId)}/${encodeURIComponent(data.categoryId)}/archive`,
       data.csrf,
       {},

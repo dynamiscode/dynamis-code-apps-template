@@ -1,7 +1,8 @@
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
-import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
+import { getCookies } from '@tanstack/react-start/server'
 import type { CreateWorkspaceRequest, CreateWorkspaceResponse } from './private-ui-types'
 import { clearSessionOn401, fetchAuthed, mutateAuthed, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
 export type CreateWorkspaceInput = CreateWorkspaceRequest & { csrf: string }
@@ -10,16 +11,10 @@ export type CreateWorkspaceResult =
   | { status: 'ok'; workspaceId: string }
   | { status: 'error'; detail: string }
 
-export const createWorkspace = createServerFn({ method: 'POST' })
+export const createWorkspace = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: CreateWorkspaceInput) => input)
-  .handler(async ({ data }): Promise<CreateWorkspaceResult> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
+  .handler(async ({ data, context }): Promise<CreateWorkspaceResult> => {
     const { csrf, ...body } = data
-    const context = {
-      session: getCookies()[sessionCookieName],
-      origin: getRequestHeader('origin'),
-      requestId: getRequestHeader('x-request-id'),
-    }
     const outcome = await mutateAuthed<CreateWorkspaceResponse>(
       context,
       { path: '/_internal/ui/v1/workspaces', csrf, body },

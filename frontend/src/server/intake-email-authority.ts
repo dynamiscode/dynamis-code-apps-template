@@ -1,5 +1,4 @@
 import { createServerFn } from '@tanstack/react-start'
-import { getCookies, getRequestHeader } from '@tanstack/react-start/server'
 import { queryOptions } from '@tanstack/react-query'
 
 import type {
@@ -7,7 +6,8 @@ import type {
   Problem,
   UpdateIntakeEmailAuthorityRequest,
 } from './private-ui-types'
-import { clearSessionOn401, fetchAuthed, mutateAuthed, readProblem, sessionCookieName } from './private-ui'
+import { clearSessionOn401, fetchAuthed, mutateAuthed, readProblem } from './private-ui'
+import type { PrivateUIContext } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -72,15 +72,11 @@ export type IntakeEmailAuthorityOutcome =
   | { status: number; context: IntakeEmailAuthorityContext | null; problem: Problem | null }
 
 async function authorityPost(
+  context: PrivateUIContext,
   path: string,
   csrf: string,
   body: UpdateIntakeEmailAuthorityRequest | Record<string, never>,
 ): Promise<IntakeEmailAuthorityOutcome> {
-  const context = {
-    session: getCookies()[sessionCookieName],
-    origin: getRequestHeader('origin'),
-    requestId: getRequestHeader('x-request-id'),
-  }
   const outcome = await mutateAuthed<IntakeEmailAuthorityContext>(
     context,
     { path, csrf, body },
@@ -91,18 +87,18 @@ async function authorityPost(
 
 export const saveIntakeEmailAuthority = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; body: UpdateIntakeEmailAuthorityRequest; csrf: string }) => input)
-  .handler(async ({ data }): Promise<IntakeEmailAuthorityOutcome> =>
-    authorityPost(`${authorityPath(data.workspaceId)}/save`, data.csrf, data.body),
+  .handler(async ({ data, context }): Promise<IntakeEmailAuthorityOutcome> =>
+    authorityPost(context, `${authorityPath(data.workspaceId)}/save`, data.csrf, data.body),
   )
 
 export const clearIntakeEmailAuthority = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; csrf: string }) => input)
-  .handler(async ({ data }): Promise<IntakeEmailAuthorityOutcome> =>
-    authorityPost(`${authorityPath(data.workspaceId)}/clear`, data.csrf, {}),
+  .handler(async ({ data, context }): Promise<IntakeEmailAuthorityOutcome> =>
+    authorityPost(context, `${authorityPath(data.workspaceId)}/clear`, data.csrf, {}),
   )
 
 export const retryIntakeEmailDeliveries = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; csrf: string }) => input)
-  .handler(async ({ data }): Promise<IntakeEmailAuthorityOutcome> =>
-    authorityPost(`${authorityPath(data.workspaceId)}/retry`, data.csrf, {}),
+  .handler(async ({ data, context }): Promise<IntakeEmailAuthorityOutcome> =>
+    authorityPost(context, `${authorityPath(data.workspaceId)}/retry`, data.csrf, {}),
   )

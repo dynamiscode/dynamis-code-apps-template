@@ -12,8 +12,7 @@ import { createNewClient, newClientOptions, type NewClientOutcome, type NewClien
 import { publicOrigin, csrfCookieName, sessionCookieName } from '../../../../server/private-ui'
 import { loadShellContext } from '../../../../server/shell'
 import { withCommonLabels, useLocale, type Locale } from '../../../../lib/locale'
-import { RoutePending } from '../../../../lib/route-boundaries'
-import { DeniedScreen } from '../../../../lib/status-screen'
+import { RoutePending, InvalidIdScreen } from '../../../../lib/route-boundaries'
 import { throwSignedOut } from '../../../../lib/auth-redirects'
 import { headingPageClass } from '../../../../lib/table-classes'
 
@@ -113,12 +112,14 @@ function NewClientPage() {
   const locale = useLocale()
   const labels = LABELS[locale]
   // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
-  // invalid-id case (never prefetched by the loader) branches to the
-  // loader-provided denied view here instead of querying. Valid ids
-  // render via NewClientContent, whose options the loader already
-  // prefetched through queryClient.query.
+  // invalid-id guard renders here, before any loader-dependent render,
+  // instead of querying. The loader still early-returns the same
+  // 'denied' for invalid ids (untouched), so InvalidIdScreen shows
+  // exactly today's denied screen. Valid ids render via
+  // NewClientContent, whose options the loader already prefetched
+  // through queryClient.query.
   if (!Number.isInteger(routeWorkspaceId) || routeWorkspaceId <= 0) {
-    return loaderData.status === 'denied' ? <DeniedScreen title={labels.denied} body={labels.deniedBody} /> : null
+    return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
   }
   return <NewClientContent workspaceIdNum={routeWorkspaceId} loaderData={loaderData} />
 }
@@ -221,7 +222,7 @@ function NewClientContent({ workspaceIdNum, loaderData }: { workspaceIdNum: numb
   }, [showDirtyWarning])
 
   if (data.status === 'denied') {
-    return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
+    return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
   }
 
   function guardDiscard(event: MouseEvent) {

@@ -1,6 +1,5 @@
 import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
-import { getCookies, getRequestHeader } from '@tanstack/react-start/server'
 
 import type {
   CreateMemberTokenRequest,
@@ -12,7 +11,8 @@ import type {
   UpdateMemberTokenScopesRequest,
   WorkspaceMemberTokensContext,
 } from './private-ui-types'
-import { loadAuthedGet, mutateAuthed, sessionCookieName } from './private-ui'
+import { loadAuthedGet, mutateAuthed } from './private-ui'
+import type { PrivateUIContext } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -64,15 +64,11 @@ export function workspaceMemberTokensOptions(query: { workspaceId: number; membe
 export type WorkspaceMemberTokenActionOutcome = MutationOutcome<MemberTokenActionResult>
 
 async function postMemberTokenAction(
+  context: PrivateUIContext,
   path: string,
   body: CreateMemberTokenRequest | UpdateMemberTokenScopesRequest | RevokeMemberTokenRequest,
   csrf: string,
 ): Promise<WorkspaceMemberTokenActionOutcome> {
-  const context = {
-    session: getCookies()[sessionCookieName],
-    origin: getRequestHeader('origin'),
-    requestId: getRequestHeader('x-request-id'),
-  }
   return mutateAuthed<MemberTokenActionResult>(
     context,
     { path, csrf, body },
@@ -84,22 +80,22 @@ export const createWorkspaceMemberToken = createServerFn({ method: 'POST' }).mid
   .validator(
     (input: { workspaceId: number; body: CreateMemberTokenRequest; csrf: string }) => input,
   )
-  .handler(async ({ data }): Promise<WorkspaceMemberTokenActionOutcome> =>
-    postMemberTokenAction(`${memberTokensBase(data.workspaceId)}/create`, data.body, data.csrf),
+  .handler(async ({ data, context }): Promise<WorkspaceMemberTokenActionOutcome> =>
+    postMemberTokenAction(context, `${memberTokensBase(data.workspaceId)}/create`, data.body, data.csrf),
   )
 
 export const updateWorkspaceMemberToken = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator(
     (input: { workspaceId: number; body: UpdateMemberTokenScopesRequest; csrf: string }) => input,
   )
-  .handler(async ({ data }): Promise<WorkspaceMemberTokenActionOutcome> =>
-    postMemberTokenAction(`${memberTokensBase(data.workspaceId)}/update`, data.body, data.csrf),
+  .handler(async ({ data, context }): Promise<WorkspaceMemberTokenActionOutcome> =>
+    postMemberTokenAction(context, `${memberTokensBase(data.workspaceId)}/update`, data.body, data.csrf),
   )
 
 export const revokeWorkspaceMemberToken = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator(
     (input: { workspaceId: number; body: RevokeMemberTokenRequest; csrf: string }) => input,
   )
-  .handler(async ({ data }): Promise<WorkspaceMemberTokenActionOutcome> =>
-    postMemberTokenAction(`${memberTokensBase(data.workspaceId)}/revoke`, data.body, data.csrf),
+  .handler(async ({ data, context }): Promise<WorkspaceMemberTokenActionOutcome> =>
+    postMemberTokenAction(context, `${memberTokensBase(data.workspaceId)}/revoke`, data.body, data.csrf),
   )

@@ -4,8 +4,7 @@ import { useSuspenseQuery } from '@tanstack/react-query'
 import type { HomeActivity, WorkspaceHome } from '../../../server/private-ui-types'
 import { workspaceHomeOptions, type WorkspaceHomeView } from '../../../server/workspace-home'
 import { createLabels, withCommonLabels, useLocale } from '../../../lib/locale'
-import { RoutePending } from '../../../lib/route-boundaries'
-import { DeniedScreen } from '../../../lib/status-screen'
+import { RoutePending, InvalidIdScreen } from '../../../lib/route-boundaries'
 import { headingPageClass, headingSectionClass } from '../../../lib/table-classes'
 import { cn } from '../../../lib/utils'
 
@@ -52,12 +51,15 @@ function activityText(event: HomeActivity, labels: Record<string, string>): stri
 }
 
 function WorkspaceHomePage() {
-  const loaderData = Route.useLoaderData()
   const params = Route.useParams()
   const routeWorkspaceId = Number(params.workspaceId)
-  // QUERY-10: useSuspenseQuery has no `enabled`, so the invalid-id case
-  // (never prefetched by the loader) branches to the loader-provided
-  // denied view here instead of querying. Valid ids render via the
+  const locale = useLocale()
+  const labels = LABELS[locale]
+  // QUERY-10: useSuspenseQuery has no `enabled`, so the invalid-id guard
+  // renders here, before any loader-dependent render, instead of querying.
+  // The loader still early-returns the same 'denied' for invalid ids
+  // (untouched), so InvalidIdScreen shows exactly today's denied screen.
+  // Valid ids render via the
   // suspense child below, whose options the loader already prefetched
   // awaited through queryClient.query: on SSR the dehydrated cache entry
   // is present before hydration and on client navigation the loader
@@ -68,7 +70,7 @@ function WorkspaceHomePage() {
   // they keep their existing fallback renders in WorkspaceHomeContent;
   // only a failed load throws, to the same error boundary as before.
   if (!Number.isInteger(routeWorkspaceId) || routeWorkspaceId <= 0) {
-    return <WorkspaceHomeContent data={loaderData} />
+    return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
   }
   return <WorkspaceHomeSuspense workspaceId={routeWorkspaceId} />
 }
@@ -93,7 +95,7 @@ function WorkspaceHomeContent({ data }: { data: WorkspaceHomeView }) {
     )
   }
   if (data.status === 'denied') {
-    return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
+    return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
   }
 
   const home: WorkspaceHome = data.home

@@ -1,8 +1,9 @@
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
-import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
+import { getCookies, getRequestHeader } from '@tanstack/react-start/server'
 import type { WorkspaceExportSettingsContext } from './private-ui-types'
 import { clearSessionOn401, loadAuthedGet, privateUIFetch, sessionCookieName } from './private-ui'
+import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
 export type WorkspaceExportLoadResult =
@@ -11,15 +12,9 @@ export type WorkspaceExportLoadResult =
   | { status: 'denied' }
   | { status: 'unavailable' }
 
-export const loadWorkspaceExportSettings = createServerFn({ method: 'GET' })
+export const loadWorkspaceExportSettings = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number }) => input)
-  .handler(async ({ data }): Promise<WorkspaceExportLoadResult> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
-    const context = {
-      session: getCookies()[sessionCookieName],
-      origin: getRequestHeader('origin'),
-      requestId: getRequestHeader('x-request-id'),
-    }
+  .handler(async ({ data, context }): Promise<WorkspaceExportLoadResult> => {
     const result = await loadAuthedGet<WorkspaceExportSettingsContext, false, { status: 'unavailable' }>(
       context,
       {

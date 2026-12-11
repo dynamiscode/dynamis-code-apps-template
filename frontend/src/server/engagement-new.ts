@@ -1,6 +1,6 @@
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
-import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
+import { getCookies } from '@tanstack/react-start/server'
 import type {
   CreateNewEngagementRequest,
   CreateNewEngagementResult,
@@ -10,6 +10,7 @@ import type {
   PostSelectView,
 } from './private-ui-types'
 import { clearSessionOn401, fetchAuthed, loadAuthedGet, mutateAuthed, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
 export type NewEngagementLoadResult = PostSelectView<{ context: NewEngagementContext; csrf: string | null }>
@@ -25,17 +26,11 @@ const newEngagementPath = (workspaceId: number, query?: NewEngagementQuery) => {
   return `/_internal/ui/v1/workspaces/${workspaceId}/engagements/new${suffix ? `?${suffix}` : ''}`
 }
 
-export const loadNewEngagement = createServerFn({ method: 'GET' })
+export const loadNewEngagement = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: NewEngagementQuery) => input)
-  .handler(async ({ data }): Promise<NewEngagementLoadResult> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
-    const cookies = getCookies()
+  .handler(async ({ data, context }): Promise<NewEngagementLoadResult> => {
     const result = await loadAuthedGet<NewEngagementContext>(
-      {
-        session: cookies[sessionCookieName],
-        origin: getRequestHeader('origin'),
-        requestId: getRequestHeader('x-request-id'),
-      },
+      context,
       {
         path: newEngagementPath(data.workspaceId, data),
         deniedStatuses: [403],
@@ -47,7 +42,7 @@ export const loadNewEngagement = createServerFn({ method: 'GET' })
     return {
       status: 'ok',
       context: result.data,
-      csrf: cookies[csrfCookieName] ?? null,
+      csrf: context.csrfCookie,
     }
   })
 
@@ -111,16 +106,11 @@ export function newEngagementOptions(query: NewEngagementQuery) {
 
 export type NewEngagementOutcome = MutationOutcome<CreateNewEngagementResult, NewEngagementValidationProblem>
 
-export const createNewEngagement = createServerFn({ method: 'POST' })
+export const createNewEngagement = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; body: CreateNewEngagementRequest; csrf: string }) => input)
-  .handler(async ({ data }): Promise<NewEngagementOutcome> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
+  .handler(async ({ data, context }): Promise<NewEngagementOutcome> => {
     const outcome = await mutateAuthed<CreateNewEngagementResult>(
-      {
-        session: getCookies()[sessionCookieName],
-        origin: getRequestHeader('origin'),
-        requestId: getRequestHeader('x-request-id'),
-      },
+      context,
       {
         path: newEngagementPath(data.workspaceId),
         csrf: data.csrf,

@@ -1,6 +1,5 @@
 import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
-import { getCookies, getRequestHeader } from '@tanstack/react-start/server'
 
 import type {
   CreateWorkspaceWebhookRequest,
@@ -12,7 +11,7 @@ import type {
   RotateWorkspaceWebhookSecretResult,
   WorkspaceWebhooksContext,
 } from './private-ui-types'
-import { loadAuthedGet, mutateAuthed, sessionCookieName } from './private-ui'
+import { loadAuthedGet, mutateAuthed } from './private-ui'
 import type { PrivateUIContext } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
@@ -62,15 +61,11 @@ export function workspaceWebhooksOptions(query: { workspaceId: number }) {
 export type WorkspaceWebhookOutcome<T> = MutationOutcome<T>
 
 async function webhookPost<T>(
+  context: PrivateUIContext,
   path: string,
   csrf: string,
   body: CreateWorkspaceWebhookRequest | { confirm: boolean } | Record<string, never>,
 ): Promise<WorkspaceWebhookOutcome<T>> {
-  const context: PrivateUIContext = {
-    session: getCookies()[sessionCookieName],
-    origin: getRequestHeader('origin'),
-    requestId: getRequestHeader('x-request-id'),
-  }
   return mutateAuthed<T>(
     context,
     { path, csrf, body },
@@ -80,14 +75,14 @@ async function webhookPost<T>(
 
 export const createWorkspaceWebhook = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; body: CreateWorkspaceWebhookRequest; csrf: string }) => input)
-  .handler(async ({ data }): Promise<WorkspaceWebhookOutcome<CreateWorkspaceWebhookResult>> =>
-    webhookPost<CreateWorkspaceWebhookResult>(`${webhooksPath(data.workspaceId)}/create`, data.csrf, data.body),
+  .handler(async ({ data, context }): Promise<WorkspaceWebhookOutcome<CreateWorkspaceWebhookResult>> =>
+    webhookPost<CreateWorkspaceWebhookResult>(context, `${webhooksPath(data.workspaceId)}/create`, data.csrf, data.body),
   )
 
 export const rotateWorkspaceWebhookSecret = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; webhookId: string; csrf: string }) => input)
-  .handler(async ({ data }): Promise<WorkspaceWebhookOutcome<RotateWorkspaceWebhookSecretResult>> =>
-    webhookPost<RotateWorkspaceWebhookSecretResult>(
+  .handler(async ({ data, context }): Promise<WorkspaceWebhookOutcome<RotateWorkspaceWebhookSecretResult>> =>
+    webhookPost<RotateWorkspaceWebhookSecretResult>(context,
       `${webhooksPath(data.workspaceId)}/${encodeURIComponent(data.webhookId)}/rotate`,
       data.csrf,
       {},
@@ -96,8 +91,8 @@ export const rotateWorkspaceWebhookSecret = createServerFn({ method: 'POST' }).m
 
 export const deleteWorkspaceWebhook = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; webhookId: string; confirm: boolean; csrf: string }) => input)
-  .handler(async ({ data }): Promise<WorkspaceWebhookOutcome<DeleteWorkspaceWebhookResult>> =>
-    webhookPost<DeleteWorkspaceWebhookResult>(
+  .handler(async ({ data, context }): Promise<WorkspaceWebhookOutcome<DeleteWorkspaceWebhookResult>> =>
+    webhookPost<DeleteWorkspaceWebhookResult>(context,
       `${webhooksPath(data.workspaceId)}/${encodeURIComponent(data.webhookId)}/delete`,
       data.csrf,
       { confirm: data.confirm },
