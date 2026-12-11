@@ -63,10 +63,14 @@ func TestManagedWorkspaceFeatureDataBoundaryAcrossSurfaces(t *testing.T) {
 	if ownerResponse.Code != http.StatusOK || !strings.Contains(ownerResponse.Body.String(), "Private managed customer") {
 		t.Fatalf("managed owner REST = %d %s", ownerResponse.Code, ownerResponse.Body.String())
 	}
+	ownerUI := serveMatrixWeb(f.app.Handler, ownerActor, row.web(ws))
+	if ownerUI.Code != http.StatusOK || !strings.Contains(ownerUI.Body.String(), "Private managed customer") {
+		t.Fatalf("managed owner private UI = %d %s", ownerUI.Code, ownerUI.Body.String())
+	}
 	for name, response := range map[string]int{
-		"REST": serveMatrixREST(f.app.Handler, f.bAdmin, row.rest(ws)).Code,
-		"web":  serveMatrixWeb(f.app.Handler, f.bAdmin, row.web(ws)).Code,
-		"MCP":  serveMatrixMCP(f.app.Handler, f.bAdmin, row.mcp(ws), http.StatusOK).Code,
+		"REST":       serveMatrixREST(f.app.Handler, f.bAdmin, row.rest(ws)).Code,
+		"private UI": serveMatrixWeb(f.app.Handler, f.bAdmin, row.web(ws)).Code,
+		"MCP":        serveMatrixMCP(f.app.Handler, f.bAdmin, row.mcp(ws), http.StatusOK).Code,
 	} {
 		if response != http.StatusForbidden && response != http.StatusNotFound {
 			t.Errorf("manager %s access = %d", name, response)

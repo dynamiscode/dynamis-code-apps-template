@@ -74,12 +74,12 @@ func TestSSRSignInNative(t *testing.T) {
 					cookies := call(t, tab, network.GetCookies, network.GetCookiesParams{URLs: []string{origin}})
 					session := false
 					for _, cookie := range cookies.Cookies {
-						if cookie.Name == "__Host-session" && cookie.Value != "" && cookie.HTTPOnly && cookie.Secure {
+						if cookie.Name == "__Host-session" && cookie.Value != "" && cookie.HTTPOnly && cookie.Secure && cookie.SameSite == network.CookieSameSiteLax {
 							session = true
 						}
 					}
 					if !session {
-						t.Fatal("successful sign-in did not set a secure HttpOnly session cookie")
+						t.Fatal("successful sign-in did not set a secure HttpOnly SameSite=Lax session cookie")
 					}
 					run(t, tab, chromedp.Navigate(origin+"/account"))
 					eventually(t, tab, `location.pathname.startsWith('/account') && document.body.textContent.includes('Profile and preferences')`, "session did not open the protected account page")

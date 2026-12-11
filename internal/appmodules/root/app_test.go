@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"database/sql/driver"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -44,17 +45,16 @@ func TestCookieSecurityAtHTTPBoundary(t *testing.T) {
 	for _, tc := range []struct {
 		name, secure, publicURL, host string
 		status                        int
-		cookieSecure                  bool
 	}{
-		{"default without URL", "", "", "app.example.com", http.StatusOK, true},
-		{"misleading local URL", "", "http://localhost:8080", "app.example.com", http.StatusOK, true},
-		{"public HTTPS", "", "https://app.example.com", "app.example.com", http.StatusOK, true},
-		{"local HTTP", "false", "", "localhost:8080", http.StatusOK, true},
-		{"local IPv6 HTTP", "false", "", "[::1]:8080", http.StatusOK, true},
-		{"local mode rejects public host", "false", "http://localhost:8080", "app.example.com", http.StatusBadRequest, false},
+		{"default without URL", "", "", "app.example.com", http.StatusOK},
+		{"misleading local URL", "", "http://localhost:8080", "app.example.com", http.StatusOK},
+		{"public HTTPS", "", "https://app.example.com", "app.example.com", http.StatusOK},
+		{"local HTTP", "false", "", "localhost:8080", http.StatusOK},
+		{"local IPv6 HTTP", "false", "", "[::1]:8080", http.StatusOK},
+		{"local mode rejects public host", "false", "http://localhost:8080", "app.example.com", http.StatusBadRequest},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			values := map[string]string{"APP_PUBLIC_URL": tc.publicURL}
+			values := map[string]string{"APP_PUBLIC_URL": tc.publicURL, "PRIVATE_UI_SERVICE_CREDENTIAL": "service-secret"}
 			if tc.secure != "" {
 				values["HTTP_SECURE"] = tc.secure
 			}
@@ -73,27 +73,67 @@ func TestCookieSecurityAtHTTPBoundary(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Cleanup(func() { app.Close() })
-			request := httptest.NewRequest(http.MethodGet, "http://"+tc.host+"/setup", nil)
+			url := "http://" + tc.host + "/_internal/ui/v1/setup"
+			request := httptest.NewRequest(http.MethodGet, url, nil)
+			request.Header.Set("Authorization", "Bearer service-secret")
 			response := httptest.NewRecorder()
 			app.Handler.ServeHTTP(response, request)
 			if response.Code != tc.status {
 				t.Fatalf("status = %d, want %d", response.Code, tc.status)
 			}
+			if len(response.Result().Cookies()) != 0 {
+				t.Fatal("private setup API must not set browser cookies")
+			}
 			if tc.status != http.StatusOK {
-				if len(response.Result().Cookies()) != 0 {
-					t.Fatal("rejected host received cookies")
-				}
 				return
 			}
-			for _, cookie := range response.Result().Cookies() {
-				if cookie.Name == "setup_csrf" {
-					if cookie.Secure != tc.cookieSecure || !cookie.HttpOnly || cookie.SameSite != http.SameSiteLaxMode {
-						t.Fatalf("setup cookie = %+v", cookie)
-					}
-					return
+			if response.Header().Get("Cache-Control") != "private, no-store" {
+				t.Fatalf("Cache-Control = %q", response.Header().Get("Cache-Control"))
+			}
+			var setup struct {
+				Available bool   `json:"available"`
+				CSRFToken string `json:"csrfToken"`
+			}
+			if err := json.Unmarshal(response.Body.Bytes(), &setup); err != nil || !setup.Available || setup.CSRFToken == "" {
+				t.Fatalf("setup status = %+v, error = %v", setup, err)
+			}
+			unauthorized := httptest.NewRecorder()
+			app.Handler.ServeHTTP(unauthorized, httptest.NewRequest(http.MethodGet, url, nil))
+			if unauthorized.Code != http.StatusUnauthorized || len(unauthorized.Result().Cookies()) != 0 {
+				t.Fatalf("unauthorized setup status = %d, cookies = %v", unauthorized.Code, unauthorized.Result().Cookies())
+			}
+			badOrigin := httptest.NewRequest(http.MethodPost, url, strings.NewReader("{}"))
+			badOrigin.Header.Set("Authorization", "Bearer service-secret")
+			badOrigin.Header.Set("Origin", "https://attacker.example")
+			badOriginResponse := httptest.NewRecorder()
+			app.Handler.ServeHTTP(badOriginResponse, badOrigin)
+			if badOriginResponse.Code != http.StatusForbidden || len(badOriginResponse.Result().Cookies()) != 0 {
+				t.Fatalf("bad-origin setup status = %d, cookies = %v", badOriginResponse.Code, badOriginResponse.Result().Cookies())
+			}
+			if _, err := app.Identity.BootstrapFirstOwner(context.Background(), identity.BootstrapInput{
+				Email: "owner@example.com", Password: "long-enough-password", WorkspaceName: "Example",
+			}, identity.AuditContext{}); err != nil {
+				t.Fatal(err)
+			}
+			login := httptest.NewRequest(http.MethodPost, "http://"+tc.host+"/api/v1/auth/login",
+				strings.NewReader(`{"email":"owner@example.com","password":"long-enough-password"}`))
+			login.Header.Set("Content-Type", "application/json")
+			loginResponse := httptest.NewRecorder()
+			app.Handler.ServeHTTP(loginResponse, login)
+			if loginResponse.Code != http.StatusOK {
+				t.Fatalf("login status = %d, body = %s", loginResponse.Code, loginResponse.Body.String())
+			}
+			cookies := make(map[string]*http.Cookie)
+			for _, cookie := range loginResponse.Result().Cookies() {
+				cookies[cookie.Name] = cookie
+			}
+			for _, name := range []string{"session", "csrf"} {
+				cookie := cookies[name]
+				if cookie == nil || cookie.Value == "" || !cookie.Secure || !cookie.HttpOnly ||
+					cookie.SameSite != http.SameSiteLaxMode || cookie.Path != "/" || cookie.Domain != "" {
+					t.Fatalf("%s cookie = %+v", name, cookie)
 				}
 			}
-			t.Fatal("missing setup CSRF cookie")
 		})
 	}
 }

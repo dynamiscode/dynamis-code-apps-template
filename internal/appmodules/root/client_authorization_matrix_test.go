@@ -4,9 +4,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -21,9 +21,8 @@ import (
 
 // This file is the authorization and isolation matrix for Clients. Each row is
 // one action, and each row lists the roles that may perform it. Every row runs
-// on every surface the row defines (REST, web, and MCP). appctl rows are added
-// the same way, as a further surface on clientAuthorizationRow, reusing the same
-// fixture and the same role table.
+// on every surface the row defines (REST, private UI API, and MCP). appctl rows
+// are added the same way, reusing the same fixture and role table.
 
 const matrixPassword = "long-enough-password"
 
@@ -57,7 +56,6 @@ type matrixRequest struct {
 	method  string
 	path    string
 	body    string
-	form    url.Values
 	ifMatch string
 	// mcpName is the tool an MCP request calls, sent as the Mcp-Name header.
 	mcpName string
@@ -69,7 +67,7 @@ type clientAuthorizationRow struct {
 	// rest builds the REST request; restOK is the status an allowed role gets.
 	rest   func(ws matrixWorkspace) matrixRequest
 	restOK int
-	// web builds the browser form request; webOK is the status an allowed role gets.
+	// web builds the private UI API request; webOK is the allowed status.
 	web   func(ws matrixWorkspace) matrixRequest
 	webOK int
 	// mcp builds the tools/call request for the same action. Its success is
@@ -82,7 +80,9 @@ type clientAuthorizationRow struct {
 }
 
 func restBase(ws matrixWorkspace) string { return "/api/v1/workspaces/" + ws.id.String() }
-func webBase(ws matrixWorkspace) string  { return "/workspaces/" + ws.id.String() }
+func webBase(ws matrixWorkspace) string {
+	return "/_internal/ui/v1/workspaces/" + strconv.FormatInt(int64(ws.id), 10)
+}
 
 func versionTag(version int64) string { return `"v` + strconv.FormatInt(version, 10) + `"` }
 
@@ -257,7 +257,7 @@ var clientAuthorizationMatrix = []clientAuthorizationRow{
 		},
 		restOK: http.StatusOK,
 		web: func(ws matrixWorkspace) matrixRequest {
-			return matrixRequest{method: http.MethodGet, path: webBase(ws) + "/clients/" + ws.client.String()}
+			return matrixRequest{method: http.MethodGet, path: webBase(ws) + "/clients/" + ws.client.String() + "/detail"}
 		},
 		webOK: http.StatusOK,
 	},
@@ -274,9 +274,9 @@ var clientAuthorizationMatrix = []clientAuthorizationRow{
 		},
 		restOK: http.StatusCreated,
 		web: func(ws matrixWorkspace) matrixRequest {
-			return matrixRequest{method: http.MethodPost, path: webBase(ws) + "/clients", form: url.Values{"display_name": {"Matrix"}}}
+			return matrixRequest{method: http.MethodPost, path: webBase(ws) + "/clients/new", body: `{"displayName":"Matrix"}`}
 		},
-		webOK: http.StatusSeeOther,
+		webOK: http.StatusCreated,
 	},
 	{
 		action: "edit client", allow: writerRoles,
@@ -295,10 +295,10 @@ var clientAuthorizationMatrix = []clientAuthorizationRow{
 		},
 		restOK: http.StatusOK,
 		web: func(ws matrixWorkspace) matrixRequest {
-			return matrixRequest{method: http.MethodPost, path: webBase(ws) + "/clients/" + ws.client.String(),
-				form: url.Values{"display_name": {"Edited"}, "version": {strconv.FormatInt(ws.version, 10)}}}
+			return matrixRequest{method: http.MethodPost, path: webBase(ws) + "/clients/" + ws.client.String() + "/detail",
+				body: fmt.Sprintf(`{"displayName":"Edited","version":%d}`, ws.version)}
 		},
-		webOK: http.StatusSeeOther,
+		webOK: http.StatusOK,
 	},
 	{
 		action: "set value", allow: writerRoles,
@@ -314,10 +314,10 @@ var clientAuthorizationMatrix = []clientAuthorizationRow{
 		},
 		restOK: http.StatusOK,
 		web: func(ws matrixWorkspace) matrixRequest {
-			return matrixRequest{method: http.MethodPost, path: webBase(ws) + "/clients/" + ws.client.String() + "/values/" + ws.textField.String(),
-				form: url.Values{"value": {"Matrix"}, "version": {strconv.FormatInt(ws.version, 10)}}}
+			return matrixRequest{method: http.MethodPost, path: webBase(ws) + "/clients/" + ws.client.String() + "/detail/values/" + ws.textField.String(),
+				body: fmt.Sprintf(`{"value":"Matrix","version":%d}`, ws.version)}
 		},
-		webOK: http.StatusSeeOther,
+		webOK: http.StatusOK,
 	},
 	{
 		action: "clear value", allow: writerRoles,
@@ -333,10 +333,10 @@ var clientAuthorizationMatrix = []clientAuthorizationRow{
 		},
 		restOK: http.StatusOK,
 		web: func(ws matrixWorkspace) matrixRequest {
-			return matrixRequest{method: http.MethodPost, path: webBase(ws) + "/clients/" + ws.client.String() + "/values/" + ws.textField.String() + "/clear",
-				form: url.Values{"version": {strconv.FormatInt(ws.version, 10)}}}
+			return matrixRequest{method: http.MethodPost, path: webBase(ws) + "/clients/" + ws.client.String() + "/detail/values/" + ws.textField.String() + "/clear",
+				body: fmt.Sprintf(`{"version":%d}`, ws.version)}
 		},
-		webOK: http.StatusSeeOther,
+		webOK: http.StatusOK,
 	},
 	{
 		action: "archive client", allow: writerRoles,
@@ -351,9 +351,9 @@ var clientAuthorizationMatrix = []clientAuthorizationRow{
 		},
 		restOK: http.StatusOK,
 		web: func(ws matrixWorkspace) matrixRequest {
-			return matrixRequest{method: http.MethodPost, path: webBase(ws) + "/clients/" + ws.client.String() + "/archive", form: url.Values{"confirm_archive": {"yes"}}}
+			return matrixRequest{method: http.MethodPost, path: webBase(ws) + "/clients/" + ws.client.String() + "/detail/archive", body: `{}`}
 		},
-		webOK: http.StatusSeeOther,
+		webOK: http.StatusOK,
 	},
 	{
 		action: "unarchive client", allow: writerRoles,
@@ -368,9 +368,9 @@ var clientAuthorizationMatrix = []clientAuthorizationRow{
 		},
 		restOK: http.StatusOK,
 		web: func(ws matrixWorkspace) matrixRequest {
-			return matrixRequest{method: http.MethodPost, path: webBase(ws) + "/clients/" + ws.archivedClient.String() + "/unarchive"}
+			return matrixRequest{method: http.MethodPost, path: webBase(ws) + "/clients/" + ws.archivedClient.String() + "/detail/unarchive", body: `{}`}
 		},
-		webOK: http.StatusSeeOther,
+		webOK: http.StatusOK,
 	},
 	{
 		action: "delete client", allow: managerRoles,
@@ -381,10 +381,7 @@ var clientAuthorizationMatrix = []clientAuthorizationRow{
 			return matrixRequest{method: http.MethodDelete, path: restBase(ws) + "/clients/" + ws.client.String()}
 		},
 		restOK: http.StatusNoContent,
-		web: func(ws matrixWorkspace) matrixRequest {
-			return matrixRequest{method: http.MethodPost, path: webBase(ws) + "/clients/" + ws.client.String() + "/delete", form: url.Values{"confirm_delete": {"yes"}}}
-		},
-		webOK: http.StatusSeeOther,
+		// The private UI has no client-delete operation; REST and MCP still cover it.
 	},
 	{
 		action: "define field", allow: managerRoles,
@@ -399,9 +396,9 @@ var clientAuthorizationMatrix = []clientAuthorizationRow{
 		},
 		restOK: http.StatusCreated,
 		web: func(ws matrixWorkspace) matrixRequest {
-			return matrixRequest{method: http.MethodPost, path: webBase(ws) + "/client-fields", form: url.Values{"label": {"Tier"}, "type": {"text"}}}
+			return matrixRequest{method: http.MethodPost, path: webBase(ws) + "/settings/client-fields", body: `{"label":"Tier","type":"text"}`}
 		},
-		webOK: http.StatusSeeOther,
+		webOK: http.StatusCreated,
 	},
 	{
 		action: "archive field", allow: managerRoles,
@@ -416,9 +413,9 @@ var clientAuthorizationMatrix = []clientAuthorizationRow{
 		},
 		restOK: http.StatusOK,
 		web: func(ws matrixWorkspace) matrixRequest {
-			return matrixRequest{method: http.MethodPost, path: webBase(ws) + "/client-fields/" + ws.archiveField.String() + "/archive"}
+			return matrixRequest{method: http.MethodPost, path: webBase(ws) + "/settings/client-fields/" + ws.archiveField.String() + "/archive", body: `{}`}
 		},
-		webOK: http.StatusSeeOther,
+		webOK: http.StatusOK,
 	},
 	{
 		action: "restore field", allow: managerRoles,
@@ -430,9 +427,9 @@ var clientAuthorizationMatrix = []clientAuthorizationRow{
 		},
 		restOK: http.StatusOK,
 		web: func(ws matrixWorkspace) matrixRequest {
-			return matrixRequest{method: http.MethodPost, path: webBase(ws) + "/client-fields/" + ws.restoreField.String() + "/restore"}
+			return matrixRequest{method: http.MethodPost, path: webBase(ws) + "/settings/client-fields/" + ws.restoreField.String() + "/restore", body: `{}`}
 		},
-		webOK: http.StatusSeeOther,
+		webOK: http.StatusOK,
 	},
 	{
 		action: "delete field", allow: managerRoles,
@@ -444,9 +441,9 @@ var clientAuthorizationMatrix = []clientAuthorizationRow{
 		},
 		restOK: http.StatusNoContent,
 		web: func(ws matrixWorkspace) matrixRequest {
-			return matrixRequest{method: http.MethodPost, path: webBase(ws) + "/client-fields/" + ws.deleteField.String() + "/delete", form: url.Values{"confirm_delete": {"yes"}}}
+			return matrixRequest{method: http.MethodPost, path: webBase(ws) + "/settings/client-fields/" + ws.deleteField.String() + "/delete", body: `{}`}
 		},
-		webOK: http.StatusSeeOther,
+		webOK: http.StatusOK,
 	},
 	{
 		action: "add option", allow: managerRoles,
@@ -460,9 +457,9 @@ var clientAuthorizationMatrix = []clientAuthorizationRow{
 		},
 		restOK: http.StatusCreated,
 		web: func(ws matrixWorkspace) matrixRequest {
-			return matrixRequest{method: http.MethodPost, path: webBase(ws) + "/client-fields/" + ws.choiceField.String() + "/options", form: url.Values{"label": {"Silver"}}}
+			return matrixRequest{method: http.MethodPost, path: webBase(ws) + "/settings/client-fields/" + ws.choiceField.String() + "/options", body: `{"label":"Silver"}`}
 		},
-		webOK: http.StatusSeeOther,
+		webOK: http.StatusCreated,
 	},
 	{
 		action: "delete option", allow: managerRoles,
@@ -476,9 +473,9 @@ var clientAuthorizationMatrix = []clientAuthorizationRow{
 		},
 		restOK: http.StatusNoContent,
 		web: func(ws matrixWorkspace) matrixRequest {
-			return matrixRequest{method: http.MethodPost, path: webBase(ws) + "/client-fields/" + ws.choiceField.String() + "/options/" + ws.option.String() + "/delete"}
+			return matrixRequest{method: http.MethodPost, path: webBase(ws) + "/settings/client-fields/" + ws.choiceField.String() + "/options/" + ws.option.String() + "/delete", body: `{}`}
 		},
-		webOK: http.StatusSeeOther,
+		webOK: http.StatusOK,
 	},
 	{
 		action: "list fields", allow: allMatrixRoles,
@@ -490,7 +487,7 @@ var clientAuthorizationMatrix = []clientAuthorizationRow{
 		},
 		restOK: http.StatusOK,
 		web: func(ws matrixWorkspace) matrixRequest {
-			return matrixRequest{method: http.MethodGet, path: webBase(ws) + "/client-fields"}
+			return matrixRequest{method: http.MethodGet, path: webBase(ws) + "/settings/client-fields"}
 		},
 		webOK: http.StatusOK,
 	},
@@ -525,6 +522,8 @@ func newClientAuthorizationFixture(t *testing.T, role identity.Role, isolation b
 	cfg.Database.MaxOpenConns = 1
 	cfg.Database.MaxIdleConns = 1
 	cfg.WorkspaceMode = config.WorkspaceModeMulti
+	cfg.PrivateUIServiceCredential = "matrix-service-secret"
+	cfg.PublicURL = "https://matrix.example"
 	app, err := New(ctx, cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -721,19 +720,17 @@ func serveMatrixREST(handler http.Handler, actor matrixActor, req matrixRequest)
 }
 
 func serveMatrixWeb(handler http.Handler, actor matrixActor, req matrixRequest) *httptest.ResponseRecorder {
-	form := url.Values{}
-	for key, values := range req.form {
-		form[key] = values
+	request := httptest.NewRequest(req.method, req.path, strings.NewReader(req.body))
+	request.Header.Set("Authorization", "Bearer matrix-service-secret")
+	request.Header.Set("Origin", "https://matrix.example")
+	request.Header.Set("X-CSRF-Token", actor.csrf)
+	if req.body != "" {
+		request.Header.Set("Content-Type", "application/json")
 	}
-	if req.method != http.MethodGet {
-		form.Set("csrf", actor.csrf)
-	}
-	request := httptest.NewRequest(req.method, req.path, strings.NewReader(form.Encode()))
-	request.Host = "example.com"
-	request.RemoteAddr = "192.0.2.1:1234"
-	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	for _, cookie := range actor.cookies {
-		request.AddCookie(cookie)
+		if cookie.Name == "session" {
+			request.AddCookie(cookie)
+		}
 	}
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, request)
@@ -860,9 +857,10 @@ func TestClientAuthorizationMatrix(t *testing.T) {
 			},
 		},
 		{
-			name:    "web",
-			allowed: func(row clientAuthorizationRow) int { return row.webOK },
-			denied:  http.StatusForbidden,
+			name:     "private-ui",
+			allowed:  func(row clientAuthorizationRow) int { return row.webOK },
+			denied:   http.StatusForbidden,
+			supports: func(row clientAuthorizationRow) bool { return row.web != nil },
 			call: func(f matrixFixture, actor matrixActor, row clientAuthorizationRow) *httptest.ResponseRecorder {
 				return serveMatrixWeb(f.app.Handler, actor, row.web(f.a))
 			},
@@ -924,9 +922,9 @@ func TestClientAuthorizationMatrix(t *testing.T) {
 // permission check in B, so the answer comes from the data layer.
 func TestClientAuthorizationIsolatesWorkspaces(t *testing.T) {
 	t.Parallel()
-	for _, surface := range []string{"rest", "web", "mcp", "appctl"} {
+	for _, surface := range []string{"rest", "private-ui", "mcp", "appctl"} {
 		for _, row := range clientAuthorizationMatrix {
-			if surface == "appctl" && row.appctl == nil {
+			if (surface == "appctl" && row.appctl == nil) || (surface == "private-ui" && row.web == nil) {
 				continue
 			}
 			t.Run(surface+"/"+row.action, func(t *testing.T) {
@@ -953,24 +951,14 @@ func TestClientAuthorizationIsolatesWorkspaces(t *testing.T) {
 				// Rows that name a record in the path compare the foreign key with a
 				// missing key. Rows that name none (list, create, define) have the
 				// same path for both, so they are checked on what they return.
-				namesRecord := row.rest(foreign).path != row.rest(missing).path || row.web(foreign).path != row.web(missing).path ||
+				namesRecord := row.rest(foreign).path != row.rest(missing).path ||
 					row.mcp(foreign).body != row.mcp(missing).body
 				if namesRecord {
 					before := matrixRecords(t, f)
 					foreignResponse := call(foreign)
 					missingResponse := call(missing)
-					concealedRedirect := surface == "web" && foreignResponse.Code == http.StatusSeeOther && missingResponse.Code == http.StatusSeeOther
-					if concealedRedirect {
-						location := foreignResponse.Header().Get("Location")
-						if location == "" || location != missingResponse.Header().Get("Location") {
-							t.Fatalf("foreign and missing %s returned different redirect destinations", row.action)
-						}
-						page := serveMatrixWeb(f.app.Handler, f.bAdmin, matrixRequest{method: http.MethodGet, path: location})
-						if page.Code != http.StatusOK || strings.Contains(page.Body.String(), "Acme") || strings.Contains(page.Body.String(), "Referral") {
-							t.Fatalf("foreign %s redirect disclosed workspace A data or failed: %d", row.action, page.Code)
-						}
-					} else if !refusedCode(surface, foreignResponse.Code) || !refusedCode(surface, missingResponse.Code) {
-						t.Fatalf("B admin reached %s with status %d/%d, want a refusal or concealed redirect", row.action, foreignResponse.Code, missingResponse.Code)
+					if !refusedCode(surface, foreignResponse.Code) || !refusedCode(surface, missingResponse.Code) {
+						t.Fatalf("B admin reached %s with status %d/%d, want a refusal", row.action, foreignResponse.Code, missingResponse.Code)
 					}
 					if foreignResponse.Code != missingResponse.Code || matrixProblem(t, foreignResponse) != matrixProblem(t, missingResponse) {
 						t.Fatalf("foreign %s = %d %s, missing = %d %s; want identical",
@@ -982,7 +970,7 @@ func TestClientAuthorizationIsolatesWorkspaces(t *testing.T) {
 				} else if strings.HasPrefix(row.action, "list ") {
 					listed := call(foreign)
 					want := row.restOK
-					if surface == "web" {
+					if surface == "private-ui" {
 						want = row.webOK
 					} else if surface == "appctl" {
 						want = 0
@@ -997,9 +985,12 @@ func TestClientAuthorizationIsolatesWorkspaces(t *testing.T) {
 					}
 				}
 
-				// A caller in B naming workspace A itself is refused as not found on
-				// every surface, regardless of whether the record exists in A.
+				// A caller in B naming workspace A itself is refused, regardless
+				// of whether the record exists in A.
 				wantOwn := http.StatusNotFound
+				if surface == "private-ui" && (row.action == "create client" || strings.Contains(row.action, "field") || strings.Contains(row.action, "option")) {
+					wantOwn = http.StatusForbidden
+				}
 				if surface == "appctl" {
 					wantOwn = 4 // exit status for not found, per docs/cli.md
 				}
