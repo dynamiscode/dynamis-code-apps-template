@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
 import { loadAccount, updateAccountLocale } from '../../server/account'
+import { Button } from '../../components/ui/button'
 
 type Locale = 'en' | 'es'
 type AccountLocale = '' | 'en' | 'es'
@@ -129,7 +130,7 @@ function LanguagePage() {
               </div>
               {error ? <p id="language-error" className="mt-1 text-sm">{error}</p> : null}
             </fieldset>
-            <button type="submit" disabled={saving} className="btn btn-primary mt-6 min-h-11 w-full sm:w-auto">{saving ? labels.saving : labels.save}</button>
+            <Button type="submit" disabled={saving} className="mt-6 min-h-11 w-full sm:w-auto">{saving ? labels.saving : labels.save}</Button>
           </form>
         </div>
       </section>

@@ -1,5 +1,7 @@
 import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { createFileRoute, redirect } from '@tanstack/react-router'
+import { Button } from '../components/ui/button'
+import { Input } from '../components/ui/input'
 import type { ShellWorkspace } from '../server/private-ui-types'
 import { loadShellContext } from '../server/shell'
 import { createWorkspace } from '../server/workspace-selection'
@@ -136,16 +138,16 @@ function WorkspaceSelection() {
       <form className="mt-4" onSubmit={onSubmit} aria-busy={submitting} data-webmcp-tool="workspace-create-v1">
         <label className="form-control w-full" htmlFor="workspace-name">
           <span className="label-text pb-1 font-semibold">{labels.workspaceName}</span>
-          <input
+          <Input
             id="workspace-name" name="name" type="text" required maxLength={120}
             autoFocus={shell.workspaces.length === 0} value={name}
             onChange={(event) => setName(event.target.value)}
-            className="input input-bordered min-h-11 w-full"
+            className="min-h-11 w-full"
           />
         </label>
-        <button type="submit" disabled={submitting} className="btn btn-primary mt-6 min-h-11 w-full">
+        <Button type="submit" disabled={submitting} className="mt-6 min-h-11 w-full">
           {submitting ? labels.creating : labels.createWorkspace}
-        </button>
+        </Button>
       </form>
     </>
   ) : null

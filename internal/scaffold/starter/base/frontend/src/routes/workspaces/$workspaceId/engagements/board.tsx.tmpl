@@ -1,3 +1,6 @@
+import { badgeVariants } from '../../../../components/ui/badge'
+import { NativeSelect as ShadcnNativeSelect } from '../../../../components/ui/native-select'
+import { buttonVariants } from '../../../../components/ui/button'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
 import { loadEngagementBoard, moveEngagementBoardItem, type EngagementBoardKind } from '../../../../server/engagement-board'
@@ -177,7 +180,7 @@ function EngagementBoardPage() {
             key={k}
             href={`/workspaces/${encodeURIComponent(params.workspaceId)}/engagements/board?kind=${k}`}
             aria-current={k === kind ? 'page' : undefined}
-            className={k === kind ? 'btn btn-primary min-h-11' : 'btn btn-outline min-h-11'}
+            className={buttonVariants({ variant: k === kind ? 'default' : 'outline', className: 'min-h-11' })}
           >
             {labels[k]}
           </a>
@@ -203,10 +206,10 @@ function EngagementBoardPage() {
             {labels.confirmText} <strong>{pending.item.name}</strong> → <strong>{moveTargetName(pending.stageId)}</strong>
           </p>
           <div className="mt-4 flex flex-wrap gap-2">
-            <button type="button" className="btn btn-primary min-h-11" disabled={busyId !== ''} onClick={() => void onConfirmMove()}>
+            <button type="button" className={buttonVariants({ variant: 'default', className: 'min-h-11' })} disabled={busyId !== ''} onClick={() => void onConfirmMove()}>
               {busyId !== '' ? labels.moving : labels.confirmMove}
             </button>
-            <button type="button" className="btn btn-outline min-h-11" disabled={busyId !== ''} onClick={() => setPending(null)}>
+            <button type="button" className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} disabled={busyId !== ''} onClick={() => setPending(null)}>
               {labels.cancel}
             </button>
           </div>
@@ -226,7 +229,7 @@ function EngagementBoardPage() {
               <h2 id={`engagement-board-stage-${column.stage.id}`} className="text-lg font-bold">
                 {column.stage.name}
                 {column.stage.archived ? (
-                  <span className="badge badge-outline ml-2">{labels.archived}</span>
+                  <span className={badgeVariants({ variant: 'outline', className: 'ml-2' })}>{labels.archived}</span>
                 ) : null}
               </h2>
               <p className="mt-1 text-sm opacity-80">
@@ -248,11 +251,11 @@ function EngagementBoardPage() {
                           <label htmlFor={`move-target-${item.id}`} className="text-sm font-medium">
                             {labels.moveTo}
                           </label>
-                          <select
+                          <ShadcnNativeSelect
                             id={`move-target-${item.id}`}
                             name="stageId"
                             required
-                            className="select select-bordered min-h-11 w-full"
+                            className="min-h-11 w-full"
                             value={targets[item.id] ?? ''}
                             onChange={(event) =>
                               setTargets((prev) => ({ ...prev, [item.id]: event.target.value }))
@@ -264,8 +267,8 @@ function EngagementBoardPage() {
                               .map((stage) => (
                                 <option key={stage.id} value={stage.id}>{stage.name}</option>
                               ))}
-                          </select>
-                          <button type="submit" className="btn btn-outline min-h-11" disabled={busyId !== ''}>
+                          </ShadcnNativeSelect>
+                          <button type="submit" className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} disabled={busyId !== ''}>
                             {labels.move}
                           </button>
                         </form>

@@ -1,3 +1,6 @@
+import { NativeSelect as ShadcnNativeSelect } from '../components/ui/native-select'
+import { Input as ShadcnInput } from '../components/ui/input'
+import { buttonVariants } from '../components/ui/button'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { createFileRoute, useNavigate, useRouter } from '@tanstack/react-router'
@@ -211,27 +214,27 @@ function SetupForm({ setupTokenRequired, csrf, error }: { setupTokenRequired: bo
             <>
               <div className="mt-4">
                 <label htmlFor="setup-token-format" className="mb-1 block font-medium">Setup token format</label>
-                <select
+                <ShadcnNativeSelect
                   id="setup-token-format"
                   name="setupTokenFormat"
-                  className="select select-bordered w-full"
+                  className="w-full"
                   ref={(el) => { fieldRefs.current.setupTokenFormat = el }}
                   defaultValue="plain"
                 >
                   <option value="plain">Plain text</option>
                   <option value="base64">Base64 (for exact bytes, including line breaks)</option>
-                </select>
+                </ShadcnNativeSelect>
               </div>
               <div className="mt-4">
                 <label htmlFor="setup-token" className="mb-1 block font-medium">Setup token</label>
-                <input
+                <ShadcnInput
                   id="setup-token"
                   name="setupToken"
                   type="password"
                   required
                   maxLength={4096}
                   autoComplete="off"
-                  className="input input-bordered w-full"
+                  className="w-full"
                   aria-invalid={tokenError.message ? true : undefined}
                   aria-describedby={tokenError.describedBy}
                   ref={(el) => { fieldRefs.current.setupToken = el }}
@@ -242,14 +245,14 @@ function SetupForm({ setupTokenRequired, csrf, error }: { setupTokenRequired: bo
           ) : null}
           <div className="mt-4">
             <label htmlFor="email" className="mb-1 block font-medium">Email</label>
-            <input
+            <ShadcnInput
               id="email"
               name="email"
               type="email"
               required
               maxLength={320}
               autoComplete="username"
-              className="input input-bordered w-full"
+              className="w-full"
               aria-invalid={emailError.message ? true : undefined}
               aria-describedby={emailError.describedBy}
               ref={(el) => { fieldRefs.current.email = el }}
@@ -258,14 +261,14 @@ function SetupForm({ setupTokenRequired, csrf, error }: { setupTokenRequired: bo
           </div>
           <div className="mt-4">
             <label htmlFor="password" className="mb-1 block font-medium">Password</label>
-            <input
+            <ShadcnInput
               id="password"
               name="password"
               type="password"
               required
               maxLength={1024}
               autoComplete="new-password"
-              className="input input-bordered w-full"
+              className="w-full"
               aria-invalid={passwordError.message ? true : undefined}
               aria-describedby={passwordError.describedBy}
               ref={(el) => { fieldRefs.current.password = el }}
@@ -275,14 +278,14 @@ function SetupForm({ setupTokenRequired, csrf, error }: { setupTokenRequired: bo
           </div>
           <div className="mt-4">
             <label htmlFor="password-confirmation" className="mb-1 block font-medium">Confirm password</label>
-            <input
+            <ShadcnInput
               id="password-confirmation"
               name="passwordConfirmation"
               type="password"
               required
               maxLength={1024}
               autoComplete="new-password"
-              className="input input-bordered w-full"
+              className="w-full"
               aria-invalid={confirmationError.message ? true : undefined}
               aria-describedby={confirmationError.describedBy}
               ref={(el) => { fieldRefs.current.passwordConfirmation = el }}
@@ -294,14 +297,14 @@ function SetupForm({ setupTokenRequired, csrf, error }: { setupTokenRequired: bo
           <legend ref={workspaceLegend} tabIndex={-1} className="text-lg font-semibold">Your first workspace</legend>
           <div className="mt-4">
             <label htmlFor="workspace-name" className="mb-1 block font-medium">Workspace name</label>
-            <input
+            <ShadcnInput
               id="workspace-name"
               name="workspaceName"
               type="text"
               required
               maxLength={120}
               autoComplete="organization"
-              className="input input-bordered w-full"
+              className="w-full"
               aria-invalid={workspaceError.message ? true : undefined}
               aria-describedby={workspaceError.describedBy}
               ref={(el) => { fieldRefs.current.workspaceName = el }}
@@ -310,20 +313,20 @@ function SetupForm({ setupTokenRequired, csrf, error }: { setupTokenRequired: bo
           </div>
           <div className="mt-4">
             <label htmlFor="workspace-locale" className="mb-1 block font-medium">Workspace language</label>
-            <select id="workspace-locale" name="workspaceLocale" className="select select-bordered w-full" defaultValue="en">
+            <ShadcnNativeSelect id="workspace-locale" name="workspaceLocale" className="w-full" defaultValue="en">
               <option value="en">English</option>
               <option value="es">Spanish</option>
-            </select>
+            </ShadcnNativeSelect>
             <p className="mt-1 text-sm">The workspace language preference is optional and can be changed later.</p>
           </div>
         </fieldset>
         {hydrated && step === 2 ? (
-          <button type="button" className="btn mt-6" onClick={() => moveToStep(1)} disabled={submitting}>Back</button>
+          <button type="button" className={buttonVariants({ variant: 'outline', className: 'mt-6' })} onClick={() => moveToStep(1)} disabled={submitting}>Back</button>
         ) : null}
         {hydrated && step === 1 ? (
-          <button type="submit" className="btn btn-primary mt-6 w-full">Next</button>
+          <button type="submit" className={buttonVariants({ variant: 'default', className: 'mt-6 w-full' })}>Next</button>
         ) : (
-          <button type="submit" className="btn btn-primary mt-6 w-full" disabled={submitting}>
+          <button type="submit" className={buttonVariants({ variant: 'default', className: 'mt-6 w-full' })} disabled={submitting}>
             {submitting ? 'Creating owner account…' : 'Create owner account'}
           </button>
         )}

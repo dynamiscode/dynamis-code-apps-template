@@ -1,3 +1,4 @@
+import { Button } from '../../../../../../components/ui/button'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { createFileRoute, getRouteApi } from '@tanstack/react-router'
@@ -247,8 +248,8 @@ function ManagedConnectionsPage() {
           <h2 id="connection-review-apply-title" className="text-lg font-semibold">{labels.reviewApply}</h2>
           {summary(view.afterApply)}
           <form onSubmit={(event) => void submit(event, 'apply')} className="mt-4 flex flex-wrap gap-2">
-            <button type="button" className="btn btn-outline min-h-11" disabled={busy} onClick={() => setReview('')}>{labels.edit}</button>
-            <button type="submit" className="btn min-h-11" disabled={busy}>{labels.apply}</button>
+            <Button type="button" variant="outline" className="min-h-11" disabled={busy} onClick={() => setReview('')}>{labels.edit}</Button>
+            <Button type="submit" className="min-h-11" disabled={busy}>{labels.apply}</Button>
           </form>
         </section>
       ) : review === 'remove' ? (
@@ -262,28 +263,28 @@ function ManagedConnectionsPage() {
             </p>
           ) : null}
           <form onSubmit={(event) => void submit(event, 'remove')} className="mt-4 flex flex-wrap gap-2">
-            <button type="button" className="btn btn-outline min-h-11" disabled={busy} onClick={() => setReview('')}>{labels.edit}</button>
-            <button type="submit" className="btn min-h-11" disabled={busy || !view.afterRemoval.configured}>{labels.remove}</button>
+            <Button type="button" variant="outline" className="min-h-11" disabled={busy} onClick={() => setReview('')}>{labels.edit}</Button>
+            <Button type="submit" className="min-h-11" disabled={busy || !view.afterRemoval.configured}>{labels.remove}</Button>
           </form>
         </section>
       ) : (
         <div className="flex flex-wrap gap-2">
-          <button
+          <Button
             type="button"
-            className="btn min-h-11"
+            className="min-h-11"
             disabled={!view.source.configured}
             onClick={() => { setError(null); setNotice(null); setReview('apply') }}
           >
             {labels.reviewApply}
-          </button>
+          </Button>
           {view.applied ? (
-            <button
+            <Button
               type="button"
-              className="btn btn-outline min-h-11"
+              variant="outline" className="min-h-11"
               onClick={() => { setError(null); setNotice(null); setReview('remove') }}
             >
               {labels.reviewRemove}
-            </button>
+            </Button>
           ) : null}
         </div>
       )}

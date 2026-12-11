@@ -3,6 +3,8 @@ import { createFileRoute, redirect } from '@tanstack/react-router'
 import { loadShellContext } from '../server/shell'
 import { loadSignInContext, signIn } from '../server/sign-in'
 import { publicOrigin } from '../server/private-ui'
+import { Button } from '../components/ui/button'
+import { Input } from '../components/ui/input'
 
 const MFA_ENDED_ERROR =
   'The verification attempt ended. It may have expired or had too many failed attempts. Sign in again to retry.'
@@ -124,24 +126,24 @@ function SignIn() {
 
   return (
     <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-      <section aria-labelledby="sign-in-heading" className="card bg-base-100 shadow-xl">
-        <div className="card-body p-6 sm:p-8">
+      <section aria-labelledby="sign-in-heading" className="rounded-sm border border-border bg-white shadow-xl">
+        <div className="p-6 sm:p-8">
           <h1 id="sign-in-heading" className="text-2xl font-bold">
             Sign in
           </h1>
           <p className="mt-1">Sign in to continue to your workspace.</p>
 
           {error ? (
-            <div ref={errorRef} tabIndex={-1} role="alert" className="alert alert-error mt-4 outline-none">
+            <div ref={errorRef} tabIndex={-1} role="alert" className="mt-4 rounded-sm border border-destructive bg-red-50 p-4 text-destructive outline-none">
               <span>{error}</span>
             </div>
           ) : null}
 
           <form method="post" action="/login" className="mt-4" onSubmit={onSubmit} aria-busy={submitting} noValidate={false}>
             <input type="hidden" name="returnTo" value={returnTo} />
-            <label className="form-control mt-4 w-full" htmlFor="email">
-              <span className="label-text pb-1 font-semibold">Email</span>
-              <input
+            <label className="mt-4 grid w-full" htmlFor="email">
+              <span className="pb-1 font-semibold">Email</span>
+              <Input
                 id="email"
                 name="email"
                 type="email"
@@ -149,28 +151,28 @@ function SignIn() {
                 required
                 maxLength={320}
                 autoFocus
-                className="input input-bordered min-h-11 w-full"
+                className="min-h-11 w-full"
               />
             </label>
-            <label className="form-control mt-4 w-full" htmlFor="password">
-              <span className="label-text pb-1 font-semibold">Password</span>
-              <input
+            <label className="mt-4 grid w-full" htmlFor="password">
+              <span className="pb-1 font-semibold">Password</span>
+              <Input
                 id="password"
                 name="password"
                 type="password"
                 autoComplete="current-password"
                 required
                 maxLength={1024}
-                className="input input-bordered min-h-11 w-full"
+                className="min-h-11 w-full"
               />
             </label>
-            <button type="submit" disabled={submitting} className="btn btn-primary mt-6 min-h-11 w-full">
+            <Button type="submit" disabled={submitting} className="mt-6 min-h-11 w-full">
               {submitting ? 'Signing in…' : 'Sign in'}
-            </button>
+            </Button>
           </form>
 
           <p className="mt-4">
-            <a className="link" href="/password-reset">
+            <a className="text-primary underline underline-offset-4" href="/password-reset">
               Forgot password?
             </a>
           </p>
@@ -182,9 +184,9 @@ function SignIn() {
               </h2>
               <div className="mt-3 flex flex-col gap-2">
                 {oidcProviders.map((provider) => (
-                  <a key={provider.id} className="btn btn-outline min-h-11 w-full" href={oidcHref(provider.id)}>
-                    Sign in with {provider.name}
-                  </a>
+                  <Button key={provider.id} variant="outline" className="min-h-11 w-full" asChild>
+                    <a href={oidcHref(provider.id)}>Sign in with {provider.name}</a>
+                  </Button>
                 ))}
               </div>
             </section>

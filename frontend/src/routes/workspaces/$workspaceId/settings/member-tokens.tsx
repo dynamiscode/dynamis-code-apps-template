@@ -1,3 +1,5 @@
+import { Button } from '../../../../components/ui/button'
+import { Input } from '../../../../components/ui/input'
 import { useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, useRouter } from '@tanstack/react-router'
 import {
@@ -258,13 +260,13 @@ function MemberTokensPage() {
         <label htmlFor={id} className="block font-medium">
           {labels.memberId}
         </label>
-        <input
+        <Input
           id={id}
           name="member_id"
           type="number"
           min={1}
           required
-          className="input input-bordered mt-1 min-h-11 w-full max-w-md"
+          className="mt-1 min-h-11 w-full max-w-md"
         />
       </div>
     ) : (
@@ -299,13 +301,13 @@ function MemberTokensPage() {
       <label htmlFor={id} className="block font-medium">
         {label}
       </label>
-      <input
+      <Input
         id={id}
         name={name}
         type={attrs.type ?? 'text'}
         required={attrs.required}
         maxLength={attrs.maxLength}
-        className="input input-bordered mt-1 min-h-11 w-full max-w-md"
+        className="mt-1 min-h-11 w-full max-w-md"
       />
     </div>
   )
@@ -347,9 +349,9 @@ function MemberTokensPage() {
         <>
           <form method="get" action={pagePath}>
             {targetField('view-member')}
-            <button type="submit" className="btn btn-outline mt-4 min-h-11 w-full sm:w-auto">
+            <Button type="submit" variant="outline" className="mt-4 min-h-11 w-full sm:w-auto">
               {labels.view}
-            </button>
+            </Button>
           </form>
           {ctx.selectedMemberId ? (
             <section aria-labelledby="member-token-list-title">
@@ -390,9 +392,9 @@ function MemberTokensPage() {
             {textField('member-token-name', labels.name, 'name', { required: true, maxLength: 100 })}
             {textField('member-token-scopes-create', labels.scopes, 'scopes', { required: true })}
             {textField('member-token-expiry', labels.expiry, 'expires_at', { type: 'date' })}
-            <button type="submit" className="btn btn-primary mt-4 min-h-11 w-full sm:w-auto">
+            <Button type="submit" className="mt-4 min-h-11 w-full sm:w-auto">
               {labels.create}
-            </button>
+            </Button>
           </form>
         </div>
       </section>
@@ -410,9 +412,9 @@ function MemberTokensPage() {
               required: true,
             })}
             {textField('member-token-scopes-update', labels.scopes, 'scopes', { required: true })}
-            <button type="submit" className="btn btn-primary mt-4 min-h-11 w-full sm:w-auto">
+            <Button type="submit" className="mt-4 min-h-11 w-full sm:w-auto">
               {labels.update}
-            </button>
+            </Button>
           </form>
         </div>
       </section>
@@ -429,9 +431,9 @@ function MemberTokensPage() {
               type: 'number',
               required: true,
             })}
-            <button type="submit" className="btn btn-error mt-4 min-h-11 w-full sm:w-auto">
+            <Button type="submit" variant="destructive" className="mt-4 min-h-11 w-full sm:w-auto">
               {labels.revoke}
-            </button>
+            </Button>
           </form>
         </div>
       </section>

@@ -1,3 +1,4 @@
+import { badgeVariants } from '../../../components/ui/badge'
 {{if .Clients}}
 import { createFileRoute, getRouteApi } from '@tanstack/react-router'
 import type { HomeActivity, WorkspaceHome } from '../../../server/private-ui-types'
@@ -134,7 +135,7 @@ function WorkspaceHomePage() {
           <ul className="mt-3 flex flex-wrap gap-2">
             {home.stages.map((stage) => (
               <li key={stage.id}>
-                <a className="badge badge-outline gap-2 p-3 tabular-nums" href={`${base}/engagements`}>
+                <a className={badgeVariants({ variant: 'outline', className: 'gap-2 p-3 tabular-nums' })} href={`${base}/engagements`}>
                   {stage.name}
                   {stage.count !== null ? <strong>{stage.count}</strong> : null}
                   <span className="sr-only">{labels.engagementsCount}</span>

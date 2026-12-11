@@ -1,3 +1,6 @@
+import { Button, buttonVariants } from '../../../../components/ui/button'
+import { Input } from '../../../../components/ui/input'
+import { Textarea } from '../../../../components/ui/textarea'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
 import {
@@ -200,20 +203,20 @@ function ClientDetailPage() {
         <h1 className="min-w-0 break-words text-2xl font-bold">{context.client.displayName}</h1>
         <div className="flex flex-wrap gap-2">
           {context.canManageFields ? (
-            <a href={`${base}/settings/client-fields`} className="btn min-h-11">{labels.manageFields}</a>
+            <a href={`${base}/settings/client-fields`} className={buttonVariants({ variant: 'secondary', className: 'min-h-11' })}>{labels.manageFields}</a>
           ) : null}
           {!archived && context.canArchive ? (
-            <button type="button" className="btn min-h-11" disabled={busy} onClick={() => setConfirmArchive(true)}>
+            <Button type="button" variant="secondary" className="min-h-11" disabled={busy} onClick={() => setConfirmArchive(true)}>
               {labels.archive}
-            </button>
+            </Button>
           ) : null}
           {archived && context.canRestore ? (
-            <button
-              type="button" className="btn min-h-11" disabled={busy}
+            <Button
+              type="button" variant="secondary" className="min-h-11" disabled={busy}
               onClick={() => void run(() => unarchiveClient({ data: { workspaceId, clientId, csrf } }), 'field')}
             >
               {labels.unarchive}
-            </button>
+            </Button>
           ) : null}
         </div>
       </div>
@@ -222,7 +225,7 @@ function ClientDetailPage() {
         <div ref={errorRef} tabIndex={-1} role="alert" className="alert alert-error outline-none">
           <span>{error}</span>
           {error === labels.changed ? (
-            <button type="button" className="btn btn-sm" onClick={() => window.location.reload()}>{labels.reload}</button>
+            <Button type="button" variant="secondary" size="sm" onClick={() => window.location.reload()}>{labels.reload}</Button>
           ) : null}
         </div>
       ) : null}
@@ -232,17 +235,17 @@ function ClientDetailPage() {
           <h2 id="archive-confirm-title" className="font-semibold">{labels.archiveConfirm}</h2>
           <p className="mt-1 break-words">{context.client.displayName}</p>
           <div className="mt-3 flex flex-wrap gap-2">
-            <button
-              ref={confirmRef} type="button" className="btn btn-primary min-h-11" disabled={busy}
+            <Button
+              ref={confirmRef} type="button" className="min-h-11" disabled={busy}
               onClick={async () => {
                 if (await run(() => archiveClient({ data: { workspaceId, clientId, csrf } }), 'field')) setConfirmArchive(false)
               }}
             >
               {labels.archive}
-            </button>
-            <button type="button" className="btn min-h-11" disabled={busy} onClick={() => setConfirmArchive(false)}>
+            </Button>
+            <Button type="button" variant="secondary" className="min-h-11" disabled={busy} onClick={() => setConfirmArchive(false)}>
               {labels.cancel}
-            </button>
+            </Button>
           </div>
         </section>
       ) : null}
@@ -308,7 +311,7 @@ function ClientDetailPage() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 id="engagement-heading" className="text-xl font-bold">{labels.engagements}</h2>
             {context.canCreateEngagement && !archived && context.hasOpenStage ? (
-              <a href={`${base}/engagements/new?client=${encodeURIComponent(clientId)}`} className="btn btn-primary min-h-11">
+              <a href={`${base}/engagements/new?client=${encodeURIComponent(clientId)}`} className={buttonVariants({ className: 'min-h-11' })}>
                 {labels.newEngagement}
               </a>
             ) : null}
@@ -317,7 +320,7 @@ function ClientDetailPage() {
             <div className="mt-2">
               <p>{labels.noOpenStage}</p>
               {context.canManageFields ? (
-                <a href={`${base}/settings/engagement-stages`} className="btn btn-outline btn-sm mt-2">{labels.setupStages}</a>
+                <a href={`${base}/settings/engagement-stages`} className={buttonVariants({ variant: 'outline', size: 'sm', className: 'mt-2' })}>{labels.setupStages}</a>
               ) : <p className="mt-1">{labels.askAdmin}</p>}
             </div>
           ) : null}
@@ -369,10 +372,10 @@ function ClientDetailPage() {
         )}
         <nav aria-label={labels.timeline} className="mt-4 flex flex-wrap gap-2">
           {search.timeline_page > 1 ? (
-            <a href={`?timeline_page=${search.timeline_page - 1}#client-timeline-heading`} className="btn btn-sm min-h-11">{labels.previous}</a>
+            <a href={`?timeline_page=${search.timeline_page - 1}#client-timeline-heading`} className={buttonVariants({ variant: 'secondary', size: 'sm', className: 'min-h-11' })}>{labels.previous}</a>
           ) : null}
           {context.timelineHasMore ? (
-            <a href={`?timeline_page=${search.timeline_page + 1}#client-timeline-heading`} className="btn btn-sm min-h-11">{labels.next}</a>
+            <a href={`?timeline_page=${search.timeline_page + 1}#client-timeline-heading`} className={buttonVariants({ variant: 'secondary', size: 'sm', className: 'min-h-11' })}>{labels.next}</a>
           ) : null}
         </nav>
 
@@ -427,19 +430,19 @@ function CommonField(props: {
           <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); void props.onSave(draft).then((ok) => { if (ok) setEditing(false) }) }}>
             <div className="min-w-0 flex-1">
               <label htmlFor={inputId} className="sr-only">{props.label}</label>
-              <input
+              <Input
                 id={inputId} type={props.inputType} required={props.required} maxLength={props.maxLength} autoComplete="off"
                 value={draft} disabled={props.busy} onChange={(e) => setDraft(e.target.value)}
-                className="input input-bordered min-h-11 w-full"
+                className="min-h-11 w-full"
               />
             </div>
-            <button type="submit" className="btn btn-primary min-h-11" disabled={props.busy}>{labels.save}</button>
-            <button type="button" className="btn min-h-11" disabled={props.busy} onClick={() => { setDraft(props.saved); setEditing(false) }}>{labels.cancel}</button>
+            <Button type="submit" className="min-h-11" disabled={props.busy}>{labels.save}</Button>
+            <Button type="button" variant="secondary" className="min-h-11" disabled={props.busy} onClick={() => { setDraft(props.saved); setEditing(false) }}>{labels.cancel}</Button>
           </form>
         ) : (
           <span className="flex flex-wrap items-center gap-2">
             <span className="min-w-0 break-words">{props.saved || labels.valueNone}</span>
-            <button type="button" className="btn btn-ghost btn-sm min-h-11" disabled={props.busy} onClick={() => setEditing(true)}>{labels.edit}</button>
+            <Button type="button" variant="ghost" size="sm" className="min-h-11" disabled={props.busy} onClick={() => setEditing(true)}>{labels.edit}</Button>
           </span>
         )}
       </dd>
@@ -467,20 +470,20 @@ function NotesField(props: {
     return (
       <div>
         <p className="whitespace-pre-wrap break-words">{props.saved || labels.valueNone}</p>
-        <button type="button" className="btn btn-ghost btn-sm mt-1 min-h-11" disabled={props.busy} onClick={() => setEditing(true)}>{labels.edit}</button>
+        <Button type="button" variant="ghost" size="sm" className="mt-1 min-h-11" disabled={props.busy} onClick={() => setEditing(true)}>{labels.edit}</Button>
       </div>
     )
   }
   return (
     <form onSubmit={(e) => { e.preventDefault(); void props.onSave(draft).then((ok) => { if (ok) setEditing(false) }) }}>
       <label htmlFor="inline-notes" className="sr-only">{labels.notes}</label>
-      <textarea
+      <Textarea
         id="inline-notes" maxLength={5000} value={draft} disabled={props.busy}
-        onChange={(e) => setDraft(e.target.value)} className="textarea textarea-bordered min-h-24 w-full"
+        onChange={(e) => setDraft(e.target.value)} className="min-h-24 w-full"
       />
       <div className="mt-2 flex flex-wrap gap-2">
-        <button type="submit" className="btn btn-primary min-h-11" disabled={props.busy}>{labels.save}</button>
-        <button type="button" className="btn min-h-11" disabled={props.busy} onClick={() => { setDraft(props.saved); setEditing(false) }}>{labels.cancel}</button>
+        <Button type="submit" className="min-h-11" disabled={props.busy}>{labels.save}</Button>
+        <Button type="button" variant="secondary" className="min-h-11" disabled={props.busy} onClick={() => { setDraft(props.saved); setEditing(false) }}>{labels.cancel}</Button>
       </div>
     </form>
   )
@@ -515,7 +518,7 @@ function CustomValueField(props: {
           <span className="flex flex-wrap items-center gap-2">
             <span>{display}</span>
             {props.canUpdate ? (
-              <button type="button" className="btn btn-ghost btn-sm min-h-11" disabled={props.busy} onClick={() => setEditing(true)}>{labels.edit}</button>
+              <Button type="button" variant="ghost" size="sm" className="min-h-11" disabled={props.busy} onClick={() => setEditing(true)}>{labels.edit}</Button>
             ) : null}
           </span>
         ) : (
@@ -539,23 +542,23 @@ function CustomValueField(props: {
                   ))}
                 </select>
               ) : (
-                <input
+                <Input
                   id={inputId} type={row.type === 'date' ? 'date' : row.type === 'number' ? 'number' : 'text'}
                   value={draft} disabled={props.busy} onChange={(e) => setDraft(e.target.value)}
-                  className="input input-bordered min-h-11 w-full"
+                  className="min-h-11 w-full"
                 />
               )}
             </div>
-            <button type="submit" className="btn btn-primary min-h-11" disabled={props.busy}>{labels.save}</button>
+            <Button type="submit" className="min-h-11" disabled={props.busy}>{labels.save}</Button>
             {row.value != null ? (
-              <button
-                type="button" className="btn min-h-11" disabled={props.busy}
+              <Button
+                type="button" variant="secondary" className="min-h-11" disabled={props.busy}
                 onClick={() => void props.onClear().then((ok) => { if (ok) setEditing(false) })}
               >
                 {labels.clear}
-              </button>
+              </Button>
             ) : null}
-            <button type="button" className="btn min-h-11" disabled={props.busy} onClick={() => { setDraft(row.value ?? ''); setEditing(false) }}>{labels.cancel}</button>
+            <Button type="button" variant="secondary" className="min-h-11" disabled={props.busy} onClick={() => { setDraft(row.value ?? ''); setEditing(false) }}>{labels.cancel}</Button>
           </form>
         )}
       </dd>
@@ -590,11 +593,11 @@ function TimelineForm(props: {
       <h3 className="text-lg font-semibold">{labels.timelineAdd}</h3>
       <div className="mt-3">
         <label htmlFor="timeline-text" className="block font-medium">{labels.timelineText}</label>
-        <textarea
+        <Textarea
           id="timeline-text" required maxLength={2000} value={text} disabled={props.busy}
           aria-invalid={fieldError ? true : undefined}
           aria-describedby={fieldError ? 'timeline-text-error' : undefined}
-          onChange={(e) => setText(e.target.value)} className="textarea textarea-bordered mt-1 min-h-32 w-full"
+          onChange={(e) => setText(e.target.value)} className="mt-1 min-h-32 w-full"
         />
         {fieldError ? <p id="timeline-text-error" className="mt-1 text-sm text-error">{fieldError}</p> : null}
       </div>
@@ -628,9 +631,9 @@ function TimelineForm(props: {
           </select>
         </div>
       </details>
-      <button type="submit" className="btn btn-primary mt-3 min-h-11" disabled={props.busy} aria-busy={props.busy || undefined}>
+      <Button type="submit" className="mt-3 min-h-11" disabled={props.busy} aria-busy={props.busy || undefined}>
         {labels.timelineAdd}
-      </button>
+      </Button>
     </form>
   )
 }

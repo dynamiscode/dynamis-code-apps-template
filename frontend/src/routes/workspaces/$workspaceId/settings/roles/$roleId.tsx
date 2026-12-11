@@ -1,3 +1,5 @@
+import { Button, buttonVariants } from '../../../../../components/ui/button'
+import { Input } from '../../../../../components/ui/input'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, getRouteApi, useRouter } from '@tanstack/react-router'
 import { applyRoleChange, loadRoleDetail, previewRoleChange } from '../../../../../server/role-detail'
@@ -370,7 +372,7 @@ function RoleDetailPage() {
   return (
     <div className="flex flex-col gap-8">
       <p>
-        <a className="btn btn-outline min-h-11" href={`${base}/settings/roles`}>{labels.back}</a>
+        <a className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} href={`${base}/settings/roles`}>{labels.back}</a>
       </p>
 
       <header>
@@ -397,12 +399,12 @@ function RoleDetailPage() {
           <p>{labels.parents}: {context.role.parentIds.map((id) => context.roles.find((r) => r.id === id)?.name ?? id).join(', ') || '—'}</p>
           <p>{labels.grants}: {context.role.grants.map((g) => grantValue(g.permission, g.conditions)).join(', ') || '—'}</p>
           <p>{locale === 'es' ? 'Tu borrador se ha conservado. Revisa el rol guardado antes de volver a previsualizarlo.' : 'Your draft is preserved. Review the saved role before previewing your changes again.'}</p>
-          <button type="button" className="btn mt-3 min-h-11" onClick={() => {
+          <Button type="button" className="mt-3 min-h-11" onClick={() => {
             if (context.role) setVersion(context.role.version)
             setErrorKind(null)
           }}>
             {locale === 'es' ? 'Revisar mi borrador con la versión actual' : 'Review my draft against the current version'}
-          </button>
+          </Button>
         </section>
       ) : null}
 
@@ -423,7 +425,7 @@ function RoleDetailPage() {
             <fieldset disabled={!canEdit || impact !== null} className="flex flex-col gap-4">
               <div>
                 <label htmlFor="role-name" className="block font-medium">{labels.name}</label>
-                <input
+                <Input
                   id="role-name"
                   name="name"
                   type="text"
@@ -431,7 +433,7 @@ function RoleDetailPage() {
                   maxLength={120}
                   value={name}
                   onChange={(event) => setName(event.target.value)}
-                  className="input input-bordered mt-1 min-h-11 w-full max-w-md"
+                  className="mt-1 min-h-11 w-full max-w-md"
                 />
               </div>
 
@@ -497,15 +499,15 @@ function RoleDetailPage() {
             {lacksRead ? <p role="status">{labels.readWarning}</p> : null}
 
             {canEdit ? (
-              <button type="submit" name="action" value="preview" disabled={busy || impact !== null || errorKind === 'stale'} className="btn btn-primary min-h-11 w-full sm:w-auto">
+              <Button type="submit" name="action" value="preview" disabled={busy || impact !== null || errorKind === 'stale'} className="min-h-11 w-full sm:w-auto">
                 {labels.preview}
-              </button>
+              </Button>
             ) : null}
           </div>
         {impact ? (
-          <button type="button" className="btn mt-4 min-h-11" onClick={() => { setImpact(null); setConfirm(false) }}>
+          <Button type="button" className="mt-4 min-h-11" onClick={() => { setImpact(null); setConfirm(false) }}>
             {locale === 'es' ? 'Editar borrador' : 'Edit draft'}
-          </button>
+          </Button>
         ) : null}
         </div>
 
@@ -525,21 +527,21 @@ function RoleDetailPage() {
               <div>
                 <label htmlFor="impact-search" className="block font-medium">{labels.search}</label>
                 <div className="mt-1 flex flex-wrap gap-2">
-                  <input
+                  <Input
                     id="impact-search"
                     type="search"
                     value={impactSearch}
                     onChange={(event) => setImpactSearch(event.target.value)}
-                    className="input input-bordered min-h-11 w-full max-w-md"
+                    className="min-h-11 w-full max-w-md"
                   />
-                  <button
+                  <Button
                     type="button"
                     disabled={busy}
-                    className="btn min-h-11"
+                    className="min-h-11"
                     onClick={() => void runPreview(impactKind, impactSearch, 1)}
                   >
                     {labels.searchButton}
-                  </button>
+                  </Button>
                 </div>
               </div>
 
@@ -571,25 +573,25 @@ function RoleDetailPage() {
 
               <nav aria-label={labels.impact} className="flex items-center gap-2">
                 {impactPage > 1 ? (
-                  <button
+                  <Button
                     type="button"
                     disabled={busy}
-                    className="btn min-h-11"
+                    className="min-h-11"
                     onClick={() => void runPreview(impactKind, impactSearch, impactPage - 1)}
                   >
                     {labels.previous}
-                  </button>
+                  </Button>
                 ) : null}
                 <span>{impactPage}</span>
                 {hasNext ? (
-                  <button
+                  <Button
                     type="button"
                     disabled={busy}
-                    className="btn min-h-11"
+                    className="min-h-11"
                     onClick={() => void runPreview(impactKind, impactSearch, impactPage + 1)}
                   >
                     {labels.next}
-                  </button>
+                  </Button>
                 ) : null}
               </nav>
 
@@ -603,14 +605,14 @@ function RoleDetailPage() {
                 />
                 {labels.confirm}
               </label>
-              <button
+              <Button
                 type="button"
                 disabled={busy || !confirm}
-                className="btn btn-primary min-h-11 w-full sm:w-auto"
+                className="min-h-11 w-full sm:w-auto"
                 onClick={() => void onApply()}
               >
                 {busy ? labels.applying : labels.apply}
-              </button>
+              </Button>
             </div>
           </section>
         ) : null}
@@ -624,15 +626,15 @@ function RoleDetailPage() {
             <input type="hidden" name="expectedVersion" value={version} />
             <h2 id="role-delete-title" className="text-xl font-bold">{labels.deletePreview}</h2>
             <p>{labels.deleteWarning}</p>
-            <button
+            <Button
               type="submit"
               name="action"
               value="preview"
               disabled={busy || impact !== null}
-              className="btn btn-error min-h-11 w-full sm:w-auto"
+              variant="destructive" className="min-h-11 w-full sm:w-auto"
             >
               {labels.deletePreview}
-            </button>
+            </Button>
           </div>
         </form>
       ) : null}

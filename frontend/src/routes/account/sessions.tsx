@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
 import { loadSessions, revokeSession } from '../../server/sessions'
 import type { AccountSession } from '../../server/private-ui-types'
+import { Button } from '../../components/ui/button'
 
 type Locale = 'en' | 'es'
 
@@ -145,17 +146,18 @@ function SessionsPage() {
                   </div>
                 </dl>
                 {!expired ? (
-                  <button
+                  <Button
                     data-webmcp-tool="session-revoke-v1"
                     data-webmcp-id={session.id}
                     type="button"
-                    className="btn btn-outline btn-error secondary self-start"
+                    variant="destructive"
+                    className="self-start"
                     disabled={revokingID === session.id}
                     aria-label={`${labels.revoke}: ${authLabel}, ${created}`}
                     onClick={() => void onRevoke(session)}
                   >
                     {revokingID === session.id ? labels.revoking : labels.revoke}
-                  </button>
+                  </Button>
                 ) : null}
               </li>
             )

@@ -1,3 +1,4 @@
+import { badgeVariants } from '../../../../../../components/ui/badge'
 import { createFileRoute, getRouteApi } from '@tanstack/react-router'
 import type { ManagementPreset } from '../../../../../../server/private-ui-types'
 import { loadManagementPresets } from '../../../../../../server/management-presets'
@@ -197,7 +198,7 @@ function ManagementPresetsPage() {
                     <a className="link" href={`${listHref}?preset=${encodeURIComponent(preset.key)}`} aria-current={selected ? 'true' : undefined}>
                       {preset.name}
                     </a>
-                    {selected ? <span className="badge badge-ghost ml-2">{labels.selected}</span> : null}
+                    {selected ? <span className={badgeVariants({ variant: 'secondary', className: 'ml-2' })}>{labels.selected}</span> : null}
                   </h3>
                   {preset.description ? <p className="mt-1 text-sm">{preset.description}</p> : null}
                   {summary.length > 0 ? (

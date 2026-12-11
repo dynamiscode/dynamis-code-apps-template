@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, redirect } from '@tanstack/react-router'
+import { Button, buttonVariants } from '../components/ui/button'
+import { Input } from '../components/ui/input'
 import { loadShellContext } from '../server/shell'
 import { loadSignInContext, signIn } from '../server/sign-in'
 import { publicOrigin } from '../server/private-ui'
@@ -141,7 +143,7 @@ function SignIn() {
             <input type="hidden" name="returnTo" value={returnTo} />
             <label className="form-control mt-4 w-full" htmlFor="email">
               <span className="label-text pb-1 font-semibold">Email</span>
-              <input
+              <Input
                 id="email"
                 name="email"
                 type="email"
@@ -149,24 +151,24 @@ function SignIn() {
                 required
                 maxLength={320}
                 autoFocus
-                className="input input-bordered min-h-11 w-full"
+                className="min-h-11 w-full"
               />
             </label>
             <label className="form-control mt-4 w-full" htmlFor="password">
               <span className="label-text pb-1 font-semibold">Password</span>
-              <input
+              <Input
                 id="password"
                 name="password"
                 type="password"
                 autoComplete="current-password"
                 required
                 maxLength={1024}
-                className="input input-bordered min-h-11 w-full"
+                className="min-h-11 w-full"
               />
             </label>
-            <button type="submit" disabled={submitting} className="btn btn-primary mt-6 min-h-11 w-full">
+            <Button type="submit" disabled={submitting} className="mt-6 min-h-11 w-full">
               {submitting ? 'Signing in…' : 'Sign in'}
-            </button>
+            </Button>
           </form>
 
           <p className="mt-4">
@@ -182,7 +184,7 @@ function SignIn() {
               </h2>
               <div className="mt-3 flex flex-col gap-2">
                 {oidcProviders.map((provider) => (
-                  <a key={provider.id} className="btn btn-outline min-h-11 w-full" href={oidcHref(provider.id)}>
+                  <a key={provider.id} className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-full' })} href={oidcHref(provider.id)}>
                     Sign in with {provider.name}
                   </a>
                 ))}

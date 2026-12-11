@@ -1,3 +1,5 @@
+import { Button, buttonVariants } from '../../../../components/ui/button'
+import { Input } from '../../../../components/ui/input'
 import { useEffect, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
 import { loadDueActions, type DueActionsFilter } from '../../../../server/engagement-actions'
@@ -200,7 +202,7 @@ function DueActionsPage() {
             key={f || 'urgent'}
             href={hrefFor({ filter: f, page: 1 })}
             aria-current={f === search.filter ? 'page' : undefined}
-            className={f === search.filter ? 'btn btn-primary min-h-11' : 'btn btn-outline min-h-11'}
+            className={f === search.filter ? buttonVariants({ className: 'min-h-11' }) : buttonVariants({ variant: 'outline', className: 'min-h-11' })}
           >
             {labels[FILTER_LABEL[f]]}
           </a>
@@ -230,9 +232,9 @@ function DueActionsPage() {
             ))}
           </select>
         </label>
-        <button type="submit" className="btn btn-primary min-h-11">
+        <Button type="submit" className="min-h-11">
           {labels.apply}
-        </button>
+        </Button>
       </form>
       {search.status ? (
         <div role="status" className="alert alert-success">
@@ -255,10 +257,10 @@ function DueActionsPage() {
               </>
             )}
             <div className="flex flex-wrap gap-2">
-              <a className="btn btn-outline min-h-11" href={hrefFor({ filter: 'upcoming', page: 1 })}>
+              <a className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} href={hrefFor({ filter: 'upcoming', page: 1 })}>
                 {labels.filterUpcoming}
               </a>
-              <a className="btn btn-outline min-h-11" href={hrefFor({ filter: 'undated', page: 1 })}>
+              <a className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} href={hrefFor({ filter: 'undated', page: 1 })}>
                 {labels.filterUndated}
               </a>
             </div>
@@ -270,7 +272,7 @@ function DueActionsPage() {
               const isCompleted = entry.historyId !== 0
               return (
                 <li key={`${entry.engagementId}:${entry.historyId}`} className="border-b border-base-300 py-4">
-                  <a className="btn btn-outline h-auto min-h-11 whitespace-normal" href={detailHref}>
+                  <a className={buttonVariants({ variant: 'outline', className: 'h-auto min-h-11 whitespace-normal' })} href={detailHref}>
                     {entry.actionText}
                   </a>
                   <p className="mt-2 text-sm">
@@ -310,20 +312,20 @@ function DueActionsPage() {
                             htmlFor={`reschedule-${entry.engagementId}`}
                           >
                             {labels.rescheduleDate}: {entry.actionText}
-                            <input
+                            <Input
                               id={`reschedule-${entry.engagementId}`}
                               name="dueDate"
                               type="date"
                               defaultValue={entry.dueDate}
-                              className="input input-bordered min-h-11 w-full sm:w-48"
+                              className="min-h-11 w-full sm:w-48"
                             />
                           </label>
-                          <button
+                          <Button
                             type="submit"
-                            className="btn btn-outline min-h-11"
+                            variant="outline" className="min-h-11"
                           >
                             {labels.reschedule}
-                          </button>
+                          </Button>
                         </form>
                       ) : null}
                       <form method="post">
@@ -335,13 +337,13 @@ function DueActionsPage() {
                         <input type="hidden" name="filter" value={search.filter} />
                         <input type="hidden" name="owner" value={search.owner} />
                         <input type="hidden" name="page" value={search.page} />
-                        <button
+                        <Button
                           type="submit"
-                          className="btn btn-outline min-h-11"
+                          variant="outline" className="min-h-11"
                           aria-label={`${isCompleted ? labels.reopen : labels.complete}: ${entry.actionText}`}
                         >
                           {isCompleted ? labels.reopen : labels.complete}
-                        </button>
+                        </Button>
                       </form>
                     </div>
                   ) : null}
@@ -354,12 +356,12 @@ function DueActionsPage() {
 
       <nav aria-label={labels.pagination} className="flex flex-wrap gap-2">
         {search.page > 1 ? (
-          <a className="btn btn-outline min-h-11" href={hrefFor({ page: search.page - 1 })}>
+          <a className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} href={hrefFor({ page: search.page - 1 })}>
             {labels.previous}
           </a>
         ) : null}
         {queue?.hasMore ? (
-          <a className="btn btn-outline min-h-11" href={hrefFor({ page: search.page + 1 })}>
+          <a className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} href={hrefFor({ page: search.page + 1 })}>
             {labels.next}
           </a>
         ) : null}

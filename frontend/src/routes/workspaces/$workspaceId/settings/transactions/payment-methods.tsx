@@ -1,3 +1,5 @@
+import { Button } from '../../../../../components/ui/button'
+import { Input } from '../../../../../components/ui/input'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
 import {
@@ -205,18 +207,18 @@ function WorkspacePaymentMethodsPage() {
             <form className="mt-4 flex flex-col gap-4" noValidate onSubmit={(event) => void onCreate(event)}>
               <div>
                 <label htmlFor="payment-method-new-name" className="mt-1 block font-medium">{labels.name}</label>
-                <input
+                <Input
                   id="payment-method-new-name" name="name" type="text" maxLength={64} autoComplete="off"
                   value={newName} onChange={(event) => setNewName(event.target.value)}
                   aria-invalid={failedId === '' ? true : undefined}
                   aria-describedby={failedId === '' ? errorId : undefined}
-                  className="input input-bordered mt-1 min-h-11 w-full max-w-md"
+                  className="mt-1 min-h-11 w-full max-w-md"
                 />
               </div>
               <div>
-                <button type="submit" className="btn btn-primary min-h-11" disabled={busy !== null}>
+                <Button type="submit" className="min-h-11" disabled={busy !== null}>
                   {labels.add}
-                </button>
+                </Button>
               </div>
             </form>
           </div>
@@ -247,7 +249,7 @@ function WorkspacePaymentMethodsPage() {
                       >
                         <div>
                           <label htmlFor={nameId} className="mt-1 block font-medium">{labels.name}</label>
-                          <input
+                          <Input
                             id={nameId} name="name" type="text" maxLength={64} autoComplete="off"
                             value={draft.name}
                             aria-label={`${labels.name} — ${label}`}
@@ -258,7 +260,7 @@ function WorkspacePaymentMethodsPage() {
                                 ...current,
                                 [method.id]: { name: event.target.value, enabled: draft.enabled },
                               }))}
-                            className="input input-bordered mt-1 min-h-11 w-full max-w-md"
+                            className="mt-1 min-h-11 w-full max-w-md"
                           />
                         </div>
                         <label htmlFor={enabledId} className="flex min-h-11 items-center gap-2">
@@ -275,12 +277,12 @@ function WorkspacePaymentMethodsPage() {
                           <span>{labels.enabled}</span>
                         </label>
                         <div>
-                          <button
-                            type="submit" className="btn btn-outline min-h-11" disabled={busy !== null}
+                          <Button
+                            type="submit" variant="outline" className="min-h-11" disabled={busy !== null}
                             aria-label={`${labels.save} — ${label}`}
                           >
                             {labels.save}
-                          </button>
+                          </Button>
                         </div>
                       </form>
                     ) : null}

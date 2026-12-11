@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, redirect } from '@tanstack/react-router'
+import { Button } from '../components/ui/button'
+import { Input } from '../components/ui/input'
 import { loadShellContext } from '../server/shell'
 import {
   cancelMFAChallenge,
@@ -262,14 +264,14 @@ function MFAChallenge() {
               <h2 id="passkey-heading" className="font-semibold">
                 Use passkey
               </h2>
-              <button
+              <Button
                 type="button"
-                className="btn btn-primary mt-3 min-h-11 w-full"
+                className="mt-3 min-h-11 w-full"
                 disabled={busy !== null}
                 onClick={() => void onPasskey()}
               >
                 {busy === 'passkey' ? 'Verifying…' : 'Use passkey'}
-              </button>
+              </Button>
             </section>
           ) : null}
 
@@ -285,7 +287,7 @@ function MFAChallenge() {
                 <input type="hidden" name="returnTo" value={returnTo} />
                 <label className="form-control mt-2 w-full" htmlFor="totp-code">
                   <span className="label-text pb-1 font-semibold">Authenticator code</span>
-                  <input
+                  <Input
                     id="totp-code"
                     name="code"
                     type="text"
@@ -296,12 +298,12 @@ function MFAChallenge() {
                     maxLength={9}
                     autoFocus={!hasPasskey}
                     disabled={busy !== null}
-                    className="input input-bordered min-h-11 w-full"
+                    className="min-h-11 w-full"
                   />
                 </label>
-                <button type="submit" disabled={busy !== null} className="btn btn-primary mt-4 min-h-11 w-full">
+                <Button type="submit" disabled={busy !== null} className="mt-4 min-h-11 w-full">
                   {busy === 'totp' ? 'Verifying…' : 'Verify code'}
-                </button>
+                </Button>
               </form>
             </section>
           ) : null}
@@ -318,7 +320,7 @@ function MFAChallenge() {
                 <input type="hidden" name="returnTo" value={returnTo} />
                 <label className="form-control mt-2 w-full" htmlFor="recovery-code">
                   <span className="label-text pb-1 font-semibold">Recovery code</span>
-                  <input
+                  <Input
                     id="recovery-code"
                     name="code"
                     type="text"
@@ -327,25 +329,26 @@ function MFAChallenge() {
                     spellCheck={false}
                     required
                     disabled={busy !== null}
-                    className="input input-bordered min-h-11 w-full"
+                    className="min-h-11 w-full"
                   />
                 </label>
-                <button type="submit" disabled={busy !== null} className="btn btn-primary mt-4 min-h-11 w-full">
+                <Button type="submit" disabled={busy !== null} className="mt-4 min-h-11 w-full">
                   {busy === 'recovery' ? 'Verifying…' : 'Use recovery code'}
-                </button>
+                </Button>
               </form>
             </section>
           ) : null}
 
           <div className="mt-6">
-            <button
+            <Button
               type="button"
-              className="btn btn-outline min-h-11 w-full"
+              variant="outline"
+              className="min-h-11 w-full"
               disabled={busy !== null}
               onClick={() => void onCancel()}
             >
               {busy === 'cancel' ? 'Canceling…' : 'Cancel'}
-            </button>
+            </Button>
           </div>
         </div>
       </section>

@@ -1,3 +1,5 @@
+import { badgeVariants } from '../components/ui/badge'
+import { buttonVariants } from '../components/ui/button'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, getRouteApi, Link, redirect, useRouter } from '@tanstack/react-router'
 import { loadNotifications, markNotificationRead } from '../server/notifications'
@@ -140,7 +142,7 @@ function NotificationsPage() {
 
       <p className="alert w-fit gap-3 py-2 px-3" role="status">
         <span>{labels.unread}</span>
-        <span className="badge badge-primary">{unreadCount}</span>
+        <span className={badgeVariants({ variant: 'default' })}>{unreadCount}</span>
       </p>
 
       {error ? (
@@ -155,14 +157,14 @@ function NotificationsPage() {
       ) : null}
 
       <nav aria-label={labels.notificationsNav}>
-        <div className="join" role="group">
+        <div className="flex gap-1" role="group">
           {filters.map((item) => (
             <Link
               key={item.value}
               to="/notifications"
               search={{"{{"}} filter: item.value, page: 1 {{"}}"}}
               aria-current={filter === item.value ? 'page' : undefined}
-              className={filter === item.value ? 'btn btn-sm join-item btn-active' : 'btn btn-sm join-item'}
+              className={buttonVariants({ variant: filter === item.value ? 'default' : 'outline', size: 'sm' })}
             >
               {item.label}
             </Link>
@@ -175,7 +177,7 @@ function NotificationsPage() {
           <h2 id="notifications-empty-title" className="text-lg font-semibold">{emptyTitle}</h2>
           <p className="mt-1">{labels.emptyDescription}</p>
           <p className="mt-3">
-            <Link to="/account" className="btn btn-outline btn-sm">{labels.managePreferences}</Link>
+            <Link to="/account" className={buttonVariants({ variant: 'outline', size: 'sm' })}>{labels.managePreferences}</Link>
           </p>
         </section>
       ) : (
@@ -187,14 +189,14 @@ function NotificationsPage() {
                   <div className="flex flex-wrap items-center gap-3">
                     <h2 className="text-lg font-semibold break-words">{notification.title}</h2>
                     {notification.read ? (
-                      <span className="badge badge-ghost badge-sm">{labels.read}</span>
+                      <span className={badgeVariants({ variant: 'secondary' })}>{labels.read}</span>
                     ) : (
-                      <span className="badge badge-primary badge-sm">{labels.unread}</span>
+                      <span className={badgeVariants({ variant: 'default' })}>{labels.unread}</span>
                     )}
                   </div>
                   {notification.notificationType === 'public_intake' && notification.body.startsWith('/') && !notification.body.startsWith('//') && !notification.body.includes('\\') ? (
                     <p className="mt-2">
-                      <Link to={notification.body} className="btn btn-outline btn-sm">{labels.viewClient}</Link>
+                      <Link to={notification.body} className={buttonVariants({ variant: 'outline', size: 'sm' })}>{labels.viewClient}</Link>
                     </p>
                   ) : notification.body ? (
                     <p className="mt-2 break-words">{notification.body}</p>
@@ -206,7 +208,7 @@ function NotificationsPage() {
                 {!notification.read ? (
                   <button
                     type="button"
-                    className="btn btn-outline btn-sm shrink-0"
+                    className={buttonVariants({ variant: 'outline', size: 'sm', className: 'shrink-0' })}
                     onClick={() => void onMarkRead(notification)}
                     disabled={markingID !== null}
                     aria-label={`${labels.markRead}: ${notification.title}`}
@@ -223,21 +225,21 @@ function NotificationsPage() {
       {totalPages > 1 ? (
         <nav aria-label={labels.paginationNav} className="flex flex-wrap items-center gap-4">
           {page > 1 ? (
-            <Link to="/notifications" search={{"{{"}} filter: search.filter, page: page - 1 {{"}}"}} className="btn btn-outline btn-sm">
+            <Link to="/notifications" search={{"{{"}} filter: search.filter, page: page - 1 {{"}}"}} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
               {labels.previous}
             </Link>
           ) : (
-            <span className="btn btn-outline btn-sm btn-disabled" aria-disabled="true">{labels.previous}</span>
+            <span className={buttonVariants({ variant: 'outline', size: 'sm', className: 'pointer-events-none opacity-50' })} aria-disabled="true">{labels.previous}</span>
           )}
           <span aria-current="page">
             {labels.page} {page} {labels.of} {totalPages}
           </span>
           {page < totalPages ? (
-            <Link to="/notifications" search={{"{{"}} filter: search.filter, page: page + 1 {{"}}"}} className="btn btn-outline btn-sm">
+            <Link to="/notifications" search={{"{{"}} filter: search.filter, page: page + 1 {{"}}"}} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
               {labels.next}
             </Link>
           ) : (
-            <span className="btn btn-outline btn-sm btn-disabled" aria-disabled="true">{labels.next}</span>
+            <span className={buttonVariants({ variant: 'outline', size: 'sm', className: 'pointer-events-none opacity-50' })} aria-disabled="true">{labels.next}</span>
           )}
           <span className="text-sm opacity-70">({total})</span>
         </nav>

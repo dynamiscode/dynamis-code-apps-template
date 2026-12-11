@@ -1,3 +1,5 @@
+import { Input as ShadcnInput } from '../components/ui/input'
+import { buttonVariants } from '../components/ui/button'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, redirect } from '@tanstack/react-router'
 import { loadShellContext } from '../server/shell'
@@ -264,7 +266,7 @@ function MFAChallenge() {
               </h2>
               <button
                 type="button"
-                className="btn btn-primary mt-3 min-h-11 w-full"
+                className={buttonVariants({ variant: 'default', className: 'mt-3 min-h-11 w-full' })}
                 disabled={busy !== null}
                 onClick={() => void onPasskey()}
               >
@@ -285,7 +287,7 @@ function MFAChallenge() {
                 <input type="hidden" name="returnTo" value={returnTo} />
                 <label className="form-control mt-2 w-full" htmlFor="totp-code">
                   <span className="label-text pb-1 font-semibold">Authenticator code</span>
-                  <input
+                  <ShadcnInput
                     id="totp-code"
                     name="code"
                     type="text"
@@ -296,10 +298,10 @@ function MFAChallenge() {
                     maxLength={9}
                     autoFocus={!hasPasskey}
                     disabled={busy !== null}
-                    className="input input-bordered min-h-11 w-full"
+                    className="min-h-11 w-full"
                   />
                 </label>
-                <button type="submit" disabled={busy !== null} className="btn btn-primary mt-4 min-h-11 w-full">
+                <button type="submit" disabled={busy !== null} className={buttonVariants({ variant: 'default', className: 'mt-4 min-h-11 w-full' })}>
                   {busy === 'totp' ? 'Verifying…' : 'Verify code'}
                 </button>
               </form>
@@ -318,7 +320,7 @@ function MFAChallenge() {
                 <input type="hidden" name="returnTo" value={returnTo} />
                 <label className="form-control mt-2 w-full" htmlFor="recovery-code">
                   <span className="label-text pb-1 font-semibold">Recovery code</span>
-                  <input
+                  <ShadcnInput
                     id="recovery-code"
                     name="code"
                     type="text"
@@ -327,10 +329,10 @@ function MFAChallenge() {
                     spellCheck={false}
                     required
                     disabled={busy !== null}
-                    className="input input-bordered min-h-11 w-full"
+                    className="min-h-11 w-full"
                   />
                 </label>
-                <button type="submit" disabled={busy !== null} className="btn btn-primary mt-4 min-h-11 w-full">
+                <button type="submit" disabled={busy !== null} className={buttonVariants({ variant: 'default', className: 'mt-4 min-h-11 w-full' })}>
                   {busy === 'recovery' ? 'Verifying…' : 'Use recovery code'}
                 </button>
               </form>
@@ -340,7 +342,7 @@ function MFAChallenge() {
           <div className="mt-6">
             <button
               type="button"
-              className="btn btn-outline min-h-11 w-full"
+              className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-full' })}
               disabled={busy !== null}
               onClick={() => void onCancel()}
             >

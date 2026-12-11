@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, Link, redirect, useRouter } from '@tanstack/react-router'
 import { attestWorkspaceCreator, loadWorkspaceAllowances, setWorkspaceAllowance } from '../../server/workspace-allowances'
 import type { WorkspaceAllowanceResult, WorkspaceCreatorAccount } from '../../server/private-ui-types'
+import { Button } from '../../components/ui/button'
+import { Input } from '../../components/ui/input'
 
 type Locale = 'en' | 'es'
 
@@ -253,9 +255,9 @@ function WorkspaceAllowancesPage() {
                 <input id="allowance-review-confirm" type="checkbox" className="checkbox" checked={reviewConfirm} onChange={(e) => setReviewConfirm(e.target.checked)} disabled={savingID !== null} />
                 <span>{labels.reviewConfirm}</span>
               </label>
-              <button type="submit" className="btn btn-primary mt-3 min-h-11" disabled={savingID !== null}>
+              <Button type="submit" className="mt-3 min-h-11" disabled={savingID !== null}>
                 {labels.reviewConfirmButton}
-              </button>
+              </Button>
             </form>
           </div>
         </div>
@@ -280,7 +282,7 @@ function WorkspaceAllowancesPage() {
                 <form className="mt-4" onSubmit={(e) => void submitAllowance(e, account, false)} aria-busy={savingID === account.userId}>
                   <label className="form-control w-full" htmlFor={inputID}>
                     <span className="label-text pb-1 font-semibold">{labels.allowance}</span>
-                    <input
+                    <Input
                       id={inputID}
                       name="limit"
                       type="text"
@@ -288,15 +290,15 @@ function WorkspaceAllowancesPage() {
                       autoComplete="off"
                       aria-describedby={hintID}
                       disabled={savingID !== null}
-                      className="input input-bordered min-h-11 w-full"
+                      className="min-h-11 w-full"
                       value={value}
                       onChange={(e) => setDrafts((d) => ({ ...d, [account.userId]: e.target.value }))}
                     />
                   </label>
                   <p id={hintID} className="mt-1 text-sm opacity-70">{labels.allowanceHint}</p>
-                  <button type="submit" className="btn btn-primary mt-3 min-h-11" disabled={savingID !== null} aria-label={`${labels.save}: ${account.email}`}>
+                  <Button type="submit" className="mt-3 min-h-11" disabled={savingID !== null} aria-label={`${labels.save}: ${account.email}`}>
                     {savingID === account.userId ? labels.saving : labels.save}
-                  </button>
+                  </Button>
                 </form>
               </li>
             )
@@ -311,23 +313,23 @@ function WorkspaceAllowancesPage() {
           <form className="mt-4 flex flex-col gap-3" onSubmit={(e) => void submitAttest(e)} aria-busy={attesting}>
             <label className="form-control w-full" htmlFor="attest-workspace-id">
               <span className="label-text pb-1 font-semibold">{labels.workspaceId}</span>
-              <input id="attest-workspace-id" name="workspaceId" type="text" inputMode="numeric" autoComplete="off" disabled={attesting} className="input input-bordered min-h-11 w-full" />
+              <Input id="attest-workspace-id" name="workspaceId" type="text" inputMode="numeric" autoComplete="off" disabled={attesting} className="min-h-11 w-full" />
             </label>
             <label className="form-control w-full" htmlFor="attest-user-id">
               <span className="label-text pb-1 font-semibold">{labels.userId}</span>
-              <input id="attest-user-id" name="userId" type="text" inputMode="numeric" autoComplete="off" disabled={attesting} className="input input-bordered min-h-11 w-full" />
+              <Input id="attest-user-id" name="userId" type="text" inputMode="numeric" autoComplete="off" disabled={attesting} className="min-h-11 w-full" />
             </label>
             <label className="form-control w-full" htmlFor="attest-reference">
               <span className="label-text pb-1 font-semibold">{labels.reference}</span>
-              <input id="attest-reference" name="reference" type="text" autoComplete="off" disabled={attesting} className="input input-bordered min-h-11 w-full" />
+              <Input id="attest-reference" name="reference" type="text" autoComplete="off" disabled={attesting} className="min-h-11 w-full" />
             </label>
             <label className="flex min-h-11 items-center gap-2" htmlFor="attest-confirmed">
               <input id="attest-confirmed" name="attested" type="checkbox" value="yes" className="checkbox" disabled={attesting} />
               <span>{labels.attested}</span>
             </label>
-            <button type="submit" className="btn btn-primary min-h-11 self-start" disabled={attesting}>
+            <Button type="submit" className="min-h-11 self-start" disabled={attesting}>
               {attesting ? labels.attesting : labels.attestButton}
-            </button>
+            </Button>
           </form>
         </div>
       </section>

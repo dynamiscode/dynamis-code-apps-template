@@ -1,3 +1,4 @@
+import { buttonVariants } from '../../../components/ui/button'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import { completeEmailVerification, loadEmailVerificationToken } from '../../../server/email-verification'
@@ -134,7 +135,7 @@ function ConfirmForm() {
           ) : null}
 
           <form className="mt-4" method="post" onSubmit={onSubmit} aria-busy={submitting}>
-            <button type="submit" className="btn btn-primary w-full sm:w-auto" disabled={submitting}>
+            <button type="submit" className={buttonVariants({ variant: 'default', className: 'w-full sm:w-auto' })} disabled={submitting}>
               {submitting ? 'Verifying…' : 'Verify email'}
             </button>
           </form>
