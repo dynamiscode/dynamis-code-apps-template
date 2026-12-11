@@ -1,15 +1,11 @@
 import { createServerFn } from '@tanstack/react-start'
 
-import type { ListViewsContext, SavedViewState } from './private-ui-types'
+import type { ListViewsContext, PostSelectView, SavedViewState } from './private-ui-types'
 import { clearSessionOn401, fetchAuthed, readProblem } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
-export type WorkspaceListViewsLoadResult =
-  | { status: 'ok'; views: ListViewsContext }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
-  | { status: 'unavailable' }
+export type WorkspaceListViewsLoadResult = PostSelectView<{ views: ListViewsContext }, 'unavailable'>
 
 export function resolveDefaultListView(result: WorkspaceListViewsLoadResult | null, search: string) {
   if (result?.status !== 'ok' || !result.views.defaultViewId) return { result, redirectQuery: null }

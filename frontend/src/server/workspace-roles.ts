@@ -1,16 +1,12 @@
 import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 
-import type { WorkspaceRolesContext, WorkspaceRoleSummary } from './private-ui-types'
+import type { PostSelectView, WorkspaceRolesContext, WorkspaceRoleSummary } from './private-ui-types'
 import { loadAuthedGet } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
-export type WorkspaceRolesLoadResult =
-  | { status: 'ok'; roles: WorkspaceRolesContext }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
-  | { status: 'unavailable' }
+export type WorkspaceRolesLoadResult = PostSelectView<{ roles: WorkspaceRolesContext }, 'unavailable'>
 
 export const loadWorkspaceRoles = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number }) => input)
@@ -34,17 +30,12 @@ export const loadWorkspaceRoles = createServerFn({ method: 'GET' }).middleware([
 // useSuspenseQuery alike), so server and client render the same view.
 // signed-out/denied/unavailable stay bare discriminants: no
 // WorkspaceRolesContext exists for them, so none is fabricated.
-export type WorkspaceRolesView =
-  | {
-      status: 'ok'
-      context: WorkspaceRolesContext
-      roles: WorkspaceRoleSummary[]
-      canCreate: boolean
-      workspaceId: number
-    }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
-  | { status: 'unavailable' }
+export type WorkspaceRolesView = PostSelectView<{
+  context: WorkspaceRolesContext
+  roles: WorkspaceRoleSummary[]
+  canCreate: boolean
+  workspaceId: number
+}, 'unavailable'>
 
 // QUERY-07/14: shared key+fn for loader prefetch and component suspense
 // read. Server identity is workspaceId only: verified loader input is

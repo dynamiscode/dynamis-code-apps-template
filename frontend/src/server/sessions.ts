@@ -1,14 +1,12 @@
 import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 
-import type { AccountSessionsContext, MutationOutcome, Problem, RevokeSessionResult } from './private-ui-types'
+import type { AccountSessionsContext, MutationOutcome, Problem, RevokeSessionResult, SignedOutOnlyView } from './private-ui-types'
 import { loadAuthedGet, mutateAuthed } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
-export type SessionsLoadResult =
-  | { status: 'ok'; sessions: AccountSessionsContext; csrf: string | null }
-  | { status: 'signed-out' }
+export type SessionsLoadResult = SignedOutOnlyView<{ sessions: AccountSessionsContext; csrf: string | null }>
 
 export const loadSessions = createServerFn({ method: 'GET' }).middleware([sessionMiddleware]).handler(async ({ context }): Promise<SessionsLoadResult> => {
   const result = await loadAuthedGet<AccountSessionsContext>(
@@ -25,9 +23,7 @@ export const loadSessions = createServerFn({ method: 'GET' }).middleware([sessio
 // load result; select derives this on every read (loader query() and
 // useSuspenseQuery alike), so server and client render the same view.
 // signed-out stays a bare discriminant: no sessions context exists for it.
-export type SessionsView =
-  | { status: 'ok'; sessions: AccountSessionsContext; csrf: string | null }
-  | { status: 'signed-out' }
+export type SessionsView = SignedOutOnlyView<{ sessions: AccountSessionsContext; csrf: string | null }>
 
 // QUERY-07/08/10/14/17: shared key+fn for loader prefetch and component
 // suspense read. loadSessions takes no input (session comes from

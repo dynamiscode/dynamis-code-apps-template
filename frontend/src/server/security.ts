@@ -9,6 +9,7 @@ import type {
   SecurityContext,
   SecurityPasswordRequest,
   SecurityRemoveRequest,
+  SignedOutOnlyView,
   TOTPCompleteRequest,
   TOTPEnrollment,
 } from './private-ui-types'
@@ -17,9 +18,7 @@ import { sessionMiddleware } from './middleware'
 import type { PrivateUIContext } from './private-ui'
 import { clearSessionCookies } from './session'
 
-export type SecurityLoadResult =
-  | { status: 'ok'; security: SecurityContext; csrf: string | null }
-  | { status: 'signed-out' }
+export type SecurityLoadResult = SignedOutOnlyView<{ security: SecurityContext; csrf: string | null }>
 
 export const loadSecurity = createServerFn({ method: 'GET' }).middleware([sessionMiddleware]).handler(async ({ context }): Promise<SecurityLoadResult> => {
   const result = await loadAuthedGet<SecurityContext>(
@@ -36,9 +35,7 @@ export const loadSecurity = createServerFn({ method: 'GET' }).middleware([sessio
 // load result; select derives this on every read (loader query() and
 // useSuspenseQuery alike), so server and client render the same view.
 // signed-out stays a bare discriminant: no SecurityContext exists for it.
-export type SecurityView =
-  | { status: 'ok'; security: SecurityContext; csrf: string | null }
-  | { status: 'signed-out' }
+export type SecurityView = SignedOutOnlyView<{ security: SecurityContext; csrf: string | null }>
 
 // QUERY-07/08/10/14/17: shared key+fn for loader prefetch and component
 // suspense read. loadSecurity takes no input (reads session/CSRF cookies

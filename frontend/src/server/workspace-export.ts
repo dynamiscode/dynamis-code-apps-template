@@ -1,16 +1,12 @@
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 import { getCookies, getRequestHeader } from '@tanstack/react-start/server'
-import type { WorkspaceExportSettingsContext } from './private-ui-types'
+import type { PostSelectView, WorkspaceExportSettingsContext } from './private-ui-types'
 import { clearSessionOn401, loadAuthedGet, privateUIFetch, sessionCookieName } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
-export type WorkspaceExportLoadResult =
-  | { status: 'ok'; export: WorkspaceExportSettingsContext }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
-  | { status: 'unavailable' }
+export type WorkspaceExportLoadResult = PostSelectView<{ export: WorkspaceExportSettingsContext }, 'unavailable'>
 
 export const loadWorkspaceExportSettings = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number }) => input)
@@ -32,11 +28,7 @@ export const loadWorkspaceExportSettings = createServerFn({ method: 'GET' }).mid
 // QUERY-11: component-facing shape after select. The cache stores the raw
 // load result; select derives this on every read (loader query() and
 // useSuspenseQuery alike), so server and client render the same view.
-export type WorkspaceExportSettingsView =
-  | { status: 'ok'; export: WorkspaceExportSettingsContext }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
-  | { status: 'unavailable' }
+export type WorkspaceExportSettingsView = PostSelectView<{ export: WorkspaceExportSettingsContext }, 'unavailable'>
 
 // QUERY-07/14: shared key+fn for loader prefetch and component suspense
 // read. Server identity is workspaceId only; key/input hold no

@@ -1,16 +1,12 @@
 import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 
-import type { IntakeSettingsContext, IntakeSettingsRequest, Problem } from './private-ui-types'
+import type { IntakeSettingsContext, IntakeSettingsRequest, PostSelectView, Problem } from './private-ui-types'
 import { clearSessionOn401, fetchAuthed, privateMutation, readProblem } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
-export type IntakeSettingsLoadResult =
-  | { status: 'ok'; context: IntakeSettingsContext; csrf: string | null }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
-  | { status: 'unavailable' }
+export type IntakeSettingsLoadResult = PostSelectView<{ context: IntakeSettingsContext; csrf: string | null }, 'unavailable'>
 
 export type IntakeSettingsAction = 'create' | 'rotate' | 'disable' | 'consent'
 
@@ -41,11 +37,7 @@ export const loadIntakeSettings = createServerFn({ method: 'GET' }).middleware([
 // QUERY-11: component-facing shape after select. The cache stores the raw
 // load result; select derives this on every read (loader query() and
 // useSuspenseQuery alike), so server and client render the same view.
-export type IntakeSettingsView =
-  | { status: 'ok'; context: IntakeSettingsContext; csrf: string | null }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
-  | { status: 'unavailable' }
+export type IntakeSettingsView = PostSelectView<{ context: IntakeSettingsContext; csrf: string | null }, 'unavailable'>
 
 // QUERY-07/14: shared key+fn for loader prefetch and component suspense
 // read. Server identity is workspaceId only; key/input hold no session/CSRF/token values.

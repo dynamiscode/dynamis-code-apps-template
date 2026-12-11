@@ -5,8 +5,7 @@ import { busyFormOptions, CsrfHidden, showProblem, submitMutation, useAppForm } 
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, redirect } from '@tanstack/react-router'
-import { RoutePending } from '../../../../lib/route-boundaries'
-import { DeniedScreen } from '../../../../lib/status-screen'
+import { RoutePending, InvalidIdScreen } from '../../../../lib/route-boundaries'
 import { createLabels, withCommonLabels, formatTime, useLocale, type Locale } from '../../../../lib/locale'
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import {
@@ -14,7 +13,6 @@ import {
   revokeWorkspaceAPIToken,
   workspaceAPITokensOptions,
   type WorkspaceAPITokenProblem,
-  type WorkspaceAPITokensView,
 } from '../../../../server/workspace-tokens'
 import { headingPageClass, headingSectionClass } from '../../../../lib/table-classes'
 import { EmptyState } from '../../../../lib/empty-state'
@@ -134,29 +132,23 @@ function formatDate(locale: Locale, iso: string): string {
 }
 
 function WorkspaceAPITokensPage() {
-  const loaderData = Route.useLoaderData()
   const params = Route.useParams()
   const routeWorkspaceId = Number(params.workspaceId)
-  // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
-  // invalid-id case (never prefetched by the loader) branches to the
-  // loader-provided denied view here instead of querying. Valid ids
-  // render via WorkspaceAPITokensContent, whose options the loader
-  // already prefetched through queryClient.query (awaited, mandatory
-  // above), so the suspense read resolves synchronously on SSR and on
-  // client navigation alike.
-  if (!Number.isInteger(routeWorkspaceId) || routeWorkspaceId <= 0) {
-    return <WorkspaceAPITokensStatusView data={loaderData} />
-  }
-  return <WorkspaceAPITokensContent routeWorkspaceId={routeWorkspaceId} />
-}
-
-function WorkspaceAPITokensStatusView({ data }: { data: WorkspaceAPITokensView }) {
   const locale = useLocale()
   const labels = LABELS[locale]
-  if (data.status === 'denied') {
-    return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
+  // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
+  // invalid-id guard renders here, before any loader-dependent render,
+  // instead of querying. The loader still early-returns the same
+  // 'denied' for invalid ids (untouched), so InvalidIdScreen shows
+  // exactly today's denied screen. Valid ids render via
+  // WorkspaceAPITokensContent, whose options the loader already
+  // prefetched through queryClient.query (awaited, mandatory above),
+  // so the suspense read resolves synchronously on SSR and on client
+  // navigation alike.
+  if (!Number.isInteger(routeWorkspaceId) || routeWorkspaceId <= 0) {
+    return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
   }
-  return null
+  return <WorkspaceAPITokensContent routeWorkspaceId={routeWorkspaceId} />
 }
 
 function WorkspaceAPITokensContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
@@ -217,7 +209,7 @@ function WorkspaceAPITokensContent({ routeWorkspaceId }: { routeWorkspaceId: num
   useEffect(() => { if (error) errorRef.current?.focus() }, [error])
 
   if (data.status === 'denied') {
-    return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
+    return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
   }
 
   const scopeLabel = (permission: string, group?: string, action?: string): string => {

@@ -7,8 +7,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useForm, useSelector } from '@tanstack/react-form'
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { Link, createFileRoute, redirect, useRouter } from '@tanstack/react-router'
-import { RoutePending } from '../../../../../lib/route-boundaries'
-import { DeniedScreen } from '../../../../../lib/status-screen'
+import { RoutePending, InvalidIdScreen } from '../../../../../lib/route-boundaries'
 import { createLabels, withCommonLabels, formatTime, useLocale, type Locale } from '../../../../../lib/locale'
 import { CsrfHidden } from '../../../../../lib/app-form'
 import {
@@ -16,7 +15,6 @@ import {
   deleteWorkspaceWebhook,
   rotateWorkspaceWebhookSecret,
   workspaceWebhooksOptions,
-  type WorkspaceWebhooksView,
 } from '../../../../../server/webhooks'
 import { headingPageClass, headingSectionClass } from '../../../../../lib/table-classes'
 import { handleWebhookForm } from '../../../../../server/webhooks-form'
@@ -117,29 +115,23 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/webhooks
 
 
 function WorkspaceWebhooksPage() {
-  const loaderData = Route.useLoaderData()
   const params = Route.useParams()
   const routeWorkspaceId = Number(params.workspaceId)
-  // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
-  // invalid-id case (never prefetched by the loader) branches to the
-  // loader-provided denied view here instead of querying. Valid ids
-  // render via WorkspaceWebhooksContent (all hooks live there), whose
-  // options the loader already prefetched through queryClient.query.
-  // Signed-out never reaches the component (loader redirects above);
-  // the resolved-value branch in Content stays for parity.
-  if (!Number.isInteger(routeWorkspaceId) || routeWorkspaceId <= 0) {
-    return <WorkspaceWebhooksStatusView data={loaderData} />
-  }
-  return <WorkspaceWebhooksContent routeWorkspaceId={routeWorkspaceId} />
-}
-
-function WorkspaceWebhooksStatusView({ data }: { data: WorkspaceWebhooksView }) {
   const locale = useLocale()
   const labels = LABELS[locale]
-  if (data.status === 'denied') {
-    return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
+  // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
+  // invalid-id guard renders here, before any loader-dependent render,
+  // instead of querying. The loader still early-returns the same
+  // 'denied' for invalid ids (untouched), so InvalidIdScreen shows
+  // exactly today's denied screen. Valid ids render via
+  // WorkspaceWebhooksContent (all hooks live there), whose options the
+  // loader already prefetched through queryClient.query. Signed-out
+  // never reaches the component (loader redirects above); the
+  // resolved-value branch in Content stays for parity.
+  if (!Number.isInteger(routeWorkspaceId) || routeWorkspaceId <= 0) {
+    return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
   }
-  return null
+  return <WorkspaceWebhooksContent routeWorkspaceId={routeWorkspaceId} />
 }
 
 function WorkspaceWebhooksContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
@@ -229,7 +221,7 @@ function WorkspaceWebhooksContent({ routeWorkspaceId }: { routeWorkspaceId: numb
   }, [context, tokenIdValue, form])
 
   if (data.status === 'denied') {
-    return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
+    return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
   }
 
   const authorityLabel = (item: WorkspaceWebhookItem) => {

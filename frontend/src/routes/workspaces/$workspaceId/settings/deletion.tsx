@@ -3,8 +3,7 @@ import { Button } from '../../../../components/ui/button'
 import { useEffect, useRef, useState } from 'react'
 import { CsrfHidden, useAppForm } from '../../../../lib/app-form'
 import { createFileRoute, redirect } from '@tanstack/react-router'
-import { RoutePending } from '../../../../lib/route-boundaries'
-import { DeniedScreen } from '../../../../lib/status-screen'
+import { RoutePending, InvalidIdScreen } from '../../../../lib/route-boundaries'
 import { createLabels, withCommonLabels, formatTime, useLocale, type Locale } from '../../../../lib/locale'
 import { useErrorNotice } from '../../../../lib/use-error-notice'
 import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
@@ -113,30 +112,24 @@ function controlValue(labels: Record<string, string>, detail: WorkspaceDeletionC
 }
 
 function WorkspaceDeletionPage() {
-  const loaderData = Route.useLoaderData()
   const params = Route.useParams()
   const routeWorkspaceId = Number(params.workspaceId)
+  const locale = useLocale()
+  const labels = LABELS[locale]
   // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
-  // invalid-id case (never prefetched by the loader) branches to the
-  // loader-provided denied view here instead of querying. Valid ids
+  // invalid-id guard renders here, before any loader-dependent render,
+  // instead of querying. The loader still early-returns the same
+  // 'denied' for invalid ids (untouched), so InvalidIdScreen shows
+  // exactly today's denied screen. Valid ids
   // render via WorkspaceDeletionContent, whose options the loader already
   // prefetched through queryClient.query (awaited, mandatory above), so
   // the suspense read resolves synchronously on SSR and on client
   // navigation alike; any cold suspend is covered by pendingComponent.
   // The loader's signed-out redirect is unchanged.
   if (!Number.isInteger(routeWorkspaceId) || routeWorkspaceId <= 0) {
-    return <WorkspaceDeletionStatusView data={loaderData} />
+    return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
   }
   return <WorkspaceDeletionContent routeWorkspaceId={routeWorkspaceId} />
-}
-
-function WorkspaceDeletionStatusView({ data }: { data: WorkspaceDeletionView }) {
-  const locale = useLocale()
-  const labels = LABELS[locale]
-  if (data.status === 'denied') {
-    return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
-  }
-  return null
 }
 
 function WorkspaceDeletionContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
@@ -160,7 +153,7 @@ function WorkspaceDeletionContent({ routeWorkspaceId }: { routeWorkspaceId: numb
   const { error, notice, setError, setNotice, errorRef, noticeRef: successRef } = useErrorNotice()
 
   if (data.status === 'denied') {
-    return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
+    return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
   }
 
   const workspaceId = data.status === 'ok' ? data.preview.workspaceId : Number(params.workspaceId)

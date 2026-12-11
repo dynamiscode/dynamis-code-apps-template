@@ -5,6 +5,7 @@ import type {
   CancelWorkspaceDeletionResult,
   DeleteWorkspaceResult,
   MutationOutcome,
+  PostSelectView,
   Problem,
   ScheduleWorkspaceDeletionResult,
   WorkspaceDeletionPreview,
@@ -14,11 +15,7 @@ import type { PrivateUIContext } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
-export type WorkspaceDeletionLoadResult =
-  | { status: 'ok'; preview: WorkspaceDeletionPreview; csrf: string | null }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
-  | { status: 'blocked' }
+export type WorkspaceDeletionLoadResult = PostSelectView<{ preview: WorkspaceDeletionPreview; csrf: string | null }, 'blocked'>
 
 export const loadWorkspaceDeletion = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number }) => input)
@@ -41,11 +38,7 @@ export const loadWorkspaceDeletion = createServerFn({ method: 'GET' }).middlewar
 // QUERY-11: component-facing shape after select. The cache stores the raw
 // load result; select derives this on every read (loader query() and
 // useSuspenseQuery alike), so server and client render the same view.
-export type WorkspaceDeletionView =
-  | { status: 'ok'; preview: WorkspaceDeletionPreview; csrf: string | null }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
-  | { status: 'blocked' }
+export type WorkspaceDeletionView = PostSelectView<{ preview: WorkspaceDeletionPreview; csrf: string | null }, 'blocked'>
 
 // QUERY-07/14: shared key+fn for loader prefetch and component suspense
 // read. Server identity is workspaceId only: verified loader input is

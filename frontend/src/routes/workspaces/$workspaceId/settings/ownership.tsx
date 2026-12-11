@@ -4,8 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useSelector } from '@tanstack/react-form'
 import { CsrfHidden, useAppForm } from '../../../../lib/app-form'
 import { createFileRoute, Link, redirect } from '@tanstack/react-router'
-import { RoutePending } from '../../../../lib/route-boundaries'
-import { DeniedScreen } from '../../../../lib/status-screen'
+import { RoutePending, InvalidIdScreen } from '../../../../lib/route-boundaries'
 import { createLabels, withCommonLabels, formatTime, useLocale, type Locale } from '../../../../lib/locale'
 import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -15,7 +14,6 @@ import {
   leaveWorkspace,
   workspaceOwnershipOptions,
   proposeOwnership,
-  type WorkspaceOwnershipView,
 } from '../../../../server/ownership'
 import type { WorkspaceOwnershipContext } from '../../../../server/private-ui-types'
 import { z } from 'zod'
@@ -139,31 +137,25 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/ownershi
 type Busy = 'propose' | 'accept' | 'cancel' | 'leave' | 'reauth' | null
 
 function OwnershipPage() {
-  const loaderData = Route.useLoaderData()
   const params = Route.useParams()
   const routeWorkspaceId = Number(params.workspaceId)
+  const locale = useLocale()
+  const labels = LABELS[locale]
   // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
-  // invalid-id case (never prefetched by the loader) branches to the
-  // loader-provided denied view here instead of querying. Valid ids
-  // render via OwnershipContent, whose options the loader already
-  // prefetched through queryClient.query (awaited, mandatory above), so
-  // the suspense read resolves synchronously on SSR and on client
+  // invalid-id guard renders here, before any loader-dependent render,
+  // instead of querying. The loader still early-returns the same
+  // 'denied' for invalid ids (untouched), so InvalidIdScreen shows
+  // exactly today's denied screen. Valid ids render via
+  // OwnershipContent, whose options the loader already prefetched
+  // through queryClient.query (awaited, mandatory above), so the
+  // suspense read resolves synchronously on SSR and on client
   // navigation alike; any cold suspend is covered by pendingComponent.
   // The loader's signed-out redirect is unchanged, as is search's role
   // (form/error display only, never query identity).
   if (!Number.isInteger(routeWorkspaceId) || routeWorkspaceId <= 0) {
-    return <OwnershipStatusView data={loaderData} />
+    return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
   }
   return <OwnershipContent routeWorkspaceId={routeWorkspaceId} />
-}
-
-function OwnershipStatusView({ data }: { data: WorkspaceOwnershipView }) {
-  const locale = useLocale()
-  const labels = LABELS[locale]
-  if (data.status === 'denied') {
-    return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
-  }
-  return null
 }
 
 function OwnershipContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
@@ -213,7 +205,7 @@ function OwnershipContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
   useEffect(() => { if (error) errorRef.current?.focus() }, [error])
 
   if (data.status === 'denied') {
-    return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
+    return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
   }
 
   const context: WorkspaceOwnershipContext = data.context

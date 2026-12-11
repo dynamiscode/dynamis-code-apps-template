@@ -1,16 +1,14 @@
 import { createServerFn } from '@tanstack/react-start'
 import { infiniteQueryOptions } from '@tanstack/react-query'
 
-import type { NotificationsContext, Problem } from './private-ui-types'
+import type { NotificationsContext, Problem, SignedOutOnlyView } from './private-ui-types'
 import { clearSessionOn401, fetchAuthed, loadAuthedGet, readProblem } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
 export type NotificationFilter = 'all' | 'unread' | 'read'
 
-export type NotificationsLoadResult =
-  | { status: 'ok'; context: NotificationsContext; csrf: string | null }
-  | { status: 'signed-out' }
+export type NotificationsLoadResult = SignedOutOnlyView<{ context: NotificationsContext; csrf: string | null }>
 
 export const loadNotifications = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { filter: NotificationFilter; page: number; pageSize: number }) => input)

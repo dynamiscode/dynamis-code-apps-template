@@ -4,8 +4,7 @@ import { Button, buttonVariants } from '../../../../../components/ui/button'
 import { Input } from '../../../../../components/ui/input'
 import { useEffect, useRef, useState } from 'react'
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
-import { RoutePending } from '../../../../../lib/route-boundaries'
-import { DeniedScreen } from '../../../../../lib/status-screen'
+import { RoutePending, InvalidIdScreen } from '../../../../../lib/route-boundaries'
 import { createLabels, withCommonLabels, useLocale, type Locale } from '../../../../../lib/locale'
 import { useSelector } from '@tanstack/react-form'
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
@@ -193,7 +192,7 @@ function RoleDetailStatusView({ data }: { data: RoleDetailView }) {
     )
   }
   if (data.status === 'denied') {
-    return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
+    return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
   }
   if (data.status === 'not-found') {
     return (
@@ -278,7 +277,7 @@ function RoleDetailContent({ workspaceIdNum, roleId: routeRoleId }: { workspaceI
     )
   }
   if (data.status === 'denied') {
-    return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
+    return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
   }
   if (data.status === 'not-found' || !context) {
     return (

@@ -1,16 +1,12 @@
 import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 
-import type { Problem, ReminderAuthorityContext, UpdateReminderAuthorityRequest } from './private-ui-types'
+import type { PostSelectView, Problem, ReminderAuthorityContext, UpdateReminderAuthorityRequest } from './private-ui-types'
 import { loadAuthedGet, mutateAuthed } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
-export type ReminderAuthorityLoadResult =
-  | { status: 'ok'; context: ReminderAuthorityContext; csrf: string | null }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
-  | { status: 'unavailable' }
+export type ReminderAuthorityLoadResult = PostSelectView<{ context: ReminderAuthorityContext; csrf: string | null }, 'unavailable'>
 
 const reminderPath = (workspaceId: number) =>
   `/_internal/ui/v1/workspaces/${workspaceId}/settings/reminder-authority`
@@ -35,11 +31,7 @@ export const loadWorkspaceReminderAuthority = createServerFn({ method: 'GET' }).
 // QUERY-11: component-facing shape after select. The cache stores the raw
 // load result; select derives this on every read (loader query() and
 // useSuspenseQuery alike), so server and client render the same view.
-export type WorkspaceReminderAuthorityView =
-  | { status: 'ok'; context: ReminderAuthorityContext; csrf: string | null }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
-  | { status: 'unavailable' }
+export type WorkspaceReminderAuthorityView = PostSelectView<{ context: ReminderAuthorityContext; csrf: string | null }, 'unavailable'>
 
 // QUERY-07/14: shared key+fn for loader prefetch and component suspense
 // read. Server identity is workspaceId only: verified loader input is

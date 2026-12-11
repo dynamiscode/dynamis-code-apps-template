@@ -2,8 +2,7 @@ import { Alert, alertVariants } from '../../../../../../components/ui/alert'
 import { Button } from '../../../../../../components/ui/button'
 import { useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { RoutePending } from '../../../../../../lib/route-boundaries'
-import { DeniedScreen } from '../../../../../../lib/status-screen'
+import { RoutePending, InvalidIdScreen } from '../../../../../../lib/route-boundaries'
 import { CsrfHidden } from '../../../../../../lib/app-form'
 import { createLabels, withCommonLabels, useLocale, type Locale } from '../../../../../../lib/locale'
 import { useErrorNotice } from '../../../../../../lib/use-error-notice'
@@ -88,7 +87,7 @@ function ManagedFeaturesPage() {
   // ids render via ManagedFeaturesContent below, whose options the loader
   // already prefetched through queryClient.query.
   if (!Number.isInteger(workspaceId) || workspaceId <= 0 || !Number.isInteger(targetId) || targetId <= 0) {
-    return loaderData.status === 'invalid-target' ? <DeniedScreen title={labels.invalidTarget} body={labels.invalidTargetBody} /> : null
+    return loaderData.status === 'invalid-target' ? <InvalidIdScreen title={labels.invalidTarget} body={labels.invalidTargetBody} /> : null
   }
   return <ManagedFeaturesContent workspaceId={workspaceId} targetId={targetId} />
 }
@@ -121,10 +120,10 @@ function ManagedFeaturesContent({ workspaceId, targetId }: { workspaceId: number
     )
   }
   if (data.status === 'denied') {
-    return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
+    return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
   }
   if (data.status === 'invalid-target' || !context) {
-    return <DeniedScreen title={labels.invalidTarget} body={labels.invalidTargetBody} />
+    return <InvalidIdScreen title={labels.invalidTarget} body={labels.invalidTargetBody} />
   }
 
   const csrf = data.status === 'ok' ? data.csrf : null

@@ -6,8 +6,7 @@ import { busyFormOptions, CsrfHidden, showProblem, submitMutation, useAppForm } 
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createFileRoute, getRouteApi, redirect } from '@tanstack/react-router'
-import { RoutePending } from '../../../../lib/route-boundaries'
-import { DeniedScreen } from '../../../../lib/status-screen'
+import { RoutePending, InvalidIdScreen } from '../../../../lib/route-boundaries'
 import { createLabels, withCommonLabels, formatTime, useLocale, type Locale } from '../../../../lib/locale'
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { tableFeatures, useTable, type ColumnDef } from '@tanstack/react-table'
@@ -104,27 +103,21 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/invitati
 
 
 function WorkspaceInvitationsPage() {
-  const loaderData = Route.useLoaderData()
   const params = Route.useParams()
   const workspaceIdNum = Number(params.workspaceId)
+  const locale = useLocale()
+  const labels = LABELS[locale]
   // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
-  // invalid-id case (never prefetched by the loader) branches to the
-  // loader-provided denied view here instead of querying. Valid ids
+  // invalid-id guard renders here, before any loader-dependent render,
+  // instead of querying. The loader still early-returns the same
+  // 'denied' for invalid ids (untouched), so InvalidIdScreen shows
+  // exactly today's denied screen. Valid ids
   // render via WorkspaceInvitationsContent, whose options the loader
   // already prefetched through queryClient.query.
   if (!Number.isInteger(workspaceIdNum) || workspaceIdNum <= 0) {
-    return <WorkspaceInvitationsStatusView data={loaderData} />
+    return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
   }
   return <WorkspaceInvitationsContent workspaceIdNum={workspaceIdNum} />
-}
-
-function WorkspaceInvitationsStatusView({ data }: { data: WorkspaceInvitationsView }) {
-  const locale = useLocale()
-  const labels = LABELS[locale]
-  if (data.status === 'denied') {
-    return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
-  }
-  return null
 }
 
 function WorkspaceInvitationsContent({ workspaceIdNum }: { workspaceIdNum: number }) {
@@ -365,7 +358,7 @@ function WorkspaceInvitationsContent({ workspaceIdNum }: { workspaceIdNum: numbe
   const table = useTable({ features: invitationTableFeatures, columns: invitationColumns, data: data.status === 'ok' ? data.invitations : [] })
 
   if (data.status === 'denied') {
-    return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
+    return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
   }
 
   async function applyOutcome(

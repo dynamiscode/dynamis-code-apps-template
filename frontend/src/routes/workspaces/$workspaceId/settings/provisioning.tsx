@@ -6,8 +6,7 @@ import { busyFormOptions, CsrfHidden, showProblem, submitMutation, useAppForm } 
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link, redirect } from '@tanstack/react-router'
-import { RoutePending } from '../../../../lib/route-boundaries'
-import { DeniedScreen } from '../../../../lib/status-screen'
+import { RoutePending, InvalidIdScreen } from '../../../../lib/route-boundaries'
 import { createLabels, withCommonLabels, useLocale, type Locale } from '../../../../lib/locale'
 import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -15,7 +14,6 @@ import {
   workspaceProvisioningOptions,
   revokeProvisioningCredential,
   setProvisioningDefaultRole,
-  type WorkspaceProvisioningView,
 } from '../../../../server/provisioning'
 import { headingPageClass, headingSectionClass, textLinkClass } from '../../../../lib/table-classes'
 import { handleProvisioningForm } from '../../../../server/provisioning-form'
@@ -104,31 +102,25 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/provisio
 type Outcome = { status: number; result: { secret?: string; revoked?: boolean; defaultRoleId?: string } | null; problem: { code?: string } | null }
 
 function WorkspaceProvisioningPage() {
-  const loaderData = Route.useLoaderData()
   const params = Route.useParams()
   const routeWorkspaceId = Number(params.workspaceId)
+  const locale = useLocale()
+  const labels = LABELS[locale]
   // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
-  // invalid-id case (never prefetched by the loader) branches to the
-  // loader-provided denied view here instead of querying. Valid ids
-  // render via WorkspaceProvisioningContent, whose options the loader
-  // already prefetched through queryClient.query (awaited, mandatory
-  // above), so the suspense read resolves synchronously on SSR and on
-  // client navigation alike; any cold suspend is covered by
+  // invalid-id guard renders here, before any loader-dependent render,
+  // instead of querying. The loader still early-returns the same
+  // 'denied' for invalid ids (untouched), so InvalidIdScreen shows
+  // exactly today's denied screen. Valid ids render via
+  // WorkspaceProvisioningContent, whose options the loader already
+  // prefetched through queryClient.query (awaited, mandatory above),
+  // so the suspense read resolves synchronously on SSR and on client
+  // navigation alike; any cold suspend is covered by
   // pendingComponent inside the shell. The loader's signed-out redirect
   // is unchanged.
   if (!Number.isInteger(routeWorkspaceId) || routeWorkspaceId <= 0) {
-    return <WorkspaceProvisioningStatusView data={loaderData} />
+    return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
   }
   return <WorkspaceProvisioningContent routeWorkspaceId={routeWorkspaceId} />
-}
-
-function WorkspaceProvisioningStatusView({ data }: { data: WorkspaceProvisioningView }) {
-  const locale = useLocale()
-  const labels = LABELS[locale]
-  if (data.status === 'denied') {
-    return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
-  }
-  return null
 }
 
 function WorkspaceProvisioningContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
@@ -220,7 +212,7 @@ function WorkspaceProvisioningContent({ routeWorkspaceId }: { routeWorkspaceId: 
   const savingRole = useSelector(roleForm.store, (state) => state.isSubmitting)
 
   if (data.status === 'denied') {
-    return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
+    return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
   }
 
   async function copySecret() {

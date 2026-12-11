@@ -3,8 +3,7 @@ import { busyFormOptions, CsrfHidden, useAppForm } from '../../../../../lib/app-
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, redirect, useRouter } from '@tanstack/react-router'
-import { RoutePending } from '../../../../../lib/route-boundaries'
-import { DeniedScreen } from '../../../../../lib/status-screen'
+import { RoutePending, InvalidIdScreen } from '../../../../../lib/route-boundaries'
 import { createLabels, withCommonLabels, useLocale, type Locale } from '../../../../../lib/locale'
 import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -82,24 +81,19 @@ function WorkspacePaymentMethodsPage() {
   const loaderData = Route.useLoaderData()
   const params = Route.useParams()
   const routeWorkspaceId = Number(params.workspaceId)
-  // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
-  // invalid-id case (never prefetched by the loader) branches to the
-  // loader-provided denied view here instead of querying. Valid ids
-  // render via WorkspacePaymentMethodsContent, whose options the loader
-  // already prefetched through queryClient.query.
-  if (!Number.isInteger(routeWorkspaceId) || routeWorkspaceId <= 0) {
-    return <WorkspacePaymentMethodsStatusView data={loaderData} />
-  }
-  return <WorkspacePaymentMethodsContent workspaceIdNum={routeWorkspaceId} loaderData={loaderData} />
-}
-
-function WorkspacePaymentMethodsStatusView({ data }: { data: WorkspacePaymentMethodsView }) {
   const locale = useLocale()
   const labels = LABELS[locale]
-  if (data.status === 'denied') {
-    return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
+  // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
+  // invalid-id guard renders here, before any loader-dependent render,
+  // instead of querying. The loader still early-returns the same
+  // 'denied' for invalid ids (untouched), so InvalidIdScreen shows
+  // exactly today's denied screen. Valid ids render via
+  // WorkspacePaymentMethodsContent, whose options the loader already
+  // prefetched through queryClient.query.
+  if (!Number.isInteger(routeWorkspaceId) || routeWorkspaceId <= 0) {
+    return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
   }
-  return null
+  return <WorkspacePaymentMethodsContent workspaceIdNum={routeWorkspaceId} loaderData={loaderData} />
 }
 
 function WorkspacePaymentMethodsContent({ workspaceIdNum, loaderData }: { workspaceIdNum: number; loaderData: WorkspacePaymentMethodsView }) {
@@ -155,7 +149,7 @@ function WorkspacePaymentMethodsContent({ workspaceIdNum, loaderData }: { worksp
   useEffect(() => { if (error) errorRef.current?.focus() }, [error])
 
   if (data.status === 'denied') {
-    return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
+    return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
   }
 
   // Legacy label rule: an untouched seeded method shows its localized seed

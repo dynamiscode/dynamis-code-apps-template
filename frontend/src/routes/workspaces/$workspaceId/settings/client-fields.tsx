@@ -5,8 +5,7 @@ import { busyFormOptions, CsrfHidden, useAppForm } from '../../../../lib/app-for
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link, redirect, useRouter } from '@tanstack/react-router'
-import { RoutePending } from '../../../../lib/route-boundaries'
-import { DeniedScreen } from '../../../../lib/status-screen'
+import { RoutePending, InvalidIdScreen } from '../../../../lib/route-boundaries'
 import { createLabels, withCommonLabels, useLocale, type Locale } from '../../../../lib/locale'
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { clientFieldsOptions, createClientFieldBatch, createClientFieldOption, type ClientFieldsView } from '../../../../server/client-fields'
@@ -101,24 +100,19 @@ function ClientFieldsPage() {
   const loaderData = Route.useLoaderData()
   const params = Route.useParams()
   const workspaceIdNum = Number(params.workspaceId)
+  const locale = useLocale()
+  const labels = LABELS[locale]
   // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
-  // invalid-id case (never prefetched by the loader) branches to the
-  // loader-provided denied view here instead of querying. Valid ids
+  // invalid-id guard renders here, before any loader-dependent render,
+  // instead of querying. The loader still early-returns the same
+  // 'denied' for invalid ids (untouched), so InvalidIdScreen shows
+  // exactly today's denied screen. Valid ids
   // render via ClientFieldsContent, whose options the loader already
   // prefetched through queryClient.query.
   if (!Number.isInteger(workspaceIdNum) || workspaceIdNum <= 0) {
-    return <ClientFieldsStatusView data={loaderData} />
+    return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
   }
   return <ClientFieldsContent workspaceIdNum={workspaceIdNum} loaderData={loaderData} />
-}
-
-function ClientFieldsStatusView({ data }: { data: ClientFieldsView }) {
-  const locale = useLocale()
-  const labels = LABELS[locale]
-  if (data.status === 'denied') {
-    return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
-  }
-  return null
 }
 
 function ClientFieldsContent({ workspaceIdNum, loaderData }: { workspaceIdNum: number; loaderData: ClientFieldsView }) {
@@ -171,7 +165,7 @@ function ClientFieldsContent({ workspaceIdNum, loaderData }: { workspaceIdNum: n
   useEffect(() => { if (error) errorRef.current?.focus() }, [error])
 
   if (data.status === 'denied') {
-    return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
+    return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
   }
 
   function showProblem(code: string | undefined, status: number, target: string) {

@@ -6,17 +6,14 @@ import type {
   PresetApplyResult,
   PresetPreviewResult,
   MutationOutcome,
+  PostSelectView,
   Problem,
 } from './private-ui-types'
 import { loadAuthedGet, mutateAuthed } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
-export type PresetApplyLoadResult =
-  | { status: 'ok'; context: PresetApplyContext; csrf: string | null }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
-  | { status: 'invalid-target' }
+export type PresetApplyLoadResult = PostSelectView<{ context: PresetApplyContext; csrf: string | null }, 'invalid-target'>
 
 const applyPath = (workspaceId: number, targetId: number) =>
   `/_internal/ui/v1/workspaces/${workspaceId}/settings/managed-workspaces/presets/apply/${targetId}`
@@ -47,11 +44,7 @@ export const loadPresetApply = createServerFn({ method: 'GET' }).middleware([ses
 // QUERY-11: component-facing shape after select. The cache stores the raw
 // load result; select derives this on every read (loader query() and
 // useSuspenseQuery alike), so server and client render the same view.
-export type PresetApplyView =
-  | { status: 'ok'; context: PresetApplyContext; csrf: string | null }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
-  | { status: 'invalid-target' }
+export type PresetApplyView = PostSelectView<{ context: PresetApplyContext; csrf: string | null }, 'invalid-target'>
 
 // QUERY-07/14: shared key+fn for loader prefetch and component suspense
 // read. Key carries workspaceId + targetId only; no session/CSRF/token values.

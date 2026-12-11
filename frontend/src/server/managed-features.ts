@@ -1,16 +1,12 @@
 import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 
-import type { ManagedFeaturesContext, Problem } from './private-ui-types'
+import type { ManagedFeaturesContext, PostSelectView, Problem } from './private-ui-types'
 import { clearSessionOn401, fetchAuthed, mutateAuthed, readProblem } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
-export type ManagedFeaturesLoadResult =
-  | { status: 'ok'; context: ManagedFeaturesContext; csrf: string | null }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
-  | { status: 'invalid-target' }
+export type ManagedFeaturesLoadResult = PostSelectView<{ context: ManagedFeaturesContext; csrf: string | null }, 'invalid-target'>
 
 const featuresPath = (workspaceId: number, targetId: number) =>
   `/_internal/ui/v1/workspaces/${workspaceId}/settings/managed-workspaces/${targetId}/features`
@@ -40,11 +36,7 @@ export const loadManagedFeatures = createServerFn({ method: 'GET' }).middleware(
 // load result; select derives this on every read (loader query() and
 // useSuspenseQuery alike), so server and client render the same view.
 // signed-out/denied/invalid-target stay bare discriminants.
-export type ManagedFeaturesView =
-  | { status: 'ok'; context: ManagedFeaturesContext; csrf: string | null }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
-  | { status: 'invalid-target' }
+export type ManagedFeaturesView = PostSelectView<{ context: ManagedFeaturesContext; csrf: string | null }, 'invalid-target'>
 
 // QUERY-07/14: shared key+fn for loader prefetch and component suspense
 // read. Key carries workspaceId + targetId only; no session/CSRF/token values.

@@ -2,8 +2,7 @@ import { Alert } from '../../../../components/ui/alert'
 import { buttonVariants } from '../../../../components/ui/button'
 import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { RoutePending } from '../../../../lib/route-boundaries'
-import { DeniedScreen } from '../../../../lib/status-screen'
+import { RoutePending, InvalidIdScreen } from '../../../../lib/route-boundaries'
 import { createLabels, withCommonLabels, useLocale, type Locale } from '../../../../lib/locale'
 import { useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
 import { workspaceExportSettingsOptions, type WorkspaceExportSettingsView } from '../../../../server/workspace-export'
@@ -44,12 +43,15 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/export')
 })
 
 function WorkspaceExportSettingsPage() {
-  const loaderData = Route.useLoaderData()
   const { workspaceId: workspaceIdParam } = Route.useParams()
   const routeWorkspaceId = Number(workspaceIdParam)
+  const locale = useLocale()
+  const labels = LABELS[locale]
   // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
-  // invalid-id case (never prefetched by the loader) branches to the
-  // loader-provided denied view here instead of querying. Valid ids
+  // invalid-id guard renders here, before any loader-dependent render,
+  // instead of querying. The loader still early-returns the same
+  // 'denied' for invalid ids (untouched), so InvalidIdScreen shows
+  // exactly today's denied screen. Valid ids
   // render via WorkspaceExportSettingsContent, whose options the loader
   // already prefetched through queryClient.query (awaited, mandatory
   // above), so the suspense read resolves synchronously on SSR and on
@@ -57,28 +59,9 @@ function WorkspaceExportSettingsPage() {
   // resolved values, not throws, so their branches below render
   // unchanged; only a failed load throws, to the same boundary.
   if (!Number.isInteger(routeWorkspaceId) || routeWorkspaceId <= 0) {
-    return <WorkspaceExportSettingsStatusView data={loaderData} />
+    return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
   }
   return <WorkspaceExportSettingsContent routeWorkspaceId={routeWorkspaceId} />
-}
-
-function WorkspaceExportSettingsStatusView({ data }: { data: WorkspaceExportSettingsView }) {
-  const locale = useLocale()
-  const labels = LABELS[locale]
-  if (data.status === 'signed-out') {
-    return (
-      <main>
-        <h1 className={headingPageClass}>{labels.signedOut}</h1>
-        <p className="mt-2">
-          <Link className={textLinkClass} to="/">{labels.home}</Link>
-        </p>
-      </main>
-    )
-  }
-  if (data.status === 'denied') {
-    return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
-  }
-  return null
 }
 
 function WorkspaceExportSettingsContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
@@ -102,7 +85,7 @@ function WorkspaceExportSettingsContent({ routeWorkspaceId }: { routeWorkspaceId
     )
   }
   if (data.status === 'denied') {
-    return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
+    return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
   }
   if (data.status === 'unavailable') {
     return (

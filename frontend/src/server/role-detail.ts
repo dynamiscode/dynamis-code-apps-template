@@ -1,17 +1,13 @@
 import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 
-import type { Problem, RoleChangeRequest, RoleDetailApplyResult, RoleDetailContext, RoleDetailImpact } from './private-ui-types'
+import type { PostSelectView, Problem, RoleChangeRequest, RoleDetailApplyResult, RoleDetailContext, RoleDetailImpact } from './private-ui-types'
 import { loadAuthedGet, mutateAuthed } from './private-ui'
 import type { PrivateUIContext } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
-export type RoleDetailLoadResult =
-  | { status: 'ok'; context: RoleDetailContext; csrf: string | null }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
-  | { status: 'not-found' }
+export type RoleDetailLoadResult = PostSelectView<{ context: RoleDetailContext; csrf: string | null }, 'not-found'>
 
 const roleDetailPath = (workspaceId: number, roleId: string) =>
   `/_internal/ui/v1/workspaces/${workspaceId}/settings/roles/${encodeURIComponent(roleId)}/detail`
@@ -36,11 +32,7 @@ export const loadRoleDetail = createServerFn({ method: 'GET' }).middleware([sess
 // QUERY-11: component-facing shape after select. The cache stores the raw
 // load result; select derives this on every read (loader query() and
 // useSuspenseQuery alike), so server and client render the same view.
-export type RoleDetailView =
-  | { status: 'ok'; context: RoleDetailContext; csrf: string | null }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
-  | { status: 'not-found' }
+export type RoleDetailView = PostSelectView<{ context: RoleDetailContext; csrf: string | null }, 'not-found'>
 
 // QUERY-07/14: shared key+fn for loader prefetch and component suspense
 // read. Key carries workspaceId + roleId (string, may be 'new') only; no

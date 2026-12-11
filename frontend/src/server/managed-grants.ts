@@ -6,17 +6,14 @@ import type {
   ManagedGrantsContext,
   ManagedGrantsPreviewResult,
   MutationOutcome,
+  PostSelectView,
   Problem,
 } from './private-ui-types'
 import { clearSessionOn401, fetchAuthed, mutateAuthed, readProblem } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
-export type ManagedGrantsLoadResult =
-  | { status: 'ok'; context: ManagedGrantsContext; csrf: string | null }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
-  | { status: 'invalid-target' }
+export type ManagedGrantsLoadResult = PostSelectView<{ context: ManagedGrantsContext; csrf: string | null }, 'invalid-target'>
 
 const grantsPath = (workspaceId: number, targetId: number) =>
   `/_internal/ui/v1/workspaces/${workspaceId}/settings/managed-workspaces/${targetId}/grants`
@@ -46,11 +43,7 @@ export const loadManagedGrants = createServerFn({ method: 'GET' }).middleware([s
 // load result; select derives this on every read (loader query() and
 // useSuspenseQuery alike), so server and client render the same view.
 // signed-out/denied/invalid-target stay bare discriminants.
-export type ManagedGrantsView =
-  | { status: 'ok'; context: ManagedGrantsContext; csrf: string | null }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
-  | { status: 'invalid-target' }
+export type ManagedGrantsView = PostSelectView<{ context: ManagedGrantsContext; csrf: string | null }, 'invalid-target'>
 
 // QUERY-07/14: shared key+fn for loader prefetch and component suspense
 // read. Key carries workspaceId + targetId only; no session/CSRF/token values.

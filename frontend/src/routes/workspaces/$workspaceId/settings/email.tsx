@@ -4,8 +4,7 @@ import { busyFormOptions, submitMutation, useAppForm } from '../../../../lib/app
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { RoutePending } from '../../../../lib/route-boundaries'
-import { DeniedScreen } from '../../../../lib/status-screen'
+import { RoutePending, InvalidIdScreen } from '../../../../lib/route-boundaries'
 import { createLabels, withCommonLabels, useLocale, type Locale } from '../../../../lib/locale'
 import { z } from 'zod'
 import { useQueryClient, useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
@@ -115,39 +114,23 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/email')(
 })
 
 function WorkspaceEmailSettingsPage() {
-  const loaderData = Route.useLoaderData()
   const { workspaceId: workspaceIdParam } = Route.useParams()
   const routeWorkspaceId = Number(workspaceIdParam)
+  const locale = useLocale()
+  const labels = LABELS[locale]
   // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
-  // invalid-id case (never prefetched by the loader) branches to the
-  // loader-provided denied view here instead of querying. Valid ids
+  // invalid-id guard renders here, before any loader-dependent render,
+  // instead of querying. The loader still early-returns the same
+  // 'denied' for invalid ids (untouched), so InvalidIdScreen shows
+  // exactly today's denied screen. Valid ids
   // render via WorkspaceEmailSettingsContent, whose options the loader
   // already prefetched through queryClient.query (awaited, mandatory
   // above), so the suspense read resolves synchronously on SSR and on
   // client navigation alike.
   if (!Number.isInteger(routeWorkspaceId) || routeWorkspaceId <= 0) {
-    return <WorkspaceEmailSettingsStatusView data={loaderData} />
+    return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
   }
   return <WorkspaceEmailSettingsContent routeWorkspaceId={routeWorkspaceId} />
-}
-
-function WorkspaceEmailSettingsStatusView({ data }: { data: WorkspaceEmailSettingsView }) {
-  const locale = useLocale()
-  const labels = LABELS[locale]
-  if (data.status === 'signed-out') {
-    return (
-      <main>
-        <h1 className={headingPageClass}>{labels.signedOut}</h1>
-        <p className="mt-2">
-          <Link className={textLinkClass} to="/">{labels.home}</Link>
-        </p>
-      </main>
-    )
-  }
-  if (data.status === 'denied') {
-    return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
-  }
-  return null
 }
 
 function WorkspaceEmailSettingsContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
@@ -235,7 +218,7 @@ function WorkspaceEmailSettingsContent({ routeWorkspaceId }: { routeWorkspaceId:
     )
   }
   if (data.status === 'denied' || !email) {
-    return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
+    return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
   }
 
   const base = `/workspaces/${workspaceId}`

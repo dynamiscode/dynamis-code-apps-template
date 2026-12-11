@@ -1,16 +1,12 @@
 import { queryOptions } from '@tanstack/react-query'
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { getCookies, getRequestHeader } from '@tanstack/react-start/server'
-import type { FileVersionsContext, FileVersionUploadResult, MutationOutcome, Problem } from './private-ui-types'
+import type { FileVersionsContext, FileVersionUploadResult, MutationOutcome, PostSelectView, Problem } from './private-ui-types'
 import { clearSessionOn401, fetchAuthed, loadAuthedGet, privateMutation, privateUIFetch, readProblem, sessionCookieName } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
-export type FileVersionsLoadResult =
-  | { status: 'ok'; context: FileVersionsContext; csrf: string | null }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
-  | { status: 'not-found' }
+export type FileVersionsLoadResult = PostSelectView<{ context: FileVersionsContext; csrf: string | null }, 'not-found'>
 
 const versionsPath = (workspaceId: number, fileId: string) =>
   `/_internal/ui/v1/workspaces/${workspaceId}/files/${encodeURIComponent(fileId)}/versions`

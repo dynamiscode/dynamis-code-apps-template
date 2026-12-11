@@ -1,17 +1,12 @@
 import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 
-import type { WebhookDeliveriesContext } from './private-ui-types'
+import type { PostSelectView, WebhookDeliveriesContext } from './private-ui-types'
 import { loadAuthedGet } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
-export type WebhookDeliveriesLoadResult =
-  | { status: 'ok'; context: WebhookDeliveriesContext }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
-  | { status: 'not-found' }
-  | { status: 'invalid' }
+export type WebhookDeliveriesLoadResult = PostSelectView<{ context: WebhookDeliveriesContext }, 'not-found' | 'invalid'>
 
 export type WebhookDeliveriesQuery = {
   workspaceId: number
@@ -21,12 +16,7 @@ export type WebhookDeliveriesQuery = {
 // QUERY-11: component-facing shape after select. The cache stores the raw
 // load result; select derives this on every read (loader query() and
 // useSuspenseQuery alike), so server and client render the same view.
-export type WebhookDeliveriesView =
-  | { status: 'ok'; context: WebhookDeliveriesContext }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
-  | { status: 'not-found' }
-  | { status: 'invalid' }
+export type WebhookDeliveriesView = PostSelectView<{ context: WebhookDeliveriesContext }, 'not-found' | 'invalid'>
 
 // QUERY-07/14: shared key+fn for loader prefetch and component suspense
 // read. Server identity is workspaceId + webhookId only: loader input has

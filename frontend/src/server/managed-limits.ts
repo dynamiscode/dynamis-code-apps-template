@@ -6,6 +6,7 @@ import type {
   ManagedLimitsSaveRequest,
   ManagedLimitsValidationProblem,
   MutationOutcome,
+  PostSelectView,
 } from './private-ui-types'
 import { clearSessionOn401, fetchAuthed, readProblem } from './private-ui'
 import { sessionMiddleware } from './middleware'
@@ -13,11 +14,7 @@ import { clearSessionCookies } from './session'
 
 export type ManagedLimitsProblem = ManagedLimitsValidationProblem
 
-export type ManagedLimitsLoadResult =
-  | { status: 'ok'; context: ManagedLimitsContext; csrf: string | null }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
-  | { status: 'invalid-target' }
+export type ManagedLimitsLoadResult = PostSelectView<{ context: ManagedLimitsContext; csrf: string | null }, 'invalid-target'>
 
 const limitsPath = (workspaceId: number, targetId: number) =>
   `/_internal/ui/v1/workspaces/${workspaceId}/settings/managed-workspaces/${targetId}/limits`
@@ -47,11 +44,7 @@ export const loadManagedLimits = createServerFn({ method: 'GET' }).middleware([s
 // load result; select derives this on every read (loader query() and
 // useSuspenseQuery alike), so server and client render the same view.
 // signed-out/denied/invalid-target stay bare discriminants.
-export type ManagedLimitsView =
-  | { status: 'ok'; context: ManagedLimitsContext; csrf: string | null }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
-  | { status: 'invalid-target' }
+export type ManagedLimitsView = PostSelectView<{ context: ManagedLimitsContext; csrf: string | null }, 'invalid-target'>
 
 // QUERY-07/14: shared key+fn for loader prefetch and component suspense
 // read. Key carries workspaceId + targetId only; no session/CSRF/token values.

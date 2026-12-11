@@ -5,6 +5,7 @@ import type {
   CreateSchedulingResourceRequest,
   MoveSchedulingBookingRequest,
   MutationOutcome,
+  PostSelectView,
   Problem,
   SchedulingBookingResult,
   SchedulingOkResult,
@@ -21,11 +22,7 @@ import { sessionMiddleware } from './middleware'
 import type { PrivateUIContext } from './private-ui'
 import { clearSessionCookies } from './session'
 
-export type WorkspaceSchedulingLoadResult =
-  | { status: 'ok'; context: WorkspaceSchedulingContext; csrf: string | null }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
-  | { status: 'unavailable' }
+export type WorkspaceSchedulingLoadResult = PostSelectView<{ context: WorkspaceSchedulingContext; csrf: string | null }, 'unavailable'>
 
 const schedulingPath = (workspaceId: number) =>
   `/_internal/ui/v1/workspaces/${workspaceId}/scheduling`
@@ -52,11 +49,7 @@ export const loadWorkspaceScheduling = createServerFn({ method: 'GET' }).middlew
 // useSuspenseQuery alike), so server and client render the same view.
 // signed-out/denied/unavailable stay bare discriminants: no
 // WorkspaceSchedulingContext exists for them, so none is fabricated.
-export type WorkspaceSchedulingView =
-  | { status: 'ok'; context: WorkspaceSchedulingContext; csrf: string | null }
-  | { status: 'signed-out' }
-  | { status: 'denied' }
-  | { status: 'unavailable' }
+export type WorkspaceSchedulingView = PostSelectView<{ context: WorkspaceSchedulingContext; csrf: string | null }, 'unavailable'>
 
 // QUERY-07/14: shared key+fn for loader prefetch and component suspense
 // read. Key carries workspaceId only; the query input holds no session/CSRF/token

@@ -3,8 +3,7 @@ import { busyFormOptions, CsrfHidden, showProblem, submitMutation, useAppForm } 
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { RoutePending } from '../../../../../lib/route-boundaries'
-import { DeniedScreen } from '../../../../../lib/status-screen'
+import { RoutePending, InvalidIdScreen } from '../../../../../lib/route-boundaries'
 import { createLabels, withCommonLabels, useLocale, type Locale } from '../../../../../lib/locale'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import {
@@ -73,12 +72,15 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/authorit
 })
 
 function IntakeEmailAuthorityPage() {
-  const loaderData = Route.useLoaderData()
   const params = Route.useParams()
   const routeWorkspaceId = Number(params.workspaceId)
+  const locale = useLocale()
+  const labels = LABELS[locale]
   // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
-  // invalid-id case (never prefetched by the loader) branches to the
-  // loader-provided denied view here instead of querying. Valid ids
+  // invalid-id guard renders here, before any loader-dependent render,
+  // instead of querying. The loader still early-returns the same
+  // 'denied' for invalid ids (untouched), so InvalidIdScreen shows
+  // exactly today's denied screen. Valid ids
   // render via IntakeEmailAuthorityContent, whose options the loader
   // already prefetched through queryClient.query (awaited, mandatory
   // above), so the suspense read resolves synchronously on SSR and on
@@ -86,28 +88,9 @@ function IntakeEmailAuthorityPage() {
   // resolved values, not throws, so their branches below render
   // unchanged; only a failed load throws, to the same boundary.
   if (!Number.isInteger(routeWorkspaceId) || routeWorkspaceId <= 0) {
-    return <IntakeEmailAuthorityStatusView data={loaderData} />
+    return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
   }
   return <IntakeEmailAuthorityContent routeWorkspaceId={routeWorkspaceId} />
-}
-
-function IntakeEmailAuthorityStatusView({ data }: { data: IntakeEmailAuthorityView }) {
-  const locale = useLocale()
-  const labels = LABELS[locale]
-  if (data.status === 'signed-out') {
-    return (
-      <main>
-        <h1 className={headingPageClass}>{labels.signedOut}</h1>
-        <p className="mt-2">
-          <Link className={textLinkClass} to="/">{labels.home}</Link>
-        </p>
-      </main>
-    )
-  }
-  if (data.status === 'denied') {
-    return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
-  }
-  return null
 }
 
 function IntakeEmailAuthorityContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
@@ -235,7 +218,7 @@ function IntakeEmailAuthorityContent({ routeWorkspaceId }: { routeWorkspaceId: n
     )
   }
   if (data.status === 'denied') {
-    return <DeniedScreen title={labels.denied} body={labels.deniedBody} />
+    return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
   }
   if (data.status === 'unavailable' || !context) {
     return (
