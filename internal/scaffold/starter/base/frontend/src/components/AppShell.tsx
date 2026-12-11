@@ -149,9 +149,10 @@ function Breadcrumbs({ shell, labels, pathname }: { shell: ShellContext; labels:
   })
   return (
     <nav aria-label={labels.breadcrumb} className="max-w-full py-1 text-sm">
-      <ol className="flex flex-wrap whitespace-normal!">
+      <ol className="flex flex-wrap gap-x-2 whitespace-normal!">
         {crumbs.map((crumb, i) => (
-          <li key={`${crumb.label}-${i}`} className="max-w-full min-w-0">
+          <li key={`${crumb.label}-${i}`} className="flex max-w-full min-w-0 items-start gap-2">
+            {i > 0 && <span aria-hidden="true">/</span>}
             {crumb.href && i < crumbs.length - 1 ? (
               <a className="block! [overflow-wrap:anywhere]" href={crumb.href}>{crumb.label}</a>
             ) : (
