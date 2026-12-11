@@ -1,6 +1,6 @@
 import { getCookies } from '@tanstack/react-start/server'
 import type { CurrencySettingsContext, ShellContext } from './private-ui-types'
-import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { fetchAuthed, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 
 const escapeHTML = (value: string) => value.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] ?? c)
 
@@ -9,6 +9,7 @@ export async function submitWorkspaceCurrenciesForm(request: Request, workspaceI
   const origin = request.headers.get('origin')
   const cookies = getCookies()
   const session = cookies[sessionCookieName]
+  const authContext = { session, origin: origin ?? undefined, requestId: request.headers.get('x-request-id') ?? undefined }
   const headers = { 'Cache-Control': 'private, no-store' }
   if (!Number.isInteger(id) || id < 1 || origin !== publicOrigin) return new Response('Request not permitted.', { status: 403, headers })
   const form = await request.formData()
@@ -33,7 +34,7 @@ export async function submitWorkspaceCurrenciesForm(request: Request, workspaceI
     response = new Response(null, { status: 403 })
   } else {
     try {
-      response = await privateUIFetch({ path, method: 'POST', session, csrf: field('csrf'), origin, body: JSON.stringify({ revision, current, defaultCode: field('default'), removeCodes, newCode: field('new_code') }) })
+      response = await fetchAuthed(authContext, { path, method: 'POST', csrf: field('csrf'), body: { revision, current, defaultCode: field('default'), removeCodes, newCode: field('new_code') } })
     } catch {
       response = new Response(null, { status: 503 })
     }
@@ -42,7 +43,7 @@ export async function submitWorkspaceCurrenciesForm(request: Request, workspaceI
   const problem = await readProblem(response)
   let locale: 'en' | 'es' = 'en'
   try {
-    const shellResponse = await privateUIFetch({ path: `/_internal/ui/v1/shell-context?workspaceId=${id}`, method: 'GET', session })
+    const shellResponse = await fetchAuthed(authContext, { path: `/_internal/ui/v1/shell-context?workspaceId=${id}`, method: 'GET' })
     if (shellResponse.ok) {
       const shell: ShellContext = await shellResponse.json()
       if (shell.user.locale === 'es') locale = 'es'
@@ -55,7 +56,7 @@ export async function submitWorkspaceCurrenciesForm(request: Request, workspaceI
     : { title: 'Currencies', default: 'Default currency', remove: 'Disable this currency', add: 'Add a currency', none: 'No currency selected', makeDefault: 'Make the selected currency the default', retry: 'Retry', back: 'Back to settings', stale: 'Currency settings changed. Review the current settings before retrying.', invalid: 'Choose a listed currency and exactly one enabled default.', inUse: 'A currency used by existing records cannot be disabled.', denied: 'This action is not available with your current permissions.', failure: 'Unable to save currencies. Please try again.', submittedDefault: 'Submitted default', submittedAdd: 'Currency to add', submittedRemove: 'Currencies to remove' }
   let context: CurrencySettingsContext | null = null
   try {
-    const latest = await privateUIFetch({ path, method: 'GET', session })
+    const latest = await fetchAuthed(authContext, { path, method: 'GET' })
     if (latest.ok) context = await latest.json()
   } catch {
     // Keep the submitted choices available when the service is unreachable.

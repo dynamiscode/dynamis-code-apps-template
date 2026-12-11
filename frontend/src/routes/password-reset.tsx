@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { useSelector } from '@tanstack/react-form'
 import { Link, Outlet, createFileRoute, useMatches } from '@tanstack/react-router'
 import { z } from 'zod'
 import { Alert } from '../components/ui/alert'
-import { useAppForm } from '../lib/app-form'
+import { busyFormOptions, useAppForm } from '../lib/app-form'
 import { handlePasswordResetForm, requestPasswordReset } from '../server/password-reset'
-import { headingPageClass } from '../lib/table-classes'
+import { CardShell } from '../lib/state-page'
 
 const INVALID_EMAIL = 'Enter a valid email address.'
 const GENERIC_ERROR = 'Unable to send the reset email. Please try again.'
@@ -46,9 +45,12 @@ function PasswordResetRequest() {
   const sentRef = useRef<HTMLDivElement>(null)
   const submittingRef = useRef(false)
 
-  const form = useAppForm({
+  const [submitBusy, setSubmitBusyState] = useState<string | null>(null)
+  const setBusyKey = (key: string | null) => { if (!submittingRef.current) setSubmitBusyState(key) }
+  const form = useAppForm(busyFormOptions({
+    busyKey: 'submit', setBusy: setBusyKey,
     defaultValues: { email: '' },
-    onSubmit: async ({ value }) => {
+    onSubmit: async (value) => {
       if (submittingRef.current) return
       submittingRef.current = true
       setFieldErrors({})
@@ -71,8 +73,8 @@ function PasswordResetRequest() {
         submittingRef.current = false
       }
     },
-  })
-  const submitting = useSelector(form.store, (state) => state.isSubmitting)
+  }))
+  const submitting = submitBusy !== null
 
   useEffect(() => {
     if (submitted) sentRef.current?.focus()
@@ -92,12 +94,7 @@ function PasswordResetRequest() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-      <section aria-labelledby="password-reset-heading" className="rounded-lg border border-input bg-background shadow-xl">
-        <div className="p-6 sm:p-8">
-          <h1 id="password-reset-heading" className={headingPageClass}>
-            Reset password
-          </h1>
+    <CardShell headingId="password-reset-heading" title="Reset password" sectionClassName="rounded-lg border border-input bg-background shadow-xl" innerClassName="p-6 sm:p-8">
           {submitted ? (
             <div ref={sentRef} tabIndex={-1} className="mt-4 outline-none">
               <p className="mt-1">If an account exists, a password reset link was sent.</p>
@@ -149,8 +146,6 @@ function PasswordResetRequest() {
               </form>
             </>
           )}
-        </div>
-      </section>
-    </div>
+    </CardShell>
   )
 }

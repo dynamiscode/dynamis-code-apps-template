@@ -13,7 +13,8 @@ import type {
   TOTPCompleteRequest,
   TOTPEnrollment,
 } from './private-ui-types'
-import { loadPrivateGet, privateUIFetch, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { fetchAuthed, loadAuthedGet, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import type { PrivateUIContext } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type SecurityLoadResult =
@@ -23,15 +24,15 @@ export type SecurityLoadResult =
 export const loadSecurity = createServerFn({ method: 'GET' }).handler(async (): Promise<SecurityLoadResult> => {
   setResponseHeader('Cache-Control', 'private, no-store')
   const cookies = getCookies()
-  const result = await loadPrivateGet<SecurityContext>(
-    () =>
-      privateUIFetch({
-        path: '/_internal/ui/v1/account/security',
-        method: 'GET',
-        session: cookies[sessionCookieName],
-        requestId: getRequestHeader('x-request-id'),
-      }),
-    { onUnauthorized: () => clearSessionCookies(), errorMessage: 'Unable to load security settings' },
+  const context: PrivateUIContext = {
+    session: cookies[sessionCookieName],
+    origin: undefined,
+    requestId: getRequestHeader('x-request-id'),
+  }
+  const result = await loadAuthedGet<SecurityContext>(
+    context,
+    { path: '/_internal/ui/v1/account/security', errorMessage: 'Unable to load security settings' },
+    { onUnauthorized: () => clearSessionCookies() },
   )
   if (result.status === 'signed-out') return result
   if (result.status === 'denied') throw new Error('Unable to load security settings')
@@ -76,15 +77,12 @@ function clearIfSessionLost(problem: Problem | null | undefined) {
 
 async function mutation<T>(path: string, body: unknown, csrf: string): Promise<MutationResult<T>> {
   setResponseHeader('Cache-Control', 'private, no-store')
-  const response = await privateUIFetch({
-    path,
-    method: 'POST',
+  const context: PrivateUIContext = {
     session: getCookies()[sessionCookieName],
-    csrf,
     origin: getRequestHeader('origin'),
     requestId: getRequestHeader('x-request-id'),
-    body: JSON.stringify(body),
-  })
+  }
+  const response = await fetchAuthed(context, { path, method: 'POST', csrf, body: JSON.stringify(body) })
   if (!response.ok) {
     const problem = (await readProblem(response)) ?? null
     clearIfSessionLost(problem)

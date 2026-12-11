@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { useSelector } from '@tanstack/react-form'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { z } from 'zod'
 import { Alert } from '../../components/ui/alert'
 import { buttonVariants } from '../../components/ui/button'
-import { useAppForm } from '../../lib/app-form'
+import { busyFormOptions, useAppForm } from '../../lib/app-form'
 import { catchPrefault } from '../../lib/search-schemas'
 import { decideOAuthAuthorize, oauthAuthorizeOptions } from '../../server/oauth-authorize'
 import type { OAuthAuthorizeContext } from '../../server/private-ui-types'
@@ -156,12 +155,14 @@ function ConsentForm({ labels, scopeLabels, context, csrf }: { labels: Labels; s
     if (error) errorRef.current?.focus()
   }, [error])
 
-  const form = useAppForm({
+  const [submitBusy, setSubmitBusy] = useState<string | null>(null)
+  const form = useAppForm(busyFormOptions({
+    busyKey: 'submit', setBusy: setSubmitBusy,
     defaultValues: {
       workspaceId: context.workspaces[0]?.id ?? '',
       decision: 'approve' as 'approve' | 'deny',
     },
-    onSubmit: async ({ value }) => {
+    onSubmit: async (value) => {
       if (!csrf) {
         setError(labels.decisionFailed)
         return
@@ -196,8 +197,8 @@ function ConsentForm({ labels, scopeLabels, context, csrf }: { labels: Labels; s
         setError(labels.decisionFailed)
       }
     },
-  })
-  const submitting = useSelector(form.store, (state) => state.isSubmitting)
+  }))
+  const submitting = submitBusy !== null
 
   return (
     <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">

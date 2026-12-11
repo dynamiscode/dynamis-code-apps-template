@@ -1,9 +1,8 @@
 import { useRef, useState, type KeyboardEvent } from 'react'
-import { useSelector } from '@tanstack/react-form'
 import { z } from 'zod'
 import { Link, createFileRoute, redirect, useNavigate } from '@tanstack/react-router'
 import { Alert } from '../components/ui/alert'
-import { useAppForm } from '../lib/app-form'
+import { busyFormOptions, useAppForm } from '../lib/app-form'
 import { Input } from '../components/ui/input'
 import type { ShellWorkspace } from '../server/private-ui-types'
 import { loadShellContext } from '../server/shell'
@@ -88,9 +87,11 @@ function WorkspaceSelection() {
   const errorRef = useRef<HTMLDivElement>(null)
   const optionRefs = useRef<(HTMLAnchorElement | null)[]>([])
 
-  const form = useAppForm({
+  const [submitBusy, setSubmitBusy] = useState<string | null>(null)
+  const form = useAppForm(busyFormOptions({
+    busyKey: 'submit', setBusy: setSubmitBusy,
     defaultValues: { name: '' },
-    onSubmit: async ({ value }) => {
+    onSubmit: async (value) => {
       if (!csrf) return
       setError(null)
       try {
@@ -106,8 +107,8 @@ function WorkspaceSelection() {
         requestAnimationFrame(() => errorRef.current?.focus())
       }
     },
-  })
-  const submitting = useSelector(form.store, (state) => state.isSubmitting)
+  }))
+  const submitting = submitBusy !== null
 
   const focusOption = (index: number) => {
     const count = shell.workspaces.length

@@ -16,7 +16,8 @@ import type {
   UpdateSchedulingTimeZoneRequest,
   WorkspaceSchedulingContext,
 } from './private-ui-types'
-import { privateMutation, privateUIFetch, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { fetchAuthed, mutateAuthed, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import type { PrivateUIContext } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type WorkspaceSchedulingLoadResult =
@@ -33,12 +34,12 @@ export const loadWorkspaceScheduling = createServerFn({ method: 'GET' })
   .handler(async ({ data }): Promise<WorkspaceSchedulingLoadResult> => {
     setResponseHeader('Cache-Control', 'private, no-store')
     const cookies = getCookies()
-    const response = await privateUIFetch({
-      path: schedulingPath(data.workspaceId),
-      method: 'GET',
+    const context: PrivateUIContext = {
       session: cookies[sessionCookieName],
+      origin: undefined,
       requestId: getRequestHeader('x-request-id'),
-    })
+    }
+    const response = await fetchAuthed(context, { path: schedulingPath(data.workspaceId), method: 'GET' })
     if (response.status === 401) {
       clearSessionCookies()
       return { status: 'signed-out' }
@@ -93,17 +94,14 @@ async function schedulingPost<T>(
   body: Record<string, unknown>,
 ): Promise<WorkspaceSchedulingOutcome<T>> {
   setResponseHeader('Cache-Control', 'private, no-store')
-  return privateMutation<T>(
-    () =>
-      privateUIFetch({
-        path,
-        method: 'POST',
-        session: getCookies()[sessionCookieName],
-        csrf,
-        origin: getRequestHeader('origin'),
-        requestId: getRequestHeader('x-request-id'),
-        body: JSON.stringify(body),
-      }),
+  const context: PrivateUIContext = {
+    session: getCookies()[sessionCookieName],
+    origin: getRequestHeader('origin'),
+    requestId: getRequestHeader('x-request-id'),
+  }
+  return mutateAuthed<T>(
+    context,
+    { path, csrf, body },
     { onUnauthorized: () => clearSessionCookies() },
   )
 }

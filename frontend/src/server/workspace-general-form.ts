@@ -1,6 +1,6 @@
 import { getCookies } from '@tanstack/react-start/server'
 import type { ShellContext } from './private-ui-types'
-import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { fetchAuthed, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 
 const escapeHTML = (value: string) => value.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] ?? c)
 
@@ -9,6 +9,7 @@ export async function submitWorkspaceGeneralForm(request: Request, workspaceId: 
   const origin = request.headers.get('origin')
   const cookies = getCookies()
   const session = cookies[sessionCookieName]
+  const context = { session, origin: origin ?? undefined, requestId: request.headers.get('x-request-id') ?? undefined }
   const headers = { 'Cache-Control': 'private, no-store' }
   if (!Number.isInteger(id) || id < 1 || origin !== publicOrigin) return new Response('Request not permitted.', { status: 403, headers })
   const form = await request.formData()
@@ -24,7 +25,7 @@ export async function submitWorkspaceGeneralForm(request: Request, workspaceId: 
     response = new Response(null, { status: 403 })
   } else {
     try {
-      response = await privateUIFetch({ path: operation === 'locale' ? path : `${path}/notification-preferences`, method: 'PATCH', session, csrf: field('csrf'), origin, body: JSON.stringify(operation === 'locale' ? { locale: field('locale') } : { notificationType: field('notification_type'), enabled: field('enabled') === 'true' }) })
+      response = await fetchAuthed(context, { path: operation === 'locale' ? path : `${path}/notification-preferences`, method: 'PATCH', csrf: field('csrf'), body: operation === 'locale' ? { locale: field('locale') } : { notificationType: field('notification_type'), enabled: field('enabled') === 'true' } })
     } catch {
       response = new Response(null, { status: 503 })
     }
@@ -34,7 +35,7 @@ export async function submitWorkspaceGeneralForm(request: Request, workspaceId: 
   const problem = await readProblem(response)
   let locale: 'en' | 'es' = 'en'
   try {
-    const shellResponse = await privateUIFetch({ path: `/_internal/ui/v1/shell-context?workspaceId=${id}`, method: 'GET', session })
+    const shellResponse = await fetchAuthed(context, { path: `/_internal/ui/v1/shell-context?workspaceId=${id}`, method: 'GET' })
     if (shellResponse.ok) {
       const shell: ShellContext = await shellResponse.json()
       if (shell.user.locale === 'es') locale = 'es'

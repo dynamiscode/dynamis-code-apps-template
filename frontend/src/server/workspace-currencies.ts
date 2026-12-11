@@ -2,7 +2,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 
 import type { CurrencySettingsContext, Problem, SaveCurrencySettingsRequest } from './private-ui-types'
-import { loadPrivateGet, privateMutation, privateUIFetch } from './private-ui'
+import { loadAuthedGet, mutateAuthed } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -17,19 +17,14 @@ const currenciesPath = (workspaceId: number) =>
 export const loadWorkspaceCurrencies = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number }) => input)
   .handler(async ({ data, context }): Promise<WorkspaceCurrenciesLoadResult> => {
-    const result = await loadPrivateGet<CurrencySettingsContext>(
-      () =>
-        privateUIFetch({
-          path: currenciesPath(data.workspaceId),
-          method: 'GET',
-          session: context.session,
-          requestId: context.requestId,
-        }),
+    const result = await loadAuthedGet<CurrencySettingsContext>(
+      context,
       {
-        onUnauthorized: () => clearSessionCookies(),
+        path: currenciesPath(data.workspaceId),
         deniedStatuses: [403, 404],
         errorMessage: 'Unable to load currency settings',
       },
+      { onUnauthorized: () => clearSessionCookies() },
     )
     if (result.status !== 'ok') return result
     return { status: 'ok', currencies: result.data, csrf: context.csrfCookie }
@@ -71,17 +66,9 @@ export const saveWorkspaceCurrencies = createServerFn({ method: 'POST' }).middle
   .validator((input: SaveCurrencySettingsRequest & { workspaceId: number; csrf: string }) => input)
   .handler(async ({ data, context }): Promise<SaveWorkspaceCurrenciesResult> => {
     const { workspaceId, csrf, ...body } = data
-    const outcome = await privateMutation<CurrencySettingsContext>(
-      () =>
-        privateUIFetch({
-          path: currenciesPath(workspaceId),
-          method: 'POST',
-          session: context.session,
-          csrf,
-          origin: context.origin,
-          requestId: context.requestId,
-          body: JSON.stringify(body),
-        }),
+    const outcome = await mutateAuthed<CurrencySettingsContext>(
+      context,
+      { path: currenciesPath(workspaceId), csrf, body },
       { onUnauthorized: () => clearSessionCookies() },
     )
     return { status: outcome.status, currencies: outcome.result, problem: outcome.problem }

@@ -6,7 +6,7 @@ import type {
   ManagedContinuationOffer,
 } from './private-ui-types'
 import { clearSessionCookies } from './session'
-import { privateUIFetch, readProblem, csrfCookieName, managedInvitationBindingCookieName as managedHandoffBindingCookie, managedInvitationHandoffCookieName as managedHandoffCookie, secureCookies, sessionCookieName } from './private-ui'
+import { fetchAuthed, readProblem, csrfCookieName, managedInvitationBindingCookieName as managedHandoffBindingCookie, managedInvitationHandoffCookieName as managedHandoffCookie, secureCookies, sessionCookieName } from './private-ui'
 
 // The managed return handoff is a credential pair minted by Go
 // (BeginManagedWorkspaceInvitationReturn at managed start) and carried only
@@ -51,14 +51,16 @@ export const loadManagedInvitationContinuation = createServerFn({ method: 'GET' 
     const session = cookies[sessionCookieName]
     const csrf = cookies[csrfCookieName]
     if (!session || !csrf) return { status: 'signed-out' }
-    const response = await privateUIFetch({
-      path: '/_internal/ui/v1/managed-invitations/continue/check',
-      method: 'POST',
+    const context = {
       session,
-      csrf,
       origin: getRequestHeader('origin') ?? (globalThis as typeof globalThis & { process?: { env?: Record<string, string | undefined> } }).process?.env?.PUBLIC_ORIGIN,
       requestId: getRequestHeader('x-request-id'),
-      body: JSON.stringify({ handoffToken: handoff.token, handoffBinding: handoff.binding }),
+    }
+    const response = await fetchAuthed(context, {
+      path: '/_internal/ui/v1/managed-invitations/continue/check',
+      method: 'POST',
+      csrf,
+      body: { handoffToken: handoff.token, handoffBinding: handoff.binding },
     })
     if (response.status === 401) {
       clearSessionCookies()
@@ -107,19 +109,21 @@ export const acceptManagedInvitationContinuation = createServerFn({ method: 'POS
     setResponseHeader('Cache-Control', 'private, no-store')
     const handoff = readHandoff()
     if (!handoff) return { outcome: 'unavailable' }
-    const response = await privateUIFetch({
-      path: '/_internal/ui/v1/managed-invitations/continue/accept',
-      method: 'POST',
+    const context = {
       session: getCookies()[sessionCookieName],
-      csrf: data.csrf,
       origin: getRequestHeader('origin'),
       requestId: getRequestHeader('x-request-id'),
-      body: JSON.stringify({
+    }
+    const response = await fetchAuthed(context, {
+      path: '/_internal/ui/v1/managed-invitations/continue/accept',
+      method: 'POST',
+      csrf: data.csrf,
+      body: {
         handoffToken: handoff.token,
         handoffBinding: handoff.binding,
         name: data.name,
         locale: data.locale,
-      }),
+      },
     })
     if (response.status === 401) {
       clearSessionCookies()
@@ -150,14 +154,16 @@ export const declineManagedInvitationContinuation = createServerFn({ method: 'PO
     setResponseHeader('Cache-Control', 'private, no-store')
     const handoff = readHandoff()
     if (!handoff) return { outcome: 'unavailable' }
-    const response = await privateUIFetch({
-      path: '/_internal/ui/v1/managed-invitations/continue/decline',
-      method: 'POST',
+    const context = {
       session: getCookies()[sessionCookieName],
-      csrf: data.csrf,
       origin: getRequestHeader('origin'),
       requestId: getRequestHeader('x-request-id'),
-      body: JSON.stringify({ handoffToken: handoff.token, handoffBinding: handoff.binding }),
+    }
+    const response = await fetchAuthed(context, {
+      path: '/_internal/ui/v1/managed-invitations/continue/decline',
+      method: 'POST',
+      csrf: data.csrf,
+      body: { handoffToken: handoff.token, handoffBinding: handoff.binding },
     })
     if (response.status === 401) {
       clearSessionCookies()

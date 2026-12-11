@@ -22,6 +22,7 @@ export type MFAContextLoad =
 
 export const loadMFAContext = createServerFn({ method: 'GET' }).handler(async (): Promise<MFAContextLoad> => {
   setResponseHeader('Cache-Control', 'private, no-store')
+  // MFA challenge-cookie mode (mfaChallenge) has no fetchAuthed/loadAuthedGet equivalent; keep privateUIFetch direct.
   const result = await loadPrivateGet<MFAContext>(
     () =>
       privateUIFetch({
@@ -68,6 +69,7 @@ async function completeMFAVerify(
   if (!publicOrigin || getRequestHeader('origin') !== publicOrigin || !csrf || csrf !== cookies[CSRF_COOKIE]) {
     return { outcome: 'error', status: 403, problem: null }
   }
+  // MFA challenge-cookie pair has no fetchAuthed equivalent; keep privateUIFetch direct.
   const response = await privateUIFetch({
     path,
     method: 'POST',
@@ -135,6 +137,7 @@ export const cancelMFAChallenge = createServerFn({ method: 'POST' })
   .handler(async ({ data }): Promise<MFACancelOutcome> => {
     setResponseHeader('Cache-Control', 'private, no-store')
     const cookies = getCookies()
+    // MFA challenge-cookie pair has no fetchAuthed equivalent; keep privateUIFetch direct.
     const response = await privateUIFetch({
       path: '/_internal/ui/v1/auth/mfa/cancel',
       method: 'POST',

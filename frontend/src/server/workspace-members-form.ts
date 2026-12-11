@@ -1,6 +1,6 @@
 import { getCookies } from '@tanstack/react-start/server'
 import type { ShellContext } from './private-ui-types'
-import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { fetchAuthed, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 
 const escapeHTML = (value: string) => value.replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character] ?? character)
 
@@ -22,14 +22,17 @@ export async function handleWorkspaceMembersForm(request: Request, workspaceId: 
   const memberId = Number(value('member_id'))
   const role = value('role')
   const confirmed = value(action === 'role' ? 'confirm_role' : 'confirm_remove') === 'yes'
+  const context = {
+    session: cookies[sessionCookieName],
+    origin: request.headers.get('origin') ?? undefined,
+    requestId: request.headers.get('x-request-id') ?? undefined,
+  }
   let response: Response | null = null
   try {
-    response = await privateUIFetch({
+    response = await fetchAuthed(context, {
       path: `/_internal/ui/v1/workspaces/${workspaceId}/settings/members/${action}`,
-      method: 'POST', session: cookies[sessionCookieName], csrf,
-      origin: request.headers.get('origin') ?? undefined,
-      requestId: request.headers.get('x-request-id') ?? undefined,
-      body: JSON.stringify(action === 'role' ? { memberId, role, confirm: confirmed } : { memberId, confirm: confirmed }),
+      method: 'POST', csrf,
+      body: action === 'role' ? { memberId, role, confirm: confirmed } : { memberId, confirm: confirmed },
     })
   } catch {
     // Preserve submitted values when the service is unavailable.
@@ -42,9 +45,9 @@ export async function handleWorkspaceMembersForm(request: Request, workspaceId: 
   }
   let locale: 'en' | 'es' = 'en'
   try {
-    const shellResponse = await privateUIFetch({
+    const shellResponse = await fetchAuthed(context, {
       path: `/_internal/ui/v1/shell-context?workspaceId=${workspaceId}`,
-      method: 'GET', session: cookies[sessionCookieName],
+      method: 'GET',
     })
     if (shellResponse.ok) {
       const shell: ShellContext = await shellResponse.json()

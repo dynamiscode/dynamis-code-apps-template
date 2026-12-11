@@ -12,6 +12,7 @@ export const startManagedInvitation = createServerFn({ method: 'POST' })
   .validator((input: { token: string }) => input)
   .handler(async ({ data }): Promise<{ valid: boolean }> => {
     setResponseHeader('Cache-Control', 'private, no-store')
+    // Direct privateUIFetch (not fetchAuthed): unauthenticated start carries no session/CSRF pair.
     const response = await privateUIFetch({
       path: '/_internal/ui/v1/managed-invitations/start',
       method: 'POST',

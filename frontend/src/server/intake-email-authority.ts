@@ -7,7 +7,7 @@ import type {
   Problem,
   UpdateIntakeEmailAuthorityRequest,
 } from './private-ui-types'
-import { privateMutation, privateUIFetch, readProblem, sessionCookieName } from './private-ui'
+import { fetchAuthed, mutateAuthed, readProblem, sessionCookieName } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -23,11 +23,9 @@ const authorityPath = (workspaceId: number) =>
 export const loadIntakeEmailAuthority = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number }) => input)
   .handler(async ({ data, context }): Promise<IntakeEmailAuthorityLoadResult> => {
-    const response = await privateUIFetch({
+    const response = await fetchAuthed(context, {
       path: authorityPath(data.workspaceId),
       method: 'GET',
-      session: context.session,
-      requestId: context.requestId,
     })
     if (response.status === 401) {
       clearSessionCookies()
@@ -81,17 +79,14 @@ async function authorityPost(
   csrf: string,
   body: UpdateIntakeEmailAuthorityRequest | Record<string, never>,
 ): Promise<IntakeEmailAuthorityOutcome> {
-  const outcome = await privateMutation<IntakeEmailAuthorityContext>(
-    () =>
-      privateUIFetch({
-        path,
-        method: 'POST',
-        session: getCookies()[sessionCookieName],
-        csrf,
-        origin: getRequestHeader('origin'),
-        requestId: getRequestHeader('x-request-id'),
-        body: JSON.stringify(body),
-      }),
+  const context = {
+    session: getCookies()[sessionCookieName],
+    origin: getRequestHeader('origin'),
+    requestId: getRequestHeader('x-request-id'),
+  }
+  const outcome = await mutateAuthed<IntakeEmailAuthorityContext>(
+    context,
+    { path, csrf, body },
     { onUnauthorized: () => clearSessionCookies() },
   )
   return { status: outcome.status, context: outcome.result, problem: outcome.problem }

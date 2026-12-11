@@ -2,7 +2,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 
 import type { Problem, ReminderAuthorityContext, UpdateReminderAuthorityRequest } from './private-ui-types'
-import { privateMutation, privateUIFetch, readProblem } from './private-ui'
+import { fetchAuthed, mutateAuthed, readProblem } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -18,11 +18,9 @@ const reminderPath = (workspaceId: number) =>
 export const loadWorkspaceReminderAuthority = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number }) => input)
   .handler(async ({ data, context }): Promise<ReminderAuthorityLoadResult> => {
-    const response = await privateUIFetch({
+    const response = await fetchAuthed(context, {
       path: reminderPath(data.workspaceId),
       method: 'GET',
-      session: context.session,
-      requestId: context.requestId,
     })
     if (response.status === 401) {
       clearSessionCookies()
@@ -74,17 +72,9 @@ export const updateWorkspaceReminderAuthority = createServerFn({ method: 'POST' 
   .validator((input: UpdateReminderAuthorityRequest & { workspaceId: number; csrf: string }) => input)
   .handler(async ({ data, context }): Promise<UpdateReminderAuthorityResult> => {
     const { workspaceId, csrf, ...body } = data
-    const outcome = await privateMutation<ReminderAuthorityContext>(
-      () =>
-        privateUIFetch({
-          path: reminderPath(workspaceId),
-          method: 'POST',
-          session: context.session,
-          csrf,
-          origin: context.origin,
-          requestId: context.requestId,
-          body: JSON.stringify(body),
-        }),
+    const outcome = await mutateAuthed<ReminderAuthorityContext>(
+      context,
+      { path: reminderPath(workspaceId), csrf, body },
       { onUnauthorized: () => clearSessionCookies() },
     )
     return { status: outcome.status, context: outcome.result, problem: outcome.problem }

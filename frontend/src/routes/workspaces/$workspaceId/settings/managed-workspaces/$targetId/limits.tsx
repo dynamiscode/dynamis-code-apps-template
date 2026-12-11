@@ -2,7 +2,7 @@ import { Alert } from '../../../../../../components/ui/alert'
 import { Button } from '../../../../../../components/ui/button'
 import { useEffect, useRef, useState } from 'react'
 import { useSelector } from '@tanstack/react-form'
-import { CsrfHidden, useAppForm } from '../../../../../../lib/app-form'
+import { busyFormOptions, CsrfHidden, useAppForm } from '../../../../../../lib/app-form'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending } from '../../../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../../../lib/status-screen'
@@ -153,7 +153,9 @@ function ManagedLimitsContent({ workspaceId, targetId }: { workspaceId: number; 
       setReview(true)
     },
   })
-  const saveForm = useAppForm({
+  const [saveBusy, setSaveBusy] = useState<string | null>(null)
+  const saveForm = useAppForm(busyFormOptions({
+    busyKey: 'save', setBusy: setSaveBusy,
     defaultValues: {},
     onSubmit: async () => {
       if (!context) return
@@ -203,8 +205,8 @@ function ManagedLimitsContent({ workspaceId, targetId }: { workspaceId: number; 
       setError(labels.failed)
       setReview(false)
     },
-  })
-  const busy = useSelector(saveForm.store, (state) => state.isSubmitting)
+  }))
+  const busy = saveBusy !== null
   const draft = useSelector(reviewForm.store, (state) => state.values)
 
   useEffect(() => {

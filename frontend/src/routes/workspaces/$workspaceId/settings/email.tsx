@@ -1,6 +1,6 @@
 import { Alert } from '../../../../components/ui/alert'
 import { buttonVariants } from '../../../../components/ui/button'
-import { useAppForm } from '../../../../lib/app-form'
+import { busyFormOptions, useAppForm } from '../../../../lib/app-form'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
@@ -174,7 +174,9 @@ function WorkspaceEmailSettingsContent({ routeWorkspaceId }: { routeWorkspaceId:
   const [reason, setReason] = useState<string | null>(null)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const errorRef = useRef<HTMLDivElement>(null)
-  const form = useAppForm({
+  const [submitBusy, setSubmitBusy] = useState<string | null>(null)
+  const form = useAppForm(busyFormOptions({
+    busyKey: 'submit', setBusy: setSubmitBusy,
     defaultValues: {
       provider: initialProvider,
       senderName: email?.senderName ?? '',
@@ -187,7 +189,7 @@ function WorkspaceEmailSettingsContent({ routeWorkspaceId }: { routeWorkspaceId:
       serverToken: '',
       accountToken: '',
     },
-    onSubmit: async ({ value }) => {
+    onSubmit: async (value) => {
       const provider = value.provider
       setError(null); setReason(null); setFieldErrors({}); setSaved(false)
       try {
@@ -213,8 +215,8 @@ function WorkspaceEmailSettingsContent({ routeWorkspaceId }: { routeWorkspaceId:
         await queryClient.invalidateQueries({ queryKey: ['workspace-email-settings', { workspaceId: routeWorkspaceId }] })
       } catch { setError(labels.unableSave) }
     },
-  })
-  const saving = useSelector(form.store, (state) => state.isSubmitting)
+  }))
+  const saving = submitBusy !== null
   const provider = useSelector(form.store, (state) => state.values.provider)
   useEffect(() => { setHydrated(true) }, [])
   useEffect(() => { if (error) errorRef.current?.focus() }, [error])

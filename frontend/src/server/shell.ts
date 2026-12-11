@@ -1,7 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
 
 import type { ShellContext } from './private-ui-types'
-import { loadPrivateGet, privateUIFetch } from './private-ui'
+import { loadAuthedGet } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -11,15 +11,10 @@ export const loadShellContext = createServerFn({ method: 'GET' }).middleware([se
   .validator((input: { workspaceId?: number }) => input)
   .handler(async ({ data, context }): Promise<ShellLoadResult> => {
     const query = data.workspaceId ? `?workspaceId=${data.workspaceId}` : ''
-    const result = await loadPrivateGet<ShellContext>(
-      () =>
-        privateUIFetch({
-          path: `/_internal/ui/v1/shell-context${query}`,
-          method: 'GET',
-          session: context.session,
-          requestId: context.requestId,
-        }),
-      { onUnauthorized: () => clearSessionCookies(), errorMessage: 'Unable to load shell context' },
+    const result = await loadAuthedGet<ShellContext>(
+      context,
+      { path: `/_internal/ui/v1/shell-context${query}`, errorMessage: 'Unable to load shell context' },
+      { onUnauthorized: () => clearSessionCookies() },
     )
     if (result.status !== 'ok') return { shell: null, csrf: null }
     return { shell: result.data, csrf: context.csrfCookie }

@@ -1,7 +1,7 @@
 import { createServerOnlyFn } from '@tanstack/react-start'
 import { getCookies } from '@tanstack/react-start/server'
 import type { WorkspaceAPITokensContext } from './private-ui-types'
-import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { fetchAuthed, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 
 const escapeHTML = (value: string) => value.replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character] ?? character)
 
@@ -24,9 +24,14 @@ export const handleWorkspaceTokenForm = createServerOnlyFn(async (request: Reque
   const body = kind === 'tokens'
     ? action === 'create' ? { name: value('name').trim(), scopes, ...(value('expires_at').trim() ? { expiresAt: value('expires_at').trim() } : {}) } : { tokenId: value('token_id'), confirm: value('confirm') === 'yes' }
     : action === 'create' ? { memberId: Number(value('member_id')), name: value('name'), scopes: value('scopes'), expiresAt: value('expires_at') } : action === 'update' ? { memberId: Number(value('member_id')), tokenId: Number(value('token_id')), scopes: value('scopes') } : { memberId: Number(value('member_id')), tokenId: Number(value('token_id')) }
+  const context = {
+    session: cookies[sessionCookieName],
+    origin: request.headers.get('origin') ?? undefined,
+    requestId: request.headers.get('x-request-id') ?? undefined,
+  }
   let response: Response | null = null
   try {
-    response = await privateUIFetch({ path: `/_internal/ui/v1/workspaces/${workspaceId}/settings/${kind}/${action}`, method: 'POST', session: cookies[sessionCookieName], csrf, origin: request.headers.get('origin') ?? undefined, requestId: request.headers.get('x-request-id') ?? undefined, body: JSON.stringify(body) })
+    response = await fetchAuthed(context, { path: `/_internal/ui/v1/workspaces/${workspaceId}/settings/${kind}/${action}`, method: 'POST', csrf, body })
   } catch {
     // Preserve submitted values when the service is unavailable.
   }
@@ -45,7 +50,7 @@ export const handleWorkspaceTokenForm = createServerOnlyFn(async (request: Reque
   let availableScopes = scopes
   if (kind === 'tokens' && action === 'create') {
     try {
-      const contextResponse = await privateUIFetch({ path: `/_internal/ui/v1/workspaces/${workspaceId}/settings/tokens`, method: 'GET', session: cookies[sessionCookieName] })
+      const contextResponse = await fetchAuthed(context, { path: `/_internal/ui/v1/workspaces/${workspaceId}/settings/tokens`, method: 'GET' })
       if (contextResponse.ok) {
         const context: WorkspaceAPITokensContext = await contextResponse.json()
         availableScopes = context.scopes.map((scope) => scope.permission)

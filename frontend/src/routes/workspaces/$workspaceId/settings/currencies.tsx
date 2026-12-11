@@ -1,7 +1,7 @@
 import { Alert } from '../../../../components/ui/alert'
 import { buttonVariants } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
-import { CsrfHidden, useAppForm } from '../../../../lib/app-form'
+import { busyFormOptions, CsrfHidden, useAppForm } from '../../../../lib/app-form'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
@@ -129,9 +129,11 @@ function CurrencySettingsContent({ routeWorkspaceId }: { routeWorkspaceId: numbe
   const [errorKind, setErrorKind] = useState<'invalid' | 'in-use' | 'stale' | 'denied' | 'failure' | null>(null)
   const [saved, setSaved] = useState(false)
   const errorRef = useRef<HTMLDivElement>(null)
-  const form = useAppForm({
+  const [submitBusy, setSubmitBusy] = useState<string | null>(null)
+  const form = useAppForm(busyFormOptions({
+    busyKey: 'submit', setBusy: setSubmitBusy,
     defaultValues: { rows: context?.currencies ?? [], baselineRevision: context?.revision ?? 0, defaultCode: initialDefault, newCode: '', makeNewDefault: false, removeCodes: [] as string[] },
-    onSubmit: async ({ value }) => {
+    onSubmit: async (value) => {
       setErrorKind(null); setSaved(false)
       const contextCanRead = context?.canRead ?? false
       try {
@@ -153,8 +155,8 @@ function CurrencySettingsContent({ routeWorkspaceId }: { routeWorkspaceId: numbe
         setSaved(true); await queryClient.invalidateQueries({ queryKey: ['workspace-currencies', { workspaceId: routeWorkspaceId }] })
       } catch { setErrorKind('failure') }
     },
-  })
-  const saving = useSelector(form.store, (state) => state.isSubmitting)
+  }))
+  const saving = submitBusy !== null
   const rows = useSelector(form.store, (state) => state.values.rows)
   const baselineRevision = useSelector(form.store, (state) => state.values.baselineRevision)
   const newCode = useSelector(form.store, (state) => state.values.newCode)

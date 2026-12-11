@@ -3,7 +3,7 @@ import { getCookies, getRequestHeader } from '@tanstack/react-start/server'
 import { queryOptions } from '@tanstack/react-query'
 
 import type { Problem, RoleChangeRequest, RoleDetailApplyResult, RoleDetailContext, RoleDetailImpact } from './private-ui-types'
-import { loadPrivateGet, privateMutation, privateUIFetch, sessionCookieName } from './private-ui'
+import { loadAuthedGet, mutateAuthed, sessionCookieName } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -19,20 +19,15 @@ const roleDetailPath = (workspaceId: number, roleId: string) =>
 export const loadRoleDetail = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; roleId: string }) => input)
   .handler(async ({ data, context }): Promise<RoleDetailLoadResult> => {
-    const result = await loadPrivateGet<RoleDetailContext, true>(
-      () =>
-        privateUIFetch({
-          path: roleDetailPath(data.workspaceId, data.roleId),
-          method: 'GET',
-          session: context.session,
-          requestId: context.requestId,
-        }),
+    const result = await loadAuthedGet<RoleDetailContext, true>(
+      context,
       {
-        onUnauthorized: () => clearSessionCookies(),
+        path: roleDetailPath(data.workspaceId, data.roleId),
         deniedStatuses: [403],
         mapNotFound: true,
         errorMessage: 'Unable to load the role',
       },
+      { onUnauthorized: () => clearSessionCookies() },
     )
     if (result.status !== 'ok') return result
     return { status: 'ok', context: result.data, csrf: context.csrfCookie }
@@ -75,17 +70,14 @@ async function postRoleChange<T>(
   body: RoleChangeRequest,
   action: 'preview' | 'apply',
 ): Promise<RoleChangeResult<T>> {
-  const outcome = await privateMutation<T>(
-    () =>
-      privateUIFetch({
-        path: `${roleDetailPath(workspaceId, roleId)}/${action}`,
-        method: 'POST',
-        session: getCookies()[sessionCookieName],
-        csrf,
-        origin: getRequestHeader('origin'),
-        requestId: getRequestHeader('x-request-id'),
-        body: JSON.stringify(body),
-      }),
+  const context = {
+    session: getCookies()[sessionCookieName],
+    origin: getRequestHeader('origin'),
+    requestId: getRequestHeader('x-request-id'),
+  }
+  const outcome = await mutateAuthed<T>(
+    context,
+    { path: `${roleDetailPath(workspaceId, roleId)}/${action}`, csrf, body },
     { onUnauthorized: () => clearSessionCookies() },
   )
   return { status: outcome.status, value: outcome.result, problem: outcome.problem }

@@ -8,7 +8,8 @@ import type {
   SetProvisioningDefaultRoleRequest,
   WorkspaceProvisioningContext,
 } from './private-ui-types'
-import { loadPrivateGet, privateMutation, privateUIFetch, csrfCookieName, sessionCookieName } from './private-ui'
+import { loadAuthedGet, mutateAuthed, csrfCookieName, sessionCookieName } from './private-ui'
+import type { PrivateUIContext } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type WorkspaceProvisioningLoadResult =
@@ -24,19 +25,19 @@ export const loadWorkspaceProvisioning = createServerFn({ method: 'GET' })
   .handler(async ({ data }): Promise<WorkspaceProvisioningLoadResult> => {
     setResponseHeader('Cache-Control', 'private, no-store')
     const cookies = getCookies()
-    const result = await loadPrivateGet<WorkspaceProvisioningContext>(
-      () =>
-        privateUIFetch({
-          path: provisioningPath(data.workspaceId),
-          method: 'GET',
-          session: cookies[sessionCookieName],
-          requestId: getRequestHeader('x-request-id'),
-        }),
+    const context: PrivateUIContext = {
+      session: cookies[sessionCookieName],
+      origin: undefined,
+      requestId: getRequestHeader('x-request-id'),
+    }
+    const result = await loadAuthedGet<WorkspaceProvisioningContext>(
+      context,
       {
-        onUnauthorized: () => clearSessionCookies(),
+        path: provisioningPath(data.workspaceId),
         deniedStatuses: [403],
         errorMessage: 'Unable to load SCIM provisioning',
       },
+      { onUnauthorized: () => clearSessionCookies() },
     )
     if (result.status !== 'ok') return result
     return { status: 'ok', context: result.data, csrf: cookies[csrfCookieName] ?? null }
@@ -76,17 +77,14 @@ async function provisioningPost(
   body: CreateProvisioningCredentialRequest | RevokeProvisioningCredentialRequest | SetProvisioningDefaultRoleRequest,
 ): Promise<WorkspaceProvisioningOutcome> {
   setResponseHeader('Cache-Control', 'private, no-store')
-  const outcome = await privateMutation<ProvisioningCredentialResult>(
-    () =>
-      privateUIFetch({
-        path,
-        method: 'POST',
-        session: getCookies()[sessionCookieName],
-        csrf,
-        origin: getRequestHeader('origin'),
-        requestId: getRequestHeader('x-request-id'),
-        body: JSON.stringify(body),
-      }),
+  const context: PrivateUIContext = {
+    session: getCookies()[sessionCookieName],
+    origin: getRequestHeader('origin'),
+    requestId: getRequestHeader('x-request-id'),
+  }
+  const outcome = await mutateAuthed<ProvisioningCredentialResult>(
+    context,
+    { path, csrf, body },
     { onUnauthorized: () => clearSessionCookies() },
   )
   return { ...outcome, problem: outcome.problem as WorkspaceProvisioningOutcome['problem'] }

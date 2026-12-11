@@ -4,9 +4,10 @@ import { Input } from '../../../../../../../components/ui/input'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending } from '../../../../../../../lib/route-boundaries'
+import { DeniedScreen } from '../../../../../../../lib/status-screen'
 import { createLabels, useLocale, type Locale } from '../../../../../../../lib/locale'
 import { useSelector } from '@tanstack/react-form'
-import { CsrfHidden, useAppForm } from '../../../../../../../lib/app-form'
+import { busyFormOptions, CsrfHidden, useAppForm } from '../../../../../../../lib/app-form'
 import type { PresetAction, PresetControls, PresetInvitationPreset } from '../../../../../../../server/private-ui-types'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { presetInvitationOptions, reviewPresetInvitation, sendPresetInvitation, type PresetInvitationView, type PresetProblem } from '../../../../../../../server/preset-invitations'
@@ -127,12 +128,7 @@ function PresetInvitationStatusView({ data }: { data: PresetInvitationView }) {
     )
   }
   if (data.status === 'denied') {
-    return (
-      <main role="alert">
-        <h1 ref={deniedRef} tabIndex={-1} className="text-2xl font-bold">{labels.denied}</h1>
-        <p className="mt-2">{labels.deniedBody}</p>
-      </main>
-    )
+    return <DeniedScreen title={labels.denied} body={labels.deniedBody} headingRef={deniedRef} tabIndex={-1} />
   }
   return null
 }
@@ -160,14 +156,16 @@ function PresetInvitationContent({ routeWorkspaceId }: { routeWorkspaceId: numbe
   const sentRef = useRef<HTMLHeadingElement>(null)
   const deniedRef = useRef<HTMLHeadingElement>(null)
 
-  const form = useAppForm({
+  const [submitBusy, setSubmitBusy] = useState<string | null>(null)
+  const form = useAppForm(busyFormOptions({
+    busyKey: 'submit', setBusy: setSubmitBusy,
     defaultValues: {
       email: '', selectedPresetId: '', confirmReplace: false, attachedPresetId: '',
       grantsAction: '' as ActionChoice, grants: { limitsExercise: false, limitsDelegate: false, featuresExercise: false, featuresDelegate: false, connectionsExercise: false, connectionsDelegate: false }, limits: blankLimits(),
       features: Object.fromEntries((context?.features ?? []).map((name) => [name, '' as ActionChoice])) as Record<string, ActionChoice>,
       connection: '' as ActionChoice,
     },
-    onSubmit: async ({ value }) => {
+    onSubmit: async (value) => {
       if (!context) return
       const controls: PresetControls = {}
       if (value.attachedPresetId) controls.preset_id = value.attachedPresetId
@@ -196,8 +194,8 @@ function PresetInvitationContent({ routeWorkspaceId }: { routeWorkspaceId: numbe
         setReview({ email: value.email, controls, reviewToken: outcome.result.reviewToken })
       } else showProblem(outcome.problem)
     },
-  })
-  const submitting = useSelector(form.store, (state) => state.isSubmitting)
+  }))
+  const submitting = submitBusy !== null
   const attachedPresetId = useSelector(form.store, (state) => state.values.attachedPresetId)
   const busy = submitting || sending
 
@@ -278,12 +276,7 @@ function PresetInvitationContent({ routeWorkspaceId }: { routeWorkspaceId: numbe
     )
   }
   if (data.status === 'denied' || !context) {
-    return (
-      <main role="alert">
-        <h1 ref={deniedRef} tabIndex={-1} className="text-2xl font-bold">{labels.denied}</h1>
-        <p className="mt-2">{labels.deniedBody}</p>
-      </main>
-    )
+    return <DeniedScreen title={labels.denied} body={labels.deniedBody} headingRef={deniedRef} tabIndex={-1} />
   }
 
   const grantKeys = [

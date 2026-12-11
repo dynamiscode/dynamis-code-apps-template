@@ -2,7 +2,7 @@ import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type { AttestWorkspaceCreatorRequest, Problem, SetWorkspaceAllowanceRequest, WorkspaceAllowanceContext, WorkspaceAllowanceResult } from './private-ui-types'
-import { privateMutation, privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { fetchAuthed, mutateAuthed, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type WorkspaceAllowancesLoadResult =
@@ -13,11 +13,14 @@ export type WorkspaceAllowancesLoadResult =
 export const loadWorkspaceAllowances = createServerFn({ method: 'GET' }).handler(async (): Promise<WorkspaceAllowancesLoadResult> => {
   setResponseHeader('Cache-Control', 'private, no-store')
   const cookies = getCookies()
-  const response = await privateUIFetch({
+  const context = {
+    session: cookies[sessionCookieName],
+    origin: getRequestHeader('origin'),
+    requestId: getRequestHeader('x-request-id'),
+  }
+  const response = await fetchAuthed(context, {
     path: '/_internal/ui/v1/admin/workspace-allowances',
     method: 'GET',
-    session: cookies[sessionCookieName],
-    requestId: getRequestHeader('x-request-id'),
   })
   if (response.status === 401) {
     clearSessionCookies()
@@ -71,17 +74,19 @@ export const setWorkspaceAllowance = createServerFn({ method: 'POST' })
   .validator((input: { userId: number; body: SetWorkspaceAllowanceRequest; csrf: string }) => input)
   .handler(async ({ data }): Promise<SetAllowanceOutcome> => {
     setResponseHeader('Cache-Control', 'private, no-store')
-    return privateMutation<WorkspaceAllowanceResult>(
-      () =>
-        privateUIFetch({
-          path: `/_internal/ui/v1/admin/workspace-allowances/${encodeURIComponent(data.userId)}`,
-          method: 'PUT',
-          session: getCookies()[sessionCookieName],
-          csrf: data.csrf,
-          origin: getRequestHeader('origin'),
-          requestId: getRequestHeader('x-request-id'),
-          body: JSON.stringify(data.body),
-        }),
+    const context = {
+      session: getCookies()[sessionCookieName],
+      origin: getRequestHeader('origin'),
+      requestId: getRequestHeader('x-request-id'),
+    }
+    return mutateAuthed<WorkspaceAllowanceResult>(
+      context,
+      {
+        path: `/_internal/ui/v1/admin/workspace-allowances/${encodeURIComponent(data.userId)}`,
+        method: 'PUT',
+        csrf: data.csrf,
+        body: data.body,
+      },
       { onUnauthorized: () => clearSessionCookies() },
     )
   })
@@ -93,14 +98,16 @@ export const attestWorkspaceCreator = createServerFn({ method: 'POST' })
   .validator((input: { body: AttestWorkspaceCreatorRequest; csrf: string }) => input)
   .handler(async ({ data }): Promise<AttestCreatorOutcome> => {
     setResponseHeader('Cache-Control', 'private, no-store')
-    const response = await privateUIFetch({
-      path: '/_internal/ui/v1/admin/workspace-allowances/attest',
-      method: 'POST',
+    const context = {
       session: getCookies()[sessionCookieName],
-      csrf: data.csrf,
       origin: getRequestHeader('origin'),
       requestId: getRequestHeader('x-request-id'),
-      body: JSON.stringify(data.body),
+    }
+    const response = await fetchAuthed(context, {
+      path: '/_internal/ui/v1/admin/workspace-allowances/attest',
+      method: 'POST',
+      csrf: data.csrf,
+      body: data.body,
     })
     if (response.status === 401) clearSessionCookies()
     if (!response.ok) return { status: response.status, recorded: false, problem: (await readProblem(response)) ?? null }
@@ -137,6 +144,7 @@ export const handleWorkspaceAllowanceNative = createServerOnlyFn(async (request:
   const requestId = request.headers.get('x-request-id') ?? undefined
   const origin = request.headers.get('origin') ?? undefined
   const session = cookies[sessionCookieName]
+  const context = { session, origin, requestId }
   if (operation === 'attest') {
     const workspaceId = Number(text('workspaceId').trim())
     const userId = Number(text('userId').trim())
@@ -148,7 +156,7 @@ export const handleWorkspaceAllowanceNative = createServerOnlyFn(async (request:
     if (valid) {
       message = labels.attestUnable
       status = 503
-      const response = await privateUIFetch({ path: '/_internal/ui/v1/admin/workspace-allowances/attest', method: 'POST', session, csrf, origin, requestId, body: JSON.stringify({ workspaceId, userId, reference, attested: true }) }).catch(() => undefined)
+      const response = await fetchAuthed(context, { path: '/_internal/ui/v1/admin/workspace-allowances/attest', method: 'POST', csrf, body: { workspaceId, userId, reference, attested: true } }).catch(() => undefined)
       if (response?.ok) return new Response(null, { status: 303, headers: { ...headers, Location: ALLOWANCE_PAGE } })
       if (response?.status === 401) { clearSessionCookies(); return login() }
       const problem = response ? await readProblem(response).catch(() => undefined) : undefined
@@ -172,7 +180,7 @@ export const handleWorkspaceAllowanceNative = createServerOnlyFn(async (request:
   if (limit === undefined || !Number.isSafeInteger(userId)) return allowanceForm(labels.allowanceInvalid, 422)
   if (confirm && text('confirm') !== 'yes') return page(`<p role="alert">${labels.reviewConfirm}</p><form method="post" action="${ALLOWANCE_PAGE}">${base}${hidden('operation', 'allowance-confirm')}${hidden('userId', String(userId))}${hidden('limit', limitText)}${hidden('reviewCount', String(reviewCount))}${hidden('reviewIncomplete', reviewIncomplete ? 'true' : 'false')}<p><label><input type="checkbox" name="confirm" value="yes" required> ${labels.reviewConfirm}</label></p><p><button type="submit">${labels.reviewButton}</button></p></form>`, 422)
   const body: SetWorkspaceAllowanceRequest = confirm ? { limit, confirm: true, reviewCount, reviewIncomplete } : { limit }
-  const response = await privateUIFetch({ path: `/_internal/ui/v1/admin/workspace-allowances/${encodeURIComponent(userId)}`, method: 'PUT', session, csrf, origin, requestId, body: JSON.stringify(body) }).catch(() => undefined)
+  const response = await fetchAuthed(context, { path: `/_internal/ui/v1/admin/workspace-allowances/${encodeURIComponent(userId)}`, method: 'PUT', csrf, body }).catch(() => undefined)
   if (response?.ok) {
     const result = (await response.json().catch(() => null)) as WorkspaceAllowanceResult | null
     if (result?.status === 'review-required') return reviewForm(labels.reviewBody, 200, result.account, result.incomplete)

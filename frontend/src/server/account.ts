@@ -1,7 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 import type { AccountContext, AccountUser, Problem, SetAccountLocaleRequest, UpdateAccountRequest, UpdateNotificationPreferenceRequest } from './private-ui-types'
-import { loadPrivateGet, privateMutation, privateUIFetch, readProblem } from './private-ui'
+import { fetchAuthed, loadAuthedGet, mutateAuthed, readProblem } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -10,18 +10,10 @@ export type AccountLoadResult =
   | { status: 'signed-out' }
 
 export const loadAccount = createServerFn({ method: 'GET' }).middleware([sessionMiddleware]).handler(async ({ context }): Promise<AccountLoadResult> => {
-  const result = await loadPrivateGet<AccountContext>(
-    () =>
-      privateUIFetch({
-        path: '/_internal/ui/v1/account',
-        method: 'GET',
-        session: context.session,
-        requestId: context.requestId,
-      }),
-    {
-      onUnauthorized: () => clearSessionCookies(),
-      errorMessage: 'Unable to load account',
-    },
+  const result = await loadAuthedGet<AccountContext>(
+    context,
+    { path: '/_internal/ui/v1/account', errorMessage: 'Unable to load account' },
+    { onUnauthorized: () => clearSessionCookies() },
   )
   if (result.status !== 'ok') return { status: 'signed-out' }
   return {
@@ -65,17 +57,9 @@ export const updateAccountProfile = createServerFn({ method: 'POST' }).middlewar
   .validator((input: UpdateAccountRequest & { csrf: string }) => input)
   .handler(async ({ data, context }): Promise<UpdateAccountResult> => {
     const { csrf, ...body } = data
-    const outcome = await privateMutation<AccountUser>(
-      () =>
-        privateUIFetch({
-          path: '/_internal/ui/v1/account',
-          method: 'PATCH',
-          session: context.session,
-          csrf,
-          origin: context.origin,
-          requestId: context.requestId,
-          body: JSON.stringify(body),
-        }),
+    const outcome = await mutateAuthed<AccountUser>(
+      context,
+      { path: '/_internal/ui/v1/account', method: 'PATCH', csrf, body },
       { onUnauthorized: () => clearSessionCookies() },
     )
     return { status: outcome.status, user: outcome.result, problem: outcome.problem }
@@ -87,14 +71,11 @@ export const updateNotificationPreference = createServerFn({ method: 'POST' }).m
   .validator((input: UpdateNotificationPreferenceRequest & { csrf: string }) => input)
   .handler(async ({ data, context }): Promise<UpdateNotificationPreferenceResult> => {
     const { csrf, ...body } = data
-    const response = await privateUIFetch({
+    const response = await fetchAuthed(context, {
       path: '/_internal/ui/v1/account/notification-preferences',
       method: 'PATCH',
-      session: context.session,
       csrf,
-      origin: context.origin,
-      requestId: context.requestId,
-      body: JSON.stringify(body),
+      body,
     })
     if (response.status === 401) clearSessionCookies()
     return { status: response.status, problem: response.ok ? null : ((await readProblem(response)) ?? null) }
@@ -106,14 +87,11 @@ export const updateAccountLocale = createServerFn({ method: 'POST' }).middleware
   .validator((input: SetAccountLocaleRequest & { csrf: string }) => input)
   .handler(async ({ data, context }): Promise<UpdateAccountLocaleResult> => {
     const { csrf, ...body } = data
-    const response = await privateUIFetch({
+    const response = await fetchAuthed(context, {
       path: '/_internal/ui/v1/account/locale',
       method: 'PATCH',
-      session: context.session,
       csrf,
-      origin: context.origin,
-      requestId: context.requestId,
-      body: JSON.stringify(body),
+      body,
     })
     if (response.status === 401) clearSessionCookies()
     return { status: response.status, problem: response.ok ? null : ((await readProblem(response)) ?? null) }

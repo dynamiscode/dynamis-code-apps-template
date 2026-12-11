@@ -2,7 +2,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 
 import type { WorkspaceHome } from './private-ui-types'
-import { loadPrivateGet, privateUIFetch } from './private-ui'
+import { loadAuthedGet } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -14,19 +14,14 @@ export type WorkspaceHomeLoadResult =
 export const loadWorkspaceHome = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number }) => input)
   .handler(async ({ data, context }): Promise<WorkspaceHomeLoadResult> => {
-    const result = await loadPrivateGet<WorkspaceHome>(
-      () =>
-        privateUIFetch({
-          path: `/_internal/ui/v1/workspaces/${data.workspaceId}/home`,
-          method: 'GET',
-          session: context.session,
-          requestId: context.requestId,
-        }),
+    const result = await loadAuthedGet<WorkspaceHome>(
+      context,
       {
-        onUnauthorized: () => clearSessionCookies(),
+        path: `/_internal/ui/v1/workspaces/${data.workspaceId}/home`,
         deniedStatuses: [403],
         errorMessage: 'Unable to load workspace home',
       },
+      { onUnauthorized: () => clearSessionCookies() },
     )
     if (result.status !== 'ok') return result
     return { status: 'ok', home: result.data }

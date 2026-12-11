@@ -1,5 +1,5 @@
 import { Alert } from '../../../../../components/ui/alert'
-import { CsrfHidden, useAppForm } from '../../../../../lib/app-form'
+import { busyFormOptions, CsrfHidden, useAppForm } from '../../../../../lib/app-form'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
@@ -139,19 +139,23 @@ function ReminderAuthorityContent({ routeWorkspaceId }: { routeWorkspaceId: numb
     }
   }
 
-  const saveForm = useAppForm({
+  const [saveBusy, setSaveBusy] = useState<string | null>(null)
+  const saveForm = useAppForm(busyFormOptions({
+    busyKey: 'save', setBusy: setSaveBusy,
     defaultValues: { tokenId: '' },
-    onSubmit: async ({ value }) => {
+    onSubmit: async (value) => {
       if (!value.tokenId) return
       await submitAuthority('save', value.tokenId)
     },
-  })
-  const clearForm = useAppForm({
+  }))
+  const [clearBusy, setClearBusy] = useState<string | null>(null)
+  const clearForm = useAppForm(busyFormOptions({
+    busyKey: 'clear', setBusy: setClearBusy,
     defaultValues: {},
     onSubmit: async () => { await submitAuthority('clear', '') },
-  })
-  const saving = useSelector(saveForm.store, (state) => state.isSubmitting)
-  const clearing = useSelector(clearForm.store, (state) => state.isSubmitting)
+  }))
+  const saving = saveBusy !== null
+  const clearing = clearBusy !== null
   const tokenId = useSelector(saveForm.store, (state) => state.values.tokenId)
   const busy = saving || clearing
 

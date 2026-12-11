@@ -8,7 +8,7 @@ import type {
   WorkspaceAPITokenValidationProblem,
   WorkspaceAPITokensContext,
 } from './private-ui-types'
-import { loadPrivateGet, privateMutation, privateUIFetch, sessionCookieName } from './private-ui'
+import { loadAuthedGet, mutateAuthed, sessionCookieName } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -25,19 +25,14 @@ const tokensPath = (workspaceId: number) =>
 export const loadWorkspaceAPITokens = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number }) => input)
   .handler(async ({ data, context }): Promise<WorkspaceAPITokensLoadResult> => {
-    const result = await loadPrivateGet<WorkspaceAPITokensContext>(
-      () =>
-        privateUIFetch({
-          path: tokensPath(data.workspaceId),
-          method: 'GET',
-          session: context.session,
-          requestId: context.requestId,
-        }),
+    const result = await loadAuthedGet<WorkspaceAPITokensContext>(
+      context,
       {
-        onUnauthorized: () => clearSessionCookies(),
+        path: tokensPath(data.workspaceId),
         deniedStatuses: [403],
         errorMessage: 'Unable to load API tokens',
       },
+      { onUnauthorized: () => clearSessionCookies() },
     )
     if (result.status !== 'ok') return result
     return { status: 'ok', context: result.data, csrf: context.csrfCookie }
@@ -77,17 +72,14 @@ async function tokenPost(
   csrf: string,
   body: CreateWorkspaceAPITokenRequest | { tokenId: string; confirm?: boolean },
 ): Promise<WorkspaceAPITokenOutcome> {
-  const outcome = await privateMutation<WorkspaceAPITokenResult>(
-    () =>
-      privateUIFetch({
-        path,
-        method: 'POST',
-        session: getCookies()[sessionCookieName],
-        csrf,
-        origin: getRequestHeader('origin'),
-        requestId: getRequestHeader('x-request-id'),
-        body: JSON.stringify(body),
-      }),
+  const context = {
+    session: getCookies()[sessionCookieName],
+    origin: getRequestHeader('origin'),
+    requestId: getRequestHeader('x-request-id'),
+  }
+  const outcome = await mutateAuthed<WorkspaceAPITokenResult>(
+    context,
+    { path, csrf, body },
     { onUnauthorized: () => clearSessionCookies() },
   )
   return { ...outcome, problem: outcome.problem as WorkspaceAPITokenProblem | null }

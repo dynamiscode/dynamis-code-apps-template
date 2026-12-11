@@ -4,7 +4,7 @@ import { Button } from '../../../../../../../components/ui/button'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useSelector } from '@tanstack/react-form'
-import { CsrfHidden, useAppForm } from '../../../../../../../lib/app-form'
+import { busyFormOptions, CsrfHidden, useAppForm } from '../../../../../../../lib/app-form'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending } from '../../../../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../../../../lib/status-screen'
@@ -249,14 +249,16 @@ function PresetApplyContent({ workspaceId, targetId }: { workspaceId: number; ta
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const ready = data.status === 'ok' ? data : null
-  const form = useAppForm({
+  const [submitBusy, setSubmitBusy] = useState<string | null>(null)
+  const form = useAppForm(busyFormOptions({
+    busyKey: 'submit', setBusy: setSubmitBusy,
     defaultValues: {
       ...blankDraft(),
       selectedKey: '',
       confirmReplace: false,
       features: Object.fromEntries((ready?.context.features ?? []).map((name) => [name, '' as Action])) as Record<string, Action>,
     },
-    onSubmit: async ({ value }) => {
+    onSubmit: async (value) => {
       const csrfNow = ready?.csrf ?? null
       const controls = controlsFromDraft(value)
       if (!controls || !csrfNow) {
@@ -273,8 +275,8 @@ function PresetApplyContent({ workspaceId, targetId }: { workspaceId: number; ta
         setError(outcome.problem?.code === 'preset-unavailable' ? labels.unavailable : labels.failed)
       }
     },
-  })
-  const submitting = useSelector(form.store, (state) => state.isSubmitting)
+  }))
+  const submitting = submitBusy !== null
   const busy = submitting || applyBusy
   const presetAttached = useSelector(form.store, (state) => Boolean(state.values.presetId))
   const errorRef = useRef<HTMLDivElement>(null)

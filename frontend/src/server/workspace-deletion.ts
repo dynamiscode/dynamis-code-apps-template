@@ -8,7 +8,7 @@ import type {
   ScheduleWorkspaceDeletionResult,
   WorkspaceDeletionPreview,
 } from './private-ui-types'
-import { privateMutation, privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { fetchAuthed, mutateAuthed, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type WorkspaceDeletionLoadResult =
@@ -22,11 +22,14 @@ export const loadWorkspaceDeletion = createServerFn({ method: 'GET' })
   .handler(async ({ data }): Promise<WorkspaceDeletionLoadResult> => {
     setResponseHeader('Cache-Control', 'private, no-store')
     const cookies = getCookies()
-    const response = await privateUIFetch({
+    const context = {
+      session: cookies[sessionCookieName],
+      origin: getRequestHeader('origin'),
+      requestId: getRequestHeader('x-request-id'),
+    }
+    const response = await fetchAuthed(context, {
       path: `/_internal/ui/v1/workspaces/${data.workspaceId}/settings/deletion`,
       method: 'GET',
-      session: cookies[sessionCookieName],
-      requestId: getRequestHeader('x-request-id'),
     })
     if (response.status === 401) {
       clearSessionCookies()
@@ -85,19 +88,12 @@ async function deletionPost<T>(
   body: string | undefined,
 ): Promise<WorkspaceDeletionOutcome<T>> {
   setResponseHeader('Cache-Control', 'private, no-store')
-  return privateMutation<T>(
-    () =>
-      privateUIFetch({
-        path,
-        method: 'POST',
-        session: getCookies()[sessionCookieName],
-        csrf,
-        origin: getRequestHeader('origin'),
-        requestId: getRequestHeader('x-request-id'),
-        body,
-      }),
-    { onUnauthorized: () => clearSessionCookies() },
-  )
+  const context = {
+    session: getCookies()[sessionCookieName],
+    origin: getRequestHeader('origin'),
+    requestId: getRequestHeader('x-request-id'),
+  }
+  return mutateAuthed<T>(context, { path, csrf, body }, { onUnauthorized: () => clearSessionCookies() })
 }
 
 export const deleteWorkspace = createServerFn({ method: 'POST' })
@@ -164,6 +160,7 @@ export const handleWorkspaceDeletionNative = createServerOnlyFn(async (request: 
   const session = cookies[sessionCookieName]
   const origin = request.headers.get('origin') ?? undefined
   const requestId = request.headers.get('x-request-id') ?? undefined
+  const context = { session, origin, requestId }
   const confirmed = text('confirm') === 'yes'
   const token = text('consequenceToken')
   const date = text('scheduled_at')
@@ -173,7 +170,7 @@ export const handleWorkspaceDeletionNative = createServerOnlyFn(async (request: 
   if (valid) {
     const path = operation === 'delete' ? 'delete' : operation === 'schedule' ? 'schedule' : 'cancel'
     const body = operation === 'cancel-scheduled' ? undefined : JSON.stringify(operation === 'delete' ? { confirm: true, consequenceToken: token } : { confirm: true, consequenceToken: token, at })
-    response = await privateUIFetch({ path: `/_internal/ui/v1/workspaces/${workspaceId}/settings/deletion/${path}`, method: 'POST', session, csrf, origin, requestId, body }).catch(() => undefined)
+    response = await fetchAuthed(context, { path: `/_internal/ui/v1/workspaces/${workspaceId}/settings/deletion/${path}`, method: 'POST', csrf, body }).catch(() => undefined)
     if (response?.status === 401) { clearSessionCookies(); return login() }
     if (response?.ok) {
       if (operation === 'delete') return new Response(null, { status: 303, headers: { ...headers, Location: '/' } })
@@ -186,7 +183,7 @@ export const handleWorkspaceDeletionNative = createServerOnlyFn(async (request: 
   if (problem?.code === 'workspace-deletion-root') return shell(`<p role="alert">${labels.root}</p>`, response?.status ?? 409)
   const message = !valid || problem?.code === 'invalid-deletion' || problem?.code === 'confirmation-required' ? labels.invalid
     : problem?.code === 'workspace-deletion-changed' ? labels.changed : labels.failure
-  const previewResponse = await privateUIFetch({ path: `/_internal/ui/v1/workspaces/${workspaceId}/settings/deletion`, method: 'GET', session, requestId }).catch(() => undefined)
+  const previewResponse = await fetchAuthed(context, { path: `/_internal/ui/v1/workspaces/${workspaceId}/settings/deletion`, method: 'GET' }).catch(() => undefined)
   if (!previewResponse?.ok) return shell(`<p role="alert">${message}</p>`, response?.status ?? 503)
   const preview = (await previewResponse.json().catch(() => null)) as WorkspaceDeletionPreview | null
   if (!preview) return shell(`<p role="alert">${message}</p>`, response?.status ?? 503)

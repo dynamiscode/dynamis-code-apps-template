@@ -13,6 +13,7 @@ export const loadManagedInvitationProof = createServerFn({ method: 'POST' })
   .handler(async ({ data }): Promise<ManagedInvitationProofStatus> => {
     setResponseHeader('Cache-Control', 'private, no-store')
     setResponseHeader('Referrer-Policy', 'strict-origin')
+    // Direct privateUIFetch (not fetchAuthed): unauthenticated peek carries no session/CSRF pair.
     const response = await privateUIFetch({
       path: '/_internal/ui/v1/managed-invitations/proof/check',
       method: 'POST',
@@ -59,6 +60,7 @@ export const completeManagedInvitationProof = createServerFn({ method: 'POST' })
   .validator((input: CompleteManagedInvitationProofRequest) => input)
   .handler(async ({ data }): Promise<CompleteManagedInvitationProofOutcome> => {
     setResponseHeader('Cache-Control', 'private, no-store')
+    // Direct privateUIFetch (not fetchAuthed): unauthenticated completion opens the session.
     const response = await privateUIFetch({
       path: '/_internal/ui/v1/managed-invitations/proof/complete',
       method: 'POST',

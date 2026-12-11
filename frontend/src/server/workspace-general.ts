@@ -3,7 +3,7 @@ import { queryOptions } from '@tanstack/react-query'
 import { getCookies, getRequestHeader } from '@tanstack/react-start/server'
 
 import type { Problem, UpdateWorkspaceGeneralSettingsRequest, UpdateWorkspaceNotificationPreferenceRequest, WorkspaceGeneralSettings } from './private-ui-types'
-import { loadPrivateGet, privateMutation, privateUIFetch, sessionCookieName } from './private-ui'
+import { loadAuthedGet, mutateAuthed, sessionCookieName } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -15,19 +15,14 @@ export type WorkspaceGeneralLoadResult =
 export const loadWorkspaceGeneralSettings = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number }) => input)
   .handler(async ({ data, context }): Promise<WorkspaceGeneralLoadResult> => {
-    const result = await loadPrivateGet<WorkspaceGeneralSettings>(
-      () =>
-        privateUIFetch({
-          path: `/_internal/ui/v1/workspaces/${data.workspaceId}/settings/general`,
-          method: 'GET',
-          session: context.session,
-          requestId: context.requestId,
-        }),
+    const result = await loadAuthedGet<WorkspaceGeneralSettings>(
+      context,
       {
-        onUnauthorized: () => clearSessionCookies(),
+        path: `/_internal/ui/v1/workspaces/${data.workspaceId}/settings/general`,
         deniedStatuses: [403],
         errorMessage: 'Unable to load workspace general settings',
       },
+      { onUnauthorized: () => clearSessionCookies() },
     )
     if (result.status !== 'ok') return result
     return { status: 'ok', general: result.data, csrf: context.csrfCookie }
@@ -60,17 +55,14 @@ export function workspaceGeneralSettingsOptions(query: { workspaceId: number }) 
 export type UpdateWorkspaceGeneralResult = { status: number; general: WorkspaceGeneralSettings | null; problem: Problem | null }
 
 async function patchGeneral(path: string, body: UpdateWorkspaceGeneralSettingsRequest | UpdateWorkspaceNotificationPreferenceRequest, csrf: string): Promise<UpdateWorkspaceGeneralResult> {
-  const outcome = await privateMutation<WorkspaceGeneralSettings>(
-    () =>
-      privateUIFetch({
-        path,
-        method: 'PATCH',
-        session: getCookies()[sessionCookieName],
-        csrf,
-        origin: getRequestHeader('origin'),
-        requestId: getRequestHeader('x-request-id'),
-        body: JSON.stringify(body),
-      }),
+  const context = {
+    session: getCookies()[sessionCookieName],
+    origin: getRequestHeader('origin'),
+    requestId: getRequestHeader('x-request-id'),
+  }
+  const outcome = await mutateAuthed<WorkspaceGeneralSettings>(
+    context,
+    { path, method: 'PATCH', csrf, body },
     { onUnauthorized: () => clearSessionCookies() },
   )
   return { status: outcome.status, general: outcome.result, problem: outcome.problem }

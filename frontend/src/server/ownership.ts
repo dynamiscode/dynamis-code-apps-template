@@ -7,7 +7,8 @@ import type {
   Problem,
   WorkspaceOwnershipContext,
 } from './private-ui-types'
-import { loadPrivateGet, privateMutation, privateUIFetch, publicOrigin, csrfCookieName, oidcBrowserCookieName, oidcFlowCookieName, oidcNonceCookieName, oidcReturnCookieName, oidcStateCookieName, oidcVerifierCookieName, ownershipReauthCookieName, secureCookies, sessionCookieName } from './private-ui'
+import { fetchAuthed, loadPrivateGet, privateMutation, privateUIFetch, publicOrigin, csrfCookieName, oidcBrowserCookieName, oidcFlowCookieName, oidcNonceCookieName, oidcReturnCookieName, oidcStateCookieName, oidcVerifierCookieName, ownershipReauthCookieName, secureCookies, sessionCookieName } from './private-ui'
+import type { PrivateUIContext } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type OwnershipLoadResult =
@@ -22,6 +23,7 @@ export const loadOwnershipContext = createServerFn({ method: 'GET' })
   .handler(async ({ data }): Promise<OwnershipLoadResult> => {
     setResponseHeader('Cache-Control', 'private, no-store')
     const cookies = getCookies()
+    // ownershipReauth cookie has no fetchAuthed/loadAuthedGet field; keep privateUIFetch direct.
     const result = await loadPrivateGet<WorkspaceOwnershipContext>(
       () =>
         privateUIFetch({
@@ -72,6 +74,7 @@ export type OwnershipOutcome =
 const ownershipPost = createServerOnlyFn(async (path: string, csrf: string, body: string | undefined): Promise<OwnershipOutcome> => {
   setResponseHeader('Cache-Control', 'private, no-store')
   const cookies = getCookies()
+  // ownershipReauth cookie has no mutateAuthed field; keep privateUIFetch direct.
   const outcome = await privateMutation<OwnershipMutationResult>(
     () =>
       privateUIFetch({
@@ -144,14 +147,16 @@ type OIDCInput = { workspaceId: number; operation: 'propose' | 'accept'; memberI
 const startOwnershipOIDC = createServerOnlyFn(async (data: OIDCInput): Promise<OwnershipOIDCOutcome> => {
     setResponseHeader('Cache-Control', 'private, no-store')
     const cookies = getCookies()
-    const response = await privateUIFetch({
-      path: `${basePath(data.workspaceId)}/oidc-begin`,
-      method: 'POST',
+    const context: PrivateUIContext = {
       session: cookies[sessionCookieName],
-      csrf: data.csrf,
       origin: getRequestHeader('origin'),
       requestId: getRequestHeader('x-request-id'),
-      body: JSON.stringify({ operation: data.operation, memberId: data.memberId ?? 0 }),
+    }
+    const response = await fetchAuthed(context, {
+      path: `${basePath(data.workspaceId)}/oidc-begin`,
+      method: 'POST',
+      csrf: data.csrf,
+      body: { operation: data.operation, memberId: data.memberId ?? 0 },
     })
     if (!response.ok) return { outcome: 'unavailable' }
     const begin = (await response.json()) as OwnershipOIDCBeginResult

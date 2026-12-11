@@ -2,7 +2,7 @@ import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type { Problem, UpdateWorkspaceEmailSettingsRequest, WorkspaceEmailSettings } from './private-ui-types'
-import { loadPrivateGet, privateMutation, privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { fetchAuthed, loadAuthedGet, mutateAuthed, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type WorkspaceEmailLoadResult =
@@ -15,19 +15,19 @@ export const loadWorkspaceEmailSettings = createServerFn({ method: 'GET' })
   .handler(async ({ data }): Promise<WorkspaceEmailLoadResult> => {
     setResponseHeader('Cache-Control', 'private, no-store')
     const cookies = getCookies()
-    const result = await loadPrivateGet<WorkspaceEmailSettings>(
-      () =>
-        privateUIFetch({
-          path: `/_internal/ui/v1/workspaces/${data.workspaceId}/settings/email`,
-          method: 'GET',
-          session: cookies[sessionCookieName],
-          requestId: getRequestHeader('x-request-id'),
-        }),
+    const context = {
+      session: cookies[sessionCookieName],
+      origin: getRequestHeader('origin'),
+      requestId: getRequestHeader('x-request-id'),
+    }
+    const result = await loadAuthedGet<WorkspaceEmailSettings>(
+      context,
       {
-        onUnauthorized: () => clearSessionCookies(),
+        path: `/_internal/ui/v1/workspaces/${data.workspaceId}/settings/email`,
         deniedStatuses: [403],
         errorMessage: 'Unable to load workspace email settings',
       },
+      { onUnauthorized: () => clearSessionCookies() },
     )
     if (result.status !== 'ok') return result
     return { status: 'ok', email: result.data, csrf: cookies[csrfCookieName] ?? null }
@@ -64,17 +64,14 @@ export const updateWorkspaceEmailSettings = createServerFn({ method: 'POST' })
   .handler(async ({ data }): Promise<UpdateWorkspaceEmailResult> => {
     const { workspaceId, csrf, ...body } = data
     setResponseHeader('Cache-Control', 'private, no-store')
-    const outcome = await privateMutation<WorkspaceEmailSettings>(
-      () =>
-        privateUIFetch({
-          path: `/_internal/ui/v1/workspaces/${workspaceId}/settings/email`,
-          method: 'PATCH',
-          session: getCookies()[sessionCookieName],
-          csrf,
-          origin: getRequestHeader('origin'),
-          requestId: getRequestHeader('x-request-id'),
-          body: JSON.stringify(body),
-        }),
+    const context = {
+      session: getCookies()[sessionCookieName],
+      origin: getRequestHeader('origin'),
+      requestId: getRequestHeader('x-request-id'),
+    }
+    const outcome = await mutateAuthed<WorkspaceEmailSettings>(
+      context,
+      { path: `/_internal/ui/v1/workspaces/${workspaceId}/settings/email`, method: 'PATCH', csrf, body },
       { onUnauthorized: () => clearSessionCookies() },
     )
     return { status: outcome.status, email: outcome.result, problem: outcome.problem }
@@ -91,20 +88,22 @@ export const handleWorkspaceEmailForm = createServerOnlyFn(async (request: Reque
   const csrf = value('csrf')
   if (!Number.isSafeInteger(workspaceId) || workspaceId <= 0 || !csrf || csrf !== cookies[csrfCookieName]) return new Response('Forbidden', { status: 403, headers: { 'Cache-Control': 'private, no-store' } })
   const provider = value('provider')
-  const response = await privateUIFetch({
-    path: `/_internal/ui/v1/workspaces/${workspaceId}/settings/email`,
-    method: 'PATCH',
+  const context = {
     session: cookies[sessionCookieName],
-    csrf,
     origin: request.headers.get('origin') ?? undefined,
     requestId: request.headers.get('x-request-id') ?? undefined,
-    body: JSON.stringify({
+  }
+  const response = await fetchAuthed(context, {
+    path: `/_internal/ui/v1/workspaces/${workspaceId}/settings/email`,
+    method: 'PATCH',
+    csrf,
+    body: {
       provider, senderName: value('sender_name'), senderAddress: value('sender_address'),
       host: provider === 'smtp' ? value('host') : '', port: provider === 'smtp' ? Number(value('port')) || 0 : 0,
       username: provider === 'smtp' ? value('username') : '',
       password: value(provider === 'smtp' ? 'password' : provider === 'resend' ? 'api_key' : 'server_token'),
       accountToken: provider === 'postmark' ? value('account_token') : '',
-    }),
+    },
   })
   if (response.status === 401) return Response.redirect(new URL(`/login?return_to=${encodeURIComponent(base)}`, request.url), 303)
   const problem = response.ok ? null : await readProblem(response)

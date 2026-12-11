@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { useSelector } from '@tanstack/react-form'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
 import { accountOptions, updateAccountLocale } from '../../server/account'
-import { useAppForm } from '../../lib/app-form'
+import { busyFormOptions, useAppForm } from '../../lib/app-form'
 import { Alert } from '../../components/ui/alert'
 import { RoutePending } from '../../lib/route-boundaries'
 import { createLabels, useLocale, type Locale } from '../../lib/locale'
@@ -73,11 +72,13 @@ function LanguagePage() {
 
   useEffect(() => { if (error) errorRef.current?.focus() }, [error])
 
-  const form = useAppForm({
+  const [submitBusy, setSubmitBusy] = useState<string | null>(null)
+  const form = useAppForm(busyFormOptions({
+    busyKey: 'submit', setBusy: setSubmitBusy,
     defaultValues: {
       locale: (data.account.user.locale === 'es' || data.account.user.locale === 'en' ? data.account.user.locale : '') as AccountLocale,
     },
-    onSubmit: async ({ value }) => {
+    onSubmit: async (value) => {
       setError(null)
       setSaved(false)
       try {
@@ -94,8 +95,8 @@ function LanguagePage() {
         setError(labels.unable)
       }
     },
-  })
-  const saving = useSelector(form.store, (state) => state.isSubmitting)
+  }))
+  const saving = submitBusy !== null
 
   const optionLabel = (value: AccountLocale) => (value === '' ? labels.automatic : value === 'en' ? labels.english : labels.spanish)
   const optionDescription = (value: AccountLocale) =>

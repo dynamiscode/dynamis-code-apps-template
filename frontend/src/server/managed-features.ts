@@ -2,7 +2,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 
 import type { ManagedFeaturesContext, Problem } from './private-ui-types'
-import { privateMutation, privateUIFetch, readProblem } from './private-ui'
+import { fetchAuthed, mutateAuthed, readProblem } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -18,11 +18,9 @@ const featuresPath = (workspaceId: number, targetId: number) =>
 export const loadManagedFeatures = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; targetId: number }) => input)
   .handler(async ({ data, context }): Promise<ManagedFeaturesLoadResult> => {
-    const response = await privateUIFetch({
+    const response = await fetchAuthed(context, {
       path: featuresPath(data.workspaceId, data.targetId),
       method: 'GET',
-      session: context.session,
-      requestId: context.requestId,
     })
     if (response.status === 401) {
       clearSessionCookies()
@@ -76,17 +74,13 @@ export const setManagedFeatureRestriction = createServerFn({ method: 'POST' }).m
       input,
   )
   .handler(async ({ data, context }): Promise<SetManagedFeatureOutcome> => {
-    const outcome = await privateMutation<ManagedFeaturesContext>(
-      () =>
-        privateUIFetch({
-          path: featuresPath(data.workspaceId, data.targetId),
-          method: 'POST',
-          session: context.session,
-          csrf: data.csrf,
-          origin: context.origin,
-          requestId: context.requestId,
-          body: JSON.stringify({ feature: data.feature, restricted: data.restricted, revision: data.revision }),
-        }),
+    const outcome = await mutateAuthed<ManagedFeaturesContext>(
+      context,
+      {
+        path: featuresPath(data.workspaceId, data.targetId),
+        csrf: data.csrf,
+        body: { feature: data.feature, restricted: data.restricted, revision: data.revision },
+      },
       { onUnauthorized: () => clearSessionCookies() },
     )
     return { status: outcome.status, context: outcome.result, problem: outcome.problem }

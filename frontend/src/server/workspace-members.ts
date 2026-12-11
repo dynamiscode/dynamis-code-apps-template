@@ -10,7 +10,7 @@ import type {
   WorkspaceMember,
   WorkspaceMembersContext,
 } from './private-ui-types'
-import { loadPrivateGet, privateMutation, privateUIFetch, sessionCookieName } from './private-ui'
+import { loadAuthedGet, mutateAuthed, sessionCookieName } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -42,19 +42,14 @@ export const loadWorkspaceMembers = createServerFn({ method: 'GET' }).middleware
     if (data.page) params.set('page', String(data.page))
     if (data.limit) params.set('limit', String(data.limit))
     const suffix = params.toString() ? `?${params.toString()}` : ''
-    const result = await loadPrivateGet<WorkspaceMembersContext>(
-      () =>
-        privateUIFetch({
-          path: `${membersBase(data.workspaceId)}${suffix}`,
-          method: 'GET',
-          session: context.session,
-          requestId: context.requestId,
-        }),
+    const result = await loadAuthedGet<WorkspaceMembersContext>(
+      context,
       {
-        onUnauthorized: () => clearSessionCookies(),
+        path: `${membersBase(data.workspaceId)}${suffix}`,
         deniedStatuses: [403],
         errorMessage: 'Unable to load workspace members',
       },
+      { onUnauthorized: () => clearSessionCookies() },
     )
     if (result.status !== 'ok') return result
     return { status: 'ok', members: result.data, csrf: context.csrfCookie }
@@ -125,17 +120,14 @@ async function postMemberAction(
   body: UpdateWorkspaceMemberRoleRequest | RemoveWorkspaceMemberRequest,
   csrf: string,
 ): Promise<WorkspaceMemberActionOutcome> {
-  return privateMutation<MemberActionResult>(
-    () =>
-      privateUIFetch({
-        path,
-        method: 'POST',
-        session: getCookies()[sessionCookieName],
-        csrf,
-        origin: getRequestHeader('origin'),
-        requestId: getRequestHeader('x-request-id'),
-        body: JSON.stringify(body),
-      }),
+  const context = {
+    session: getCookies()[sessionCookieName],
+    origin: getRequestHeader('origin'),
+    requestId: getRequestHeader('x-request-id'),
+  }
+  return mutateAuthed<MemberActionResult>(
+    context,
+    { path, csrf, body },
     { onUnauthorized: () => clearSessionCookies() },
   )
 }

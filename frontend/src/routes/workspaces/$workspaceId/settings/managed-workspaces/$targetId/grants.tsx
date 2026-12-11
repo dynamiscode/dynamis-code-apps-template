@@ -2,7 +2,7 @@ import { Alert } from '../../../../../../components/ui/alert'
 import { Button } from '../../../../../../components/ui/button'
 import { useEffect, useRef, useState } from 'react'
 import { useSelector } from '@tanstack/react-form'
-import { CsrfHidden, useAppForm } from '../../../../../../lib/app-form'
+import { busyFormOptions, CsrfHidden, useAppForm } from '../../../../../../lib/app-form'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending } from '../../../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../../../lib/status-screen'
@@ -219,9 +219,11 @@ function ManagedGrantsContent({ workspaceId, targetId }: { workspaceId: number; 
     }
   }
 
-  const reviewForm = useAppForm({
+  const [reviewBusy, setReviewBusy] = useState<string | null>(null)
+  const reviewForm = useAppForm(busyFormOptions({
+    busyKey: 'review', setBusy: setReviewBusy,
     defaultValues: data.status === 'ok' ? data.context.direct : EMPTY_GRANTS,
-    onSubmit: async ({ value }) => {
+    onSubmit: async (value) => {
       const csrf = data.status === 'ok' ? data.csrf : null
       const revision = data.status === 'ok' ? data.context.revision : null
       if (!csrf || revision === null) {
@@ -240,10 +242,12 @@ function ManagedGrantsContent({ workspaceId, targetId }: { workspaceId: number; 
         failWith(outcome.problem?.code)
       }
     },
-  })
-  const applyForm = useAppForm({
+  }))
+  const [applyBusy, setApplyBusy] = useState<string | null>(null)
+  const applyForm = useAppForm(busyFormOptions({
+    busyKey: 'apply', setBusy: setApplyBusy,
     defaultValues: { reviewToken: '' },
-    onSubmit: async ({ value }) => {
+    onSubmit: async (value) => {
       const csrf = data.status === 'ok' ? data.csrf : null
       const revision = data.status === 'ok' ? data.context.revision : null
       if (!value.reviewToken || !reviewToken || !csrf || revision === null) return
@@ -260,9 +264,9 @@ function ManagedGrantsContent({ workspaceId, targetId }: { workspaceId: number; 
         failWith(outcome.problem?.code)
       }
     },
-  })
-  const submittingReview = useSelector(reviewForm.store, (state) => state.isSubmitting)
-  const submittingApply = useSelector(applyForm.store, (state) => state.isSubmitting)
+  }))
+  const submittingReview = reviewBusy !== null
+  const submittingApply = applyBusy !== null
   const busy = submittingReview || submittingApply
   const currentDraft = useSelector(reviewForm.store, (state) => state.values)
 

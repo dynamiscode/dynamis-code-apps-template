@@ -1,7 +1,6 @@
 import { Alert } from '../../../../components/ui/alert'
 import { buttonVariants } from '../../../../components/ui/button'
-import { useAppForm } from '../../../../lib/app-form'
-import { useSelector } from '@tanstack/react-form'
+import { busyFormOptions, useAppForm } from '../../../../lib/app-form'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { RoutePending } from '../../../../lib/route-boundaries'
@@ -129,9 +128,11 @@ function WorkspaceGeneralSettingsContent({ routeWorkspaceId }: { routeWorkspaceI
   const localeErrorRef = useRef<HTMLDivElement>(null)
   const notificationErrorRef = useRef<HTMLDivElement>(null)
 
-  const localeForm = useAppForm({
+  const [localeBusy, setLocaleBusy] = useState<string | null>(null)
+  const localeForm = useAppForm(busyFormOptions({
+    busyKey: 'locale', setBusy: setLocaleBusy,
     defaultValues: { locale: initialChoice },
-    onSubmit: async ({ value }) => {
+    onSubmit: async (value) => {
       setLocaleError(null)
       setSaved(false)
       try {
@@ -154,12 +155,14 @@ function WorkspaceGeneralSettingsContent({ routeWorkspaceId }: { routeWorkspaceI
         setLocaleError(labels.unableLocale)
       }
     },
-  })
-  const savingLocale = useSelector(localeForm.store, (state) => state.isSubmitting)
+  }))
+  const savingLocale = localeBusy !== null
 
-  const notificationForm = useAppForm({
+  const [notificationBusy, setNotificationBusy] = useState<string | null>(null)
+  const notificationForm = useAppForm(busyFormOptions({
+    busyKey: 'notification', setBusy: setNotificationBusy,
     defaultValues: { notificationType: 'security' as NotificationKind, enabled: 'true' },
-    onSubmit: async ({ value }) => {
+    onSubmit: async (value) => {
       setNotificationError(null)
       setSaved(false)
       try {
@@ -179,8 +182,8 @@ function WorkspaceGeneralSettingsContent({ routeWorkspaceId }: { routeWorkspaceI
         setNotificationError(labels.unableNotification)
       }
     },
-  })
-  const savingNotification = useSelector(notificationForm.store, (state) => state.isSubmitting)
+  }))
+  const savingNotification = notificationBusy !== null
   useEffect(() => { if (localeError) localeErrorRef.current?.focus() }, [localeError])
   useEffect(() => { if (notificationError) notificationErrorRef.current?.focus() }, [notificationError])
 

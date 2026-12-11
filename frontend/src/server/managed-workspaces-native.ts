@@ -1,7 +1,7 @@
 import { createServerOnlyFn } from '@tanstack/react-start'
 import { getCookies } from '@tanstack/react-start/server'
 import type { ManagedConnectionsContext, ManagedFeaturesContext } from './private-ui-types'
-import { privateUIFetch, publicOrigin, csrfCookieName, sessionCookieName } from './private-ui'
+import { fetchAuthed, publicOrigin, csrfCookieName, sessionCookieName } from './private-ui'
 
 export const handleManagedWorkspaceForm = createServerOnlyFn(async (request: Request, workspaceId: number, targetId: number, kind: 'features' | 'connections'): Promise<Response> => {
   const headers = { 'Cache-Control': 'private, no-store' }
@@ -27,7 +27,12 @@ export const handleManagedWorkspaceForm = createServerOnlyFn(async (request: Req
     suffix = `/${action}`
     body = { reviewToken: value('reviewToken') }
   }
-  const response = await privateUIFetch({ path: `/_internal/ui/v1/workspaces/${workspaceId}/settings/managed-workspaces/${targetId}/${kind}${suffix}`, method: 'POST', session: cookies[sessionCookieName], csrf, origin: request.headers.get('origin') ?? undefined, requestId: request.headers.get('x-request-id') ?? undefined, body: JSON.stringify(body) })
+  const context = {
+    session: cookies[sessionCookieName],
+    origin: request.headers.get('origin') ?? undefined,
+    requestId: request.headers.get('x-request-id') ?? undefined,
+  }
+  const response = await fetchAuthed(context, { path: `/_internal/ui/v1/workspaces/${workspaceId}/settings/managed-workspaces/${targetId}/${kind}${suffix}`, method: 'POST', csrf, body })
   if (response.status === 401) return new Response(null, { status: 303, headers: { ...headers, Location: `/login?return_to=${encodeURIComponent(base)}` } })
   if (response.ok) return new Response(null, { status: 303, headers: { ...headers, Location: `${base}?saved=1` } })
   const es = request.headers.get('accept-language')?.toLowerCase().startsWith('es') ?? false
@@ -43,7 +48,7 @@ export const handleManagedWorkspaceForm = createServerOnlyFn(async (request: Req
   let review = ''
   let retry = `<form method="post" action="${base}">${hidden('csrf')}${selection}<p><button type="submit">${text.retry}</button></p></form>`
   if (response.status === 409) {
-    const current = await privateUIFetch({ path: `/_internal/ui/v1/workspaces/${workspaceId}/settings/managed-workspaces/${targetId}/${kind}`, method: 'GET', session: cookies[sessionCookieName], requestId: request.headers.get('x-request-id') ?? undefined })
+    const current = await fetchAuthed(context, { path: `/_internal/ui/v1/workspaces/${workspaceId}/settings/managed-workspaces/${targetId}/${kind}`, method: 'GET' })
     retry = ''
     if (current.ok && kind === 'features') {
       const context: ManagedFeaturesContext = await current.json()

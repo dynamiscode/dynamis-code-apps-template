@@ -2,7 +2,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 
 import type { ManagedWorkspacesOverview } from './private-ui-types'
-import { loadPrivateGet, privateUIFetch } from './private-ui'
+import { loadAuthedGet } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -14,19 +14,14 @@ export type ManagedWorkspacesLoadResult =
 export const loadManagedWorkspaces = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number }) => input)
   .handler(async ({ data, context }): Promise<ManagedWorkspacesLoadResult> => {
-    const result = await loadPrivateGet<ManagedWorkspacesOverview>(
-      () =>
-        privateUIFetch({
-          path: `/_internal/ui/v1/workspaces/${data.workspaceId}/managed-workspaces`,
-          method: 'GET',
-          session: context.session,
-          requestId: context.requestId,
-        }),
+    const result = await loadAuthedGet<ManagedWorkspacesOverview>(
+      context,
       {
-        onUnauthorized: () => clearSessionCookies(),
+        path: `/_internal/ui/v1/workspaces/${data.workspaceId}/managed-workspaces`,
         deniedStatuses: [403],
         errorMessage: 'Unable to load managed workspaces',
       },
+      { onUnauthorized: () => clearSessionCookies() },
     )
     if (result.status !== 'ok') return result
     return { status: 'ok', overview: result.data }

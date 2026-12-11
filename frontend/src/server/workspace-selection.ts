@@ -1,7 +1,7 @@
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type { CreateWorkspaceRequest, CreateWorkspaceResponse } from './private-ui-types'
-import { privateMutation, privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { fetchAuthed, mutateAuthed, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type CreateWorkspaceInput = CreateWorkspaceRequest & { csrf: string }
@@ -15,17 +15,14 @@ export const createWorkspace = createServerFn({ method: 'POST' })
   .handler(async ({ data }): Promise<CreateWorkspaceResult> => {
     setResponseHeader('Cache-Control', 'private, no-store')
     const { csrf, ...body } = data
-    const outcome = await privateMutation<CreateWorkspaceResponse>(
-      () =>
-        privateUIFetch({
-          path: '/_internal/ui/v1/workspaces',
-          method: 'POST',
-          session: getCookies()[sessionCookieName],
-          csrf,
-          origin: getRequestHeader('origin'),
-          requestId: getRequestHeader('x-request-id'),
-          body: JSON.stringify(body),
-        }),
+    const context = {
+      session: getCookies()[sessionCookieName],
+      origin: getRequestHeader('origin'),
+      requestId: getRequestHeader('x-request-id'),
+    }
+    const outcome = await mutateAuthed<CreateWorkspaceResponse>(
+      context,
+      { path: '/_internal/ui/v1/workspaces', csrf, body },
       { onUnauthorized: () => clearSessionCookies() },
     )
     if (outcome.status < 200 || outcome.status >= 300)
@@ -58,10 +55,14 @@ export const handleWorkspaceCreateNative = createServerOnlyFn(async (request: Re
   if (name !== '' && name.length <= 120) {
     message = labels.failure
     status = 503
-    response = await privateUIFetch({
-      path: '/_internal/ui/v1/workspaces', method: 'POST', session: cookies[sessionCookieName], csrf,
-      origin: request.headers.get('origin') ?? undefined, requestId: request.headers.get('x-request-id') ?? undefined,
-      body: JSON.stringify({ name, locale: spanish ? 'es' : 'en' }),
+    const context = {
+      session: cookies[sessionCookieName],
+      origin: request.headers.get('origin') ?? undefined,
+      requestId: request.headers.get('x-request-id') ?? undefined,
+    }
+    response = await fetchAuthed(context, {
+      path: '/_internal/ui/v1/workspaces', method: 'POST', csrf,
+      body: { name, locale: spanish ? 'es' : 'en' },
     }).catch(() => undefined)
     if (response?.ok) {
       const created = (await response.json().catch(() => null)) as CreateWorkspaceResponse | null

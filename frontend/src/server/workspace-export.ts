@@ -2,7 +2,7 @@ import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type { WorkspaceExportSettingsContext } from './private-ui-types'
-import { privateUIFetch, readProblem, sessionCookieName } from './private-ui'
+import { fetchAuthed, privateUIFetch, readProblem, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type WorkspaceExportLoadResult =
@@ -15,11 +15,14 @@ export const loadWorkspaceExportSettings = createServerFn({ method: 'GET' })
   .validator((input: { workspaceId: number }) => input)
   .handler(async ({ data }): Promise<WorkspaceExportLoadResult> => {
     setResponseHeader('Cache-Control', 'private, no-store')
-    const response = await privateUIFetch({
+    const context = {
+      session: getCookies()[sessionCookieName],
+      origin: getRequestHeader('origin'),
+      requestId: getRequestHeader('x-request-id'),
+    }
+    const response = await fetchAuthed(context, {
       path: `/_internal/ui/v1/workspaces/${data.workspaceId}/settings/export`,
       method: 'GET',
-      session: getCookies()[sessionCookieName],
-      requestId: getRequestHeader('x-request-id'),
     })
     if (response.status === 401) {
       clearSessionCookies()
@@ -61,6 +64,7 @@ export function workspaceExportSettingsOptions(query: { workspaceId: number }) {
 // shortcut: streams the raw Response via createServerOnlyFn because a serverFn RPC cannot carry a download body; upgrade if the BFF gains a streaming path. Go rechecks session + exports:create; status and body pass through and the export never enters page data.
 export const fetchWorkspaceExportDownload = createServerOnlyFn(
   async (workspaceId: number): Promise<Response> => {
+    // Direct privateUIFetch (not fetchAuthed): the raw Response body streams to the client.
     const response = await privateUIFetch({
       path: `/_internal/ui/v1/workspaces/${workspaceId}/settings/export/download`,
       method: 'GET',

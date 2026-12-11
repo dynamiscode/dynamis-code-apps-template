@@ -8,7 +8,7 @@ import { busyFormOptions, useAppForm } from '../lib/app-form'
 import { loadShellContext } from '../server/shell'
 import { safeReturnTo } from '../lib/auth-redirects'
 import { catchPrefault } from '../lib/search-schemas'
-import { headingPageClass } from '../lib/table-classes'
+import { CardShell } from '../lib/state-page'
 import {
   cancelMFAChallenge,
   loadMFAContext,
@@ -243,12 +243,7 @@ function MFAChallenge() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-      <section aria-labelledby="mfa-heading" className="rounded-lg border border-input bg-background shadow-xl">
-        <div className="p-6 sm:p-8">
-          <h1 id="mfa-heading" className={headingPageClass}>
-            Multi-factor authentication
-          </h1>
+    <CardShell headingId="mfa-heading" title="Multi-factor authentication" sectionClassName="rounded-lg border border-input bg-background shadow-xl" innerClassName="p-6 sm:p-8">
           <p className="mt-1">Verify your identity with a passkey, authenticator code, or recovery code.</p>
 
           {error ? (
@@ -387,8 +382,6 @@ function MFAChallenge() {
               {busy === 'cancel' ? 'Canceling…' : 'Cancel'}
             </Button>
           </div>
-        </div>
-      </section>
-    </div>
+    </CardShell>
   )
 }

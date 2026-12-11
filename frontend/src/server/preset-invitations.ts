@@ -2,7 +2,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type { PresetInvitationContext, PresetInvitationRequest, PresetInvitationReviewResult, PresetInvitationSendRequest, PresetInvitationSendResult, PresetInvitationValidationProblem } from './private-ui-types'
-import { loadPrivateGet, privateMutation, privateUIFetch, csrfCookieName, sessionCookieName } from './private-ui'
+import { loadAuthedGet, mutateAuthed, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type PresetProblem = PresetInvitationValidationProblem
@@ -20,19 +20,19 @@ export const loadPresetInvitation = createServerFn({ method: 'GET' })
   .handler(async ({ data }): Promise<PresetInvitationLoadResult> => {
     setResponseHeader('Cache-Control', 'private, no-store')
     const cookies = getCookies()
-    const result = await loadPrivateGet<PresetInvitationContext>(
-      () =>
-        privateUIFetch({
-          path: basePath(data.workspaceId),
-          method: 'GET',
-          session: cookies[sessionCookieName],
-          requestId: getRequestHeader('x-request-id'),
-        }),
+    const context = {
+      session: cookies[sessionCookieName],
+      origin: getRequestHeader('origin'),
+      requestId: getRequestHeader('x-request-id'),
+    }
+    const result = await loadAuthedGet<PresetInvitationContext>(
+      context,
       {
-        onUnauthorized: () => clearSessionCookies(),
+        path: basePath(data.workspaceId),
         deniedStatuses: [403],
         errorMessage: 'Unable to load the preset invitation editor',
       },
+      { onUnauthorized: () => clearSessionCookies() },
     )
     if (result.status !== 'ok') return result
     return { status: 'ok', context: result.data, csrf: cookies[csrfCookieName] ?? null }
@@ -67,17 +67,14 @@ export const reviewPresetInvitation = createServerFn({ method: 'POST' })
   .validator((input: { workspaceId: number; body: PresetInvitationRequest; csrf: string }) => input)
   .handler(async ({ data }): Promise<PresetReviewOutcome> => {
     setResponseHeader('Cache-Control', 'private, no-store')
-    const outcome = await privateMutation<PresetInvitationReviewResult>(
-      () =>
-        privateUIFetch({
-          path: `${basePath(data.workspaceId)}/review`,
-          method: 'POST',
-          session: getCookies()[sessionCookieName],
-          csrf: data.csrf,
-          origin: getRequestHeader('origin'),
-          requestId: getRequestHeader('x-request-id'),
-          body: JSON.stringify(data.body),
-        }),
+    const context = {
+      session: getCookies()[sessionCookieName],
+      origin: getRequestHeader('origin'),
+      requestId: getRequestHeader('x-request-id'),
+    }
+    const outcome = await mutateAuthed<PresetInvitationReviewResult>(
+      context,
+      { path: `${basePath(data.workspaceId)}/review`, csrf: data.csrf, body: data.body },
       { onUnauthorized: () => clearSessionCookies() },
     )
     return { ...outcome, problem: outcome.problem as PresetProblem | null }
@@ -90,17 +87,14 @@ export const sendPresetInvitation = createServerFn({ method: 'POST' })
   .validator((input: { workspaceId: number; body: PresetInvitationSendRequest; csrf: string }) => input)
   .handler(async ({ data }): Promise<PresetSendOutcome> => {
     setResponseHeader('Cache-Control', 'private, no-store')
-    const outcome = await privateMutation<PresetInvitationSendResult>(
-      () =>
-        privateUIFetch({
-          path: `${basePath(data.workspaceId)}/send`,
-          method: 'POST',
-          session: getCookies()[sessionCookieName],
-          csrf: data.csrf,
-          origin: getRequestHeader('origin'),
-          requestId: getRequestHeader('x-request-id'),
-          body: JSON.stringify(data.body),
-        }),
+    const context = {
+      session: getCookies()[sessionCookieName],
+      origin: getRequestHeader('origin'),
+      requestId: getRequestHeader('x-request-id'),
+    }
+    const outcome = await mutateAuthed<PresetInvitationSendResult>(
+      context,
+      { path: `${basePath(data.workspaceId)}/send`, csrf: data.csrf, body: data.body },
       { onUnauthorized: () => clearSessionCookies() },
     )
     return { ...outcome, problem: outcome.problem as PresetProblem | null }

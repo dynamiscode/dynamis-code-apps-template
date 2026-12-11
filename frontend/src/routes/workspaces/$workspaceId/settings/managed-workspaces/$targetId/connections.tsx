@@ -7,7 +7,7 @@ import { DeniedScreen } from '../../../../../../lib/status-screen'
 import { createLabels, useLocale, type Locale } from '../../../../../../lib/locale'
 import { useSelector } from '@tanstack/react-form'
 import { useSuspenseQuery } from '@tanstack/react-query'
-import { CsrfHidden, useAppForm } from '../../../../../../lib/app-form'
+import { busyFormOptions, CsrfHidden, useAppForm } from '../../../../../../lib/app-form'
 import { z } from 'zod'
 import type { ManagedConnectionSummary } from '../../../../../../server/private-ui-types'
 import {
@@ -188,16 +188,20 @@ function ManagedConnectionsContent({ workspaceId, targetId }: { workspaceId: num
     }
   }
 
-  const applyForm = useAppForm({
+  const [applyBusy, setApplyBusy] = useState<string | null>(null)
+  const applyForm = useAppForm(busyFormOptions({
+    busyKey: 'apply', setBusy: setApplyBusy,
     defaultValues: { reviewToken: '' },
-    onSubmit: async ({ value }) => submitReview('apply', value.reviewToken),
-  })
-  const removeForm = useAppForm({
+    onSubmit: async (value) => submitReview('apply', value.reviewToken),
+  }))
+  const [removeBusy, setRemoveBusy] = useState<string | null>(null)
+  const removeForm = useAppForm(busyFormOptions({
+    busyKey: 'remove', setBusy: setRemoveBusy,
     defaultValues: { reviewToken: '' },
-    onSubmit: async ({ value }) => submitReview('remove', value.reviewToken),
-  })
-  const applying = useSelector(applyForm.store, (state) => state.isSubmitting)
-  const removing = useSelector(removeForm.store, (state) => state.isSubmitting)
+    onSubmit: async (value) => submitReview('remove', value.reviewToken),
+  }))
+  const applying = applyBusy !== null
+  const removing = removeBusy !== null
   const busy = applying || removing
 
   if (data.status === 'signed-out') {

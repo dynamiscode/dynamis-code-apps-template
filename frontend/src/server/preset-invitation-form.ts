@@ -1,6 +1,6 @@
 import { createServerOnlyFn } from '@tanstack/react-start'
 import { getCookies } from '@tanstack/react-start/server'
-import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { fetchAuthed, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import type { PresetAction, PresetControls, PresetInvitationContext, PresetInvitationReviewResult, PresetInvitationSendResult, ShellContext } from './private-ui-types'
 
 const limits = ['descendants', 'memberships', 'clients', 'retainedBytes'] as const
@@ -30,7 +30,8 @@ export const handlePresetInvitationForm = createServerOnlyFn(async (request: Req
   if (!['load', 'detach', 'edit', 'review', 'send'].includes(command)) return fail(400)
   const base = `/_internal/ui/v1/workspaces/${id}/settings/managed-workspaces/preset-invitations`
   const requestId = request.headers.get('x-request-id') ?? undefined
-  const fetchRead = (path: string) => privateUIFetch({ path, method: 'GET', session, requestId })
+  const authContext = { session, origin: request.headers.get('origin') ?? undefined, requestId }
+  const fetchRead = (path: string) => fetchAuthed(authContext, { path, method: 'GET' })
   const [contextResponse, shellResponse] = await Promise.all([fetchRead(base).catch(() => null), fetchRead('/_internal/ui/v1/shell-context').catch(() => null)])
   if (shellResponse?.ok) {
     const shell: ShellContext = await shellResponse.json()
@@ -93,7 +94,7 @@ export const handlePresetInvitationForm = createServerOnlyFn(async (request: Req
   }
   let response: Response
   try {
-    response = await privateUIFetch({ path: `${base}/${command}`, method: 'POST', session, csrf, origin: request.headers.get('origin') ?? undefined, requestId, body: JSON.stringify({ email, controls, ...(command === 'send' ? { reviewToken: value('reviewToken') } : {}) }) })
+    response = await fetchAuthed(authContext, { path: `${base}/${command}`, method: 'POST', csrf, body: { email, controls, ...(command === 'send' ? { reviewToken: value('reviewToken') } : {}) } })
   } catch {
     if (command === 'send') return unknownOutcome()
     return render(editor(t('The review could not be completed. Try again.', 'No se pudo completar la revisión. Inténtalo de nuevo.')), 502)

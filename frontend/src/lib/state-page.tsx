@@ -77,3 +77,39 @@ export function StatePage({
     </div>
   )
 }
+
+// DC-A5: public centered card shell. Defaults are the dominant token-page
+// variant; login/mfa/password-reset pass the rounded-lg variant + plain
+// padding inner so rendered markup stays byte-identical. sectionClassName
+// {null} renders the bare setup form (no section/inner div, custom outer).
+export function CardShell({
+  headingId,
+  title,
+  sectionClassName = 'rounded-2xl bg-background shadow-xl',
+  innerClassName = 'flex flex-col gap-2 p-6 sm:p-8',
+  outerClassName = 'mx-auto w-full max-w-xl px-4 py-6 sm:py-10',
+  children,
+}: {
+  headingId?: string
+  title: string
+  sectionClassName?: string | null
+  innerClassName?: string
+  outerClassName?: string
+  children?: ReactNode
+}) {
+  const heading = (
+    <h1 id={headingId} className={headingPageClass}>
+      {title}
+    </h1>
+  )
+  if (sectionClassName === null) {
+    return <div className={outerClassName}>{heading}{children}</div>
+  }
+  return (
+    <div className={outerClassName}>
+      <section aria-labelledby={headingId} className={sectionClassName}>
+        <div className={innerClassName}>{heading}{children}</div>
+      </section>
+    </div>
+  )
+}

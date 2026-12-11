@@ -1,4 +1,4 @@
-import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { fetchAuthed, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import type { ManagedGrantsContext, ManagedGrantsPreviewResult, ManagedLimitsContext, ManagementGrants, ShellContext } from './private-ui-types'
 
 type Kind = 'limits' | 'grants'
@@ -43,7 +43,8 @@ export async function handleManagedControlsForm(request: Request, workspaceParam
   const action = `/workspaces/${workspaceId}/settings/managed-workspaces/${targetId}/${kind}`
   const path = `/_internal/ui/v1${action}`
   const requestId = request.headers.get('x-request-id') ?? undefined
-  const get = (url: string) => privateUIFetch({ path: url, method: 'GET', session, requestId })
+  const authContext = { session, origin: request.headers.get('origin') ?? undefined, requestId }
+  const get = (url: string) => fetchAuthed(authContext, { path: url, method: 'GET' })
   const [response, shellResponse] = await Promise.all([get(path), get(`/_internal/ui/v1/shell-context?workspaceId=${workspaceId}`)])
   if (shellResponse.ok && ((await shellResponse.json()) as ShellContext).user.locale === 'es') locale = 'es'
   const t = text[locale]
@@ -72,7 +73,7 @@ export async function handleManagedControlsForm(request: Request, workspaceParam
   const token = value('reviewToken')
   if (kind === 'grants' && command === 'apply' && !token) return editor(t.invalid, 400)
   const body = kind === 'limits' ? { revision, ...Object.fromEntries(names.map((name) => [name, value(name)])) } : { revision, grants, ...(command === 'apply' ? { reviewToken: token } : {}) }
-  const result = await privateUIFetch({ path: kind === 'limits' ? path : `${path}/${command === 'apply' ? 'apply' : 'preview'}`, method: 'POST', session, csrf, origin: request.headers.get('origin') ?? undefined, requestId, body: JSON.stringify(body) })
+  const result = await fetchAuthed(authContext, { path: kind === 'limits' ? path : `${path}/${command === 'apply' ? 'apply' : 'preview'}`, method: 'POST', csrf, body })
   if (!result.ok) {
     const problem = await readProblem(result)
     if (result.status === 401) return fail(t.signedOut, 401)

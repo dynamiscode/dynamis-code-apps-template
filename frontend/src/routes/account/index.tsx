@@ -6,8 +6,7 @@ import { getCookies } from '@tanstack/react-start/server'
 import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from '../../server/private-ui'
 import { clearSessionCookies } from '../../server/session'
 import { Input } from '../../components/ui/input'
-import { useAppForm } from '../../lib/app-form'
-import { useSelector } from '@tanstack/react-form'
+import { busyFormOptions, useAppForm } from '../../lib/app-form'
 import { RoutePending } from '../../lib/route-boundaries'
 import { createLabels, useLocale, type Locale } from '../../lib/locale'
 import { loginReturnTo, throwSignedOut } from '../../lib/auth-redirects'
@@ -125,14 +124,16 @@ function AccountPage() {
 
   const csrf = data.csrf ?? ''
 
-  const profileForm = useAppForm({
+  const [profileBusy, setProfileBusy] = useState<string | null>(null)
+  const profileForm = useAppForm(busyFormOptions({
+    busyKey: 'profile', setBusy: setProfileBusy,
     defaultValues: {
       displayName: user.displayName,
       timezone: user.timezone,
       theme: (user.theme === 'light' || user.theme === 'dark' ? user.theme : 'system') as Theme,
       locale: (user.locale === 'es' || user.locale === 'en' ? user.locale : '') as AccountLocale,
     },
-    onSubmit: async ({ value }) => {
+    onSubmit: async (value) => {
       setProfileError(null); setTimezoneError(null); setLocaleError(null); setSaved(false)
       try {
         const result = await updateAccountProfile({ data: { displayName: value.displayName, locale: value.locale, timezone: value.timezone, theme: value.theme, csrf } })
@@ -157,12 +158,14 @@ function AccountPage() {
         setProfileError(labels.unableSave)
       }
     },
-  })
-  const savingProfile = useSelector(profileForm.store, (state) => state.isSubmitting)
+  }))
+  const savingProfile = profileBusy !== null
 
-  const notificationForm = useAppForm({
+  const [notifBusy, setNotifBusy] = useState<string | null>(null)
+  const notificationForm = useAppForm(busyFormOptions({
+    busyKey: 'notifications', setBusy: setNotifBusy,
     defaultValues: initialPrefs(),
-    onSubmit: async ({ value }) => {
+    onSubmit: async (value) => {
       setNotifError(null); setNotifSaved(false)
       const changed = NOTIFICATION_TYPES.filter((type) => value[type] !== savedPrefs[type])
       if (changed.length === 0) { setNotifSaved(true); return }
@@ -182,8 +185,8 @@ function AccountPage() {
         setNotifError(labels.unableNotifications)
       }
     },
-  })
-  const savingNotifs = useSelector(notificationForm.store, (state) => state.isSubmitting)
+  }))
+  const savingNotifs = notifBusy !== null
 
   const timezoneDescribedBy = [labels.timezoneHint ? 'timezone-hint' : undefined, timezoneError ? 'timezone-error' : undefined].filter(Boolean).join(' ') || undefined
   const localeDescribedBy = localeError ? 'locale-error' : undefined

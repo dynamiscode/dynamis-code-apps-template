@@ -7,6 +7,7 @@ import { createLabels, useLocale } from '../../../lib/locale'
 import { RoutePending } from '../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../lib/status-screen'
 import { headingPageClass, headingSectionClass } from '../../../lib/table-classes'
+import { cn } from '../../../lib/utils'
 
 
 const LABELS = createLabels({
@@ -134,7 +135,8 @@ function WorkspaceHomeContent({ data }: { data: WorkspaceHomeView }) {
               return (
               <li
                 key={`${action.engagementId}-${action.dueDate}-${index}`}
-                className={`rounded-2xl border border-border bg-background p-3 ${index === 0 ? 'border-l-4 border-l-warning' : ''}`}
+                className={cn('rounded-2xl border border-border bg-background p-3', index === 0 && 'border-l-4 border-l-warning')}
+
               >
                 {index === 0 ? <span className="sr-only">{labels.highestPriority}</span> : null}
                 <p className="font-medium">

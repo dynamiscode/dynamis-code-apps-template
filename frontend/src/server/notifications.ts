@@ -2,7 +2,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { infiniteQueryOptions } from '@tanstack/react-query'
 
 import type { NotificationsContext, Problem } from './private-ui-types'
-import { loadPrivateGet, privateUIFetch, readProblem } from './private-ui'
+import { fetchAuthed, loadAuthedGet, readProblem } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -20,15 +20,10 @@ export const loadNotifications = createServerFn({ method: 'GET' }).middleware([s
       page: String(data.page),
       pageSize: String(data.pageSize),
     })
-    const result = await loadPrivateGet<NotificationsContext>(
-      () =>
-        privateUIFetch({
-          path: `/_internal/ui/v1/notifications?${query.toString()}`,
-          method: 'GET',
-          session: context.session,
-          requestId: context.requestId,
-        }),
-      { onUnauthorized: () => clearSessionCookies(), errorMessage: 'Unable to load notifications' },
+    const result = await loadAuthedGet<NotificationsContext>(
+      context,
+      { path: `/_internal/ui/v1/notifications?${query.toString()}`, errorMessage: 'Unable to load notifications' },
+      { onUnauthorized: () => clearSessionCookies() },
     )
     if (result.status === 'signed-out') return result
     if (result.status === 'denied') throw new Error('Unable to load notifications')
@@ -78,13 +73,10 @@ export type MarkNotificationReadOutcome =
 export const markNotificationRead = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { notificationId: string; csrf: string }) => input)
   .handler(async ({ data, context }): Promise<MarkNotificationReadOutcome> => {
-    const response = await privateUIFetch({
+    const response = await fetchAuthed(context, {
       path: `/_internal/ui/v1/notifications/${encodeURIComponent(data.notificationId)}/read`,
       method: 'POST',
-      session: context.session,
       csrf: data.csrf,
-      origin: context.origin,
-      requestId: context.requestId,
     })
     if (response.status === 401) clearSessionCookies()
     if (!response.ok) return { status: response.status, problem: (await readProblem(response)) ?? null }

@@ -1,5 +1,5 @@
 import { Alert } from '../../../../../components/ui/alert'
-import { CsrfHidden, useAppForm } from '../../../../../lib/app-form'
+import { busyFormOptions, CsrfHidden, useAppForm } from '../../../../../lib/app-form'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
@@ -133,9 +133,11 @@ function IntakeEmailAuthorityContent({ routeWorkspaceId }: { routeWorkspaceId: n
       : code === 'workspace-forbidden' ? labels.deniedBody
         : (detail ?? labels.unable)
 
-  const saveForm = useAppForm({
+  const [saveBusy, setSaveBusy] = useState<string | null>(null)
+  const saveForm = useAppForm(busyFormOptions({
+    busyKey: 'save', setBusy: setSaveBusy,
     defaultValues: { tokenId: initial?.currentTokenId ?? '' },
-    onSubmit: async ({ value }) => {
+    onSubmit: async (value) => {
       if (!value.tokenId) return
       setSaveError(null)
       setSaved(false)
@@ -154,8 +156,10 @@ function IntakeEmailAuthorityContent({ routeWorkspaceId }: { routeWorkspaceId: n
         setSaveError(labels.unable)
       }
     },
-  })
-  const clearForm = useAppForm({
+  }))
+  const [clearBusy, setClearBusy] = useState<string | null>(null)
+  const clearForm = useAppForm(busyFormOptions({
+    busyKey: 'clear', setBusy: setClearBusy,
     defaultValues: {},
     onSubmit: async () => {
       setSaveError(null)
@@ -175,8 +179,10 @@ function IntakeEmailAuthorityContent({ routeWorkspaceId }: { routeWorkspaceId: n
         setSaveError(labels.unable)
       }
     },
-  })
-  const retryForm = useAppForm({
+  }))
+  const [retryBusy, setRetryBusy] = useState<string | null>(null)
+  const retryForm = useAppForm(busyFormOptions({
+    busyKey: 'retry', setBusy: setRetryBusy,
     defaultValues: {},
     onSubmit: async () => {
       setRetryError(null)
@@ -200,10 +206,10 @@ function IntakeEmailAuthorityContent({ routeWorkspaceId }: { routeWorkspaceId: n
         setRetryError(labels.retryFailed)
       }
     },
-  })
-  const saving = useSelector(saveForm.store, (state) => state.isSubmitting)
-  const clearing = useSelector(clearForm.store, (state) => state.isSubmitting)
-  const retrying = useSelector(retryForm.store, (state) => state.isSubmitting)
+  }))
+  const saving = saveBusy !== null
+  const clearing = clearBusy !== null
+  const retrying = retryBusy !== null
   const choice = useSelector(saveForm.store, (state) => state.values.tokenId)
 
   useEffect(() => { if (saveError) saveErrorRef.current?.focus() }, [saveError])

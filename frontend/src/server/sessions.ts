@@ -2,7 +2,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 
 import type { AccountSessionsContext, Problem, RevokeSessionResult } from './private-ui-types'
-import { loadPrivateGet, privateMutation, privateUIFetch } from './private-ui'
+import { loadAuthedGet, mutateAuthed } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -11,15 +11,10 @@ export type SessionsLoadResult =
   | { status: 'signed-out' }
 
 export const loadSessions = createServerFn({ method: 'GET' }).middleware([sessionMiddleware]).handler(async ({ context }): Promise<SessionsLoadResult> => {
-  const result = await loadPrivateGet<AccountSessionsContext>(
-    () =>
-      privateUIFetch({
-        path: '/_internal/ui/v1/account/sessions',
-        method: 'GET',
-        session: context.session,
-        requestId: context.requestId,
-      }),
-    { onUnauthorized: () => clearSessionCookies(), errorMessage: 'Unable to load sessions' },
+  const result = await loadAuthedGet<AccountSessionsContext>(
+    context,
+    { path: '/_internal/ui/v1/account/sessions', errorMessage: 'Unable to load sessions' },
+    { onUnauthorized: () => clearSessionCookies() },
   )
   if (result.status === 'signed-out') return result
   if (result.status === 'denied') throw new Error('Unable to load sessions')
@@ -60,16 +55,9 @@ export type RevokeSessionOutcome =
 export const revokeSession = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { sessionId: string; csrf: string }) => input)
   .handler(async ({ data, context }): Promise<RevokeSessionOutcome> => {
-    const outcome = await privateMutation<RevokeSessionResult>(
-      () =>
-        privateUIFetch({
-          path: `/_internal/ui/v1/account/sessions/${encodeURIComponent(data.sessionId)}/revoke`,
-          method: 'POST',
-          session: context.session,
-          csrf: data.csrf,
-          origin: context.origin,
-          requestId: context.requestId,
-        }),
+    const outcome = await mutateAuthed<RevokeSessionResult>(
+      context,
+      { path: `/_internal/ui/v1/account/sessions/${encodeURIComponent(data.sessionId)}/revoke`, csrf: data.csrf },
       { onUnauthorized: () => clearSessionCookies() },
     )
     // Revoking the current session ends this local session too.

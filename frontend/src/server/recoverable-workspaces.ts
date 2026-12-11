@@ -2,7 +2,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 
 import type { Problem, RecoverableWorkspacesContext, RestoreRecoverableWorkspaceResult } from './private-ui-types'
-import { privateMutation, privateUIFetch, readProblem } from './private-ui'
+import { fetchAuthed, mutateAuthed, readProblem } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -12,12 +12,7 @@ export type RecoverableLoadResult =
   | { status: 'mfa-required' }
 
 export const loadRecoverableWorkspaces = createServerFn({ method: 'GET' }).middleware([sessionMiddleware]).handler(async ({ context }): Promise<RecoverableLoadResult> => {
-  const response = await privateUIFetch({
-    path: '/_internal/ui/v1/workspaces/recoverable',
-    method: 'GET',
-    session: context.session,
-    requestId: context.requestId,
-  })
+  const response = await fetchAuthed(context, { path: '/_internal/ui/v1/workspaces/recoverable', method: 'GET' })
   if (response.status === 401) {
     clearSessionCookies()
     return { status: 'signed-out' }
@@ -59,17 +54,13 @@ export type RestoreWorkspaceOutcome =
 export const restoreRecoverableWorkspace = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; confirm: boolean; csrf: string }) => input)
   .handler(async ({ data, context }): Promise<RestoreWorkspaceOutcome> => {
-    return privateMutation<RestoreRecoverableWorkspaceResult>(
-      () =>
-        privateUIFetch({
-          path: `/_internal/ui/v1/workspaces/recoverable/${encodeURIComponent(String(data.workspaceId))}/restore`,
-          method: 'POST',
-          session: context.session,
-          csrf: data.csrf,
-          origin: context.origin,
-          requestId: context.requestId,
-          body: JSON.stringify({ confirm: data.confirm }),
-        }),
+    return mutateAuthed<RestoreRecoverableWorkspaceResult>(
+      context,
+      {
+        path: `/_internal/ui/v1/workspaces/recoverable/${encodeURIComponent(String(data.workspaceId))}/restore`,
+        csrf: data.csrf,
+        body: { confirm: data.confirm },
+      },
       { onUnauthorized: () => clearSessionCookies() },
     )
   })

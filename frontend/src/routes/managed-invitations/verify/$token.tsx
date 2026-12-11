@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { useSelector } from '@tanstack/react-form'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { Alert } from '../../../components/ui/alert'
-import { useAppForm } from '../../../lib/app-form'
+import { busyFormOptions, useAppForm } from '../../../lib/app-form'
 import { completeManagedInvitationProof, managedInvitationProofOptions } from '../../../server/managed-invitation-proof'
 import { RoutePending } from '../../../lib/route-boundaries'
 import { StatePage } from '../../../lib/state-page'
@@ -50,9 +49,12 @@ function ProofForm({ email }: { email: string }) {
   const submittingRef = useRef(false)
   const formErrorRef = useRef<HTMLDivElement>(null)
 
-  const form = useAppForm({
+  const [submitBusy, setSubmitBusyState] = useState<string | null>(null)
+  const setBusyKey = (key: string | null) => { if (!submittingRef.current) setSubmitBusyState(key) }
+  const form = useAppForm(busyFormOptions({
+    busyKey: 'submit', setBusy: setBusyKey,
     defaultValues: { password: '' },
-    onSubmit: async ({ value }) => {
+    onSubmit: async (value) => {
       if (submittingRef.current) return
       submittingRef.current = true
       setFormError(null)
@@ -81,8 +83,8 @@ function ProofForm({ email }: { email: string }) {
         submittingRef.current = false
       }
     },
-  })
-  const submitting = useSelector(form.store, (state) => state.isSubmitting)
+  }))
+  const submitting = submitBusy !== null
 
   useEffect(() => {
     if (formError) formErrorRef.current?.focus()

@@ -10,7 +10,7 @@ import type {
   UpdateMemberTokenScopesRequest,
   WorkspaceMemberTokensContext,
 } from './private-ui-types'
-import { loadPrivateGet, privateMutation, privateUIFetch, sessionCookieName } from './private-ui'
+import { loadAuthedGet, mutateAuthed, sessionCookieName } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -26,19 +26,14 @@ export const loadWorkspaceMemberTokens = createServerFn({ method: 'GET' }).middl
   .validator((input: { workspaceId: number; memberId?: number }) => input)
   .handler(async ({ data, context }): Promise<WorkspaceMemberTokensLoadResult> => {
     const suffix = data.memberId ? `?member_id=${data.memberId}` : ''
-    const result = await loadPrivateGet<WorkspaceMemberTokensContext>(
-      () =>
-        privateUIFetch({
-          path: `${memberTokensBase(data.workspaceId)}${suffix}`,
-          method: 'GET',
-          session: context.session,
-          requestId: context.requestId,
-        }),
+    const result = await loadAuthedGet<WorkspaceMemberTokensContext>(
+      context,
       {
-        onUnauthorized: () => clearSessionCookies(),
+        path: `${memberTokensBase(data.workspaceId)}${suffix}`,
         deniedStatuses: [403],
         errorMessage: 'Unable to load member tokens',
       },
+      { onUnauthorized: () => clearSessionCookies() },
     )
     if (result.status !== 'ok') return result
     return { status: 'ok', memberTokens: result.data, csrf: context.csrfCookie }
@@ -81,17 +76,14 @@ async function postMemberTokenAction(
   body: CreateMemberTokenRequest | UpdateMemberTokenScopesRequest | RevokeMemberTokenRequest,
   csrf: string,
 ): Promise<WorkspaceMemberTokenActionOutcome> {
-  return privateMutation<MemberTokenActionResult>(
-    () =>
-      privateUIFetch({
-        path,
-        method: 'POST',
-        session: getCookies()[sessionCookieName],
-        csrf,
-        origin: getRequestHeader('origin'),
-        requestId: getRequestHeader('x-request-id'),
-        body: JSON.stringify(body),
-      }),
+  const context = {
+    session: getCookies()[sessionCookieName],
+    origin: getRequestHeader('origin'),
+    requestId: getRequestHeader('x-request-id'),
+  }
+  return mutateAuthed<MemberTokenActionResult>(
+    context,
+    { path, csrf, body },
     { onUnauthorized: () => clearSessionCookies() },
   )
 }

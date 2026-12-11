@@ -7,7 +7,7 @@ import type {
   ManagedConnectionMutationResult,
   Problem,
 } from './private-ui-types'
-import { privateMutation, privateUIFetch, readProblem, sessionCookieName } from './private-ui'
+import { fetchAuthed, mutateAuthed, readProblem, sessionCookieName } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -23,11 +23,9 @@ const connectionsPath = (workspaceId: number, targetId: number) =>
 export const loadManagedConnections = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; targetId: number }) => input)
   .handler(async ({ data, context }): Promise<ManagedConnectionsLoadResult> => {
-    const response = await privateUIFetch({
+    const response = await fetchAuthed(context, {
       path: connectionsPath(data.workspaceId, data.targetId),
       method: 'GET',
-      session: context.session,
-      requestId: context.requestId,
     })
     if (response.status === 401) {
       clearSessionCookies()
@@ -81,20 +79,18 @@ export type ManagedConnectionOutcome =
 const mutateConnection = async (
   data: { workspaceId: number; targetId: number; reviewToken: string; csrf: string },
   action: 'apply' | 'remove',
-): Promise<ManagedConnectionOutcome> =>
-  privateMutation<ManagedConnectionMutationResult>(
-    () =>
-      privateUIFetch({
-        path: `${connectionsPath(data.workspaceId, data.targetId)}/${action}`,
-        method: 'POST',
-        session: getCookies()[sessionCookieName],
-        csrf: data.csrf,
-        origin: getRequestHeader('origin'),
-        requestId: getRequestHeader('x-request-id'),
-        body: JSON.stringify({ reviewToken: data.reviewToken }),
-      }),
+): Promise<ManagedConnectionOutcome> => {
+  const context = {
+    session: getCookies()[sessionCookieName],
+    origin: getRequestHeader('origin'),
+    requestId: getRequestHeader('x-request-id'),
+  }
+  return mutateAuthed<ManagedConnectionMutationResult>(
+    context,
+    { path: `${connectionsPath(data.workspaceId, data.targetId)}/${action}`, csrf: data.csrf, body: { reviewToken: data.reviewToken } },
     { onUnauthorized: () => clearSessionCookies() },
   )
+}
 
 export const applyManagedConnection = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; targetId: number; reviewToken: string; csrf: string }) => input)

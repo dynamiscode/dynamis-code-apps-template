@@ -8,7 +8,7 @@ import type {
   ManagedGrantsPreviewResult,
   Problem,
 } from './private-ui-types'
-import { privateMutation, privateUIFetch, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { fetchAuthed, mutateAuthed, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type ManagedGrantsLoadResult =
@@ -25,11 +25,14 @@ export const loadManagedGrants = createServerFn({ method: 'GET' })
   .handler(async ({ data }): Promise<ManagedGrantsLoadResult> => {
     setResponseHeader('Cache-Control', 'private, no-store')
     const cookies = getCookies()
-    const response = await privateUIFetch({
+    const context = {
+      session: cookies[sessionCookieName],
+      origin: getRequestHeader('origin'),
+      requestId: getRequestHeader('x-request-id'),
+    }
+    const response = await fetchAuthed(context, {
       path: grantsPath(data.workspaceId, data.targetId),
       method: 'GET',
-      session: cookies[sessionCookieName],
-      requestId: getRequestHeader('x-request-id'),
     })
     if (response.status === 401) {
       clearSessionCookies()
@@ -81,17 +84,18 @@ export const previewManagedGrants = createServerFn({ method: 'POST' })
   .validator((input: { workspaceId: number; targetId: number; revision: number; grants: ManagementGrants; csrf: string }) => input)
   .handler(async ({ data }): Promise<ManagedGrantsPreviewOutcome> => {
     setResponseHeader('Cache-Control', 'private, no-store')
-    const outcome = await privateMutation<ManagedGrantsPreviewResult>(
-      () =>
-        privateUIFetch({
-          path: `${grantsPath(data.workspaceId, data.targetId)}/preview`,
-          method: 'POST',
-          session: getCookies()[sessionCookieName],
-          csrf: data.csrf,
-          origin: getRequestHeader('origin'),
-          requestId: getRequestHeader('x-request-id'),
-          body: JSON.stringify({ revision: data.revision, grants: data.grants }),
-        }),
+    const context = {
+      session: getCookies()[sessionCookieName],
+      origin: getRequestHeader('origin'),
+      requestId: getRequestHeader('x-request-id'),
+    }
+    const outcome = await mutateAuthed<ManagedGrantsPreviewResult>(
+      context,
+      {
+        path: `${grantsPath(data.workspaceId, data.targetId)}/preview`,
+        csrf: data.csrf,
+        body: { revision: data.revision, grants: data.grants },
+      },
       { onUnauthorized: () => clearSessionCookies() },
     )
     return { status: outcome.status, review: outcome.result, problem: outcome.problem }
@@ -113,17 +117,18 @@ export const applyManagedGrants = createServerFn({ method: 'POST' })
   )
   .handler(async ({ data }): Promise<ManagedGrantsApplyOutcome> => {
     setResponseHeader('Cache-Control', 'private, no-store')
-    return privateMutation<ManagedGrantsApplyResult>(
-      () =>
-        privateUIFetch({
-          path: `${grantsPath(data.workspaceId, data.targetId)}/apply`,
-          method: 'POST',
-          session: getCookies()[sessionCookieName],
-          csrf: data.csrf,
-          origin: getRequestHeader('origin'),
-          requestId: getRequestHeader('x-request-id'),
-          body: JSON.stringify({ revision: data.revision, grants: data.grants, reviewToken: data.reviewToken }),
-        }),
+    const context = {
+      session: getCookies()[sessionCookieName],
+      origin: getRequestHeader('origin'),
+      requestId: getRequestHeader('x-request-id'),
+    }
+    return mutateAuthed<ManagedGrantsApplyResult>(
+      context,
+      {
+        path: `${grantsPath(data.workspaceId, data.targetId)}/apply`,
+        csrf: data.csrf,
+        body: { revision: data.revision, grants: data.grants, reviewToken: data.reviewToken },
+      },
       { onUnauthorized: () => clearSessionCookies() },
     )
   })

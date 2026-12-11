@@ -1,6 +1,7 @@
 import { buttonVariants } from '../../../../components/ui/button'
 import { Link, Outlet, createFileRoute, useMatches } from '@tanstack/react-router'
 import { RoutePending } from '../../../../lib/route-boundaries'
+import { DeniedScreen } from '../../../../lib/status-screen'
 import { createLabels, useLocale, type Locale } from '../../../../lib/locale'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { workspaceRolesOptions, type WorkspaceRolesView } from '../../../../server/workspace-roles'
@@ -91,12 +92,7 @@ function WorkspaceRolesPage() {
 function WorkspaceRolesStatusView({ data }: { data: WorkspaceRolesView }) {
   const locale = useLocale()
   const labels = LABELS[locale]
-  return (
-    <div role="alert">
-      <h1 className="text-2xl font-bold">{labels.denied}</h1>
-      <p className="mt-2">{labels.deniedBody}</p>
-    </div>
-  )
+  return <DeniedScreen as="div" title={labels.denied} body={labels.deniedBody} />
 }
 
 function WorkspaceRolesContent({ workspaceId: routeWorkspaceId }: { workspaceId: number }) {
@@ -122,12 +118,7 @@ function WorkspaceRolesContent({ workspaceId: routeWorkspaceId }: { workspaceId:
     )
   }
   if (data.status === 'denied' || data.status === 'unavailable') {
-    return (
-      <div role="alert">
-        <h1 className="text-2xl font-bold">{labels.denied}</h1>
-        <p className="mt-2">{data.status === 'denied' ? labels.deniedBody : labels.unavailableBody}</p>
-      </div>
-    )
+    return <DeniedScreen as="div" title={labels.denied} body={data.status === 'denied' ? labels.deniedBody : labels.unavailableBody} />
   }
 
   const roles = data.roles

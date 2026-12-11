@@ -11,7 +11,7 @@ import { loadSignInContext, signIn } from '../server/sign-in'
 import { publicOrigin } from '../server/private-ui'
 import { safeReturnTo } from '../lib/auth-redirects'
 import { catchPrefault } from '../lib/search-schemas'
-import { headingPageClass } from '../lib/table-classes'
+import { CardShell } from '../lib/state-page'
 
 const MFA_ENDED_ERROR =
   'The verification attempt ended. It may have expired or had too many failed attempts. Sign in again to retry.'
@@ -122,12 +122,7 @@ function SignIn() {
     `/auth/oidc/${encodeURIComponent(providerId)}${returnTo !== '/' ? `?return_to=${encodeURIComponent(returnTo)}` : ''}`
 
   return (
-    <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-      <section aria-labelledby="sign-in-heading" className="rounded-lg border border-input bg-background shadow-xl">
-        <div className="p-6 sm:p-8">
-          <h1 id="sign-in-heading" className={headingPageClass}>
-            Sign in
-          </h1>
+    <CardShell headingId="sign-in-heading" title="Sign in" sectionClassName="rounded-lg border border-input bg-background shadow-xl" innerClassName="p-6 sm:p-8">
           <p className="mt-1">Sign in to continue to your workspace.</p>
 
           {error ? (
@@ -213,8 +208,6 @@ function SignIn() {
               </div>
             </section>
           ) : null}
-        </div>
-      </section>
-    </div>
+    </CardShell>
   )
 }

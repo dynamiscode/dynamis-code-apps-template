@@ -25,6 +25,7 @@ import { RoutePending, RouteError } from '../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../lib/status-screen'
 import { sortingFromSearch, pageCount as pageCountFor } from '../../../lib/table-helpers'
 import { headingPageClass, headingSectionClass } from '../../../lib/table-classes'
+import { cn } from '../../../lib/utils'
 import { HiddenInputs } from '../../../lib/search-hidden-inputs'
 import { EmptyState } from '../../../lib/empty-state'
 import {
@@ -1364,7 +1365,7 @@ function WorkspaceTransactionsPage() {
                               table.setColumnSizing((old) => ({ ...old, [header.column.id]: clamped }))
                             }}
                           >
-                            <span aria-hidden="true" className={`w-0.5 ${header.column.getIsResizing() ? 'bg-primary' : 'bg-transparent group-hover:bg-primary/50 group-focus-visible:bg-primary'}`} />
+                            <span aria-hidden="true" className={cn('w-0.5', header.column.getIsResizing() ? 'bg-primary' : 'bg-transparent group-hover:bg-primary/50 group-focus-visible:bg-primary')} />
                           </span>
                         ) : null}
                       </th>

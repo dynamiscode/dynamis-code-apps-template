@@ -10,7 +10,8 @@ import type {
   RotateWorkspaceWebhookSecretResult,
   WorkspaceWebhooksContext,
 } from './private-ui-types'
-import { loadPrivateGet, privateMutation, privateUIFetch, sessionCookieName } from './private-ui'
+import { loadAuthedGet, mutateAuthed, sessionCookieName } from './private-ui'
+import type { PrivateUIContext } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -25,19 +26,14 @@ const webhooksPath = (workspaceId: number) =>
 export const loadWorkspaceWebhooks = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number }) => input)
   .handler(async ({ data, context }): Promise<WorkspaceWebhooksLoadResult> => {
-    const result = await loadPrivateGet<WorkspaceWebhooksContext>(
-      () =>
-        privateUIFetch({
-          path: webhooksPath(data.workspaceId),
-          method: 'GET',
-          session: context.session,
-          requestId: context.requestId,
-        }),
+    const result = await loadAuthedGet<WorkspaceWebhooksContext>(
+      context,
       {
-        onUnauthorized: () => clearSessionCookies(),
+        path: webhooksPath(data.workspaceId),
         deniedStatuses: [403],
         errorMessage: 'Unable to load webhooks',
       },
+      { onUnauthorized: () => clearSessionCookies() },
     )
     if (result.status !== 'ok') return result
     return { status: 'ok', context: result.data, csrf: context.csrfCookie }
@@ -75,17 +71,14 @@ async function webhookPost<T>(
   csrf: string,
   body: CreateWorkspaceWebhookRequest | { confirm: boolean } | Record<string, never>,
 ): Promise<WorkspaceWebhookOutcome<T>> {
-  return privateMutation<T>(
-    () =>
-      privateUIFetch({
-        path,
-        method: 'POST',
-        session: getCookies()[sessionCookieName],
-        csrf,
-        origin: getRequestHeader('origin'),
-        requestId: getRequestHeader('x-request-id'),
-        body: JSON.stringify(body),
-      }),
+  const context: PrivateUIContext = {
+    session: getCookies()[sessionCookieName],
+    origin: getRequestHeader('origin'),
+    requestId: getRequestHeader('x-request-id'),
+  }
+  return mutateAuthed<T>(
+    context,
+    { path, csrf, body },
     { onUnauthorized: () => clearSessionCookies() },
   )
 }

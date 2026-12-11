@@ -1,6 +1,6 @@
 import { createServerOnlyFn } from '@tanstack/react-start'
 import { getCookies } from '@tanstack/react-start/server'
-import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { fetchAuthed, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import type { ManagementPresetControls, PresetApplyContext, PresetPreviewResult } from './private-ui-types'
 
 const limits = ['descendants', 'memberships', 'clients', 'retainedBytes'] as const
@@ -21,7 +21,12 @@ export const handleNativePresetApply = createServerOnlyFn(async (request: Reques
   const csrf = value('csrf')
   if (!csrf || csrf !== cookies[csrfCookieName]) return new Response('Forbidden', { status: 403, headers })
   const path = `/_internal/ui/v1/workspaces/${workspaceId}/settings/managed-workspaces/presets/apply/${targetId}`
-  const fetchUI = (suffix: string, body?: object) => privateUIFetch({ path: path + suffix, method: body ? 'POST' : 'GET', session: cookies[sessionCookieName], csrf: body ? csrf : undefined, origin: request.headers.get('origin') ?? undefined, requestId: request.headers.get('x-request-id') ?? undefined, body: body ? JSON.stringify(body) : undefined })
+  const authContext = {
+    session: cookies[sessionCookieName],
+    origin: request.headers.get('origin') ?? undefined,
+    requestId: request.headers.get('x-request-id') ?? undefined,
+  }
+  const fetchUI = (suffix: string, body?: object) => fetchAuthed(authContext, { path: path + suffix, method: body ? 'POST' : 'GET', csrf: body ? csrf : undefined, body })
   const contextResponse = await fetchUI('')
   if (!contextResponse.ok) return new Response('Unable to access the preset editor.', { status: contextResponse.status, headers })
   const context: PresetApplyContext = await contextResponse.json()

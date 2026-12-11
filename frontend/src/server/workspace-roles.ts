@@ -2,7 +2,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 
 import type { WorkspaceRolesContext, WorkspaceRoleSummary } from './private-ui-types'
-import { privateUIFetch, readProblem } from './private-ui'
+import { fetchAuthed, readProblem } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -15,11 +15,9 @@ export type WorkspaceRolesLoadResult =
 export const loadWorkspaceRoles = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number }) => input)
   .handler(async ({ data, context }): Promise<WorkspaceRolesLoadResult> => {
-    const response = await privateUIFetch({
+    const response = await fetchAuthed(context, {
       path: `/_internal/ui/v1/workspaces/${data.workspaceId}/settings/roles`,
       method: 'GET',
-      session: context.session,
-      requestId: context.requestId,
     })
     if (response.status === 401) {
       clearSessionCookies()

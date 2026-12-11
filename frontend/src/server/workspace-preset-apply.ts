@@ -8,7 +8,7 @@ import type {
   PresetPreviewResult,
   Problem,
 } from './private-ui-types'
-import { privateMutation, privateUIFetch, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { fetchAuthed, mutateAuthed, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type PresetApplyLoadResult =
@@ -25,11 +25,14 @@ export const loadPresetApply = createServerFn({ method: 'GET' })
   .handler(async ({ data }): Promise<PresetApplyLoadResult> => {
     setResponseHeader('Cache-Control', 'private, no-store')
     const cookies = getCookies()
-    const response = await privateUIFetch({
+    const context = {
+      session: cookies[sessionCookieName],
+      origin: getRequestHeader('origin'),
+      requestId: getRequestHeader('x-request-id'),
+    }
+    const response = await fetchAuthed(context, {
       path: applyPath(data.workspaceId, data.targetId),
       method: 'GET',
-      session: cookies[sessionCookieName],
-      requestId: getRequestHeader('x-request-id'),
     })
     if (response.status === 401) {
       clearSessionCookies()
@@ -81,17 +84,14 @@ export const previewPresetApply = createServerFn({ method: 'POST' })
   .validator((input: { workspaceId: number; targetId: number; controls: ManagementPresetControls; csrf: string }) => input)
   .handler(async ({ data }): Promise<PresetPreviewOutcome> => {
     setResponseHeader('Cache-Control', 'private, no-store')
-    const outcome = await privateMutation<PresetPreviewResult>(
-      () =>
-        privateUIFetch({
-          path: `${applyPath(data.workspaceId, data.targetId)}/preview`,
-          method: 'POST',
-          session: getCookies()[sessionCookieName],
-          csrf: data.csrf,
-          origin: getRequestHeader('origin'),
-          requestId: getRequestHeader('x-request-id'),
-          body: JSON.stringify({ controls: data.controls }),
-        }),
+    const context = {
+      session: getCookies()[sessionCookieName],
+      origin: getRequestHeader('origin'),
+      requestId: getRequestHeader('x-request-id'),
+    }
+    const outcome = await mutateAuthed<PresetPreviewResult>(
+      context,
+      { path: `${applyPath(data.workspaceId, data.targetId)}/preview`, csrf: data.csrf, body: { controls: data.controls } },
       { onUnauthorized: () => clearSessionCookies() },
     )
     return { status: outcome.status, review: outcome.result, problem: outcome.problem }
@@ -107,17 +107,18 @@ export const applyPreset = createServerFn({ method: 'POST' })
   )
   .handler(async ({ data }): Promise<PresetApplyOutcome> => {
     setResponseHeader('Cache-Control', 'private, no-store')
-    return privateMutation<PresetApplyResult>(
-      () =>
-        privateUIFetch({
-          path: `${applyPath(data.workspaceId, data.targetId)}/apply`,
-          method: 'POST',
-          session: getCookies()[sessionCookieName],
-          csrf: data.csrf,
-          origin: getRequestHeader('origin'),
-          requestId: getRequestHeader('x-request-id'),
-          body: JSON.stringify({ controls: data.controls, reviewToken: data.reviewToken }),
-        }),
+    const context = {
+      session: getCookies()[sessionCookieName],
+      origin: getRequestHeader('origin'),
+      requestId: getRequestHeader('x-request-id'),
+    }
+    return mutateAuthed<PresetApplyResult>(
+      context,
+      {
+        path: `${applyPath(data.workspaceId, data.targetId)}/apply`,
+        csrf: data.csrf,
+        body: { controls: data.controls, reviewToken: data.reviewToken },
+      },
       { onUnauthorized: () => clearSessionCookies() },
     )
   })
