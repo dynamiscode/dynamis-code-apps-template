@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useSelector } from '@tanstack/react-form'
-import { useQuery } from '@tanstack/react-query'
+import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { Alert } from '../../../components/ui/alert'
 import { buttonVariants } from '../../../components/ui/button'
@@ -10,12 +10,25 @@ import { completeInvitationProof, invitationProofOptions } from '../../../server
 const unavailableMessage =
   'This invitation link is unavailable. It may have expired, been revoked, or already been used. The inviter\'s authority or the offered roles may also have changed. Ask the inviter to review the access and send a new invitation.'
 
+// QUERY-10/ROUTER-16 pattern (audit): outlet-local skeleton; root chrome
+// stays mounted while this route's loader/suspense settles.
+function RoutePending() {
+  return (
+    <div aria-busy="true" className="mx-auto max-w-xl p-6">
+      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <span className="sr-only">Loading…</span>
+    </div>
+  )
+}
+
 export const Route = createFileRoute('/invitations/$token/verify')({
   // Keep the private API adapter out of the client bundle.
   server: { handlers: { POST: async ({ request, params }) => (await import('../../../server/native-invitation-proof')).handleNativeInvitationProof(request, params.token, false) } },
   // QUERY-17: critical page data, awaited via queryClient.query; a failed
   // load propagates to the error boundary as before.
   loader: ({ params, context }) => context.queryClient.query(invitationProofOptions(params.token)),
+  pendingComponent: RoutePending,
   head: () => ({ meta: [{ title: 'Workspace invitation' }] }),
   component: InvitationProofPage,
 })
@@ -23,9 +36,10 @@ export const Route = createFileRoute('/invitations/$token/verify')({
 function InvitationProofPage() {
   const loaderData = Route.useLoaderData()
   const { token } = Route.useParams()
-  // QUERY-08 (this route): same options the loader prefetched; loader data
-  // is only the pre-hydration fallback.
-  const { data: queryData } = useQuery(invitationProofOptions(token))
+  // QUERY-10: useSuspenseQuery over same options loader prefetched via
+  // queryClient.query (mandatory, awaited). Signed-out/invalid resolved
+  // values unchanged; loader data kept only as pre-hydration fallback.
+  const { data: queryData } = useSuspenseQuery(invitationProofOptions(token))
   const { valid, email } = queryData ?? loaderData
   if (!valid) {
     return <Unavailable />

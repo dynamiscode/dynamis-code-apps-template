@@ -37,9 +37,18 @@ export const loadWorkspaceAllowances = createServerFn({ method: 'GET' }).handler
     csrf: cookies[csrfCookieName] ?? null,
   }
 })
-// QUERY-07/14: shared key+fn for loader prefetch and component useQuery.
-// Loader takes no input and route has no validateSearch/filters/page, so
-// resource identity alone is the complete key. Key holds no
+// QUERY-11: component-facing shape after select. Cache stores raw load
+// result; select derives this on every read (loader query() and
+// useSuspenseQuery alike), so server and client render the same view.
+// signed-out/denied stay bare discriminants.
+export type WorkspaceAllowancesView =
+  | { status: 'ok'; accounts: WorkspaceAllowanceContext['accounts']; incomplete: boolean; csrf: string | null }
+  | { status: 'signed-out' }
+  | { status: 'denied'; reason: 'mfa-required' | 'forbidden' }
+
+// QUERY-07/14/17: shared key+fn for loader prefetch and component suspense
+// read. Loader takes no input and route has no validateSearch/filters/page,
+// so resource identity alone is the complete key. Key holds no
 // session/CSRF/token values.
 export function workspaceAllowancesOptions() {
   return queryOptions({
@@ -49,6 +58,10 @@ export function workspaceAllowancesOptions() {
     staleTime: 0,
     queryKey: ['workspace-allowances'] as const,
     queryFn: () => loadWorkspaceAllowances(),
+    select: (result): WorkspaceAllowancesView =>
+      result.status === 'ok'
+        ? { status: 'ok', accounts: result.allowances.accounts, incomplete: result.allowances.incomplete, csrf: result.csrf }
+        : result,
   })
 }
 

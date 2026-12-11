@@ -1,7 +1,6 @@
 import { Link, createFileRoute, getRouteApi } from '@tanstack/react-router'
-import { useQuery } from '@tanstack/react-query'
-import { transactionSettingsOptions } from '../../../../../server/transaction-settings'
-import type { TransactionSettingsContext } from '../../../../../server/private-ui-types'
+import { useSuspenseQuery } from '@tanstack/react-query'
+import { transactionSettingsOptions, type TransactionSettingsView } from '../../../../../server/transaction-settings'
 
 type Locale = 'en' | 'es'
 
@@ -52,6 +51,18 @@ const LABELS: Record<Locale, Record<string, string>> = {
 
 const rootApi = getRouteApi('__root__')
 
+// ROUTER-16 pattern (audit): outlet-local skeleton; the root AppShell
+// chrome stays mounted while this route's loader/suspense settles.
+function RoutePending() {
+  return (
+    <div aria-busy="true" className="mx-auto max-w-xl p-6">
+      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <span className="sr-only">Loading…</span>
+    </div>
+  )
+}
+
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/transactions/')({
   loader: async ({ params, context }) => {
     const workspaceId = Number(params.workspaceId)
@@ -61,10 +72,11 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/transact
     // before. Signed-out/denied/unavailable guards stay in the component.
     return context.queryClient.query(transactionSettingsOptions({ workspaceId }))
   },
+  pendingComponent: RoutePending,
   component: TransactionSettingsPage,
 })
 
-function permissionRows(settings: TransactionSettingsContext) {
+function permissionRows(settings: Extract<TransactionSettingsView, { status: 'ok' }>) {
   return [
     { key: 'readMethods', allowed: settings.canReadMethods },
     { key: 'createMethod', allowed: settings.canCreateMethod },
@@ -79,16 +91,59 @@ function permissionRows(settings: TransactionSettingsContext) {
 function TransactionSettingsPage() {
   const loaderData = Route.useLoaderData()
   const params = Route.useParams()
-  // QUERY-08 (this route): same options the loader prefetched, so the
-  // dehydrated cache entry renders identically; loader data is only the
-  // pre-hydration fallback. Invalid workspace ids never prefetched, so
-  // never query them either; their loader-provided denied renders as before.
   const routeWorkspaceId = Number(params.workspaceId)
-  const { data: queryData } = useQuery({
-    ...transactionSettingsOptions({ workspaceId: routeWorkspaceId }),
-    enabled: Number.isInteger(routeWorkspaceId) && routeWorkspaceId > 0,
-  })
-  const data = queryData ?? loaderData
+  // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
+  // invalid-id case (never prefetched by the loader) branches to the
+  // loader-provided denied view here instead of querying. Valid ids
+  // render via TransactionSettingsContent, whose options the loader
+  // already prefetched through queryClient.query.
+  if (!Number.isInteger(routeWorkspaceId) || routeWorkspaceId <= 0) {
+    return <TransactionSettingsStatusView data={loaderData} />
+  }
+  return <TransactionSettingsContent workspaceIdNum={routeWorkspaceId} />
+}
+
+function TransactionSettingsStatusView({ data }: { data: TransactionSettingsView }) {
+  const rootData = rootApi.useLoaderData()
+  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const labels = LABELS[locale]
+  if (data.status === 'signed-out') {
+    return (
+      <main>
+        <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
+        <p className="mt-2">
+          <Link className="underline underline-offset-4" to="/">{labels.home}</Link>
+        </p>
+      </main>
+    )
+  }
+  if (data.status === 'denied') {
+    return (
+      <main role="alert">
+        <h1 className="text-2xl font-bold">{labels.denied}</h1>
+        <p className="mt-2">{labels.deniedBody}</p>
+      </main>
+    )
+  }
+  if (data.status === 'unavailable') {
+    return (
+      <main role="alert">
+        <h1 className="text-2xl font-bold">{labels.unavailable}</h1>
+        <p className="mt-2">{labels.unavailableBody}</p>
+      </main>
+    )
+  }
+  return null
+}
+
+function TransactionSettingsContent({ workspaceIdNum }: { workspaceIdNum: number }) {
+  // QUERY-10: useSuspenseQuery over the same options the loader prefetched
+  // via queryClient.query (mandatory, awaited), so SSR dehydrated entry /
+  // client-nav loader await resolve synchronously at commit; any cold
+  // suspend is covered by pendingComponent inside the shell.
+  // signed-out/denied/unavailable arrive here as resolved values (loader
+  // does not redirect on this route) and keep their renders below.
+  const { data } = useSuspenseQuery(transactionSettingsOptions({ workspaceId: workspaceIdNum }))
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
@@ -120,7 +175,7 @@ function TransactionSettingsPage() {
     )
   }
 
-  const settings = data.settings
+  const settings = data
   const showMethods = settings.canReadMethods || settings.canCreateMethod
   const showCategories = settings.canReadCategories || settings.canCreateCategory
 

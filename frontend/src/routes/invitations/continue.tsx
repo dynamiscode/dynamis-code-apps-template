@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, getRouteApi, Link, redirect } from '@tanstack/react-router'
 import { Alert } from '../../components/ui/alert'
 import { Button, buttonVariants } from '../../components/ui/button'
@@ -69,6 +69,18 @@ const LABELS: Record<Locale, Record<string, string>> = {
 
 const rootApi = getRouteApi('__root__')
 
+// QUERY-10/ROUTER-16 pattern (audit): outlet-local skeleton; root chrome
+// stays mounted while this route's loader/suspense settles.
+function RoutePending() {
+  return (
+    <div aria-busy="true" className="mx-auto max-w-xl p-6">
+      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <span className="sr-only">Loading…</span>
+    </div>
+  )
+}
+
 export const Route = createFileRoute('/invitations/continue')({
   // QUERY-17: critical page data, awaited via queryClient.query; a failed
   // load propagates to the error boundary as before.
@@ -79,6 +91,7 @@ export const Route = createFileRoute('/invitations/continue')({
     }
     return result
   },
+  pendingComponent: RoutePending,
   head: () => ({ meta: [{ title: 'Workspace invitation' }] }),
   component: InvitationContinuationPage,
 })
@@ -91,9 +104,10 @@ function useLabels() {
 
 function InvitationContinuationPage() {
   const loaderData = Route.useLoaderData()
-  // QUERY-08 (this route): same options the loader prefetched; a signed-out
-  // refetch keeps the loader-provided data, as before (loader redirects).
-  const { data: queryData } = useQuery(invitationContinuationOptions())
+  // QUERY-10: useSuspenseQuery over same options loader prefetched via
+  // queryClient.query (mandatory, awaited). Signed-out/invalid resolved
+  // values unchanged: refetch signed-out keeps loader data, as before.
+  const { data: queryData } = useSuspenseQuery(invitationContinuationOptions())
   const data = queryData && queryData.status !== 'signed-out' ? queryData : loaderData
   const labels = useLabels()
   const [unavailable, setUnavailable] = useState(false)

@@ -5,12 +5,13 @@ import { createFileRoute, getRouteApi, Link, notFound, redirect } from '@tanstac
 import { Button, buttonVariants } from '../../../../../components/ui/button'
 import { handleFileNativePost } from '../../../../../server/file-native'
 import { Input } from '../../../../../components/ui/input'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
 import {
   acknowledgeFileUpload,
   cancelFileUpload,
   fileVersionsOptions,
   uploadFileVersion,
+  type FileVersionsLoadResult,
 } from '../../../../../server/file-versions'
 
 type Locale = 'en' | 'es'
@@ -83,7 +84,20 @@ const LABELS: Record<Locale, Record<string, string>> = {
 
 const rootApi = getRouteApi('__root__')
 
+// ROUTER-16 pattern (audit): outlet-local skeleton; the root AppShell
+// chrome stays mounted while this route's loader/suspense settles.
+function RoutePending() {
+  return (
+    <div aria-busy="true" className="mx-auto max-w-xl p-6">
+      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <span className="sr-only">Loading…</span>
+    </div>
+  )
+}
+
 export const Route = createFileRoute('/workspaces/$workspaceId/files/$fileId/versions')({
+  pendingComponent: RoutePending,
   server: { handlers: { POST: ({ request, params }) => handleFileNativePost(request, params.workspaceId, params.fileId, 'versions') } },
   head: () => ({ meta: [{ title: 'File versions' }] }),
   loader: async ({ params, context }) => {
@@ -120,18 +134,56 @@ function FileVersionsNotFound() {
 function FileVersionsPage() {
   const loaderData = Route.useLoaderData()
   const params = Route.useParams()
-  // QUERY-08 (this route): same options the loader prefetched, so the
-  // dehydrated cache entry renders identically; loader data is only the
-  // pre-hydration fallback. Params stay the source of truth above.
-  // Invalid ids never fetch (loader already gates the page).
   const workspaceIdNum = Number(params.workspaceId)
-  const { data: queryData } = useQuery({
-    ...fileVersionsOptions({ workspaceId: workspaceIdNum, fileId: params.fileId }),
-    enabled: Number.isInteger(workspaceIdNum) && workspaceIdNum > 0 && params.fileId.length > 0,
-  })
-  // Loader already throws on signed-out/not-found; a client refetch that
-  // returns either keeps the loader page instead of widening past it.
-  const data = queryData && queryData.status !== 'signed-out' && queryData.status !== 'not-found' ? queryData : loaderData
+  // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
+  // invalid-id case branches to the loader-provided denied view here
+  // instead of querying. Valid ids render via FileVersionsContent,
+  // whose options the loader already prefetched through
+  // queryClient.query (mandatory, awaited).
+  if (!Number.isInteger(workspaceIdNum) || workspaceIdNum <= 0 || params.fileId.length === 0) {
+    return <FileVersionsStatusView data={loaderData} />
+  }
+  return <FileVersionsContent workspaceIdNum={workspaceIdNum} loaderData={loaderData} />
+}
+
+function FileVersionsStatusView({ data }: { data: FileVersionsLoadResult }) {
+  const rootData = rootApi.useLoaderData()
+  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const labels = LABELS[locale]
+  if (data.status === 'denied') {
+    return (
+      <main role="alert">
+        <h1 className="text-2xl font-bold">{labels.denied}</h1>
+        <p className="mt-2">{labels.deniedBody}</p>
+      </main>
+    )
+  }
+  return null
+}
+
+// Loader return type: signed-out/not-found throw in the loader, so the
+// loader-provided fallback is only ever ok|denied here.
+type FileVersionsLoaderData = Extract<FileVersionsLoadResult, { status: 'ok' | 'denied' }>
+
+function FileVersionsContent({ workspaceIdNum, loaderData }: { workspaceIdNum: number; loaderData: FileVersionsLoaderData }) {
+  const params = Route.useParams()
+  // QUERY-10: useSuspenseQuery over the same options the loader
+  // prefetched via queryClient.query (mandatory, awaited). Hydration-safe
+  // by construction: on SSR the loader await fills the dehydrated entry
+  // before hydration, and on client navigation the loader awaits the
+  // same key before this component commits — so the suspense read
+  // resolves synchronously in both paths and never suspends cold (no
+  // mismatch). Suspend-on-keychange can only occur if the cache entry
+  // is absent at commit (e.g. evicted), which the route
+  // pendingComponent above covers inside the shell. Params stay the
+  // source of truth above.
+  const { data: queryData } = useSuspenseQuery(
+    fileVersionsOptions({ workspaceId: workspaceIdNum, fileId: params.fileId }),
+  )
+  // Loader already throws on signed-out/not-found (ROUTER-14 unchanged);
+  // a client refetch that returns either keeps the loader page instead
+  // of widening past it, as before.
+  const data = queryData.status !== 'signed-out' && queryData.status !== 'not-found' ? queryData : loaderData
   const queryClient = useQueryClient()
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'

@@ -126,6 +126,13 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/engageme
 
 type PendingMove = { stage: EngagementStageItem; newKind: StageKind; beforeId: string; count: number }
 
+// FORM-22: reorder intent is submit meta (deletion.tsx precedent), not
+// form fields synced before submit. 'confirm' carries the pending move's
+// count snapshot; initial moves always send count 0 / confirmMove false.
+type ReorderMeta =
+  | { operation: 'reorder'; stageId: string; kind: StageKind; beforeId: string }
+  | { operation: 'confirm'; stageId: string; kind: StageKind; beforeId: string; count: number }
+
 function EngagementStagesPage() {
   const loaderData = Route.useLoaderData()
   const params = Route.useParams()
@@ -190,7 +197,7 @@ function EngagementStagesContent({ workspaceIdNum, loaderData }: { workspaceIdNu
 
   // FORM-18 array field does not fit reorder: the server RPC moves one stage
   // (stageId/kind/beforeId/snapshot/confirmMove/count) with a confirmation
-  // round-trip, so buttons sync these controlled form values then submit.
+  // round-trip, so buttons pass the move as submit meta then submit (FORM-22).
   const labelForm = useAppForm(busyFormOptions({
     busyKey: 'label', setBusy,
     defaultValues: { label: context?.label ?? '' },
@@ -259,23 +266,24 @@ function EngagementStagesContent({ workspaceIdNum, loaderData }: { workspaceIdNu
       }
     },
   })
-  // Busy key is the per-row stage id (set via submitReorder into value.stageId), which busyFormOptions' static key cannot express — keep manual set/clear (tokens revoke precedent).
+  // Busy key is the per-row stage id (from meta.stageId), which busyFormOptions' static key cannot express — keep manual set/clear (tokens revoke precedent).
   const reorderForm = useAppForm({
-    defaultValues: { stageId: '', kind: 'open', beforeId: '', confirmMove: false, count: 0 },
-    onSubmit: async ({ value }) => {
-      const stage = context?.stages.find((item) => item.id === value.stageId)
+    defaultValues: { confirmMove: false },
+    onSubmitMeta: { operation: 'reorder', stageId: '', kind: 'open', beforeId: '' } as ReorderMeta,
+    onSubmit: async ({ value, meta }) => {
+      const stage = context?.stages.find((item) => item.id === meta.stageId)
       if (!stage) { setError(labels.failure); return }
+      const confirming = meta.operation === 'confirm'
       clearNotice()
       setBusy(stage.id)
       try {
         const outcome = await reorderEngagementStages({
-          data: { workspaceId, stageId: stage.id, kind: value.kind as StageKind, beforeId: value.beforeId, snapshot: context?.snapshot ?? '', confirmMove: value.confirmMove, count: value.count, csrf },
+          data: { workspaceId, stageId: stage.id, kind: meta.kind, beforeId: meta.beforeId, snapshot: context?.snapshot ?? '', confirmMove: confirming ? value.confirmMove : false, count: confirming ? meta.count : 0, csrf },
         })
         if (outcome.status === 200 && outcome.result) {
           if (outcome.result.confirmationRequired) {
-            setPendingMove({ stage, newKind: value.kind as StageKind, beforeId: value.beforeId, count: outcome.result.count })
+            setPendingMove({ stage, newKind: meta.kind, beforeId: meta.beforeId, count: outcome.result.count })
             reorderForm.setFieldValue('confirmMove', false)
-            reorderForm.setFieldValue('count', outcome.result.count)
           } else {
             setPendingMove(null)
             setSaved(true)
@@ -298,13 +306,8 @@ function EngagementStagesContent({ workspaceIdNum, loaderData }: { workspaceIdNu
   const savingArchive = useSelector(archiveForm.store, (state) => state.isSubmitting)
   const savingReorder = useSelector(reorderForm.store, (state) => state.isSubmitting)
 
-  function submitReorder(stageId: string, kind: StageKind, beforeId: string, confirmMove: boolean, count: number) {
-    reorderForm.setFieldValue('stageId', stageId)
-    reorderForm.setFieldValue('kind', kind)
-    reorderForm.setFieldValue('beforeId', beforeId)
-    reorderForm.setFieldValue('confirmMove', confirmMove)
-    reorderForm.setFieldValue('count', count)
-    void reorderForm.handleSubmit()
+  function submitReorder(stageId: string, kind: StageKind, beforeId: string) {
+    void reorderForm.handleSubmit({ operation: 'reorder', stageId, kind, beforeId })
   }
 
   if (data.status === 'denied') {
@@ -532,7 +535,7 @@ function EngagementStagesContent({ workspaceIdNum, loaderData }: { workspaceIdNu
               method="post"
               action={stagesAction}
               aria-busy={savingReorder}
-              onSubmit={(event) => { event.preventDefault(); void reorderForm.handleSubmit() }}
+              onSubmit={(event) => { event.preventDefault(); const move = pendingMove; if (move) void reorderForm.handleSubmit({ operation: 'confirm', stageId: move.stage.id, kind: move.newKind, beforeId: move.beforeId, count: move.count }) }}
             >
               <input type="hidden" name="csrf" value={csrf} />
               <input type="hidden" name="locale" value={locale} />
@@ -591,14 +594,14 @@ function EngagementStagesContent({ workspaceIdNum, loaderData }: { workspaceIdNu
                               <Button
                                 type="button" variant="outline" className="min-h-11" disabled={busy !== null || index === 0}
                                 aria-label={`${labels.up}: ${stage.name}`}
-                                onClick={() => submitReorder(stage.id, kind, group[index - 1]?.id ?? '', false, 0)}
+                                onClick={() => submitReorder(stage.id, kind, group[index - 1]?.id ?? '')}
                               >
                                 {labels.up}
                               </Button>
                               <Button
                                 type="button" variant="outline" className="min-h-11" disabled={busy !== null || index === group.length - 1}
                                 aria-label={`${labels.down}: ${stage.name}`}
-                                onClick={() => submitReorder(stage.id, kind, group[index + 2]?.id ?? '', false, 0)}
+                                onClick={() => submitReorder(stage.id, kind, group[index + 2]?.id ?? '')}
                               >
                                 {labels.down}
                               </Button>
@@ -607,7 +610,7 @@ function EngagementStagesContent({ workspaceIdNum, loaderData }: { workspaceIdNu
                                   key={target}
                                   type="button" variant="ghost" className="min-h-11" disabled={busy !== null}
                                   aria-label={`${labels.moveTo} ${kindLabel(target)}: ${stage.name}`}
-                                  onClick={() => submitReorder(stage.id, target, '', false, 0)}
+                                  onClick={() => submitReorder(stage.id, target, '')}
                                 >
                                   {labels.moveTo} {kindLabel(target)}
                                 </Button>

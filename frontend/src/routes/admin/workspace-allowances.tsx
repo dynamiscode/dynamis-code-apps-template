@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, Link, redirect } from '@tanstack/react-router'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
 import { useServerFn } from '@tanstack/react-start'
 import { attestWorkspaceCreator, handleWorkspaceAllowanceNative, setWorkspaceAllowance, workspaceAllowancesOptions } from '../../server/workspace-allowances'
 import type { AttestWorkspaceCreatorRequest, SetWorkspaceAllowanceRequest, WorkspaceAllowanceResult, WorkspaceCreatorAccount } from '../../server/private-ui-types'
@@ -70,6 +70,18 @@ const LABELS: Record<Locale, Record<string, string>> = {
 const LOGIN_RETURN = '/login?return_to=%2Fadmin%2Fworkspace-allowances'
 const rootApi = getRouteApi('__root__')
 
+// ROUTER-16 pattern (audit): outlet-local skeleton; the root AppShell
+// chrome stays mounted while this route's loader/suspense settles.
+function RoutePending() {
+  return (
+    <div aria-busy="true" className="mx-auto max-w-xl p-6">
+      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <span className="sr-only">Loading…</span>
+    </div>
+  )
+}
+
 export const Route = createFileRoute('/admin/workspace-allowances')({
   head: () => ({ meta: [{ title: 'Workspace allowances' }] }),
   server: { handlers: { POST: ({ request }) => handleWorkspaceAllowanceNative(request) } },
@@ -81,17 +93,21 @@ export const Route = createFileRoute('/admin/workspace-allowances')({
     if (result.status === 'signed-out') throw redirect({ href: LOGIN_RETURN })
     return result
   },
+  pendingComponent: RoutePending,
   component: WorkspaceAllowancesPage,
 })
 
 function WorkspaceAllowancesPage() {
   const loaderData = Route.useLoaderData()
-  // QUERY-08 (this route): same options the loader prefetched, so the
-  // dehydrated cache entry renders identically; loader data is only the
-  // pre-hydration fallback. Local drafts stay untouched (QUERY-24
-  // candidate, not wired here).
-  const { data: queryData } = useQuery(workspaceAllowancesOptions())
-  const data = queryData ?? loaderData
+  // QUERY-10: useSuspenseQuery over the same options the loader prefetched
+  // via queryClient.query (mandatory, awaited). Hydration-safe: SSR
+  // dehydrated entry / client-nav loader await resolve synchronously at
+  // commit; any cold suspend is covered by pendingComponent inside the
+  // shell. 'signed-out' cannot arrive from the loader (it redirects), so
+  // a refetch returning it keeps the loader-provided view, as before.
+  // Local drafts stay untouched (QUERY-24 candidate, not wired here).
+  const { data: queryData } = useSuspenseQuery(workspaceAllowancesOptions())
+  const data = queryData.status !== 'signed-out' ? queryData : loaderData
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
@@ -109,8 +125,8 @@ function WorkspaceAllowancesPage() {
   const reviewRef = useRef<HTMLDivElement>(null)
   const deniedRef = useRef<HTMLDivElement>(null)
 
-  const accounts: WorkspaceCreatorAccount[] = data.status === 'ok' ? data.allowances.accounts : []
-  const incomplete = data.status === 'ok' ? data.allowances.incomplete : false
+  const accounts: WorkspaceCreatorAccount[] = data.status === 'ok' ? data.accounts : []
+  const incomplete = data.status === 'ok' ? data.incomplete : false
   const csrf = data.status === 'ok' ? (data.csrf ?? '') : ''
 
   // QUERY-21: JS-enhancement mutations over the existing server fns via

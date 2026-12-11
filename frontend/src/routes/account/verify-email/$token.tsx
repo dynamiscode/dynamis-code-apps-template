@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useSuspenseQuery } from '@tanstack/react-query'
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { completeEmailVerification, emailVerificationTokenOptions } from '../../../server/email-verification'
 import { Button } from '../../../components/ui/button'
@@ -7,10 +7,23 @@ import { Alert } from '../../../components/ui/alert'
 
 const unavailableMessage = 'The email verification link is invalid or expired. It may already have been used.'
 
+// QUERY-10/ROUTER-16 pattern (audit): outlet-local skeleton; root chrome
+// stays mounted while this route's loader/suspense settles.
+function RoutePending() {
+  return (
+    <div aria-busy="true" className="mx-auto max-w-xl p-6">
+      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <span className="sr-only">Loading…</span>
+    </div>
+  )
+}
+
 export const Route = createFileRoute('/account/verify-email/$token')({
   // QUERY-17: critical page data, awaited via queryClient.query; a failed
   // load propagates to the error boundary as before.
   loader: ({ params, context }) => context.queryClient.query(emailVerificationTokenOptions(params.token)),
+  pendingComponent: RoutePending,
   head: () => ({ meta: [{ title: 'Email verification' }] }),
   component: EmailVerificationPage,
 })
@@ -18,9 +31,10 @@ export const Route = createFileRoute('/account/verify-email/$token')({
 function EmailVerificationPage() {
   const loaderData = Route.useLoaderData()
   const { token } = Route.useParams()
-  // QUERY-08 (this route): same options the loader prefetched; loader data
-  // is only the pre-hydration fallback.
-  const { data: queryData } = useQuery(emailVerificationTokenOptions(token))
+  // QUERY-10: useSuspenseQuery over same options loader prefetched via
+  // queryClient.query (mandatory, awaited). Signed-out/invalid resolved
+  // values unchanged; loader data kept only as pre-hydration fallback.
+  const { data: queryData } = useSuspenseQuery(emailVerificationTokenOptions(token))
   const { valid } = queryData ?? loaderData
   if (!valid) {
     return <Unavailable />

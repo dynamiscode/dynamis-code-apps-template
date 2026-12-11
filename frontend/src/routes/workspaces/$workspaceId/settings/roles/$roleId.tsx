@@ -3,7 +3,7 @@ import { Checkbox } from '../../../../../components/ui/checkbox'
 import { Button, buttonVariants } from '../../../../../components/ui/button'
 import { Input } from '../../../../../components/ui/input'
 import { useEffect, useRef, useState } from 'react'
-import { Link, createFileRoute, getRouteApi } from '@tanstack/react-router'
+import { Link, createFileRoute, getRouteApi, useNavigate } from '@tanstack/react-router'
 import { useSelector } from '@tanstack/react-form'
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { useAppForm } from '../../../../../lib/app-form'
@@ -245,6 +245,7 @@ function RoleDetailContent({ workspaceIdNum, roleId: routeRoleId }: { workspaceI
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
   const queryClient = useQueryClient()
+  const navigate = useNavigate()
 
   const context: RoleDetailContext | null = data.status === 'ok' ? data.context : null
   const isCreate = context?.roleId === 'new'
@@ -280,7 +281,7 @@ function RoleDetailContent({ workspaceIdNum, roleId: routeRoleId }: { workspaceI
   const [busy, setBusy] = useState(false)
   const errorRef = useRef<HTMLDivElement>(null)
   const impactRef = useRef<HTMLHeadingElement>(null)
-  const allowExit = useRef(false)
+
 
   useEffect(() => { if (errorKind) errorRef.current?.focus() }, [errorKind])
   useEffect(() => { if (impact) impactRef.current?.focus() }, [impact])
@@ -289,7 +290,6 @@ function RoleDetailContent({ workspaceIdNum, roleId: routeRoleId }: { workspaceI
   useEffect(() => {
     if (!dirty) return
     const warn = (event: BeforeUnloadEvent) => {
-      if (allowExit.current) return
       event.preventDefault()
       event.returnValue = ''
     }
@@ -442,8 +442,7 @@ function RoleDetailContent({ workspaceIdNum, roleId: routeRoleId }: { workspaceI
         setSaved(true)
         await queryClient.invalidateQueries({ queryKey: ['role-detail', { workspaceId: workspaceIdNum, roleId }] })
       } else {
-        allowExit.current = true
-        window.location.assign(`${base}/settings/roles`)
+        await navigate({ to: '/workspaces/$workspaceId/settings/roles', params: { workspaceId: String(workspaceId) } })
       }
     } catch {
       setErrorKind('failure')

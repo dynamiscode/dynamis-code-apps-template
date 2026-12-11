@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useSelector } from '@tanstack/react-form'
-import { useQuery } from '@tanstack/react-query'
+import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { Alert } from '../../components/ui/alert'
 import { Textarea } from '../../components/ui/textarea'
@@ -13,10 +13,23 @@ const unavailableMessage = 'This form is unavailable. It may have been turned of
 const genericErrorMessage = 'Unable to send your message. Please try again.'
 const fieldOrder: FieldName[] = ['name', 'phone', 'email', 'notes', 'consent']
 
+// QUERY-10/ROUTER-16 pattern (audit): outlet-local skeleton; root chrome
+// stays mounted while this route's loader/suspense settles.
+function RoutePending() {
+  return (
+    <div aria-busy="true" className="mx-auto max-w-xl p-6">
+      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <span className="sr-only">Loading…</span>
+    </div>
+  )
+}
+
 export const Route = createFileRoute('/intake/$token')({
   // QUERY-17: critical page data, awaited via queryClient.query; a failed
   // load propagates to the error boundary as before.
   loader: ({ params, context }) => context.queryClient.query(publicIntakeOptions(params.token)),
+  pendingComponent: RoutePending,
   head: () => ({ meta: [{ title: 'Contact us' }] }),
   server: { handlers: { POST: ({ request, params }) => handlePublicIntakeNative(request, params.token) } },
   component: PublicIntakePage,
@@ -25,9 +38,10 @@ export const Route = createFileRoute('/intake/$token')({
 function PublicIntakePage() {
   const loaderData = Route.useLoaderData()
   const { token } = Route.useParams()
-  // QUERY-08 (this route): same options the loader prefetched; loader data
-  // is only the pre-hydration fallback.
-  const { data: queryData } = useQuery(publicIntakeOptions(token))
+  // QUERY-10: useSuspenseQuery over same options loader prefetched via
+  // queryClient.query (mandatory, awaited). Signed-out/invalid resolved
+  // values unchanged; loader data kept only as pre-hydration fallback.
+  const { data: queryData } = useSuspenseQuery(publicIntakeOptions(token))
   const { available, consentText } = queryData ?? loaderData
   if (!available) {
     return <Unavailable />

@@ -3,11 +3,12 @@ import { busyFormOptions, useAppForm } from '../../../../../lib/app-form'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
 import {
   checkWorkspacePaymentMethod,
   saveWorkspacePaymentMethod,
   workspacePaymentMethodsOptions,
+  type WorkspacePaymentMethodsView,
 } from '../../../../../server/payment-methods'
 import { handlePaymentMethodForm } from '../../../../../server/payment-methods-form'
 import type { WorkspacePaymentMethod } from '../../../../../server/private-ui-types'
@@ -60,6 +61,18 @@ const LABELS: Record<Locale, Record<string, string>> = {
 
 const rootApi = getRouteApi('__root__')
 
+// ROUTER-16 pattern (audit): outlet-local skeleton; the root AppShell
+// chrome stays mounted while this route's loader/suspense settles.
+function RoutePending() {
+  return (
+    <div aria-busy="true" className="mx-auto max-w-xl p-6">
+      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <span className="sr-only">Loading…</span>
+    </div>
+  )
+}
+
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/transactions/payment-methods')({
   head: () => ({ meta: [{ title: 'Payment methods' }] }),
   server: { handlers: { POST: ({ request, params }) => handlePaymentMethodForm(request, params.workspaceId) } },
@@ -77,22 +90,50 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/transact
     }
     return result
   },
+  pendingComponent: RoutePending,
   component: WorkspacePaymentMethodsPage,
 })
 
 function WorkspacePaymentMethodsPage() {
   const loaderData = Route.useLoaderData()
   const params = Route.useParams()
-  // QUERY-08 (this route): same options the loader prefetched, so the
-  // dehydrated cache entry renders identically; loader data is only the
-  // pre-hydration fallback. Invalid workspace ids never prefetched, so
-  // never query them either; their loader-provided denied renders as before.
   const routeWorkspaceId = Number(params.workspaceId)
-  const { data: queryData } = useQuery({
-    ...workspacePaymentMethodsOptions({ workspaceId: routeWorkspaceId }),
-    enabled: Number.isInteger(routeWorkspaceId) && routeWorkspaceId > 0,
-  })
-  const data = queryData ?? loaderData
+  // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
+  // invalid-id case (never prefetched by the loader) branches to the
+  // loader-provided denied view here instead of querying. Valid ids
+  // render via WorkspacePaymentMethodsContent, whose options the loader
+  // already prefetched through queryClient.query.
+  if (!Number.isInteger(routeWorkspaceId) || routeWorkspaceId <= 0) {
+    return <WorkspacePaymentMethodsStatusView data={loaderData} />
+  }
+  return <WorkspacePaymentMethodsContent workspaceIdNum={routeWorkspaceId} loaderData={loaderData} />
+}
+
+function WorkspacePaymentMethodsStatusView({ data }: { data: WorkspacePaymentMethodsView }) {
+  const rootData = rootApi.useLoaderData()
+  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const labels = LABELS[locale]
+  if (data.status === 'denied') {
+    return (
+      <main role="alert">
+        <h1 className="text-2xl font-bold">{labels.denied}</h1>
+        <p className="mt-2">{labels.deniedBody}</p>
+      </main>
+    )
+  }
+  return null
+}
+
+function WorkspacePaymentMethodsContent({ workspaceIdNum, loaderData }: { workspaceIdNum: number; loaderData: WorkspacePaymentMethodsView }) {
+  const params = Route.useParams()
+  // QUERY-10: useSuspenseQuery over the same options the loader prefetched
+  // via queryClient.query (mandatory, awaited), so SSR dehydrated entry /
+  // client-nav loader await resolve synchronously at commit; any cold
+  // suspend is covered by pendingComponent inside the shell. 'signed-out'
+  // cannot arrive from the loader (it redirects), so a refetch returning
+  // it keeps the loader-provided view, as before.
+  const { data: queryData } = useSuspenseQuery(workspacePaymentMethodsOptions({ workspaceId: workspaceIdNum }))
+  const data = queryData.status !== 'signed-out' ? queryData : loaderData
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
@@ -105,7 +146,7 @@ function WorkspacePaymentMethodsPage() {
   const [failedId, setFailedId] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
 
-  const context = data.status === 'ok' ? data.context : null
+  const context = data.status === 'ok' ? data : null
   const workspaceId = context ? context.workspaceId : Number(params.workspaceId)
   const csrf = data.status === 'ok' ? (data.csrf ?? '') : ''
 

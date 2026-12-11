@@ -4,7 +4,7 @@ import { Input } from '../../../../components/ui/input'
 import { Textarea } from '../../../../components/ui/textarea'
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react'
 import { useSelector } from '@tanstack/react-form'
-import { createFileRoute, getRouteApi, redirect, useBlocker } from '@tanstack/react-router'
+import { createFileRoute, getRouteApi, redirect, useBlocker, useNavigate } from '@tanstack/react-router'
 import { useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
 import { busyFormOptions, useAppForm } from '../../../../lib/app-form'
 import { getCookies } from '@tanstack/react-start/server'
@@ -149,6 +149,7 @@ function NewClientStatusView({ data }: { data: NewClientView }) {
 
 function NewClientContent({ workspaceIdNum, loaderData }: { workspaceIdNum: number; loaderData: NewClientView }) {
   const params = Route.useParams()
+  const navigate = useNavigate()
   // QUERY-10: useSuspenseQuery over the same options the loader prefetched
   // via queryClient.query (mandatory, awaited). 'signed-out' cannot arrive
   // from the loader (it redirects), so a refetch returning it keeps the
@@ -191,9 +192,10 @@ function NewClientContent({ workspaceIdNum, loaderData }: { workspaceIdNum: numb
           // Legacy destination: a readable client opens its detail page; a
           // write-only create (empty id, concealed by Go) lands on the
           // client write-result route.
-          window.location.href = client.id
-            ? `${clientsPath}/${encodeURIComponent(client.id)}`
-            : `${clientsPath}/result`
+          await navigate({
+            to: '/workspaces/$workspaceId/clients/$clientId',
+            params: { workspaceId: params.workspaceId, clientId: client.id || 'result' },
+          })
           return
         }
         if (outcome.problem) showProblem(outcome.problem.code, outcome.status, outcome.problem.fields)
@@ -261,7 +263,9 @@ function NewClientContent({ workspaceIdNum, loaderData }: { workspaceIdNum: numb
   function onCancel() {
     if (busy) return
     if (dirty) { setConfirmDiscard(true); return }
-    window.location.href = backHref
+    void navigate(canReadClients
+      ? { to: '/workspaces/$workspaceId/clients', params: { workspaceId: params.workspaceId } }
+      : { to: '/workspaces/$workspaceId', params: { workspaceId: params.workspaceId } })
   }
 
   function onDiscard(event: MouseEvent) {

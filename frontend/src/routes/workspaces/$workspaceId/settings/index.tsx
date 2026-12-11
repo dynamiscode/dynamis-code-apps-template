@@ -1,7 +1,6 @@
 import { createFileRoute, getRouteApi, Link, useRouterState } from '@tanstack/react-router'
-import type { WorkspaceSettingsLanding } from '../../../../server/private-ui-types'
-import { useQuery, type QueryClient } from '@tanstack/react-query'
-import { workspaceSettingsOptions } from '../../../../server/workspace-settings'
+import { useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
+import { workspaceSettingsOptions, type WorkspaceSettingsView } from '../../../../server/workspace-settings'
 
 type Locale = 'en' | 'es'
 type Feature = 'clients' | 'transactions' | 'files'
@@ -133,6 +132,18 @@ const LABELS: Record<Locale, Record<string, string>> = {
 
 const rootApi = getRouteApi('__root__')
 
+// ROUTER-16 pattern (audit): outlet-local skeleton; the root AppShell
+// chrome stays mounted while this route's loader/suspense settles.
+function RoutePending() {
+  return (
+    <div aria-busy="true" className="mx-auto max-w-xl p-6">
+      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <span className="sr-only">Loading…</span>
+    </div>
+  )
+}
+
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/')({
   loader: async ({ params, context }: { params: { workspaceId: string }; context: { queryClient: QueryClient } }) => {
     const workspaceId = Number(params.workspaceId)
@@ -140,19 +151,58 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/')({
     // QUERY-17: critical page data, await (no .catch noop); failure propagates to error boundary as before.
     return context.queryClient.query(workspaceSettingsOptions({ workspaceId }))
   },
+  pendingComponent: RoutePending,
   component: WorkspaceSettingsPage,
 })
 
 function WorkspaceSettingsPage() {
   const loaderData = Route.useLoaderData()
   const { workspaceId: workspaceIdParam } = Route.useParams()
-  // QUERY-08 (this route): same options the loader prefetched; loader data is only pre-hydration fallback. Invalid ids never prefetched, never query them; loader-provided denied renders as before.
   const routeWorkspaceId = Number(workspaceIdParam)
-  const { data: queryData } = useQuery({
-    ...workspaceSettingsOptions({ workspaceId: routeWorkspaceId }),
-    enabled: Number.isInteger(routeWorkspaceId) && routeWorkspaceId > 0,
-  })
-  const data = queryData ?? loaderData
+  // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
+  // invalid-id case (never prefetched by the loader) branches to the
+  // loader-provided denied view here instead of querying. Valid ids
+  // render via WorkspaceSettingsContent, whose options the loader already
+  // prefetched through queryClient.query.
+  if (!Number.isInteger(routeWorkspaceId) || routeWorkspaceId <= 0) {
+    return <WorkspaceSettingsStatusView data={loaderData} />
+  }
+  return <WorkspaceSettingsContent workspaceIdNum={routeWorkspaceId} />
+}
+
+function WorkspaceSettingsStatusView({ data }: { data: WorkspaceSettingsView }) {
+  const rootData = rootApi.useLoaderData()
+  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const labels = LABELS[locale]
+  if (data.status === 'signed-out') {
+    return (
+      <main>
+        <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
+        <p className="mt-2">
+          <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
+        </p>
+      </main>
+    )
+  }
+  if (data.status === 'denied') {
+    return (
+      <main role="alert">
+        <h1 className="text-2xl font-bold">{labels.denied}</h1>
+        <p className="mt-2">{labels.deniedBody}</p>
+      </main>
+    )
+  }
+  return null
+}
+
+function WorkspaceSettingsContent({ workspaceIdNum }: { workspaceIdNum: number }) {
+  // QUERY-10: useSuspenseQuery over the same options the loader prefetched
+  // via queryClient.query (mandatory, awaited), so SSR dehydrated entry /
+  // client-nav loader await resolve synchronously at commit; any cold
+  // suspend is covered by pendingComponent inside the shell.
+  // signed-out arrives here as a resolved value (loader does not redirect
+  // on this route) and keeps its render below, unchanged.
+  const { data } = useSuspenseQuery(workspaceSettingsOptions({ workspaceId: workspaceIdNum }))
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
@@ -177,7 +227,7 @@ function WorkspaceSettingsPage() {
     )
   }
 
-  const landing: WorkspaceSettingsLanding = data.landing
+  const landing = data
   const permissions = new Set(landing.permissions)
   const base = `/workspaces/${landing.workspaceId}`
   const visible = (section: Section): boolean => {

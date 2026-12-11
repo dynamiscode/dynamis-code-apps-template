@@ -1,7 +1,7 @@
 import { Alert } from '../../components/ui/alert'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, getRouteApi, Link, redirect, useRouter } from '@tanstack/react-router'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
 import { recoverableWorkspacesOptions, restoreRecoverableWorkspace } from '../../server/recoverable-workspaces'
 import type { RecoverableWorkspace } from '../../server/private-ui-types'
 import { Button, buttonVariants } from '../../components/ui/button'
@@ -49,7 +49,20 @@ const LOGIN_RETURN = '/login?return_to=%2Fworkspaces%2Frecoverable'
 const MFA_RETURN = '/mfa?return_to=%2Fworkspaces%2Frecoverable'
 const rootApi = getRouteApi('__root__')
 
+// ROUTER-16 pattern (audit): outlet-local skeleton; the root AppShell
+// chrome stays mounted while this route's loader/suspense settles.
+function RoutePending() {
+  return (
+    <div aria-busy="true" className="mx-auto max-w-xl p-6">
+      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <span className="sr-only">Loading…</span>
+    </div>
+  )
+}
+
 export const Route = createFileRoute('/workspaces/recoverable')({
+  pendingComponent: RoutePending,
   head: () => ({ meta: [{ title: 'Recover deleted workspaces' }] }),
   // QUERY-17: critical page data, awaited via queryClient.query; a failed
   // load propagates to the error boundary as before.
@@ -68,10 +81,19 @@ function formatDeadline(locale: Locale, iso: string): string {
 
 function RecoverablePage() {
   const loaderData = Route.useLoaderData()
-  // QUERY-08 (this route): same options the loader prefetched; a non-ok
-  // refetch keeps the loader-provided data, as before (loader redirects).
-  const { data: queryData } = useQuery(recoverableWorkspacesOptions())
-  const data = queryData?.status === 'ok' ? queryData : loaderData
+  // QUERY-10: useSuspenseQuery over the same options the loader
+  // prefetched via queryClient.query (mandatory, awaited). Hydration-safe
+  // by construction: on SSR the loader await fills the dehydrated entry
+  // before hydration, and on client navigation the loader awaits the
+  // same key before this component commits — so the suspense read
+  // resolves synchronously in both paths and never suspends cold (no
+  // mismatch). Suspend can only occur if the cache entry is absent at
+  // commit (e.g. evicted), which the route pendingComponent above
+  // covers inside the shell. signed-out/mfa-required never reach this
+  // component (the loader redirects first), so a non-ok refetch keeps
+  // the loader-provided ok data, as before.
+  const { data: queryData } = useSuspenseQuery(recoverableWorkspacesOptions())
+  const data = queryData.status === 'ok' ? queryData : loaderData
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]

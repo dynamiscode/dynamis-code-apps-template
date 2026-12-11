@@ -44,8 +44,16 @@ export const loadWorkspacePaymentMethods = createServerFn({ method: 'GET' }).mid
     }
   })
 
-// QUERY-07/14: shared key+fn for loader prefetch and component useQuery.
-// Server identity is workspaceId only: verified loader input is
+// QUERY-11: component-facing shape after select. Cache stores raw load
+// result; select derives this on every read (loader query() and
+// useSuspenseQuery alike), so server and client render the same view.
+export type WorkspacePaymentMethodsView =
+  | { status: 'ok'; workspaceId: number; canRead: boolean; canCreate: boolean; canUpdate: boolean; methods: WorkspacePaymentMethodsContext['methods']; csrf: string | null }
+  | { status: 'signed-out' }
+  | { status: 'denied' }
+
+// QUERY-07/14/17: shared key+fn for loader prefetch and component suspense
+// read. Server identity is workspaceId only: verified loader input is
 // { workspaceId } with no validateSearch/filters/page, so no filter or
 // page identity exists to add. Key holds no session/CSRF/token values.
 export function workspacePaymentMethodsOptions(query: { workspaceId: number }) {
@@ -55,6 +63,8 @@ export function workspacePaymentMethodsOptions(query: { workspaceId: number }) {
     staleTime: 0,
     queryKey: ['workspace-payment-methods', { workspaceId: query.workspaceId }] as const,
     queryFn: () => loadWorkspacePaymentMethods({ data: { workspaceId: query.workspaceId } }),
+    select: (result): WorkspacePaymentMethodsView =>
+      result.status === 'ok' ? { status: 'ok', ...result.context, csrf: result.csrf } : result,
   })
 }
 

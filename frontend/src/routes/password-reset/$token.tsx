@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useSelector } from '@tanstack/react-form'
-import { useQuery } from '@tanstack/react-query'
+import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { z } from 'zod'
 import { Alert } from '../../components/ui/alert'
@@ -30,12 +30,25 @@ const passwordResetSearchSchema = z.object({
   state: z.string().catch('').prefault(''),
 })
 
+// QUERY-10/ROUTER-16 pattern (audit): outlet-local skeleton; root chrome
+// stays mounted while this route's loader/suspense settles.
+function RoutePending() {
+  return (
+    <div aria-busy="true" className="mx-auto max-w-xl p-6">
+      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <span className="sr-only">Loading…</span>
+    </div>
+  )
+}
+
 export const Route = createFileRoute('/password-reset/$token')({
   validateSearch: passwordResetSearchSchema,
   server: { handlers: { POST: ({ request, params }) => handlePasswordResetTokenForm(request, params.token) } },
   // QUERY-17: critical page data, awaited via queryClient.query; a failed
   // load propagates to the error boundary as before.
   loader: ({ params, context }) => context.queryClient.query(passwordResetTokenOptions(params.token)),
+  pendingComponent: RoutePending,
   head: () => ({ meta: [{ title: 'Choose a new password' }] }),
   component: PasswordResetTokenPage,
 })
@@ -43,9 +56,10 @@ export const Route = createFileRoute('/password-reset/$token')({
 function PasswordResetTokenPage() {
   const loaderData = Route.useLoaderData()
   const { token } = Route.useParams()
-  // QUERY-08 (this route): same options the loader prefetched; loader data
-  // is only the pre-hydration fallback.
-  const { data: queryData } = useQuery(passwordResetTokenOptions(token))
+  // QUERY-10: useSuspenseQuery over same options loader prefetched via
+  // queryClient.query (mandatory, awaited). Signed-out/invalid resolved
+  // values unchanged; loader data kept only as pre-hydration fallback.
+  const { data: queryData } = useSuspenseQuery(passwordResetTokenOptions(token))
   const { valid } = queryData ?? loaderData
   const { state } = Route.useSearch()
   if (!valid || state === 'unavailable') {

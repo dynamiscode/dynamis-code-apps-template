@@ -4,7 +4,7 @@ import { NativeSelect } from '../../../../components/ui/native-select'
 import { Textarea } from '../../../../components/ui/textarea'
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react'
 import { useSelector } from '@tanstack/react-form'
-import { createFileRoute, getRouteApi, redirect, useBlocker } from '@tanstack/react-router'
+import { createFileRoute, getRouteApi, redirect, useBlocker, useNavigate } from '@tanstack/react-router'
 import { useQuery, useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
 import { z } from 'zod'
 import { useAsyncDebouncer } from '@tanstack/react-pacer'
@@ -148,6 +148,7 @@ function NewEngagementStatusView({ data }: { data: NewEngagementView }) {
 
 function NewEngagementContent({ workspaceIdNum, loaderData }: { workspaceIdNum: number; loaderData: NewEngagementView }) {
   const params = Route.useParams()
+  const navigate = useNavigate()
   const search = Route.useSearch()
   // QUERY-10: useSuspenseQuery over the same options the loader prefetched
   // via queryClient.query (mandatory, awaited). 'signed-out' cannot arrive
@@ -203,9 +204,9 @@ function NewEngagementContent({ workspaceIdNum, loaderData }: { workspaceIdNum: 
           // Canonical detail route (DCS-421); a write-only create (empty id,
           // concealed by Go) lands on the workspace home, matching the
           // legacy 204 result destination.
-          window.location.href = engagement.id
-            ? `${engagementsPath}/${encodeURIComponent(engagement.id)}`
-            : workspacePath
+          await navigate(engagement.id
+            ? { to: '/workspaces/$workspaceId/engagements/$engagementId', params: { workspaceId: params.workspaceId, engagementId: engagement.id } }
+            : { to: '/workspaces/$workspaceId', params: { workspaceId: params.workspaceId } })
           return
         }
         if (outcome.problem) showProblem(outcome.problem.code, outcome.status, outcome.problem.fields)
@@ -332,7 +333,7 @@ function NewEngagementContent({ workspaceIdNum, loaderData }: { workspaceIdNum: 
   function onCancel() {
     if (busy) return
     if (dirty) { setConfirmDiscard(true); return }
-    window.location.href = backHref
+    void navigate({ to: '/workspaces/$workspaceId/engagements', params: { workspaceId: params.workspaceId } })
   }
 
   function onDiscard(event: MouseEvent) {

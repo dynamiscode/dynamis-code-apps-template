@@ -1,7 +1,7 @@
 import { useRef, useState, type KeyboardEvent } from 'react'
 import { useSelector } from '@tanstack/react-form'
 import { z } from 'zod'
-import { Link, createFileRoute, redirect } from '@tanstack/react-router'
+import { Link, createFileRoute, redirect, useNavigate } from '@tanstack/react-router'
 import { Alert } from '../components/ui/alert'
 import { useAppForm } from '../lib/app-form'
 import { Input } from '../components/ui/input'
@@ -80,6 +80,7 @@ export const Route = createFileRoute('/')({
 })
 
 function WorkspaceSelection() {
+  const navigate = useNavigate()
   const { shell, csrf } = Route.useLoaderData()
   const { workspaces: workspacesParam } = Route.useSearch()
   const locale: Locale = shell.user.locale === 'es' ? 'es' : 'en'
@@ -96,7 +97,7 @@ function WorkspaceSelection() {
       try {
         const result = await createWorkspace({ data: { name: value.name.trim(), locale, csrf } })
         if (result.status === 'ok') {
-          window.location.href = `/workspaces/${result.workspaceId}`
+          await navigate({ to: '/workspaces/$workspaceId', params: { workspaceId: String(result.workspaceId) } })
           return
         }
         setError(result.detail || labels.createFailed!)

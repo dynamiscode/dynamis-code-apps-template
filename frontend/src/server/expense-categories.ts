@@ -44,8 +44,16 @@ export const loadExpenseCategories = createServerFn({ method: 'GET' }).middlewar
     }
   })
 
-// QUERY-07/14: shared key+fn for loader prefetch and component useQuery.
-// Server identity is workspaceId only: verified loader input is
+// QUERY-11: component-facing shape after select. Cache stores raw load
+// result; select derives this on every read (loader query() and
+// useSuspenseQuery alike), so server and client render the same view.
+export type ExpenseCategoriesView =
+  | { status: 'ok'; workspaceId: number; canRead: boolean; canCreate: boolean; canUpdate: boolean; canArchive: boolean; categories: ExpenseCategoriesContext['categories']; csrf: string | null }
+  | { status: 'signed-out' }
+  | { status: 'denied' }
+
+// QUERY-07/14/17: shared key+fn for loader prefetch and component suspense
+// read. Server identity is workspaceId only: verified loader input is
 // { workspaceId } with no validateSearch/filters/page, so no filter or
 // page identity exists to add. Key holds no session/CSRF/token values.
 export function expenseCategoriesOptions(query: { workspaceId: number }) {
@@ -55,6 +63,8 @@ export function expenseCategoriesOptions(query: { workspaceId: number }) {
     staleTime: 0,
     queryKey: ['expense-categories', { workspaceId: query.workspaceId }] as const,
     queryFn: () => loadExpenseCategories({ data: { workspaceId: query.workspaceId } }),
+    select: (result): ExpenseCategoriesView =>
+      result.status === 'ok' ? { status: 'ok', ...result.context, csrf: result.csrf } : result,
   })
 }
 

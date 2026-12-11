@@ -7,7 +7,7 @@ import { Textarea } from '../../../../components/ui/textarea'
 import { useEffect, useRef, useState } from 'react'
 import { useAppForm } from '../../../../lib/app-form'
 import { createFileRoute, getRouteApi, Link, notFound, redirect } from '@tanstack/react-router'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
 import { z } from 'zod'
 import {
   addClientTimelineEntry,
@@ -102,7 +102,20 @@ const clientDetailSearchSchema = z.object({
   timeline_page: z.string().transform((value) => Number(value)).pipe(z.union([z.number().positive(), z.literal(Infinity)])).catch(1).prefault('1'),
 })
 
+// ROUTER-16 pattern (audit): outlet-local skeleton; the root AppShell
+// chrome stays mounted while this route's loader/suspense settles.
+function RoutePending() {
+  return (
+    <div aria-busy="true" className="mx-auto max-w-xl p-6">
+      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <span className="sr-only">Loading…</span>
+    </div>
+  )
+}
+
 export const Route = createFileRoute('/workspaces/$workspaceId/clients/$clientId')({
+  pendingComponent: RoutePending,
   validateSearch: clientDetailSearchSchema,
   loaderDeps: ({ search }) => ({ timelinePage: search.timeline_page }),
   loader: async ({ params, deps, context }) => {
@@ -172,15 +185,26 @@ function ClientDetailPage() {
   const loaderData = Route.useLoaderData()
   const params = Route.useParams()
   const search = Route.useSearch()
-  // QUERY-08 (this route): same options the loader prefetched, so the
-  // dehydrated cache entry renders identically; loader data is only the
-  // pre-hydration fallback. Params + timeline_page search stay the source
-  // of truth above. No keepPreviousData: switching clientId must never
-  // flash the previous client's data/forms.
-  const { data: queryData } = useQuery(
+  // QUERY-10: useSuspenseQuery over the same options the loader prefetched
+  // via queryClient.query (mandatory, awaited). Hydration-safe by
+  // construction: on SSR the loader await fills the dehydrated entry before
+  // hydration, and on client navigation the loader awaits the same key
+  // (workspaceId + clientId + validated timeline_page) before this
+  // component commits — so the suspense read resolves synchronously in
+  // both paths and never suspends cold (no mismatch). Suspend-on-page-
+  // change can only occur if the cache entry is absent at commit (e.g.
+  // evicted), which the route pendingComponent above covers inside the
+  // shell. Signed-out/denied never reach this component (the loader
+  // throws redirect/notFound first — ROUTER-14 unchanged), so loaderData
+  // — the same query() result, narrowed to ok — stays only as the type
+  // fallback for unreachable non-ok refetch values; it is never a cold
+  // read. No keepPreviousData: switching clientId must never flash the
+  // previous client's data/forms. Params + timeline_page search stay
+  // the source of truth above.
+  const { data: queryData } = useSuspenseQuery(
     clientDetailOptions({ workspaceId: Number(params.workspaceId), clientId: params.clientId, timelinePage: search.timeline_page }),
   )
-  const data = queryData ?? loaderData
+  const data = queryData.status === 'ok' ? queryData : loaderData
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]

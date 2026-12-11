@@ -31,7 +31,7 @@ import {
   type SortingState,
 } from '@tanstack/react-table'
 import { resolveUpdater } from '../../../lib/server-table'
-import { useWindowVirtualizer } from '@tanstack/react-virtual'
+import { useWindowVirtualizer, type VirtualItem } from '@tanstack/react-virtual'
 
 // Catalog is the only client-processed list (TABLE-02): the loader returns
 // every entry, so filtering (status) and sorting (name/duration) run in the
@@ -672,6 +672,12 @@ function CatalogDeniedView() {
   )
 }
 
+// VIRTUAL-17: single-slot scroll snapshot for the >500 virtualized table.
+// Written only from client effects/onChange (never during SSR render), so
+// it is always null on the server and cannot leak across requests.
+type CatalogVirtualSnapshot = { key: string; measurements: VirtualItem[]; offset: number }
+let catalogVirtualSnapshot: CatalogVirtualSnapshot | null = null
+
 function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
   const params = Route.useParams()
   const search = Route.useSearch()
@@ -847,6 +853,19 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
   // untouched. Risk accepted by the gate: off-screen rows leave the DOM, so
   // browser find-in-page and print see only the rendered slice + spacers.
   const virtualActive = hydrated && visible.length > 500
+  // VIRTUAL-17: same-entry-set identity (workspace + ordered ids) gates
+  // restore; any filter/sort/workspace change mismatches and the
+  // virtualizer falls back to estimates. Index-keyed measurements are
+  // only valid under this exact ordering, hence the ordered id list.
+  const virtualEntryKey = virtualActive
+    ? `${routeWorkspaceId}:${visible.map((entry) => entry.id).join(',')}`
+    : null
+  const restoredSnapshot =
+    virtualEntryKey !== null && catalogVirtualSnapshot?.key === virtualEntryKey
+      ? catalogVirtualSnapshot
+      : null
+  const virtualKeyRef = useRef<string | null>(null)
+  virtualKeyRef.current = virtualEntryKey
   const rowVirtualizer = useWindowVirtualizer({
     count: visible.length,
     estimateSize: () => 68,
@@ -854,7 +873,30 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
     scrollMargin,
     enabled: virtualActive,
     useFlushSync: false,
+    initialMeasurementsCache: restoredSnapshot?.measurements ?? [],
+    initialOffset: restoredSnapshot?.offset ?? 0,
+    onChange: (instance) => {
+      const key = virtualKeyRef.current
+      if (!key) return
+      const measurements = instance.takeSnapshot()
+      if (measurements.length > 0) {
+        catalogVirtualSnapshot = { key, measurements, offset: instance.scrollOffset ?? 0 }
+      }
+    },
   })
+  // VIRTUAL-17: final capture on unmount. Keychange snapshots come from
+  // the onChange capture above, tagged with the key current at capture
+  // time (a cleanup-time capture would already see the new count).
+  useEffect(() => {
+    return () => {
+      const key = virtualKeyRef.current
+      if (!key) return
+      const measurements = rowVirtualizer.takeSnapshot()
+      if (measurements.length > 0) {
+        catalogVirtualSnapshot = { key, measurements, offset: rowVirtualizer.scrollOffset ?? 0 }
+      }
+    }
+  }, [rowVirtualizer])
   useEffect(() => {
     if (!virtualActive) return
     const measure = () => {

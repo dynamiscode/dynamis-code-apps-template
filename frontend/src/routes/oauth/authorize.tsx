@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useSelector } from '@tanstack/react-form'
 import { createFileRoute, getRouteApi, Link, redirect } from '@tanstack/react-router'
-import { useQuery } from '@tanstack/react-query'
+import { useSuspenseQuery } from '@tanstack/react-query'
 import { z } from 'zod'
 import { Alert } from '../../components/ui/alert'
 import { buttonVariants } from '../../components/ui/button'
@@ -108,6 +108,18 @@ const oauthAuthorizeSearchSchema = z.object({
   state: z.string().optional().catch(undefined).prefault(undefined),
 })
 
+// QUERY-10/ROUTER-16 pattern (audit): outlet-local skeleton; root chrome
+// stays mounted while this route's loader/suspense settles.
+function RoutePending() {
+  return (
+    <div aria-busy="true" className="mx-auto max-w-xl p-6">
+      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <span className="sr-only">Loading…</span>
+    </div>
+  )
+}
+
 export const Route = createFileRoute('/oauth/authorize')({
   validateSearch: oauthAuthorizeSearchSchema,
   loaderDeps: ({ search }) => ({ search }),
@@ -120,6 +132,7 @@ export const Route = createFileRoute('/oauth/authorize')({
     }
     return result
   },
+  pendingComponent: RoutePending,
   head: () => ({ meta: [{ title: 'Authorize MCP client' }] }),
   component: OAuthAuthorizePage,
 })
@@ -139,9 +152,11 @@ function StatePage({ title, text, home, alert }: { title: string; text: string; 
 function OAuthAuthorizePage() {
   const loaderData = Route.useLoaderData()
   const search = Route.useSearch()
-  // QUERY-08 (this route): same options the loader prefetched; a signed-out
-  // refetch keeps the loader-provided data, as before (loader redirects).
-  const { data: queryData } = useQuery(oauthAuthorizeOptions(search))
+  // QUERY-10: useSuspenseQuery over same options loader prefetched via
+  // queryClient.query (mandatory, awaited; key carries search identity).
+  // Signed-out/invalid resolved values unchanged: refetch signed-out
+  // keeps loader data, as before.
+  const { data: queryData } = useSuspenseQuery(oauthAuthorizeOptions(search))
   const data = queryData && queryData.status !== 'signed-out' ? queryData : loaderData
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
