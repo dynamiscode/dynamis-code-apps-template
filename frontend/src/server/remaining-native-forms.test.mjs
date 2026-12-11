@@ -14,6 +14,8 @@ const state = {
   clientStatus: 200,
   clientCode: '',
   clientFields: undefined,
+  reorderMode: 'ok',
+  archiveStatus: 200,
 }
 
 const problem = (status, code, extra = {}) => Response.json({ code, detail: 'Problem', ...extra }, { status })
@@ -61,17 +63,25 @@ mock.module('./private-ui', () => ({
     if (path.endsWith('/settings/engagement-stages/label')) {
       return state.labelStatus === 200 ? Response.json({}, { status: 200 }) : problem(state.labelStatus, 'stage-label-invalid')
     }
+    if (path.endsWith('/settings/engagement-stages/reorder') && method === 'POST') {
+      if (state.reorderMode === 'confirm') return Response.json({ confirmationRequired: true, count: 3 }, { status: 200 })
+      if (state.reorderMode === 'stale') return problem(409, 'engagement-stages-stale')
+      return Response.json({}, { status: 200 })
+    }
+    if (path.includes('/settings/engagement-stages/') && path.endsWith('/archive') && method === 'POST') {
+      return state.archiveStatus === 200 ? Response.json({}, { status: 200 }) : problem(state.archiveStatus, 'archive-confirmation-required')
+    }
     if (path.endsWith('/settings/engagement-stages') && method === 'POST') {
       return state.stageStatus === 201 ? Response.json({}, { status: 201 }) : problem(state.stageStatus, state.stageCode)
     }
     if (path.endsWith('/settings/engagement-stages') && method === 'GET') {
-      return Response.json({ workspaceId: 1, label: '', canCreate: true, canUpdate: true, canArchive: true, canManageLabel: true, stages: [], snapshot: 'snap' })
+      return Response.json({ workspaceId: 1, label: '', canCreate: true, canUpdate: true, canArchive: true, canManageLabel: true, stages: [{ id: 's1', name: 'Discovery', kind: 'open', archived: false }, { id: 's2', name: 'Proposal', kind: 'open', archived: false }], snapshot: 'snap-fresh' })
     }
     if (path.includes('/clients/') && path.endsWith('/detail') && method === 'GET') {
       return Response.json({
         workspaceId: 1, locale: 'en',
         client: { id: 'c1', displayName: 'Ada', email: 'ada@example.test', phone: '123', notes: 'note', possibleDuplicate: false, version: state.clientVersion, createdAt: '', updatedAt: '' },
-        canUpdate: true, canArchive: true, canRestore: false, canManageFields: false, customValuesVisible: true,
+        canUpdate: true, canArchive: true, canRestore: true, canManageFields: false, customValuesVisible: true,
         customValues: [{ fieldId: 'f1', label: 'Tier', type: 'single_choice', value: 'basic', displayValue: 'Basic', choices: [{ value: 'basic', label: 'Basic' }, { value: 'pro', label: 'Pro' }] }],
         timeline: [{ id: 't1', type: 'note', channel: '', text: 'first', authorEmail: 'a@example.test', createdAt: '2026-01-01T00:00:00Z' }],
         timelinePage: 1, timelineHasMore: false, engagementsEnabled: false, engagements: [], hasOpenStage: false, canCreateEngagement: false, canReadStages: false,
@@ -79,6 +89,7 @@ mock.module('./private-ui', () => ({
     }
     if (path.includes('/clients/') && method === 'POST') {
       if (path.endsWith('/timeline')) return state.timelineStatus === 201 ? Response.json({}, { status: 201 }) : problem(state.timelineStatus, 'timeline-invalid', { fields: state.clientFields })
+      if (path.endsWith('/archive') || path.endsWith('/unarchive')) return state.archiveStatus === 200 ? Response.json({}, { status: 200 }) : problem(state.archiveStatus, 'client-failure')
       return state.clientStatus === 200 ? Response.json({}, { status: 200 }) : problem(state.clientStatus, state.clientCode, { fields: state.clientFields })
     }
     if (path === '/_internal/ui/v1/intake/check') return Response.json({ available: true, consentText: 'I agree' })
@@ -120,6 +131,8 @@ beforeEach(() => {
   state.timelineStatus = 201
   state.intakeSubmitStatus = 200
   state.clientVersion = 3
+  state.reorderMode = 'ok'
+  state.archiveStatus = 200
 })
 
 const guards = [
@@ -230,6 +243,43 @@ describe('engagement stages native', () => {
     expect(invalid.status).toBe(422)
     expect(await invalid.text()).toContain('Draft stage')
   })
+
+  test('reorder saves, group move requires confirmation, stale retry uses fresh snapshot', async () => {
+    const reordered = await handleEngagementStagesNative(request('/x', { operation: 'reorder', stageId: 's2', kind: 'open', beforeId: 's1', snapshot: 'snap-fresh', confirmMove: 'false', count: '0' }), '1')
+    expect(reordered.status).toBe(303)
+    expect(JSON.parse(calls.at(-1).body)).toMatchObject({ stageId: 's2', kind: 'open', beforeId: 's1', confirmMove: false })
+
+    state.reorderMode = 'confirm'
+    const confirm = await handleEngagementStagesNative(request('/x', { operation: 'reorder', stageId: 's1', kind: 'won', beforeId: '', snapshot: 'snap-fresh', confirmMove: 'false', count: '0' }), '1')
+    expect(confirm.status).toBe(200)
+    const confirmHtml = await confirm.text()
+    expect(confirmHtml).toContain('Confirm stage group change')
+    expect(confirmHtml).toContain('name="count" value="3"')
+    expect(confirmHtml).toContain('value="snap-fresh"')
+
+    state.reorderMode = 'ok'
+    const confirmed = await handleEngagementStagesNative(request('/x', { operation: 'reorder', stageId: 's1', kind: 'won', beforeId: '', snapshot: 'snap-fresh', confirmMove: 'true', count: '3', confirm: 'yes' }), '1')
+    expect(confirmed.status).toBe(303)
+    expect(JSON.parse(calls.at(-1).body)).toMatchObject({ confirmMove: true, count: 3 })
+
+    state.reorderMode = 'stale'
+    const stale = await handleEngagementStagesNative(request('/x', { operation: 'reorder', stageId: 's2', kind: 'open', beforeId: 's1', snapshot: 'snap-old', confirmMove: 'false', count: '0' }), '1')
+    expect(stale.status).toBe(409)
+    const staleHtml = await stale.text()
+    expect(staleHtml).toContain('name="snapshot" value="snap-fresh"')
+    expect(staleHtml).not.toContain('snap-old')
+    state.reorderMode = 'ok'
+  })
+
+  test('archive requires confirmation then saves', async () => {
+    const unconfirmed = await handleEngagementStagesNative(request('/x', { operation: 'archive', stageId: 's1' }), '1')
+    expect(unconfirmed.status).toBe(422)
+    expect(await unconfirmed.text()).toContain('Confirm the consequences before archiving this stage.')
+
+    const archived = await handleEngagementStagesNative(request('/x', { operation: 'archive', stageId: 's1', confirm: 'yes' }), '1')
+    expect(archived.status).toBe(303)
+    expect(JSON.parse(calls.at(-1).body)).toEqual({ confirm: true })
+  })
 })
 
 describe('client detail native', () => {
@@ -268,6 +318,22 @@ describe('client detail native', () => {
     expect(saved.status).toBe(303)
     expect(saved.headers.get('location')).toBe('/workspaces/1/clients/c1#client-timeline-heading')
     expect(JSON.parse(calls.at(-1).body)).toEqual({ type: 'call', channel: '', text: 'Called', correctsId: null })
+  })
+
+  test('archive requires confirmation; unarchive saves without version', async () => {
+    const unconfirmed = await handleClientDetailNative(request('/x', { operation: 'archive' }), '1', 'c1')
+    expect(unconfirmed.status).toBe(422)
+    expect(await unconfirmed.text()).toContain('Archive this client?')
+
+    const archived = await handleClientDetailNative(request('/x', { operation: 'archive', confirm: 'yes' }), '1', 'c1')
+    expect(archived.status).toBe(303)
+    expect(archived.headers.get('location')).toBe('/workspaces/1/clients/c1')
+    expect(calls.at(-1).path).toContain('/archive')
+    expect(JSON.parse(calls.at(-1).body)).toEqual({})
+
+    const restored = await handleClientDetailNative(request('/x', { operation: 'unarchive' }), '1', 'c1')
+    expect(restored.status).toBe(303)
+    expect(calls.at(-1).path).toContain('/unarchive')
   })
 })
 

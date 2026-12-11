@@ -115,7 +115,7 @@ accessibility-smoke:
 browser-smoke: accessibility-smoke webmcp-smoke starter-webmcp-smoke browser-regression
 
 browser-regression:
-	go test -tags browser -count=1 -timeout 10m ./internal/ssrtest -run '^TestSSR(EmailProviderValidationWithoutJavaScript|InvitationDraftRecovery|InvitationProofNative|PasswordResetNative|SetupWizard|SignInNative|WorkspaceSettingsNative)$$'
+	go test -tags browser -count=1 -timeout 10m ./internal/ssrtest -run '^TestSSR(EmailProviderValidationWithoutJavaScript|InvitationDraftRecovery|InvitationProofNative|PasswordResetNative|RemainingNativeFormsNoJavaScript|SetupWizard|SignInNative|WorkspaceSettingsNative)$$'
 
 browser-compile-check:
 	@set -e; for package in ./cmd/browsersmoke ./cmd/webmcpfixture ./internal/ssrtest; do \

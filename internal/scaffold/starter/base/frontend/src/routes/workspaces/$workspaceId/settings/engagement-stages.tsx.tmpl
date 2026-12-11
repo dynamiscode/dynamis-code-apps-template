@@ -141,6 +141,7 @@ function EngagementStagesPage() {
   const workspaceId = context ? context.workspaceId : Number(params.workspaceId)
   const csrf = data.status === 'ok' ? (data.csrf ?? '') : ''
   const engagementsHref = `/workspaces/${encodeURIComponent(params.workspaceId)}/engagements`
+  const stagesAction = `/workspaces/${encodeURIComponent(params.workspaceId)}/settings/engagement-stages`
   const stages = context?.stages ?? []
   const hasArchived = stages.some((stage) => stage.archived)
   const visible = stages.filter((stage) => stage.archived === showArchived)
@@ -270,6 +271,53 @@ function EngagementStagesPage() {
     'aria-describedby': error !== null && errorTarget === target ? 'engagement-stage-error' : undefined,
   })
   const kindLabel = (kind: string) => labels[kind] ?? kind
+  const nativeHidden = (operation: string, extra: Record<string, string>) => (
+    <>
+      <input type="hidden" name="csrf" value={csrf} />
+      <input type="hidden" name="locale" value={locale} />
+      <input type="hidden" name="operation" value={operation} />
+      {Object.entries(extra).map(([name, value]) => (
+        <input key={name} type="hidden" name={name} value={value} />
+      ))}
+    </>
+  )
+  const nativeStageForms = (stage: EngagementStageItem, kind: StageKind, index: number, group: EngagementStageItem[]) => (
+    <noscript>
+      {context?.canUpdate ? (
+        <div className="mt-3 flex flex-wrap gap-2">
+          {index > 0 ? (
+            <form method="post" action={stagesAction}>
+              {nativeHidden('reorder', { stageId: stage.id, kind, beforeId: group[index - 1]?.id ?? '', snapshot: context.snapshot, confirmMove: 'false', count: '0' })}
+              <button type="submit" className="min-h-11" aria-label={`${labels.up}: ${stage.name}`}>{labels.up}</button>
+            </form>
+          ) : null}
+          {index < group.length - 1 ? (
+            <form method="post" action={stagesAction}>
+              {nativeHidden('reorder', { stageId: stage.id, kind, beforeId: group[index + 2]?.id ?? '', snapshot: context.snapshot, confirmMove: 'false', count: '0' })}
+              <button type="submit" className="min-h-11" aria-label={`${labels.down}: ${stage.name}`}>{labels.down}</button>
+            </form>
+          ) : null}
+          {KINDS.filter((target) => target !== kind).map((target) => (
+            <form key={target} method="post" action={stagesAction}>
+              {nativeHidden('reorder', { stageId: stage.id, kind: target, beforeId: '', snapshot: context.snapshot, confirmMove: 'false', count: '0' })}
+              <button type="submit" className="min-h-11" aria-label={`${labels.moveTo} ${kindLabel(target)}: ${stage.name}`}>{labels.moveTo} {kindLabel(target)}</button>
+            </form>
+          ))}
+        </div>
+      ) : null}
+      {context?.canArchive ? (
+        <details className="mt-3">
+          <summary>{labels.archive} {stage.name}</summary>
+          <form method="post" action={stagesAction}>
+            {nativeHidden('archive', { stageId: stage.id })}
+            <p>{labels.archiveNoRestore}</p>
+            <p><label><input type="checkbox" name="confirm" value="yes" required /> {labels.archiveConsequence} {stage.name}</label></p>
+            <p><button type="submit" className="min-h-11">{labels.archiveConfirm}</button></p>
+          </form>
+        </details>
+      ) : null}
+    </noscript>
+  )
 
   return (
     <div className="flex flex-col gap-4">
@@ -395,8 +443,28 @@ function EngagementStagesPage() {
               <div className="flex gap-2"><dt className="font-medium">{labels.affectedCount}</dt><dd>{pendingMove.count}</dd></div>
             </dl>
             <p className="mt-2">{labels.moveConsequence}</p>
+            <form
+              method="post"
+              action={stagesAction}
+              onSubmit={(event) => {
+                event.preventDefault()
+                void reorder(pendingMove.stage, pendingMove.newKind, pendingMove.beforeId, true, pendingMove.count)
+              }}
+            >
+              <input type="hidden" name="csrf" value={csrf} />
+              <input type="hidden" name="locale" value={locale} />
+              <input type="hidden" name="operation" value="reorder" />
+              <input type="hidden" name="stageId" value={pendingMove.stage.id} />
+              <input type="hidden" name="kind" value={pendingMove.newKind} />
+              <input type="hidden" name="beforeId" value={pendingMove.beforeId} />
+              <input type="hidden" name="snapshot" value={context?.snapshot ?? ''} />
+              <input type="hidden" name="confirmMove" value="true" />
+              <input type="hidden" name="count" value={pendingMove.count} />
             <label className="mt-3 flex items-center gap-2">
               <Checkbox
+                name="confirm"
+                value="yes"
+                required
                 checked={moveChecked}
                 onChange={(event) => setMoveChecked(event.target.checked)}
               />
@@ -404,8 +472,7 @@ function EngagementStagesPage() {
             </label>
             <div className="mt-3 flex flex-wrap gap-2">
               <button
-                type="button" className={buttonVariants({ variant: 'default', className: 'min-h-11' })} disabled={busy !== null || !moveChecked}
-                onClick={() => void reorder(pendingMove.stage, pendingMove.newKind, pendingMove.beforeId, true, pendingMove.count)}
+                type="submit" className={buttonVariants({ variant: 'default', className: 'min-h-11' })} disabled={busy !== null}
               >
                 {labels.confirmMove}
               </button>
@@ -413,6 +480,7 @@ function EngagementStagesPage() {
                 {labels.cancel}
               </button>
             </div>
+            </form>
             </div>
           </div>
         ) : null}
@@ -474,12 +542,27 @@ function EngagementStagesPage() {
                           ) : null}
                         </div>
                       ) : null}
+                      {!stage.archived ? nativeStageForms(stage, kind, index, group) : null}
                       {confirmArchiveId === stage.id && context?.canArchive && !stage.archived ? (
                         <div role="alert" className={alertVariants({ variant: 'warning', className: 'mt-3 outline-none' })}>
-                          <div className="flex w-full flex-col items-start gap-2">
+                          <form
+                            method="post"
+                            action={stagesAction}
+                            className="flex w-full flex-col items-start gap-2"
+                            onSubmit={(event) => {
+                              event.preventDefault()
+                              void onArchive(stage)
+                            }}
+                          >
+                            <input type="hidden" name="csrf" value={csrf} />
+                            <input type="hidden" name="locale" value={locale} />
+                            <input type="hidden" name="operation" value="archive" />
+                            <input type="hidden" name="stageId" value={stage.id} />
                           <p>{labels.archiveNoRestore}</p>
                           <label className="mt-2 flex items-center gap-2">
                             <Checkbox required
+                              name="confirm"
+                              value="yes"
                               checked={archiveChecked[stage.id] ?? false}
                               onChange={(event) => setArchiveChecked((current) => ({ ...current, [stage.id]: event.target.checked }))}
                             />
@@ -487,8 +570,7 @@ function EngagementStagesPage() {
                           </label>
                           <div className="mt-3 flex flex-wrap gap-2">
                             <button
-                              type="button" className={buttonVariants({ variant: 'destructive', className: 'min-h-11' })} disabled={busy !== null || !archiveChecked[stage.id]}
-                              onClick={() => void onArchive(stage)}
+                              type="submit" className={buttonVariants({ variant: 'destructive', className: 'min-h-11' })} disabled={busy !== null}
                             >
                               {labels.archiveConfirm}
                             </button>
@@ -496,7 +578,7 @@ function EngagementStagesPage() {
                               {labels.cancel}
                             </button>
                           </div>
-                          </div>
+                          </form>
                         </div>
                       ) : null}
                     </li>
