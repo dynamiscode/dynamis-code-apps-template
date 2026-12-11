@@ -127,6 +127,7 @@ function WorkspaceGeneralSettingsContent({ routeWorkspaceId }: { routeWorkspaceI
           'workspace-forbidden': labels.deniedBody,
         }, problem?.detail ?? labels.unableLocale),
         failureText: labels.unableLocale,
+        onThrow: () => setSaved(false),
         loginReturnTo: `/workspaces/${workspaceId}/settings/general`,
         onSuccess: async (result) => {
           setSaved(true)
@@ -158,6 +159,7 @@ function WorkspaceGeneralSettingsContent({ routeWorkspaceId }: { routeWorkspaceI
           'workspace-forbidden': labels.deniedBody,
         }, problem?.detail ?? labels.unableNotification),
         failureText: labels.unableNotification,
+        onThrow: () => setSaved(false),
         loginReturnTo: `/workspaces/${workspaceId}/settings/general`,
         onSuccess: async () => {
           setSaved(true)

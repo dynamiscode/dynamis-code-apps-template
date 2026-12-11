@@ -186,6 +186,10 @@ function WorkspaceEmailSettingsContent({ routeWorkspaceId }: { routeWorkspaceId:
           return p?.code === 'email-check-failed' ? (provider === 'resend' ? labels.checkResend : provider === 'postmark' ? labels.checkPostmark : labels.checkSmtp) : p?.code === 'email-password-required' ? labels.passwordRequired : p?.code === 'email-account-token-required' ? labels.accountTokenRequired : p?.code === 'email-settings-stale' ? labels.stale : p?.code === 'email-secret-key' ? labels.secretKey : p?.code === 'email-settings-denied' ? labels.deniedBody : p?.code === 'email-invalid' ? (p.fields ? labels.invalidFields : labels.invalid) : (p?.detail ?? labels.unableSave)
         },
         failureText: labels.unableSave,
+        onThrow: () => {
+          setSaved(false)
+          form.setFieldValue('smtpPassword', value.smtpPassword); form.setFieldValue('apiKey', value.apiKey); form.setFieldValue('serverToken', value.serverToken); form.setFieldValue('accountToken', value.accountToken)
+        },
         loginReturnTo: `/workspaces/${workspaceId}/settings/email`,
         onSuccess: async (result) => {
           setSaved(true)

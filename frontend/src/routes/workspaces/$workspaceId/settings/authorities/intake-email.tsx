@@ -131,6 +131,7 @@ function IntakeEmailAuthorityContent({ routeWorkspaceId }: { routeWorkspaceId: n
         setError: setSaveError,
         problemText: (problem) => saveErrorText(problem?.code, problem?.detail),
         failureText: labels.unable,
+        onThrow: () => setSaved(false),
         loginReturnTo: `/workspaces/${workspaceId}/settings/authorities/intake-email`,
         isSuccess: (outcome) => !outcome.problem && outcome.result !== null,
         onSuccess: async (result) => {
@@ -158,6 +159,7 @@ function IntakeEmailAuthorityContent({ routeWorkspaceId }: { routeWorkspaceId: n
         setError: setSaveError,
         problemText: (problem) => saveErrorText(problem?.code, problem?.detail),
         failureText: labels.unable,
+        onThrow: () => setSaved(false),
         loginReturnTo: `/workspaces/${workspaceId}/settings/authorities/intake-email`,
         isSuccess: (outcome) => !outcome.problem && outcome.result !== null,
         onSuccess: async (result) => {
@@ -188,6 +190,7 @@ function IntakeEmailAuthorityContent({ routeWorkspaceId }: { routeWorkspaceId: n
           'workspace-forbidden': labels.deniedBody,
         }, problem?.detail ?? labels.unable),
         failureText: labels.retryFailed,
+        onThrow: () => setRetried(false),
         loginReturnTo: `/workspaces/${workspaceId}/settings/authorities/intake-email`,
         isSuccess: (outcome) => !outcome.problem && outcome.result !== null,
         onSuccess: async (result) => {

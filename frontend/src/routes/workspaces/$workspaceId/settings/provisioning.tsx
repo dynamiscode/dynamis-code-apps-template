@@ -164,6 +164,10 @@ function WorkspaceProvisioningContent({ routeWorkspaceId }: { routeWorkspaceId: 
         forbidden: labels.failure,
       }, kindFailure),
       failureText: kindFailure,
+      onThrow: () => {
+        setSaved(false)
+        if (kind === 'create') setSecret('')
+      },
       loginReturnTo: `/workspaces/${workspaceId}/settings/provisioning`,
       isSuccess: (result) => result.status === 200 && result.result !== null,
       onSuccess: async (result) => {

@@ -110,6 +110,7 @@ function ReminderAuthorityContent({ routeWorkspaceId }: { routeWorkspaceId: numb
         'workspace-forbidden': labels.deniedBody,
       }, problem?.detail ?? labels.unable),
       failureText: labels.unable,
+      onThrow: () => setSaved(false),
       loginReturnTo: `/workspaces/${workspaceId}/settings/authorities/reminders`,
       onSuccess: async (result) => {
         if (result) setAuthority(result)
