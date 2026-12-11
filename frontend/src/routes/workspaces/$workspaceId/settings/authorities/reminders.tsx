@@ -1,10 +1,11 @@
 import { Alert } from '../../../../../components/ui/alert'
-import { NativeSelect } from '../../../../../components/ui/native-select'
-import { Button } from '../../../../../components/ui/button'
-import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { createFileRoute, getRouteApi } from '@tanstack/react-router'
+import { useAppForm } from '../../../../../lib/app-form'
+import { useSelector } from '@tanstack/react-form'
+import { useEffect, useRef, useState } from 'react'
+import { createFileRoute, getRouteApi, Link } from '@tanstack/react-router'
+import { useQuery } from '@tanstack/react-query'
 import type { ReminderAuthorityContext } from '../../../../../server/private-ui-types'
-import { loadWorkspaceReminderAuthority, updateWorkspaceReminderAuthority } from '../../../../../server/reminder-authority'
+import { updateWorkspaceReminderAuthority, workspaceReminderAuthorityOptions } from '../../../../../server/reminder-authority'
 
 type Locale = 'en' | 'es'
 
@@ -48,27 +49,85 @@ const LABELS: Record<Locale, Record<string, string>> = {
 const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/authorities/reminders')({
-  loader: ({ params }) => {
+  loader: async ({ params, context }) => {
     const workspaceId = Number(params.workspaceId)
-    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return Promise.resolve({ status: 'denied' as const })
-    return loadWorkspaceReminderAuthority({ data: { workspaceId } })
+    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return { status: 'denied' as const }
+    // QUERY-17: reminder authority is critical page data, so await (no
+    // .catch noop); a failed load propagates to the error boundary as
+    // before. Loader input is { workspaceId } only — no validateSearch,
+    // filters, or page — so workspaceId is the complete query identity.
+    return context.queryClient.query(workspaceReminderAuthorityOptions({ workspaceId }))
   },
   component: ReminderAuthorityPage,
 })
 
 function ReminderAuthorityPage() {
-  const data = Route.useLoaderData()
+  const loaderData = Route.useLoaderData()
+  const params = Route.useParams()
+  // QUERY-08 (this route): same options the loader prefetched, so the
+  // dehydrated cache entry renders identically; loader data is only the
+  // pre-hydration fallback. Invalid workspace ids never prefetched, so
+  // never query them either; their loader-provided denied renders as before.
+  const routeWorkspaceId = Number(params.workspaceId)
+  const { data: queryData } = useQuery({
+    ...workspaceReminderAuthorityOptions({ workspaceId: routeWorkspaceId }),
+    enabled: Number.isInteger(routeWorkspaceId) && routeWorkspaceId > 0,
+  })
+  const data = queryData ?? loaderData
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
 
   const initial: ReminderAuthorityContext | null = data.status === 'ok' ? data.context : null
+  const workspaceId = initial?.workspaceId ?? 0
+  const csrfToken = data.status === 'ok' ? (data.csrf ?? '') : ''
+  const returnTo = encodeURIComponent(`/workspaces/${workspaceId}/settings/authorities/reminders`)
   const [authority, setAuthority] = useState<ReminderAuthorityContext | null>(initial)
-  const [tokenId, setTokenId] = useState('')
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
   const errorRef = useRef<HTMLDivElement>(null)
+
+  async function submitAuthority(action: 'save' | 'clear', tokenId: string) {
+    setError(null)
+    setSaved(false)
+    try {
+      const result = await updateWorkspaceReminderAuthority({
+        data: action === 'save'
+          ? { workspaceId, action, tokenId, csrf: csrfToken }
+          : { workspaceId, action, csrf: csrfToken },
+      })
+      if (result.status === 401) { window.location.href = `/login?return_to=${returnTo}`; return }
+      if (result.problem) {
+        setError(
+          result.problem.code === 'reminder-token-invalid' ? labels.invalid
+            : result.problem.code === 'workspace-forbidden' ? labels.deniedBody
+              : (result.problem.detail ?? labels.unable),
+        )
+        return
+      }
+      if (result.context) setAuthority(result.context)
+      saveForm.setFieldValue('tokenId', '')
+      setSaved(true)
+    } catch {
+      setError(labels.unable)
+    }
+  }
+
+  const saveForm = useAppForm({
+    defaultValues: { tokenId: '' },
+    onSubmit: async ({ value }) => {
+      if (!value.tokenId) return
+      await submitAuthority('save', value.tokenId)
+    },
+  })
+  const clearForm = useAppForm({
+    defaultValues: {},
+    onSubmit: async () => { await submitAuthority('clear', '') },
+  })
+  const saving = useSelector(saveForm.store, (state) => state.isSubmitting)
+  const clearing = useSelector(clearForm.store, (state) => state.isSubmitting)
+  const tokenId = useSelector(saveForm.store, (state) => state.values.tokenId)
+  const busy = saving || clearing
 
   useEffect(() => { if (error) errorRef.current?.focus() }, [error])
 
@@ -77,7 +136,7 @@ function ReminderAuthorityPage() {
       <main>
         <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
         <p className="mt-2">
-          <a className="cursor-pointer underline" href="/">{labels.home}</a>
+          <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
         </p>
       </main>
     )
@@ -102,43 +161,9 @@ function ReminderAuthorityPage() {
     )
   }
 
-  const workspaceId = authority.workspaceId
-  const csrfToken = data.status === 'ok' ? (data.csrf ?? '') : ''
-  const returnTo = encodeURIComponent(`/workspaces/${workspaceId}/settings/authorities/reminders`)
   const statusText = authority.status === 'enabled'
     ? labels.statusEnabled
     : authority.status === 'invalid' ? labels.statusInvalid : labels.statusDisabled
-
-  async function submit(action: 'save' | 'clear', event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (busy) return
-    setError(null)
-    setSaved(false)
-    setBusy(true)
-    try {
-      const result = await updateWorkspaceReminderAuthority({
-        data: action === 'save'
-          ? { workspaceId, action, tokenId, csrf: csrfToken }
-          : { workspaceId, action, csrf: csrfToken },
-      })
-      if (result.status === 401) { window.location.href = `/login?return_to=${returnTo}`; return }
-      if (result.problem) {
-        setError(
-          result.problem.code === 'reminder-token-invalid' ? labels.invalid
-            : result.problem.code === 'workspace-forbidden' ? labels.deniedBody
-              : (result.problem.detail ?? labels.unable),
-        )
-        return
-      }
-      if (result.context) setAuthority(result.context)
-      setTokenId('')
-      setSaved(true)
-    } catch {
-      setError(labels.unable)
-    } finally {
-      setBusy(false)
-    }
-  }
 
   return (
     <div className="flex flex-col gap-8">
@@ -164,34 +189,37 @@ function ReminderAuthorityPage() {
 
       <section aria-label={labels.title} className="flex flex-col rounded-2xl bg-background shadow-xl">
         <div className="flex flex-col gap-2 p-6 sm:p-8">
-          <form method="post" onSubmit={(event) => submit('save', event)} aria-busy={busy}>
-            <label htmlFor="authority-token" className="block font-medium">{labels.token}</label>
-            <NativeSelect
-              id="authority-token"
-              name="token_id"
-              required
-              value={tokenId}
-              disabled={busy}
-              onChange={(event) => setTokenId(event.target.value)}
-              aria-invalid={error ? true : undefined}
-              aria-describedby={error ? 'authority-token-error' : undefined}
-              className="mt-1 min-h-11 w-full max-w-md"
-            >
-              <option value="">{labels.choose}</option>
-              {authority.tokens.map((token) => (
-                <option key={token.id} value={token.id}>{token.name} ({token.id})</option>
-              ))}
-            </NativeSelect>
-            {error ? <p id="authority-token-error" className="mt-1 text-sm">{error}</p> : null}
+          <form method="post" onSubmit={(event) => { event.preventDefault(); void saveForm.handleSubmit() }} aria-busy={saving}>
+            <input type="hidden" name="csrf" value={csrfToken} />
+            <saveForm.AppField name="tokenId">
+              {(field) => (
+                <field.NativeSelectField
+                  id="authority-token"
+                  name="token_id"
+                  required
+                  label={labels.token}
+                  labelClassName="block font-medium"
+                  error={error}
+                  errorClassName="mt-1 text-sm"
+                  disabled={busy}
+                  className="mt-1 min-h-11 w-full max-w-md"
+                >
+                  <option value="">{labels.choose}</option>
+                  {authority.tokens.map((token) => (
+                    <option key={token.id} value={token.id}>{token.name} ({token.id})</option>
+                  ))}
+                </field.NativeSelectField>
+              )}
+            </saveForm.AppField>
             <div>
-              <Button type="submit" disabled={busy || tokenId === ''} className="mt-6 min-h-11 w-full sm:w-auto">
-                {busy ? labels.saving : labels.save}
-              </Button>
+              {/* SSR-enabled: required select gates natively; aria-disabled keeps JS UX. */}
+              <saveForm.SubmitButton disabled={busy} aria-disabled={busy || tokenId === ''} className="mt-6 min-h-11 w-full sm:w-auto" pendingChildren={labels.saving}>{labels.save}</saveForm.SubmitButton>
             </div>
           </form>
 
-          <form method="post" onSubmit={(event) => submit('clear', event)} aria-busy={busy}>
-            <Button type="submit" disabled={busy} variant="outline" className="mt-6 min-h-11 w-full sm:w-auto">{labels.clear}</Button>
+          <form method="post" onSubmit={(event) => { event.preventDefault(); void clearForm.handleSubmit() }} aria-busy={clearing}>
+            <input type="hidden" name="csrf" value={csrfToken} />
+            <clearForm.SubmitButton disabled={busy} variant="outline" className="mt-6 min-h-11 w-full sm:w-auto">{labels.clear}</clearForm.SubmitButton>
           </form>
         </div>
       </section>

@@ -1,4 +1,5 @@
 import { createServerFn } from '@tanstack/react-start'
+import { queryOptions } from '@tanstack/react-query'
 import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type {
   CreateNewClientRequest,
@@ -6,7 +7,7 @@ import type {
   NewClientContext,
   NewClientValidationProblem,
 } from './private-ui-types'
-import { privateUIFetch, readProblem } from './private-ui'
+import { privateUIFetch, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type NewClientLoadResult =
@@ -25,7 +26,7 @@ export const loadNewClient = createServerFn({ method: 'GET' })
     const response = await privateUIFetch({
       path: newClientPath(data.workspaceId),
       method: 'GET',
-      session: cookies['__Host-session'],
+      session: cookies[sessionCookieName],
       requestId: getRequestHeader('x-request-id'),
     })
     if (response.status === 401) {
@@ -40,9 +41,21 @@ export const loadNewClient = createServerFn({ method: 'GET' })
     return {
       status: 'ok',
       context: (await response.json()) as NewClientContext,
-      csrf: cookies['__Host-csrf'] ?? null,
+      csrf: cookies[csrfCookieName] ?? null,
     }
   })
+
+// QUERY-07/14: shared key+fn for loader prefetch and component useQuery.
+// Key/input carry workspaceId only; the csrf returned by the fn is
+// response data, never key/input material.
+export function newClientOptions(query: { workspaceId: number }) {
+  return queryOptions({
+    // staleTime 0: never serve the router-wide cache across navigations.
+    staleTime: 0,
+    queryKey: ['new-client', { workspaceId: query.workspaceId }] as const,
+    queryFn: () => loadNewClient({ data: query }),
+  })
+}
 
 export type NewClientOutcome =
   | { status: number; result: CreateNewClientResult | null; problem: NewClientValidationProblem | null }
@@ -54,7 +67,7 @@ export const createNewClient = createServerFn({ method: 'POST' })
     const response = await privateUIFetch({
       path: newClientPath(data.workspaceId),
       method: 'POST',
-      session: getCookies()['__Host-session'],
+      session: getCookies()[sessionCookieName],
       csrf: data.csrf,
       origin: getRequestHeader('origin'),
       requestId: getRequestHeader('x-request-id'),

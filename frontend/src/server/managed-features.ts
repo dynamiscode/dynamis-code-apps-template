@@ -1,7 +1,9 @@
 import { createServerFn } from '@tanstack/react-start'
-import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
+import { queryOptions } from '@tanstack/react-query'
+
 import type { ManagedFeaturesContext, Problem } from './private-ui-types'
 import { privateUIFetch, readProblem } from './private-ui'
+import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
 export type ManagedFeaturesLoadResult =
@@ -13,16 +15,14 @@ export type ManagedFeaturesLoadResult =
 const featuresPath = (workspaceId: number, targetId: number) =>
   `/_internal/ui/v1/workspaces/${workspaceId}/settings/managed-workspaces/${targetId}/features`
 
-export const loadManagedFeatures = createServerFn({ method: 'GET' })
+export const loadManagedFeatures = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; targetId: number }) => input)
-  .handler(async ({ data }): Promise<ManagedFeaturesLoadResult> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
-    const cookies = getCookies()
+  .handler(async ({ data, context }): Promise<ManagedFeaturesLoadResult> => {
     const response = await privateUIFetch({
       path: featuresPath(data.workspaceId, data.targetId),
       method: 'GET',
-      session: cookies['__Host-session'],
-      requestId: getRequestHeader('x-request-id'),
+      session: context.session,
+      requestId: context.requestId,
     })
     if (response.status === 401) {
       clearSessionCookies()
@@ -37,27 +37,38 @@ export const loadManagedFeatures = createServerFn({ method: 'GET' })
     return {
       status: 'ok',
       context: (await response.json()) as ManagedFeaturesContext,
-      csrf: cookies['__Host-csrf'] ?? null,
+      csrf: context.csrfCookie,
     }
   })
+
+// QUERY-07/14: shared key+fn for loader prefetch and component useQuery.
+// Key carries workspaceId + targetId only; no session/CSRF/token values.
+export function managedFeaturesOptions(query: { workspaceId: number; targetId: number }) {
+  return queryOptions({
+    // staleTime 0: loader prefetches carry authorized data; never serve the
+    // router-wide 60s cache across navigations (revoked access must bite).
+    staleTime: 0,
+    queryKey: ['managed-features', { workspaceId: query.workspaceId, targetId: query.targetId }] as const,
+    queryFn: () => loadManagedFeatures({ data: { workspaceId: query.workspaceId, targetId: query.targetId } }),
+  })
+}
 
 export type SetManagedFeatureOutcome =
   | { status: number; context: ManagedFeaturesContext | null; problem: Problem | null }
 
-export const setManagedFeatureRestriction = createServerFn({ method: 'POST' })
+export const setManagedFeatureRestriction = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator(
     (input: { workspaceId: number; targetId: number; feature: string; restricted: boolean; revision: number; csrf: string }) =>
       input,
   )
-  .handler(async ({ data }): Promise<SetManagedFeatureOutcome> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
+  .handler(async ({ data, context }): Promise<SetManagedFeatureOutcome> => {
     const response = await privateUIFetch({
       path: featuresPath(data.workspaceId, data.targetId),
       method: 'POST',
-      session: getCookies()['__Host-session'],
+      session: context.session,
       csrf: data.csrf,
-      origin: getRequestHeader('origin'),
-      requestId: getRequestHeader('x-request-id'),
+      origin: context.origin,
+      requestId: context.requestId,
       body: JSON.stringify({ feature: data.feature, restricted: data.restricted, revision: data.revision }),
     })
     if (response.status === 401) clearSessionCookies()

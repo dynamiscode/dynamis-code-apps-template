@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { createFileRoute } from '@tanstack/react-router'
+import { useSelector } from '@tanstack/react-form'
+import { useQuery } from '@tanstack/react-query'
+import { createFileRoute, Link } from '@tanstack/react-router'
+import { z } from 'zod'
 import { Alert } from '../../components/ui/alert'
-import { Button } from '../../components/ui/button'
-import { Input } from '../../components/ui/input'
-import { completePasswordReset, handlePasswordResetTokenForm, loadPasswordResetToken } from '../../server/password-reset-token'
+import { useAppForm } from '../../lib/app-form'
+import { completePasswordReset, handlePasswordResetTokenForm, passwordResetTokenOptions } from '../../server/password-reset-token'
 
 type FieldErrors = {
   password?: string
@@ -12,17 +14,39 @@ type FieldErrors = {
 
 const passwordMismatchMessage = 'The passwords do not match.'
 const unavailableMessage = 'This password reset link is invalid or has expired.'
+const passwordLengthMessage = 'The password must be 12 to 1024 characters.'
+
+// required + minLength=12 + maxLength=1024 (HTML attrs stay for the no-JS path)
+function validatePasswordLength(value: string): string | undefined {
+  return value.length < 12 || value.length > 1024 ? passwordLengthMessage : undefined
+}
+
+function mismatchError(password: string, confirmation: string): string | undefined {
+  return password && confirmation && password !== confirmation ? passwordMismatchMessage : undefined
+}
+
+// catch+prefault: missing/invalid -> '' (key always present, as manual validator)
+const passwordResetSearchSchema = z.object({
+  state: z.string().catch('').prefault(''),
+})
 
 export const Route = createFileRoute('/password-reset/$token')({
-  validateSearch: (search: Record<string, unknown>) => ({ state: typeof search.state === 'string' ? search.state : '' }),
+  validateSearch: passwordResetSearchSchema,
   server: { handlers: { POST: ({ request, params }) => handlePasswordResetTokenForm(request, params.token) } },
-  loader: ({ params }) => loadPasswordResetToken({ data: { token: params.token } }),
+  // QUERY-17: critical page data, awaited via queryClient.query; a failed
+  // load propagates to the error boundary as before.
+  loader: ({ params, context }) => context.queryClient.query(passwordResetTokenOptions(params.token)),
   head: () => ({ meta: [{ title: 'Choose a new password' }] }),
   component: PasswordResetTokenPage,
 })
 
 function PasswordResetTokenPage() {
-  const { valid } = Route.useLoaderData()
+  const loaderData = Route.useLoaderData()
+  const { token } = Route.useParams()
+  // QUERY-08 (this route): same options the loader prefetched; loader data
+  // is only the pre-hydration fallback.
+  const { data: queryData } = useQuery(passwordResetTokenOptions(token))
+  const { valid } = queryData ?? loaderData
   const { state } = Route.useSearch()
   if (!valid || state === 'unavailable') {
     return (
@@ -36,14 +60,14 @@ function PasswordResetTokenPage() {
               This password reset link is invalid or has expired. It may already have been used.
             </p>
             <p className="mt-4">
-              <a className="underline underline-offset-4" href="/password-reset">
+              <Link className="underline underline-offset-4" to="/password-reset">
                 Request a new password reset link
-              </a>
+              </Link>
             </p>
             <p className="mt-4">
-              <a className="underline underline-offset-4" href="/login">
+              <Link className="underline underline-offset-4" to="/login">
                 Back to sign in
-              </a>
+              </Link>
             </p>
           </div>
         </section>
@@ -60,64 +84,59 @@ function ResetForm() {
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>(
     state === 'mismatch'
       ? { password: passwordMismatchMessage, passwordConfirmation: passwordMismatchMessage }
-      : state === 'invalid' ? { password: 'The password must be 12 to 1024 characters.' } : {},
+      : state === 'invalid' ? { password: passwordLengthMessage } : {},
   )
   const [unavailable, setUnavailable] = useState(false)
-  const [submitting, setSubmitting] = useState(false)
   const submittingRef = useRef(false)
   const formErrorRef = useRef<HTMLDivElement>(null)
-  const fieldRefs = useRef<Record<keyof FieldErrors, HTMLInputElement | null>>({
-    password: null,
-    passwordConfirmation: null,
+
+  const form = useAppForm({
+    defaultValues: { password: '', passwordConfirmation: '' },
+    onSubmit: async ({ value }) => {
+      if (submittingRef.current) return
+      submittingRef.current = true
+      setFormError(null)
+      setFieldErrors({})
+      try {
+        const result = await completePasswordReset({ data: { token, password: value.password, passwordConfirmation: value.passwordConfirmation } })
+        switch (result.outcome) {
+          case 'reset':
+            window.location.href = '/login'
+            return
+          case 'token_invalid':
+            setUnavailable(true)
+            return
+          case 'password_mismatch':
+            setFieldErrors({ password: passwordMismatchMessage, passwordConfirmation: passwordMismatchMessage })
+            document.getElementById('password')?.focus()
+            return
+          case 'password_invalid':
+            setFieldErrors({ password: result.detail })
+            document.getElementById('password')?.focus()
+            return
+          default:
+            setFormError(result.detail ?? 'Unable to reset the password. Please try again.')
+        }
+      } catch {
+        setFormError('Unable to reset the password. Please try again.')
+      } finally {
+        submittingRef.current = false
+      }
+    },
   })
+  const submitting = useSelector(form.store, (state) => state.isSubmitting)
 
   useEffect(() => {
     if (formError) formErrorRef.current?.focus()
   }, [formError])
 
-  const focusField = (name: keyof FieldErrors) => fieldRefs.current[name]?.focus()
-
-  async function onSubmit(event: FormEvent<HTMLFormElement>) {
+  const onSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (submittingRef.current) return
-    const form = new FormData(event.currentTarget)
-    const password = String(form.get('password') ?? '')
-    const passwordConfirmation = String(form.get('passwordConfirmation') ?? '')
-    setFormError(null)
-    setFieldErrors({})
-    if (password !== passwordConfirmation) {
-      setFieldErrors({ password: passwordMismatchMessage, passwordConfirmation: passwordMismatchMessage })
-      focusField('password')
-      return
-    }
-    submittingRef.current = true
-    setSubmitting(true)
-    try {
-      const result = await completePasswordReset({ data: { token, password, passwordConfirmation } })
-      switch (result.outcome) {
-        case 'reset':
-          window.location.href = '/login'
-          return
-        case 'token_invalid':
-          setUnavailable(true)
-          return
-        case 'password_mismatch':
-          setFieldErrors({ password: passwordMismatchMessage, passwordConfirmation: passwordMismatchMessage })
-          focusField('password')
-          return
-        case 'password_invalid':
-          setFieldErrors({ password: result.detail })
-          focusField('password')
-          return
-        default:
-          setFormError(result.detail ?? 'Unable to reset the password. Please try again.')
+    void form.handleSubmit().then(() => {
+      if (!form.state.isValid) {
+        requestAnimationFrame(() => document.querySelector<HTMLInputElement>('[aria-invalid="true"]')?.focus())
       }
-    } catch {
-      setFormError('Unable to reset the password. Please try again.')
-    } finally {
-      submittingRef.current = false
-      setSubmitting(false)
-    }
+    })
   }
 
   if (unavailable) {
@@ -130,28 +149,20 @@ function ResetForm() {
             </h1>
             <p className="mt-2">{unavailableMessage}</p>
             <p className="mt-4">
-              <a className="underline underline-offset-4" href="/password-reset">
+              <Link className="underline underline-offset-4" to="/password-reset">
                 Request a new password reset link
-              </a>
+              </Link>
             </p>
             <p className="mt-4">
-              <a className="underline underline-offset-4" href="/login">
+              <Link className="underline underline-offset-4" to="/login">
                 Back to sign in
-              </a>
+              </Link>
             </p>
           </div>
         </section>
       </div>
     )
   }
-
-  const fieldError = (name: keyof FieldErrors, hintId?: string) => {
-    const message = fieldErrors[name]
-    const describedBy = [hintId, message ? `${name}-error` : undefined].filter(Boolean).join(' ')
-    return { message, describedBy: describedBy || undefined }
-  }
-  const passwordError = fieldError('password', 'password-hint')
-  const confirmationError = fieldError('passwordConfirmation')
 
   return (
     <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
@@ -169,65 +180,73 @@ function ResetForm() {
           ) : null}
 
           <form className="mt-4" method="post" onSubmit={onSubmit} aria-busy={submitting}>
-            <label className="mt-4 flex w-full flex-col" htmlFor="password">
-              <span className="pb-1 font-semibold">New password</span>
-              <Input
-                id="password"
+            <form.AppForm>
+              <form.AppField
                 name="password"
-                type="password"
-                required
-                minLength={12}
-                maxLength={1024}
-                autoComplete="new-password"
-                className="min-h-11 w-full"
-                aria-invalid={passwordError.message ? true : undefined}
-                aria-describedby={passwordError.describedBy}
-                ref={(el) => {
-                  fieldRefs.current.password = el
+                validators={{
+                  onChange: ({ value, fieldApi }) => mismatchError(value, fieldApi.form.getFieldValue('passwordConfirmation')),
+                  onBlur: ({ value }) => validatePasswordLength(value),
+                  onSubmit: ({ value, fieldApi }) =>
+                    validatePasswordLength(value) ?? mismatchError(value, fieldApi.form.getFieldValue('passwordConfirmation')),
                 }}
-              />
-              <span id="password-hint" className="mt-1 block text-sm">
-                The password must be 12 to 1024 characters.
-              </span>
-              {passwordError.message ? (
-                <span id="password-error" className="mt-1 block text-sm">
-                  {passwordError.message}
-                </span>
-              ) : null}
-            </label>
+                listeners={{ onChange: () => setFieldErrors((prev) => ({ ...prev, password: undefined })) }}
+              >
+                {(field) => (
+                  <field.TextField
+                    type="password"
+                    required
+                    minLength={12}
+                    maxLength={1024}
+                    autoComplete="new-password"
+                    label="New password"
+                    labelClassName="mt-4 block pb-1 font-semibold"
+                    help={passwordLengthMessage}
+                    helpId="password-hint"
+                    helpClassName="mt-1 block text-sm"
+                    error={fieldErrors.password ?? null}
+                    errorClassName="mt-1 block text-sm"
+                    className="min-h-11 w-full"
+                  />
+                )}
+              </form.AppField>
 
-            <label className="mt-4 flex w-full flex-col" htmlFor="password-confirmation">
-              <span className="pb-1 font-semibold">Confirm new password</span>
-              <Input
-                id="password-confirmation"
+              <form.AppField
                 name="passwordConfirmation"
-                type="password"
-                required
-                maxLength={1024}
-                autoComplete="new-password"
-                className="min-h-11 w-full"
-                aria-invalid={confirmationError.message ? true : undefined}
-                aria-describedby={confirmationError.describedBy}
-                ref={(el) => {
-                  fieldRefs.current.passwordConfirmation = el
+                validators={{
+                  onChange: ({ value, fieldApi }) => mismatchError(fieldApi.form.getFieldValue('password'), value),
+                  onChangeListenTo: ['password'],
+                  onSubmit: ({ value, fieldApi }) =>
+                    mismatchError(fieldApi.form.getFieldValue('password'), value) ??
+                    (value.length > 1024 ? passwordLengthMessage : undefined),
                 }}
-              />
-              {confirmationError.message ? (
-                <span id="passwordConfirmation-error" className="mt-1 block text-sm">
-                  {confirmationError.message}
-                </span>
-              ) : null}
-            </label>
+                listeners={{ onChange: () => setFieldErrors((prev) => ({ ...prev, passwordConfirmation: undefined })) }}
+              >
+                {(field) => (
+                  <field.TextField
+                    id="password-confirmation"
+                    type="password"
+                    required
+                    maxLength={1024}
+                    autoComplete="new-password"
+                    label="Confirm new password"
+                    labelClassName="mt-4 block pb-1 font-semibold"
+                    error={fieldErrors.passwordConfirmation ?? null}
+                    errorClassName="mt-1 block text-sm"
+                    className="min-h-11 w-full"
+                  />
+                )}
+              </form.AppField>
 
-            <Button type="submit" disabled={submitting} className="mt-6 min-h-11 w-full">
-              {submitting ? 'Resetting password…' : 'Reset password'}
-            </Button>
+              <form.SubmitButton className="mt-6 min-h-11 w-full" pendingChildren="Resetting password…">
+                Reset password
+              </form.SubmitButton>
+            </form.AppForm>
           </form>
 
           <p className="mt-4">
-            <a className="underline underline-offset-4" href="/login">
+            <Link className="underline underline-offset-4" to="/login">
               Back to sign in
-            </a>
+            </Link>
           </p>
         </div>
       </section>

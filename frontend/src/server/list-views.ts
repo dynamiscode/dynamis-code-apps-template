@@ -1,7 +1,8 @@
 import { createServerFn } from '@tanstack/react-start'
-import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
+
 import type { ListViewsContext, SavedViewState } from './private-ui-types'
 import { privateUIFetch, readProblem } from './private-ui'
+import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
 export type WorkspaceListViewsLoadResult =
@@ -73,15 +74,14 @@ export type MutateListViewResult =
 const listViewsBase = (workspaceId: number, list: string) =>
   `/_internal/ui/v1/workspaces/${workspaceId}/lists/${list}/views`
 
-export const loadWorkspaceListViews = createServerFn({ method: 'GET' })
+export const loadWorkspaceListViews = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; list: string }) => input)
-  .handler(async ({ data }): Promise<WorkspaceListViewsLoadResult> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
+  .handler(async ({ data, context }): Promise<WorkspaceListViewsLoadResult> => {
     const response = await privateUIFetch({
       path: listViewsBase(data.workspaceId, data.list),
       method: 'GET',
-      session: getCookies()['__Host-session'],
-      requestId: getRequestHeader('x-request-id'),
+      session: context.session,
+      requestId: context.requestId,
     })
     if (response.status === 401) {
       clearSessionCookies()
@@ -98,10 +98,9 @@ export const loadWorkspaceListViews = createServerFn({ method: 'GET' })
     return { status: 'ok', views: (await response.json()) as ListViewsContext }
   })
 
-export const mutateWorkspaceListView = createServerFn({ method: 'POST' })
+export const mutateWorkspaceListView = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: MutateListViewInput) => input)
-  .handler(async ({ data }): Promise<MutateListViewResult> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
+  .handler(async ({ data, context }): Promise<MutateListViewResult> => {
     const base = listViewsBase(data.workspaceId, data.list)
     let path = base
     let body: unknown = {}
@@ -138,10 +137,10 @@ export const mutateWorkspaceListView = createServerFn({ method: 'POST' })
     const response = await privateUIFetch({
       path,
       method: 'POST',
-      session: getCookies()['__Host-session'],
+      session: context.session,
       csrf: data.csrf,
-      origin: getRequestHeader('origin'),
-      requestId: getRequestHeader('x-request-id'),
+      origin: context.origin,
+      requestId: context.requestId,
       body: JSON.stringify(body),
     })
     if (response.status === 401) {

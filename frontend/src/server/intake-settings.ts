@@ -1,7 +1,9 @@
 import { createServerFn } from '@tanstack/react-start'
-import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
+import { queryOptions } from '@tanstack/react-query'
+
 import type { IntakeSettingsContext, IntakeSettingsRequest, Problem } from './private-ui-types'
 import { privateUIFetch, readProblem } from './private-ui'
+import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
 export type IntakeSettingsLoadResult =
@@ -15,16 +17,14 @@ export type IntakeSettingsAction = 'create' | 'rotate' | 'disable' | 'consent'
 const settingsPath = (workspaceId: number) =>
   `/_internal/ui/v1/workspaces/${workspaceId}/settings/intake`
 
-export const loadIntakeSettings = createServerFn({ method: 'GET' })
+export const loadIntakeSettings = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number }) => input)
-  .handler(async ({ data }): Promise<IntakeSettingsLoadResult> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
-    const cookies = getCookies()
+  .handler(async ({ data, context }): Promise<IntakeSettingsLoadResult> => {
     const response = await privateUIFetch({
       path: settingsPath(data.workspaceId),
       method: 'GET',
-      session: cookies['__Host-session'],
-      requestId: getRequestHeader('x-request-id'),
+      session: context.session,
+      requestId: context.requestId,
     })
     if (response.status === 401) {
       clearSessionCookies()
@@ -39,24 +39,34 @@ export const loadIntakeSettings = createServerFn({ method: 'GET' })
     return {
       status: 'ok',
       context: (await response.json()) as IntakeSettingsContext,
-      csrf: cookies['__Host-csrf'] ?? null,
+      csrf: context.csrfCookie,
     }
   })
+
+// QUERY-07/14: shared key+fn for loader prefetch and component useQuery.
+// Server identity is workspaceId only; key/input hold no session/CSRF/token values.
+export function intakeSettingsOptions(query: { workspaceId: number }) {
+  return queryOptions({
+    // staleTime 0: loader prefetches carry authorized data; never serve the router-wide cache across navigations.
+    staleTime: 0,
+    queryKey: ['intake-settings', { workspaceId: query.workspaceId }] as const,
+    queryFn: () => loadIntakeSettings({ data: { workspaceId: query.workspaceId } }),
+  })
+}
 
 export type IntakeSettingsOutcome =
   | { status: number; context: IntakeSettingsContext | null; problem: Problem | null }
 
-export const mutateIntakeSettings = createServerFn({ method: 'POST' })
+export const mutateIntakeSettings = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; action: IntakeSettingsAction; body: IntakeSettingsRequest; csrf: string }) => input)
-  .handler(async ({ data }): Promise<IntakeSettingsOutcome> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
+  .handler(async ({ data, context }): Promise<IntakeSettingsOutcome> => {
     const response = await privateUIFetch({
       path: `${settingsPath(data.workspaceId)}/${data.action}`,
       method: 'POST',
-      session: getCookies()['__Host-session'],
+      session: context.session,
       csrf: data.csrf,
-      origin: getRequestHeader('origin'),
-      requestId: getRequestHeader('x-request-id'),
+      origin: context.origin,
+      requestId: context.requestId,
       body: JSON.stringify(data.body),
     })
     if (response.status === 401) clearSessionCookies()

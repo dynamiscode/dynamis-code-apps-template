@@ -1,10 +1,12 @@
 import { Alert } from '../../../../components/ui/alert'
-import { NativeSelect } from '../../../../components/ui/native-select'
-import { Button, buttonVariants } from '../../../../components/ui/button'
-import { Input } from '../../../../components/ui/input'
-import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { createFileRoute, getRouteApi, useRouter } from '@tanstack/react-router'
-import { loadWorkspaceEmailSettings, updateWorkspaceEmailSettings } from '../../../../server/workspace-email'
+import { buttonVariants } from '../../../../components/ui/button'
+import { useAppForm } from '../../../../lib/app-form'
+import { useSelector } from '@tanstack/react-form'
+import { useEffect, useRef, useState } from 'react'
+import { createFileRoute, getRouteApi, Link, useRouter } from '@tanstack/react-router'
+import { z } from 'zod'
+import { useQuery, type QueryClient } from '@tanstack/react-query'
+import { updateWorkspaceEmailSettings, workspaceEmailSettingsOptions } from '../../../../server/workspace-email'
 
 type Locale = 'en' | 'es'
 type Provider = 'smtp' | 'resend' | 'postmark'
@@ -94,23 +96,35 @@ const LABELS: Record<Locale, Record<string, string>> = {
 
 const rootApi = getRouteApi('__root__')
 
+// saved: '1' | 1 | true -> true, else false; catch+prefault keeps keys always present, as manual validator.
+const emailSettingsSearchSchema = z.object({
+  saved: z.union([z.literal('1'), z.literal(1), z.literal(true), z.undefined()]).transform((value) => value === '1' || value === 1 || value === true).catch(false).prefault(undefined),
+  error: z.string().optional().catch(undefined).prefault(undefined),
+})
+
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/email')({
   // A static import of the native handler exposes server-only dependencies to the client bundle.
   server: { handlers: { POST: async ({ request, params }) => (await import('../../../../server/workspace-email')).handleWorkspaceEmailForm(request, Number(params.workspaceId)) } },
-  validateSearch: (search: Record<string, unknown>) => ({
-    saved: search.saved === '1' || search.saved === 1 || search.saved === true,
-    error: typeof search.error === 'string' ? search.error : undefined,
-  }),
-  loader: ({ params }) => {
+  validateSearch: emailSettingsSearchSchema,
+  loader: async ({ params, context }: { params: { workspaceId: string }; context: { queryClient: QueryClient } }) => {
     const workspaceId = Number(params.workspaceId)
-    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return Promise.resolve({ status: 'denied' as const })
-    return loadWorkspaceEmailSettings({ data: { workspaceId } })
+    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return { status: 'denied' as const }
+    // QUERY-17: critical page data, await (no .catch noop); failure propagates to error boundary as before.
+    return context.queryClient.query(workspaceEmailSettingsOptions({ workspaceId }))
   },
   component: WorkspaceEmailSettingsPage,
 })
 
 function WorkspaceEmailSettingsPage() {
-  const data = Route.useLoaderData()
+  const loaderData = Route.useLoaderData()
+  const { workspaceId: workspaceIdParam } = Route.useParams()
+  // QUERY-08 (this route): same options the loader prefetched; loader data is only pre-hydration fallback. Invalid ids never prefetched, never query them; loader-provided denied renders as before.
+  const routeWorkspaceId = Number(workspaceIdParam)
+  const { data: queryData } = useQuery({
+    ...workspaceEmailSettingsOptions({ workspaceId: routeWorkspaceId }),
+    enabled: Number.isInteger(routeWorkspaceId) && routeWorkspaceId > 0,
+  })
+  const data = queryData ?? loaderData
   const search = Route.useSearch()
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
@@ -119,33 +133,65 @@ function WorkspaceEmailSettingsPage() {
 
   const email = data.status === 'ok' ? data.email : null
   const initialProvider: Provider = email?.provider === 'resend' || email?.provider === 'postmark' ? email.provider : 'smtp'
-  const [provider, setProvider] = useState<Provider>(initialProvider)
-  const [senderName, setSenderName] = useState(email?.senderName ?? '')
-  const [senderAddress, setSenderAddress] = useState(email?.senderAddress ?? '')
-  const [host, setHost] = useState(initialProvider === 'smtp' ? (email?.host ?? '') : '')
-  const [port, setPort] = useState(initialProvider === 'smtp' && email?.port ? String(email.port) : '587')
-  const [username, setUsername] = useState(initialProvider === 'smtp' ? (email?.username ?? '') : '')
-  const [smtpPassword, setSmtpPassword] = useState('')
-  const [apiKey, setApiKey] = useState('')
-  const [serverToken, setServerToken] = useState('')
-  const [accountToken, setAccountToken] = useState('')
+  const workspaceId = email?.workspaceId ?? 0
+  const csrfToken = data.status === 'ok' ? (data.csrf ?? '') : ''
+  const returnTo = encodeURIComponent(`/workspaces/${workspaceId}/settings/email`)
   const [saved, setSaved] = useState(search.saved)
-  const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(search.error ? labels.unableSave : null)
   const [hydrated, setHydrated] = useState(false)
   const [reason, setReason] = useState<string | null>(null)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const errorRef = useRef<HTMLDivElement>(null)
-
+  const form = useAppForm({
+    defaultValues: {
+      provider: initialProvider,
+      senderName: email?.senderName ?? '',
+      senderAddress: email?.senderAddress ?? '',
+      host: initialProvider === 'smtp' ? (email?.host ?? '') : '',
+      port: initialProvider === 'smtp' && email?.port ? String(email.port) : '587',
+      username: initialProvider === 'smtp' ? (email?.username ?? '') : '',
+      smtpPassword: '',
+      apiKey: '',
+      serverToken: '',
+      accountToken: '',
+    },
+    onSubmit: async ({ value }) => {
+      const provider = value.provider
+      setError(null); setReason(null); setFieldErrors({}); setSaved(false)
+      try {
+        const result = await updateWorkspaceEmailSettings({ data: { workspaceId, provider, senderName: value.senderName, senderAddress: value.senderAddress, host: provider === 'smtp' ? value.host : '', port: provider === 'smtp' ? Number(value.port) || 0 : 0, username: provider === 'smtp' ? value.username : '', password: provider === 'smtp' ? value.smtpPassword : provider === 'resend' ? value.apiKey : value.serverToken, accountToken: provider === 'postmark' ? value.accountToken : '', csrf: csrfToken } })
+        if (result.status === 401) { window.location.href = `/login?return_to=${returnTo}`; return }
+        if (result.problem) {
+          const problem = result.problem as unknown as { code?: string; detail?: string; fields?: Record<string, string>; reason?: string }
+          if (problem.fields) setFieldErrors(problem.fields)
+          if (problem.reason) setReason(problem.reason)
+          setError(problem.code === 'email-check-failed' ? (provider === 'resend' ? labels.checkResend : provider === 'postmark' ? labels.checkPostmark : labels.checkSmtp) : problem.code === 'email-password-required' ? labels.passwordRequired : problem.code === 'email-account-token-required' ? labels.accountTokenRequired : problem.code === 'email-settings-stale' ? labels.stale : problem.code === 'email-secret-key' ? labels.secretKey : problem.code === 'email-settings-denied' ? labels.deniedBody : problem.code === 'email-invalid' ? (problem.fields ? labels.invalidFields : labels.invalid) : (problem.detail ?? labels.unableSave))
+          return
+        }
+        setSaved(true)
+        form.setFieldValue('smtpPassword', ''); form.setFieldValue('apiKey', ''); form.setFieldValue('serverToken', ''); form.setFieldValue('accountToken', '')
+        if (result.email?.canRead) {
+          const next = result.email
+          if (next.provider === 'smtp' || next.provider === 'resend' || next.provider === 'postmark') form.setFieldValue('provider', next.provider)
+          form.setFieldValue('senderName', next.senderName); form.setFieldValue('senderAddress', next.senderAddress)
+          form.setFieldValue('host', next.provider === 'smtp' ? next.host : '')
+          form.setFieldValue('port', next.provider === 'smtp' && next.port ? String(next.port) : '587')
+          form.setFieldValue('username', next.provider === 'smtp' ? next.username : '')
+        }
+        await router.invalidate()
+      } catch { setError(labels.unableSave) }
+    },
+  })
+  const saving = useSelector(form.store, (state) => state.isSubmitting)
+  const provider = useSelector(form.store, (state) => state.values.provider)
   useEffect(() => { setHydrated(true) }, [])
   useEffect(() => { if (error) errorRef.current?.focus() }, [error])
-
   if (data.status === 'signed-out') {
     return (
       <main>
         <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
         <p className="mt-2">
-          <a className="cursor-pointer underline" href="/">{labels.home}</a>
+          <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
         </p>
       </main>
     )
@@ -159,91 +205,14 @@ function WorkspaceEmailSettingsPage() {
     )
   }
 
-  const workspaceId = email.workspaceId
-  const csrfToken = data.status === 'ok' ? (data.csrf ?? '') : ''
   const base = `/workspaces/${workspaceId}`
-  const returnTo = encodeURIComponent(`/workspaces/${workspaceId}/settings/email`)
   const roleLabel = labels[email.role] ?? email.role
   const locked = email.effective.locked
   const formDisabled = !email.canUpdate || locked
-
-
-  function fieldError(key: string) {
-    return fieldErrors[key] ?? null
-  }
-
-  async function onSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (saving) return
-    setError(null)
-    setReason(null)
-    setFieldErrors({})
-    setSaved(false)
-    setSaving(true)
-    try {
-      const result = await updateWorkspaceEmailSettings({
-        data: {
-          workspaceId,
-          provider,
-          senderName,
-          senderAddress,
-          host: provider === 'smtp' ? host : '',
-          port: provider === 'smtp' ? Number(port) || 0 : 0,
-          username: provider === 'smtp' ? username : '',
-          password: provider === 'smtp' ? smtpPassword : provider === 'resend' ? apiKey : serverToken,
-          accountToken: provider === 'postmark' ? accountToken : '',
-          csrf: csrfToken,
-        },
-      })
-      if (result.status === 401) { window.location.href = `/login?return_to=${returnTo}`; return }
-      if (result.problem) {
-        const problem = result.problem as unknown as { code?: string; detail?: string; fields?: Record<string, string>; reason?: string }
-        if (problem.fields) setFieldErrors(problem.fields)
-        if (problem.reason) setReason(problem.reason)
-        setError(
-          problem.code === 'email-check-failed'
-            ? (provider === 'resend' ? labels.checkResend : provider === 'postmark' ? labels.checkPostmark : labels.checkSmtp)
-            : problem.code === 'email-password-required' ? labels.passwordRequired
-              : problem.code === 'email-account-token-required' ? labels.accountTokenRequired
-                : problem.code === 'email-settings-stale' ? labels.stale
-                  : problem.code === 'email-secret-key' ? labels.secretKey
-                    : problem.code === 'email-settings-denied' ? labels.deniedBody
-                      : problem.code === 'email-invalid' ? (problem.fields ? labels.invalidFields : labels.invalid)
-                        : (problem.detail ?? labels.unableSave),
-        )
-        return
-      }
-      setSaved(true)
-      setSmtpPassword('')
-      setApiKey('')
-      setServerToken('')
-      setAccountToken('')
-      if (result.email?.canRead) {
-        const next = result.email
-        if (next.provider === 'smtp' || next.provider === 'resend' || next.provider === 'postmark') setProvider(next.provider)
-        setSenderName(next.senderName)
-        setSenderAddress(next.senderAddress)
-        setHost(next.provider === 'smtp' ? next.host : '')
-        setPort(next.provider === 'smtp' && next.port ? String(next.port) : '587')
-        setUsername(next.provider === 'smtp' ? next.username : '')
-      }
-      await router.invalidate()
-    } catch {
-      setError(labels.unableSave)
-    } finally {
-      setSaving(false)
-    }
-  }
-
+  const fieldError = (key: string) => fieldErrors[key] ?? null
   const inputClass = 'mt-1 min-h-11 w-full max-w-md'
   const selectClass = 'mt-1 min-h-11 w-full max-w-md'
-  const labelClass = 'mt-4 block font-medium'
 
-  function renderFieldError(key: string, id: string) {
-    const message = fieldError(key)
-    if (!message) return null
-    return <p id={id} className="mt-1 text-sm text-destructive">{message}</p>
-  }
 
   return (
     <div className="flex flex-col gap-8">
@@ -256,7 +225,7 @@ function WorkspaceEmailSettingsPage() {
 
       {email.canUpdate ? (
         <div>
-          <a className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} href={`${base}/settings/authorities/intake-email`}>{labels.intakeAuthority}</a>
+          <Link className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} to="/workspaces/$workspaceId/settings/authorities/intake-email" params={{ workspaceId: String(workspaceId) }}>{labels.intakeAuthority}</Link>
         </div>
       ) : null}
 
@@ -309,198 +278,70 @@ function WorkspaceEmailSettingsPage() {
 
       <section className="flex flex-col rounded-2xl bg-background shadow-xl" aria-label={labels.title}>
         <div className="flex flex-col gap-2 p-5">
-          <form method="post" action={`${base}/settings/email`} onSubmit={onSubmit} aria-busy={saving}>
+          <form method="post" action={`${base}/settings/email`} onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }} aria-busy={saving}>
             <input type="hidden" name="csrf" value={csrfToken} />
             <fieldset disabled={formDisabled}>
-              <label htmlFor="email-provider" className={labelClass}>{labels.provider}</label>
-              <NativeSelect
-                id="email-provider"
-                name="provider"
-                value={provider}
-                onChange={(event) => setProvider(event.target.value as Provider)}
-                aria-invalid={fieldError('provider') ? true : undefined}
-                aria-describedby={fieldError('provider') ? 'email-provider-error' : undefined}
-                className={selectClass}
-              >
-                {PROVIDERS.map((value) => (
-                  <option key={value} value={value}>{value === 'smtp' ? labels.providerSmtp : value === 'resend' ? labels.providerResend : labels.providerPostmark}</option>
-                ))}
-              </NativeSelect>
-              {renderFieldError('provider', 'email-provider-error')}
-
-              <label htmlFor="email-sender-name" className={labelClass}>{labels.senderName} ({labels.optional})</label>
-              <Input
-                id="email-sender-name"
-                name="sender_name"
-                type="text"
-                value={senderName}
-                maxLength={100}
-                onChange={(event) => setSenderName(event.target.value)}
-                aria-invalid={fieldError('senderName') ? true : undefined}
-                aria-describedby={fieldError('senderName') ? 'email-sender-name-error' : undefined}
-                className={inputClass}
-              />
-              {renderFieldError('senderName', 'email-sender-name-error')}
-
-              <label htmlFor="email-sender-address" className={labelClass}>{labels.senderAddress}</label>
-              <Input
-                id="email-sender-address"
-                name="sender_address"
-                type="email"
-                required
-                maxLength={254}
-                value={senderAddress}
-                onChange={(event) => setSenderAddress(event.target.value)}
-                aria-invalid={fieldError('senderAddress') ? true : undefined}
-                aria-describedby={fieldError('senderAddress') ? 'email-sender-address-error' : undefined}
-                className={inputClass}
-              />
-              {renderFieldError('senderAddress', 'email-sender-address-error')}
-
+              <form.AppField name="provider">
+                {(field) => (
+                  <field.NativeSelectField id="email-provider" name="provider" label={labels.provider} error={fieldError('provider')} className={selectClass}>
+                    {PROVIDERS.map((value) => (
+                      <option key={value} value={value}>{value === 'smtp' ? labels.providerSmtp : value === 'resend' ? labels.providerResend : labels.providerPostmark}</option>
+                    ))}
+                  </field.NativeSelectField>
+                )}
+              </form.AppField>
+              <form.AppField name="senderName">
+                {(field) => <field.TextField id="email-sender-name" name="sender_name" label={`${labels.senderName} (${labels.optional})`} type="text" maxLength={100} error={fieldError('senderName')} className={inputClass} />}
+              </form.AppField>
+              <form.AppField name="senderAddress">
+                {(field) => <field.TextField id="email-sender-address" name="sender_address" label={labels.senderAddress} type="email" required maxLength={254} error={fieldError('senderAddress')} className={inputClass} />}
+              </form.AppField>
               {!hydrated || provider === 'smtp' ? (
                 <fieldset className="mt-6">
                   <legend className="font-semibold">{labels.smtpSection}</legend>
-                  <p id="email-smtp-required" className="mt-1 text-sm opacity-80">{labels.smtpRequired}</p>
-
-                  <label htmlFor="email-host" className={labelClass}>{labels.host}</label>
-                  <Input
-                    id="email-host"
-                    name="host"
-                    type="text"
-                    value={host}
-                    maxLength={253}
-                    onChange={(event) => setHost(event.target.value)}
-                    aria-describedby={fieldError('host') ? 'email-host-error email-smtp-required' : 'email-smtp-required'}
-                    aria-invalid={fieldError('host') ? true : undefined}
-                    className={inputClass}
-                  />
-                  {renderFieldError('host', 'email-host-error')}
-
-                  <label htmlFor="email-port" className={labelClass}>{labels.port}</label>
-                  <Input
-                    id="email-port"
-                    name="port"
-                    type={hydrated ? 'number' : 'text'}
-                    inputMode="numeric"
-                    min={hydrated ? 1 : undefined}
-                    max={hydrated ? 65535 : undefined}
-                    value={port}
-                    onChange={(event) => setPort(event.target.value)}
-                    aria-invalid={fieldError('port') ? true : undefined}
-                    aria-describedby={fieldError('port') ? 'email-port-error' : undefined}
-                    className={inputClass}
-                  />
-                  {renderFieldError('port', 'email-port-error')}
-
-                  <label htmlFor="email-username" className={labelClass}>{labels.username} ({labels.optional})</label>
-                  <Input
-                    id="email-username"
-                    name="username"
-                    type="text"
-                    autoComplete="off"
-                    value={username}
-                    maxLength={254}
-                    onChange={(event) => setUsername(event.target.value)}
-                    aria-invalid={fieldError('username') ? true : undefined}
-                    aria-describedby={fieldError('username') ? 'email-username-error' : undefined}
-                    className={inputClass}
-                  />
-                  {renderFieldError('username', 'email-username-error')}
-
-                  <p id="email-password-help" className="mt-3 max-w-xl text-sm opacity-80">{labels.passwordHelp}</p>
-                  <label htmlFor="email-password" className={labelClass}>{labels.password}</label>
-                  <Input
-                    id="email-password"
-                    name="password"
-                    type="password"
-                    autoComplete="new-password"
-                    value={smtpPassword}
-                    maxLength={1024}
-                    onChange={(event) => setSmtpPassword(event.target.value)}
-                    aria-describedby={fieldError('password') ? 'email-password-error email-password-help' : 'email-password-help'}
-                    aria-invalid={fieldError('password') ? true : undefined}
-                    className={inputClass}
-                  />
-                  {renderFieldError('password', 'email-password-error')}
+                  <form.AppField name="host">
+                    {(field) => <field.TextField id="email-host" name="host" label={labels.host} type="text" maxLength={253} help={labels.smtpRequired} helpId="email-smtp-required" helpBeforeLabel helpClassName="mt-1 text-sm opacity-80" error={fieldError('host')} className={inputClass} />}
+                  </form.AppField>
+                  <form.AppField name="port">
+                    {(field) => <field.TextField id="email-port" name="port" label={labels.port} type={hydrated ? 'number' : 'text'} inputMode="numeric" min={hydrated ? 1 : undefined} max={hydrated ? 65535 : undefined} error={fieldError('port')} className={inputClass} />}
+                  </form.AppField>
+                  <form.AppField name="username">
+                    {(field) => <field.TextField id="email-username" name="username" label={`${labels.username} (${labels.optional})`} type="text" autoComplete="off" maxLength={254} error={fieldError('username')} className={inputClass} />}
+                  </form.AppField>
+                  <form.AppField name="smtpPassword">
+                    {(field) => <field.TextField id="email-password" name="password" label={labels.password} type="password" autoComplete="new-password" maxLength={1024} help={labels.passwordHelp} helpId="email-password-help" helpBeforeLabel error={fieldError('password')} className={inputClass} />}
+                  </form.AppField>
                 </fieldset>
               ) : null}
-
               {!hydrated || provider === 'resend' ? (
                 <fieldset className="mt-6">
                   <legend className="font-semibold">{labels.resendSection}</legend>
                   <ol className="mt-2 max-w-3xl list-decimal space-y-1 pl-5">
-                    <li>{labels.resendStep1}</li>
-                    <li>{labels.resendStep2}</li>
-                    <li>{labels.resendStep3}</li>
-                    <li>{labels.resendStep4}</li>
+                    <li>{labels.resendStep1}</li><li>{labels.resendStep2}</li><li>{labels.resendStep3}</li><li>{labels.resendStep4}</li>
                   </ol>
-                  <p id="email-api-key-help" className="mt-3 max-w-xl text-sm opacity-80">{labels.apiKeyHelp}</p>
-                  <label htmlFor="email-api-key" className={labelClass}>{labels.apiKey}</label>
-                  <Input
-                    id="email-api-key"
-                    name="api_key"
-                    type="password"
-                    autoComplete="new-password"
-                    value={apiKey}
-                    maxLength={1024}
-                    onChange={(event) => setApiKey(event.target.value)}
-                    aria-describedby={fieldError('password') ? 'email-api-key-error email-api-key-help' : 'email-api-key-help'}
-                    aria-invalid={fieldError('password') ? true : undefined}
-                    className={inputClass}
-                  />
-                  {renderFieldError('password', 'email-api-key-error')}
+                  <form.AppField name="apiKey">
+                    {(field) => <field.TextField id="email-api-key" name="api_key" label={labels.apiKey} type="password" autoComplete="new-password" maxLength={1024} help={labels.apiKeyHelp} helpId="email-api-key-help" helpBeforeLabel error={fieldError('password')} className={inputClass} />}
+                  </form.AppField>
                 </fieldset>
               ) : null}
-
               {!hydrated || provider === 'postmark' ? (
                 <fieldset className="mt-6">
                   <legend className="font-semibold">{labels.postmarkSection}</legend>
                   <ol className="mt-2 max-w-3xl list-decimal space-y-1 pl-5">
-                    <li>{labels.postmarkStep1}</li>
-                    <li>{labels.postmarkStep2}</li>
-                    <li>{labels.postmarkStep3}</li>
-                    <li>{labels.postmarkStep4}</li>
+                    <li>{labels.postmarkStep1}</li><li>{labels.postmarkStep2}</li><li>{labels.postmarkStep3}</li><li>{labels.postmarkStep4}</li>
                   </ol>
-                  <p id="email-server-token-help" className="mt-3 max-w-xl text-sm opacity-80">{labels.serverTokenHelp}</p>
-                  <label htmlFor="email-server-token" className={labelClass}>{labels.serverToken}</label>
-                  <Input
-                    id="email-server-token"
-                    name="server_token"
-                    type="password"
-                    autoComplete="new-password"
-                    value={serverToken}
-                    maxLength={1024}
-                    onChange={(event) => setServerToken(event.target.value)}
-                    aria-describedby={fieldError('password') ? 'email-server-token-error email-server-token-help' : 'email-server-token-help'}
-                    aria-invalid={fieldError('password') ? true : undefined}
-                    className={inputClass}
-                  />
-                  {renderFieldError('password', 'email-server-token-error')}
-
-                  <p id="email-account-token-help" className="mt-3 max-w-xl text-sm opacity-80">{labels.accountTokenHelp}</p>
+                  <form.AppField name="serverToken">
+                    {(field) => <field.TextField id="email-server-token" name="server_token" label={labels.serverToken} type="password" autoComplete="new-password" maxLength={1024} help={labels.serverTokenHelp} helpId="email-server-token-help" helpBeforeLabel error={fieldError('password')} className={inputClass} />}
+                  </form.AppField>
                   {email.accountTokenSet ? <p className="mt-1 max-w-xl text-sm">{labels.accountTokenSet}</p> : null}
-                  <label htmlFor="email-account-token" className={labelClass}>{labels.accountToken}</label>
-                  <Input
-                    id="email-account-token"
-                    name="account_token"
-                    type="password"
-                    autoComplete="new-password"
-                    value={accountToken}
-                    maxLength={1024}
-                    onChange={(event) => setAccountToken(event.target.value)}
-                    aria-describedby={fieldError('accountToken') ? 'email-account-token-error email-account-token-help' : 'email-account-token-help'}
-                    aria-invalid={fieldError('accountToken') ? true : undefined}
-                    className={inputClass}
-                  />
-                  {renderFieldError('accountToken', 'email-account-token-error')}
+                  <form.AppField name="accountToken">
+                    {(field) => <field.TextField id="email-account-token" name="account_token" label={labels.accountToken} type="password" autoComplete="new-password" maxLength={1024} help={labels.accountTokenHelp} helpId="email-account-token-help" helpBeforeLabel error={fieldError('accountToken')} className={inputClass} />}
+                  </form.AppField>
                 </fieldset>
               ) : null}
             </fieldset>
-
             {email.canUpdate && !locked ? (
-              <Button type="submit" disabled={saving} className="mt-6 min-h-11 w-full sm:w-auto">
-                {saving ? labels.saving : labels.save}
-              </Button>
+              <form.SubmitButton className="mt-6 min-h-11 w-full sm:w-auto" pendingChildren={labels.saving}>{labels.save}</form.SubmitButton>
             ) : null}
           </form>
         </div>

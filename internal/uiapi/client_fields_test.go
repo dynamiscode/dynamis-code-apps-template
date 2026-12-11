@@ -22,6 +22,8 @@ type clientFieldsFixture struct {
 	csrf         string
 	viewerSecret string
 	viewerCSRF   string
+	creatorSecret string
+	creatorCSRF   string
 	withoutSvc   http.Handler
 }
 
@@ -84,9 +86,47 @@ func newClientFieldsFixture(t *testing.T) clientFieldsFixture {
 	if err != nil {
 		t.Fatalf("viewer session: %v", err)
 	}
+	creatorChange := identity.RoleChange{Kind: identity.RoleChangeCreate, Draft: identity.WorkspaceRoleDraft{Name: "field-creator", Grants: []identity.RoleGrant{{Permission: "client_fields:create"}}}}
+	creatorPreview, err := service.PreviewWorkspaceRoleChange(ctx, inviter, creatorChange, identity.RoleImpactQuery{})
+	if err != nil {
+		t.Fatalf("preview creator role: %v", err)
+	}
+	if err := service.ApplyWorkspaceRoleChange(ctx, inviter, creatorChange, creatorPreview.PreviewToken, identity.AuditContext{}); err != nil {
+		t.Fatalf("apply creator role: %v", err)
+	}
+	roles, err = service.ListWorkspaceRoles(ctx, inviter)
+	if err != nil {
+		t.Fatalf("list creator roles: %v", err)
+	}
+	var creatorRoleID identity.WorkspaceRoleID
+	for _, candidate := range roles {
+		if candidate.Name == "field-creator" {
+			creatorRoleID = candidate.ID
+		}
+	}
+	if creatorRoleID == "" {
+		t.Fatal("creator role not found")
+	}
+	creatorInvitation, err := service.CreateInvitation(ctx, inviter, "creator@example.com", identity.Member, time.Hour, identity.AuditContext{}, creatorRoleID)
+	if err != nil {
+		t.Fatalf("create creator invitation: %v", err)
+	}
+	creatorProof, err := service.BeginInvitationEmailVerification(ctx, creatorInvitation.Secret)
+	if err != nil {
+		t.Fatalf("begin creator proof: %v", err)
+	}
+	creatorID, _, err := service.CreateInvitedLocalUser(ctx, creatorProof.Secret, "creator-long-password", identity.AuditContext{})
+	if err != nil {
+		t.Fatalf("create creator user: %v", err)
+	}
+	creatorSession, err := service.CreateSession(ctx, creatorID, "local", "", time.Hour, identity.AuditContext{})
+	if err != nil {
+		t.Fatalf("creator session: %v", err)
+	}
 	return clientFieldsFixture{
 		handler: handler, owner: owner, secret: session.Secret, csrf: session.CSRFSecret,
 		viewerSecret: viewerSession.Secret, viewerCSRF: viewerSession.CSRFSecret,
+		creatorSecret: creatorSession.Secret, creatorCSRF: creatorSession.CSRFSecret,
 		withoutSvc: withoutSvc,
 	}
 }

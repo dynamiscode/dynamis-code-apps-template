@@ -1,7 +1,9 @@
 import { createServerFn } from '@tanstack/react-start'
-import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
+import { queryOptions } from '@tanstack/react-query'
+
 import type { WebhookDeliveriesContext } from './private-ui-types'
 import { privateUIFetch, readProblem } from './private-ui'
+import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
 export type WebhookDeliveriesLoadResult =
@@ -16,16 +18,28 @@ export type WebhookDeliveriesQuery = {
   webhookId: string
 }
 
-export const loadWebhookDeliveries = createServerFn({ method: 'GET' })
+// QUERY-07/14: shared key+fn for loader prefetch and component useQuery.
+// Server identity is workspaceId + webhookId only: loader input has no
+// validateSearch/filters/page, so no filter or page identity exists to
+// add. Key holds no session/CSRF/token values.
+export function webhookDeliveriesOptions(query: WebhookDeliveriesQuery) {
+  return queryOptions({
+    // staleTime 0: loader prefetches carry authorized data; never serve the
+    // router-wide 60s cache across navigations (revoked access must bite).
+    staleTime: 0,
+    queryKey: ['webhook-deliveries', { workspaceId: query.workspaceId, webhookId: query.webhookId }] as const,
+    queryFn: () => loadWebhookDeliveries({ data: query }),
+  })
+}
+
+export const loadWebhookDeliveries = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: WebhookDeliveriesQuery) => input)
-  .handler(async ({ data }): Promise<WebhookDeliveriesLoadResult> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
-    const cookies = getCookies()
+  .handler(async ({ data, context }): Promise<WebhookDeliveriesLoadResult> => {
     const response = await privateUIFetch({
       path: `/_internal/ui/v1/workspaces/${data.workspaceId}/settings/webhooks/${encodeURIComponent(data.webhookId)}/deliveries`,
       method: 'GET',
-      session: cookies['__Host-session'],
-      requestId: getRequestHeader('x-request-id'),
+      session: context.session,
+      requestId: context.requestId,
     })
     if (response.status === 401) {
       clearSessionCookies()

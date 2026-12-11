@@ -55,6 +55,26 @@ type engagementMemberJSON struct {
 	Email string          `json:"email"`
 }
 
+// facetCountJSON is one list facet count (UNBLOCK-A8): dimensions map to
+// {value,count} entries; counts use exclude-self-filter semantics over the
+// full filtered set. Absence of a dimension means facet UI for it is not
+// rendered (degraded), never an error.
+type facetCountJSON struct {
+	Value string `json:"value"`
+	Count int    `json:"count"`
+}
+
+func facetsJSON[V any](facets map[string][]V, convert func(V) facetCountJSON) map[string][]facetCountJSON {
+	out := map[string][]facetCountJSON{}
+	for dimension, entries := range facets {
+		out[dimension] = []facetCountJSON{}
+		for _, entry := range entries {
+			out[dimension] = append(out[dimension], convert(entry))
+		}
+	}
+	return out
+}
+
 type engagementsContextJSON struct {
 	WorkspaceID   int64                  `json:"workspaceId"`
 	Locale        string                 `json:"locale"`
@@ -65,6 +85,7 @@ type engagementsContextJSON struct {
 	Limit         int                    `json:"limit"`
 	Stages        []engagementStageJSON  `json:"stages"`
 	Members       []engagementMemberJSON `json:"members"`
+	Facets        map[string][]facetCountJSON `json:"facets"`
 	CanCreate     bool                   `json:"canCreate"`
 	CanReadStages bool                   `json:"canReadStages"`
 	Selectable    bool                   `json:"selectable"`
@@ -194,6 +215,9 @@ func (h *Handler) engagementsListContext(w http.ResponseWriter, r *http.Request)
 		Engagements: []engagementItemJSON{}, Total: page.Total, TotalAll: totalAll,
 		Page: input.Page, Limit: engagementsPageLimit,
 		Stages: []engagementStageJSON{}, Members: []engagementMemberJSON{},
+		Facets: facetsJSON(page.Facets, func(entry engagement.FacetCount) facetCountJSON {
+			return facetCountJSON{Value: entry.Value, Count: entry.Count}
+		}),
 	}
 	for _, stage := range stageList {
 		result.Stages = append(result.Stages, engagementStageJSON{ID: stage.ID.String(), Name: stage.Name, Kind: stage.Kind, Archived: stage.Archived})

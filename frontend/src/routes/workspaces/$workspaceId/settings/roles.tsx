@@ -1,6 +1,7 @@
 import { buttonVariants } from '../../../../components/ui/button'
-import { Outlet, createFileRoute, getRouteApi, useMatches } from '@tanstack/react-router'
-import { loadWorkspaceRoles } from '../../../../server/workspace-roles'
+import { Link, Outlet, createFileRoute, getRouteApi, useMatches } from '@tanstack/react-router'
+import { useQuery } from '@tanstack/react-query'
+import { workspaceRolesOptions } from '../../../../server/workspace-roles'
 import type { WorkspaceRoleSummary } from '../../../../server/private-ui-types'
 
 type Locale = 'en' | 'es'
@@ -43,10 +44,23 @@ const LABELS: Record<Locale, Record<string, string>> = {
 const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/roles')({
-  loader: ({ params }) => {
+  // Reference data: within the gc window revisits reuse this loader's data
+  // (shouldReload:false); role mutations in $roleId invalidate, or full-reload
+  // to this list on create/delete, so edits never wait out the window.
+  staleTime: 60_000,
+  gcTime: 60_000,
+  shouldReload: false,
+  loader: async ({ params, context }) => {
     const workspaceId = Number(params.workspaceId)
-    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return Promise.resolve({ status: 'denied' as const })
-    return loadWorkspaceRoles({ data: { workspaceId } })
+    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return { status: 'denied' as const }
+    // QUERY-17: roles list is critical page data, so await (no .catch
+    // noop); a failed load propagates to the error boundary as before.
+    // ROUTER-17 route staleTime/gcTime/shouldReload above stay unchanged:
+    // loader reuse within the gc window is router-level, query staleTime:0
+    // is the separate Query cache policy. Loader input is { workspaceId }
+    // only — no validateSearch, filters, or page — so workspaceId is the
+    // complete query identity.
+    return context.queryClient.query(workspaceRolesOptions({ workspaceId }))
   },
   component: WorkspaceRolesRoute,
 })
@@ -60,7 +74,18 @@ function WorkspaceRolesRoute() {
 }
 
 function WorkspaceRolesPage() {
-  const data = Route.useLoaderData()
+  const loaderData = Route.useLoaderData()
+  const params = Route.useParams()
+  // QUERY-08 (this route): same options the loader prefetched, so the
+  // dehydrated cache entry renders identically; loader data is only the
+  // pre-hydration fallback. Invalid workspace ids never prefetched, so
+  // never query them either; their loader-provided denied renders as before.
+  const routeWorkspaceId = Number(params.workspaceId)
+  const { data: queryData } = useQuery({
+    ...workspaceRolesOptions({ workspaceId: routeWorkspaceId }),
+    enabled: Number.isInteger(routeWorkspaceId) && routeWorkspaceId > 0,
+  })
+  const data = queryData ?? loaderData
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
@@ -70,7 +95,7 @@ function WorkspaceRolesPage() {
       <div>
         <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
         <p className="mt-2">
-          <a className="cursor-pointer underline" href="/">{labels.home}</a>
+          <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
         </p>
       </div>
     )
@@ -101,9 +126,9 @@ function WorkspaceRolesPage() {
       <p className="settings-intro">{labels.description}</p>
       {data.roles.canCreate ? (
         <p className="mt-3">
-          <a className={buttonVariants({ className: 'min-h-11' })} href={`/workspaces/${data.roles.workspaceId}/settings/roles/new`}>
+          <Link className={buttonVariants({ className: 'min-h-11' })} to="/workspaces/$workspaceId/settings/roles/$roleId" params={{ workspaceId: String(data.roles.workspaceId), roleId: 'new' }}>
             {labels.create}
-          </a>
+          </Link>
         </p>
       ) : null}
       {roles.length === 0 ? (
@@ -114,9 +139,9 @@ function WorkspaceRolesPage() {
             const parents = parentNames(role)
             return (
               <li key={role.id}>
-                <a className="cursor-pointer underline wrap-anywhere" href={`/workspaces/${data.roles.workspaceId}/settings/roles/${role.id}`}>
+                <Link className="cursor-pointer underline wrap-anywhere" to="/workspaces/$workspaceId/settings/roles/$roleId" params={{ workspaceId: String(data.roles.workspaceId), roleId: String(role.id) }}>
                   {role.name}
-                </a>
+                </Link>
                 {parents !== '' ? <span> — {labels.parents}: {parents}</span> : null}
                 <span> · {labels.grants}: {role.grantCount}</span>
                 {role.memberCount !== null ? <span> · {labels.members}: {role.memberCount}</span> : null}

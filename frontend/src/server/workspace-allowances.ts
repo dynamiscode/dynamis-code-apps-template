@@ -1,7 +1,8 @@
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
+import { queryOptions } from '@tanstack/react-query'
 import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type { AttestWorkspaceCreatorRequest, Problem, SetWorkspaceAllowanceRequest, WorkspaceAllowanceContext, WorkspaceAllowanceResult } from './private-ui-types'
-import { privateUIFetch, publicOrigin, readProblem } from './private-ui'
+import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type WorkspaceAllowancesLoadResult =
@@ -15,7 +16,7 @@ export const loadWorkspaceAllowances = createServerFn({ method: 'GET' }).handler
   const response = await privateUIFetch({
     path: '/_internal/ui/v1/admin/workspace-allowances',
     method: 'GET',
-    session: cookies['__Host-session'],
+    session: cookies[sessionCookieName],
     requestId: getRequestHeader('x-request-id'),
   })
   if (response.status === 401) {
@@ -33,9 +34,23 @@ export const loadWorkspaceAllowances = createServerFn({ method: 'GET' }).handler
   return {
     status: 'ok',
     allowances: (await response.json()) as WorkspaceAllowanceContext,
-    csrf: cookies['__Host-csrf'] ?? null,
+    csrf: cookies[csrfCookieName] ?? null,
   }
 })
+// QUERY-07/14: shared key+fn for loader prefetch and component useQuery.
+// Loader takes no input and route has no validateSearch/filters/page, so
+// resource identity alone is the complete key. Key holds no
+// session/CSRF/token values.
+export function workspaceAllowancesOptions() {
+  return queryOptions({
+    // staleTime 0: loader prefetches carry authorized admin data; never
+    // serve the router-wide cache across navigations (revoked admin/MFA
+    // access must bite).
+    staleTime: 0,
+    queryKey: ['workspace-allowances'] as const,
+    queryFn: () => loadWorkspaceAllowances(),
+  })
+}
 
 export type SetAllowanceOutcome =
   | { status: number; result: WorkspaceAllowanceResult | null; problem: Problem | null }
@@ -47,7 +62,7 @@ export const setWorkspaceAllowance = createServerFn({ method: 'POST' })
     const response = await privateUIFetch({
       path: `/_internal/ui/v1/admin/workspace-allowances/${encodeURIComponent(data.userId)}`,
       method: 'PUT',
-      session: getCookies()['__Host-session'],
+      session: getCookies()[sessionCookieName],
       csrf: data.csrf,
       origin: getRequestHeader('origin'),
       requestId: getRequestHeader('x-request-id'),
@@ -68,7 +83,7 @@ export const attestWorkspaceCreator = createServerFn({ method: 'POST' })
     const response = await privateUIFetch({
       path: '/_internal/ui/v1/admin/workspace-allowances/attest',
       method: 'POST',
-      session: getCookies()['__Host-session'],
+      session: getCookies()[sessionCookieName],
       csrf: data.csrf,
       origin: getRequestHeader('origin'),
       requestId: getRequestHeader('x-request-id'),
@@ -91,13 +106,13 @@ export const handleWorkspaceAllowanceNative = createServerOnlyFn(async (request:
   const headers = { 'Cache-Control': 'private, no-store' }
   const cookies = getCookies()
   const login = () => new Response(null, { status: 303, headers: { ...headers, Location: `/login?return_to=${encodeURIComponent(ALLOWANCE_PAGE)}` } })
-  if (!cookies['__Host-session']) return login()
+  if (!cookies[sessionCookieName]) return login()
   if (!publicOrigin || request.headers.get('origin') !== publicOrigin) return new Response('Forbidden', { status: 403, headers })
   let form: FormData
   try { form = await request.formData() } catch { return new Response('Invalid form', { status: 400, headers }) }
   const text = (key: string) => { const value = form.get(key); return typeof value === 'string' ? value : '' }
   const csrf = text('csrf')
-  if (!csrf || csrf !== cookies['__Host-csrf']) return new Response('Invalid CSRF token', { status: 403, headers })
+  if (!csrf || csrf !== cookies[csrfCookieName]) return new Response('Invalid CSRF token', { status: 403, headers })
   const spanish = text('locale') === 'es'
   const labels = spanish
     ? { title: 'Límites de espacios de trabajo', allowanceInvalid: 'Ingresa un número entero no negativo o deja el límite en blanco para ilimitado.', save: 'Guardar', allowance: 'Límite', userId: 'ID de usuario', reviewBody: 'Este límite está por debajo del conteo actual o la atribución está incompleta. Confirma solo tras revisar el conteo actual.', reviewConfirm: 'Revisé el conteo actual y el estado de atribución.', reviewButton: 'Confirmar y guardar', currentCount: 'Conteo actual', unable: 'No se pudo guardar este límite. Inténtalo de nuevo.', forbidden: 'Se requiere acceso de administrador de la instancia para ver los límites de espacios.', workspaceId: 'ID del espacio', reference: 'Referencia de evidencia', attested: 'Verifiqué esta evidencia del creador.', attestInvalid: 'Revisa el ID del espacio, el usuario, la referencia y la atestación.', attestButton: 'Registrar atestación', attestUnable: 'No se pudo registrar esta atestación. Inténtalo de nuevo.', back: 'Volver a los límites' }
@@ -108,7 +123,7 @@ export const handleWorkspaceAllowanceNative = createServerOnlyFn(async (request:
   const operation = text('operation')
   const requestId = request.headers.get('x-request-id') ?? undefined
   const origin = request.headers.get('origin') ?? undefined
-  const session = cookies['__Host-session']
+  const session = cookies[sessionCookieName]
   if (operation === 'attest') {
     const workspaceId = Number(text('workspaceId').trim())
     const userId = Number(text('userId').trim())

@@ -3,13 +3,15 @@ import { NativeSelect } from '../../../../../components/ui/native-select'
 import { Checkbox } from '../../../../../components/ui/checkbox'
 import { Button, buttonVariants } from '../../../../../components/ui/button'
 import { Input } from '../../../../../components/ui/input'
-import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
+import { useEffect, useRef, useState } from 'react'
+import { useForm, useSelector } from '@tanstack/react-form'
+import { useQuery } from '@tanstack/react-query'
+import { Link, createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
 import {
   createWorkspaceWebhook,
   deleteWorkspaceWebhook,
-  loadWorkspaceWebhooks,
   rotateWorkspaceWebhookSecret,
+  workspaceWebhooksOptions,
 } from '../../../../../server/webhooks'
 import { handleWebhookForm } from '../../../../../server/webhooks-form'
 import type { WorkspaceWebhookItem } from '../../../../../server/private-ui-types'
@@ -97,16 +99,17 @@ const rootApi = getRouteApi('__root__')
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/webhooks/')({
   head: () => ({ meta: [{ title: 'Webhooks' }] }),
   server: { handlers: { POST: ({ request, params }) => handleWebhookForm(request, params.workspaceId) } },
-  loader: ({ params }) => {
+  loader: async ({ params, context }) => {
     const workspaceId = Number(params.workspaceId)
     const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/settings/webhooks`
-    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return Promise.resolve({ status: 'denied' as const })
-    return loadWorkspaceWebhooks({ data: { workspaceId } }).then((result) => {
-      if (result.status === 'signed-out') {
-        throw redirect({ href: `/login?return_to=${encodeURIComponent(returnTo)}` })
-      }
-      return result
-    })
+    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return { status: 'denied' as const }
+    // QUERY-17: webhooks list is critical page data (incl. CSRF for the
+    // A13 form), so await (no .catch noop); signed-out redirect preserved.
+    const result = await context.queryClient.query(workspaceWebhooksOptions({ workspaceId }))
+    if (result.status === 'signed-out') {
+      throw redirect({ href: `/login?return_to=${encodeURIComponent(returnTo)}` })
+    }
+    return result
   },
   component: WorkspaceWebhooksPage,
 })
@@ -118,8 +121,18 @@ function formatTime(locale: Locale, iso: string): string {
 }
 
 function WorkspaceWebhooksPage() {
-  const data = Route.useLoaderData()
+  const loaderData = Route.useLoaderData()
   const params = Route.useParams()
+  // QUERY-08 (this route): same options the loader prefetched, so the
+  // dehydrated cache entry renders identically; loader data is only the
+  // pre-hydration fallback. Invalid workspace ids never prefetched, so
+  // never query them either; their loader-provided denied renders as before.
+  const routeWorkspaceId = Number(params.workspaceId)
+  const { data: queryData } = useQuery({
+    ...workspaceWebhooksOptions({ workspaceId: routeWorkspaceId }),
+    enabled: Number.isInteger(routeWorkspaceId) && routeWorkspaceId > 0,
+  })
+  const data = queryData ?? loaderData
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
@@ -127,11 +140,9 @@ function WorkspaceWebhooksPage() {
   const errorRef = useRef<HTMLDivElement>(null)
   const secretRef = useRef<HTMLInputElement>(null)
 
-  const [name, setName] = useState('')
-  const [url, setUrl] = useState('')
-  const [tokenId, setTokenId] = useState('')
-  const [events, setEvents] = useState<string[]>([])
   const [busy, setBusy] = useState<string | null>(null)
+  // Stash set by onSubmitAsync (the mutation call); onSubmit only handles success side-effects.
+  const createOutcomeRef = useRef<{ kind: 'created'; secret: string } | { kind: 'failed' } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [fields, setFields] = useState<Record<string, string>>({})
   const [secret, setSecret] = useState('')
@@ -143,9 +154,64 @@ function WorkspaceWebhooksPage() {
   useEffect(() => { if (secret) secretRef.current?.select() }, [secret])
 
   const context = data.status === 'ok' ? data.context : null
+  const workspaceId = context ? context.workspaceId : Number(params.workspaceId)
+  const csrf = data.status === 'ok' ? (data.csrf ?? '') : ''
+  const supportedEvents = context?.supportedEvents ?? []
+  const validateEvents = (value: string[]): string | undefined =>
+    value.length === 0 || value.some((eventName) => !supportedEvents.includes(eventName)) ? labels.eventsInvalid : undefined
+
+  const form = useForm({
+    defaultValues: { name: '', url: '', tokenId: '', events: [] as string[] },
+    validators: {
+      // No peek endpoint in this slice: the mutation itself is the async submit check.
+      // A thrown call degrades to a generic submit failure (no retry); native no-JS submit still validates server-side.
+      onSubmitAsync: async ({ value }) => {
+        createOutcomeRef.current = null
+        setError(null); setFields({}); setSecret(''); setCopied(false)
+        try {
+          const outcome = await createWorkspaceWebhook({
+            data: { workspaceId, csrf, body: { name: value.name, url: value.url, events: value.events, tokenId: value.tokenId } },
+          })
+          if (outcome.status === 201 && outcome.result) {
+            createOutcomeRef.current = { kind: 'created', secret: outcome.result.secret }
+            return undefined
+          }
+          createOutcomeRef.current = { kind: 'failed' }
+          const code = outcome.problem?.code
+          if (code === 'webhook-name-invalid') { setError(labels.checkFields); return { fields: { name: labels.nameInvalid } } }
+          if (code === 'webhook-url-invalid') { setError(labels.checkFields); return { fields: { url: labels.urlInvalid } } }
+          if (code === 'webhook-events-invalid') { setError(labels.checkFields); return { fields: { events: labels.eventsInvalid } } }
+          if (code === 'webhook-token-invalid') { setError(labels.checkFields); return { fields: { tokenId: labels.tokenInvalid } } }
+          if (code === 'webhook-secret-key-missing') setError(labels.secretKeyMissing)
+          else if (code === 'webhook-limit-reached') setError(labels.limitReached)
+          else if (code === 'webhook-not-found') { setError(labels.notFound); void router.invalidate() }
+          else if (outcome.status === 401) void router.invalidate()
+          else setError(labels.failure)
+          return undefined
+        } catch {
+          createOutcomeRef.current = { kind: 'failed' }
+          setError(labels.failure)
+          return undefined
+        }
+      },
+    },
+    onSubmit: async () => {
+      const outcome = createOutcomeRef.current
+      createOutcomeRef.current = null
+      if (outcome?.kind !== 'created') return
+      setSecret(outcome.secret)
+      form.setFieldValue('name', '')
+      form.setFieldValue('url', '')
+      form.setFieldValue('tokenId', '')
+      form.setFieldValue('events', [])
+      await router.invalidate()
+    },
+  })
+  const creating = useSelector(form.store, (state) => state.isSubmitting)
+  const tokenIdValue = useSelector(form.store, (state) => state.values.tokenId)
   useEffect(() => {
-    if (context && !tokenId && context.tokens.length > 0) setTokenId(context.tokens[0].id)
-  }, [context, tokenId])
+    if (context && !tokenIdValue && context.tokens.length > 0) form.setFieldValue('tokenId', context.tokens[0].id)
+  }, [context, tokenIdValue, form])
 
   if (data.status === 'denied') {
     return (
@@ -156,8 +222,6 @@ function WorkspaceWebhooksPage() {
     )
   }
 
-  const workspaceId = context ? context.workspaceId : Number(params.workspaceId)
-  const csrf = data.status === 'ok' ? (data.csrf ?? '') : ''
   const authorityLabel = (item: WorkspaceWebhookItem) => {
     switch (item.authorityStatus) {
       case 'missing': return labels.authorityMissing
@@ -179,29 +243,6 @@ function WorkspaceWebhooksPage() {
     if (code === 'webhook-not-found') { setError(labels.notFound); void router.invalidate(); return }
     if (status === 401) { void router.invalidate(); return }
     setError(labels.failure)
-  }
-
-  async function onCreate(event: FormEvent) {
-    event.preventDefault()
-    setBusy('create'); setError(null); setFields({}); setSecret(''); setCopied(false)
-    try {
-      const outcome = await createWorkspaceWebhook({
-        data: { workspaceId, csrf, body: { name, url, events, tokenId } },
-      })
-      if (outcome.status === 201 && outcome.result) {
-        setSecret(outcome.result.secret)
-        setName(''); setUrl(''); setEvents([]); setTokenId('')
-        await router.invalidate()
-      } else if (outcome.problem) {
-        showProblem(outcome.problem.code, outcome.status)
-      } else {
-        setError(labels.failure)
-      }
-    } catch {
-      setError(labels.failure)
-    } finally {
-      setBusy(null)
-    }
   }
 
   async function onRotate(item: WorkspaceWebhookItem) {
@@ -255,8 +296,6 @@ function WorkspaceWebhooksPage() {
     }
   }
 
-  const deliveriesHref = (id: string) =>
-    `/workspaces/${encodeURIComponent(params.workspaceId)}/settings/webhooks/${encodeURIComponent(id)}/deliveries`
 
   return (
     <div className="flex flex-col gap-6">
@@ -295,73 +334,105 @@ function WorkspaceWebhooksPage() {
         <section aria-labelledby="webhook-create-title" className="flex flex-col rounded-2xl bg-background shadow-xl">
           <div className="flex flex-col gap-2 p-6 sm:p-8">
             <h2 id="webhook-create-title" className="text-lg font-semibold">{labels.newWebhook}</h2>
-            <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/settings/webhooks/`} className="mt-4 flex flex-col gap-4" noValidate onSubmit={(event) => void onCreate(event)}>
+            <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/settings/webhooks/`} className="mt-4 flex flex-col gap-4" noValidate aria-busy={creating} onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}>
               <input type="hidden" name="csrf" value={csrf} />
               <input type="hidden" name="action" value="create" />
-              <div>
-                <label htmlFor="webhook-name" className="mt-1 block font-medium">{labels.name}</label>
-                <Input
-                  id="webhook-name" name="name" type="text" maxLength={100} autoComplete="off"
-                  value={name} onChange={(event) => setName(event.target.value)}
-                  aria-invalid={fields.name ? true : undefined}
-                  aria-describedby={fields.name ? 'webhook-name-error' : undefined}
-                  className="mt-1 min-h-11 w-full max-w-md"
-                />
-                {fields.name ? <p id="webhook-name-error" className="text-destructive mt-1 text-sm">{fields.name}</p> : null}
-              </div>
-              <div>
-                <label htmlFor="webhook-url" className="mt-1 block font-medium">{labels.endpoint}</label>
-                <Input
-                  id="webhook-url" name="url" type="text" inputMode="url" autoComplete="off"
-                  value={url} onChange={(event) => setUrl(event.target.value)}
-                  aria-invalid={fields.url ? true : undefined}
-                  aria-describedby={fields.url ? 'webhook-url-error' : 'webhook-url-help'}
-                  placeholder="https://example.com/hook"
-                  className="mt-1 min-h-11 w-full max-w-md"
-                />
-                <p id="webhook-url-help" className="mt-1 text-sm opacity-80">{labels.endpointHelp}</p>
-                {fields.url ? <p id="webhook-url-error" className="text-destructive mt-1 text-sm">{fields.url}</p> : null}
-              </div>
-              <div>
-                <label htmlFor="webhook-token" className="mt-1 block font-medium">{labels.token}</label>
-                <NativeSelect
-                  id="webhook-token" name="token_id" value={tokenId}
-                  onChange={(event) => setTokenId(event.target.value)}
-                  aria-invalid={fields.tokenId ? true : undefined}
-                  aria-describedby={fields.tokenId ? 'webhook-token-error' : 'webhook-token-help'}
-                  className="mt-1 min-h-11 w-full max-w-md"
-                >
-                  <option value="">{labels.tokenSelect}</option>
-                  {context.tokens.map((token) => (
-                    <option key={token.id} value={token.id}>{token.name} ({token.id})</option>
-                  ))}
-                </NativeSelect>
-                <p id="webhook-token-help" className="mt-1 text-sm opacity-80">{labels.tokenHelp}</p>
-                {fields.tokenId ? <p id="webhook-token-error" className="text-destructive mt-1 text-sm">{fields.tokenId}</p> : null}
-              </div>
-              <fieldset aria-describedby="webhook-events-help">
-                <legend className="font-medium">{labels.events}</legend>
-                <p id="webhook-events-help" className="mt-1 text-sm opacity-80">{labels.eventsHelp}</p>
-                <div className="mt-2 flex flex-col gap-2">
-                  {context.supportedEvents.map((eventName) => (
-                    <label key={eventName} className="flex min-h-11 items-center gap-2">
-                      <Checkbox name="events" value={eventName}
-                        checked={events.includes(eventName)}
-                        aria-invalid={fields.events ? true : undefined}
-                        aria-describedby={fields.events ? 'webhook-events-error' : undefined}
-                        onChange={(event) => setEvents((current) =>
-                          event.target.checked ? [...current, eventName] : current.filter((value) => value !== eventName),
-                        )}
+              <form.Field name="name">
+                {(field) => {
+                  const fieldError = (typeof field.state.meta.errors[0] === 'string' ? field.state.meta.errors[0] : undefined) ?? fields.name
+                  return (
+                    <div>
+                      <label htmlFor="webhook-name" className="mt-1 block font-medium">{labels.name}</label>
+                      <Input
+                        id="webhook-name" name={field.name} type="text" maxLength={100} autoComplete="off"
+                        value={field.state.value}
+                        onChange={(event) => field.handleChange(event.target.value)} onBlur={field.handleBlur}
+                        aria-invalid={fieldError ? true : undefined}
+                        aria-describedby={fieldError ? 'webhook-name-error' : undefined}
+                        className="mt-1 min-h-11 w-full max-w-md"
                       />
-                      <span>{eventName}</span>
-                    </label>
-                  ))}
-                </div>
-                {fields.events ? <p id="webhook-events-error" className="text-destructive mt-1 text-sm">{fields.events}</p> : null}
-              </fieldset>
+                      {fieldError ? <p id="webhook-name-error" className="text-destructive mt-1 text-sm">{fieldError}</p> : null}
+                    </div>
+                  )
+                }}
+              </form.Field>
+              <form.Field name="url">
+                {(field) => {
+                  const fieldError = (typeof field.state.meta.errors[0] === 'string' ? field.state.meta.errors[0] : undefined) ?? fields.url
+                  return (
+                    <div>
+                      <label htmlFor="webhook-url" className="mt-1 block font-medium">{labels.endpoint}</label>
+                      <Input
+                        id="webhook-url" name={field.name} type="text" inputMode="url" autoComplete="off"
+                        value={field.state.value}
+                        onChange={(event) => field.handleChange(event.target.value)} onBlur={field.handleBlur}
+                        aria-invalid={fieldError ? true : undefined}
+                        aria-describedby={fieldError ? 'webhook-url-error' : 'webhook-url-help'}
+                        placeholder="https://example.com/hook"
+                        className="mt-1 min-h-11 w-full max-w-md"
+                      />
+                      <p id="webhook-url-help" className="mt-1 text-sm opacity-80">{labels.endpointHelp}</p>
+                      {fieldError ? <p id="webhook-url-error" className="text-destructive mt-1 text-sm">{fieldError}</p> : null}
+                    </div>
+                  )
+                }}
+              </form.Field>
+              <form.Field name="tokenId">
+                {(field) => {
+                  const fieldError = (typeof field.state.meta.errors[0] === 'string' ? field.state.meta.errors[0] : undefined) ?? fields.tokenId
+                  return (
+                    <div>
+                      <label htmlFor="webhook-token" className="mt-1 block font-medium">{labels.token}</label>
+                      <NativeSelect
+                        id="webhook-token" name="token_id" value={field.state.value}
+                        onChange={(event) => field.handleChange(event.target.value)} onBlur={field.handleBlur}
+                        aria-invalid={fieldError ? true : undefined}
+                        aria-describedby={fieldError ? 'webhook-token-error' : 'webhook-token-help'}
+                        className="mt-1 min-h-11 w-full max-w-md"
+                      >
+                        <option value="">{labels.tokenSelect}</option>
+                        {context.tokens.map((token) => (
+                          <option key={token.id} value={token.id}>{token.name} ({token.id})</option>
+                        ))}
+                      </NativeSelect>
+                      <p id="webhook-token-help" className="mt-1 text-sm opacity-80">{labels.tokenHelp}</p>
+                      {fieldError ? <p id="webhook-token-error" className="text-destructive mt-1 text-sm">{fieldError}</p> : null}
+                    </div>
+                  )
+                }}
+              </form.Field>
+              <form.Field name="events" validators={{ onChange: ({ value }) => validateEvents(value), onSubmit: ({ value }) => validateEvents(value) }}>
+                {(field) => {
+                  const rawError = typeof field.state.meta.errors[0] === 'string' ? field.state.meta.errors[0] : undefined
+                  const fieldError = (field.state.meta.isTouched ? rawError : undefined) ?? fields.events
+                  return (
+                    <fieldset aria-describedby="webhook-events-help">
+                      <legend className="font-medium">{labels.events}</legend>
+                      <p id="webhook-events-help" className="mt-1 text-sm opacity-80">{labels.eventsHelp}</p>
+                      <div className="mt-2 flex flex-col gap-2">
+                        {context.supportedEvents.map((eventName) => (
+                          <label key={eventName} className="flex min-h-11 items-center gap-2">
+                            <Checkbox name="events" value={eventName}
+                              checked={field.state.value.includes(eventName)}
+                              aria-invalid={fieldError ? true : undefined}
+                              aria-describedby={fieldError ? 'webhook-events-error' : undefined}
+                              onBlur={field.handleBlur}
+                              onChange={(event) => field.handleChange(
+                                event.target.checked ? [...field.state.value, eventName] : field.state.value.filter((value) => value !== eventName),
+                              )}
+                            />
+                            <span>{eventName}</span>
+                          </label>
+                        ))}
+                      </div>
+                      {fieldError ? <p id="webhook-events-error" className="text-destructive mt-1 text-sm">{fieldError}</p> : null}
+                    </fieldset>
+                  )
+                }}
+              </form.Field>
               <div>
-                <Button type="submit" className="min-h-11" disabled={busy !== null}>
-                  {busy === 'create' ? labels.creating : labels.create}
+                <Button type="submit" className="min-h-11" disabled={busy !== null || creating}>
+                  {creating ? labels.creating : labels.create}
                 </Button>
               </div>
             </form>
@@ -391,7 +462,7 @@ function WorkspaceWebhooksPage() {
                       {labels.created} {formatTime(locale, item.createdAt)}
                     </p>
                     <div className="mt-3 flex flex-wrap gap-2">
-                      <a className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} href={deliveriesHref(item.id)}>{labels.viewDeliveries}</a>
+                      <Link className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} to="/workspaces/$workspaceId/settings/webhooks/$webhookId/deliveries" params={{ workspaceId: params.workspaceId, webhookId: item.id }}>{labels.viewDeliveries}</Link>
                       {context.canRotate ? (
                         <Button
                           type="button" variant="outline" className="min-h-11" disabled={busy !== null}

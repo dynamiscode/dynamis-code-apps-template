@@ -1,7 +1,8 @@
 import { createServerFn } from '@tanstack/react-start'
+import { queryOptions } from '@tanstack/react-query'
 import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type { PresetInvitationContext, PresetInvitationRequest, PresetInvitationReviewResult, PresetInvitationSendRequest, PresetInvitationSendResult, PresetInvitationValidationProblem } from './private-ui-types'
-import { privateUIFetch, readProblem } from './private-ui'
+import { privateUIFetch, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type PresetProblem = PresetInvitationValidationProblem
@@ -22,7 +23,7 @@ export const loadPresetInvitation = createServerFn({ method: 'GET' })
     const response = await privateUIFetch({
       path: basePath(data.workspaceId),
       method: 'GET',
-      session: cookies['__Host-session'],
+      session: cookies[sessionCookieName],
       requestId: getRequestHeader('x-request-id'),
     })
     if (response.status === 401) {
@@ -37,9 +38,19 @@ export const loadPresetInvitation = createServerFn({ method: 'GET' })
     return {
       status: 'ok',
       context: (await response.json()) as PresetInvitationContext,
-      csrf: cookies['__Host-csrf'] ?? null,
+      csrf: cookies[csrfCookieName] ?? null,
     }
   })
+
+// QUERY-07/14: shared key+fn for loader prefetch and component useQuery.
+// Key carries workspaceId only; no session/CSRF/token values.
+export function presetInvitationOptions(query: { workspaceId: number }) {
+  return queryOptions({
+    staleTime: 0,
+    queryKey: ['preset-invitation', { workspaceId: query.workspaceId }] as const,
+    queryFn: () => loadPresetInvitation({ data: { workspaceId: query.workspaceId } }),
+  })
+}
 
 export type PresetReviewOutcome =
   | { status: number; result: PresetInvitationReviewResult | null; problem: PresetProblem | null }
@@ -51,7 +62,7 @@ export const reviewPresetInvitation = createServerFn({ method: 'POST' })
     const response = await privateUIFetch({
       path: `${basePath(data.workspaceId)}/review`,
       method: 'POST',
-      session: getCookies()['__Host-session'],
+      session: getCookies()[sessionCookieName],
       csrf: data.csrf,
       origin: getRequestHeader('origin'),
       requestId: getRequestHeader('x-request-id'),
@@ -72,7 +83,7 @@ export const sendPresetInvitation = createServerFn({ method: 'POST' })
     const response = await privateUIFetch({
       path: `${basePath(data.workspaceId)}/send`,
       method: 'POST',
-      session: getCookies()['__Host-session'],
+      session: getCookies()[sessionCookieName],
       csrf: data.csrf,
       origin: getRequestHeader('origin'),
       requestId: getRequestHeader('x-request-id'),

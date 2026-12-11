@@ -1,14 +1,15 @@
 import { Alert } from '../../../../../components/ui/alert'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
+import { createFileRoute, getRouteApi, Link, notFound, redirect, useRouter } from '@tanstack/react-router'
 import { Button, buttonVariants } from '../../../../../components/ui/button'
 import { handleFileNativePost } from '../../../../../server/file-native'
 import { Input } from '../../../../../components/ui/input'
+import { useQuery } from '@tanstack/react-query'
 import {
   acknowledgeFileUpload,
   cancelFileUpload,
-  loadFileVersions,
+  fileVersionsOptions,
   uploadFileVersion,
 } from '../../../../../server/file-versions'
 
@@ -85,23 +86,52 @@ const rootApi = getRouteApi('__root__')
 export const Route = createFileRoute('/workspaces/$workspaceId/files/$fileId/versions')({
   server: { handlers: { POST: ({ request, params }) => handleFileNativePost(request, params.workspaceId, params.fileId, 'versions') } },
   head: () => ({ meta: [{ title: 'File versions' }] }),
-  loader: ({ params }) => {
-    const workspaceId = Number(params.workspaceId)
+  loader: async ({ params, context }) => {
     const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/files/${encodeURIComponent(params.fileId)}/versions`
-    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return Promise.resolve({ status: 'denied' as const })
-    return loadFileVersions({ data: { workspaceId, fileId: params.fileId } }).then((result) => {
-      if (result.status === 'signed-out') {
-        throw redirect({ href: `/login?return_to=${encodeURIComponent(returnTo)}` })
-      }
-      return result
-    })
+    // QUERY-17: file versions are critical page data, so await (no .catch
+    // noop); a failed load propagates to the error boundary as before.
+    const result = await context.queryClient.query(
+      fileVersionsOptions({ workspaceId: Number(params.workspaceId), fileId: params.fileId }),
+    )
+    if (result.status === 'signed-out') {
+      throw redirect({ href: `/login?return_to=${encodeURIComponent(returnTo)}` })
+    }
+    if (result.status === 'not-found') throw notFound()
+    return result
   },
   component: FileVersionsPage,
+  notFoundComponent: FileVersionsNotFound,
 })
 
-function FileVersionsPage() {
-  const data = Route.useLoaderData()
+function FileVersionsNotFound() {
   const params = Route.useParams()
+  const rootData = rootApi.useLoaderData()
+  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const labels = LABELS[locale]
+  return (
+    <main role="alert">
+      <h1 className="text-2xl font-bold">{labels.notFound}</h1>
+      <p className="mt-2">{labels.notFoundBody}</p>
+      <p className="mt-4"><Link className="underline underline-offset-2" to="/workspaces/$workspaceId/files" params={{ workspaceId: params.workspaceId }}>{locale === 'es' ? 'Volver a archivos' : 'Back to files'}</Link></p>
+    </main>
+  )
+}
+
+function FileVersionsPage() {
+  const loaderData = Route.useLoaderData()
+  const params = Route.useParams()
+  // QUERY-08 (this route): same options the loader prefetched, so the
+  // dehydrated cache entry renders identically; loader data is only the
+  // pre-hydration fallback. Params stay the source of truth above.
+  // Invalid ids never fetch (loader already gates the page).
+  const workspaceIdNum = Number(params.workspaceId)
+  const { data: queryData } = useQuery({
+    ...fileVersionsOptions({ workspaceId: workspaceIdNum, fileId: params.fileId }),
+    enabled: Number.isInteger(workspaceIdNum) && workspaceIdNum > 0 && params.fileId.length > 0,
+  })
+  // Loader already throws on signed-out/not-found; a client refetch that
+  // returns either keeps the loader page instead of widening past it.
+  const data = queryData && queryData.status !== 'signed-out' && queryData.status !== 'not-found' ? queryData : loaderData
   const router = useRouter()
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
@@ -121,14 +151,6 @@ function FileVersionsPage() {
       <main role="alert">
         <h1 className="text-2xl font-bold">{labels.denied}</h1>
         <p className="mt-2">{labels.deniedBody}</p>
-      </main>
-    )
-  }
-  if (data.status === 'not-found') {
-    return (
-      <main role="alert">
-        <h1 className="text-2xl font-bold">{labels.notFound}</h1>
-        <p className="mt-2">{labels.notFoundBody}</p>
       </main>
     )
   }

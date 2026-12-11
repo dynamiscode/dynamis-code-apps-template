@@ -1,7 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeader, setCookie, setResponseHeader } from '@tanstack/react-start/server'
 import type { ManagedInvitationStartStatus } from './private-ui-types'
-import { privateUIFetch, readProblem } from './private-ui'
+import { privateUIFetch, readProblem, managedInvitationBindingCookieName, managedInvitationHandoffCookieName, secureCookies } from './private-ui'
 
 // The invitation secret is a credential: it travels only in the JSON body
 // between this server and Go, never in a URL query, log line, or page data.
@@ -32,12 +32,12 @@ export const startManagedInvitation = createServerFn({ method: 'POST' })
     }
     const options = {
       path: '/',
-      secure: true,
+      secure: secureCookies,
       httpOnly: true,
       sameSite: 'lax' as const,
       expires: new Date(result.expiresAt),
     }
-    setCookie('__Host-managed_invitation_handoff', result.handoffToken, options)
-    setCookie('__Host-managed_invitation_binding', result.binding, options)
+    setCookie(managedInvitationHandoffCookieName, result.handoffToken, options)
+    setCookie(managedInvitationBindingCookieName, result.binding, options)
     return { valid: true }
   })

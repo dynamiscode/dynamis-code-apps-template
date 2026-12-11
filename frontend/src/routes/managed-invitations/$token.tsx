@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, Link } from '@tanstack/react-router'
 import { buttonVariants } from '../../components/ui/button'
 import { startManagedInvitation } from '../../server/managed-invitation-start'
 
@@ -30,9 +30,9 @@ function ManagedInvitationStartPage() {
             </h1>
             <p className="mt-2">{unavailableMessage}</p>
             <p className="mt-4">
-              <a className="underline" href="/">
+              <Link className="underline" to="/">
                 Home
-              </a>
+              </Link>
             </p>
           </div>
         </section>
@@ -52,9 +52,9 @@ function ManagedInvitationStartPage() {
             and sign in or register your account.
           </p>
           <p className="mt-6">
-            <a className={buttonVariants()} href="/managed-invitations/continue">
+            <Link className={buttonVariants()} to="/managed-invitations/continue">
               Continue
-            </a>
+            </Link>
           </p>
         </div>
       </section>

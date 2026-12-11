@@ -1,7 +1,7 @@
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type { CreateWorkspaceRequest, CreateWorkspaceResponse } from './private-ui-types'
-import { privateUIFetch, publicOrigin, readProblem } from './private-ui'
+import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type CreateWorkspaceInput = CreateWorkspaceRequest & { csrf: string }
@@ -18,7 +18,7 @@ export const createWorkspace = createServerFn({ method: 'POST' })
     const response = await privateUIFetch({
       path: '/_internal/ui/v1/workspaces',
       method: 'POST',
-      session: getCookies()['__Host-session'],
+      session: getCookies()[sessionCookieName],
       csrf,
       origin: getRequestHeader('origin'),
       requestId: getRequestHeader('x-request-id'),
@@ -40,13 +40,13 @@ const escapeHTML = (value: string) => value.replace(/[&<>"']/g, (character) => (
 export const handleWorkspaceCreateNative = createServerOnlyFn(async (request: Request): Promise<Response> => {
   const headers = { 'Cache-Control': 'private, no-store' }
   const cookies = getCookies()
-  if (!cookies['__Host-session']) return new Response(null, { status: 303, headers: { ...headers, Location: '/login?return_to=%2F' } })
+  if (!cookies[sessionCookieName]) return new Response(null, { status: 303, headers: { ...headers, Location: '/login?return_to=%2F' } })
   if (!publicOrigin || request.headers.get('origin') !== publicOrigin) return new Response('Forbidden', { status: 403, headers })
   let form: FormData
   try { form = await request.formData() } catch { return new Response('Invalid form', { status: 400, headers }) }
   const text = (key: string) => { const value = form.get(key); return typeof value === 'string' ? value : '' }
   const csrf = text('csrf')
-  if (!csrf || csrf !== cookies['__Host-csrf']) return new Response('Invalid CSRF token', { status: 403, headers })
+  if (!csrf || csrf !== cookies[csrfCookieName]) return new Response('Invalid CSRF token', { status: 403, headers })
   const spanish = text('locale') === 'es'
   const labels = spanish
     ? { title: 'Crear espacio de trabajo', name: 'Nombre del espacio de trabajo', create: 'Crear espacio de trabajo', invalid: 'Introduce un nombre de hasta 120 caracteres.', forbidden: 'No tienes permiso para crear un espacio de trabajo.', failure: 'No se pudo crear el espacio de trabajo. Inténtalo de nuevo.' }
@@ -59,7 +59,7 @@ export const handleWorkspaceCreateNative = createServerOnlyFn(async (request: Re
     message = labels.failure
     status = 503
     response = await privateUIFetch({
-      path: '/_internal/ui/v1/workspaces', method: 'POST', session: cookies['__Host-session'], csrf,
+      path: '/_internal/ui/v1/workspaces', method: 'POST', session: cookies[sessionCookieName], csrf,
       origin: request.headers.get('origin') ?? undefined, requestId: request.headers.get('x-request-id') ?? undefined,
       body: JSON.stringify({ name, locale: spanish ? 'es' : 'en' }),
     }).catch(() => undefined)

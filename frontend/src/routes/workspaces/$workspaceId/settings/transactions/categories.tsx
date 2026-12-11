@@ -1,12 +1,15 @@
 import { Alert } from '../../../../../components/ui/alert'
 import { Button } from '../../../../../components/ui/button'
-import { Input } from '../../../../../components/ui/input'
-import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
+import { busyFormOptions, useAppForm } from '../../../../../lib/app-form'
+import { useSelector } from '@tanstack/react-form'
+import { useEffect, useRef, useState } from 'react'
+import { Link, createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
+import { useQuery } from '@tanstack/react-query'
 import {
   archiveExpenseCategory,
+  checkExpenseCategory,
   createExpenseCategory,
-  loadExpenseCategories,
+  expenseCategoriesOptions,
   renameExpenseCategory,
 } from '../../../../../server/expense-categories'
 import { handleExpenseCategoryForm } from '../../../../../server/expense-categories-form'
@@ -55,40 +58,75 @@ const rootApi = getRouteApi('__root__')
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/transactions/categories')({
   head: () => ({ meta: [{ title: 'Manage expense categories' }] }),
   server: { handlers: { POST: ({ request, params }) => handleExpenseCategoryForm(request, params.workspaceId) } },
-  loader: ({ params }) => {
+  loader: async ({ params, context }) => {
     const workspaceId = Number(params.workspaceId)
     const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/settings/transactions/categories`
-    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return Promise.resolve({ status: 'denied' as const })
-    return loadExpenseCategories({ data: { workspaceId } }).then((result) => {
-      if (result.status === 'signed-out') {
-        throw redirect({ href: `/login?return_to=${encodeURIComponent(returnTo)}` })
-      }
-      return result
-    })
+    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return { status: 'denied' as const }
+    // QUERY-17: expense categories are critical page data, so await (no
+    // .catch noop); a failed load propagates to the error boundary as
+    // before. Signed-out redirect preserved exactly, now on the
+    // prefetched result.
+    const result = await context.queryClient.query(expenseCategoriesOptions({ workspaceId }))
+    if (result.status === 'signed-out') {
+      throw redirect({ href: `/login?return_to=${encodeURIComponent(returnTo)}` })
+    }
+    return result
   },
   component: ExpenseCategoriesPage,
 })
 
 function ExpenseCategoriesPage() {
-  const data = Route.useLoaderData()
+  const loaderData = Route.useLoaderData()
   const params = Route.useParams()
+  // QUERY-08 (this route): same options the loader prefetched, so the
+  // dehydrated cache entry renders identically; loader data is only the
+  // pre-hydration fallback. Invalid workspace ids never prefetched, so
+  // never query them either; their loader-provided denied renders as before.
+  const routeWorkspaceId = Number(params.workspaceId)
+  const { data: queryData } = useQuery({
+    ...expenseCategoriesOptions({ workspaceId: routeWorkspaceId }),
+    enabled: Number.isInteger(routeWorkspaceId) && routeWorkspaceId > 0,
+  })
+  const data = queryData ?? loaderData
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
   const router = useRouter()
   const errorRef = useRef<HTMLDivElement>(null)
 
-  const [newName, setNewName] = useState('')
-  const [drafts, setDrafts] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [errorTarget, setErrorTarget] = useState('')
   const [saved, setSaved] = useState(false)
   const [confirmArchiveId, setConfirmArchiveId] = useState('')
+  const context = data.status === 'ok' ? data.context : null
+  const workspaceId = context ? context.workspaceId : Number(params.workspaceId)
+  const csrf = data.status === 'ok' ? (data.csrf ?? '') : ''
+
+  const createForm = useAppForm(busyFormOptions({
+    busyKey: 'create', setBusy,
+    defaultValues: { name: '' },
+    onSubmit: async (value) => {
+      clearNotice()
+      try {
+        const outcome = await createExpenseCategory({ data: { workspaceId, name: value.name, csrf } })
+        if ((outcome.status === 200 || outcome.status === 201) && outcome.result) {
+          createForm.setFieldValue('name', '')
+          setSaved(true)
+          await router.invalidate()
+        } else if (outcome.problem) {
+          showProblem(outcome.problem.code, outcome.status, 'new')
+        } else {
+          setError(labels.failure)
+        }
+      } catch {
+        setError(labels.failure)
+      }
+    },
+  }))
+  const savingCreate = useSelector(createForm.store, (state) => state.isSubmitting)
 
   useEffect(() => { if (error) errorRef.current?.focus() }, [error])
-
-  const context = data.status === 'ok' ? data.context : null
 
   if (data.status === 'denied') {
     return (
@@ -99,9 +137,6 @@ function ExpenseCategoriesPage() {
     )
   }
 
-  const workspaceId = context ? context.workspaceId : Number(params.workspaceId)
-  const csrf = data.status === 'ok' ? (data.csrf ?? '') : ''
-  const transactionsHref = `/workspaces/${encodeURIComponent(params.workspaceId)}/transactions`
 
   function showProblem(code: string | undefined, status: number, target: string) {
     setErrorTarget('')
@@ -122,41 +157,14 @@ function ExpenseCategoriesPage() {
     setError(null); setErrorTarget(''); setSaved(false); setConfirmArchiveId('')
   }
 
-  async function onCreate(event: FormEvent) {
-    event.preventDefault()
-    clearNotice()
-    setBusy('create')
-    try {
-      const outcome = await createExpenseCategory({ data: { workspaceId, name: newName, csrf } })
-      if ((outcome.status === 200 || outcome.status === 201) && outcome.result) {
-        setNewName('')
-        setSaved(true)
-        await router.invalidate()
-      } else if (outcome.problem) {
-        showProblem(outcome.problem.code, outcome.status, 'new')
-      } else {
-        setError(labels.failure)
-      }
-    } catch {
-      setError(labels.failure)
-    } finally {
-      setBusy(null)
-    }
-  }
-
-  async function onRename(item: ExpenseCategoryItem) {
+  async function onRename(item: ExpenseCategoryItem, name: string) {
     clearNotice()
     setBusy(item.id)
     try {
       const outcome = await renameExpenseCategory({
-        data: { workspaceId, categoryId: item.id, name: drafts[item.id] ?? item.name, csrf },
+        data: { workspaceId, categoryId: item.id, name, csrf },
       })
       if (outcome.status === 200 && outcome.result) {
-        setDrafts((current) => {
-          const next = { ...current }
-          delete next[item.id]
-          return next
-        })
         setSaved(true)
         await router.invalidate()
       } else if (outcome.problem) {
@@ -192,14 +200,10 @@ function ExpenseCategoriesPage() {
   }
 
   const failedNew = error !== null && errorTarget === 'new'
-  const fieldProps = (target: string) => ({
-    'aria-invalid': error !== null && errorTarget === target ? true : undefined,
-    'aria-describedby': error !== null && errorTarget === target ? 'transactions-category-error' : undefined,
-  })
 
   return (
     <div className="flex flex-col gap-4">
-      <a className="cursor-pointer underline w-fit" href={transactionsHref}>{labels.back}</a>
+      <Link className="cursor-pointer underline w-fit" to="/workspaces/$workspaceId/transactions" params={{ workspaceId: params.workspaceId }}>{labels.back}</Link>
       <header>
         <p className="text-sm opacity-80">{labels.setup}</p>
         <h1 className="text-2xl font-bold">{labels.title}</h1>
@@ -221,24 +225,58 @@ function ExpenseCategoriesPage() {
         ) : null}
 
         {context?.canCreate ? (
-          <form method="post" className="mt-4 flex max-w-xl flex-col gap-3" noValidate onSubmit={(event) => void onCreate(event)}>
+          <form method="post" className="mt-4 flex max-w-xl flex-col gap-3" noValidate aria-busy={savingCreate} onSubmit={(event) => { event.preventDefault(); void createForm.handleSubmit() }}>
             <input type="hidden" name="csrf" value={csrf} />
             <input type="hidden" name="action" value="create" />
             <div>
-              <label htmlFor="transactions-new-category" className="block font-medium">{labels.name}</label>
-              <Input
-                id="transactions-new-category" name="name" type="text" maxLength={64} required autoComplete="off"
-                autoFocus={failedNew}
-                value={newName}
-                onChange={(event) => setNewName(event.target.value)}
-                {...fieldProps('new')}
-                className="mt-1 min-h-11 w-full"
-              />
+              <createForm.AppField
+                name="name"
+                validators={{
+                  // FORM-08: debounced availability peek (native form-core
+                  // async debounce, verified in @tanstack/form 1.33.6). Any
+                  // peek failure resolves undefined — submit-time validation
+                  // remains authoritative.
+                  onChangeAsyncDebounceMs: 400,
+                  onChangeAsync: async ({ value, signal }) => {
+                    const name = value.trim()
+                    if (!name || !csrf || signal.aborted) return undefined
+                    try {
+                      const result = await checkExpenseCategory({ data: { workspaceId, name, csrf } })
+                      if (signal.aborted) return undefined
+                      return result.available === false ? labels.duplicate : undefined
+                    } catch {
+                      return undefined
+                    }
+                  },
+                  onBlurAsync: async ({ value, signal }) => {
+                    const name = value.trim()
+                    if (!name || !csrf || signal.aborted) return undefined
+                    try {
+                      const result = await checkExpenseCategory({ data: { workspaceId, name, csrf } })
+                      if (signal.aborted) return undefined
+                      return result.available === false ? labels.duplicate : undefined
+                    } catch {
+                      return undefined
+                    }
+                  },
+                }}
+              >
+                {(field) => (
+                  <field.TextField
+                    id="transactions-new-category" name="name" type="text" maxLength={64} required autoComplete="off"
+                    autoFocus={failedNew}
+                    label={labels.name} labelClassName="block font-medium"
+                    aria-invalid={failedNew ? true : undefined}
+                    aria-describedby={failedNew ? 'transactions-category-error' : undefined}
+                    className="mt-1 min-h-11 w-full"
+                  />
+                )}
+              </createForm.AppField>
             </div>
             <div>
-              <Button type="submit" className="min-h-11" disabled={busy !== null}>
-                {busy === 'create' ? labels.creating : labels.create}
-              </Button>
+              <createForm.SubmitButton className="min-h-11" disabled={busy !== null} pendingChildren={labels.creating}>
+                {labels.create}
+              </createForm.SubmitButton>
             </div>
           </form>
         ) : null}
@@ -258,59 +296,21 @@ function ExpenseCategoriesPage() {
                     ) : editable ? (
                       <details open={failed || undefined}>
                         <summary className="min-h-11 cursor-pointer">{item.name}</summary>
-                        <form
-                          method="post" className="mt-3 flex max-w-xl flex-col gap-3"
-                          noValidate
-                          onSubmit={(event) => { event.preventDefault(); void onRename(item) }}
-                        >
-                          <input type="hidden" name="csrf" value={csrf} />
-                          <input type="hidden" name="action" value="rename" />
-                          <input type="hidden" name="id" value={item.id} />
-                          <div>
-                            <label htmlFor={`transactions-category-${item.id}`} className="block font-medium">
-                              {labels.name}: {item.name}
-                            </label>
-                            <Input
-                              id={`transactions-category-${item.id}`} name="name" type="text" maxLength={64} required autoComplete="off"
-                              autoFocus={failed}
-                              value={drafts[item.id] ?? item.name}
-                              onChange={(event) => setDrafts((current) => ({ ...current, [item.id]: event.target.value }))}
-                              {...fieldProps(item.id)}
-                              className="mt-1 min-h-11 w-full"
-                            />
-                          </div>
-                          <div className="flex flex-wrap gap-3">
-                            {context.canUpdate ? (
-                              <Button
-                                type="submit" variant="outline" className="min-h-11" disabled={busy !== null}
-                                aria-label={`${labels.rename}: ${item.name}`}
-                              >
-                                {busy === item.id ? labels.renaming : labels.rename}
-                              </Button>
-                            ) : null}
-                            {context.canArchive ? (
-                              <Button
-                                type="button" variant="outline" className="min-h-11" disabled={busy !== null}
-                                aria-label={`${labels.archive}: ${item.name}`}
-                                aria-expanded={confirmArchiveId === item.id}
-                                onClick={() => setConfirmArchiveId(confirmArchiveId === item.id ? '' : item.id)}
-                              >
-                                {labels.archive}
-                              </Button>
-                            ) : null}
-                          </div>
-                          {confirmArchiveId === item.id && context.canArchive ? (
-                            <Alert role="alert" variant="warning" className="outline-none">
-                              <span>{labels.archiveConfirm}</span>
-                              <Button type="button" variant="destructive" className="min-h-11" disabled={busy !== null} onClick={() => void onArchive(item)}>
-                                {labels.confirm}
-                              </Button>
-                              <Button type="button" variant="outline" className="min-h-11" onClick={() => setConfirmArchiveId('')}>
-                                {labels.cancel}
-                              </Button>
-                            </Alert>
-                          ) : null}
-                        </form>
+                        <CategoryEditForm
+                          item={item}
+                          labels={labels}
+                          workspaceId={workspaceId}
+                          csrf={csrf}
+                          canUpdate={context.canUpdate}
+                          canArchive={context.canArchive}
+                          failed={failed}
+                          busy={busy}
+                          confirmOpen={confirmArchiveId === item.id}
+                          onRename={(name) => onRename(item, name)}
+                          onArchive={() => onArchive(item)}
+                          onToggleConfirm={() => setConfirmArchiveId(confirmArchiveId === item.id ? '' : item.id)}
+                          onCancelConfirm={() => setConfirmArchiveId('')}
+                        />
                         {context.canArchive ? <noscript><details><summary>{labels.archive}</summary><p>{labels.archiveConfirm}</p><form method="post"><input type="hidden" name="csrf" value={csrf} /><input type="hidden" name="id" value={item.id} /><button name="action" value="archive">{labels.confirm}</button></form></details></noscript> : null}
                       </details>
                     ) : (
@@ -324,5 +324,118 @@ function ExpenseCategoriesPage() {
         ) : null}
       </section>
     </div>
+  )
+}
+
+function CategoryEditForm({
+  item, labels, workspaceId, csrf, canUpdate, canArchive, failed, busy, confirmOpen, onRename, onArchive, onToggleConfirm, onCancelConfirm,
+}: {
+  item: ExpenseCategoryItem
+  labels: (typeof LABELS)[Locale]
+  workspaceId: number
+  csrf: string
+  canUpdate: boolean
+  canArchive: boolean
+  failed: boolean
+  busy: string | null
+  confirmOpen: boolean
+  onRename: (name: string) => Promise<void>
+  onArchive: () => Promise<void>
+  onToggleConfirm: () => void
+  onCancelConfirm: () => void
+}) {
+  const form = useAppForm({
+    defaultValues: { name: item.name },
+    onSubmit: async ({ value }) => { await onRename(value.name) },
+  })
+  const saving = useSelector(form.store, (state) => state.isSubmitting)
+  return (
+    <form
+      method="post" className="mt-3 flex max-w-xl flex-col gap-3"
+      noValidate
+      aria-busy={saving}
+      onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}
+    >
+      <input type="hidden" name="csrf" value={csrf} />
+      <input type="hidden" name="action" value="rename" />
+      <input type="hidden" name="id" value={item.id} />
+      <div>
+        <form.AppField
+          name="name"
+          validators={{
+            // FORM-08: debounced availability peek with self excluded, so
+            // keeping the current name never flags as a duplicate. Any
+            // peek failure resolves undefined — submit-time validation
+            // remains authoritative.
+            onChangeAsyncDebounceMs: 400,
+            onChangeAsync: async ({ value, signal }) => {
+              const name = value.trim()
+              if (!name || !csrf || signal.aborted) return undefined
+              try {
+                const result = await checkExpenseCategory({ data: { workspaceId, name, categoryId: item.id, csrf } })
+                if (signal.aborted) return undefined
+                return result.available === false ? labels.duplicate : undefined
+              } catch {
+                return undefined
+              }
+            },
+            onBlurAsync: async ({ value, signal }) => {
+              const name = value.trim()
+              if (!name || !csrf || signal.aborted) return undefined
+              try {
+                const result = await checkExpenseCategory({ data: { workspaceId, name, categoryId: item.id, csrf } })
+                if (signal.aborted) return undefined
+                return result.available === false ? labels.duplicate : undefined
+              } catch {
+                return undefined
+              }
+            },
+          }}
+        >
+          {(field) => (
+            <field.TextField
+              id={`transactions-category-${item.id}`} name="name" type="text" maxLength={64} required autoComplete="off"
+              autoFocus={failed}
+              label={`${labels.name}: ${item.name}`} labelClassName="block font-medium"
+              aria-invalid={failed ? true : undefined}
+              aria-describedby={failed ? 'transactions-category-error' : undefined}
+              className="mt-1 min-h-11 w-full"
+            />
+          )}
+        </form.AppField>
+      </div>
+      <div className="flex flex-wrap gap-3">
+        {canUpdate ? (
+          <form.SubmitButton
+            variant="outline" className="min-h-11" disabled={busy !== null}
+            aria-label={`${labels.rename}: ${item.name}`}
+            pendingChildren={labels.renaming}
+          >
+            {labels.rename}
+          </form.SubmitButton>
+        ) : null}
+        {canArchive ? (
+          <Button
+            type="button" variant="outline" className="min-h-11" disabled={busy !== null}
+            aria-label={`${labels.archive}: ${item.name}`}
+            aria-expanded={confirmOpen}
+            onClick={onToggleConfirm}
+          >
+            {labels.archive}
+          </Button>
+        ) : null}
+      </div>
+      {confirmOpen && canArchive ? (
+        <Alert role="alert" variant="warning" className="outline-none">
+          <span>{labels.archiveConfirm}</span>
+          <Button type="button" variant="destructive" className="min-h-11" disabled={busy !== null} onClick={() => void onArchive()}>
+            {labels.confirm}
+          </Button>
+          <Button type="button" variant="outline" className="min-h-11" onClick={onCancelConfirm}>
+            {labels.cancel}
+          </Button>
+        </Alert>
+      ) : null}
+    </form>
   )
 }

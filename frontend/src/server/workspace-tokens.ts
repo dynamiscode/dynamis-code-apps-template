@@ -1,12 +1,15 @@
 import { createServerFn } from '@tanstack/react-start'
-import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
+import { queryOptions } from '@tanstack/react-query'
+import { getCookies, getRequestHeader } from '@tanstack/react-start/server'
+
 import type {
   CreateWorkspaceAPITokenRequest,
   WorkspaceAPITokenResult,
   WorkspaceAPITokenValidationProblem,
   WorkspaceAPITokensContext,
 } from './private-ui-types'
-import { privateUIFetch, readProblem } from './private-ui'
+import { privateUIFetch, readProblem, sessionCookieName } from './private-ui'
+import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
 export type WorkspaceAPITokenProblem = WorkspaceAPITokenValidationProblem
@@ -19,16 +22,14 @@ export type WorkspaceAPITokensLoadResult =
 const tokensPath = (workspaceId: number) =>
   `/_internal/ui/v1/workspaces/${workspaceId}/settings/tokens`
 
-export const loadWorkspaceAPITokens = createServerFn({ method: 'GET' })
+export const loadWorkspaceAPITokens = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number }) => input)
-  .handler(async ({ data }): Promise<WorkspaceAPITokensLoadResult> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
-    const cookies = getCookies()
+  .handler(async ({ data, context }): Promise<WorkspaceAPITokensLoadResult> => {
     const response = await privateUIFetch({
       path: tokensPath(data.workspaceId),
       method: 'GET',
-      session: cookies['__Host-session'],
-      requestId: getRequestHeader('x-request-id'),
+      session: context.session,
+      requestId: context.requestId,
     })
     if (response.status === 401) {
       clearSessionCookies()
@@ -42,9 +43,23 @@ export const loadWorkspaceAPITokens = createServerFn({ method: 'GET' })
     return {
       status: 'ok',
       context: (await response.json()) as WorkspaceAPITokensContext,
-      csrf: cookies['__Host-csrf'] ?? null,
+      csrf: context.csrfCookie,
     }
   })
+
+// QUERY-07/14: shared key+fn for loader prefetch and component useQuery.
+// Server identity is workspaceId only: verified loader input is
+// { workspaceId } with no validateSearch/filters/page, so no filter or
+// page identity exists to add. Key holds no session/CSRF/token values.
+export function workspaceAPITokensOptions(query: { workspaceId: number }) {
+  return queryOptions({
+    // staleTime 0: loader prefetches carry authorized data; never serve the
+    // router-wide 60s cache across navigations (revoked access must bite).
+    staleTime: 0,
+    queryKey: ['workspace-api-tokens', { workspaceId: query.workspaceId }] as const,
+    queryFn: () => loadWorkspaceAPITokens({ data: { workspaceId: query.workspaceId } }),
+  })
+}
 
 export type WorkspaceAPITokenOutcome =
   | { status: number; result: WorkspaceAPITokenResult | null; problem: WorkspaceAPITokenProblem | null }
@@ -54,11 +69,10 @@ async function tokenPost(
   csrf: string,
   body: CreateWorkspaceAPITokenRequest | { tokenId: string; confirm?: boolean },
 ): Promise<WorkspaceAPITokenOutcome> {
-  setResponseHeader('Cache-Control', 'private, no-store')
   const response = await privateUIFetch({
     path,
     method: 'POST',
-    session: getCookies()['__Host-session'],
+    session: getCookies()[sessionCookieName],
     csrf,
     origin: getRequestHeader('origin'),
     requestId: getRequestHeader('x-request-id'),
@@ -70,13 +84,13 @@ async function tokenPost(
   return { status: response.status, result: (await response.json()) as WorkspaceAPITokenResult, problem: null }
 }
 
-export const createWorkspaceAPIToken = createServerFn({ method: 'POST' })
+export const createWorkspaceAPIToken = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; body: CreateWorkspaceAPITokenRequest; csrf: string }) => input)
   .handler(async ({ data }): Promise<WorkspaceAPITokenOutcome> =>
     tokenPost(`${tokensPath(data.workspaceId)}/create`, data.csrf, data.body),
   )
 
-export const revokeWorkspaceAPIToken = createServerFn({ method: 'POST' })
+export const revokeWorkspaceAPIToken = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; tokenId: string; confirm: boolean; csrf: string }) => input)
   .handler(async ({ data }): Promise<WorkspaceAPITokenOutcome> =>
     tokenPost(`${tokensPath(data.workspaceId)}/revoke`, data.csrf, {

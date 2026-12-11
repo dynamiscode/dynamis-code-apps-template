@@ -1,11 +1,13 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
-import { loadAccount, updateAccountProfile, updateNotificationPreference } from '../../server/account'
+import { useQuery } from '@tanstack/react-query'
+import { accountOptions, updateAccountProfile, updateNotificationPreference } from '../../server/account'
 import { getCookies } from '@tanstack/react-start/server'
-import { privateUIFetch, publicOrigin, readProblem } from '../../server/private-ui'
+import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from '../../server/private-ui'
 import { clearSessionCookies } from '../../server/session'
-import { Button } from '../../components/ui/button'
 import { Input } from '../../components/ui/input'
+import { useAppForm } from '../../lib/app-form'
+import { useSelector } from '@tanstack/react-form'
 
 type Locale = 'en' | 'es'
 type NotificationType = 'security' | 'workspace' | 'system'
@@ -53,9 +55,9 @@ export const Route = createFileRoute('/account/')({
     if (!publicOrigin || request.headers.get('origin') !== publicOrigin) return new Response('Request not permitted', { status: 403 })
     const form = await request.formData()
     const csrf = String(form.get('csrf') ?? '')
-    if (!csrf || csrf !== cookies['__Host-csrf']) return new Response('Invalid CSRF token', { status: 403 })
+    if (!csrf || csrf !== cookies[csrfCookieName]) return new Response('Invalid CSRF token', { status: 403 })
     const response = await privateUIFetch({
-      path: '/_internal/ui/v1/account', method: 'PATCH', session: cookies['__Host-session'], csrf,
+      path: '/_internal/ui/v1/account', method: 'PATCH', session: cookies[sessionCookieName], csrf,
       origin: request.headers.get('origin') ?? undefined,
       body: JSON.stringify({ displayName: String(form.get('displayName') ?? ''), timezone: String(form.get('timezone') ?? ''), locale: String(form.get('locale') ?? ''), theme: String(form.get('theme') ?? '') }),
     })
@@ -70,8 +72,11 @@ export const Route = createFileRoute('/account/')({
     return new Response(null, { status: 303, headers: { Location: '/account', 'Cache-Control': 'private, no-store' } })
   } } },
   head: () => ({ meta: [{ title: 'Account' }] }),
-  loader: async () => {
-    const result = await loadAccount()
+  loader: async ({ context }) => {
+    // QUERY-17: account is critical page data, so await (no .catch noop);
+    // a failed load propagates to the error boundary as before. Same
+    // shared key as /account/language (accountOptions, key ['account']).
+    const result = await context.queryClient.query(accountOptions())
     if (result.status === 'signed-out') throw redirect({ href: '/login?return_to=%2Faccount' })
     return result
   },
@@ -79,17 +84,17 @@ export const Route = createFileRoute('/account/')({
 })
 
 function AccountPage() {
-  const data = Route.useLoaderData()
+  const loaderData = Route.useLoaderData()
+  // QUERY-08 (this route): same options the loader prefetched, so the
+  // dehydrated cache entry renders identically; a signed-out refetch
+  // keeps the loader-provided ok data, as before (loader redirects).
+  const { data: queryData } = useQuery(accountOptions())
+  const data = queryData?.status === 'ok' ? queryData : loaderData
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
   const router = useRouter()
   const user = data.account.user
-
-  const [displayName, setDisplayName] = useState(user.displayName)
-  const [timezone, setTimezone] = useState(user.timezone)
-  const [theme, setTheme] = useState<Theme>(user.theme === 'light' || user.theme === 'dark' ? user.theme : 'system')
-  const [accountLocale, setAccountLocale] = useState<AccountLocale>(user.locale === 'es' || user.locale === 'en' ? user.locale : '')
 
   const initialPrefs = (): Record<NotificationType, boolean> => {
     const prefs: Record<NotificationType, boolean> = { security: true, workspace: true, system: true }
@@ -98,17 +103,14 @@ function AccountPage() {
     }
     return prefs
   }
-  const [prefs, setPrefs] = useState<Record<NotificationType, boolean>>(initialPrefs)
   const [savedPrefs, setSavedPrefs] = useState<Record<NotificationType, boolean>>(initialPrefs)
 
   const [profileError, setProfileError] = useState<string | null>(null)
   const [timezoneError, setTimezoneError] = useState<string | null>(null)
   const [localeError, setLocaleError] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
-  const [savingProfile, setSavingProfile] = useState(false)
   const [notifError, setNotifError] = useState<string | null>(null)
   const [notifSaved, setNotifSaved] = useState(false)
-  const [savingNotifs, setSavingNotifs] = useState(false)
   const timezoneRef = useRef<HTMLInputElement>(null)
   const localeRef = useRef<HTMLSelectElement>(null)
   const profileErrorRef = useRef<HTMLDivElement>(null)
@@ -119,60 +121,64 @@ function AccountPage() {
 
   const csrf = data.csrf ?? ''
 
-  async function onProfileSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (savingProfile) return
-    setProfileError(null); setTimezoneError(null); setLocaleError(null); setSaved(false)
-    setSavingProfile(true)
-    try {
-      const result = await updateAccountProfile({ data: { displayName, locale: accountLocale, timezone, theme, csrf } })
-      if (result.status === 401) { window.location.href = '/login?return_to=%2Faccount'; return }
-      if (result.user) {
-        setDisplayName(result.user.displayName); setTimezone(result.user.timezone)
-        setTheme(result.user.theme === 'light' || result.user.theme === 'dark' ? result.user.theme : 'system')
-        setAccountLocale(result.user.locale === 'es' || result.user.locale === 'en' ? result.user.locale : '')
-        setSaved(true)
-        await router.invalidate()
-        return
-      }
-      switch (result.problem?.code) {
-        case 'timezone-invalid': setTimezoneError(labels.timezoneHint); timezoneRef.current?.focus(); break
-        case 'invalid-locale': setLocaleError(labels.profileInvalid); localeRef.current?.focus(); break
-        case 'profile-invalid': setProfileError(labels.profileInvalid); break
-        default: setProfileError(result.problem?.detail ?? labels.unableSave)
-      }
-    } catch {
-      setProfileError(labels.unableSave)
-    } finally {
-      setSavingProfile(false)
-    }
-  }
-
-  async function onNotificationsSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (savingNotifs) return
-    setNotifError(null); setNotifSaved(false)
-    const changed = NOTIFICATION_TYPES.filter((type) => prefs[type] !== savedPrefs[type])
-    if (changed.length === 0) { setNotifSaved(true); return }
-    setSavingNotifs(true)
-    try {
-      for (const type of changed) {
-        const result = await updateNotificationPreference({ data: { notificationType: type, enabled: prefs[type], csrf } })
+  const profileForm = useAppForm({
+    defaultValues: {
+      displayName: user.displayName,
+      timezone: user.timezone,
+      theme: (user.theme === 'light' || user.theme === 'dark' ? user.theme : 'system') as Theme,
+      locale: (user.locale === 'es' || user.locale === 'en' ? user.locale : '') as AccountLocale,
+    },
+    onSubmit: async ({ value }) => {
+      setProfileError(null); setTimezoneError(null); setLocaleError(null); setSaved(false)
+      try {
+        const result = await updateAccountProfile({ data: { displayName: value.displayName, locale: value.locale, timezone: value.timezone, theme: value.theme, csrf } })
         if (result.status === 401) { window.location.href = '/login?return_to=%2Faccount'; return }
-        if (!result.problem && result.status < 400) continue
-        setNotifError(result.problem?.code === 'notification-preference-invalid' ? labels.notificationInvalid : labels.unableNotifications)
-        await router.invalidate()
-        return
+        if (result.user) {
+          profileForm.setFieldValue('displayName', result.user.displayName)
+          profileForm.setFieldValue('timezone', result.user.timezone)
+          profileForm.setFieldValue('theme', result.user.theme === 'light' || result.user.theme === 'dark' ? result.user.theme : 'system')
+          profileForm.setFieldValue('locale', result.user.locale === 'es' || result.user.locale === 'en' ? result.user.locale : '')
+          setSaved(true)
+          await router.invalidate()
+          return
+        }
+        switch (result.problem?.code) {
+          case 'timezone-invalid': setTimezoneError(labels.timezoneHint); timezoneRef.current?.focus(); break
+          case 'invalid-locale': setLocaleError(labels.profileInvalid); localeRef.current?.focus(); break
+          case 'profile-invalid': setProfileError(labels.profileInvalid); break
+          default: setProfileError(result.problem?.detail ?? labels.unableSave)
+        }
+      } catch {
+        setProfileError(labels.unableSave)
       }
-      setSavedPrefs({ ...prefs })
-      setNotifSaved(true)
-      await router.invalidate()
-    } catch {
-      setNotifError(labels.unableNotifications)
-    } finally {
-      setSavingNotifs(false)
-    }
-  }
+    },
+  })
+  const savingProfile = useSelector(profileForm.store, (state) => state.isSubmitting)
+
+  const notificationForm = useAppForm({
+    defaultValues: initialPrefs(),
+    onSubmit: async ({ value }) => {
+      setNotifError(null); setNotifSaved(false)
+      const changed = NOTIFICATION_TYPES.filter((type) => value[type] !== savedPrefs[type])
+      if (changed.length === 0) { setNotifSaved(true); return }
+      try {
+        for (const type of changed) {
+          const result = await updateNotificationPreference({ data: { notificationType: type, enabled: value[type], csrf } })
+          if (result.status === 401) { window.location.href = '/login?return_to=%2Faccount'; return }
+          if (!result.problem && result.status < 400) continue
+          setNotifError(result.problem?.code === 'notification-preference-invalid' ? labels.notificationInvalid : labels.unableNotifications)
+          await router.invalidate()
+          return
+        }
+        setSavedPrefs({ ...value })
+        setNotifSaved(true)
+        await router.invalidate()
+      } catch {
+        setNotifError(labels.unableNotifications)
+      }
+    },
+  })
+  const savingNotifs = useSelector(notificationForm.store, (state) => state.isSubmitting)
 
   const timezoneDescribedBy = [labels.timezoneHint ? 'timezone-hint' : undefined, timezoneError ? 'timezone-error' : undefined].filter(Boolean).join(' ') || undefined
   const localeDescribedBy = localeError ? 'locale-error' : undefined
@@ -196,11 +202,13 @@ function AccountPage() {
             <div ref={profileErrorRef} tabIndex={-1} role="alert" className="mt-4 rounded-md border border-destructive p-3 text-destructive outline-none"><span>{profileError}</span></div>
           ) : null}
 
-          <form method="post" onSubmit={onProfileSubmit} aria-busy={savingProfile}>
+          <form method="post" onSubmit={(event) => { event.preventDefault(); void profileForm.handleSubmit() }} aria-busy={savingProfile}>
             <input type="hidden" name="csrf" value={csrf} />
             <div className="mt-4">
               <label htmlFor="display-name" className="mb-1 block font-medium">{labels.displayName} <span className="font-normal">{labels.optional}</span></label>
-              <Input id="display-name" name="displayName" type="text" autoComplete="name" value={displayName} onChange={(e) => setDisplayName(e.target.value)} className="min-h-11 w-full" />
+              <profileForm.AppField name="displayName">
+                {(field) => <Input id="display-name" name="displayName" type="text" autoComplete="name" value={field.state.value} onChange={(e) => field.handleChange(e.target.value)} onBlur={field.handleBlur} className="min-h-11 w-full" />}
+              </profileForm.AppField>
             </div>
             <div className="mt-4">
               <label htmlFor="account-email" className="mb-1 block font-medium">{labels.email}</label>
@@ -208,28 +216,38 @@ function AccountPage() {
             </div>
             <div className="mt-4">
               <label htmlFor="account-timezone" className="mb-1 block font-medium">{labels.timezone}</label>
-              <Input id="account-timezone" name="timezone" type="text" required maxLength={128} autoComplete="off" value={timezone} onChange={(e) => setTimezone(e.target.value)} ref={timezoneRef} aria-invalid={timezoneError ? true : undefined} aria-describedby={timezoneDescribedBy} className="min-h-11 w-full" />
+              <profileForm.AppField name="timezone">
+                {(field) => <Input id="account-timezone" name="timezone" type="text" required maxLength={128} autoComplete="off" value={field.state.value} onChange={(e) => field.handleChange(e.target.value)} onBlur={field.handleBlur} ref={timezoneRef} aria-invalid={timezoneError ? true : undefined} aria-describedby={timezoneDescribedBy} className="min-h-11 w-full" />}
+              </profileForm.AppField>
               <p id="timezone-hint" className="mt-1 text-sm">{labels.timezoneHint}</p>
               {timezoneError ? <p id="timezone-error" className="mt-1 text-sm">{timezoneError}</p> : null}
             </div>
             <div className="mt-4">
               <label htmlFor="account-theme" className="mb-1 block font-medium">{labels.theme}</label>
-              <select id="account-theme" name="theme" value={theme} onChange={(e) => setTheme(e.target.value as Theme)} className="min-h-11 w-full rounded-md border border-input bg-background px-3">
-                <option value="system">{labels.themeSystem}</option>
-                <option value="light">{labels.themeLight}</option>
-                <option value="dark">{labels.themeDark}</option>
-              </select>
+              <profileForm.AppField name="theme">
+                {(field) => (
+                  <select id="account-theme" name="theme" value={field.state.value} onChange={(e) => field.handleChange(e.target.value as Theme)} onBlur={field.handleBlur} className="min-h-11 w-full rounded-md border border-input bg-background px-3">
+                    <option value="system">{labels.themeSystem}</option>
+                    <option value="light">{labels.themeLight}</option>
+                    <option value="dark">{labels.themeDark}</option>
+                  </select>
+                )}
+              </profileForm.AppField>
             </div>
             <div className="mt-4">
               <label htmlFor="account-locale" className="mb-1 block font-medium">{labels.language}</label>
-              <select id="account-locale" name="locale" value={accountLocale} onChange={(e) => setAccountLocale(e.target.value as AccountLocale)} ref={localeRef} aria-invalid={localeError ? true : undefined} aria-describedby={localeDescribedBy} className="min-h-11 w-full rounded-md border border-input bg-background px-3">
-                <option value="">{labels.automatic}</option>
-                <option value="en">{labels.english}</option>
-                <option value="es">{labels.spanish}</option>
-              </select>
+              <profileForm.AppField name="locale">
+                {(field) => (
+                  <select id="account-locale" name="locale" value={field.state.value} onChange={(e) => field.handleChange(e.target.value as AccountLocale)} onBlur={field.handleBlur} ref={localeRef} aria-invalid={localeError ? true : undefined} aria-describedby={localeDescribedBy} className="min-h-11 w-full rounded-md border border-input bg-background px-3">
+                    <option value="">{labels.automatic}</option>
+                    <option value="en">{labels.english}</option>
+                    <option value="es">{labels.spanish}</option>
+                  </select>
+                )}
+              </profileForm.AppField>
               {localeError ? <p id="locale-error" className="mt-1 text-sm">{localeError}</p> : null}
             </div>
-            <Button type="submit" disabled={savingProfile} className="mt-6 min-h-11 w-full sm:w-auto">{savingProfile ? labels.saving : labels.save}</Button>
+            <profileForm.SubmitButton className="mt-6 min-h-11 w-full sm:w-auto" pendingChildren={labels.saving}>{labels.save}</profileForm.SubmitButton>
           </form>
         </div>
       </section>
@@ -246,25 +264,31 @@ function AccountPage() {
             <div ref={notifErrorRef} tabIndex={-1} role="alert" className="mt-4 rounded-md border border-destructive p-3 text-destructive outline-none"><span>{notifError}</span></div>
           ) : null}
 
-          <form method="post" onSubmit={onNotificationsSubmit} aria-busy={savingNotifs}>
+          <form method="post" onSubmit={(event) => { event.preventDefault(); void notificationForm.handleSubmit() }} aria-busy={savingNotifs}>
             <ul className="mt-4 flex list-none flex-col gap-3 p-0">
               {NOTIFICATION_TYPES.map((type) => {
                 const labelKey = type === 'security' ? 'notificationSecurity' : type === 'workspace' ? 'notificationWorkspace' : 'notificationSystem'
-                const enabled = prefs[type]
                 return (
                   <li key={type} className="rounded-md bg-muted">
                     <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-3">
                       <label htmlFor={`notification-${type}`} className="font-medium">{labels[labelKey]}</label>
-                      <span className="flex items-center gap-3">
-                        <span aria-hidden="true">{enabled ? labels.enabled : labels.disabled}</span>
-                        <input id={`notification-${type}`} name={type} type="checkbox" role="switch" aria-checked={enabled} checked={enabled} onChange={(e) => setPrefs((prev) => ({ ...prev, [type]: e.target.checked }))} className="size-5 accent-primary" />
-                      </span>
+                      <notificationForm.AppField name={type}>
+                        {(field) => {
+                          const enabled = field.state.value
+                          return (
+                            <span className="flex items-center gap-3">
+                              <span aria-hidden="true">{enabled ? labels.enabled : labels.disabled}</span>
+                              <input id={`notification-${type}`} name={type} type="checkbox" role="switch" aria-checked={enabled} checked={enabled} onChange={(e) => field.handleChange(e.target.checked)} onBlur={field.handleBlur} className="size-5 accent-primary" />
+                            </span>
+                          )
+                        }}
+                      </notificationForm.AppField>
                     </div>
                   </li>
                 )
               })}
             </ul>
-            <Button type="submit" disabled={savingNotifs} className="mt-6 min-h-11 w-full sm:w-auto">{savingNotifs ? labels.saving : labels.save}</Button>
+            <notificationForm.SubmitButton className="mt-6 min-h-11 w-full sm:w-auto" pendingChildren={labels.saving}>{labels.save}</notificationForm.SubmitButton>
           </form>
         </div>
       </section>

@@ -1,12 +1,13 @@
 import { Alert } from '../../../../../components/ui/alert'
-import { Checkbox } from '../../../../../components/ui/checkbox'
-import { Button } from '../../../../../components/ui/button'
-import { Input } from '../../../../../components/ui/input'
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { busyFormOptions, useAppForm } from '../../../../../lib/app-form'
+import { useSelector } from '@tanstack/react-form'
+import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
+import { useQuery } from '@tanstack/react-query'
 import {
-  loadWorkspacePaymentMethods,
+  checkWorkspacePaymentMethod,
   saveWorkspacePaymentMethod,
+  workspacePaymentMethodsOptions,
 } from '../../../../../server/payment-methods'
 import { handlePaymentMethodForm } from '../../../../../server/payment-methods-form'
 import type { WorkspacePaymentMethod } from '../../../../../server/private-ui-types'
@@ -62,50 +63,75 @@ const rootApi = getRouteApi('__root__')
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/transactions/payment-methods')({
   head: () => ({ meta: [{ title: 'Payment methods' }] }),
   server: { handlers: { POST: ({ request, params }) => handlePaymentMethodForm(request, params.workspaceId) } },
-  loader: ({ params }) => {
+  loader: async ({ params, context }) => {
     const workspaceId = Number(params.workspaceId)
     const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/settings/transactions/payment-methods`
-    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return Promise.resolve({ status: 'denied' as const })
-    return loadWorkspacePaymentMethods({ data: { workspaceId } }).then((result) => {
-      if (result.status === 'signed-out') {
-        throw redirect({ href: `/login?return_to=${encodeURIComponent(returnTo)}` })
-      }
-      return result
-    })
+    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return { status: 'denied' as const }
+    // QUERY-17: payment methods are critical page data, so await (no
+    // .catch noop); a failed load propagates to the error boundary as
+    // before. Signed-out redirect preserved exactly, now on the
+    // prefetched result.
+    const result = await context.queryClient.query(workspacePaymentMethodsOptions({ workspaceId }))
+    if (result.status === 'signed-out') {
+      throw redirect({ href: `/login?return_to=${encodeURIComponent(returnTo)}` })
+    }
+    return result
   },
   component: WorkspacePaymentMethodsPage,
 })
 
-interface MethodDraft {
-  name: string
-  enabled: boolean
-}
-
 function WorkspacePaymentMethodsPage() {
-  const data = Route.useLoaderData()
+  const loaderData = Route.useLoaderData()
   const params = Route.useParams()
+  // QUERY-08 (this route): same options the loader prefetched, so the
+  // dehydrated cache entry renders identically; loader data is only the
+  // pre-hydration fallback. Invalid workspace ids never prefetched, so
+  // never query them either; their loader-provided denied renders as before.
+  const routeWorkspaceId = Number(params.workspaceId)
+  const { data: queryData } = useQuery({
+    ...workspacePaymentMethodsOptions({ workspaceId: routeWorkspaceId }),
+    enabled: Number.isInteger(routeWorkspaceId) && routeWorkspaceId > 0,
+  })
+  const data = queryData ?? loaderData
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
   const router = useRouter()
   const errorRef = useRef<HTMLDivElement>(null)
 
-  const [newName, setNewName] = useState('')
-  const [drafts, setDrafts] = useState<Record<string, MethodDraft>>({})
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [failedId, setFailedId] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
 
   const context = data.status === 'ok' ? data.context : null
-  useEffect(() => {
-    if (!context) return
-    const next: Record<string, MethodDraft> = {}
-    for (const method of context.methods) {
-      next[method.id] = { name: method.name, enabled: method.enabled }
-    }
-    setDrafts(next)
-  }, [context])
+  const workspaceId = context ? context.workspaceId : Number(params.workspaceId)
+  const csrf = data.status === 'ok' ? (data.csrf ?? '') : ''
+
+  const createForm = useAppForm(busyFormOptions({
+    busyKey: 'create', setBusy,
+    defaultValues: { name: '' },
+    onSubmit: async (value) => {
+      setError(null); setFailedId(null); setSaved(false)
+      try {
+        const outcome = await saveWorkspacePaymentMethod({
+          data: { workspaceId, csrf, body: { name: value.name, enabled: true } },
+        })
+        if ((outcome.status === 200 || outcome.status === 201) && outcome.result) {
+          createForm.setFieldValue('name', '')
+          setSaved(true)
+          await router.invalidate()
+        } else if (outcome.problem) {
+          showProblem(outcome.problem.code, outcome.status, '')
+        } else {
+          setError(labels.failure)
+        }
+      } catch {
+        setError(labels.failure)
+      }
+    },
+  }))
+  const savingCreate = useSelector(createForm.store, (state) => state.isSubmitting)
 
   useEffect(() => { if (error) errorRef.current?.focus() }, [error])
 
@@ -117,9 +143,6 @@ function WorkspacePaymentMethodsPage() {
       </main>
     )
   }
-
-  const workspaceId = context ? context.workspaceId : Number(params.workspaceId)
-  const csrf = data.status === 'ok' ? (data.csrf ?? '') : ''
 
   // Legacy label rule: an untouched seeded method shows its localized seed
   // name; any renamed method shows the stored display name.
@@ -139,36 +162,11 @@ function WorkspacePaymentMethodsPage() {
     setError(labels.failure)
   }
 
-  async function onCreate(event: FormEvent) {
-    event.preventDefault()
-    setBusy('create'); setError(null); setFailedId(null); setSaved(false)
-    try {
-      const outcome = await saveWorkspacePaymentMethod({
-        data: { workspaceId, csrf, body: { name: newName, enabled: true } },
-      })
-      if ((outcome.status === 200 || outcome.status === 201) && outcome.result) {
-        setNewName('')
-        setSaved(true)
-        await router.invalidate()
-      } else if (outcome.problem) {
-        showProblem(outcome.problem.code, outcome.status, '')
-      } else {
-        setError(labels.failure)
-      }
-    } catch {
-      setError(labels.failure)
-    } finally {
-      setBusy(null)
-    }
-  }
-
-  async function onSave(method: WorkspacePaymentMethod) {
-    const draft = drafts[method.id]
-    if (!draft) return
+  async function onSave(method: WorkspacePaymentMethod, value: { name: string; enabled: boolean }) {
     setBusy(method.id); setError(null); setFailedId(null); setSaved(false)
     try {
       const outcome = await saveWorkspacePaymentMethod({
-        data: { workspaceId, csrf, body: { id: method.id, name: draft.name, enabled: draft.enabled } },
+        data: { workspaceId, csrf, body: { id: method.id, name: value.name, enabled: value.enabled } },
       })
       if (outcome.status === 200 && outcome.result) {
         setSaved(true)
@@ -208,23 +206,57 @@ function WorkspacePaymentMethodsPage() {
         <section aria-labelledby="payment-method-create-title" className="flex flex-col rounded-2xl bg-background shadow-xl">
           <div className="flex flex-col gap-2 p-6 sm:p-8">
             <h2 id="payment-method-create-title" className="text-lg font-semibold">{labels.add}</h2>
-            <form method="post" className="mt-4 flex flex-col gap-4" noValidate onSubmit={(event) => void onCreate(event)}>
+            <form method="post" className="mt-4 flex flex-col gap-4" noValidate aria-busy={savingCreate} onSubmit={(event) => { event.preventDefault(); void createForm.handleSubmit() }}>
               <input type="hidden" name="csrf" value={csrf} />
               <input type="hidden" name="action" value="create" />
               <div>
-                <label htmlFor="payment-method-new-name" className="mt-1 block font-medium">{labels.name}</label>
-                <Input
-                  id="payment-method-new-name" name="name" type="text" maxLength={64} autoComplete="off"
-                  value={newName} onChange={(event) => setNewName(event.target.value)}
-                  aria-invalid={failedId === '' ? true : undefined}
-                  aria-describedby={failedId === '' ? errorId : undefined}
-                  className="mt-1 min-h-11 w-full max-w-md"
-                />
+                <createForm.AppField
+                  name="name"
+                  validators={{
+                    // FORM-08: debounced availability peek (native form-core
+                    // async debounce, verified in @tanstack/form 1.33.6). Any
+                    // peek failure resolves undefined — submit-time validation
+                    // remains authoritative.
+                    onChangeAsyncDebounceMs: 400,
+                    onChangeAsync: async ({ value, signal }) => {
+                      const name = value.trim()
+                      if (!name || !csrf || signal.aborted) return undefined
+                      try {
+                        const result = await checkWorkspacePaymentMethod({ data: { workspaceId, name, csrf } })
+                        if (signal.aborted) return undefined
+                        return result.available === false ? labels.invalid : undefined
+                      } catch {
+                        return undefined
+                      }
+                    },
+                    onBlurAsync: async ({ value, signal }) => {
+                      const name = value.trim()
+                      if (!name || !csrf || signal.aborted) return undefined
+                      try {
+                        const result = await checkWorkspacePaymentMethod({ data: { workspaceId, name, csrf } })
+                        if (signal.aborted) return undefined
+                        return result.available === false ? labels.invalid : undefined
+                      } catch {
+                        return undefined
+                      }
+                    },
+                  }}
+                >
+                  {(field) => (
+                    <field.TextField
+                      id="payment-method-new-name" name="name" type="text" maxLength={64} autoComplete="off"
+                      label={labels.name} labelClassName="mt-1 block font-medium"
+                      aria-invalid={failedId === '' ? true : undefined}
+                      aria-describedby={failedId === '' ? errorId : undefined}
+                      className="mt-1 min-h-11 w-full max-w-md"
+                    />
+                  )}
+                </createForm.AppField>
               </div>
               <div>
-                <Button type="submit" className="min-h-11" disabled={busy !== null}>
+                <createForm.SubmitButton className="min-h-11" disabled={busy !== null}>
                   {labels.add}
-                </Button>
+                </createForm.SubmitButton>
               </div>
             </form>
           </div>
@@ -237,10 +269,7 @@ function WorkspacePaymentMethodsPage() {
           <ul className="mt-4 flex list-none flex-col gap-4 p-0">
             {context.methods.map((method, index) => {
               const label = methodLabel(method)
-              const draft = drafts[method.id] ?? { name: method.name, enabled: method.enabled }
               const failed = failedId === method.id
-              const nameId = `payment-method-name-${index}`
-              const enabledId = `payment-method-enabled-${index}`
               return (
                 <li key={method.id} className="flex flex-col rounded-2xl bg-background shadow-xl">
                   <div className="flex flex-col gap-2 p-6">
@@ -248,53 +277,19 @@ function WorkspacePaymentMethodsPage() {
                       {label} · {method.enabled ? labels.statusEnabled : labels.statusDisabled}
                     </h3>
                     {context.canUpdate ? (
-                      <form
-                        method="post"
-                        className="mt-4 flex flex-col gap-4"
-                        noValidate
-                        onSubmit={(event) => { event.preventDefault(); void onSave(method) }}
-                      >
-                        <input type="hidden" name="csrf" value={csrf} />
-                        <input type="hidden" name="action" value="save" />
-                        <input type="hidden" name="id" value={method.id} />
-                        <div>
-                          <label htmlFor={nameId} className="mt-1 block font-medium">{labels.name}</label>
-                          <Input
-                            id={nameId} name="name" type="text" maxLength={64} autoComplete="off"
-                            value={draft.name}
-                            aria-label={`${labels.name} — ${label}`}
-                            aria-invalid={failed ? true : undefined}
-                            aria-describedby={failed ? errorId : undefined}
-                            onChange={(event) =>
-                              setDrafts((current) => ({
-                                ...current,
-                                [method.id]: { name: event.target.value, enabled: draft.enabled },
-                              }))}
-                            className="mt-1 min-h-11 w-full max-w-md"
-                          />
-                        </div>
-                        <label htmlFor={enabledId} className="flex min-h-11 items-center gap-2">
-                          <Checkbox
-                            id={enabledId} name="enabled"
-                            checked={draft.enabled}
-                            aria-label={`${labels.enabled} — ${label}`}
-                            onChange={(event) =>
-                              setDrafts((current) => ({
-                                ...current,
-                                [method.id]: { name: draft.name, enabled: event.target.checked },
-                              }))}
-                          />
-                          <span>{labels.enabled}</span>
-                        </label>
-                        <div>
-                          <Button
-                            type="submit" variant="outline" className="min-h-11" disabled={busy !== null}
-                            aria-label={`${labels.save} — ${label}`}
-                          >
-                            {labels.save}
-                          </Button>
-                        </div>
-                      </form>
+                      <PaymentMethodEditForm
+                        method={method}
+                        label={label}
+                        labels={labels}
+                        workspaceId={workspaceId}
+                        csrf={csrf}
+                        nameId={`payment-method-name-${index}`}
+                        enabledId={`payment-method-enabled-${index}`}
+                        failed={failed}
+                        busy={busy}
+                        errorId={errorId}
+                        onSave={(value) => onSave(method, value)}
+                      />
                     ) : null}
                   </div>
                 </li>
@@ -304,5 +299,102 @@ function WorkspacePaymentMethodsPage() {
         </section>
       ) : null}
     </div>
+  )
+}
+
+function PaymentMethodEditForm({
+  method, label, labels, workspaceId, csrf, nameId, enabledId, failed, busy, errorId, onSave,
+}: {
+  method: WorkspacePaymentMethod
+  label: string
+  labels: (typeof LABELS)[Locale]
+  workspaceId: number
+  csrf: string
+  nameId: string
+  enabledId: string
+  failed: boolean
+  busy: string | null
+  errorId: string
+  onSave: (value: { name: string; enabled: boolean }) => Promise<void>
+}) {
+  const form = useAppForm({
+    defaultValues: { name: method.name, enabled: method.enabled },
+    onSubmit: async ({ value }) => { await onSave(value) },
+  })
+  const saving = useSelector(form.store, (state) => state.isSubmitting)
+  return (
+    <form
+      method="post"
+      className="mt-4 flex flex-col gap-4"
+      noValidate
+      aria-busy={saving}
+      onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}
+    >
+      <input type="hidden" name="csrf" value={csrf} />
+      <input type="hidden" name="action" value="save" />
+      <input type="hidden" name="id" value={method.id} />
+      <div>
+        <form.AppField
+          name="name"
+          validators={{
+            // FORM-08: debounced availability peek with self excluded, so
+            // keeping the current name never flags as a duplicate. Any
+            // peek failure resolves undefined — submit-time validation
+            // remains authoritative.
+            onChangeAsyncDebounceMs: 400,
+            onChangeAsync: async ({ value, signal }) => {
+              const name = value.trim()
+              if (!name || !csrf || signal.aborted) return undefined
+              try {
+                const result = await checkWorkspacePaymentMethod({ data: { workspaceId, name, id: method.id, csrf } })
+                if (signal.aborted) return undefined
+                return result.available === false ? labels.invalid : undefined
+              } catch {
+                return undefined
+              }
+            },
+            onBlurAsync: async ({ value, signal }) => {
+              const name = value.trim()
+              if (!name || !csrf || signal.aborted) return undefined
+              try {
+                const result = await checkWorkspacePaymentMethod({ data: { workspaceId, name, id: method.id, csrf } })
+                if (signal.aborted) return undefined
+                return result.available === false ? labels.invalid : undefined
+              } catch {
+                return undefined
+              }
+            },
+          }}
+        >
+          {(field) => (
+            <field.TextField
+              id={nameId} name="name" type="text" maxLength={64} autoComplete="off"
+              label={labels.name} labelClassName="mt-1 block font-medium"
+              aria-label={`${labels.name} — ${label}`}
+              aria-invalid={failed ? true : undefined}
+              aria-describedby={failed ? errorId : undefined}
+              className="mt-1 min-h-11 w-full max-w-md"
+            />
+          )}
+        </form.AppField>
+      </div>
+      <form.AppField name="enabled">
+        {(field) => (
+          <field.CheckboxField
+            id={enabledId} name="enabled"
+            label={labels.enabled}
+            aria-label={`${labels.enabled} — ${label}`}
+          />
+        )}
+      </form.AppField>
+      <div>
+        <form.SubmitButton
+          variant="outline" className="min-h-11" disabled={busy !== null}
+          aria-label={`${labels.save} — ${label}`}
+        >
+          {labels.save}
+        </form.SubmitButton>
+      </div>
+    </form>
   )
 }

@@ -1,22 +1,20 @@
 import { createServerFn } from '@tanstack/react-start'
+import { queryOptions } from '@tanstack/react-query'
 import { deleteCookie, getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type {
   ManagedContinuationAcceptResult,
   ManagedContinuationOffer,
 } from './private-ui-types'
-import { privateUIFetch, readProblem } from './private-ui'
 import { clearSessionCookies } from './session'
+import { privateUIFetch, readProblem, csrfCookieName, managedInvitationBindingCookieName as managedHandoffBindingCookie, managedInvitationHandoffCookieName as managedHandoffCookie, secureCookies, sessionCookieName } from './private-ui'
 
 // The managed return handoff is a credential pair minted by Go
 // (BeginManagedWorkspaceInvitationReturn at managed start) and carried only
 // in HttpOnly cookies; it travels to Go in POST JSON bodies, never a URL.
 // Accepted, declined, or stale handoffs are cleared server-side.
-const managedHandoffCookie = '__Host-managed_invitation_handoff'
-const managedHandoffBindingCookie = '__Host-managed_invitation_binding'
-
 const handoffCookieOptions = {
   path: '/',
-  secure: true,
+  secure: secureCookies,
   httpOnly: true,
   sameSite: 'lax' as const,
 }
@@ -50,8 +48,8 @@ export const loadManagedInvitationContinuation = createServerFn({ method: 'GET' 
     const handoff = readHandoff()
     if (!handoff) return { status: 'unavailable' }
     const cookies = getCookies()
-    const session = cookies['__Host-session']
-    const csrf = cookies['__Host-csrf']
+    const session = cookies[sessionCookieName]
+    const csrf = cookies[csrfCookieName]
     if (!session || !csrf) return { status: 'signed-out' }
     const response = await privateUIFetch({
       path: '/_internal/ui/v1/managed-invitations/continue/check',
@@ -80,6 +78,21 @@ export const loadManagedInvitationContinuation = createServerFn({ method: 'GET' 
   },
 )
 
+// QUERY-07/14: shared key+fn for loader prefetch and component useQuery.
+// Pure peek: Go managedContinuationCheck peeks via
+// ManagedWorkspaceInvitationOffer (SELECT only; nothing writes, consumes,
+// or audits). The only BFF side effects are idempotent cookie clears on
+// 401 (session) / 404 (handoff); a refetch after a clear short-circuits
+// before any Go call. No input: the handoff pair stays in HttpOnly cookies
+// server-side and never enters a key or page data.
+export function managedInvitationContinuationOptions() {
+  return queryOptions({
+    staleTime: 0,
+    queryKey: ['managed-invitation-continuation-check'] as const,
+    queryFn: () => loadManagedInvitationContinuation(),
+  })
+}
+
 export type AcceptManagedInvitationContinuationOutcome =
   | { outcome: 'accepted'; workspaceId: number }
   | { outcome: 'signed-out' }
@@ -95,7 +108,7 @@ export const acceptManagedInvitationContinuation = createServerFn({ method: 'POS
     const response = await privateUIFetch({
       path: '/_internal/ui/v1/managed-invitations/continue/accept',
       method: 'POST',
-      session: getCookies()['__Host-session'],
+      session: getCookies()[sessionCookieName],
       csrf: data.csrf,
       origin: getRequestHeader('origin'),
       requestId: getRequestHeader('x-request-id'),
@@ -138,7 +151,7 @@ export const declineManagedInvitationContinuation = createServerFn({ method: 'PO
     const response = await privateUIFetch({
       path: '/_internal/ui/v1/managed-invitations/continue/decline',
       method: 'POST',
-      session: getCookies()['__Host-session'],
+      session: getCookies()[sessionCookieName],
       csrf: data.csrf,
       origin: getRequestHeader('origin'),
       requestId: getRequestHeader('x-request-id'),

@@ -1,7 +1,8 @@
 import { createServerFn } from '@tanstack/react-start'
+import { queryOptions } from '@tanstack/react-query'
 import { getRequestHeader, setCookie, setResponseHeader } from '@tanstack/react-start/server'
 import type { CompleteManagedInvitationProofRequest, CompleteManagedInvitationProofResponse, ManagedInvitationProofStatus } from './private-ui-types'
-import { privateUIFetch, readProblem } from './private-ui'
+import { privateUIFetch, readProblem, csrfCookieName, managedInvitationBindingCookieName, managedInvitationHandoffCookieName, secureCookies, sessionCookieName } from './private-ui'
 
 // The proof token is a credential: it travels only in the JSON body between
 // this server and Go, never in a URL query, log line, or page data. The
@@ -27,6 +28,22 @@ export const loadManagedInvitationProof = createServerFn({ method: 'POST' })
     }
     return (await response.json()) as ManagedInvitationProofStatus
   })
+
+// QUERY-07/14: shared key+fn for loader prefetch and component useQuery.
+// Pure peek (Go managedInvitationProofCheck: "without consuming it";
+// ManagedInvitationForEmailVerification is a read-only tx), so hydration
+// refetch is safe. Key excludes the token: the route renders exactly one
+// token (its path param, already in SSR/client params), staleTime 0 forces
+// a refetch per navigation, and a raw/hash key would serialize
+// credential-derived bytes into the dehydrated payload for no identity
+// benefit (QPublic precedent).
+export function managedInvitationProofOptions(token: string) {
+  return queryOptions({
+    staleTime: 0,
+    queryKey: ['managed-invitation-proof-check'] as const,
+    queryFn: () => loadManagedInvitationProof({ data: { token } }),
+  })
+}
 
 export type CompleteManagedInvitationProofOutcome =
   | { outcome: 'created'; signedIn: boolean }
@@ -69,24 +86,24 @@ export const completeManagedInvitationProof = createServerFn({ method: 'POST' })
     }
     const handoffOptions = {
       path: '/',
-      secure: true,
+      secure: secureCookies,
       httpOnly: true,
       sameSite: 'lax' as const,
       expires: new Date(result.handoffExpiresAt),
     }
-    setCookie('__Host-managed_invitation_handoff', result.handoffToken, handoffOptions)
-    setCookie('__Host-managed_invitation_binding', result.binding, handoffOptions)
+    setCookie(managedInvitationHandoffCookieName, result.handoffToken, handoffOptions)
+    setCookie(managedInvitationBindingCookieName, result.binding, handoffOptions)
     if (!result.sessionSecret || !result.csrfSecret || !result.sessionExpiresAt) {
       return { outcome: 'created', signedIn: false }
     }
     const sessionOptions = {
       path: '/',
-      secure: true,
+      secure: secureCookies,
       httpOnly: true,
       sameSite: 'lax' as const,
       expires: new Date(result.sessionExpiresAt),
     }
-    setCookie('__Host-session', result.sessionSecret, sessionOptions)
-    setCookie('__Host-csrf', result.csrfSecret, sessionOptions)
+    setCookie(sessionCookieName, result.sessionSecret, sessionOptions)
+    setCookie(csrfCookieName, result.csrfSecret, sessionOptions)
     return { outcome: 'created', signedIn: true }
   })

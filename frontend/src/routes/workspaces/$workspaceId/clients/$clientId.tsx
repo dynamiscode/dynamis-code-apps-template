@@ -5,13 +5,16 @@ import { Button, buttonVariants } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
 import { Textarea } from '../../../../components/ui/textarea'
 import { useEffect, useRef, useState } from 'react'
-import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
+import { useAppForm } from '../../../../lib/app-form'
+import { createFileRoute, getRouteApi, Link, notFound, redirect, useRouter } from '@tanstack/react-router'
+import { useQuery } from '@tanstack/react-query'
+import { z } from 'zod'
 import {
   addClientTimelineEntry,
   archiveClient,
   clearClientValue,
+  clientDetailOptions,
   handleClientDetailNative,
-  loadClientDetail,
   setClientValue,
   unarchiveClient,
   updateClientField,
@@ -40,6 +43,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     invalid: 'The client values are invalid.', forbidden: 'You do not have permission to make this change.',
     failure: 'Something went wrong. Try again.',
     denied: 'Workspace not available', deniedBody: 'This workspace is not available with your current permissions.',
+    notFound: 'Client not found.', notFoundBody: 'The requested client was not found.',
     timeline: 'Timeline', timelineEmpty: 'No timeline entries yet.', timelineAdd: 'Add entry',
     timelineText: 'Text', timelineType: 'Type', timelineChannel: 'Channel', timelineAuthor: 'Author',
     timelineDeletedAuthor: 'Deleted user', timelineCorrects: 'Corrects entry', timelineNone: 'None',
@@ -68,6 +72,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     invalid: 'Los valores del cliente no son válidos.', forbidden: 'No tienes permiso para hacer este cambio.',
     failure: 'Algo salió mal. Vuelve a intentarlo.',
     denied: 'Espacio de trabajo no disponible', deniedBody: 'Este espacio de trabajo no está disponible con tus permisos actuales.',
+    notFound: 'Cliente no encontrado.', notFoundBody: 'No se encontró el cliente solicitado.',
     timeline: 'Cronología', timelineEmpty: 'Aún no hay entradas en la cronología.', timelineAdd: 'Agregar entrada',
     timelineText: 'Texto', timelineType: 'Tipo', timelineChannel: 'Canal', timelineAuthor: 'Autor',
     timelineDeletedAuthor: 'Usuario eliminado', timelineCorrects: 'Corrige la entrada', timelineNone: 'Ninguna',
@@ -92,33 +97,50 @@ const CHANNEL_LABELS: Record<Locale, Record<string, string>> = {
 
 const rootApi = getRouteApi('__root__')
 
+// Manual semantics kept: string-only, Number(value) > 0 (Infinity kept), else 1 (key always present).
+const clientDetailSearchSchema = z.object({
+  timeline_page: z.string().transform((value) => Number(value)).pipe(z.union([z.number().positive(), z.literal(Infinity)])).catch(1).prefault('1'),
+})
+
 export const Route = createFileRoute('/workspaces/$workspaceId/clients/$clientId')({
-  validateSearch: (search: Record<string, unknown>) => ({
-    timeline_page: typeof search.timeline_page === 'string' && Number(search.timeline_page) > 0 ? Number(search.timeline_page) : 1,
-  }),
+  validateSearch: clientDetailSearchSchema,
   loaderDeps: ({ search }) => ({ timelinePage: search.timeline_page }),
-  loader: ({ params, deps }) => {
-    const workspaceId = Number(params.workspaceId)
+  loader: async ({ params, deps, context }) => {
     const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/clients/${encodeURIComponent(params.clientId)}`
-    if (!Number.isInteger(workspaceId) || workspaceId <= 0 || !params.clientId) {
-      return Promise.resolve({ status: 'denied' as const })
+    // QUERY-17: client detail is critical page data, so await (no .catch
+    // noop); a failed load propagates to the error boundary as before.
+    const result = await context.queryClient.query(
+      clientDetailOptions({ workspaceId: Number(params.workspaceId), clientId: params.clientId, timelinePage: deps.timelinePage }),
+    )
+    if (result.status === 'signed-out') {
+      throw redirect({ href: `/login?return_to=${encodeURIComponent(returnTo)}` })
     }
-    return loadClientDetail({
-      data: { workspaceId, clientId: params.clientId, timelinePage: deps.timelinePage },
-    }).then((result) => {
-      if (result.status === 'signed-out') {
-        throw redirect({ href: `/login?return_to=${encodeURIComponent(returnTo)}` })
-      }
-      if (result.status === 'ok') return { ...result, headTitle: result.context.client.displayName }
-      return result
-    })
+    // loadClientDetail collapses 403/404 to 'denied'; both surface as not-found.
+    if (result.status === 'denied') throw notFound()
+    if (result.status === 'ok') return { ...result, headTitle: result.context.client.displayName }
+    return result
   },
   head: ({ loaderData }) => ({
     meta: [{ title: loaderData?.status === 'ok' ? loaderData.headTitle : 'Client' }],
   }),
   server: { handlers: { POST: ({ request, params }) => handleClientDetailNative(request, params.workspaceId, params.clientId) } },
   component: ClientDetailPage,
+  notFoundComponent: ClientNotFound,
 })
+
+function ClientNotFound() {
+  const params = Route.useParams()
+  const rootData = rootApi.useLoaderData()
+  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const labels = LABELS[locale]
+  return (
+    <main role="alert">
+      <h1 className="text-2xl font-bold">{labels.notFound}</h1>
+      <p className="mt-2">{labels.notFoundBody}</p>
+      <p className="mt-4"><Link className="underline underline-offset-2" to="/workspaces/$workspaceId/clients" params={{ workspaceId: params.workspaceId }}>{labels.back}</Link></p>
+    </main>
+  )
+}
 
 type Labels = Record<string, string>
 type NativeFormProps = { actionPath: string; csrf: string; locale: Locale; version: number }
@@ -147,9 +169,18 @@ function problemText(labels: Labels, outcome: ClientDetailOutcome<unknown>, kind
 }
 
 function ClientDetailPage() {
-  const data = Route.useLoaderData()
+  const loaderData = Route.useLoaderData()
   const params = Route.useParams()
   const search = Route.useSearch()
+  // QUERY-08 (this route): same options the loader prefetched, so the
+  // dehydrated cache entry renders identically; loader data is only the
+  // pre-hydration fallback. Params + timeline_page search stay the source
+  // of truth above. No keepPreviousData: switching clientId must never
+  // flash the previous client's data/forms.
+  const { data: queryData } = useQuery(
+    clientDetailOptions({ workspaceId: Number(params.workspaceId), clientId: params.clientId, timelinePage: search.timeline_page }),
+  )
+  const data = queryData ?? loaderData
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
@@ -163,14 +194,6 @@ function ClientDetailPage() {
   useEffect(() => { if (error) errorRef.current?.focus() }, [error])
   useEffect(() => { if (confirmArchive) confirmRef.current?.focus() }, [confirmArchive])
 
-  if (data.status === 'denied') {
-    return (
-      <main role="alert">
-        <h1 className="text-2xl font-bold">{labels.denied}</h1>
-        <p className="mt-2">{labels.deniedBody}</p>
-      </main>
-    )
-  }
 
   const context = data.status === 'ok' ? data.context : null
   if (!context) return null
@@ -451,8 +474,11 @@ function CommonField(props: {
 }) {
   const { labels } = props
   const [editing, setEditing] = useState(false)
-  const [draft, setDraft] = useState(props.saved)
-  useEffect(() => { if (!editing) setDraft(props.saved) }, [props.saved, editing])
+  const form = useAppForm({
+    defaultValues: { value: props.saved },
+    onSubmit: async ({ value }) => { if (await props.onSave(value.value)) setEditing(false) },
+  })
+  useEffect(() => { if (!editing) form.setFieldValue('value', props.saved) }, [props.saved, editing])
   const inputId = `inline-${props.field}`
   if (!props.canUpdate) {
     return (
@@ -467,7 +493,7 @@ function CommonField(props: {
       <dt className="mt-3 text-sm font-semibold first:mt-0">{props.label}{props.required ? '' : ` ${labels.optional}`}</dt>
       <dd className="min-w-0 break-words">
         {editing ? (
-          <form className="flex flex-wrap items-end gap-2" method="post" action={props.native.actionPath} onSubmit={(e) => { e.preventDefault(); void props.onSave(draft).then((ok) => { if (ok) setEditing(false) }) }}>
+          <form className="flex flex-wrap items-end gap-2" method="post" action={props.native.actionPath} onSubmit={(e) => { e.preventDefault(); void form.handleSubmit() }}>
             <input type="hidden" name="csrf" value={props.native.csrf} />
             <input type="hidden" name="locale" value={props.native.locale} />
             <input type="hidden" name="operation" value="field" />
@@ -475,14 +501,18 @@ function CommonField(props: {
             <input type="hidden" name="version" value={props.native.version} />
             <div className="min-w-0 flex-1">
               <label htmlFor={inputId} className="sr-only">{props.label}</label>
-              <Input
-                id={inputId} name="value" type={props.inputType} required={props.required} maxLength={props.maxLength} autoComplete="off"
-                value={draft} disabled={props.busy} onChange={(e) => setDraft(e.target.value)}
-                className="min-h-11 w-full"
-              />
+              <form.AppField name="value">
+                {(field) => (
+                  <Input
+                    id={inputId} name="value" type={props.inputType} required={props.required} maxLength={props.maxLength} autoComplete="off"
+                    value={field.state.value} disabled={props.busy} onChange={(e) => field.handleChange(e.target.value)} onBlur={field.handleBlur}
+                    className="min-h-11 w-full"
+                  />
+                )}
+              </form.AppField>
             </div>
             <Button type="submit" className="min-h-11" disabled={props.busy}>{labels.save}</Button>
-            <Button type="button" variant="secondary" className="min-h-11" disabled={props.busy} onClick={() => { setDraft(props.saved); setEditing(false) }}>{labels.cancel}</Button>
+            <Button type="button" variant="secondary" className="min-h-11" disabled={props.busy} onClick={() => setEditing(false)}>{labels.cancel}</Button>
           </form>
         ) : (
           <>
@@ -521,8 +551,11 @@ function NotesField(props: {
 }) {
   const { labels } = props
   const [editing, setEditing] = useState(false)
-  const [draft, setDraft] = useState(props.saved)
-  useEffect(() => { if (!editing) setDraft(props.saved) }, [props.saved, editing])
+  const form = useAppForm({
+    defaultValues: { value: props.saved },
+    onSubmit: async ({ value }) => { if (await props.onSave(value.value)) setEditing(false) },
+  })
+  useEffect(() => { if (!editing) form.setFieldValue('value', props.saved) }, [props.saved, editing])
   if (!props.canUpdate) {
     return props.saved ? (
       <p className="whitespace-pre-wrap break-words">{props.saved}</p>
@@ -549,20 +582,24 @@ function NotesField(props: {
     )
   }
   return (
-    <form method="post" action={props.native.actionPath} onSubmit={(e) => { e.preventDefault(); void props.onSave(draft).then((ok) => { if (ok) setEditing(false) }) }}>
+    <form method="post" action={props.native.actionPath} onSubmit={(e) => { e.preventDefault(); void form.handleSubmit() }}>
       <input type="hidden" name="csrf" value={props.native.csrf} />
       <input type="hidden" name="locale" value={props.native.locale} />
       <input type="hidden" name="operation" value="field" />
       <input type="hidden" name="field" value="notes" />
       <input type="hidden" name="version" value={props.native.version} />
       <label htmlFor="inline-notes" className="sr-only">{labels.notes}</label>
-      <Textarea
-        id="inline-notes" name="value" maxLength={5000} value={draft} disabled={props.busy}
-        onChange={(e) => setDraft(e.target.value)} className="min-h-24 w-full"
-      />
+      <form.AppField name="value">
+        {(field) => (
+          <Textarea
+            id="inline-notes" name="value" maxLength={5000} value={field.state.value} disabled={props.busy}
+            onChange={(e) => field.handleChange(e.target.value)} onBlur={field.handleBlur} className="min-h-24 w-full"
+          />
+        )}
+      </form.AppField>
       <div className="mt-2 flex flex-wrap gap-2">
         <Button type="submit" className="min-h-11" disabled={props.busy}>{labels.save}</Button>
-        <Button type="button" variant="secondary" className="min-h-11" disabled={props.busy} onClick={() => { setDraft(props.saved); setEditing(false) }}>{labels.cancel}</Button>
+        <Button type="button" variant="secondary" className="min-h-11" disabled={props.busy} onClick={() => setEditing(false)}>{labels.cancel}</Button>
       </div>
     </form>
   )
@@ -586,8 +623,11 @@ function CustomValueField(props: {
 }) {
   const { labels, row } = props
   const [editing, setEditing] = useState(false)
-  const [draft, setDraft] = useState(row.value ?? '')
-  useEffect(() => { if (!editing) setDraft(row.value ?? '') }, [row.value, editing])
+  const form = useAppForm({
+    defaultValues: { value: row.value ?? '' },
+    onSubmit: async ({ value }) => { if (await props.onSave(value.value)) setEditing(false) },
+  })
+  useEffect(() => { if (!editing) form.setFieldValue('value', row.value ?? '') }, [row.value, editing])
   const inputId = `value-${row.fieldId}`
   const display = displayFor(labels, row)
   return (
@@ -647,7 +687,7 @@ function CustomValueField(props: {
             className="flex flex-wrap items-end gap-2"
             method="post"
             action={props.native.actionPath}
-            onSubmit={(e) => { e.preventDefault(); void props.onSave(draft).then((ok) => { if (ok) setEditing(false) }) }}
+            onSubmit={(e) => { e.preventDefault(); void form.handleSubmit() }}
           >
             <input type="hidden" name="csrf" value={props.native.csrf} />
             <input type="hidden" name="locale" value={props.native.locale} />
@@ -656,26 +696,28 @@ function CustomValueField(props: {
             <input type="hidden" name="version" value={props.native.version} />
             <div className="min-w-0 flex-1">
               <label htmlFor={inputId} className="sr-only">{row.label}</label>
-              {row.type === 'yes_no' ? (
-                <NativeSelect id={inputId} name="value" value={draft} disabled={props.busy} onChange={(e) => setDraft(e.target.value)} className="min-h-11 w-full">
-                  <option value="" disabled>{labels.chooseValue}</option>
-                  <option value="true">{labels.yes}</option>
-                  <option value="false">{labels.no}</option>
-                </NativeSelect>
-              ) : row.type === 'single_choice' ? (
-                <NativeSelect id={inputId} name="value" value={draft} disabled={props.busy} onChange={(e) => setDraft(e.target.value)} className="min-h-11 w-full">
-                  <option value="" disabled>{labels.chooseValue}</option>
-                  {row.choices.map((choice) => (
-                    <option key={choice.value} value={choice.value}>{choice.label}</option>
-                  ))}
-                </NativeSelect>
-              ) : (
-                <Input
-                  id={inputId} name="value" type={row.type === 'date' ? 'date' : row.type === 'number' ? 'number' : 'text'}
-                  value={draft} disabled={props.busy} onChange={(e) => setDraft(e.target.value)}
-                  className="min-h-11 w-full"
-                />
-              )}
+              <form.AppField name="value">
+                {(field) => row.type === 'yes_no' ? (
+                  <NativeSelect id={inputId} name="value" value={field.state.value} disabled={props.busy} onChange={(e) => field.handleChange(e.target.value)} onBlur={field.handleBlur} className="min-h-11 w-full">
+                    <option value="" disabled>{labels.chooseValue}</option>
+                    <option value="true">{labels.yes}</option>
+                    <option value="false">{labels.no}</option>
+                  </NativeSelect>
+                ) : row.type === 'single_choice' ? (
+                  <NativeSelect id={inputId} name="value" value={field.state.value} disabled={props.busy} onChange={(e) => field.handleChange(e.target.value)} onBlur={field.handleBlur} className="min-h-11 w-full">
+                    <option value="" disabled>{labels.chooseValue}</option>
+                    {row.choices.map((choice) => (
+                      <option key={choice.value} value={choice.value}>{choice.label}</option>
+                    ))}
+                  </NativeSelect>
+                ) : (
+                  <Input
+                    id={inputId} name="value" type={row.type === 'date' ? 'date' : row.type === 'number' ? 'number' : 'text'}
+                    value={field.state.value} disabled={props.busy} onChange={(e) => field.handleChange(e.target.value)} onBlur={field.handleBlur}
+                    className="min-h-11 w-full"
+                  />
+                )}
+              </form.AppField>
             </div>
             <Button type="submit" className="min-h-11" disabled={props.busy}>{labels.save}</Button>
             {row.value != null ? (
@@ -686,7 +728,7 @@ function CustomValueField(props: {
                 {labels.clear}
               </Button>
             ) : null}
-            <Button type="button" variant="secondary" className="min-h-11" disabled={props.busy} onClick={() => { setDraft(row.value ?? ''); setEditing(false) }}>{labels.cancel}</Button>
+            <Button type="button" variant="secondary" className="min-h-11" disabled={props.busy} onClick={() => setEditing(false)}>{labels.cancel}</Button>
           </form>
         )}
       </dd>
@@ -703,23 +745,22 @@ function TimelineForm(props: {
   onSubmit: (body: { type: string; channel: string; text: string; correctsId: string | null }) => Promise<boolean>
 }) {
   const { labels, locale } = props
-  const [text, setText] = useState('')
-  const [type, setType] = useState('note')
-  const [channel, setChannel] = useState('')
-  const [correctsId, setCorrectsId] = useState('')
   const [fieldError, setFieldError] = useState<string | null>(null)
+  const form = useAppForm({
+    defaultValues: { text: '', type: 'note', channel: '', correctsId: '' },
+    onSubmit: async ({ value }) => {
+      setFieldError(null)
+      if (!value.text.trim()) { setFieldError(labels.timelineRequired); return }
+      const ok = await props.onSubmit({ type: value.type, channel: value.channel, text: value.text, correctsId: value.correctsId || null })
+      if (ok) { form.setFieldValue('text', ''); form.setFieldValue('correctsId', '') }
+    },
+  })
   return (
     <form
       className="mt-6 border-t border-border pt-4"
       method="post"
       action={props.native.actionPath}
-      onSubmit={async (e) => {
-        e.preventDefault()
-        setFieldError(null)
-        if (!text.trim()) { setFieldError(labels.timelineRequired); return }
-        const ok = await props.onSubmit({ type, channel, text, correctsId: correctsId || null })
-        if (ok) { setText(''); setCorrectsId('') }
-      }}
+      onSubmit={(e) => { e.preventDefault(); void form.handleSubmit() }}
     >
       <input type="hidden" name="csrf" value={props.native.csrf} />
       <input type="hidden" name="locale" value={locale} />
@@ -727,42 +768,58 @@ function TimelineForm(props: {
       <h3 className="text-lg font-semibold">{labels.timelineAdd}</h3>
       <div className="mt-3">
         <label htmlFor="timeline-text" className="block font-medium">{labels.timelineText}</label>
-        <Textarea
-          id="timeline-text" name="text" required maxLength={2000} value={text} disabled={props.busy}
-          aria-invalid={fieldError ? true : undefined}
-          aria-describedby={fieldError ? 'timeline-text-error' : undefined}
-          onChange={(e) => setText(e.target.value)} className="mt-1 min-h-32 w-full"
-        />
+        <form.AppField name="text">
+          {(field) => (
+            <Textarea
+              id="timeline-text" name="text" required maxLength={2000} value={field.state.value} disabled={props.busy}
+              aria-invalid={fieldError ? true : undefined}
+              aria-describedby={fieldError ? 'timeline-text-error' : undefined}
+              onChange={(e) => field.handleChange(e.target.value)} onBlur={field.handleBlur} className="mt-1 min-h-32 w-full"
+            />
+          )}
+        </form.AppField>
         {fieldError ? <p id="timeline-text-error" className="mt-1 text-sm text-destructive">{fieldError}</p> : null}
       </div>
       <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div>
           <label htmlFor="timeline-type" className="block font-medium">{labels.timelineType}</label>
-          <NativeSelect id="timeline-type" name="type" value={type} disabled={props.busy} onChange={(e) => setType(e.target.value)} className="mt-1 min-h-11 w-full">
-            {Object.entries(TYPE_LABELS[locale]).map(([value, label]) => (
-              <option key={value} value={value}>{label}</option>
-            ))}
-          </NativeSelect>
+          <form.AppField name="type">
+            {(field) => (
+              <NativeSelect id="timeline-type" name="type" value={field.state.value} disabled={props.busy} onChange={(e) => field.handleChange(e.target.value)} onBlur={field.handleBlur} className="mt-1 min-h-11 w-full">
+                {Object.entries(TYPE_LABELS[locale]).map(([value, label]) => (
+                  <option key={value} value={value}>{label}</option>
+                ))}
+              </NativeSelect>
+            )}
+          </form.AppField>
         </div>
         <div>
           <label htmlFor="timeline-channel" className="block font-medium">{labels.timelineChannel} {labels.optional}</label>
-          <NativeSelect id="timeline-channel" name="channel" value={channel} disabled={props.busy} onChange={(e) => setChannel(e.target.value)} className="mt-1 min-h-11 w-full">
-            {Object.entries(CHANNEL_LABELS[locale]).map(([value, label]) => (
-              <option key={value} value={value}>{label}</option>
-            ))}
-          </NativeSelect>
+          <form.AppField name="channel">
+            {(field) => (
+              <NativeSelect id="timeline-channel" name="channel" value={field.state.value} disabled={props.busy} onChange={(e) => field.handleChange(e.target.value)} onBlur={field.handleBlur} className="mt-1 min-h-11 w-full">
+                {Object.entries(CHANNEL_LABELS[locale]).map(([value, label]) => (
+                  <option key={value} value={value}>{label}</option>
+                ))}
+              </NativeSelect>
+            )}
+          </form.AppField>
         </div>
       </div>
       <details className="mt-3">
         <summary className="cursor-pointer font-medium">{labels.timelineCorrects} {labels.optional}</summary>
         <div className="mt-2">
           <label htmlFor="timeline-corrects" className="block font-medium">{labels.timelineCorrects} {labels.optional}</label>
-          <NativeSelect id="timeline-corrects" name="correctsId" value={correctsId} disabled={props.busy} onChange={(e) => setCorrectsId(e.target.value)} className="mt-1 min-h-11 w-full">
-            <option value="">{labels.timelineNone}</option>
-            {props.correctionOptions.map((entry) => (
-              <option key={entry.id} value={entry.id}>{entry.id} — {entry.text}</option>
-            ))}
-          </NativeSelect>
+          <form.AppField name="correctsId">
+            {(field) => (
+              <NativeSelect id="timeline-corrects" name="correctsId" value={field.state.value} disabled={props.busy} onChange={(e) => field.handleChange(e.target.value)} onBlur={field.handleBlur} className="mt-1 min-h-11 w-full">
+                <option value="">{labels.timelineNone}</option>
+                {props.correctionOptions.map((entry) => (
+                  <option key={entry.id} value={entry.id}>{entry.id} — {entry.text}</option>
+                ))}
+              </NativeSelect>
+            )}
+          </form.AppField>
         </div>
       </details>
       <Button type="submit" className="mt-3 min-h-11" disabled={props.busy} aria-busy={props.busy || undefined}>

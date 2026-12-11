@@ -69,6 +69,20 @@ type Page struct {
 	Clients []Client `json:"clients"`
 	Total   int      `json:"total"`
 	Page    int      `json:"page"`
+	// Facets holds per-dimension counts over the full filtered set under the
+	// same read plan (UNBLOCK-A8): "archived" (active/archived values, own
+	// selector excluded) plus one dimension per readable single-choice or
+	// yes/no custom field (its short ID, own filters excluded, "" for unset).
+	// Custom dimensions are omitted when the caller lacks client_fields:read
+	// (degraded-empty). json:"-" keeps the public API shape unchanged; the
+	// private UI handler maps facets explicitly.
+	Facets map[string][]FacetCount `json:"-"`
+}
+
+// FacetCount is one value's count within a facet dimension.
+type FacetCount struct {
+	Value string `json:"value"`
+	Count int    `json:"count"`
 }
 
 // Input carries the common fields. Email, phone, and notes may be empty.
@@ -529,10 +543,169 @@ func (s *Service) List(
 	if err := rows.Close(); err != nil {
 		return Page{}, err
 	}
+	facets, err := s.listFacets(ctx, tx, workspaceID, input, plan, fieldReadErr == nil)
+	if err != nil {
+		return Page{}, err
+	}
 	if err := tx.Commit(); err != nil {
 		return Page{}, err
 	}
-	return Page{Clients: clients, Total: total, Page: input.Page}, nil
+	return Page{Clients: clients, Total: total, Page: input.Page, Facets: facets}, nil
+}
+
+// listFacets counts dimension values over the caller's full filtered set
+// inside the list transaction's read plan, so a conditional-grant reader
+// never counts rows they cannot see. Each dimension excludes only its own
+// filters (or the archived selector), so its counts sum to the total with
+// that dimension removed. The base WHERE is the count query buildListQuery
+// built for the dimension-trimmed input, so search, match mode, and the
+// client predicate apply unchanged.
+func (s *Service) listFacets(ctx context.Context, tx *sql.Tx, workspaceID identity.WorkspaceID, input ListInput, plan identity.ResourceAccessPlan, fieldRead bool) (map[string][]FacetCount, error) {
+	facets := map[string][]FacetCount{"archived": {}}
+	base := input
+	base.Archived = ArchivedAll
+	query, err := s.buildListQuery(ctx, tx, workspaceID, base, plan, fieldRead)
+	if err != nil {
+		return nil, err
+	}
+	archivedCounts, err := s.groupIntCounts(ctx, tx, query, "CASE WHEN archived_at IS NULL THEN 1 ELSE 0 END")
+	if err != nil {
+		return nil, err
+	}
+	for _, active := range []int{1, 0} {
+		if count, ok := archivedCounts[active]; ok {
+			value := ArchivedOnly
+			if active == 1 {
+				value = ArchivedActive
+			}
+			facets["archived"] = append(facets["archived"], FacetCount{Value: value, Count: count})
+		}
+	}
+	if !fieldRead {
+		return facets, nil
+	}
+	rows, err := tx.QueryContext(ctx, database.Rebind(s.driver, `
+		SELECT id, field_type FROM client_fields
+		WHERE workspace_id = ? AND archived_at IS NULL AND field_type IN (?, ?)
+		ORDER BY id
+	`), workspaceID, FieldTypeSingleChoice, FieldTypeYesNo)
+	if err != nil {
+		return nil, err
+	}
+	var fieldIDs []FieldID
+	for rows.Next() {
+		var fieldID FieldID
+		var fieldType string
+		if err := rows.Scan(&fieldID, &fieldType); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		fieldIDs = append(fieldIDs, fieldID)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, err
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	for _, fieldID := range fieldIDs {
+		key := fieldID.String()
+		base := input
+		base.Filters = nil
+		for _, filter := range input.Filters {
+			if filter.Field != key {
+				base.Filters = append(base.Filters, filter)
+			}
+		}
+		query, err := s.buildListQuery(ctx, tx, workspaceID, base, plan, fieldRead)
+		if err != nil {
+			return nil, err
+		}
+		target, err := s.resolveField(ctx, tx, workspaceID, key)
+		if err != nil {
+			return nil, err
+		}
+		counts, err := s.groupTextCounts(ctx, tx, query, target.value)
+		if err != nil {
+			return nil, err
+		}
+		facets[key] = counts
+	}
+	return facets, nil
+}
+
+const facetCountPrefix = "SELECT COUNT(*) FROM clients WHERE "
+
+func facetWhere(countSQL string) (string, error) {
+	where := strings.TrimPrefix(countSQL, facetCountPrefix)
+	if where == countSQL {
+		return "", fmt.Errorf("%w: facet count query shape", ErrInvalidInput)
+	}
+	return where, nil
+}
+
+func (s *Service) groupIntCounts(ctx context.Context, tx *sql.Tx, query listQuery, expr string) (map[int]int, error) {
+	where, err := facetWhere(query.countSQL)
+	if err != nil {
+		return nil, err
+	}
+	sqlText := "SELECT " + expr + ", COUNT(*) FROM clients WHERE " + where + " GROUP BY " + expr
+	rows, err := tx.QueryContext(ctx, database.Rebind(s.driver, sqlText), query.countArgs...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	counts := map[int]int{}
+	for rows.Next() {
+		var value, count int
+		if err := rows.Scan(&value, &count); err != nil {
+			return nil, err
+		}
+		counts[value] = count
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return counts, rows.Close()
+}
+
+func (s *Service) groupTextCounts(ctx context.Context, tx *sql.Tx, query listQuery, expr string) ([]FacetCount, error) {
+	where, err := facetWhere(query.countSQL)
+	if err != nil {
+		return nil, err
+	}
+	sqlText := "SELECT " + expr + ", COUNT(*) FROM clients WHERE " + where + " GROUP BY " + expr
+	rows, err := tx.QueryContext(ctx, database.Rebind(s.driver, sqlText), query.countArgs...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	counts := []FacetCount{}
+	for rows.Next() {
+		var value sql.NullString
+		var count int
+		if err := rows.Scan(&value, &count); err != nil {
+			return nil, err
+		}
+		counts = append(counts, FacetCount{Value: value.String, Count: count})
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	// Deterministic value order with the unset ("") bucket last.
+	for i := 0; i < len(counts); i++ {
+		for j := i + 1; j < len(counts); j++ {
+			a, b := counts[i].Value, counts[j].Value
+			if (a == "" && b != "") || (a != "" && b != "" && a > b) {
+				counts[i], counts[j] = counts[j], counts[i]
+			}
+		}
+	}
+	return counts, nil
 }
 
 func (s *Service) get(

@@ -1,19 +1,29 @@
 import { Alert } from '../../../../components/ui/alert'
-import { NativeSelect } from '../../../../components/ui/native-select'
 import { Checkbox } from '../../../../components/ui/checkbox'
 import { Button } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
+import { useAppForm } from '../../../../lib/app-form'
+import { useSelector } from '@tanstack/react-form'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
+import { useQuery } from '@tanstack/react-query'
+import { tableFeatures, useTable, type ColumnDef } from '@tanstack/react-table'
 import {
+  checkWorkspaceInvitation,
   createWorkspaceInvitation,
-  loadWorkspaceInvitations,
+  workspaceInvitationsOptions,
   resendWorkspaceInvitation,
   revokeWorkspaceInvitation,
 } from '../../../../server/workspace-invitations'
 import type { WorkspaceInvitationItem } from '../../../../server/private-ui-types'
 import { confirmedAction } from '../../../../confirmed-action'
 import { clearInvitationBeforeHydration, readInvitationBeforeHydration } from '../../../../invitation-prehydration'
+
+// TABLE-26 core-only: no sort/page/filter search params exist on this
+// route, so no optional features (and no client row models beyond the
+// core model) are registered. Loader data carries the full list.
+const invitationTableFeatures = tableFeatures({})
+type InvitationTableFeatures = typeof invitationTableFeatures
 
 type Locale = 'en' | 'es'
 
@@ -75,16 +85,20 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/invitati
   // Keep the server-only handler out of the client bundle.
   server: { handlers: { POST: async ({ request, params }) => (await import('../../../../server/invitations-form')).handleInvitationsForm(request, params.workspaceId) } },
   head: () => ({ meta: [{ title: 'Invitations' }] }),
-  loader: ({ params }) => {
+  loader: async ({ params, context }) => {
     const workspaceId = Number(params.workspaceId)
     const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/settings/invitations`
-    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return Promise.resolve({ status: 'denied' as const })
-    return loadWorkspaceInvitations({ data: { workspaceId } }).then((result) => {
-      if (result.status === 'signed-out') {
-        throw redirect({ href: `/login?return_to=${encodeURIComponent(returnTo)}` })
-      }
-      return result
-    })
+    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return { status: 'denied' as const }
+    // QUERY-17: invitations is critical page data, so await (no .catch noop);
+    // signed-out redirect guard preserved exactly as before.
+    const result = await context.queryClient.query(workspaceInvitationsOptions({ workspaceId }))
+    if (result.status === 'signed-out') {
+      throw redirect({ href: `/login?return_to=${encodeURIComponent(returnTo)}` })
+    }
+    if (result.status === 'ok' && import.meta.env.DEV && result.context.invitations.length > 500) {
+      console.warn(`[R210] /workspaces/$workspaceId/settings/invitations loader returned ${result.context.invitations.length} rows (>500)`)
+    }
+    return result
   },
   component: WorkspaceInvitationsPage,
 })
@@ -96,8 +110,19 @@ function formatTime(locale: Locale, iso: string): string {
 }
 
 function WorkspaceInvitationsPage() {
-  const data = Route.useLoaderData()
+  const loaderData = Route.useLoaderData()
   const params = Route.useParams()
+  // QUERY-08 (this route): same options the loader prefetched, so the
+  // dehydrated cache entry renders identically; loader data is only the
+  // pre-hydration fallback. Form draft state below is untouched: it is
+  // seeded once from this data and never reset by a query refetch.
+  // Invalid workspace ids never prefetched, so never query them either.
+  const routeWorkspaceId = Number(params.workspaceId)
+  const { data: queryData } = useQuery({
+    ...workspaceInvitationsOptions({ workspaceId: routeWorkspaceId }),
+    enabled: Number.isInteger(routeWorkspaceId) && routeWorkspaceId > 0,
+  })
+  const data = queryData ?? loaderData
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
@@ -106,11 +131,6 @@ function WorkspaceInvitationsPage() {
   const linkRef = useRef<HTMLInputElement>(null)
 
   const [preHydration, setPreHydration] = useState(readInvitationBeforeHydration)
-  const [email, setEmail] = useState('')
-  const [role, setRole] = useState<'member' | 'admin'>('member')
-  const [roleIds, setRoleIds] = useState<string[]>([])
-  const [replaceId, setReplaceId] = useState('')
-  const [lifetime, setLifetime] = useState('10080')
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [fields, setFields] = useState<Record<string, string>>({})
@@ -124,7 +144,52 @@ function WorkspaceInvitationsPage() {
   const draftContext = data.status === 'ok' && data.context.canCreate ? data.context : null
   const draftKey = draftContext && rootData?.shell?.user.id
     ? `invitation-draft:${rootData.shell.user.id}:${draftContext.workspaceId}` : null
-  const dirty = email !== '' || role !== 'member' || roleIds.length > 0 || replaceId !== '' || lifetime !== '10080'
+  const context = data.status === 'ok' ? data.context : null
+  const workspaceId = context ? context.workspaceId : Number(params.workspaceId)
+  const csrf = data.status === 'ok' ? (data.csrf ?? '') : ''
+  const createForm = useAppForm({
+    defaultValues: { email: '', role: 'member' as 'member' | 'admin', roleIds: [] as string[], replaceId: '', lifetime: '10080' },
+    onSubmit: async ({ value }) => {
+      if (busy !== null || !context) return
+      setBusy('create')
+      const body: { email: string; role: string; roleIds: string[]; lifetimeMinutes?: number; replaceInvitationId?: string } = {
+        email: value.email.trim(), role: value.role, roleIds: value.roleIds,
+      }
+      if (value.lifetime.trim() !== '') body.lifetimeMinutes = Number(value.lifetime)
+      if (value.replaceId !== '') body.replaceInvitationId = value.replaceId
+      await applyOutcome(createWorkspaceInvitation({ data: { workspaceId, body, csrf } }), async (result) => {
+        showResult(result)
+        if (draftKey) {
+          try { sessionStorage.removeItem(draftKey) } catch { /* Storage may be unavailable. */ }
+        }
+        setRestored(false)
+        createForm.setFieldValue('role', 'member')
+        createForm.setFieldValue('email', '')
+        createForm.setFieldValue('roleIds', [])
+        createForm.setFieldValue('replaceId', '')
+        createForm.setFieldValue('lifetime', '10080')
+        await router.invalidate()
+      })
+    },
+  })
+  // FORM-08: availability peek shared by onChangeAsync/onBlurAsync. Any
+  // failure resolves undefined — submit-time validation stays authoritative.
+  const peekEmail = async ({ value, signal }: { value: string; signal: AbortSignal }): Promise<string | undefined> => {
+    const email = value.trim()
+    if (!email || !csrf || signal.aborted) return undefined
+    try {
+      const replaceId = createForm.getFieldValue('replaceId')
+      const result = await checkWorkspaceInvitation({
+        data: { workspaceId, email, ...(replaceId ? { replaceInvitationId: replaceId } : {}), csrf },
+      })
+      if (signal.aborted) return undefined
+      return result.available === false ? labels.activeExists : undefined
+    } catch {
+      return undefined
+    }
+  }
+  const values = useSelector(createForm.store, (state) => state.values)
+  const dirty = values.email !== '' || values.role !== 'member' || values.roleIds.length > 0 || values.replaceId !== '' || values.lifetime !== '10080'
 
   useLayoutEffect(() => {
     if (!draftKey || !draftContext) {
@@ -132,18 +197,18 @@ function WorkspaceInvitationsPage() {
       return
     }
     if (preHydration) {
-      setEmail(preHydration.email)
-      setRole(preHydration.role === 'admin' && draftContext.canAdmin ? 'admin' : 'member')
-      setRoleIds(preHydration.roleIds.filter((id) => draftContext.roles.some((entry) => entry.id === id)))
-      setReplaceId(draftContext.canRead && draftContext.canDelete && draftContext.invitations.some((item) => item.id === preHydration.replaceId && item.status === 'pending') ? preHydration.replaceId : '')
-      setLifetime(preHydration.lifetime)
+      createForm.setFieldValue('email', preHydration.email)
+      createForm.setFieldValue('role', preHydration.role === 'admin' && draftContext.canAdmin ? 'admin' : 'member')
+      createForm.setFieldValue('roleIds', preHydration.roleIds.filter((id) => draftContext.roles.some((entry) => entry.id === id)))
+      createForm.setFieldValue('replaceId', draftContext.canRead && draftContext.canDelete && draftContext.invitations.some((item) => item.id === preHydration.replaceId && item.status === 'pending') ? preHydration.replaceId : '')
+      createForm.setFieldValue('lifetime', preHydration.lifetime)
       setRestored(false)
       clearInvitationBeforeHydration()
       setPreHydration(null)
       setDraftReady(draftKey)
       return
     }
-    setEmail(''); setRole('member'); setRoleIds([]); setReplaceId(''); setLifetime('10080')
+    createForm.setFieldValue('email', ''); createForm.setFieldValue('role', 'member'); createForm.setFieldValue('roleIds', []); createForm.setFieldValue('replaceId', ''); createForm.setFieldValue('lifetime', '10080')
     setRestored(false)
     try {
       const raw = sessionStorage.getItem(draftKey)
@@ -153,12 +218,12 @@ function WorkspaceInvitationsPage() {
         && 'roleIds' in value && Array.isArray(value.roleIds) && value.roleIds.every((id) => typeof id === 'string')
         && 'replaceId' in value && typeof value.replaceId === 'string'
         && 'lifetime' in value && typeof value.lifetime === 'string') {
-        setEmail(value.email)
-        setRole(value.role === 'admin' && draftContext.canAdmin ? 'admin' : 'member')
-        setRoleIds(value.roleIds.filter((id) => draftContext.roles.some((entry) => entry.id === id)))
+        createForm.setFieldValue('email', value.email)
+        createForm.setFieldValue('role', value.role === 'admin' && draftContext.canAdmin ? 'admin' : 'member')
+        createForm.setFieldValue('roleIds', value.roleIds.filter((id) => draftContext.roles.some((entry) => entry.id === id)))
         const replacement = value.replaceId
-        setReplaceId(draftContext.canRead && draftContext.canDelete && draftContext.invitations.some((item) => item.id === replacement && item.status === 'pending') ? replacement : '')
-        setLifetime(value.lifetime)
+        createForm.setFieldValue('replaceId', draftContext.canRead && draftContext.canDelete && draftContext.invitations.some((item) => item.id === replacement && item.status === 'pending') ? replacement : '')
+        createForm.setFieldValue('lifetime', value.lifetime)
         setRestored(true)
       }
     } catch {
@@ -170,12 +235,12 @@ function WorkspaceInvitationsPage() {
   useEffect(() => {
     if (!draftKey || draftReady !== draftKey || !draftContext) return
     try {
-      if (dirty) sessionStorage.setItem(draftKey, JSON.stringify({ email, role, roleIds, replaceId, lifetime }))
+      if (dirty) sessionStorage.setItem(draftKey, JSON.stringify({ email: values.email, role: values.role, roleIds: values.roleIds, replaceId: values.replaceId, lifetime: values.lifetime }))
       else sessionStorage.removeItem(draftKey)
     } catch {
       // The form remains usable when storage is unavailable.
     }
-  }, [draftKey, draftReady, dirty, email, role, roleIds, replaceId, lifetime, Boolean(draftContext)])
+  }, [draftKey, draftReady, dirty, values, Boolean(draftContext)])
 
   useEffect(() => {
     if (!dirty || !draftContext || busy === 'create') return
@@ -190,6 +255,102 @@ function WorkspaceInvitationsPage() {
 
   useEffect(() => { if (error) errorRef.current?.focus() }, [error])
 
+  const roleName = (id: string) => context?.roles.find((entry) => entry.id === id)?.name ?? labels.roleUnavailable
+  const roleLabel = (value: string) => value === 'admin' ? labels.admin : value === 'member' ? labels.member : value
+
+  const invitationColumns: ColumnDef<InvitationTableFeatures, WorkspaceInvitationItem>[] = [
+    {
+      id: 'email',
+      header: labels.email,
+      accessorFn: (invitation) => invitation.email,
+      cell: ({ row }) => row.original.email,
+    },
+    {
+      id: 'role',
+      header: labels.role,
+      accessorFn: (invitation) => invitation.role,
+      cell: ({ row }) => (
+        <>
+          {roleLabel(row.original.role)}
+          {row.original.roleIds.length > 0 ? (
+            <ul className="mt-1 list-inside list-disc">
+              {row.original.roleIds.map((id) => <li key={id}>{roleName(id)}</li>)}
+            </ul>
+          ) : null}
+        </>
+      ),
+    },
+    {
+      id: 'status',
+      header: labels.status,
+      accessorFn: (invitation) => invitation.status,
+      cell: ({ row }) => labels[row.original.status] ?? row.original.status,
+    },
+    {
+      id: 'expires',
+      header: labels.expires,
+      accessorFn: (invitation) => invitation.expiresAt,
+      cell: ({ row }) => formatTime(locale, row.original.expiresAt),
+    },
+    {
+      id: 'actions',
+      header: labels.actions,
+      accessorFn: (invitation) => invitation.id,
+      cell: ({ row }) => {
+        const invitation = row.original
+        return (
+          <div className="flex flex-wrap items-center gap-2"
+            data-webmcp-tool={context?.canDelete && invitation.status === 'pending' ? 'invitation-revoke-v1' : undefined}
+            data-webmcp-id={context?.canDelete && invitation.status === 'pending' ? invitation.id : undefined}>
+            {context?.canResend && (invitation.status === 'pending' || invitation.status === 'expired') ? (
+              <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/settings/invitations`} onSubmit={(event) => { event.preventDefault(); void onResend(invitation) }}>
+                <input type="hidden" name="csrf" value={csrf} />
+                <input type="hidden" name="action" value="resend" />
+                <input type="hidden" name="invitation_id" value={invitation.id} />
+              <Button
+                type="submit" variant="outline" className="min-h-11"
+                disabled={busy !== null}
+                aria-label={`${labels.resend}: ${invitation.email}`}
+              >
+                {labels.resend}
+              </Button>
+              </form>
+            ) : null}
+            {context?.canDelete && invitation.status === 'pending' ? (
+              <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/settings/invitations`} onSubmit={(event) => { event.preventDefault(); void onRevoke(invitation) }}>
+                <input type="hidden" name="csrf" value={csrf} />
+                <input type="hidden" name="action" value="revoke" />
+                <input type="hidden" name="invitation_id" value={invitation.id} />
+                <label className="flex min-h-11 items-center gap-2">
+                  <Checkbox
+                    data-webmcp-control=""
+                    name="confirm" value="yes" required
+                    checked={revokeConfirmed[invitation.id] === true}
+                    aria-label={`${labels.revokeConfirm} ${invitation.email}`}
+                    onChange={(event) => setRevokeConfirmed((current) => ({ ...current, [invitation.id]: event.target.checked }))}
+                  />
+                  <span>{labels.revokeConfirm}</span>
+                </label>
+                <Button
+                  data-webmcp-control=""
+                  data-webmcp-focus-disabled=""
+                  type="submit" variant="outline" className="min-h-11"
+                  disabled={busy !== null}
+                  aria-disabled={busy !== null || revokeConfirmed[invitation.id] !== true}
+                  aria-label={`${labels.revoke}: ${invitation.email}`}
+                >
+                  {labels.revoke}
+                </Button>
+              </form>
+            ) : null}
+          </div>
+        )
+      },
+    },
+  ]
+
+  const table = useTable({ features: invitationTableFeatures, columns: invitationColumns, data: context?.invitations ?? [] })
+
   if (data.status === 'denied') {
     return (
       <main role="alert">
@@ -198,12 +359,6 @@ function WorkspaceInvitationsPage() {
       </main>
     )
   }
-
-  const context = data.status === 'ok' ? data.context : null
-  const workspaceId = context ? context.workspaceId : Number(params.workspaceId)
-  const csrf = data.status === 'ok' ? (data.csrf ?? '') : ''
-  const roleName = (id: string) => context?.roles.find((entry) => entry.id === id)?.name ?? labels.roleUnavailable
-  const roleLabel = (value: string) => value === 'admin' ? labels.admin : value === 'member' ? labels.member : value
 
   async function applyOutcome(
     outcome: Promise<{ status: number; result: { link?: string; deliveryWarning?: string } | null; problem: { code?: string; fields?: Record<string, string> } | null }>,
@@ -251,29 +406,6 @@ function WorkspaceInvitationsPage() {
       setDeliveryWarning('')
       setProcessed(true)
     }
-  }
-
-  async function onCreate() {
-    if (busy !== null || !context) return
-    setBusy('create')
-    const body: { email: string; role: string; roleIds: string[]; lifetimeMinutes?: number; replaceInvitationId?: string } = {
-      email: email.trim(), role, roleIds,
-    }
-    if (lifetime.trim() !== '') body.lifetimeMinutes = Number(lifetime)
-    if (replaceId !== '') body.replaceInvitationId = replaceId
-    await applyOutcome(createWorkspaceInvitation({ data: { workspaceId, body, csrf } }), async (result) => {
-      showResult(result)
-      if (draftKey) {
-        try { sessionStorage.removeItem(draftKey) } catch { /* Storage may be unavailable. */ }
-      }
-      setRestored(false)
-      setRole('member')
-      setEmail('')
-      setRoleIds([])
-      setReplaceId('')
-      setLifetime('10080')
-      await router.invalidate()
-    })
   }
 
   async function onResend(invitation: WorkspaceInvitationItem) {
@@ -351,94 +483,103 @@ function WorkspaceInvitationsPage() {
             <form
               className="mt-4 flex flex-col gap-4"
               method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/settings/invitations`}
-              onSubmit={(event) => { event.preventDefault(); void onCreate() }}
+              onSubmit={(event) => { event.preventDefault(); void createForm.handleSubmit() }}
             >
               <input type="hidden" name="csrf" value={csrf} />
               <input type="hidden" name="action" value="create" />
               <fieldset disabled={busy === 'create'} className="flex flex-col gap-4">
               <div>
-                <label htmlFor="invite-email" className="mt-1 block font-medium">{labels.email}</label>
-                <Input
-                  id="invite-email" name="email" type="email" required maxLength={320} autoComplete="off"
-                  value={email} onChange={(event) => setEmail(event.target.value)}
-                  aria-invalid={fields.email ? true : undefined}
-                  aria-describedby={fields.email ? 'invite-email-error' : undefined}
-                  className="mt-1 min-h-11 w-full max-w-md"
-                />
-                {fields.email ? <p id="invite-email-error" className="text-destructive mt-1 text-sm">{fields.email}</p> : null}
+                <createForm.AppField
+                  name="email"
+                  validators={{
+                    // FORM-08: native form-core async debounce (verified in
+                    // installed @tanstack/form 1.33.6); re-runs when the
+                    // replacement target changes, since that makes its
+                    // email available.
+                    onChangeAsyncDebounceMs: 400,
+                    onChangeListenTo: ['replaceId'],
+                    onChangeAsync: peekEmail,
+                    onBlurAsync: peekEmail,
+                  }}
+                >
+                  {(field) => (
+                    <field.TextField
+                      id="invite-email" name="email" type="email" required maxLength={320} autoComplete="off"
+                      label={labels.email} labelClassName="mt-1 block font-medium"
+                      error={fields.email ?? null} className="mt-1 min-h-11 w-full max-w-md"
+                    />
+                  )}
+                </createForm.AppField>
               </div>
               <div>
-                <label htmlFor="invite-role" className="mt-1 block font-medium">{labels.membershipStatus}</label>
-                <NativeSelect
-                  id="invite-role" name="role" value={role}
-                  onChange={(event) => setRole(event.target.value === 'admin' ? 'admin' : 'member')}
-                  aria-invalid={fields.role ? true : undefined}
-                  aria-describedby={fields.role ? 'invite-role-error' : undefined}
-                  className="mt-1 min-h-11 w-full max-w-md"
-                >
-                  <option value="member">{labels.member}</option>
-                  {context.canAdmin ? <option value="admin">{labels.admin}</option> : null}
-                </NativeSelect>
-                {fields.role ? <p id="invite-role-error" className="text-destructive mt-1 text-sm">{fields.role}</p> : null}
+                <createForm.AppField name="role">
+                  {(field) => (
+                    <field.NativeSelectField
+                      id="invite-role" name="role"
+                      label={labels.membershipStatus} labelClassName="mt-1 block font-medium"
+                      error={fields.role ?? null} className="mt-1 min-h-11 w-full max-w-md"
+                    >
+                      <option value="member">{labels.member}</option>
+                      {context.canAdmin ? <option value="admin">{labels.admin}</option> : null}
+                    </field.NativeSelectField>
+                  )}
+                </createForm.AppField>
               </div>
               <fieldset aria-describedby="invitation-roles-help">
                 <legend className="font-medium">{labels.roles}</legend>
                 <p id="invitation-roles-help" className="mt-1 text-sm opacity-80">{labels.rolesHelp}</p>
                 <div className="mt-2 flex flex-col gap-2">
-                  {context.roles.map((entry) => (
-                    <label key={entry.id} className="flex min-h-11 items-center gap-2">
-                      <Checkbox name="role_ids" value={entry.id}
-                        checked={roleIds.includes(entry.id)}
+                  <createForm.AppField name="roleIds">
+                    {(field) => context.roles.map((entry) => (
+                      <field.CheckboxField
+                        key={entry.id} id={`invite-role-${entry.id}`} name="role_ids" value={entry.id}
+                        label={entry.name}
                         aria-invalid={fields.roleIds ? true : undefined}
                         aria-describedby={fields.roleIds ? 'invite-roles-error' : undefined}
-                        onChange={(event) => setRoleIds((current) =>
-                          event.target.checked ? [...current, entry.id] : current.filter((id) => id !== entry.id),
-                        )}
                       />
-                      <span>{entry.name}</span>
-                    </label>
-                  ))}
+                    ))}
+                  </createForm.AppField>
                 </div>
                 {fields.roleIds ? <p id="invite-roles-error" className="text-destructive mt-1 text-sm">{fields.roleIds}</p> : null}
               </fieldset>
               {context.canRead && context.canDelete ? (
                 <div>
-                  <label htmlFor="replace-invitation" className="mt-1 block font-medium">{labels.replace}</label>
-                  <NativeSelect
-                    id="replace-invitation" name="replace_invitation_id" value={replaceId}
-                    onChange={(event) => setReplaceId(event.target.value)}
-                    aria-describedby="replace-invitation-help"
-                    className="mt-1 min-h-11 w-full max-w-md"
-                  >
-                    <option value="">{labels.noReplacement}</option>
-                    {pendingInvitations.map((item) => (
-                      <option key={item.id} value={item.id}>{item.email}</option>
-                    ))}
-                  </NativeSelect>
-                  <p id="replace-invitation-help" className="mt-1 text-sm opacity-80">{labels.replaceHelp}</p>
+                  <createForm.AppField name="replaceId">
+                    {(field) => (
+                      <field.NativeSelectField
+                        id="replace-invitation" name="replace_invitation_id"
+                        label={labels.replace} labelClassName="mt-1 block font-medium"
+                        help={labels.replaceHelp} helpId="replace-invitation-help" helpClassName="mt-1 text-sm opacity-80"
+                        className="mt-1 min-h-11 w-full max-w-md"
+                      >
+                        <option value="">{labels.noReplacement}</option>
+                        {pendingInvitations.map((item) => (
+                          <option key={item.id} value={item.id}>{item.email}</option>
+                        ))}
+                      </field.NativeSelectField>
+                    )}
+                  </createForm.AppField>
                 </div>
               ) : null}
               <div>
-                <label htmlFor="invite-life" className="mt-1 block font-medium">
-                  {labels.lifetime} {labels.optional}
-                </label>
-                <Input
-                  id="invite-life" name="lifetime" type="number" min={1} max={43200}
-                  value={lifetime} onChange={(event) => setLifetime(event.target.value)}
-                  aria-invalid={fields.lifetime ? true : undefined}
-                  aria-describedby={fields.lifetime ? 'invite-life-error' : undefined}
-                  className="mt-1 min-h-11 w-full max-w-md"
-                />
-                {fields.lifetime ? <p id="invite-life-error" className="text-destructive mt-1 text-sm">{fields.lifetime}</p> : null}
+                <createForm.AppField name="lifetime">
+                  {(field) => (
+                    <field.TextField
+                      id="invite-life" name="lifetime" type="number" min={1} max={43200}
+                      label={`${labels.lifetime} ${labels.optional}`} labelClassName="mt-1 block font-medium"
+                      error={fields.lifetime ?? null} className="mt-1 min-h-11 w-full max-w-md"
+                    />
+                  )}
+                </createForm.AppField>
               </div>
               <div>
-                <Button type="submit" className="min-h-11" disabled={busy !== null}>
-                  {busy === 'create' ? labels.creating : labels.create}
-                </Button>
+                <createForm.SubmitButton className="min-h-11" disabled={busy !== null} pendingChildren={labels.creating}>
+                  {labels.create}
+                </createForm.SubmitButton>
               </div>
               {dirty ? (
                 <Button type="button" variant="outline" className="min-h-11" onClick={() => {
-                  setEmail(''); setRole('member'); setRoleIds([]); setReplaceId(''); setLifetime('10080')
+                  createForm.setFieldValue('email', ''); createForm.setFieldValue('role', 'member'); createForm.setFieldValue('roleIds', []); createForm.setFieldValue('replaceId', ''); createForm.setFieldValue('lifetime', '10080')
                   setRestored(false)
                 }}>{labels.discardDraft}</Button>
               ) : null}
@@ -466,76 +607,30 @@ function WorkspaceInvitationsPage() {
                     <caption className="sr-only">{labels.title}</caption>
                     <thead>
                       <tr>
-                        <th scope="col">{labels.email}</th>
-                        <th scope="col">{labels.role}</th>
-                        <th scope="col">{labels.status}</th>
-                        <th scope="col">{labels.expires}</th>
-                        <th scope="col">{labels.actions}</th>
+                        {table.getHeaderGroups()[0]?.headers.map((header) => (
+                          <th key={header.id} scope="col">
+                            <table.FlexRender header={header} />
+                          </th>
+                        ))}
                       </tr>
                     </thead>
                     <tbody>
-                      {context.invitations.map((invitation) => (
-                        <tr key={invitation.id}>
-                          <th scope="row">{invitation.email}</th>
-                          <td>
-                            {roleLabel(invitation.role)}
-                            {invitation.roleIds.length > 0 ? (
-                              <ul className="mt-1 list-inside list-disc">
-                                {invitation.roleIds.map((id) => <li key={id}>{roleName(id)}</li>)}
-                              </ul>
-                            ) : null}
-                          </td>
-                          <td>{labels[invitation.status] ?? invitation.status}</td>
-                          <td>{formatTime(locale, invitation.expiresAt)}</td>
-                          <td>
-                            <div className="flex flex-wrap items-center gap-2"
-                              data-webmcp-tool={context.canDelete && invitation.status === 'pending' ? 'invitation-revoke-v1' : undefined}
-                              data-webmcp-id={context.canDelete && invitation.status === 'pending' ? invitation.id : undefined}>
-                              {context.canResend && (invitation.status === 'pending' || invitation.status === 'expired') ? (
-                                <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/settings/invitations`} onSubmit={(event) => { event.preventDefault(); void onResend(invitation) }}>
-                                  <input type="hidden" name="csrf" value={csrf} />
-                                  <input type="hidden" name="action" value="resend" />
-                                  <input type="hidden" name="invitation_id" value={invitation.id} />
-                                <Button
-                                  type="submit" variant="outline" className="min-h-11"
-                                  disabled={busy !== null}
-                                  aria-label={`${labels.resend}: ${invitation.email}`}
-                                >
-                                  {labels.resend}
-                                </Button>
-                                </form>
-                              ) : null}
-                              {context.canDelete && invitation.status === 'pending' ? (
-                                <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/settings/invitations`} onSubmit={(event) => { event.preventDefault(); void onRevoke(invitation) }}>
-                                  <input type="hidden" name="csrf" value={csrf} />
-                                  <input type="hidden" name="action" value="revoke" />
-                                  <input type="hidden" name="invitation_id" value={invitation.id} />
-                                  <label className="flex min-h-11 items-center gap-2">
-                                    <Checkbox
-                                      data-webmcp-control=""
-                                      name="confirm" value="yes" required
-                                      checked={revokeConfirmed[invitation.id] === true}
-                                      aria-label={`${labels.revokeConfirm} ${invitation.email}`}
-                                      onChange={(event) => setRevokeConfirmed((current) => ({ ...current, [invitation.id]: event.target.checked }))}
-                                    />
-                                    <span>{labels.revokeConfirm}</span>
-                                  </label>
-                                  <Button
-                                    data-webmcp-control=""
-                                    data-webmcp-focus-disabled=""
-                                    type="submit" variant="outline" className="min-h-11"
-                                    disabled={busy !== null}
-                                    aria-disabled={busy !== null || revokeConfirmed[invitation.id] !== true}
-                                    aria-label={`${labels.revoke}: ${invitation.email}`}
-                                  >
-                                    {labels.revoke}
-                                  </Button>
-                                </form>
-                              ) : null}
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
+                      {table.getRowModel().rows.map((row) => {
+                        const invitation = row.original
+                        return (
+                          <tr key={invitation.id}>
+                            {row.getAllCells().map((cell) => cell.column.id === 'email' ? (
+                              <th key={cell.id} scope="row">
+                                <table.FlexRender cell={cell} />
+                              </th>
+                            ) : (
+                              <td key={cell.id}>
+                                <table.FlexRender cell={cell} />
+                              </td>
+                            ))}
+                          </tr>
+                        )
+                      })}
                     </tbody>
                   </table>
                 </div>

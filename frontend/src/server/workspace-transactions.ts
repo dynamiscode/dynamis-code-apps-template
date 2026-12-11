@@ -1,5 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
-import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
+import { queryOptions } from '@tanstack/react-query'
+import { getCookies, getRequestHeader } from '@tanstack/react-start/server'
+
 import type {
   CreateTransactionRequest,
   Problem,
@@ -8,7 +10,8 @@ import type {
   UpdateTransactionFieldRequest,
   VoidTransactionRequest,
 } from './private-ui-types'
-import { privateUIFetch, readProblem } from './private-ui'
+import { privateUIFetch, readProblem, sessionCookieName } from './private-ui'
+import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
 export type WorkspaceTransactionsLoadResult =
@@ -39,11 +42,9 @@ export type WorkspaceTransactionsQuery = {
 const transactionsBase = (workspaceId: number) =>
   `/_internal/ui/v1/workspaces/${workspaceId}/transactions`
 
-export const loadWorkspaceTransactions = createServerFn({ method: 'GET' })
+export const loadWorkspaceTransactions = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: WorkspaceTransactionsQuery) => input)
-  .handler(async ({ data }): Promise<WorkspaceTransactionsLoadResult> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
-    const cookies = getCookies()
+  .handler(async ({ data, context }): Promise<WorkspaceTransactionsLoadResult> => {
     const params = new URLSearchParams()
     for (const key of [
       'q',
@@ -69,8 +70,8 @@ export const loadWorkspaceTransactions = createServerFn({ method: 'GET' })
     const response = await privateUIFetch({
       path: `${transactionsBase(data.workspaceId)}${suffix}`,
       method: 'GET',
-      session: cookies['__Host-session'],
-      requestId: getRequestHeader('x-request-id'),
+      session: context.session,
+      requestId: context.requestId,
     })
     if (response.status === 401) {
       clearSessionCookies()
@@ -84,9 +85,43 @@ export const loadWorkspaceTransactions = createServerFn({ method: 'GET' })
     return {
       status: 'ok',
       transactions: (await response.json()) as TransactionsContext,
-      csrf: cookies['__Host-csrf'] ?? null,
+      csrf: context.csrfCookie,
     }
   })
+
+// QUERY-07/14: shared key+fn for loader prefetch and component useQuery.
+// Key carries workspaceId + validated list identity only; the query input
+// holds no session/CSRF/token values (those stay server-side in the fn).
+export function workspaceTransactionsOptions(query: WorkspaceTransactionsQuery) {
+  return queryOptions({
+    // staleTime 0: loader prefetches carry authorized data; never serve the
+    // router-wide 60s cache across navigations (revoked access must bite).
+    staleTime: 0,
+    queryKey: [
+      'workspace-transactions',
+      {
+        workspaceId: query.workspaceId,
+        q: query.q,
+        direction: query.direction,
+        payment_method: query.payment_method,
+        category_id: query.category_id,
+        client_id: query.client_id,
+        entry_id: query.entry_id,
+        refund_of_entry_id: query.refund_of_entry_id,
+        from: query.from,
+        to: query.to,
+        sort: query.sort,
+        order: query.order,
+        page: query.page,
+        limit: query.limit,
+        details: query.details,
+        client_q: query.client_q,
+        client_page: query.client_page,
+      },
+    ] as const,
+    queryFn: () => loadWorkspaceTransactions({ data: query }),
+  })
+}
 
 export type WorkspaceTransactionActionOutcome = {
   status: number
@@ -99,11 +134,10 @@ async function postTransactionAction(
   body: CreateTransactionRequest | VoidTransactionRequest | UpdateTransactionFieldRequest,
   csrf: string,
 ): Promise<WorkspaceTransactionActionOutcome> {
-  setResponseHeader('Cache-Control', 'private, no-store')
   const response = await privateUIFetch({
     path,
     method: 'POST',
-    session: getCookies()['__Host-session'],
+    session: getCookies()[sessionCookieName],
     csrf,
     origin: getRequestHeader('origin'),
     requestId: getRequestHeader('x-request-id'),
@@ -115,13 +149,13 @@ async function postTransactionAction(
   return { status: response.status, result: (await response.json()) as TransactionActionResult, problem: null }
 }
 
-export const createWorkspaceTransaction = createServerFn({ method: 'POST' })
+export const createWorkspaceTransaction = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; body: CreateTransactionRequest; csrf: string }) => input)
   .handler(async ({ data }): Promise<WorkspaceTransactionActionOutcome> =>
     postTransactionAction(transactionsBase(data.workspaceId), data.body, data.csrf),
   )
 
-export const voidWorkspaceTransaction = createServerFn({ method: 'POST' })
+export const voidWorkspaceTransaction = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator(
     (input: { workspaceId: number; entryId: string; body: VoidTransactionRequest; csrf: string }) =>
       input,
@@ -134,7 +168,7 @@ export const voidWorkspaceTransaction = createServerFn({ method: 'POST' })
     ),
   )
 
-export const updateWorkspaceTransactionField = createServerFn({ method: 'POST' })
+export const updateWorkspaceTransactionField = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator(
     (input: {
       workspaceId: number

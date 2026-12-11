@@ -1,11 +1,12 @@
 import { Alert } from '../../../../components/ui/alert'
-import { Checkbox } from '../../../../components/ui/checkbox'
-import { NativeSelect } from '../../../../components/ui/native-select'
-import { Button, buttonVariants } from '../../../../components/ui/button'
+import { buttonVariants } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
-import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { createFileRoute, getRouteApi, useRouter } from '@tanstack/react-router'
-import { loadWorkspaceCurrencies, saveWorkspaceCurrencies } from '../../../../server/workspace-currencies'
+import { useAppForm } from '../../../../lib/app-form'
+import { useSelector } from '@tanstack/react-form'
+import { useEffect, useRef, useState } from 'react'
+import { createFileRoute, getRouteApi, Link, useRouter } from '@tanstack/react-router'
+import { useQuery } from '@tanstack/react-query'
+import { saveWorkspaceCurrencies, workspaceCurrenciesOptions } from '../../../../server/workspace-currencies'
 import { submitWorkspaceCurrenciesForm } from '../../../../server/workspace-currencies-form'
 import type { CurrencySettingRow } from '../../../../server/private-ui-types'
 
@@ -60,16 +61,31 @@ const rootApi = getRouteApi('__root__')
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/currencies')({
   server: { handlers: { POST: ({ request, params }) => submitWorkspaceCurrenciesForm(request, params.workspaceId) } },
   head: () => ({ meta: [{ title: 'Currencies' }] }),
-  loader: ({ params }) => {
+  loader: async ({ params, context }) => {
     const workspaceId = Number(params.workspaceId)
-    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return Promise.resolve({ status: 'denied' as const })
-    return loadWorkspaceCurrencies({ data: { workspaceId } })
+    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return { status: 'denied' as const }
+    // QUERY-17: currency settings is critical page data, so await (no
+    // .catch noop); a failed load propagates to the error boundary as
+    // before. Loader input is { workspaceId } only — no validateSearch,
+    // filters, or page — so workspaceId is the complete query identity.
+    return context.queryClient.query(workspaceCurrenciesOptions({ workspaceId }))
   },
   component: CurrencySettingsPage,
 })
 
 function CurrencySettingsPage() {
-  const data = Route.useLoaderData()
+  const loaderData = Route.useLoaderData()
+  const params = Route.useParams()
+  // QUERY-08 (this route): same options the loader prefetched, so the
+  // dehydrated cache entry renders identically; loader data is only the
+  // pre-hydration fallback. Invalid workspace ids never prefetched, so
+  // never query them either; their loader-provided denied renders as before.
+  const routeWorkspaceId = Number(params.workspaceId)
+  const { data: queryData } = useQuery({
+    ...workspaceCurrenciesOptions({ workspaceId: routeWorkspaceId }),
+    enabled: Number.isInteger(routeWorkspaceId) && routeWorkspaceId > 0,
+  })
+  const data = queryData ?? loaderData
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
@@ -77,26 +93,49 @@ function CurrencySettingsPage() {
 
   const context = data.status === 'ok' ? data.currencies : null
   const initialDefault = context?.currencies.find((c) => c.default)?.code ?? ''
-  const [rows, setRows] = useState<CurrencySettingRow[]>(() => context?.currencies ?? [])
-  const [baselineRevision, setBaselineRevision] = useState(() => context?.revision ?? 0)
-  const [defaultCode, setDefaultCode] = useState(initialDefault)
-  const [removeCodes, setRemoveCodes] = useState<string[]>([])
-  const [newCode, setNewCode] = useState('')
-  const [makeNewDefault, setMakeNewDefault] = useState(false)
+  const workspaceId = context?.workspaceId ?? 0
+  const csrfToken = data.status === 'ok' ? (data.csrf ?? '') : ''
+  const returnTo = encodeURIComponent(`/workspaces/${workspaceId}/settings/currencies`)
   const [query, setQuery] = useState('')
   const [errorKind, setErrorKind] = useState<'invalid' | 'in-use' | 'stale' | 'denied' | 'failure' | null>(null)
   const [saved, setSaved] = useState(false)
-  const [saving, setSaving] = useState(false)
   const errorRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => { if (errorKind) errorRef.current?.focus() }, [errorKind])
+  const form = useAppForm({
+    defaultValues: { rows: context?.currencies ?? [], baselineRevision: context?.revision ?? 0, defaultCode: initialDefault, newCode: '', makeNewDefault: false, removeCodes: [] as string[] },
+    onSubmit: async ({ value }) => {
+      setErrorKind(null); setSaved(false)
+      const contextCanRead = context?.canRead ?? false
+      try {
+        const result = await saveWorkspaceCurrencies({ data: { workspaceId, csrf: csrfToken, revision: value.baselineRevision, current: contextCanRead ? value.rows.map((r) => ({ code: r.code, decimals: r.decimals, default: r.default })) : [], defaultCode: value.makeNewDefault ? '__new' : contextCanRead ? value.defaultCode : '', removeCodes: contextCanRead ? value.removeCodes : [], newCode: value.newCode } })
+        if (result.status === 401) { window.location.href = `/login?return_to=${returnTo}`; return }
+        if (result.problem) {
+          if (result.problem.code === 'currency-conflict') { setErrorKind('stale'); await router.invalidate() }
+          else if (result.problem.code === 'currency-invalid') setErrorKind('invalid')
+          else if (result.problem.code === 'currency-in-use') setErrorKind('in-use')
+          else if (result.problem.code === 'currencies-denied') setErrorKind('denied')
+          else setErrorKind('failure')
+          return
+        }
+        if (result.currencies) {
+          form.setFieldValue('rows', result.currencies.currencies); form.setFieldValue('baselineRevision', result.currencies.revision)
+          form.setFieldValue('defaultCode', result.currencies.currencies.find((c) => c.default)?.code ?? '')
+          form.setFieldValue('removeCodes', []); form.setFieldValue('newCode', ''); form.setFieldValue('makeNewDefault', false)
+        }
+        setSaved(true); await router.invalidate()
+      } catch { setErrorKind('failure') }
+    },
+  })
+  const saving = useSelector(form.store, (state) => state.isSubmitting)
+  const rows = useSelector(form.store, (state) => state.values.rows)
+  const baselineRevision = useSelector(form.store, (state) => state.values.baselineRevision)
+  const newCode = useSelector(form.store, (state) => state.values.newCode)
 
   if (data.status === 'signed-out') {
     return (
       <main>
         <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
         <p className="mt-2">
-          <a className="cursor-pointer underline" href="/">{labels.home}</a>
+          <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
         </p>
       </main>
     )
@@ -110,10 +149,6 @@ function CurrencySettingsPage() {
     )
   }
 
-  const workspaceId = context.workspaceId
-  const csrfToken = data.status === 'ok' ? (data.csrf ?? '') : ''
-  const base = `/workspaces/${workspaceId}`
-  const returnTo = encodeURIComponent(`/workspaces/${workspaceId}/settings/currencies`)
   const canWrite = context.canWrite
   const enabledCodes = new Set(context.currencies.map((c) => c.code))
   const needle = query.trim().toLowerCase()
@@ -126,64 +161,12 @@ function CurrencySettingsPage() {
         : errorKind === 'denied' ? labels.deniedBody
           : labels.failure
 
-  function toggleRemove(code: string, checked: boolean) {
-    setRemoveCodes((prev) => (checked ? [...prev, code] : prev.filter((c) => c !== code)))
-  }
-
-  const contextCanRead = context.canRead
-  async function onSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (saving) return
-    setErrorKind(null)
-    setSaved(false)
-    setSaving(true)
-    try {
-      const result = await saveWorkspaceCurrencies({
-        data: {
-          workspaceId,
-          csrf: csrfToken,
-          revision: baselineRevision,
-          current: contextCanRead
-            ? rows.map((r) => ({ code: r.code, decimals: r.decimals, default: r.default }))
-            : [],
-          defaultCode: makeNewDefault ? '__new' : contextCanRead ? defaultCode : '',
-          removeCodes: contextCanRead ? removeCodes : [],
-          newCode,
-        },
-      })
-      if (result.status === 401) { window.location.href = `/login?return_to=${returnTo}`; return }
-      if (result.problem) {
-        if (result.problem.code === 'currency-conflict') {
-          setErrorKind('stale')
-          await router.invalidate()
-        } else if (result.problem.code === 'currency-invalid') setErrorKind('invalid')
-        else if (result.problem.code === 'currency-in-use') setErrorKind('in-use')
-        else if (result.problem.code === 'currencies-denied') setErrorKind('denied')
-        else setErrorKind('failure')
-        return
-      }
-      if (result.currencies) {
-        setRows(result.currencies.currencies)
-        setBaselineRevision(result.currencies.revision)
-        setDefaultCode(result.currencies.currencies.find((c) => c.default)?.code ?? '')
-        setRemoveCodes([])
-        setNewCode('')
-        setMakeNewDefault(false)
-      }
-      setSaved(true)
-      await router.invalidate()
-    } catch {
-      setErrorKind('failure')
-    } finally {
-      setSaving(false)
-    }
-  }
 
   return (
     <div className="flex flex-col gap-8">
       {context.canReadWorkspace ? (
         <p>
-          <a className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} href={`${base}/settings/general`}>{labels.back}</a>
+          <Link className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} to="/workspaces/$workspaceId/settings/general" params={{ workspaceId: String(workspaceId) }}>{labels.back}</Link>
         </p>
       ) : null}
 
@@ -220,7 +203,7 @@ function CurrencySettingsPage() {
           ) : null}
           <p>
             {labels.reloadNote}{' '}
-            <a className="cursor-pointer underline" href={`${base}/settings/currencies`}>{labels.reload}</a>
+            <Link className="cursor-pointer underline" to="/workspaces/$workspaceId/settings/currencies" params={{ workspaceId: String(workspaceId) }}>{labels.reload}</Link>
           </p>
         </div>
       ) : null}
@@ -240,77 +223,59 @@ function CurrencySettingsPage() {
         </div>
       ) : null}
 
-      <form method="post" onSubmit={onSubmit} aria-busy={saving}>
+      <form method="post" onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }} aria-busy={saving}>
         <input type="hidden" name="csrf" value={csrfToken} />
         <input type="hidden" name="revision" value={baselineRevision} />
-        <input type="hidden" name="current" value={JSON.stringify(contextCanRead ? rows.map(({ code, decimals, default: isDefault }) => ({ code, decimals, default: isDefault })) : [])} />
+        <input type="hidden" name="current" value={JSON.stringify(context.canRead ? rows.map(({ code, decimals, default: isDefault }) => ({ code, decimals, default: isDefault })) : [])} />
         <div className="flex flex-col rounded-2xl bg-background shadow-xl">
           <div className="flex flex-col gap-4 p-6 sm:p-8">
             <p>{labels.defaultHelp}</p>
-
             {rows.map((row) => (
               <fieldset key={row.code} className="rounded-2xl border border-border p-4">
                 <legend className="font-semibold">{row.code}</legend>
                 <p className="mt-1">{labels.decimals}: {row.decimals}</p>
                 {row.legacy ? <p className="mt-1">{labels.legacy}</p> : null}
-                <label className="mt-3 flex min-h-11 items-center gap-2">
-                  <input
-                    className="h-6 w-6 accent-primary"
-                    type="radio"
-                    name="default"
-                    value={row.code}
-                    checked={!makeNewDefault && defaultCode === row.code}
-                    disabled={!canWrite || (row.legacy && !row.legacyDefault)}
-                    onChange={() => { setDefaultCode(row.code); setMakeNewDefault(false) }}
-                  />
-                  {labels.default}
-                </label>
+                <form.AppField name="makeNewDefault">
+                  {(makeField) => (
+                    <form.AppField name="defaultCode">
+                      {(field) => (
+                        <label className="mt-3 flex min-h-11 items-center gap-2">
+                          <input className="h-6 w-6 accent-primary" type="radio" name="default" value={row.code} checked={!makeField.state.value && field.state.value === row.code} disabled={!canWrite || (row.legacy && !row.legacyDefault)} onChange={() => { field.handleChange(row.code); form.setFieldValue('makeNewDefault', false) }} />
+                          {labels.default}
+                        </label>
+                      )}
+                    </form.AppField>
+                  )}
+                </form.AppField>
                 {canWrite ? (
-                  <label className="flex min-h-11 items-center gap-2">
-                    <Checkbox
-                      name="remove"
-                      value={row.code}
-                      checked={removeCodes.includes(row.code)}
-                      onChange={(event) => toggleRemove(row.code, event.target.checked)}
-                    />
-                    {labels.remove}
-                  </label>
+                  <form.AppField name="removeCodes">
+                    {(field) => <field.CheckboxField id={`remove-${row.code}`} name="remove" value={row.code} label={labels.remove} />}
+                  </form.AppField>
                 ) : null}
               </fieldset>
             ))}
-
             {canWrite ? (
               <>
                 <fieldset className="rounded-2xl border border-border p-4">
                   <legend className="font-semibold">{labels.add}</legend>
-                  <label htmlFor="currency-choice" className="mt-2 block font-medium">{labels.select}</label>
-                  <NativeSelect
-                    id="currency-choice"
-                    name="new_code"
-                    value={newCode}
-                    onChange={(event) => setNewCode(event.target.value)}
-                    className="mt-1 min-h-11 w-full max-w-md"
-                  >
-                    <option value="">{labels.none}</option>
-                    {choices.map((choice) => (
-                      <option key={choice.code} value={choice.code}>{choice.code}</option>
-                    ))}
-                  </NativeSelect>
-                  <label className="mt-3 flex min-h-11 items-center gap-2">
-                    <input
-                      className="h-6 w-6 accent-primary"
-                      type="radio"
-                      name="default"
-                      value="__new"
-                      checked={makeNewDefault}
-                      onChange={() => setMakeNewDefault(true)}
-                    />
-                    {labels.makeNewDefault}
-                  </label>
+                  <form.AppField name="newCode">
+                    {(field) => (
+                      <field.NativeSelectField id="currency-choice" name="new_code" label={labels.select} labelClassName="mt-2 block font-medium" className="mt-1 min-h-11 w-full max-w-md">
+                        <option value="">{labels.none}</option>
+                        {choices.map((choice) => (<option key={choice.code} value={choice.code}>{choice.code}</option>))}
+                      </field.NativeSelectField>
+                    )}
+                  </form.AppField>
+                  <form.AppField name="makeNewDefault">
+                    {(field) => (
+                      <label className="mt-3 flex min-h-11 items-center gap-2">
+                        <input className="h-6 w-6 accent-primary" type="radio" name="default" value="__new" checked={field.state.value} onChange={() => field.handleChange(true)} />
+                        {labels.makeNewDefault}
+                      </label>
+                    )}
+                  </form.AppField>
                 </fieldset>
-                <Button type="submit" disabled={saving} className="min-h-11 w-full sm:w-auto">
-                  {saving ? labels.saving : labels.save}
-                </Button>
+                <form.SubmitButton className="min-h-11 w-full sm:w-auto" pendingChildren={labels.saving}>{labels.save}</form.SubmitButton>
               </>
             ) : null}
           </div>

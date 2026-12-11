@@ -1,5 +1,11 @@
 import { createFileRoute, redirect } from '@tanstack/react-router'
+import { z } from 'zod'
 import { beginOIDCInitiation } from '../../../../server/oidc'
+
+// catch+prefault: missing/invalid/non-string -> undefined (key always present, as manual validator)
+const oidcIndexSearchSchema = z.object({
+  return_to: z.string().optional().catch(undefined).prefault(undefined),
+})
 
 // Protocol route, not a page: the loader always throws a redirect. Go owns
 // provider validation and the transaction; the server function sets the
@@ -8,9 +14,7 @@ import { beginOIDCInitiation } from '../../../../server/oidc'
 // Index leaf (not $providerId.tsx) so the sibling callback route keeps its
 // own loader instead of inheriting this redirect.
 export const Route = createFileRoute('/auth/oidc/$providerId/')({
-  validateSearch: (search: Record<string, unknown>) => ({
-    return_to: typeof search.return_to === 'string' ? search.return_to : undefined,
-  }),
+  validateSearch: oidcIndexSearchSchema,
   loaderDeps: ({ search }) => ({ returnTo: search.return_to }),
   loader: async ({ params, deps }) => {
     const initiation = await beginOIDCInitiation({

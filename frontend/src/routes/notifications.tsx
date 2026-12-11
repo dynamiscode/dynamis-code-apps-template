@@ -1,8 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { createFileRoute, getRouteApi, Link, redirect, useRouter } from '@tanstack/react-router'
-import { loadNotifications, markNotificationRead } from '../server/notifications'
-import type { NotificationFilter } from '../server/notifications'
-import type { Notification } from '../server/private-ui-types'
+import { createFileRoute, getRouteApi, Link, redirect } from '@tanstack/react-router'
+import { z } from 'zod'
+import { keepPreviousData, useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useServerFn } from '@tanstack/react-start'
+import { useAsyncThrottler } from '@tanstack/react-pacer'
+import { markNotificationRead, NOTIFICATIONS_MAX_PAGES, notificationsInfiniteOptions } from '../server/notifications'
+import type { NotificationFilter, NotificationsLoadResult } from '../server/notifications'
+import type { Notification, NotificationsContext } from '../server/private-ui-types'
 import { Alert } from '../components/ui/alert'
 import { Badge } from '../components/ui/badge'
 import { Button, buttonVariants } from '../components/ui/button'
@@ -26,6 +30,9 @@ const LABELS: Record<Locale, Record<string, string>> = {
     viewClient: 'View client',
     previous: 'Previous', next: 'Next',
     page: 'Page', of: 'of',
+    loadMore: 'Load more', loadingMore: 'Loading…',
+    unableLoadMore: 'Unable to load more notifications. Please try again.',
+    capNotice: 'Showing the 100 most recent — reload to load older.',
     notificationsNav: 'Notification filters', paginationNav: 'Notification pages',
   },
   es: {
@@ -44,6 +51,9 @@ const LABELS: Record<Locale, Record<string, string>> = {
     viewClient: 'Ver cliente',
     previous: 'Anterior', next: 'Siguiente',
     page: 'Página', of: 'de',
+    loadMore: 'Cargar más', loadingMore: 'Cargando…',
+    unableLoadMore: 'No se pudieron cargar más notificaciones. Inténtalo de nuevo.',
+    capNotice: 'Mostrando las 100 más recientes: recarga para cargar las anteriores.',
     notificationsNav: 'Filtros de notificaciones', paginationNav: 'Páginas de notificaciones',
   },
 }
@@ -53,19 +63,28 @@ const PAGE_SIZE = 20
 const rootApi = getRouteApi('__root__')
 
 
+// catch+prefault: missing/invalid -> default (key always present, as manual validator).
+// page: manual typeof guard accepted only number|string; booleans/arrays fell back to 1.
+const notificationsSearchSchema = z.object({
+  filter: z.enum(['all', 'unread', 'read']).catch('all').prefault('all'),
+  page: z.union([z.number(), z.string()]).transform((value) => {
+    const page = Number(value)
+    return Number.isInteger(page) && page > 0 ? page : 1
+  }).catch(1).prefault(1),
+})
+
 export const Route = createFileRoute('/notifications')({
-  validateSearch: (search: Record<string, unknown>) => {
-    const page = typeof search.page === 'number' ? search.page : typeof search.page === 'string' ? Number(search.page) : NaN
-    const filter: NotificationFilter = search.filter === 'unread' || search.filter === 'read' ? search.filter : 'all'
-    return {
-      filter,
-      page: Number.isInteger(page) && page > 0 ? page : 1,
-    }
-  },
+  validateSearch: notificationsSearchSchema,
+
   loaderDeps: ({ search }) => ({ filter: search.filter, page: search.page }),
-  loader: async ({ deps }) => {
-    const result = await loadNotifications({ data: { filter: deps.filter, page: deps.page, pageSize: PAGE_SIZE } })
-    if (result.status === 'signed-out') throw redirect({ href: LOGIN_RETURN })
+  loader: async ({ deps, context }) => {
+    // QUERY-17 + ADR0028: await the infinite query's first page (the SSR
+    // ?page=N page, 1 by default) so SSR/no-JS render is unchanged; later
+    // pages append client-side only. Failed load -> error boundary as before.
+    const result = await context.queryClient.infiniteQuery(
+      notificationsInfiniteOptions({ filter: deps.filter, page: deps.page, pageSize: PAGE_SIZE }),
+    )
+    if (result.pages[0]?.status === 'signed-out') throw redirect({ href: LOGIN_RETURN })
     return result
   },
   head: () => ({ meta: [{ title: 'Notifications' }] }),
@@ -78,54 +97,138 @@ function formatDate(locale: Locale, iso: string): string {
 
 
 function NotificationsPage() {
-  const data = Route.useLoaderData()
+  const loaderData = Route.useLoaderData()
   const search = Route.useSearch()
+  // QUERY-08 + ADR0028 (this route): same options the loader prefetched, so
+  // the dehydrated cache entry renders identically; loader first page is
+  // only the pre-hydration fallback. Search params stay the source of truth
+  // for the feed's first page; appended pages are cache state only.
+  const infiniteQuery = useInfiniteQuery({
+    ...notificationsInfiniteOptions({ filter: search.filter, page: search.page, pageSize: PAGE_SIZE }),
+    // QUERY-12: keep previous page visible while filter/page switch loads.
+    placeholderData: keepPreviousData,
+  })
+  type OkPage = Extract<NotificationsLoadResult, { status: 'ok' }>
+  const okPages = (infiniteQuery.data?.pages ?? loaderData.pages).filter(
+    (page): page is OkPage => page.status === 'ok',
+  )
+  // ADR0028 term 4: page-param fetching over a live feed can repeat a row
+  // across a boundary; never render duplicate ids.
+  const notifications: Notification[] = []
+  const seenIds = new Set<string>()
+  for (const okPage of okPages) {
+    for (const notification of okPage.context.notifications) {
+      if (!seenIds.has(notification.id)) {
+        seenIds.add(notification.id)
+        notifications.push(notification)
+      }
+    }
+  }
+  const firstContext = okPages[0]?.context
+  const lastContext = okPages[okPages.length - 1]?.context ?? firstContext
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
-  const router = useRouter()
-  const csrf = data.csrf ?? ''
+  const queryClient = useQueryClient()
+  const csrf = okPages[0]?.csrf ?? ''
+  // Load-more is JS-only enhancement: render it only after hydration so
+  // SSR/no-JS markup stays byte-identical to the links-only page.
+  const [hydrated, setHydrated] = useState(false)
+  useEffect(() => { setHydrated(true) }, [])
 
-  const [markingID, setMarkingID] = useState<string | null>(null)
+  // QUERY-21: JS-enhancement mutation over the server fn (useServerFn).
+  // Button stays type=button exactly as before; no native form exists on
+  // this route, so no-JS path is unchanged. Busy derives from mutation.
+  const markReadFn = useServerFn(markNotificationRead)
+  const markReadMutation = useMutation({
+    mutationFn: (notification: Notification) => markReadFn({ data: { notificationId: notification.id, csrf } }),
+  })
+  const markingID = markReadMutation.isPending ? (markReadMutation.variables?.id ?? null) : null
   const [error, setError] = useState<string | null>(null)
   const [markedRead, setMarkedRead] = useState(false)
   const errorRef = useRef<HTMLDivElement>(null)
   const successRef = useRef<HTMLDivElement>(null)
-  const initialCursor = useRef(data.context.notifications[0]?.id ?? 'invalid')
+  // Cursor starts null on an empty first page (never 'invalid'); it is
+  // seeded from the first id that appears, and the SSE effect below
+  // reconnects then instead of streaming after=invalid until remount.
+  const [cursor, setCursor] = useState<string | null>(
+    loaderData.pages.find((page) => page.status === 'ok')?.context.notifications[0]?.id ?? null,
+  )
+  const firstId = notifications[0]?.id ?? null
+  // Re-seed on ?page/filter change: Link navigation keeps this mounted, so
+  // the initial cursor would go stale. Guarded to loader data matching the
+  // current search; the loaderData dep re-runs this once the new loader
+  // result lands (keepPreviousData may still show the previous page).
+  const loaderFirstPage = loaderData.pages.find((page) => page.status === 'ok')
+  useEffect(() => {
+    if (loaderFirstPage && loaderFirstPage.context.page === search.page && loaderFirstPage.context.filter === search.filter) {
+      setCursor(loaderFirstPage.context.notifications[0]?.id ?? null)
+    }
+  }, [search.page, search.filter, loaderData, loaderFirstPage])
+  useEffect(() => {
+    if (cursor === null && firstId !== null && firstContext?.page === search.page && firstContext?.filter === search.filter) setCursor(firstId)
+  }, [cursor, firstId, firstContext, search.page, search.filter])
 
   useEffect(() => { if (error) errorRef.current?.focus() }, [error])
   useEffect(() => { if (markedRead) successRef.current?.focus() }, [markedRead])
+  // PACER-03: trailing-only throttle (500ms, no leading) collapses an SSE burst
+  // to one invalidateQueries; a single event refreshes after <=500ms. The hook
+  // cancels/aborts a pending trailing run on unmount.
+  const { maybeExecute: throttledRefresh } = useAsyncThrottler(
+    // ADR0028 term 5: SSE resets the feed (drops appended pages) and
+    // refetches from initialPageParam — the URL page, 1 by default.
+    async () => { await queryClient.resetQueries({ queryKey: ['notifications'] }) },
+    { wait: 500, leading: false, trailing: true, onError: () => undefined },
+  )
   useEffect(() => {
-    const events = new EventSource(`/notifications/events?after=${encodeURIComponent(initialCursor.current)}`)
-    const refresh = () => { void router.invalidate() }
+    if (cursor === null) return
+    const events = new EventSource(`/notifications/events?after=${encodeURIComponent(cursor)}`)
+    // QUERY-28 (this route): SSE resets only this query (key prefix);
+    // transport unchanged. Mark-read mutation invalidates the same prefix
+    // (refetches loaded pages in place, keeping the appended window).
+    const refresh = () => { void throttledRefresh() }
     events.addEventListener('notification.created', refresh)
     events.addEventListener('resync', refresh)
     return () => events.close()
-  }, [router])
+  }, [cursor, throttledRefresh])
+
+  async function onLoadMore() {
+    setError(null)
+    // fetchNextPage resolves (never rejects) on query error unless
+    // throwOnError, so the result — not a .catch — carries the failure.
+    const result = await infiniteQuery.fetchNextPage()
+    if (result.isError) setError(labels.unableLoadMore)
+  }
 
   async function onMarkRead(notification: Notification) {
-    if (markingID) return
+    if (markReadMutation.isPending) return
     setError(null)
     setMarkedRead(false)
-    setMarkingID(notification.id)
     try {
-      const result = await markNotificationRead({ data: { notificationId: notification.id, csrf } })
+      const result = await markReadMutation.mutateAsync(notification)
       if (result.status === 401) { window.location.href = LOGIN_RETURN; return }
       if (result.problem === null) {
         setMarkedRead(true)
-        await router.invalidate()
+        await queryClient.invalidateQueries({ queryKey: ['notifications'] })
         return
       }
       setError(result.problem.code === 'notification-forbidden' ? labels.markReadUnavailable : labels.unableMarkRead)
-      await router.invalidate()
+      await queryClient.invalidateQueries({ queryKey: ['notifications'] })
     } catch {
       setError(labels.unableMarkRead)
-    } finally {
-      setMarkingID(null)
     }
   }
 
-  const { notifications, total, unreadCount, page, totalPages, filter } = data.context
+  // Meta follows the last loaded page (freshest counts); native prev/next
+  // bracket the loaded window (Previous = first-1, Next = last+1), which is
+  // exactly today's single-page semantics before any append.
+  const fallbackContext: NotificationsContext = {
+    notifications: [], total: 0, unreadCount: 0, page: search.page, pageSize: PAGE_SIZE, totalPages: 1, filter: search.filter,
+  }
+  const { total, unreadCount, totalPages, filter } = lastContext ?? fallbackContext
+  const page = firstContext?.page ?? search.page
+  const lastLoadedPage = lastContext?.page ?? page
+  const atCap = okPages.length >= NOTIFICATIONS_MAX_PAGES
   const filters: Array<{ value: NotificationFilter; label: string }> = [
     { value: 'all', label: labels.all },
     { value: 'unread', label: labels.unread },
@@ -182,6 +285,7 @@ function NotificationsPage() {
           </p>
         </section>
       ) : (
+        <>
         <ul className="flex flex-col gap-4">
           {notifications.map((notification) => (
             <li key={notification.id} className="rounded-lg border border-input bg-background p-5 shadow-xl">
@@ -223,6 +327,22 @@ function NotificationsPage() {
             </li>
           ))}
         </ul>
+        {hydrated && atCap && infiniteQuery.hasNextPage ? (
+          <p className="text-sm opacity-70">{labels.capNotice}</p>
+        ) : null}
+        {hydrated && infiniteQuery.hasNextPage && !atCap ? (
+          <div>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => { void onLoadMore() }}
+              disabled={infiniteQuery.isFetchingNextPage}
+            >
+              {infiniteQuery.isFetchingNextPage ? labels.loadingMore : labels.loadMore}
+            </Button>
+          </div>
+        ) : null}
+        </>
       )}
 
       {totalPages > 1 ? (
@@ -237,8 +357,8 @@ function NotificationsPage() {
           <span aria-current="page">
             {labels.page} {page} {labels.of} {totalPages}
           </span>
-          {page < totalPages ? (
-            <Link to="/notifications" search={{ filter: search.filter, page: page + 1 }} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+          {lastLoadedPage < totalPages ? (
+            <Link to="/notifications" search={{ filter: search.filter, page: lastLoadedPage + 1 }} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
               {labels.next}
             </Link>
           ) : (

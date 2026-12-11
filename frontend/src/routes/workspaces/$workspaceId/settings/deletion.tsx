@@ -1,15 +1,15 @@
 import { Alert } from '../../../../components/ui/alert'
-import { Checkbox } from '../../../../components/ui/checkbox'
 import { Button } from '../../../../components/ui/button'
-import { Input } from '../../../../components/ui/input'
 import { useEffect, useRef, useState } from 'react'
+import { useAppForm } from '../../../../lib/app-form'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
+import { useQuery } from '@tanstack/react-query'
 import {
   cancelWorkspaceDeletion,
   deleteWorkspace,
   handleWorkspaceDeletionNative,
-  loadWorkspaceDeletion,
   scheduleWorkspaceDeletion,
+  workspaceDeletionOptions,
 } from '../../../../server/workspace-deletion'
 import type { WorkspaceDeletionControl, WorkspaceDeletionPreview } from '../../../../server/private-ui-types'
 
@@ -82,16 +82,20 @@ const rootApi = getRouteApi('__root__')
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/deletion')({
   head: () => ({ meta: [{ title: 'Delete workspace' }] }),
   server: { handlers: { POST: ({ request, params }) => handleWorkspaceDeletionNative(request, params.workspaceId) } },
-  loader: ({ params }) => {
+  loader: async ({ params, context }) => {
     const workspaceId = Number(params.workspaceId)
     const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/settings/deletion`
-    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return Promise.resolve({ status: 'denied' as const })
-    return loadWorkspaceDeletion({ data: { workspaceId } }).then((result) => {
-      if (result.status === 'signed-out') {
-        throw redirect({ href: `/login?return_to=${encodeURIComponent(returnTo)}` })
-      }
-      return result
-    })
+    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return { status: 'denied' as const }
+    // QUERY-17: deletion preview is critical page data, so await (no
+    // .catch noop); a failed load propagates to the error boundary as
+    // before, and signed-out keeps its redirect exactly. Loader input is
+    // { workspaceId } only — no validateSearch, filters, or page — so
+    // workspaceId is the complete query identity.
+    const result = await context.queryClient.query(workspaceDeletionOptions({ workspaceId }))
+    if (result.status === 'signed-out') {
+      throw redirect({ href: `/login?return_to=${encodeURIComponent(returnTo)}` })
+    }
+    return result
   },
   component: WorkspaceDeletionPage,
 })
@@ -115,8 +119,20 @@ function controlValue(labels: Record<string, string>, detail: WorkspaceDeletionC
 }
 
 function WorkspaceDeletionPage() {
-  const data = Route.useLoaderData()
+  const loaderData = Route.useLoaderData()
   const params = Route.useParams()
+  // QUERY-08 (this route): same options the loader prefetched, so the
+  // dehydrated cache entry renders identically; loader data is only the
+  // pre-hydration fallback. 'signed-out' cannot arrive from the loader
+  // (it redirects), so a client refetch returning it also falls back.
+  // Invalid workspace ids never prefetched, so never query them either;
+  // their loader-provided denied renders as before.
+  const routeWorkspaceId = Number(params.workspaceId)
+  const { data: queryData } = useQuery({
+    ...workspaceDeletionOptions({ workspaceId: routeWorkspaceId }),
+    enabled: Number.isInteger(routeWorkspaceId) && routeWorkspaceId > 0,
+  })
+  const data = queryData && queryData.status !== 'signed-out' ? queryData : loaderData
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
@@ -126,8 +142,6 @@ function WorkspaceDeletionPage() {
   const successRef = useRef<HTMLDivElement>(null)
   const confirmRef = useRef<HTMLInputElement>(null)
 
-  const [confirmChecked, setConfirmChecked] = useState(false)
-  const [date, setDate] = useState('')
   const [busy, setBusy] = useState<'delete' | 'schedule' | 'cancel' | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
@@ -148,7 +162,6 @@ function WorkspaceDeletionPage() {
   const csrf = data.status === 'ok' ? (data.csrf ?? '') : ''
 
   function cancelConfirm() {
-    setConfirmChecked(false)
     setError(null)
     headingRef.current?.focus()
   }
@@ -162,12 +175,12 @@ function WorkspaceDeletionPage() {
       if (result.status === 401) {
         const returnTo = `/workspaces/${workspaceId}/settings/deletion`
         window.location.href = `/login?return_to=${encodeURIComponent(returnTo)}`
-        return
+        return null
       }
       if (result.status === 200 || result.status === 204) {
         setError(null)
         await onSuccess()
-        return
+        return true
       }
       const code = result.problem?.code
       setNotice(null)
@@ -175,39 +188,39 @@ function WorkspaceDeletionPage() {
       else if (code === 'workspace-deletion-root') setError(labels.root)
       else if (code === 'invalid-deletion' || code === 'confirmation-required') setError(labels.invalid)
       else setError(labels.failure)
-      setConfirmChecked(false)
       await router.invalidate()
+      return false
     } catch {
       setNotice(null)
       setError(labels.failure)
+      return null
     } finally {
       setBusy(null)
     }
   }
 
-  async function onDelete() {
-    if (busy !== null || data.status !== 'ok') return
+  async function onDelete(confirm: boolean) {
+    if (busy !== null || data.status !== 'ok') return null
     setBusy('delete')
     setNotice(null)
-    await applyOutcome(
+    return applyOutcome(
       deleteWorkspace({
-        data: { workspaceId, confirm: confirmChecked, consequenceToken: data.preview.consequenceToken, csrf },
+        data: { workspaceId, confirm, consequenceToken: data.preview.consequenceToken, csrf },
       }),
       () => { window.location.href = '/' },
     )
   }
 
-  async function onSchedule() {
-    if (busy !== null || data.status !== 'ok') return
+  async function onSchedule(confirm: boolean, date: string) {
+    if (busy !== null || data.status !== 'ok') return null
     setBusy('schedule')
     setNotice(null)
     const at = date === '' ? '' : new Date(`${date}:00Z`).toISOString()
-    await applyOutcome(
+    return applyOutcome(
       scheduleWorkspaceDeletion({
-        data: { workspaceId, confirm: confirmChecked, consequenceToken: data.preview.consequenceToken, at, csrf },
+        data: { workspaceId, confirm, consequenceToken: data.preview.consequenceToken, at, csrf },
       }),
       async () => {
-        setConfirmChecked(false)
         setNotice(labels.scheduledOk)
         await router.invalidate()
       },
@@ -249,14 +262,10 @@ function WorkspaceDeletionPage() {
           locale={locale}
           preview={data.preview}
           labels={labels}
-          confirmChecked={confirmChecked}
-          onConfirmChange={setConfirmChecked}
           confirmRef={confirmRef}
-          date={date}
-          onDateChange={setDate}
           busy={busy}
-          onDelete={() => void onDelete()}
-          onSchedule={() => void onSchedule()}
+          onDelete={onDelete}
+          onSchedule={onSchedule}
           onCancelScheduled={() => void onCancelScheduled()}
           onCancel={cancelConfirm}
         />
@@ -271,20 +280,26 @@ interface DeletionPreviewProps {
   locale: Locale
   preview: WorkspaceDeletionPreview
   labels: Record<string, string>
-  confirmChecked: boolean
-  onConfirmChange: (checked: boolean) => void
   confirmRef: React.RefObject<HTMLInputElement | null>
-  date: string
-  onDateChange: (value: string) => void
   busy: 'delete' | 'schedule' | 'cancel' | null
-  onDelete: () => void
-  onSchedule: () => void
+  onDelete: (confirm: boolean) => Promise<boolean | null>
+  onSchedule: (confirm: boolean, date: string) => Promise<boolean | null>
   onCancelScheduled: () => void
   onCancel: () => void
 }
 
 function DeletionPreview(props: DeletionPreviewProps) {
   const { locale, preview, labels } = props
+  const operationRef = useRef<'delete' | 'schedule'>('delete')
+  const form = useAppForm({
+    defaultValues: { confirm: false, scheduled_at: '' },
+    onSubmit: async ({ value }) => {
+      const result = operationRef.current === 'schedule'
+        ? await props.onSchedule(value.confirm, value.scheduled_at)
+        : await props.onDelete(value.confirm)
+      if (result === false || (operationRef.current === 'schedule' && result === true)) form.setFieldValue('confirm', false)
+    },
+  })
   return (
     <section className="flex flex-col rounded-2xl min-w-0 bg-background p-5 shadow-sm" aria-labelledby="deletion-preview">
       <h2 id="deletion-preview" className="text-lg font-semibold">
@@ -396,26 +411,27 @@ function DeletionPreview(props: DeletionPreviewProps) {
         onSubmit={(event) => {
           event.preventDefault()
           const submitter = (event.nativeEvent as SubmitEvent).submitter
-          if (submitter instanceof HTMLElement && submitter.getAttribute('name') === 'operation' && submitter.getAttribute('value') === 'schedule') props.onSchedule()
-          else props.onDelete()
+          operationRef.current = submitter instanceof HTMLElement && submitter.getAttribute('name') === 'operation' && submitter.getAttribute('value') === 'schedule' ? 'schedule' : 'delete'
+          void form.handleSubmit()
         }}
       >
         <input type="hidden" name="csrf" value={props.csrf} />
         <input type="hidden" name="locale" value={locale} />
         <input type="hidden" name="consequenceToken" value={preview.consequenceToken} />
-
-        <label className="flex min-w-0 items-start gap-2">
-          <Checkbox
-            ref={props.confirmRef}
-            className="mt-0.5 shrink-0"
-            name="confirm"
-            value="yes"
-            required
-            checked={props.confirmChecked}
-            onChange={(event) => props.onConfirmChange(event.target.checked)}
-          />
-          <span className="min-w-0 break-words">{labels.confirm}</span>
-        </label>
+        <form.AppForm>
+        <form.AppField name="confirm">
+          {(field) => (
+            <field.CheckboxField
+              ref={props.confirmRef}
+              className="mt-0.5 shrink-0"
+              name="confirm"
+              value="yes"
+              required
+              label={<span className="min-w-0 break-words">{labels.confirm}</span>}
+              wrapperClassName="flex min-w-0 items-start gap-2"
+            />
+          )}
+        </form.AppField>
         <div className="flex flex-wrap gap-2">
           <Button type="submit" name="operation" value="delete" variant="destructive" className="min-h-11" disabled={props.busy !== null}>
             {props.busy === 'delete' ? labels.deleting : labels.deleteNow}
@@ -424,21 +440,24 @@ function DeletionPreview(props: DeletionPreviewProps) {
             type="button"
             variant="outline" className="min-h-11"
             disabled={props.busy !== null}
-            onClick={props.onCancel}
+            onClick={() => { form.setFieldValue('confirm', false); props.onCancel() }}
           >
             {labels.cancel}
           </Button>
         </div>
 
-        <label htmlFor="deletion-date" className="font-medium">{labels.date}</label>
-        <Input
-          id="deletion-date"
-          name="scheduled_at"
-          type="datetime-local"
-          className="max-w-full"
-          value={props.date}
-          onChange={(event) => props.onDateChange(event.target.value)}
-        />
+        <form.AppField name="scheduled_at">
+          {(field) => (
+            <field.TextField
+              id="deletion-date"
+              name="scheduled_at"
+              type="datetime-local"
+              label={labels.date}
+              labelClassName="font-medium"
+              className="max-w-full"
+            />
+          )}
+        </form.AppField>
         <div>
           <Button
             type="submit"
@@ -450,6 +469,7 @@ function DeletionPreview(props: DeletionPreviewProps) {
             {props.busy === 'schedule' ? labels.scheduling : labels.schedule}
           </Button>
         </div>
+        </form.AppForm>
       </form>
     </section>
   )

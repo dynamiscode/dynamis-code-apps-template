@@ -1,7 +1,7 @@
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { deleteCookie, getCookies, getRequestHeader, setCookie, setResponseHeader } from '@tanstack/react-start/server'
 import type { CreateFirstOwnerRequest, CreateFirstOwnerResponse, Problem, SetupStatus } from './private-ui-types'
-import { privateUIFetch, publicOrigin, readProblem } from './private-ui'
+import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, secureCookies, sessionCookieName, setupCsrfCookieName } from './private-ui'
 
 export type SetupLoadResult = { status: SetupStatus; csrf: string | null }
 
@@ -21,9 +21,9 @@ export const loadSetupStatus = createServerFn({ method: 'GET' }).handler(async (
     // Double-submit setup CSRF: HttpOnly cookie set here, token echoed by the
     // client as X-CSRF-Token on the create mutation. Ten-minute life mirrors
     // the legacy setup form.
-    setCookie('__Host-setup-csrf', status.csrfToken, {
+    setCookie(setupCsrfCookieName, status.csrfToken, {
       path: '/',
-      secure: true,
+      secure: secureCookies,
       httpOnly: true,
       sameSite: 'lax',
       maxAge: 600,
@@ -43,7 +43,7 @@ const submitFirstOwner = createServerOnlyFn(async (data: CreateFirstOwnerInput):
       path: '/_internal/ui/v1/setup',
       method: 'POST',
       csrf,
-      setupCsrfCookie: getCookies()['__Host-setup-csrf'],
+      setupCsrfCookie: getCookies()[setupCsrfCookieName],
       origin: getRequestHeader('origin'),
       requestId: getRequestHeader('x-request-id'),
       body: JSON.stringify(body),
@@ -54,14 +54,14 @@ const submitFirstOwner = createServerOnlyFn(async (data: CreateFirstOwnerInput):
       const created = (await response.json()) as CreateFirstOwnerResponse
       const options = {
         path: '/',
-        secure: true,
+        secure: secureCookies,
         httpOnly: true,
         sameSite: 'lax' as const,
         expires: new Date(created.expiresAt),
       }
-      setCookie('__Host-session', created.sessionSecret, options)
-      setCookie('__Host-csrf', created.csrfSecret, options)
-      deleteCookie('__Host-setup-csrf', { path: '/', secure: true, httpOnly: true, sameSite: 'lax' })
+      setCookie(sessionCookieName, created.sessionSecret, options)
+      setCookie(csrfCookieName, created.csrfSecret, options)
+      deleteCookie(setupCsrfCookieName, { path: '/', secure: secureCookies, httpOnly: true, sameSite: 'lax' })
       return { status: response.status, problem: null }
     }
     return { status: response.status, problem: (await readProblem(response)) ?? null }
@@ -90,7 +90,7 @@ export const handleSetupForm = createServerOnlyFn(async (request: Request): Prom
     return typeof entry === 'string' ? entry : ''
   }
   const csrf = value('csrf')
-  if (!csrf || !getCookies()['__Host-setup-csrf']) return redirect('/setup?error=expired')
+  if (!csrf || !getCookies()[setupCsrfCookieName]) return redirect('/setup?error=expired')
   const data: CreateFirstOwnerInput = {
     email: value('email'),
     password: value('password'),

@@ -1,6 +1,14 @@
-import { createFileRoute, getRouteApi } from '@tanstack/react-router'
+import { createFileRoute, getRouteApi, Link } from '@tanstack/react-router'
+import { useQuery } from '@tanstack/react-query'
+import { tableFeatures, useTable, type ColumnDef } from '@tanstack/react-table'
 import type { ManagedInvitationSummary, ManagedWorkspaceSummary } from '../../../../../server/private-ui-types'
-import { loadManagedWorkspaces } from '../../../../../server/managed-workspaces'
+import { managedWorkspacesOptions } from '../../../../../server/managed-workspaces'
+
+// TABLE-26 core-only: no sort/page/filter search params exist on this
+// route, so no optional features (and no client row models beyond the
+// core model) are registered. Loader data carries the full list.
+const managedInvitationsTableFeatures = tableFeatures({})
+type ManagedInvitationsTableFeatures = typeof managedInvitationsTableFeatures
 
 type Locale = 'en' | 'es'
 
@@ -48,26 +56,80 @@ const LABELS: Record<Locale, Record<string, string>> = {
 const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/managed-workspaces/')({
-  loader: ({ params }) => {
+  loader: async ({ params, context }) => {
     const workspaceId = Number(params.workspaceId)
-    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return Promise.resolve({ status: 'denied' as const })
-    return loadManagedWorkspaces({ data: { workspaceId } })
+    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return { status: 'denied' as const }
+    // QUERY-17: managed workspaces is critical page data, so await (no
+    // .catch noop); a failed load propagates to the error boundary as before.
+    const result = await context.queryClient.query(managedWorkspacesOptions({ workspaceId }))
+    if (result.status === 'ok' && import.meta.env.DEV && result.overview.workspaces.length > 500) {
+      console.warn(`[R210] /workspaces/$workspaceId/settings/managed-workspaces loader returned ${result.overview.workspaces.length} rows (>500)`)
+    }
+    return result
   },
   component: ManagedWorkspacesPage,
 })
 
 function ManagedWorkspacesPage() {
-  const data = Route.useLoaderData()
+  const loaderData = Route.useLoaderData()
+  const params = Route.useParams()
+  // QUERY-08 (this route): same options the loader prefetched, so the
+  // dehydrated cache entry renders identically; loader data is only the
+  // pre-hydration fallback. TABLE core below consumes whichever data wins.
+  // Invalid workspace ids never prefetched, so never query them either.
+  const routeWorkspaceId = Number(params.workspaceId)
+  const { data: queryData } = useQuery({
+    ...managedWorkspacesOptions({ workspaceId: routeWorkspaceId }),
+    enabled: Number.isInteger(routeWorkspaceId) && routeWorkspaceId > 0,
+  })
+  const data = queryData ?? loaderData
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
+  const invitations = data.status === 'ok' ? data.overview.invitations : []
+
+  const statusLabel = (invitation: ManagedInvitationSummary): string => labels[`status_${invitation.status}`] ?? invitation.status
+  const expiresLabel = (invitation: ManagedInvitationSummary): string =>
+    new Date(invitation.expiresAt).toLocaleString(locale === 'es' ? 'es' : 'en')
+
+  const managedInvitationColumns: ColumnDef<ManagedInvitationsTableFeatures, ManagedInvitationSummary>[] = [
+    {
+      id: 'email',
+      header: labels.email,
+      accessorFn: (invitation) => invitation.email,
+      cell: ({ row }) => row.original.email,
+    },
+    {
+      id: 'status',
+      header: labels.status,
+      accessorFn: (invitation) => invitation.status,
+      cell: ({ row }) => (
+        <>
+          {statusLabel(row.original)}
+          {row.original.status === 'pending' && row.original.deliveryUnknown ? (
+            <p>{labels.deliveryUnknown}</p>
+          ) : row.original.status === 'pending' && row.original.deliveryFailed ? (
+            <p>{labels.deliveryFailed}</p>
+          ) : null}
+        </>
+      ),
+    },
+    {
+      id: 'expires',
+      header: labels.expires,
+      accessorFn: (invitation) => invitation.expiresAt,
+      cell: ({ row }) => expiresLabel(row.original),
+    },
+  ]
+
+  const table = useTable({ features: managedInvitationsTableFeatures, columns: managedInvitationColumns, data: invitations })
 
   if (data.status === 'signed-out') {
     return (
       <main>
         <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
         <p className="mt-2">
-          <a className="cursor-pointer underline" href="/">{labels.home}</a>
+          <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
         </p>
       </main>
     )
@@ -82,27 +144,23 @@ function ManagedWorkspacesPage() {
   }
 
   const overview = data.overview
-  const base = `/workspaces/${overview.workspaceId}/settings/managed-workspaces`
+  const workspaceId = String(overview.workspaceId)
   const targets = (workspace: ManagedWorkspaceSummary, direct: boolean) => (
     <>
       {' · '}
-      <a className="cursor-pointer underline" href={`${base}/${workspace.id}/connections`}>{labels.connections}</a>
+      <Link className="cursor-pointer underline" to="/workspaces/$workspaceId/settings/managed-workspaces/$targetId/connections" params={{ workspaceId, targetId: String(workspace.id) }}>{labels.connections}</Link>
       {' · '}
-      <a className="cursor-pointer underline" href={`${base}/${workspace.id}/limits`}>{labels.limits}</a>
+      <Link className="cursor-pointer underline" to="/workspaces/$workspaceId/settings/managed-workspaces/$targetId/limits" params={{ workspaceId, targetId: String(workspace.id) }}>{labels.limits}</Link>
       {' · '}
-      <a className="cursor-pointer underline" href={`${base}/${workspace.id}/features`}>{labels.features}</a>
+      <Link className="cursor-pointer underline" to="/workspaces/$workspaceId/settings/managed-workspaces/$targetId/features" params={{ workspaceId, targetId: String(workspace.id) }}>{labels.features}</Link>
       {direct ? (
         <>
           {' · '}
-          <a className="cursor-pointer underline" href={`${base}/presets/apply/${workspace.id}`}>{labels.presetApply}</a>
+          <Link className="cursor-pointer underline" to="/workspaces/$workspaceId/settings/managed-workspaces/presets/apply/$targetId" params={{ workspaceId, targetId: String(workspace.id) }}>{labels.presetApply}</Link>
         </>
       ) : null}
     </>
   )
-  const statusLabel = (invitation: ManagedInvitationSummary): string => labels[`status_${invitation.status}`] ?? invitation.status
-  const expiresLabel = (invitation: ManagedInvitationSummary): string =>
-    new Date(invitation.expiresAt).toLocaleString(locale === 'es' ? 'es' : 'en')
-
   return (
     <div className="flex flex-col gap-8">
       <header>
@@ -117,7 +175,7 @@ function ManagedWorkspacesPage() {
           <ul className="mt-2 flex flex-col gap-1">
             {overview.workspaces.map((workspace) => (
               <li key={workspace.id}>
-                <a className="cursor-pointer underline" href={`${base}/${workspace.id}/grants`}>{workspace.name}</a>
+                <Link className="cursor-pointer underline" to="/workspaces/$workspaceId/settings/managed-workspaces/$targetId/grants" params={{ workspaceId, targetId: String(workspace.id) }}>{workspace.name}</Link>
                 {targets(workspace, true)}
               </li>
             ))}
@@ -129,7 +187,7 @@ function ManagedWorkspacesPage() {
             <ul className="mt-2 flex flex-col gap-1">
               {overview.descendants.map((workspace) => (
                 <li key={workspace.id}>
-                  <a className="cursor-pointer underline" href={`${base}/${workspace.id}/grants`}>{workspace.name}</a>
+                  <Link className="cursor-pointer underline" to="/workspaces/$workspaceId/settings/managed-workspaces/$targetId/grants" params={{ workspaceId, targetId: String(workspace.id) }}>{workspace.name}</Link>
                   {targets(workspace, false)}
                 </li>
               ))}
@@ -149,26 +207,30 @@ function ManagedWorkspacesPage() {
               <table className="w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr:not(:last-child)]:border-b [&_tr]:border-border">
                 <thead>
                   <tr>
-                    <th scope="col">{labels.email}</th>
-                    <th scope="col">{labels.status}</th>
-                    <th scope="col">{labels.expires}</th>
+                    {table.getHeaderGroups()[0]?.headers.map((header) => (
+                      <th key={header.id} scope="col">
+                        <table.FlexRender header={header} />
+                      </th>
+                    ))}
                   </tr>
                 </thead>
                 <tbody>
-                  {overview.invitations.map((invitation) => (
-                    <tr key={invitation.id}>
-                      <th scope="row">{invitation.email}</th>
-                      <td>
-                        {statusLabel(invitation)}
-                        {invitation.status === 'pending' && invitation.deliveryUnknown ? (
-                          <p>{labels.deliveryUnknown}</p>
-                        ) : invitation.status === 'pending' && invitation.deliveryFailed ? (
-                          <p>{labels.deliveryFailed}</p>
-                        ) : null}
-                      </td>
-                      <td>{expiresLabel(invitation)}</td>
-                    </tr>
-                  ))}
+                  {table.getRowModel().rows.map((row) => {
+                    const invitation = row.original
+                    return (
+                      <tr key={invitation.id}>
+                        {row.getAllCells().map((cell) => cell.column.id === 'email' ? (
+                          <th key={cell.id} scope="row">
+                            <table.FlexRender cell={cell} />
+                          </th>
+                        ) : (
+                          <td key={cell.id}>
+                            <table.FlexRender cell={cell} />
+                          </td>
+                        ))}
+                      </tr>
+                    )
+                  })}
                 </tbody>
               </table>
             </div>
@@ -184,13 +246,13 @@ function ManagedWorkspacesPage() {
         <p className="mt-2 text-sm opacity-80">{labels.offerExplanation}</p>
         {overview.modeEnabled ? (
           <p className="mt-2">
-            <a className="cursor-pointer underline" href={`${base}/presets/invitations/new`}>{labels.presetInvite}</a>
+            <Link className="cursor-pointer underline" to="/workspaces/$workspaceId/settings/managed-workspaces/presets/invitations/new" params={{ workspaceId }}>{labels.presetInvite}</Link>
           </p>
         ) : null}
       </section>
 
       <p>
-        <a className="cursor-pointer underline" href={`${base}/presets`}>{labels.presets}</a>
+        <Link className="cursor-pointer underline" to="/workspaces/$workspaceId/settings/managed-workspaces/presets" params={{ workspaceId }}>{labels.presets}</Link>
       </p>
     </div>
   )

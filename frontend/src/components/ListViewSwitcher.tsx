@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { mutateWorkspaceListView } from '../server/list-views'
+import { useMutation } from '@tanstack/react-query'
+import { useServerFn } from '@tanstack/react-start'
+import { mutateWorkspaceListView, type MutateListViewInput } from '../server/list-views'
 import type { ListViewsContext } from '../server/private-ui-types'
 import { Button, buttonVariants } from './ui/button'
 import { Input } from './ui/input'
@@ -106,8 +108,17 @@ export function ListViewSwitcher({
   const labels = LABELS[locale]
   const [context, setContext] = useState<ListViewsContext | null>(initialViews)
   const state = context ? 'ok' : 'unavailable'
-  const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
+  // QUERY-21/START-06: mutation status layer over the server fn (JS enhancement
+  // only; the <noscript> native forms below keep the no-JS path unchanged).
+  const mutateListView = useServerFn(mutateWorkspaceListView)
+  const mutation = useMutation({
+    mutationFn: (input: MutateListViewInput) => mutateListView({ data: input }),
+  })
+  // Server-returned problem detail stays local (server fns return, not throw);
+  // thrown failures surface from mutation status.
+  const [resultError, setResultError] = useState<string | null>(null)
+  const error = resultError ?? (mutation.isError ? labels.saveFailed : null)
+  const busy = mutation.isPending
   const openedDefault = useRef(false)
 
   useEffect(() => {
@@ -132,25 +143,23 @@ export function ListViewSwitcher({
 
   async function mutate(action: Parameters<typeof mutateWorkspaceListView>[0]['data']['action'], viewId?: number, extra: { name?: string; shared?: boolean; visible?: Record<string, boolean>; order?: string[] } = {}) {
     if (!csrf) return
-    setBusy(true)
-    setError(null)
+    mutation.reset()
+    setResultError(null)
     try {
-      const result = await mutateWorkspaceListView({
-        data: { workspaceId, list: listKey, csrf, action, viewId, query: currentQuery, q: currentQ, ...extra },
+      const result = await mutation.mutateAsync({
+        workspaceId, list: listKey, csrf, action, viewId, query: currentQuery, q: currentQ, ...extra,
       })
       if (result.status === 'ok') {
         setContext(result.context)
       } else if (result.status === 'applied' && result.applied) {
         onApplied(result.applied.query)
       } else if (result.status === 'error') {
-        setError(result.problem?.detail ?? labels.saveFailed)
+        setResultError(result.problem?.detail ?? labels.saveFailed)
       } else {
-        setError(labels.applyFailed)
+        setResultError(labels.applyFailed)
       }
     } catch {
-      setError(labels.saveFailed)
-    } finally {
-      setBusy(false)
+      // Thrown failures surface via mutation.isError as labels.saveFailed.
     }
   }
 

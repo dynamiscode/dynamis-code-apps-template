@@ -1,10 +1,12 @@
 import { Alert } from '../../../../components/ui/alert'
 import { NativeSelect } from '../../../../components/ui/native-select'
 import { Button, buttonVariants } from '../../../../components/ui/button'
-import { Input } from '../../../../components/ui/input'
 import { useEffect, useState, type FormEvent } from 'react'
+import { useAppForm } from '../../../../lib/app-form'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
-import { loadDueActions, type DueActionsFilter } from '../../../../server/engagement-actions'
+import { z } from 'zod'
+import { keepPreviousData, useQuery, type QueryClient } from '@tanstack/react-query'
+import { mutateDueAction, workspaceDueActionsOptions, type DueActionsFilter, type WorkspaceDueActionsQuery } from '../../../../server/engagement-actions'
 import { submitDueActionForm } from '../../../../server/engagement-actions-form'
 
 type Locale = 'en' | 'es'
@@ -71,7 +73,22 @@ const FILTER_LABEL: Record<DueActionsFilter, string> = {
   completed: 'filterCompleted',
 }
 
-type ActionsSearch = { filter: DueActionsFilter; owner: string; page: number; status?: 'complete' | 'reschedule' | 'reopen' }
+// catch+prefault: missing/invalid -> default (key always present, as manual validator).
+// page: manual guard accepted only typeof number (a string page fell back to 1), so no coerce.
+const actionsSearchSchema = z.object({
+  filter: z.enum(['', 'overdue', 'today', 'upcoming', 'undated', 'completed']).catch('').prefault(''),
+  owner: z.string().catch('').prefault(''),
+  page: z.number().int().positive().catch(1).prefault(1),
+  status: z.enum(['complete', 'reschedule', 'reopen']).optional().catch(undefined).prefault(undefined),
+})
+
+type ActionsSearch = z.infer<typeof actionsSearchSchema>
+
+// List identity for the query key: validated search fields only. `status`
+// is a post-save banner, not data identity, so it stays out of the key.
+function dueActionsQueryFor(workspaceId: number, search: ActionsSearch): WorkspaceDueActionsQuery {
+  return { workspaceId, filter: search.filter, owner: search.owner, page: search.page }
+}
 
 const rootApi = getRouteApi('__root__')
 
@@ -88,50 +105,121 @@ export const Route = createFileRoute('/workspaces/$workspaceId/engagements/actio
     const locale = user && typeof user === 'object' && 'locale' in user && user.locale === 'es' ? 'es' : 'en'
     return { meta: [{ title: LABELS[locale].title }] }
   },
-  validateSearch: (search: Record<string, unknown>): ActionsSearch => ({
-    filter:
-      search.filter === 'overdue' ||
-      search.filter === 'today' ||
-      search.filter === 'upcoming' ||
-      search.filter === 'undated' ||
-      search.filter === 'completed'
-        ? search.filter
-        : '',
-    owner: typeof search.owner === 'string' ? search.owner : '',
-    page:
-      typeof search.page === 'number' && Number.isInteger(search.page) && search.page >= 1
-        ? search.page
-        : 1,
-    status: search.status === 'complete' || search.status === 'reschedule' || search.status === 'reopen' ? search.status : undefined,
-  }),
+  validateSearch: actionsSearchSchema,
+
   loaderDeps: ({ search }: { search: ActionsSearch }) => search,
-  loader: ({ params, deps }: { params: { workspaceId: string }; deps: ActionsSearch }) => {
+  loader: async ({ params, deps, context }: { params: { workspaceId: string }; deps: ActionsSearch; context: { queryClient: QueryClient } }) => {
     const workspaceId = Number(params.workspaceId)
+    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return { status: 'denied' as const }
     const query = new URLSearchParams()
     if (deps.filter) query.set('filter', deps.filter)
     if (deps.owner) query.set('owner', deps.owner)
     if (deps.page > 1) query.set('page', String(deps.page))
     const suffix = query.toString() ? `?${query}` : ''
     const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/engagements/actions${suffix}`
-    if (!Number.isInteger(workspaceId) || workspaceId <= 0) {
-      return Promise.resolve({ status: 'denied' as const })
+    // QUERY-17: the queue is critical page data, so await (no .catch noop);
+    // a failed load propagates to the error boundary as before.
+    const result = await context.queryClient.query(workspaceDueActionsOptions(dueActionsQueryFor(workspaceId, deps)))
+    if (result.status === 'signed-out') {
+      throw redirect({ href: `/login?return_to=${encodeURIComponent(returnTo)}` })
     }
-    return loadDueActions({
-      data: { workspaceId, filter: deps.filter, owner: deps.owner, page: deps.page },
-    }).then((result) => {
-      if (result.status === 'signed-out') {
-        throw redirect({ href: `/login?return_to=${encodeURIComponent(returnTo)}` })
-      }
-      return result
-    })
+    return result
   },
   component: DueActionsPage,
 })
 
+type DueActionLabels = (typeof LABELS)['en']
+
+// One useAppForm instance per row: hooks cannot be called in the row map.
+// JS submit goes through mutateDueAction and lands on the same
+// `?status=reschedule` URL the native POST 303s to; no-JS still posts
+// the native form below to the route handler unchanged.
+function RescheduleForm({ engagementId, version, initialDueDate, actionText, csrf, workspaceId, filter, owner, page, labels, onSaved }: {
+  engagementId: string
+  version: number
+  initialDueDate: string
+  actionText: string
+  csrf: string
+  workspaceId: number
+  filter: ActionsSearch['filter']
+  owner: string
+  page: number
+  labels: DueActionLabels
+  onSaved: () => void
+}) {
+  const router = useRouter()
+  const [error, setError] = useState<string | null>(null)
+  const form = useAppForm({
+    defaultValues: { dueDate: initialDueDate },
+    onSubmit: async ({ value }) => {
+      setError(null)
+      try {
+        const outcome = await mutateDueAction({
+          data: { workspaceId, operation: 'reschedule', engagementId, version, dueDate: value.dueDate, csrf },
+        })
+        if (outcome.status === 200 && outcome.result) {
+          onSaved()
+          return
+        }
+        if (outcome.status === 409) { setError(labels.stale); void router.invalidate(); return }
+        if (outcome.status === 422) { setError(labels.invalidDate); return }
+        if (outcome.status === 403) { setError(labels.deniedAction); return }
+        if (outcome.status === 404) { setError(labels.notAvailable); void router.invalidate(); return }
+        setError(labels.failure)
+      } catch {
+        setError(labels.failure)
+      }
+    },
+  })
+  return (
+    <form method="post" className="flex flex-wrap items-end gap-2" onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}>
+      <input type="hidden" name="csrf" value={csrf} />
+      <input type="hidden" name="operation" value="reschedule" />
+      <input type="hidden" name="engagementId" value={engagementId} />
+      <input type="hidden" name="version" value={version} />
+      <input type="hidden" name="filter" value={filter} />
+      <input type="hidden" name="owner" value={owner} />
+      <input type="hidden" name="page" value={page} />
+      <form.AppField name="dueDate">
+        {(field) => (
+          <field.TextField
+            id={`reschedule-${engagementId}`}
+            name="dueDate"
+            type="date"
+            label={`${labels.rescheduleDate}: ${actionText}`}
+            labelClassName="flex min-w-0 flex-1 flex-col gap-1 text-sm font-medium sm:flex-none"
+            className="min-h-11 w-full sm:w-48"
+          />
+        )}
+      </form.AppField>
+      <form.SubmitButton variant="outline" className="min-h-11" pendingChildren={labels.busy}>
+        {labels.reschedule}
+      </form.SubmitButton>
+      {error ? (
+        <p role="alert" className="w-full text-sm text-destructive">
+          {error}
+        </p>
+      ) : null}
+    </form>
+  )
+}
+
 function DueActionsPage() {
-  const data = Route.useLoaderData()
+  const loaderData = Route.useLoaderData()
   const search = Route.useSearch()
   const params = Route.useParams()
+  // QUERY-08 (this route): same options the loader prefetched, so the
+  // dehydrated cache entry renders identically; loader data is only the
+  // pre-hydration fallback. Search params stay the source of truth above.
+  // Invalid workspace ids never query (loader returns denied pre-fetch).
+  const routeWorkspaceId = Number(params.workspaceId)
+  const { data: queryData } = useQuery({
+    ...workspaceDueActionsOptions(dueActionsQueryFor(routeWorkspaceId, search)),
+    enabled: Number.isInteger(routeWorkspaceId) && routeWorkspaceId > 0,
+    // QUERY-12: keep previous page visible while filter/page switch loads.
+    placeholderData: keepPreviousData,
+  })
+  const data = queryData ?? loaderData
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
@@ -169,7 +257,9 @@ function DueActionsPage() {
     })
   }
 
-  if (data.status === 'denied') {
+  // 'signed-out' cannot arrive here from the loader (it redirects), but a
+  // client refetch can surface it via useQuery; fail closed to denied copy.
+  if (data.status === 'denied' || data.status === 'signed-out') {
     return (
       <div className="flex flex-col gap-4">
         <a className="underline underline-offset-2 w-fit" href={engagementsHref}>
@@ -298,37 +388,25 @@ function DueActionsPage() {
                   {entry.canUpdate && csrf ? (
                     <div className="mt-3 flex flex-col gap-3">
                       {!isCompleted ? (
-                        <form
-                          method="post"
-                          className="flex flex-wrap items-end gap-2"
-                        >
-                          <input type="hidden" name="csrf" value={csrf} />
-                          <input type="hidden" name="operation" value="reschedule" />
-                          <input type="hidden" name="engagementId" value={entry.engagementId} />
-                          <input type="hidden" name="version" value={entry.version} />
-                          <input type="hidden" name="filter" value={search.filter} />
-                          <input type="hidden" name="owner" value={search.owner} />
-                          <input type="hidden" name="page" value={search.page} />
-                          <label
-                            className="flex min-w-0 flex-1 flex-col gap-1 text-sm font-medium sm:flex-none"
-                            htmlFor={`reschedule-${entry.engagementId}`}
-                          >
-                            {labels.rescheduleDate}: {entry.actionText}
-                            <Input
-                              id={`reschedule-${entry.engagementId}`}
-                              name="dueDate"
-                              type="date"
-                              defaultValue={entry.dueDate}
-                              className="min-h-11 w-full sm:w-48"
-                            />
-                          </label>
-                          <Button
-                            type="submit"
-                            variant="outline" className="min-h-11"
-                          >
-                            {labels.reschedule}
-                          </Button>
-                        </form>
+                        <RescheduleForm
+                          engagementId={entry.engagementId}
+                          version={entry.version}
+                          initialDueDate={entry.dueDate}
+                          actionText={entry.actionText}
+                          csrf={csrf}
+                          workspaceId={routeWorkspaceId}
+                          filter={search.filter}
+                          owner={search.owner}
+                          page={search.page}
+                          labels={labels}
+                          onSaved={() =>
+                            void router.navigate({
+                              to: '/workspaces/$workspaceId/engagements/actions',
+                              params: { workspaceId: params.workspaceId },
+                              search: { filter: search.filter, owner: search.owner, page: search.page, status: 'reschedule' },
+                            })
+                          }
+                        />
                       ) : null}
                       <form method="post">
                         <input type="hidden" name="csrf" value={csrf} />

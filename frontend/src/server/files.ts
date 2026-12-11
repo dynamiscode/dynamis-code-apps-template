@@ -1,7 +1,8 @@
 import { createServerFn } from '@tanstack/react-start'
+import { queryOptions } from '@tanstack/react-query'
 import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type { FilesListContext, FileVersionUploadResult, Problem } from './private-ui-types'
-import { privateUIFetch, readProblem } from './private-ui'
+import { privateUIFetch, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type FilesLoadResult =
@@ -42,7 +43,7 @@ export const loadFiles = createServerFn({ method: 'GET' })
     const response = await privateUIFetch({
       path: `${filesPath(data.workspaceId)}${suffix}`,
       method: 'GET',
-      session: getCookies()['__Host-session'],
+      session: getCookies()[sessionCookieName],
       requestId: getRequestHeader('x-request-id'),
     })
     if (response.status === 401) {
@@ -58,9 +59,35 @@ export const loadFiles = createServerFn({ method: 'GET' })
     return {
       status: 'ok',
       context: (await response.json()) as FilesListContext,
-      csrf: getCookies()['__Host-csrf'] ?? null,
+      csrf: getCookies()[csrfCookieName] ?? null,
     }
   })
+
+// QUERY-07/14: shared key+fn for loader prefetch and component useQuery.
+// Key carries workspaceId + validated list identity only; the query input
+// holds no session/CSRF/token values (those stay server-side in the fn).
+export function workspaceFilesOptions(query: FilesQuery) {
+  return queryOptions({
+    // staleTime 0: loader prefetches carry authorized data; never serve the
+    // router-wide 60s cache across navigations (revoked access must bite).
+    staleTime: 0,
+    queryKey: [
+      'workspace-files',
+      {
+        workspaceId: query.workspaceId,
+        q: query.q,
+        mime: query.mime,
+        min_size: query.min_size,
+        max_size: query.max_size,
+        sort: query.sort,
+        match: query.match,
+        page: query.page,
+        limit: query.limit,
+      },
+    ] as const,
+    queryFn: () => loadFiles({ data: query }),
+  })
+}
 
 export type FileUploadOutcome =
   { status: number; result: FileVersionUploadResult | null; problem: Problem | null }
@@ -76,7 +103,7 @@ export const uploadFile = createServerFn({ method: 'POST' })
     const response = await privateUIFetch({
       path: filesPath(Number(workspaceId)),
       method: 'POST',
-      session: getCookies()['__Host-session'],
+      session: getCookies()[sessionCookieName],
       csrf,
       origin: getRequestHeader('origin'),
       requestId: getRequestHeader('x-request-id'),

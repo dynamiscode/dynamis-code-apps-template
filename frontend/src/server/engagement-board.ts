@@ -1,7 +1,9 @@
 import { createServerFn } from '@tanstack/react-start'
-import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
+import { queryOptions } from '@tanstack/react-query'
+
 import type { EngagementBoardContext, EngagementBoardMoveResult, Problem } from './private-ui-types'
 import { privateUIFetch, readProblem } from './private-ui'
+import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
 export type EngagementBoardLoadResult =
@@ -14,16 +16,14 @@ export type EngagementBoardKind = 'open' | 'won' | 'lost'
 const boardBase = (workspaceId: number) =>
   `/_internal/ui/v1/workspaces/${workspaceId}/engagements/board`
 
-export const loadEngagementBoard = createServerFn({ method: 'GET' })
+export const loadEngagementBoard = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; kind: EngagementBoardKind }) => input)
-  .handler(async ({ data }): Promise<EngagementBoardLoadResult> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
-    const cookies = getCookies()
+  .handler(async ({ data, context }): Promise<EngagementBoardLoadResult> => {
     const response = await privateUIFetch({
       path: `${boardBase(data.workspaceId)}?kind=${encodeURIComponent(data.kind)}`,
       method: 'GET',
-      session: cookies['__Host-session'],
-      requestId: getRequestHeader('x-request-id'),
+      session: context.session,
+      requestId: context.requestId,
     })
     if (response.status === 401) {
       clearSessionCookies()
@@ -39,14 +39,38 @@ export const loadEngagementBoard = createServerFn({ method: 'GET' })
     return {
       status: 'ok',
       board: (await response.json()) as EngagementBoardContext,
-      csrf: cookies['__Host-csrf'] ?? null,
+      csrf: context.csrfCookie,
     }
   })
+
+export type EngagementBoardQuery = {
+  workspaceId: number
+  kind: EngagementBoardKind
+}
+
+// QUERY-07/14: shared key+fn for loader prefetch and component useQuery.
+// Key carries workspaceId + validated kind only; the query input holds no
+// session/CSRF/token values (those stay server-side in the fn).
+export function engagementBoardOptions(query: EngagementBoardQuery) {
+  return queryOptions({
+    // staleTime 0: loader prefetches carry authorized data; never serve the
+    // router-wide 60s cache across navigations (revoked access must bite).
+    staleTime: 0,
+    queryKey: [
+      'engagement-board',
+      {
+        workspaceId: query.workspaceId,
+        kind: query.kind,
+      },
+    ] as const,
+    queryFn: () => loadEngagementBoard({ data: query }),
+  })
+}
 
 export type EngagementBoardMoveOutcome =
   | { status: number; result: EngagementBoardMoveResult | null; problem: Problem | null }
 
-export const moveEngagementBoardItem = createServerFn({ method: 'POST' })
+export const moveEngagementBoardItem = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator(
     (input: {
       workspaceId: number
@@ -56,15 +80,14 @@ export const moveEngagementBoardItem = createServerFn({ method: 'POST' })
       csrf: string
     }) => input,
   )
-  .handler(async ({ data }): Promise<EngagementBoardMoveOutcome> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
+  .handler(async ({ data, context }): Promise<EngagementBoardMoveOutcome> => {
     const response = await privateUIFetch({
       path: `${boardBase(data.workspaceId)}/move`,
       method: 'POST',
-      session: getCookies()['__Host-session'],
+      session: context.session,
       csrf: data.csrf,
-      origin: getRequestHeader('origin'),
-      requestId: getRequestHeader('x-request-id'),
+      origin: context.origin,
+      requestId: context.requestId,
       body: JSON.stringify({
         engagementId: data.engagementId,
         stageId: data.stageId,

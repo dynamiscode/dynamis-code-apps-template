@@ -1,7 +1,8 @@
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
+import { queryOptions } from '@tanstack/react-query'
 import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type { WorkspaceExportSettingsContext } from './private-ui-types'
-import { privateUIFetch, readProblem } from './private-ui'
+import { privateUIFetch, readProblem, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type WorkspaceExportLoadResult =
@@ -17,7 +18,7 @@ export const loadWorkspaceExportSettings = createServerFn({ method: 'GET' })
     const response = await privateUIFetch({
       path: `/_internal/ui/v1/workspaces/${data.workspaceId}/settings/export`,
       method: 'GET',
-      session: getCookies()['__Host-session'],
+      session: getCookies()[sessionCookieName],
       requestId: getRequestHeader('x-request-id'),
     })
     if (response.status === 401) {
@@ -33,13 +34,24 @@ export const loadWorkspaceExportSettings = createServerFn({ method: 'GET' })
     return { status: 'ok', export: (await response.json()) as WorkspaceExportSettingsContext }
   })
 
+// QUERY-07/14: shared key+fn for loader prefetch and component useQuery.
+// Server identity is workspaceId only; key/input hold no session/CSRF/token values.
+export function workspaceExportSettingsOptions(query: { workspaceId: number }) {
+  return queryOptions({
+    // staleTime 0: loader prefetches carry authorized data; never serve the router-wide cache across navigations.
+    staleTime: 0,
+    queryKey: ['workspace-export-settings', { workspaceId: query.workspaceId }] as const,
+    queryFn: () => loadWorkspaceExportSettings({ data: { workspaceId: query.workspaceId } }),
+  })
+}
+
 // shortcut: streams the raw Response via createServerOnlyFn because a serverFn RPC cannot carry a download body; upgrade if the BFF gains a streaming path. Go rechecks session + exports:create; status and body pass through and the export never enters page data.
 export const fetchWorkspaceExportDownload = createServerOnlyFn(
   async (workspaceId: number): Promise<Response> => {
     const response = await privateUIFetch({
       path: `/_internal/ui/v1/workspaces/${workspaceId}/settings/export/download`,
       method: 'GET',
-      session: getCookies()['__Host-session'],
+      session: getCookies()[sessionCookieName],
       requestId: getRequestHeader('x-request-id'),
     })
     if (response.status === 401) clearSessionCookies()

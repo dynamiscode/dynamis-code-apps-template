@@ -1605,6 +1605,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/settings/invitations/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["checkWorkspaceInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspaceId}/settings/invitations/create": {
         parameters: {
             query?: never;
@@ -2133,6 +2149,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/settings/transactions/payment-methods/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["checkWorkspacePaymentMethod"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspaceId}/settings/transactions/payment-methods": {
         parameters: {
             query?: never;
@@ -2223,6 +2255,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["renameExpenseCategory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/transactions/categories/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["checkExpenseCategory"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2783,6 +2831,22 @@ export interface paths {
         get: operations["getClientFields"];
         put?: never;
         post: operations["createClientField"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/client-fields/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createClientFieldBatch"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4971,11 +5035,57 @@ export interface components {
             id: string;
             name: string;
         };
+        FacetCount: {
+            value: string;
+            count: number;
+        };
+        ListFacets: {
+            [key: string]: components["schemas"]["FacetCount"][];
+        };
+        TransactionSummaryRow: {
+            currency: string;
+            direction: string;
+            /** Format: int64 */
+            count: number;
+            /** Format: int64 */
+            amountMinor: number;
+        };
+        CreateClientFieldBatchRequest: {
+            label: string;
+            type: string;
+            options?: string[];
+        };
+        WorkspaceInvitationCheckRequest: {
+            email: string;
+            replaceInvitationId?: string;
+        };
+        WorkspaceInvitationCheckResult: {
+            email: string;
+            available: boolean;
+        };
+        ExpenseCategoryCheckRequest: {
+            name: string;
+            categoryId?: string;
+        };
+        ExpenseCategoryCheckResult: {
+            name: string;
+            available: boolean;
+        };
+        WorkspacePaymentMethodCheckRequest: {
+            name: string;
+            id?: string;
+        };
+        WorkspacePaymentMethodCheckResult: {
+            name: string;
+            available: boolean;
+        };
         TransactionsContext: {
             workspaceId: number;
             /** @enum {string} */
             mode: "full" | "create-only";
             locale: string;
+            summary?: components["schemas"]["TransactionSummaryRow"][];
+            facets?: components["schemas"]["ListFacets"];
             entries: components["schemas"]["TransactionEntry"][];
             total: number;
             page: number;
@@ -5326,6 +5436,7 @@ export interface components {
             page: number;
             limit: number;
             archived: string;
+            facets?: components["schemas"]["ListFacets"];
             archivedCount: number;
             canCreate: boolean;
             canUpdate: boolean;
@@ -5356,6 +5467,7 @@ export interface components {
             total: number;
             totalAll: number;
             page: number;
+            facets?: components["schemas"]["ListFacets"];
             limit: number;
             stages: components["schemas"]["EngagementStageItem"][];
             members: components["schemas"]["EngagementMember"][];
@@ -9347,6 +9459,41 @@ export interface operations {
             500: components["responses"]["Problem"];
         };
     };
+    checkWorkspaceInvitation: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceInvitationCheckRequest"];
+            };
+        };
+        responses: {
+            /** @description Advisory availability peek for the invitation email; creates, expires, and audits nothing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceInvitationCheckResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
     createWorkspaceInvitation: {
         parameters: {
             query?: never;
@@ -10457,6 +10604,40 @@ export interface operations {
             500: components["responses"]["Problem"];
         };
     };
+    checkWorkspacePaymentMethod: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspacePaymentMethodCheckRequest"];
+            };
+        };
+        responses: {
+            /** @description Advisory availability peek for the payment method name; creates, seeds, and audits nothing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspacePaymentMethodCheckResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
     getWorkspacePaymentMethods: {
         parameters: {
             query?: never;
@@ -10696,6 +10877,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ChangeExpenseCategoryResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["schemas"]["ExpenseCategoryValidationProblem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    checkExpenseCategory: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExpenseCategoryCheckRequest"];
+            };
+        };
+        responses: {
+            /** @description Advisory availability peek for the category name; creates and audits nothing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpenseCategoryCheckResult"];
                 };
             };
             400: components["responses"]["Problem"];
@@ -12153,6 +12369,41 @@ export interface operations {
         };
         responses: {
             /** @description Client field created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientSettingsChangeResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["schemas"]["ClientFieldValidationProblem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    createClientFieldBatch: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateClientFieldBatchRequest"];
+            };
+        };
+        responses: {
+            /** @description Client field and options created atomically in one transaction; blind success conceals field and option details without client_fields:read */
             201: {
                 headers: {
                     [name: string]: unknown;

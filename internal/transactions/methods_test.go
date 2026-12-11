@@ -297,4 +297,80 @@ func checkMethods(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 	if _, err := s.SaveMethod(ctx, createOnly, owner.WorkspaceID, "cash", "No", true); !errors.Is(err, identity.ErrForbidden) {
 		t.Fatalf("method update with create only: %v", err)
 	}
+	// Peeks require unconditional read plus create/update: a
+	// create/update-only actor gets no existence oracle (writes conceal
+	// duplicates from such actors with blind success).
+	peekCategory, err := s.ChangeCategory(ctx, actor, owner.WorkspaceID, 0, "PeekCat", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name  string
+		actor identity.Principal
+	}{
+		{"write-only", writeOnly},
+		{"create-only", createOnly},
+	} {
+		if _, err := s.CategoryNameAvailable(ctx, tc.actor, owner.WorkspaceID, "Unused", 0); !errors.Is(err, identity.ErrForbidden) {
+			t.Fatalf("%s category peek (create): %v", tc.name, err)
+		}
+		if _, err := s.CategoryNameAvailable(ctx, tc.actor, owner.WorkspaceID, "Unused", peekCategory.ID); !errors.Is(err, identity.ErrForbidden) {
+			t.Fatalf("%s category peek (update): %v", tc.name, err)
+		}
+		if _, err := s.PaymentMethodNameAvailable(ctx, tc.actor, owner.WorkspaceID, "Unused", ""); !errors.Is(err, identity.ErrForbidden) {
+			t.Fatalf("%s method peek (create): %v", tc.name, err)
+		}
+		if _, err := s.PaymentMethodNameAvailable(ctx, tc.actor, owner.WorkspaceID, "Unused", "cash"); !errors.Is(err, identity.ErrForbidden) {
+			t.Fatalf("%s method peek (update): %v", tc.name, err)
+		}
+	}
+	// Reader+create peeks see duplicates; reader+update peeks only for
+	// an exclude id; reader alone never peeks.
+	readerCreate := actor
+	readerCreate.TokenKind = "test"
+	readerCreate.Permissions = map[identity.Permission]bool{
+		"expense_categories:create": true, "expense_categories:read": true,
+		"payment_methods:create": true, "payment_methods:read": true,
+	}
+	if available, err := s.CategoryNameAvailable(ctx, readerCreate, owner.WorkspaceID, "PeekCat", 0); err != nil || available {
+		t.Fatalf("reader+create duplicate category peek: %v, %v", available, err)
+	}
+	if available, err := s.CategoryNameAvailable(ctx, readerCreate, owner.WorkspaceID, "Unused", 0); err != nil || !available {
+		t.Fatalf("reader+create available category peek: %v, %v", available, err)
+	}
+	if available, err := s.PaymentMethodNameAvailable(ctx, readerCreate, owner.WorkspaceID, "Renamed cash", ""); err != nil || available {
+		t.Fatalf("reader+create duplicate method peek: %v, %v", available, err)
+	}
+	if available, err := s.PaymentMethodNameAvailable(ctx, readerCreate, owner.WorkspaceID, "Unused", ""); err != nil || !available {
+		t.Fatalf("reader+create available method peek: %v, %v", available, err)
+	}
+	readerUpdate := actor
+	readerUpdate.TokenKind = "test"
+	readerUpdate.Permissions = map[identity.Permission]bool{
+		"expense_categories:update": true, "expense_categories:read": true,
+		"payment_methods:update": true, "payment_methods:read": true,
+	}
+	if available, err := s.CategoryNameAvailable(ctx, readerUpdate, owner.WorkspaceID, "PeekCat", peekCategory.ID); err != nil || !available {
+		t.Fatalf("reader+update self category peek: %v, %v", available, err)
+	}
+	if _, err := s.CategoryNameAvailable(ctx, readerUpdate, owner.WorkspaceID, "Unused", 0); !errors.Is(err, identity.ErrForbidden) {
+		t.Fatalf("reader+update category create peek: %v", err)
+	}
+	if available, err := s.PaymentMethodNameAvailable(ctx, readerUpdate, owner.WorkspaceID, "Renamed cash", "cash"); err != nil || !available {
+		t.Fatalf("reader+update self method peek: %v, %v", available, err)
+	}
+	if _, err := s.PaymentMethodNameAvailable(ctx, readerUpdate, owner.WorkspaceID, "Unused", ""); !errors.Is(err, identity.ErrForbidden) {
+		t.Fatalf("reader+update method create peek: %v", err)
+	}
+	readerOnly := actor
+	readerOnly.TokenKind = "test"
+	readerOnly.Permissions = map[identity.Permission]bool{
+		"expense_categories:read": true, "payment_methods:read": true,
+	}
+	if _, err := s.CategoryNameAvailable(ctx, readerOnly, owner.WorkspaceID, "Unused", 0); !errors.Is(err, identity.ErrForbidden) {
+		t.Fatalf("reader-only category peek: %v", err)
+	}
+	if _, err := s.PaymentMethodNameAvailable(ctx, readerOnly, owner.WorkspaceID, "Unused", "cash"); !errors.Is(err, identity.ErrForbidden) {
+		t.Fatalf("reader-only method peek: %v", err)
+	}
 }

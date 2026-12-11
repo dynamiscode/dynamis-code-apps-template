@@ -1,10 +1,12 @@
 import { Alert } from '../../../../components/ui/alert'
 import { Badge } from '../../../../components/ui/badge'
-import { NativeSelect } from '../../../../components/ui/native-select'
 import { Button, buttonVariants } from '../../../../components/ui/button'
-import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
-import { loadEngagementBoard, moveEngagementBoardItem, type EngagementBoardKind } from '../../../../server/engagement-board'
+import { useEffect, useRef, useState } from 'react'
+import { useAppForm } from '../../../../lib/app-form'
+import { createFileRoute, getRouteApi, Link, redirect, useRouter } from '@tanstack/react-router'
+import { z } from 'zod'
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { engagementBoardOptions, moveEngagementBoardItem, type EngagementBoardKind, type EngagementBoardLoadResult } from '../../../../server/engagement-board'
 import type { EngagementBoardItem } from '../../../../server/private-ui-types'
 
 type Locale = 'en' | 'es'
@@ -50,36 +52,104 @@ const LABELS: Record<Locale, Record<string, string>> = {
   },
 }
 
-type BoardSearch = { kind: EngagementBoardKind }
+// catch+prefault: missing/invalid -> 'open' (key always present, as manual validator)
+const boardSearchSchema = z.object({
+  kind: z.enum(['won', 'lost', 'open']).catch('open').prefault('open'),
+})
+
+type BoardSearch = z.infer<typeof boardSearchSchema>
 
 const rootApi = getRouteApi('__root__')
 
+function RoutePending() {
+  return (
+    <div aria-busy="true" className="mx-auto max-w-xl p-6">
+      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <span className="sr-only">Loading…</span>
+    </div>
+  )
+}
+
+function RouteError({ error, reset }: { error: unknown; reset?: () => void }) {
+  const message = error instanceof Error && error.message ? error.message : 'Unable to load this page. Please try again.'
+  return (
+    <div role="alert" className="mx-auto max-w-xl p-6">
+      <h1 className="text-2xl font-bold">Something went wrong</h1>
+      <p className="mt-2">{message}</p>
+      {reset ? (
+        <button type="button" className={`mt-4 ${buttonVariants()}`} onClick={reset}>
+          Try again
+        </button>
+      ) : null}
+    </div>
+  )
+}
+
 export const Route = createFileRoute('/workspaces/$workspaceId/engagements/board')({
   head: () => ({ meta: [{ title: 'Engagement board' }] }),
-  validateSearch: (search: Record<string, unknown>): BoardSearch => ({
-    kind: search.kind === 'won' || search.kind === 'lost' ? search.kind : 'open',
-  }),
+  validateSearch: boardSearchSchema,
   loaderDeps: ({ search }: { search: BoardSearch }) => search,
-  loader: ({ params, deps }: { params: { workspaceId: string }; deps: BoardSearch }) => {
+  loader: async ({ params, deps, context }: { params: { workspaceId: string }; deps: BoardSearch; context: { queryClient: QueryClient } }) => {
     const workspaceId = Number(params.workspaceId)
     const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/engagements/board?kind=${deps.kind}`
     if (!Number.isInteger(workspaceId) || workspaceId <= 0) {
-      return Promise.resolve({ status: 'denied' as const })
+      return { status: 'denied' as const }
     }
-    return loadEngagementBoard({ data: { workspaceId, kind: deps.kind } }).then((result) => {
-      if (result.status === 'signed-out') {
-        throw redirect({ href: `/login?return_to=${encodeURIComponent(returnTo)}` })
-      }
-      return result
-    })
+    // QUERY-17: board is critical page data, so await (no .catch noop);
+    // a failed load propagates to the error boundary as before.
+    const result = await context.queryClient.query(
+      engagementBoardOptions({ workspaceId, kind: deps.kind }),
+    )
+    if (result.status === 'signed-out') {
+      throw redirect({ href: `/login?return_to=${encodeURIComponent(returnTo)}` })
+    }
+    return result
   },
+  pendingComponent: RoutePending,
+  errorComponent: RouteError,
   component: EngagementBoardPage,
 })
 
 type PendingMove = { item: EngagementBoardItem; stageId: string }
 
+// One useAppForm instance per card: hooks cannot be called in the card map.
+function BoardMoveForm({ item, options, moveTo, move, busy, onPick }: {
+  item: EngagementBoardItem
+  options: { id: string; name: string }[]
+  moveTo: string
+  move: string
+  busy: boolean
+  onPick: (item: EngagementBoardItem, stageId: string) => void
+}) {
+  const form = useAppForm({
+    defaultValues: { stageId: '' },
+    onSubmit: async ({ value }) => {
+      if (!value.stageId || value.stageId === item.stageId) return
+      onPick(item, value.stageId)
+    },
+  })
+  return (
+    <form method="post" className="mt-2 flex flex-col gap-2" noValidate onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}>
+      <form.AppField name="stageId">
+        {(field) => (
+          <field.NativeSelectField id={`move-target-${item.id}`} name="stageId" required label={moveTo} labelClassName="text-sm font-medium" className="min-h-11 w-full" disabled={busy}>
+            <option value="" disabled>{moveTo}</option>
+            {options.map((stage) => (
+              <option key={stage.id} value={stage.id}>{stage.name}</option>
+            ))}
+          </field.NativeSelectField>
+        )}
+      </form.AppField>
+      <form.SubmitButton variant="outline" className="min-h-11" disabled={busy}>
+        {move}
+      </form.SubmitButton>
+    </form>
+  )
+}
+
 function EngagementBoardPage() {
-  const data = Route.useLoaderData()
+  const loaderData = Route.useLoaderData()
   const search = Route.useSearch()
   const params = Route.useParams()
   const rootData = rootApi.useLoaderData()
@@ -89,11 +159,22 @@ function EngagementBoardPage() {
   const errorRef = useRef<HTMLDivElement>(null)
   const workspaceId = Number(params.workspaceId)
   const kind = search.kind
+  // QUERY-08 (this route): same options the loader prefetched, so the
+  // dehydrated cache entry renders identically; loader data is only the
+  // pre-hydration fallback. Invalid workspaceId never queries (loader
+  // returns denied without a server call); signed-out never reaches here
+  // (loader throws redirect first), so fall back unless ok/denied.
+  const boardOptions = engagementBoardOptions({ workspaceId, kind })
+  const queryClient = useQueryClient()
+  const { data: queryData } = useQuery({
+    ...boardOptions,
+    enabled: Number.isInteger(workspaceId) && workspaceId > 0,
+  })
+  const data = queryData && queryData.status !== 'signed-out' ? queryData : loaderData
 
   const board = data.status === 'ok' ? data.board : null
   const csrf = data.status === 'ok' ? data.csrf : null
 
-  const [targets, setTargets] = useState<Record<string, string>>({})
   const [pending, setPending] = useState<PendingMove | null>(null)
   const [busyId, setBusyId] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -111,29 +192,78 @@ function EngagementBoardPage() {
     setError(labels.failure)
   }
 
-  function onPick(item: EngagementBoardItem, event: FormEvent) {
-    event.preventDefault()
-    const stageId = targets[item.id] ?? ''
-    if (!stageId || stageId === item.stageId) return
+  function onPick(item: EngagementBoardItem, stageId: string) {
+    // One move at a time: a second pick/mutation would let the first
+    // rollback overwrite it with a stale whole-cache snapshot.
+    if (pending || busyId !== '' || moveMutation.isPending || stageId === item.stageId) return
     setSaved(false)
     setError(null)
     setPending({ item, stageId })
   }
+
+  // QUERY-20/24: optimistic move over the board query cache (JS only; the
+  // native form/selection above is untouched). onMutate snapshots and moves
+  // the card provisionally; resolved problem outcomes (stale/conflict etc.
+  // arrive as values, not throws) roll back in onSuccess, thrown failures in
+  // onError, and onSettled always invalidates so the server stays authority.
+  const moveMutation = useMutation({
+    mutationFn: (vars: { item: EngagementBoardItem; stageId: string; csrf: string }) =>
+      moveEngagementBoardItem({
+        data: {
+          workspaceId,
+          engagementId: vars.item.id,
+          stageId: vars.stageId,
+          expectedStageId: vars.item.stageId,
+          csrf: vars.csrf,
+        },
+      }),
+    onMutate: async (vars) => {
+      // Same-stage is a no-op (picker already excludes it; this guards a
+      // stale item snapshot) — filtering it out would vanish the card.
+      if (vars.stageId === vars.item.stageId) return { previous: queryClient.getQueryData<EngagementBoardLoadResult>(boardOptions.queryKey) }
+      await queryClient.cancelQueries({ queryKey: boardOptions.queryKey })
+      const previous = queryClient.getQueryData<EngagementBoardLoadResult>(boardOptions.queryKey)
+      if (previous?.status === 'ok') {
+        const moved: EngagementBoardItem = { ...vars.item, stageId: vars.stageId }
+        queryClient.setQueryData<EngagementBoardLoadResult>(boardOptions.queryKey, {
+          ...previous,
+          board: {
+            ...previous.board,
+            columns: previous.board.columns.map((column) => {
+              const isSource = column.engagements.some((entry) => entry.id === vars.item.id)
+              const isTarget = column.stage.id === vars.stageId
+              if (!isSource && !isTarget) return column
+              return {
+                ...column,
+                engagements: [
+                  ...(isSource ? column.engagements.filter((entry) => entry.id !== vars.item.id) : column.engagements),
+                  ...(isTarget && !isSource ? [moved] : []),
+                ],
+                total: Math.max(0, column.total + (isTarget && !isSource ? 1 : 0) - (isSource ? 1 : 0)),
+              }
+            }),
+          },
+        })
+      }
+      return { previous }
+    },
+    onError: (_error, _vars, context) => {
+      if (context?.previous) queryClient.setQueryData(boardOptions.queryKey, context.previous)
+    },
+    onSuccess: (outcome, _vars, context) => {
+      if (outcome.status !== 200 && context?.previous) {
+        queryClient.setQueryData(boardOptions.queryKey, context.previous)
+      }
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: boardOptions.queryKey }),
+  })
 
   async function onConfirmMove() {
     if (!pending || !csrf) return
     setBusyId(pending.item.id)
     setError(null)
     try {
-      const outcome = await moveEngagementBoardItem({
-        data: {
-          workspaceId,
-          engagementId: pending.item.id,
-          stageId: pending.stageId,
-          expectedStageId: pending.item.stageId,
-          csrf,
-        },
-      })
+      const outcome = await moveMutation.mutateAsync({ item: pending.item, stageId: pending.stageId, csrf })
       if (outcome.status === 200 && outcome.result) {
         setPending(null)
         setSaved(true)
@@ -177,14 +307,16 @@ function EngagementBoardPage() {
 
       <nav aria-label={labels.title} className="flex flex-wrap gap-2">
         {KINDS.map((k) => (
-          <a
+          <Link
             key={k}
-            href={`/workspaces/${encodeURIComponent(params.workspaceId)}/engagements/board?kind=${k}`}
+            to="/workspaces/$workspaceId/engagements/board"
+            params={{ workspaceId: params.workspaceId }}
+            search={{ kind: k }}
             aria-current={k === kind ? 'page' : undefined}
             className={k === kind ? buttonVariants({ className: 'min-h-11' }) : buttonVariants({ variant: 'outline', className: 'min-h-11' })}
           >
             {labels[k]}
-          </a>
+          </Link>
         ))}
       </nav>
 
@@ -248,31 +380,14 @@ function EngagementBoardPage() {
                       <p className="font-medium">{item.name}</p>
                       <p className="text-sm opacity-80">{item.clientName}</p>
                       {item.canUpdate && csrf ? (
-                        <form method="post" className="mt-2 flex flex-col gap-2" noValidate onSubmit={(event) => onPick(item, event)}>
-                          <label htmlFor={`move-target-${item.id}`} className="text-sm font-medium">
-                            {labels.moveTo}
-                          </label>
-                          <NativeSelect
-                            id={`move-target-${item.id}`}
-                            name="stageId"
-                            required
-                            className="min-h-11 w-full"
-                            value={targets[item.id] ?? ''}
-                            onChange={(event) =>
-                              setTargets((prev) => ({ ...prev, [item.id]: event.target.value }))
-                            }
-                          >
-                            <option value="" disabled>{labels.moveTo}</option>
-                            {board.moveTargets
-                              .filter((stage) => stage.id !== item.stageId)
-                              .map((stage) => (
-                                <option key={stage.id} value={stage.id}>{stage.name}</option>
-                              ))}
-                          </NativeSelect>
-                          <Button type="submit" variant="outline" className="min-h-11" disabled={busyId !== ''}>
-                            {labels.move}
-                          </Button>
-                        </form>
+                        <BoardMoveForm
+                          item={item}
+                          options={board.moveTargets.filter((stage) => stage.id !== item.stageId)}
+                          moveTo={labels.moveTo}
+                          move={labels.move}
+                          busy={pending !== null || busyId !== '' || moveMutation.isPending}
+                          onPick={onPick}
+                        />
                       ) : null}
                     </li>
                   ))}

@@ -169,6 +169,21 @@ func TestTransactionsListSearchFilterPageAndDetail(t *testing.T) {
 	if c.Mode != "full" || c.Total != 2 || len(c.Entries) != 2 || !c.CanCreate {
 		t.Fatalf("context = %+v", c)
 	}
+	if len(c.Summary) != 2 || c.Summary[0].Currency != "USD" || c.Summary[0].Direction != "in" || c.Summary[0].Count != 1 || c.Summary[0].AmountMinor != 5000 || c.Summary[1].Direction != "out" || c.Summary[1].Count != 1 || c.Summary[1].AmountMinor != 1250 {
+		t.Fatalf("summary = %+v", c.Summary)
+	}
+	if facetCountOf(c.Facets["direction"], "in") != 1 || facetCountOf(c.Facets["direction"], "out") != 1 || facetSumOf(c.Facets["direction"]) != 2 {
+		t.Fatalf("direction facets = %+v", c.Facets["direction"])
+	}
+	if facetCountOf(c.Facets["payment_method"], "cash") != 1 || facetCountOf(c.Facets["payment_method"], "transfer") != 1 {
+		t.Fatalf("payment facets = %+v", c.Facets["payment_method"])
+	}
+	if facetCountOf(c.Facets["category_id"], "") != 2 || facetCountOf(c.Facets["client_id"], "") != 2 {
+		t.Fatalf("category/client facets = %+v", c.Facets)
+	}
+	if _, ok := c.Facets["currency"]; ok {
+		t.Fatalf("unexpected currency facet = %+v", c.Facets)
+	}
 	foundMoney := false
 	for _, e := range c.Entries {
 		if e.AmountMinor == 1250 && e.Amount == "USD 12.50" {
@@ -193,11 +208,32 @@ func TestTransactionsListSearchFilterPageAndDetail(t *testing.T) {
 	if c.Total != 1 {
 		t.Fatalf("search total=%d", c.Total)
 	}
+	if len(c.Summary) != 1 || c.Summary[0].Direction != "out" || c.Summary[0].AmountMinor != 1250 {
+		t.Fatalf("filtered summary = %+v", c.Summary)
+	}
+	// Exclude-self: direction facets ignore the direction filter (search out
+	// only matches the out entry, so in drops to zero and is omitted).
+	if facetCountOf(c.Facets["direction"], "out") != 1 || facetCountOf(c.Facets["direction"], "in") != 0 || facetSumOf(c.Facets["direction"]) != 1 {
+		t.Fatalf("filtered direction facets = %+v", c.Facets["direction"])
+	}
+	// Pure direction filter: direction facets sum to the unfiltered total,
+	// payment facets keep the filter.
+	rec = f.request(http.MethodGet, f.path("?direction=in"), "", f.secret, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("direction filter: %d %s", rec.Code, rec.Body.String())
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &c)
+	if facetSumOf(c.Facets["direction"]) != 2 || facetSumOf(c.Facets["payment_method"]) != c.Total || facetCountOf(c.Facets["payment_method"], "transfer") != 1 {
+		t.Fatalf("exclude-self facets = %+v total=%d", c.Facets, c.Total)
+	}
 	// pagination limit=1 page=2
 	rec = f.request(http.MethodGet, f.path("?limit=1&page=2"), "", f.secret, "")
 	_ = json.Unmarshal(rec.Body.Bytes(), &c)
 	if c.Total != 2 || len(c.Entries) != 1 || c.Page != 2 {
 		t.Fatalf("page2 = %+v", c)
+	}
+	if len(c.Summary) != 2 {
+		t.Fatalf("paged summary = %+v", c.Summary)
 	}
 	// sort amount asc
 	rec = f.request(http.MethodGet, f.path("?sort=amount&order=asc"), "", f.secret, "")
@@ -223,6 +259,10 @@ func TestTransactionsListSearchFilterPageAndDetail(t *testing.T) {
 	// denied outsider + signed out + no service cred
 	if rec := f.request(http.MethodGet, f.path(""), "", f.outsiderSecret, ""); rec.Code != http.StatusForbidden {
 		t.Fatalf("outsider: %d %s", rec.Code, rec.Body.String())
+	} else if strings.Contains(rec.Body.String(), `"summary"`) {
+		t.Fatalf("outsider summary leak: %s", rec.Body.String())
+	} else if strings.Contains(rec.Body.String(), `"facets"`) {
+		t.Fatalf("outsider facets leak: %s", rec.Body.String())
 	}
 	if rec := f.request(http.MethodGet, f.path(""), "", "", ""); rec.Code != http.StatusUnauthorized {
 		t.Fatalf("signed-out: %d", rec.Code)

@@ -1,13 +1,40 @@
-import { createFileRoute, getRouteApi, useRouterState } from '@tanstack/react-router'
+import { createFileRoute, getRouteApi, Link, useRouterState } from '@tanstack/react-router'
 import type { WorkspaceSettingsLanding } from '../../../../server/private-ui-types'
-import { loadWorkspaceSettings } from '../../../../server/workspace-settings'
+import { useQuery, type QueryClient } from '@tanstack/react-query'
+import { workspaceSettingsOptions } from '../../../../server/workspace-settings'
 
 type Locale = 'en' | 'es'
 type Feature = 'clients' | 'transactions' | 'files'
 
+type SettingsTo =
+  | '/workspaces/$workspaceId/settings/general'
+  | '/workspaces/$workspaceId/settings/currencies'
+  | '/workspaces/$workspaceId/settings/engagement-stages'
+  | '/workspaces/$workspaceId/settings/client-fields'
+  | '/workspaces/$workspaceId/settings/intake'
+  | '/workspaces/$workspaceId/settings/members'
+  | '/workspaces/$workspaceId/settings/invitations'
+  | '/workspaces/$workspaceId/settings/roles'
+  | '/workspaces/$workspaceId/settings/email'
+  | '/workspaces/$workspaceId/settings/authorities/intake-email'
+  | '/workspaces/$workspaceId/settings/authorities/reminders'
+  | '/workspaces/$workspaceId/settings/webhooks'
+  | '/workspaces/$workspaceId/settings/provisioning'
+  | '/workspaces/$workspaceId/settings/tokens'
+  | '/workspaces/$workspaceId/settings/member-tokens'
+  | '/workspaces/$workspaceId/settings/transactions'
+  | '/workspaces/$workspaceId/settings/transactions/categories'
+  | '/workspaces/$workspaceId/settings/transactions/payment-methods'
+  | '/workspaces/$workspaceId/settings/export'
+  | '/workspaces/$workspaceId/settings/files/export'
+  | '/workspaces/$workspaceId/settings/audit'
+  | '/workspaces/$workspaceId/settings/ownership'
+  | '/workspaces/$workspaceId/settings/managed-workspaces'
+  | '/workspaces/$workspaceId/settings/deletion'
+
 interface Section {
   key: string
-  suffix: string
+  to: SettingsTo
   permissions?: string[]
   feature?: Feature
   roles?: string[]
@@ -20,55 +47,55 @@ const GROUPS: { key: string; sections: Section[] }[] = [
   {
     key: 'workspace',
     sections: [
-      { key: 'general', suffix: '/settings/general', permissions: ['workspace:read', 'workspace:update'] },
-      { key: 'currencies', suffix: '/settings/currencies', permissions: ['currencies:read', 'currencies:update'] },
-      { key: 'engagementStages', suffix: '/settings/engagement-stages', permissions: ['engagement_stages:read'] },
-      { key: 'clientFields', suffix: '/settings/client-fields', permissions: ['client_fields:read', 'client_fields:create'], feature: 'clients' },
-      { key: 'intake', suffix: '/settings/intake', permissions: ['public_intake:manage'], feature: 'clients' },
+      { key: 'general', to: '/workspaces/$workspaceId/settings/general', permissions: ['workspace:read', 'workspace:update'] },
+      { key: 'currencies', to: '/workspaces/$workspaceId/settings/currencies', permissions: ['currencies:read', 'currencies:update'] },
+      { key: 'engagementStages', to: '/workspaces/$workspaceId/settings/engagement-stages', permissions: ['engagement_stages:read'] },
+      { key: 'clientFields', to: '/workspaces/$workspaceId/settings/client-fields', permissions: ['client_fields:read', 'client_fields:create'], feature: 'clients' },
+      { key: 'intake', to: '/workspaces/$workspaceId/settings/intake', permissions: ['public_intake:manage'], feature: 'clients' },
     ],
   },
   {
     key: 'people',
     sections: [
-      { key: 'members', suffix: '/settings/members', permissions: ['members:read', 'members:delete'] },
-      { key: 'invitations', suffix: '/settings/invitations', permissions: ['invitations:read', 'invitations:create', 'invitations:resend', 'invitations:delete'] },
-      { key: 'roles', suffix: '/settings/roles', permissions: ['roles:read', 'roles:create', 'roles:update', 'roles:delete', 'roles:assign'] },
+      { key: 'members', to: '/workspaces/$workspaceId/settings/members', permissions: ['members:read', 'members:delete'] },
+      { key: 'invitations', to: '/workspaces/$workspaceId/settings/invitations', permissions: ['invitations:read', 'invitations:create', 'invitations:resend', 'invitations:delete'] },
+      { key: 'roles', to: '/workspaces/$workspaceId/settings/roles', permissions: ['roles:read', 'roles:create', 'roles:update', 'roles:delete', 'roles:assign'] },
     ],
   },
   {
     key: 'integrations',
     sections: [
-      { key: 'email', suffix: '/settings/email', permissions: ['workspace_email:read', 'workspace_email:update'] },
-      { key: 'intakeEmailAuthority', suffix: '/settings/authorities/intake-email', permissions: ['workspace_email:update'] },
-      { key: 'reminderAuthority', suffix: '/settings/authorities/reminders', permissions: ['workspace:update'] },
-      { key: 'webhooks', suffix: '/settings/webhooks', permissions: ['webhooks:read', 'webhooks:create', 'webhooks:delete', 'webhooks:rotate'] },
-      { key: 'provisioning', suffix: '/settings/provisioning', permissions: ['provisioning:manage'] },
-      { key: 'tokens', suffix: '/settings/tokens', always: true },
-      { key: 'memberTokens', suffix: '/settings/member-tokens', permissions: ['member_tokens:manage_others'] },
+      { key: 'email', to: '/workspaces/$workspaceId/settings/email', permissions: ['workspace_email:read', 'workspace_email:update'] },
+      { key: 'intakeEmailAuthority', to: '/workspaces/$workspaceId/settings/authorities/intake-email', permissions: ['workspace_email:update'] },
+      { key: 'reminderAuthority', to: '/workspaces/$workspaceId/settings/authorities/reminders', permissions: ['workspace:update'] },
+      { key: 'webhooks', to: '/workspaces/$workspaceId/settings/webhooks', permissions: ['webhooks:read', 'webhooks:create', 'webhooks:delete', 'webhooks:rotate'] },
+      { key: 'provisioning', to: '/workspaces/$workspaceId/settings/provisioning', permissions: ['provisioning:manage'] },
+      { key: 'tokens', to: '/workspaces/$workspaceId/settings/tokens', always: true },
+      { key: 'memberTokens', to: '/workspaces/$workspaceId/settings/member-tokens', permissions: ['member_tokens:manage_others'] },
     ],
   },
   {
     key: 'transactions',
     sections: [
-      { key: 'transactionSettings', suffix: '/settings/transactions', permissions: ['payment_methods:read', 'payment_methods:create', 'payment_methods:update', 'expense_categories:read', 'expense_categories:create', 'expense_categories:update', 'expense_categories:archive'], feature: 'transactions' },
-      { key: 'expenseCategories', suffix: '/settings/transactions/categories', permissions: ['expense_categories:read', 'expense_categories:create'], feature: 'transactions' },
-      { key: 'paymentMethods', suffix: '/settings/transactions/payment-methods', permissions: ['payment_methods:read', 'payment_methods:create'], feature: 'transactions' },
+      { key: 'transactionSettings', to: '/workspaces/$workspaceId/settings/transactions', permissions: ['payment_methods:read', 'payment_methods:create', 'payment_methods:update', 'expense_categories:read', 'expense_categories:create', 'expense_categories:update', 'expense_categories:archive'], feature: 'transactions' },
+      { key: 'expenseCategories', to: '/workspaces/$workspaceId/settings/transactions/categories', permissions: ['expense_categories:read', 'expense_categories:create'], feature: 'transactions' },
+      { key: 'paymentMethods', to: '/workspaces/$workspaceId/settings/transactions/payment-methods', permissions: ['payment_methods:read', 'payment_methods:create'], feature: 'transactions' },
     ],
   },
   {
     key: 'data',
     sections: [
-      { key: 'export', suffix: '/settings/export', permissions: ['exports:create'] },
-      { key: 'filesExport', suffix: '/settings/files/export', permissions: ['exports:create'], feature: 'files' },
-      { key: 'audit', suffix: '/settings/audit', permissions: ['audit:read'] },
+      { key: 'export', to: '/workspaces/$workspaceId/settings/export', permissions: ['exports:create'] },
+      { key: 'filesExport', to: '/workspaces/$workspaceId/settings/files/export', permissions: ['exports:create'], feature: 'files' },
+      { key: 'audit', to: '/workspaces/$workspaceId/settings/audit', permissions: ['audit:read'] },
     ],
   },
   {
     key: 'advanced',
     sections: [
-      { key: 'ownership', suffix: '/settings/ownership', permissions: ['ownership:transfer'] },
-      { key: 'managedWorkspaces', suffix: '/settings/managed-workspaces', permissions: ['invitations:read'], roles: ['owner', 'admin'] },
-      { key: 'deletion', suffix: '/settings/deletion', roles: ['owner'] },
+      { key: 'ownership', to: '/workspaces/$workspaceId/settings/ownership', permissions: ['ownership:transfer'] },
+      { key: 'managedWorkspaces', to: '/workspaces/$workspaceId/settings/managed-workspaces', permissions: ['invitations:read'], roles: ['owner', 'admin'] },
+      { key: 'deletion', to: '/workspaces/$workspaceId/settings/deletion', roles: ['owner'] },
     ],
   },
 ]
@@ -107,16 +134,25 @@ const LABELS: Record<Locale, Record<string, string>> = {
 const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/')({
-  loader: ({ params }) => {
+  loader: async ({ params, context }: { params: { workspaceId: string }; context: { queryClient: QueryClient } }) => {
     const workspaceId = Number(params.workspaceId)
-    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return Promise.resolve({ status: 'denied' as const })
-    return loadWorkspaceSettings({ data: { workspaceId } })
+    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return { status: 'denied' as const }
+    // QUERY-17: critical page data, await (no .catch noop); failure propagates to error boundary as before.
+    return context.queryClient.query(workspaceSettingsOptions({ workspaceId }))
   },
   component: WorkspaceSettingsPage,
 })
 
 function WorkspaceSettingsPage() {
-  const data = Route.useLoaderData()
+  const loaderData = Route.useLoaderData()
+  const { workspaceId: workspaceIdParam } = Route.useParams()
+  // QUERY-08 (this route): same options the loader prefetched; loader data is only pre-hydration fallback. Invalid ids never prefetched, never query them; loader-provided denied renders as before.
+  const routeWorkspaceId = Number(workspaceIdParam)
+  const { data: queryData } = useQuery({
+    ...workspaceSettingsOptions({ workspaceId: routeWorkspaceId }),
+    enabled: Number.isInteger(routeWorkspaceId) && routeWorkspaceId > 0,
+  })
+  const data = queryData ?? loaderData
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
@@ -127,7 +163,7 @@ function WorkspaceSettingsPage() {
       <main>
         <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
         <p className="mt-2">
-          <a className="cursor-pointer underline" href="/">{labels.home}</a>
+          <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
         </p>
       </main>
     )
@@ -152,7 +188,7 @@ function WorkspaceSettingsPage() {
   }
   const groups = GROUPS.map((group) => ({
     key: group.key,
-    sections: group.sections.filter(visible).map((section) => ({ ...section, href: `${base}${section.suffix}` })),
+    sections: group.sections.filter(visible).map((section) => ({ ...section, href: section.to.replace('/workspaces/$workspaceId', base) })),
   })).filter((group) => group.sections.length > 0)
   const roleLabel = labels[landing.role]
 
@@ -178,13 +214,14 @@ function WorkspaceSettingsPage() {
                   const active = pathname === section.href
                   return (
                     <li key={section.href}>
-                      <a
-                        href={section.href}
+                      <Link
+                        to={section.to}
+                        params={{ workspaceId: String(landing.workspaceId) }}
                         aria-current={active ? 'page' : undefined}
                         className={active ? 'font-semibold underline' : undefined}
                       >
                         {labels[section.key]}
-                      </a>
+                      </Link>
                     </li>
                   )
                 })}

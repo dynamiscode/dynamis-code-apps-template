@@ -1,13 +1,16 @@
 import { NativeSelect } from '../../../components/ui/native-select'
 import { badgeVariants } from '../../../components/ui/badge'
 import { alertVariants } from '../../../components/ui/alert'
-import { useRef, useState, type FormEvent } from 'react'
-import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
+import { useRef, useState } from 'react'
+import { createFileRoute, getRouteApi, Link, redirect } from '@tanstack/react-router'
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { z } from 'zod'
 import {
   createWorkspaceTransaction,
-  loadWorkspaceTransactions,
   updateWorkspaceTransactionField,
   voidWorkspaceTransaction,
+  workspaceTransactionsOptions,
+  type WorkspaceTransactionsQuery,
 } from '../../../server/workspace-transactions'
 import { loadWorkspaceListViews, resolveDefaultListView } from '../../../server/list-views'
 import type {
@@ -17,9 +20,18 @@ import type {
   TransactionMethod,
 } from '../../../server/private-ui-types'
 import { ListViewSwitcher } from '../../../components/ListViewSwitcher'
+import {
+  type ColumnDef,
+  type ColumnFilter,
+  type PaginationState,
+  type SortingState,
+} from '@tanstack/react-table'
+import { useServerTable, type ServerTableFeatures } from '../../../lib/server-table'
 import { buttonVariants } from '../../../components/ui/button'
 import { Input } from '../../../components/ui/input'
 import { handleTransactionForm } from '../../../server/transaction-form'
+import { useSelector } from '@tanstack/react-form'
+import { useAppForm } from '../../../lib/app-form'
 
 type Locale = 'en' | 'es'
 
@@ -60,6 +72,8 @@ const LABELS: Record<Locale, Record<string, string>> = {
     note: 'Note',
     create: 'Record entry',
     entries: 'Entries',
+    summaryTotals: 'Totals by currency',
+    summaryNote: 'Totals exclude voided entries and are shown separately for each currency.',
     statusVoided: 'Voided',
     empty: 'No entries yet. Record an entry to get started.',
     filterEmpty: 'No entries match these filters on this page.',
@@ -146,6 +160,8 @@ const LABELS: Record<Locale, Record<string, string>> = {
     note: 'Nota',
     create: 'Registrar movimiento',
     entries: 'Movimientos',
+    summaryTotals: 'Totales por moneda',
+    summaryNote: 'Los totales excluyen los movimientos anulados y se muestran por separado para cada moneda.',
     statusVoided: 'Anulado',
     empty: 'Aún no hay movimientos. Registra uno para comenzar.',
     filterEmpty: 'No hay movimientos que coincidan con estos filtros en esta página.',
@@ -198,122 +214,118 @@ const LABELS: Record<Locale, Record<string, string>> = {
   },
 }
 
-type TransactionsSearch = {
-  q?: string
-  direction?: string
-  payment_method?: string
-  category_id?: string
-  client_id?: string
-  entry_id?: string
-  refund_of_entry_id?: string
-  from?: string
-  to?: string
-  sort?: string
-  order?: string
-  page?: number
-  limit?: number
-  details?: string
-  client_q?: string
-  client_page?: number
-  saved?: string
-  voided?: string
+// catch+prefault: missing/invalid -> undefined (key always present, as manual validator)
+const textParam = z.string().min(1).optional().catch(undefined).prefault(undefined)
+const numParam = (max: number) =>
+  z.coerce.number().int().positive().max(max).optional().catch(undefined).prefault(undefined)
+
+const transactionsSearchSchema = z.object({
+  q: textParam,
+  direction: textParam,
+  payment_method: textParam,
+  category_id: textParam,
+  client_id: textParam,
+  entry_id: textParam,
+  refund_of_entry_id: textParam,
+  from: textParam,
+  to: textParam,
+  sort: textParam,
+  order: textParam,
+  page: numParam(1000000),
+  limit: numParam(100),
+  details: textParam,
+  client_q: textParam,
+  client_page: numParam(1000000),
+  saved: textParam,
+  voided: textParam,
+})
+
+type TransactionsSearch = z.infer<typeof transactionsSearchSchema>
+
+// List identity for the query key: validated search fields only. Notice
+// flags (saved/voided) are not data identity and never reach the server fn.
+function transactionsQueryFor(workspaceId: number, search: TransactionsSearch): WorkspaceTransactionsQuery {
+  return {
+    workspaceId,
+    q: search.q,
+    direction: search.direction,
+    payment_method: search.payment_method,
+    category_id: search.category_id,
+    client_id: search.client_id,
+    entry_id: search.entry_id,
+    refund_of_entry_id: search.refund_of_entry_id,
+    from: search.from,
+    to: search.to,
+    sort: search.sort,
+    order: search.order,
+    page: search.page,
+    limit: search.limit ?? 25,
+    details: search.details,
+    client_q: search.client_q,
+    client_page: search.client_page,
+  }
 }
 
 const rootApi = getRouteApi('__root__')
 
+function RoutePending() {
+  return (
+    <div aria-busy="true" className="mx-auto max-w-xl p-6">
+      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <span className="sr-only">Loading…</span>
+    </div>
+  )
+}
+
+function RouteError({ error, reset }: { error: unknown; reset?: () => void }) {
+  const message = error instanceof Error && error.message ? error.message : 'Unable to load this page. Please try again.'
+  return (
+    <div role="alert" className="mx-auto max-w-xl p-6">
+      <h1 className="text-2xl font-bold">Something went wrong</h1>
+      <p className="mt-2">{message}</p>
+      {reset ? (
+        <button type="button" className={`mt-4 ${buttonVariants()}`} onClick={reset}>
+          Try again
+        </button>
+      ) : null}
+    </div>
+  )
+}
+
 export const Route = createFileRoute('/workspaces/$workspaceId/transactions')({
   server: { handlers: { POST: ({ request, params }) => handleTransactionForm(request, params.workspaceId) } },
-  validateSearch: (search: Record<string, unknown>): TransactionsSearch => {
-    const text = (value: unknown) => (typeof value === 'string' && value !== '' ? value : undefined)
-    const num = (value: unknown, max: number) => {
-      const n = Number(value)
-      return Number.isInteger(n) && n > 0 && n <= max ? n : undefined
-    }
-    return {
-      q: text(search.q),
-      direction: text(search.direction),
-      payment_method: text(search.payment_method),
-      category_id: text(search.category_id),
-      client_id: text(search.client_id),
-      entry_id: text(search.entry_id),
-      refund_of_entry_id: text(search.refund_of_entry_id),
-      from: text(search.from),
-      to: text(search.to),
-      sort: text(search.sort),
-      order: text(search.order),
-      page: num(search.page, 1000000),
-      limit: num(search.limit, 100),
-      details: text(search.details),
-      client_q: text(search.client_q),
-      client_page: num(search.client_page, 1000000),
-      saved: text(search.saved),
-      voided: text(search.voided),
-    }
-  },
+  validateSearch: transactionsSearchSchema,
   loaderDeps: ({ search }: { search: TransactionsSearch }) => search,
-  loader: async ({ params, deps, location }: { params: { workspaceId: string }; deps: TransactionsSearch; location: { searchStr: string } }) => {
-    const workspaceId = Number(params.workspaceId)
-    const page = await loadWorkspaceTransactions({
-      data: {
-        workspaceId,
-        q: deps.q,
-        direction: deps.direction,
-        payment_method: deps.payment_method,
-        category_id: deps.category_id,
-        client_id: deps.client_id,
-        entry_id: deps.entry_id,
-        refund_of_entry_id: deps.refund_of_entry_id,
-        from: deps.from,
-        to: deps.to,
-        sort: deps.sort,
-        order: deps.order,
-        page: deps.page,
-        limit: deps.limit ?? 25,
-        details: deps.details,
-        client_q: deps.client_q,
-        client_page: deps.client_page,
-      },
-    })
-    const saved = page.status === 'ok' && page.transactions.mode !== 'create-only'
-      ? await loadWorkspaceListViews({ data: { workspaceId, list: 'transactions' } })
-      : null
-    const resolved = resolveDefaultListView(saved, location.searchStr)
-    if (resolved.redirectQuery) throw redirect({ href: `/workspaces/${workspaceId}/transactions?${resolved.redirectQuery}` })
-    return { page, saved: resolved.result }
+  // Financial records: staleTime 0 + blocking reload — no stale list painted on revisit.
+  staleTime: 0,
+  loader: {
+    staleReloadMode: 'blocking',
+    handler: async ({ params, deps, location, context }: { params: { workspaceId: string }; deps: TransactionsSearch; location: { searchStr: string }; context: { queryClient: QueryClient } }) => {
+      const workspaceId = Number(params.workspaceId)
+      // QUERY-17: transactions is critical page data, so await (no .catch
+      // noop); a failed load propagates to the error boundary as before.
+      const page = await context.queryClient.query(workspaceTransactionsOptions(transactionsQueryFor(workspaceId, deps)))
+      const saved = page.status === 'ok' && page.transactions.mode !== 'create-only'
+        ? await loadWorkspaceListViews({ data: { workspaceId, list: 'transactions' } })
+        : null
+      const resolved = resolveDefaultListView(saved, location.searchStr)
+      if (resolved.redirectQuery) throw redirect({ href: `/workspaces/${workspaceId}/transactions?${resolved.redirectQuery}` })
+      return { page, saved: resolved.result }
+    },
   },
+  pendingComponent: RoutePending,
+  errorComponent: RouteError,
   component: WorkspaceTransactionsPage,
 })
 
-function buildHref(
-  path: string,
-  search: TransactionsSearch,
-  overrides: Partial<TransactionsSearch>,
-): string {
+// Typed-Link search for same-route links: merged overrides, notice flags
+// (saved/voided) dropped as the old URL builder omitted them.
+function searchFor(search: TransactionsSearch, overrides: Partial<TransactionsSearch>): TransactionsSearch {
   const merged: TransactionsSearch = { ...search, ...overrides }
-  const params = new URLSearchParams()
-  for (const key of [
-    'q',
-    'direction',
-    'payment_method',
-    'category_id',
-    'client_id',
-    'entry_id',
-    'refund_of_entry_id',
-    'from',
-    'to',
-    'sort',
-    'order',
-    'details',
-    'client_q',
-  ] as const) {
-    const value = merged[key]
-    if (value) params.set(key, value)
-  }
-  if (merged.page) params.set('page', String(merged.page))
-  if (merged.limit) params.set('limit', String(merged.limit))
-  if (merged.client_page) params.set('client_page', String(merged.client_page))
-  const qs = params.toString()
-  return qs ? `${path}?${qs}` : path
+  delete merged.saved
+  delete merged.voided
+  return merged
 }
 
 function methodLabel(labels: Record<string, string>, method: TransactionMethod): string {
@@ -351,10 +363,222 @@ function correctionKind(entry: TransactionEntry): 'refund' | 'non_refund' {
   return entry.refundOfEntryId ? 'refund' : 'non_refund'
 }
 
+// Zero-field prefill buttons: JS submit prefills the create form; no-JS
+// posts csrf/action/entryId to the route handler (review page).
+function CorrectionPrefillForm({
+  action,
+  entryId,
+  csrfToken,
+  basePath,
+  label,
+  onPrefill,
+}: {
+  action: 'refund' | 'replace'
+  entryId: string
+  csrfToken: string
+  basePath: string
+  label: string
+  onPrefill: () => void
+}) {
+  const form = useAppForm({
+    defaultValues: {} as Record<string, never>,
+    onSubmit: async () => {
+      onPrefill()
+    },
+  })
+  return (
+    <form
+      method="post"
+      action={basePath}
+      onSubmit={(event) => {
+        event.preventDefault()
+        void form.handleSubmit()
+      }}
+    >
+      <input type="hidden" name="csrf" value={csrfToken} />
+      <input type="hidden" name="action" value={action} />
+      <input type="hidden" name="entryId" value={entryId} />
+      <form.SubmitButton variant="outline" className="min-h-11 w-full sm:w-auto">
+        {label}
+      </form.SubmitButton>
+    </form>
+  )
+}
+
+// Per-detail void form (hook lives here, not conditional in the page):
+// native names reason/confirm_void=yes preserved for the no-JS POST.
+function VoidTransactionForm({
+  detail,
+  csrfToken,
+  labels,
+  onVoid,
+}: {
+  detail: TransactionEntry
+  csrfToken: string
+  labels: Record<string, string>
+  onVoid: (values: { reason: string; confirm_void: boolean }, entry: TransactionEntry) => Promise<void>
+}) {
+  const form = useAppForm({
+    defaultValues: { reason: '', confirm_void: false },
+    onSubmit: async ({ value }) => {
+      await onVoid(value, detail)
+    },
+  })
+  return (
+    <form
+      method="post"
+      onSubmit={(event) => {
+        event.preventDefault()
+        void form.handleSubmit()
+      }}
+    >
+      <input type="hidden" name="csrf" value={csrfToken} />
+      <input type="hidden" name="action" value="void" />
+      <input type="hidden" name="entryId" value={detail.id} />
+      <input type="hidden" name="kind" value={correctionKind(detail)} />
+      <p className="text-sm opacity-80">{labels.voidConfirm}</p>
+      <form.AppField name="reason">
+        {(field) => (
+          <field.TextField
+            id={`void-reason-${detail.id}`}
+            name="reason"
+            type="text"
+            label={labels.voidReason}
+            labelClassName="mt-2 block font-medium"
+            className="mt-1 min-h-11 w-full max-w-md"
+          />
+        )}
+      </form.AppField>
+      <form.AppField name="confirm_void">
+        {(field) => (
+          <field.CheckboxField
+            name="confirm_void"
+            value="yes"
+            required
+            label={labels.voidConfirm}
+            wrapperClassName="mt-3 flex min-h-11 items-center gap-2"
+          />
+        )}
+      </form.AppField>
+      <form.SubmitButton variant="destructive" className="mt-2 min-h-11 w-full sm:w-auto">
+        {labels.voidEntry}
+      </form.SubmitButton>
+    </form>
+  )
+}
+
+// Per-field detail edit form (hook lives here, not conditional in the page):
+// native names value/csrf/action/entryId/field/version/kind preserved for
+// the no-JS POST; `key` at the call site remounts per entry+field so
+// defaultValues never carry a previous entry's value.
+function EditTransactionFieldForm({
+  entry,
+  field,
+  fieldLabel,
+  current,
+  csrfToken,
+  submitLabel,
+  onUpdate,
+}: {
+  entry: TransactionEntry
+  field: string
+  fieldLabel: string
+  current: string
+  csrfToken: string
+  submitLabel: string
+  onUpdate: (value: string, entry: TransactionEntry, field: string) => Promise<void>
+}) {
+  const key = `${entry.id}:${field}`
+  const form = useAppForm({
+    defaultValues: { value: current },
+    onSubmit: async ({ value }) => {
+      await onUpdate(value.value, entry, field)
+    },
+  })
+  return (
+    <form
+      method="post"
+      className="mt-2 flex flex-wrap items-end gap-2"
+      onSubmit={(event) => {
+        event.preventDefault()
+        void form.handleSubmit()
+      }}
+    >
+      <input type="hidden" name="csrf" value={csrfToken} />
+      <input type="hidden" name="action" value="edit" />
+      <input type="hidden" name="entryId" value={entry.id} />
+      <input type="hidden" name="field" value={field} />
+      <input type="hidden" name="version" value={entry.revision} />
+      <input type="hidden" name="kind" value={correctionKind(entry)} />
+      <div>
+        <form.AppField name="value">
+          {(field) => (
+            <field.TextField
+              id={`edit-${key}`}
+              name="value"
+              label={fieldLabel}
+              labelClassName="block text-sm font-medium"
+              className="mt-1 min-h-11 w-full sm:w-auto"
+            />
+          )}
+        </form.AppField>
+      </div>
+      <form.SubmitButton variant="outline" className="min-h-11">
+        {submitLabel}
+      </form.SubmitButton>
+    </form>
+  )
+}
+
+// Table features/setup shared via lib/server-table (useServerTable).
+
+// Go whitelist (internal/uiapi/transactions_list.go): separate `sort` +
+// `order` params; `description` is not sortable. Absent sort defaults to
+// id DESC in Go (internal/transactions/service.go) — no column id for it.
+const SORTABLE_TRANSACTION_KEYS = [
+  'date',
+  'direction',
+  'amount',
+  'method',
+  'category',
+  'client',
+  'note',
+  'status',
+]
+
+function sortingFromSearch(search: TransactionsSearch): SortingState {
+  if (!search.sort || !SORTABLE_TRANSACTION_KEYS.includes(search.sort)) return []
+  // Go order: "asc" = ASC, anything else (incl. absent) = DESC.
+  return [{ id: search.sort, desc: search.order !== 'asc' }]
+}
+
+function columnFiltersFromSearch(search: TransactionsSearch): ColumnFilter[] {
+  const filters: ColumnFilter[] = []
+  if (search.direction) filters.push({ id: 'direction', value: search.direction })
+  if (search.payment_method) filters.push({ id: 'method', value: search.payment_method })
+  if (search.category_id) filters.push({ id: 'category', value: search.category_id })
+  if (search.client_id) filters.push({ id: 'client', value: search.client_id })
+  // `from`/`to` ride together as the date column's [from, to] value.
+  // `q` is the global filter; `entry_id`/`refund_of_entry_id` name no
+  // column and are preserved untouched by sync.
+  if (search.from !== undefined || search.to !== undefined) {
+    filters.push({ id: 'date', value: [search.from, search.to] })
+  }
+  return filters
+}
+
 function WorkspaceTransactionsPage() {
   const search: TransactionsSearch = Route.useSearch()
-  const { page: data, saved } = Route.useLoaderData()
-  const router = useRouter()
+  const { page: loaderPage, saved } = Route.useLoaderData()
+  const { workspaceId: routeWorkspaceId } = Route.useParams()
+  // QUERY-08 (this route): same options the loader prefetched, so the
+  // dehydrated cache entry renders identically; loader page is only the
+  // pre-hydration fallback. Search params stay the source of truth above.
+  const { data: queryPage } = useQuery(
+    workspaceTransactionsOptions(transactionsQueryFor(Number(routeWorkspaceId), search)),
+  )
+  const data = queryPage ?? loaderPage
+  const queryClient = useQueryClient()
   const navigate = Route.useNavigate()
   const [actionError, setActionError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
@@ -364,20 +588,206 @@ function WorkspaceTransactionsPage() {
   const locale: Locale = rootData?.shell?.user?.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
 
-  const [draft, setDraft] = useState<CreateDraft | null>(null)
-  const [editValues, setEditValues] = useState<Record<string, string>>({})
+  // Create-form defaults derive from loader/query txns when available
+  // (signed-out/denied renders return below before the form mounts).
+  const txnsForForm = data.status === 'ok' ? data.transactions : null
+  const createWorkspaceId = txnsForForm?.workspaceId ?? Number(routeWorkspaceId)
+  const createCsrf = data.status === 'ok' ? (data.csrf ?? '') : ''
+  const createBasePath = `/workspaces/${createWorkspaceId}/transactions`
+  const defaultCreateDraft: CreateDraft = {
+    description: '',
+    direction: 'in',
+    amount: '',
+    amountMode: 'decimal',
+    currency: txnsForForm?.defaultCurrency ?? '',
+    paymentMethod: txnsForForm?.methods.find((m) => m.enabled)?.id ?? '',
+    occurredOn: txnsForForm?.today ?? '',
+    clientId: '',
+    categoryId: '',
+    note: '',
+    replacesEntryId: '',
+    refundOfEntryId: '',
+  }
+  const createForm = useAppForm({
+    defaultValues: defaultCreateDraft,
+    onSubmit: async ({ value }) => {
+      const body: CreateTransactionRequest = {
+        description: value.description,
+        direction: value.direction as 'in' | 'out',
+        amount: value.amount,
+        amountMode: value.amountMode as 'decimal' | 'minor',
+        amountLocale: txnsForForm?.locale ?? locale,
+        currency: value.currency,
+        paymentMethod: value.paymentMethod,
+        occurredOn: value.occurredOn,
+        clientId: value.clientId || undefined,
+        categoryId: value.categoryId || undefined,
+        note: value.note,
+        replacesEntryId: value.replacesEntryId || undefined,
+        refundOfEntryId: value.refundOfEntryId || undefined,
+      }
+      try {
+        const result = await createWorkspaceTransaction({
+          data: { workspaceId: createWorkspaceId, body, csrf: createCsrf },
+        })
+        if (result.status === 401) {
+          window.location.href = `/login?return_to=${encodeURIComponent(createBasePath)}`
+          return
+        }
+        if (result.problem) {
+          showError(problemText(result.problem))
+          return
+        }
+        createForm.reset(defaultCreateDraft)
+        showNotice(labels.saved)
+        await queryClient.invalidateQueries({ queryKey: ['workspace-transactions', { workspaceId: createWorkspaceId }] })
+      } catch {
+        showError(labels.invalid)
+      }
+    },
+  })
+  const formDraft = useSelector(createForm.store, (state) => state.values)
   const [columnPrefs, setColumnPrefs] = useState<Pick<ListViewsContext, 'visible' | 'order'> | null>(
     saved?.status === 'ok' ? saved.views : null,
   )
+
+  const columns = [
+    { key: 'date', label: labels.date },
+    { key: 'description', label: labels.description },
+    { key: 'direction', label: labels.direction },
+    { key: 'amount', label: labels.amount },
+    { key: 'method', label: labels.method },
+    { key: 'category', label: labels.category },
+    { key: 'client', label: labels.client },
+    { key: 'note', label: labels.note },
+    { key: 'status', label: labels.statusVoided },
+  ].filter((column) => columnPrefs?.visible?.[column.key] ?? true)
+    .sort((a, b) => {
+      const order = columnPrefs?.order ?? []
+      const ai = order.indexOf(a.key)
+      const bi = order.indexOf(b.key)
+      return (ai < 0 ? order.length : ai) - (bi < 0 ? order.length : bi)
+    })
+  // Column visibility/order prefs are applied before the table (Go saved
+  // views own them via ListViewSwitcher onColumns), so every column handed
+  // to the table is visible — same pre-filter as the hand-built table.
+  // Go `q` searches description/note/method/category/client names.
+  const tableColumns: ColumnDef<ServerTableFeatures, TransactionEntry>[] = columns.map((column) => ({
+    id: column.key,
+    header: column.label,
+    accessorFn: (entry: TransactionEntry) =>
+      column.key === 'date'
+        ? entry.occurredOn
+        : column.key === 'description'
+          ? entry.description
+          : column.key === 'direction'
+            ? entry.direction
+            : column.key === 'amount'
+              ? entry.amountFormatted
+              : column.key === 'method'
+                ? entry.paymentMethodName || entry.paymentMethod
+                : column.key === 'category'
+                  ? entry.categoryName
+                  : column.key === 'client'
+                    ? entry.clientName
+                    : column.key === 'note'
+                      ? entry.note
+                      : entry.voidedAt,
+    enableSorting: column.key !== 'description',
+    enableColumnFilter:
+      column.key === 'direction' ||
+      column.key === 'method' ||
+      column.key === 'category' ||
+      column.key === 'client' ||
+      column.key === 'date',
+    enableGlobalFilter:
+      column.key === 'description' ||
+      column.key === 'note' ||
+      column.key === 'method' ||
+      column.key === 'category' ||
+      column.key === 'client',
+    cell: ({ getValue }) =>
+      column.key === 'direction'
+        ? getValue() === 'in'
+          ? labels.moneyIn
+          : labels.moneyOut
+        : column.key === 'status'
+          ? getValue()
+            ? <span className={badgeVariants({ variant: 'outline' })}>{labels.statusVoided}</span>
+            : null
+          : getValue(),
+  }))
+  const seededPagination: PaginationState = {
+    pageIndex:
+      data.status === 'ok'
+        ? Math.max(0, data.transactions.page - 1)
+        : Math.max(0, (search.page ?? 1) - 1),
+    // Loader defaults limit to 25 (max 100); keep that effective size.
+    pageSize: search.limit ?? (data.status === 'ok' ? data.transactions.limit : 25),
+  }
+  // State is seeded from URL search and synced back to the same params.
+  // Sort/pagination Links (SSR-rendered anchors) and the GET filter form
+  // stay primary (no-JS); these handlers are the programmatic sync-back path.
+  const syncSearch = (patch: Partial<TransactionsSearch>) => {
+    void navigate({ replace: true, search: (prev: TransactionsSearch) => ({ ...prev, ...patch }) })
+  }
+  const table = useServerTable({
+    columns: tableColumns,
+    data: data.status === 'ok' ? data.transactions.entries : [],
+    rowCount: data.status === 'ok' ? data.transactions.total : 0,
+    sorting: sortingFromSearch(search),
+    columnFilters: columnFiltersFromSearch(search),
+    globalFilter: search.q || undefined,
+    pagination: seededPagination,
+    onSortingChange: (next) => {
+      const first = next[0]
+      syncSearch({
+        // Separate `sort`/`order` params (not a `-key` prefix); clearing
+        // the sort drops both and Go re-applies its id-DESC default.
+        sort: first?.id,
+        order: first ? (first.desc ? 'desc' : 'asc') : undefined,
+        page: undefined,
+      })
+    },
+    onColumnFiltersChange: (next) => {
+      const valueOf = (id: string) => {
+        const value = next.find((filter) => filter.id === id)?.value
+        return typeof value === 'string' && value !== '' ? value : undefined
+      }
+      const dateValue = next.find((filter) => filter.id === 'date')?.value
+      const dateBounds = Array.isArray(dateValue) ? dateValue : []
+      const bound = (value: unknown) =>
+        typeof value === 'string' && value !== '' ? value : undefined
+      syncSearch({
+        direction: valueOf('direction'),
+        payment_method: valueOf('method'),
+        category_id: valueOf('category'),
+        client_id: valueOf('client'),
+        from: bound(dateBounds[0]),
+        to: bound(dateBounds[1]),
+        page: undefined,
+      })
+    },
+    onGlobalFilterChange: (next) => {
+      syncSearch({ q: typeof next === 'string' && next !== '' ? next : undefined, page: undefined })
+    },
+    onPaginationChange: (next) => {
+      syncSearch({
+        // Search encoding keeps any set page, incl. 1; keep that encoding.
+        page: next.pageIndex + 1,
+        limit: Number.isFinite(next.pageSize) ? next.pageSize : undefined,
+      })
+    },
+  })
 
   if (data.status === 'signed-out') {
     return (
       <main>
         <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
         <p className="mt-2">
-          <a className="text-primary underline underline-offset-4 hover:text-primary/80" href="/">
+          <Link className="text-primary underline underline-offset-4 hover:text-primary/80" to="/">
             {labels.home}
-          </a>
+          </Link>
         </p>
       </main>
     )
@@ -398,27 +808,44 @@ function WorkspaceTransactionsPage() {
   const page = txns.page
   const limit = txns.limit
   const pageCount = limit > 0 ? Math.max(1, Math.ceil(txns.total / limit)) : 1
-  const columns = [
-    { key: 'date', label: labels.date },
-    { key: 'description', label: labels.description },
-    { key: 'direction', label: labels.direction },
-    { key: 'amount', label: labels.amount },
-    { key: 'method', label: labels.method },
-    { key: 'category', label: labels.category },
-    { key: 'client', label: labels.client },
-    { key: 'note', label: labels.note },
-    { key: 'status', label: labels.statusVoided },
-  ].filter((column) => columnPrefs?.visible?.[column.key] ?? true)
-    .sort((a, b) => {
-      const order = columnPrefs?.order ?? []
-      const ai = order.indexOf(a.key)
-      const bi = order.indexOf(b.key)
-      return (ai < 0 ? order.length : ai) - (bi < 0 ? order.length : bi)
-    })
   const methods = txns.methods
   const filterMethods = txns.filterMethods.length > 0 ? txns.filterMethods : methods
   const activeCategories = txns.categories.filter((c) => !c.archived)
   const usableCurrencies = txns.currencies.filter((c) => c.usable)
+  // Facets are values-only: Go degrades context lists to empty (never an
+  // error) without the matching read permission, so an empty list means no
+  // facet dropdown — a hidden input preserves any active filter value.
+  const hasMethodFacet = filterMethods.length > 0
+  const hasCategoryFacet = txns.categories.length > 0
+  // Facet counts arrive per dimension; a dimension Go omits (degraded) or
+  // leaves empty renders plain option labels — never guessed counts.
+  const facetLabel = (dim: string, value: string, label: string) => {
+    const facet = txns.facets?.[dim]?.find((f) => f.value === value)
+    return facet ? `${label} (${facet.count})` : label
+  }
+  const methodFacetLabel = (m: TransactionMethod) => {
+    const label = methodLabel(labels, m)
+    const facets = txns.facets?.payment_method
+    // Facet values are payment_method names (= method ids in Go); the name
+    // fallback covers any display-name/id drift.
+    const facet = facets?.find((f) => f.value === m.id) ?? facets?.find((f) => f.value === m.name)
+    return facet ? `${label} (${facet.count})` : label
+  }
+  // category_id/client_id facet "" = entries with none: no filter value can
+  // select that bucket ("" means All), so it renders as a disabled option.
+  const emptyFacetCount = (dim: string) => txns.facets?.[dim]?.find((f) => f.value === '')?.count
+  const summaryRows = txns.summary ?? []
+  const formatSummaryAmount = (currency: string, amountMinor: number) => {
+    const scale = txns.currencies.find((c) => c.code === currency)?.decimals
+    if (scale === undefined) {
+      return `${currency} ${amountMinor} ${locale === 'es' ? 'unidades menores' : 'minor units'}`
+    }
+    const formatted = new Intl.NumberFormat(locale === 'es' ? 'es-ES' : 'en-US', {
+      minimumFractionDigits: scale,
+      maximumFractionDigits: scale,
+    }).format(amountMinor / 10 ** scale)
+    return `${currency} ${formatted}`
+  }
   const createOnly = txns.mode === 'create-only'
   const detail = txns.detail ?? null
   const hasFilters = Boolean(
@@ -431,21 +858,6 @@ function WorkspaceTransactionsPage() {
       search.from ||
       search.to,
   )
-
-  const formDraft: CreateDraft = draft ?? {
-    description: '',
-    direction: 'in',
-    amount: '',
-    amountMode: 'decimal',
-    currency: txns.defaultCurrency,
-    paymentMethod: methods.find((m) => m.enabled)?.id ?? '',
-    occurredOn: txns.today,
-    clientId: '',
-    categoryId: '',
-    note: '',
-    replacesEntryId: '',
-    refundOfEntryId: '',
-  }
 
   const problemText = (problem: { code?: string; detail?: string } | null) => {
     switch (problem?.code) {
@@ -479,55 +891,16 @@ function WorkspaceTransactionsPage() {
     setActionError(null)
   }
 
-  async function onCreate(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const body: CreateTransactionRequest = {
-      description: formDraft.description,
-      direction: formDraft.direction as 'in' | 'out',
-      amount: formDraft.amount,
-      amountMode: formDraft.amountMode as 'decimal' | 'minor',
-      amountLocale: txns.locale,
-      currency: formDraft.currency,
-      paymentMethod: formDraft.paymentMethod,
-      occurredOn: formDraft.occurredOn,
-      clientId: formDraft.clientId || undefined,
-      categoryId: formDraft.categoryId || undefined,
-      note: formDraft.note,
-      replacesEntryId: formDraft.replacesEntryId || undefined,
-      refundOfEntryId: formDraft.refundOfEntryId || undefined,
-    }
-    try {
-      const result = await createWorkspaceTransaction({
-        data: { workspaceId, body, csrf: csrfToken },
-      })
-      if (result.status === 401) {
-        window.location.href = `/login?return_to=${encodeURIComponent(basePath)}`
-        return
-      }
-      if (result.problem) {
-        showError(problemText(result.problem))
-        return
-      }
-      setDraft(null)
-      showNotice(labels.saved)
-      await router.invalidate()
-    } catch {
-      showError(labels.invalid)
-    }
-  }
-
-  async function onVoid(event: FormEvent<HTMLFormElement>, entry: TransactionEntry) {
-    event.preventDefault()
-    const form = new FormData(event.currentTarget)
+  async function onVoid(values: { reason: string; confirm_void: boolean }, entry: TransactionEntry) {
     try {
       const result = await voidWorkspaceTransaction({
         data: {
           workspaceId,
           entryId: entry.id,
           body: {
-            reason: String(form.get('reason') ?? ''),
+            reason: values.reason,
             kind: correctionKind(entry),
-            confirm: form.get('confirm_void') === 'yes',
+            confirm: values.confirm_void,
           },
           csrf: csrfToken,
         },
@@ -541,18 +914,17 @@ function WorkspaceTransactionsPage() {
         return
       }
       showNotice(labels.voidedSuccess)
-      await router.invalidate()
+      await queryClient.invalidateQueries({ queryKey: ['workspace-transactions', { workspaceId }] })
     } catch {
       showError(labels.invalid)
     }
   }
 
   async function onUpdateField(
-    event: FormEvent<HTMLFormElement>,
+    value: string,
     entry: TransactionEntry,
     field: string,
   ) {
-    event.preventDefault()
     try {
       const result = await updateWorkspaceTransactionField({
         data: {
@@ -561,7 +933,7 @@ function WorkspaceTransactionsPage() {
           body: {
             version: entry.revision,
             field,
-            value: editValues[`${entry.id}:${field}`] ?? '',
+            value,
             locale: txns.locale,
             kind: correctionKind(entry),
           },
@@ -579,14 +951,14 @@ function WorkspaceTransactionsPage() {
         return
       }
       showNotice(labels.updated)
-      await router.invalidate()
+      await queryClient.invalidateQueries({ queryKey: ['workspace-transactions', { workspaceId }] })
     } catch {
       showError(labels.editInvalid)
     }
   }
 
   function prefillRefund(entry: TransactionEntry) {
-    setDraft({
+    createForm.reset({
       description: '',
       direction: 'out',
       amount: '',
@@ -604,7 +976,7 @@ function WorkspaceTransactionsPage() {
   }
 
   function prefillReplace(entry: TransactionEntry) {
-    setDraft({
+    createForm.reset({
       description: entry.description,
       direction: entry.direction,
       amount: String(entry.amountMinor),
@@ -624,44 +996,11 @@ function WorkspaceTransactionsPage() {
   const sortLink = (key: string) => {
     const current = search.sort ?? ''
     const order = current === key && search.order !== 'desc' ? 'desc' : 'asc'
-    return buildHref(basePath, search, { sort: key, order, page: undefined })
+    return searchFor(search, { sort: key, order, page: undefined })
   }
 
   const inputCls = 'mt-1 min-h-11 w-full'
   const selectCls = 'mt-1 min-h-11 w-full'
-
-  const editField = (entry: TransactionEntry, field: string, label: string, current: string) => {
-    const key = `${entry.id}:${field}`
-    return (
-      <form
-        method="post"
-        className="mt-2 flex flex-wrap items-end gap-2"
-        onSubmit={(e) => void onUpdateField(e, entry, field)}
-      >
-        <input type="hidden" name="csrf" value={csrfToken} />
-        <input type="hidden" name="action" value="edit" />
-        <input type="hidden" name="entryId" value={entry.id} />
-        <input type="hidden" name="field" value={field} />
-        <input type="hidden" name="version" value={entry.revision} />
-        <input type="hidden" name="kind" value={correctionKind(entry)} />
-        <div>
-          <label htmlFor={`edit-${key}`} className="block text-sm font-medium">
-            {label}
-          </label>
-          <Input
-            id={`edit-${key}`}
-            name="value"
-            className="mt-1 min-h-11 w-full sm:w-auto"
-            value={editValues[key] ?? current}
-            onChange={(e) => setEditValues((v) => ({ ...v, [key]: e.target.value }))}
-          />
-        </div>
-        <button type="submit" className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}>
-          {labels.updateField}
-        </button>
-      </form>
-    )
-  }
 
   return (
     <div className="flex flex-col gap-8">
@@ -745,10 +1084,11 @@ function WorkspaceTransactionsPage() {
                     className={selectCls}
                   >
                     <option value="">{labels.all}</option>
-                    <option value="in">{labels.moneyIn}</option>
-                    <option value="out">{labels.moneyOut}</option>
+                    <option value="in">{facetLabel('direction', 'in', labels.moneyIn)}</option>
+                    <option value="out">{facetLabel('direction', 'out', labels.moneyOut)}</option>
                   </NativeSelect>
                 </div>
+                {hasMethodFacet ? (
                 <div>
                   <label htmlFor="txn-method" className="block font-medium">
                     {labels.method}
@@ -762,11 +1102,15 @@ function WorkspaceTransactionsPage() {
                     <option value="">{labels.all}</option>
                     {filterMethods.map((m) => (
                       <option key={m.id} value={m.id}>
-                        {methodLabel(labels, m)}
+                        {methodFacetLabel(m)}
                       </option>
                     ))}
                   </NativeSelect>
                 </div>
+                ) : search.payment_method ? (
+                  <input type="hidden" name="payment_method" value={search.payment_method} />
+                ) : null}
+                {hasCategoryFacet ? (
                 <div>
                   <label htmlFor="txn-category" className="block font-medium">
                     {labels.category}
@@ -778,13 +1122,21 @@ function WorkspaceTransactionsPage() {
                     className={selectCls}
                   >
                     <option value="">{labels.all}</option>
+                    {emptyFacetCount('category_id') !== undefined ? (
+                      <option value="" disabled>
+                        {labels.noCategory} ({emptyFacetCount('category_id')})
+                      </option>
+                    ) : null}
                     {txns.categories.map((c) => (
                       <option key={c.id} value={c.id}>
-                        {c.name}
+                        {facetLabel('category_id', c.id, c.name)}
                       </option>
                     ))}
                   </NativeSelect>
                 </div>
+                ) : search.category_id ? (
+                  <input type="hidden" name="category_id" value={search.category_id} />
+                ) : null}
                 <div>
                   <label htmlFor="txn-client-filter" className="block font-medium">
                     {labels.client}
@@ -796,9 +1148,14 @@ function WorkspaceTransactionsPage() {
                     className={selectCls}
                   >
                     <option value="">{labels.all}</option>
+                    {emptyFacetCount('client_id') !== undefined ? (
+                      <option value="" disabled>
+                        {labels.noClient} ({emptyFacetCount('client_id')})
+                      </option>
+                    ) : null}
                     {txns.clientOptions.map((c) => (
                       <option key={c.id} value={c.id}>
-                        {c.name}
+                        {facetLabel('client_id', c.id, c.name)}
                       </option>
                     ))}
                   </NativeSelect>
@@ -848,9 +1205,11 @@ function WorkspaceTransactionsPage() {
                   {labels.applyFilters}
                 </button>
                 {hasFilters ? (
-                  <a
+                  <Link
                     className="text-primary underline underline-offset-4 hover:text-primary/80 min-h-11 content-center"
-                    href={buildHref(basePath, search, {
+                    to="/workspaces/$workspaceId/transactions"
+                    params={{ workspaceId: String(workspaceId) }}
+                    search={searchFor(search, {
                       q: undefined,
                       direction: undefined,
                       payment_method: undefined,
@@ -865,11 +1224,28 @@ function WorkspaceTransactionsPage() {
                     })}
                   >
                     {labels.clearFilters}
-                  </a>
+                  </Link>
                 ) : null}
               </div>
             </form>
           </div>
+        </section>
+      ) : null}
+
+      {!createOnly && summaryRows.length > 0 ? (
+        <section aria-labelledby="txn-summary-title">
+          <h2 id="txn-summary-title" className="text-lg font-semibold">
+            {labels.summaryTotals}
+          </h2>
+          <ul className="mt-2 flex flex-col gap-1 text-sm">
+            {summaryRows.map((row) => (
+              <li key={`${row.currency}-${row.direction}`}>
+                {row.currency} · {row.direction === 'in' ? labels.moneyIn : row.direction === 'out' ? labels.moneyOut : row.direction}: {row.count} ·{' '}
+                {formatSummaryAmount(row.currency, row.amountMinor)}
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2 text-sm opacity-80">{labels.summaryNote}</p>
         </section>
       ) : null}
 
@@ -890,12 +1266,14 @@ function WorkspaceTransactionsPage() {
               <table className="w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr:not(:last-child)]:border-b [&_tr]:border-border">
                 <thead>
                   <tr>
-                    {columns.map((column) => (
-                      <th key={column.key}>
-                        {column.key === 'description' ? column.label : (
-                          <a href={sortLink(column.key)} aria-label={`${column.label} ${labels.sortBy}`}>
-                            {column.label}
-                          </a>
+                    {table.getHeaderGroups()[0]?.headers.map((header) => (
+                      <th key={header.id}>
+                        {header.column.id === 'description' ? (
+                          <table.FlexRender header={header} />
+                        ) : (
+                          <Link to="/workspaces/$workspaceId/transactions" params={{ workspaceId: String(workspaceId) }} search={sortLink(header.column.id)} aria-label={`${String(header.column.columnDef.header ?? header.column.id)} ${labels.sortBy}`}>
+                            <table.FlexRender header={header} />
+                          </Link>
                         )}
                       </th>
                     ))}
@@ -903,31 +1281,28 @@ function WorkspaceTransactionsPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {txns.entries.map((entry) => (
-                    <tr key={entry.id}>
-                      {columns.map((column) => (
-                        <td key={column.key}>
-                          {column.key === 'date' ? entry.occurredOn
-                            : column.key === 'description' ? entry.description
-                              : column.key === 'direction' ? (entry.direction === 'in' ? labels.moneyIn : labels.moneyOut)
-                                : column.key === 'amount' ? entry.amountFormatted
-                                  : column.key === 'method' ? (entry.paymentMethodName || entry.paymentMethod)
-                                    : column.key === 'category' ? entry.categoryName
-                                      : column.key === 'client' ? entry.clientName
-                                        : column.key === 'note' ? entry.note
-                                          : entry.voidedAt ? <span className={badgeVariants({ variant: 'outline' })}>{labels.statusVoided}</span> : null}
+                  {table.getRowModel().rows.map((row) => {
+                    const entry = row.original
+                    return (
+                      <tr key={entry.id}>
+                        {row.getAllCells().map((cell) => (
+                          <td key={cell.id}>
+                            <table.FlexRender cell={cell} />
+                          </td>
+                        ))}
+                        <td>
+                          <Link
+                            className="text-primary underline underline-offset-4 hover:text-primary/80"
+                            to="/workspaces/$workspaceId/transactions"
+                            params={{ workspaceId: String(workspaceId) }}
+                            search={searchFor(search, { details: entry.id })}
+                          >
+                            {labels.details}
+                          </Link>
                         </td>
-                      ))}
-                      <td>
-                        <a
-                          className="text-primary underline underline-offset-4 hover:text-primary/80"
-                          href={buildHref(basePath, search, { details: entry.id })}
-                        >
-                          {labels.details}
-                        </a>
-                      </td>
-                    </tr>
-                  ))}
+                      </tr>
+                    )
+                  })}
                 </tbody>
               </table>
             </div>
@@ -935,23 +1310,27 @@ function WorkspaceTransactionsPage() {
           {pageCount > 1 ? (
             <nav aria-label={labels.title} className="mt-4 flex flex-wrap items-center gap-4">
               {page > 1 ? (
-                <a
+                <Link
                   className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}
-                  href={buildHref(basePath, search, { page: page - 1, details: undefined })}
+                  to="/workspaces/$workspaceId/transactions"
+                  params={{ workspaceId: String(workspaceId) }}
+                  search={searchFor(search, { page: page - 1, details: undefined })}
                 >
                   {labels.previous}
-                </a>
+                </Link>
               ) : null}
               <span className="text-sm">
                 {page} / {pageCount}
               </span>
               {page < pageCount ? (
-                <a
+                <Link
                   className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}
-                  href={buildHref(basePath, search, { page: page + 1, details: undefined })}
+                  to="/workspaces/$workspaceId/transactions"
+                  params={{ workspaceId: String(workspaceId) }}
+                  search={searchFor(search, { page: page + 1, details: undefined })}
                 >
                   {labels.next}
-                </a>
+                </Link>
               ) : null}
             </nav>
           ) : null}
@@ -969,12 +1348,14 @@ function WorkspaceTransactionsPage() {
               <h2 id="txn-detail-title" className="text-lg font-semibold">
                 {labels.detailsActions}
               </h2>
-              <a
+              <Link
                 className="text-primary underline underline-offset-4 hover:text-primary/80 min-h-11 content-center"
-                href={buildHref(basePath, search, { details: undefined })}
+                to="/workspaces/$workspaceId/transactions"
+                params={{ workspaceId: String(workspaceId) }}
+                search={searchFor(search, { details: undefined })}
               >
                 {labels.closeDetails}
-              </a>
+              </Link>
             </div>
             <dl className="grid gap-2 sm:grid-cols-2">
               <div>
@@ -1045,68 +1426,52 @@ function WorkspaceTransactionsPage() {
             {txns.detailSource ? (
               <p className="mt-3 text-sm">
                 {detail.replacesEntryId ? labels.originalReplacement : labels.originalRefund}:{' '}
-                <a
+                <Link
                   className="text-primary underline underline-offset-4 hover:text-primary/80"
-                  href={buildHref(basePath, search, { details: txns.detailSource.id })}
+                  to="/workspaces/$workspaceId/transactions"
+                  params={{ workspaceId: String(workspaceId) }}
+                  search={searchFor(search, { details: txns.detailSource.id })}
                 >
                   {txns.detailSource.description || txns.detailSource.id}
-                </a>{' '}
+                </Link>{' '}
                 ({txns.detailSource.amountFormatted})
               </p>
             ) : null}
 
             <div className="mt-4 flex flex-col gap-4">
               {txns.canCreate && detail.direction === 'in' && !detail.voidedAt ? (
-                <form method="post" action={basePath} onSubmit={(event) => { event.preventDefault(); prefillRefund(detail) }}>
-                  <input type="hidden" name="csrf" value={csrfToken} />
-                  <input type="hidden" name="action" value="refund" />
-                  <input type="hidden" name="entryId" value={detail.id} />
-                  <button type="submit" className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-full sm:w-auto' })}>{labels.refundAction}</button>
-                </form>
+                <CorrectionPrefillForm
+                  action="refund"
+                  entryId={detail.id}
+                  csrfToken={csrfToken}
+                  basePath={basePath}
+                  label={labels.refundAction}
+                  onPrefill={() => prefillRefund(detail)}
+                />
               ) : null}
               {txns.canCreate && detail.voidedAt ? (
-                <form method="post" action={basePath} onSubmit={(event) => { event.preventDefault(); prefillReplace(detail) }}>
-                  <input type="hidden" name="csrf" value={csrfToken} />
-                  <input type="hidden" name="action" value="replace" />
-                  <input type="hidden" name="entryId" value={detail.id} />
-                  <button type="submit" className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-full sm:w-auto' })}>{labels.replaceAction}</button>
-                </form>
+                <CorrectionPrefillForm
+                  action="replace"
+                  entryId={detail.id}
+                  csrfToken={csrfToken}
+                  basePath={basePath}
+                  label={labels.replaceAction}
+                  onPrefill={() => prefillReplace(detail)}
+                />
               ) : null}
 
               {detail.canUpdate && !detail.voidedAt ? (
                 <div>
                   <h3 className="font-medium">{labels.currentValue}</h3>
-                  {editField(detail, 'description', labels.description, detail.description)}
-                  {editField(detail, 'amount', labels.amount, '')}
-                  {editField(detail, 'note', labels.note, detail.note)}
-                  {editField(detail, 'occurred_on', labels.date, detail.occurredOn)}
+                  <EditTransactionFieldForm key={`${detail.id}:description`} entry={detail} field="description" fieldLabel={labels.description} current={detail.description} csrfToken={csrfToken} submitLabel={labels.updateField} onUpdate={onUpdateField} />
+                  <EditTransactionFieldForm key={`${detail.id}:amount`} entry={detail} field="amount" fieldLabel={labels.amount} current="" csrfToken={csrfToken} submitLabel={labels.updateField} onUpdate={onUpdateField} />
+                  <EditTransactionFieldForm key={`${detail.id}:note`} entry={detail} field="note" fieldLabel={labels.note} current={detail.note} csrfToken={csrfToken} submitLabel={labels.updateField} onUpdate={onUpdateField} />
+                  <EditTransactionFieldForm key={`${detail.id}:occurred_on`} entry={detail} field="occurred_on" fieldLabel={labels.date} current={detail.occurredOn} csrfToken={csrfToken} submitLabel={labels.updateField} onUpdate={onUpdateField} />
                 </div>
               ) : null}
 
               {detail.canVoid && !detail.voidedAt ? (
-                <form method="post" onSubmit={(e) => void onVoid(e, detail)}>
-                  <input type="hidden" name="csrf" value={csrfToken} />
-                  <input type="hidden" name="action" value="void" />
-                  <input type="hidden" name="entryId" value={detail.id} />
-                  <input type="hidden" name="kind" value={correctionKind(detail)} />
-                  <p className="text-sm opacity-80">{labels.voidConfirm}</p>
-                  <label htmlFor={`void-reason-${detail.id}`} className="mt-2 block font-medium">
-                    {labels.voidReason}
-                  </label>
-                  <Input
-                    id={`void-reason-${detail.id}`}
-                    name="reason"
-                    type="text"
-                    className="mt-1 min-h-11 w-full max-w-md"
-                  />
-                  <label className="mt-3 flex min-h-11 items-center gap-2">
-                    <input type="checkbox" name="confirm_void" value="yes" required className="size-4 accent-primary" />
-                    <span>{labels.voidConfirm}</span>
-                  </label>
-                  <button type="submit" className={buttonVariants({ variant: 'destructive', className: 'mt-2 min-h-11 w-full sm:w-auto' })}>
-                    {labels.voidEntry}
-                  </button>
-                </form>
+                <VoidTransactionForm detail={detail} csrfToken={csrfToken} labels={labels} onVoid={onVoid} />
               ) : null}
             </div>
           </div>
@@ -1123,9 +1488,10 @@ function WorkspaceTransactionsPage() {
                 <button
                   type="button"
                   className="text-primary underline underline-offset-4 hover:text-primary/80"
-                  onClick={() =>
-                    setDraft({ ...formDraft, refundOfEntryId: '', replacesEntryId: '' })
-                  }
+                  onClick={() => {
+                    createForm.setFieldValue('refundOfEntryId', '')
+                    createForm.setFieldValue('replacesEntryId', '')
+                  }}
                 >
                   {labels.clearCorrection}
                 </button>
@@ -1137,172 +1503,194 @@ function WorkspaceTransactionsPage() {
                 <button
                   type="button"
                   className="text-primary underline underline-offset-4 hover:text-primary/80"
-                  onClick={() =>
-                    setDraft({ ...formDraft, refundOfEntryId: '', replacesEntryId: '' })
-                  }
+                  onClick={() => {
+                    createForm.setFieldValue('refundOfEntryId', '')
+                    createForm.setFieldValue('replacesEntryId', '')
+                  }}
                 >
                   {labels.clearCorrection}
                 </button>
               </p>
             ) : null}
-            <form method="post" action={basePath} onSubmit={(e) => void onCreate(e)} className="grid gap-4 sm:grid-cols-2">
+            <form method="post" action={basePath} onSubmit={(event) => { event.preventDefault(); void createForm.handleSubmit() }} className="grid gap-4 sm:grid-cols-2">
               <input type="hidden" name="csrf" value={csrfToken} />
               <input type="hidden" name="replacesEntryId" value={formDraft.replacesEntryId} />
               <input type="hidden" name="refundOfEntryId" value={formDraft.refundOfEntryId} />
               <div>
-                <label htmlFor="create-description" className="block font-medium">
-                  {labels.description}
-                </label>
-                <Input
-                  id="create-description"
-                  name="description"
-                  required
-                  value={formDraft.description}
-                  onChange={(e) => setDraft({ ...formDraft, description: e.target.value })}
-                  className={inputCls}
-                />
+                <createForm.AppField name="description">
+                  {(field) => (
+                    <field.TextField
+                      id="create-description"
+                      name="description"
+                      required
+                      label={labels.description}
+                      labelClassName="block font-medium"
+                      className={inputCls}
+                    />
+                  )}
+                </createForm.AppField>
               </div>
               <div>
-                <label htmlFor="create-direction" className="block font-medium">
-                  {labels.direction}
-                </label>
-                <NativeSelect
-                  id="create-direction"
-                  name="direction"
-                  required
-                  value={formDraft.direction}
-                  onChange={(e) => setDraft({ ...formDraft, direction: e.target.value })}
-                  className={selectCls}
-                >
-                  <option value="in">{labels.moneyIn}</option>
-                  <option value="out">{labels.moneyOut}</option>
-                </NativeSelect>
+                <createForm.AppField name="direction">
+                  {(field) => (
+                    <field.NativeSelectField
+                      id="create-direction"
+                      name="direction"
+                      required
+                      label={labels.direction}
+                      labelClassName="block font-medium"
+                      className={selectCls}
+                    >
+                      <option value="in">{labels.moneyIn}</option>
+                      <option value="out">{labels.moneyOut}</option>
+                    </field.NativeSelectField>
+                  )}
+                </createForm.AppField>
               </div>
               <div>
-                <label htmlFor="create-amount" className="block font-medium">
-                  {formDraft.amountMode === 'minor' ? labels.amountMinor : labels.amountDecimal}
-                </label>
-                <Input
-                  id="create-amount"
-                  name="amount"
-                  required
-                  inputMode="decimal"
-                  value={formDraft.amount}
-                  onChange={(e) => setDraft({ ...formDraft, amount: e.target.value })}
-                  className={inputCls}
-                />
-                <p className="mt-1 text-sm opacity-80">{labels.amountHelp}</p>
+                <createForm.AppField name="amount">
+                  {(field) => (
+                    <field.TextField
+                      id="create-amount"
+                      name="amount"
+                      required
+                      inputMode="decimal"
+                      label={formDraft.amountMode === 'minor' ? labels.amountMinor : labels.amountDecimal}
+                      labelClassName="block font-medium"
+                      help={labels.amountHelp}
+                      helpClassName="mt-1 text-sm opacity-80"
+                      className={inputCls}
+                    />
+                  )}
+                </createForm.AppField>
               </div>
               <div>
-                <label htmlFor="create-amount-mode" className="block font-medium">
-                  {labels.amountFormat}
-                </label>
-                <NativeSelect
-                  id="create-amount-mode"
-                  name="amountMode"
-                  value={formDraft.amountMode}
-                  onChange={(e) => setDraft({ ...formDraft, amountMode: e.target.value })}
-                  className={selectCls}
-                >
-                  <option value="decimal">{labels.amountDecimal}</option>
-                  <option value="minor">{labels.amountMinor}</option>
-                </NativeSelect>
+                <createForm.AppField name="amountMode">
+                  {(field) => (
+                    <field.NativeSelectField
+                      id="create-amount-mode"
+                      name="amountMode"
+                      label={labels.amountFormat}
+                      labelClassName="block font-medium"
+                      className={selectCls}
+                    >
+                      <option value="decimal">{labels.amountDecimal}</option>
+                      <option value="minor">{labels.amountMinor}</option>
+                    </field.NativeSelectField>
+                  )}
+                </createForm.AppField>
               </div>
+              {usableCurrencies.length > 0 ? (
               <div>
-                <label htmlFor="create-currency" className="block font-medium">
-                  {labels.currency}
-                </label>
-                <NativeSelect
-                  id="create-currency"
-                  name="currency"
-                  required
-                  value={formDraft.currency}
-                  onChange={(e) => setDraft({ ...formDraft, currency: e.target.value })}
-                  className={selectCls}
-                >
-                  {usableCurrencies.map((c) => (
-                    <option key={c.code} value={c.code}>
-                      {c.code}
-                    </option>
-                  ))}
-                </NativeSelect>
+                <createForm.AppField name="currency">
+                  {(field) => (
+                    <field.NativeSelectField
+                      id="create-currency"
+                      name="currency"
+                      required
+                      label={labels.currency}
+                      labelClassName="block font-medium"
+                      className={selectCls}
+                    >
+                      {usableCurrencies.map((c) => (
+                        <option key={c.code} value={c.code}>
+                          {c.code}
+                        </option>
+                      ))}
+                    </field.NativeSelectField>
+                  )}
+                </createForm.AppField>
               </div>
+              ) : (
+                <input type="hidden" name="currency" value={formDraft.currency} />
+              )}
+              {methods.some((m) => m.enabled) ? (
               <div>
-                <label htmlFor="create-method" className="block font-medium">
-                  {labels.method}
-                </label>
-                <NativeSelect
-                  id="create-method"
-                  name="paymentMethod"
-                  required
-                  value={formDraft.paymentMethod}
-                  onChange={(e) => setDraft({ ...formDraft, paymentMethod: e.target.value })}
-                  className={selectCls}
-                >
-                  <option value="">{labels.chooseMethod}</option>
-                  {methods
-                    .filter((m) => m.enabled)
-                    .map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {methodLabel(labels, m)}
-                      </option>
-                    ))}
-                </NativeSelect>
+                <createForm.AppField name="paymentMethod">
+                  {(field) => (
+                    <field.NativeSelectField
+                      id="create-method"
+                      name="paymentMethod"
+                      required
+                      label={labels.method}
+                      labelClassName="block font-medium"
+                      className={selectCls}
+                    >
+                      <option value="">{labels.chooseMethod}</option>
+                      {methods
+                        .filter((m) => m.enabled)
+                        .map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {methodLabel(labels, m)}
+                          </option>
+                        ))}
+                    </field.NativeSelectField>
+                  )}
+                </createForm.AppField>
               </div>
+              ) : (
+                <input type="hidden" name="paymentMethod" value={formDraft.paymentMethod} />
+              )}
               <div>
-                <label htmlFor="create-date" className="block font-medium">
-                  {labels.date}
-                </label>
-                <Input
-                  id="create-date"
-                  name="occurredOn"
-                  type="date"
-                  required
-                  value={formDraft.occurredOn}
-                  onChange={(e) => setDraft({ ...formDraft, occurredOn: e.target.value })}
-                  className={inputCls}
-                />
+                <createForm.AppField name="occurredOn">
+                  {(field) => (
+                    <field.TextField
+                      id="create-date"
+                      name="occurredOn"
+                      type="date"
+                      required
+                      label={labels.date}
+                      labelClassName="block font-medium"
+                      className={inputCls}
+                    />
+                  )}
+                </createForm.AppField>
               </div>
+              {activeCategories.length > 0 ? (
               <div>
-                <label htmlFor="create-category" className="block font-medium">
-                  {labels.category}
-                </label>
-                <NativeSelect
-                  id="create-category"
-                  name="categoryId"
-                  value={formDraft.categoryId}
-                  onChange={(e) => setDraft({ ...formDraft, categoryId: e.target.value })}
-                  className={selectCls}
-                >
-                  <option value="">{labels.noCategory}</option>
-                  {activeCategories.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </NativeSelect>
-                {formDraft.direction === 'in' ? (
-                  <p className="mt-1 text-sm opacity-80">{labels.categoryDirection}</p>
-                ) : null}
+                <createForm.AppField name="categoryId">
+                  {(field) => (
+                    <field.NativeSelectField
+                      id="create-category"
+                      name="categoryId"
+                      label={labels.category}
+                      labelClassName="block font-medium"
+                      help={formDraft.direction === 'in' ? labels.categoryDirection : undefined}
+                      helpClassName="mt-1 text-sm opacity-80"
+                      className={selectCls}
+                    >
+                      <option value="">{labels.noCategory}</option>
+                      {activeCategories.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </field.NativeSelectField>
+                  )}
+                </createForm.AppField>
               </div>
+              ) : formDraft.categoryId ? (
+                <input type="hidden" name="categoryId" value={formDraft.categoryId} />
+              ) : null}
               <div>
-                <label htmlFor="create-client" className="block font-medium">
-                  {labels.client}
-                </label>
-                <NativeSelect
-                  id="create-client"
-                  name="clientId"
-                  value={formDraft.clientId}
-                  onChange={(e) => setDraft({ ...formDraft, clientId: e.target.value })}
-                  className={selectCls}
-                >
-                  <option value="">{labels.noClient}</option>
-                  {txns.clientOptions.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </NativeSelect>
+                <createForm.AppField name="clientId">
+                  {(field) => (
+                    <field.NativeSelectField
+                      id="create-client"
+                      name="clientId"
+                      label={labels.client}
+                      labelClassName="block font-medium"
+                      className={selectCls}
+                    >
+                      <option value="">{labels.noClient}</option>
+                      {txns.clientOptions.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </field.NativeSelectField>
+                  )}
+                </createForm.AppField>
                 <div className="mt-2 flex gap-2">
                   <Input
                     aria-label={labels.searchClients}
@@ -1335,21 +1723,22 @@ function WorkspaceTransactionsPage() {
                 </div>
               </div>
               <div>
-                <label htmlFor="create-note" className="block font-medium">
-                  {labels.note}
-                </label>
-                <Input
-                  id="create-note"
-                  name="note"
-                  value={formDraft.note}
-                  onChange={(e) => setDraft({ ...formDraft, note: e.target.value })}
-                  className={inputCls}
-                />
+                <createForm.AppField name="note">
+                  {(field) => (
+                    <field.TextField
+                      id="create-note"
+                      name="note"
+                      label={labels.note}
+                      labelClassName="block font-medium"
+                      className={inputCls}
+                    />
+                  )}
+                </createForm.AppField>
               </div>
               <div className="sm:col-span-2">
-                <button type="submit" className={buttonVariants({ variant: 'default', className: 'min-h-11 w-full sm:w-auto' })}>
+                <createForm.SubmitButton className="min-h-11 w-full sm:w-auto">
                   {labels.create}
-                </button>
+                </createForm.SubmitButton>
               </div>
             </form>
           </div>

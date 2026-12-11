@@ -1,5 +1,6 @@
-import { createFileRoute, getRouteApi, redirect } from '@tanstack/react-router'
-import { loadClientWriteResult } from '../../../../server/client-write-result'
+import { createFileRoute, getRouteApi, Link, redirect } from '@tanstack/react-router'
+import { useQuery, type QueryClient } from '@tanstack/react-query'
+import { clientWriteResultOptions } from '../../../../server/client-write-result'
 
 type Locale = 'en' | 'es'
 
@@ -21,22 +22,30 @@ const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/workspaces/$workspaceId/clients/result')({
   head: () => ({ meta: [{ title: 'The request was processed.' }] }),
-  loader: ({ params }) => {
+  loader: async ({ params, context }: { params: { workspaceId: string }; context: { queryClient: QueryClient } }) => {
     const workspaceId = Number(params.workspaceId)
     const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/clients/result`
-    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return Promise.resolve({ status: 'denied' as const })
-    return loadClientWriteResult({ data: { workspaceId } }).then((result) => {
-      if (result.status === 'signed-out') {
-        throw redirect({ href: `/login?return_to=${encodeURIComponent(returnTo)}` })
-      }
-      return result
-    })
+    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return { status: 'denied' as const }
+    // QUERY-17: critical page data, await (no .catch noop); failure propagates to error boundary as before.
+    const result = await context.queryClient.query(clientWriteResultOptions({ workspaceId }))
+    if (result.status === 'signed-out') {
+      throw redirect({ href: `/login?return_to=${encodeURIComponent(returnTo)}` })
+    }
+    return result
   },
   component: ClientWriteResultPage,
 })
 
 function ClientWriteResultPage() {
-  const data = Route.useLoaderData()
+  const loaderData = Route.useLoaderData()
+  const { workspaceId: workspaceIdParam } = Route.useParams()
+  // QUERY-08 (this route): same options the loader prefetched; loader data is only pre-hydration fallback. Invalid ids never prefetched, never query them; loader-provided denied renders as before.
+  const routeWorkspaceId = Number(workspaceIdParam)
+  const { data: queryData } = useQuery({
+    ...clientWriteResultOptions({ workspaceId: routeWorkspaceId }),
+    enabled: Number.isInteger(routeWorkspaceId) && routeWorkspaceId > 0,
+  })
+  const data = queryData ?? loaderData
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
@@ -58,9 +67,9 @@ function ClientWriteResultPage() {
     <div>
       <h1 className="text-2xl font-bold">{labels.processed}</h1>
       <p className="mt-4">
-        <a className="underline underline-offset-2" href="/">
+        <Link className="underline underline-offset-2" to="/">
           {labels.home}
-        </a>
+        </Link>
       </p>
     </div>
   )

@@ -1,6 +1,14 @@
-import { createFileRoute, getRouteApi } from '@tanstack/react-router'
-import { loadWorkspaceAuditHistory } from '../../../../server/audit-history'
+import { createFileRoute, getRouteApi, Link } from '@tanstack/react-router'
+import { useSuspenseQuery } from '@tanstack/react-query'
+import { tableFeatures, useTable, type ColumnDef } from '@tanstack/react-table'
+import { workspaceAuditHistoryOptions, type WorkspaceAuditHistoryView } from '../../../../server/audit-history'
 import type { AuditHistoryEvent } from '../../../../server/private-ui-types'
+
+// TABLE-26 core-only: capped at 100 recent events, no search params for
+// sort/page/filter exist, so no optional features (and no client row
+// models beyond the core model) are registered.
+const auditTableFeatures = tableFeatures({})
+type AuditTableFeatures = typeof auditTableFeatures
 
 type Locale = 'en' | 'es'
 
@@ -61,11 +69,28 @@ const LABELS: Record<Locale, Record<string, string>> = {
 
 const rootApi = getRouteApi('__root__')
 
+// ROUTER-16 pattern (catalog/transactions): outlet-local skeleton; the root
+// AppShell chrome stays mounted while this route's loader/suspense settles.
+function RoutePending() {
+  return (
+    <div aria-busy="true" className="mx-auto max-w-xl p-6">
+      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <span className="sr-only">Loading…</span>
+    </div>
+  )
+}
+
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/audit')({
-  loader: ({ params }) => {
+  pendingComponent: RoutePending,
+  loader: async ({ params, context }) => {
     const workspaceId = Number(params.workspaceId)
-    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return Promise.resolve({ status: 'denied' as const })
-    return loadWorkspaceAuditHistory({ data: { workspaceId } })
+    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return { status: 'denied' as const, events: [] }
+    // QUERY-17: audit history is critical page data, so await (no .catch
+    // noop); a failed load propagates to the error boundary as before.
+    // Loader input is { workspaceId } only — no validateSearch, filters,
+    // or page — so workspaceId is the complete query identity.
+    return context.queryClient.query(workspaceAuditHistoryOptions({ workspaceId }))
   },
   component: WorkspaceAuditHistoryPage,
 })
@@ -92,17 +117,121 @@ function formatAuditTime(value: string, locale: Locale): string {
 }
 
 function WorkspaceAuditHistoryPage() {
-  const data = Route.useLoaderData()
+  const loaderData = Route.useLoaderData()
+  const params = Route.useParams()
+  const routeWorkspaceId = Number(params.workspaceId)
+  // QUERY-10: useSuspenseQuery has no `enabled`, so the invalid-id case
+  // (never prefetched by the loader) branches to the loader-provided
+  // denied view here instead of querying. Valid ids render via the
+  // suspense child below, whose options the loader already prefetched
+  // through queryClient.query: on SSR the dehydrated cache entry is
+  // present before hydration and on client navigation the loader awaits
+  // the same entry before this component commits, so the suspense read
+  // resolves synchronously in both paths (no hydration suspend, no
+  // mismatch; select derives the identical view on server and client).
+  // signed-out/denied/unavailable arrive as resolved values, not thrown
+  // errors, so they keep their existing fallback renders below; only a
+  // failed load throws, to the same error boundary as the loader await.
+  if (!Number.isInteger(routeWorkspaceId) || routeWorkspaceId <= 0) {
+    return <AuditHistoryView data={loaderData} />
+  }
+  return <AuditHistorySuspense workspaceId={routeWorkspaceId} />
+}
+
+function AuditHistorySuspense({ workspaceId }: { workspaceId: number }) {
+  const { data } = useSuspenseQuery(workspaceAuditHistoryOptions({ workspaceId }))
+  return <AuditHistoryView data={data} />
+}
+
+function AuditHistoryView({ data }: { data: WorkspaceAuditHistoryView }) {
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
+  const events = data.events
+
+  function actorLabel(event: AuditHistoryEvent): string {
+    if (event.actorUserId > 0) return event.actorEmail !== '' ? event.actorEmail : String(event.actorUserId)
+    return labels.unknownActor
+  }
+
+  function outcomeLabel(event: AuditHistoryEvent): string {
+    if (event.outcome === 'success') return labels.outcomeSuccess
+    if (event.outcome === 'failure') return labels.outcomeFailure
+    return event.outcome
+  }
+
+  const auditColumns: ColumnDef<AuditTableFeatures, AuditHistoryEvent>[] = [
+    {
+      id: 'time',
+      header: labels.time,
+      accessorFn: (event) => event.createdAt,
+      cell: ({ row }) => formatAuditTime(row.original.createdAt, locale),
+    },
+    {
+      id: 'event',
+      header: labels.event,
+      accessorFn: (event) => event.eventType,
+      cell: ({ row }) => <code>{row.original.eventType}</code>,
+    },
+    {
+      id: 'actor',
+      header: labels.actor,
+      accessorFn: (event) => event.actorUserId,
+      cell: ({ row }) =>
+        row.original.actorUserId > 0 && row.original.actorEmail === ''
+          ? <code>{actorLabel(row.original)}</code>
+          : actorLabel(row.original),
+    },
+    {
+      id: 'authMethod',
+      header: labels.authMethod,
+      accessorFn: (event) => event.authMethod,
+      cell: ({ row }) => <code>{row.original.authMethod}</code>,
+    },
+    {
+      id: 'action',
+      header: labels.action,
+      accessorFn: (event) => event.action,
+      cell: ({ row }) => (
+        <>
+          <code>{row.original.action}</code>
+          {row.original.categoryName !== '' ? <p>{labels.categoryName}: {row.original.categoryName}</p> : null}
+          {row.original.categoryPreviousName !== '' && row.original.categoryNewName !== '' ? (
+            <>
+              <p>{labels.categoryBefore}: {row.original.categoryPreviousName}</p>
+              <p>{labels.categoryAfter}: {row.original.categoryNewName}</p>
+            </>
+          ) : null}
+        </>
+      ),
+    },
+    {
+      id: 'outcome',
+      header: labels.outcome,
+      accessorFn: (event) => event.outcome,
+      cell: ({ row }) => outcomeLabel(row.original),
+    },
+    {
+      id: 'target',
+      header: labels.target,
+      accessorFn: (event) => event.targetType,
+      cell: ({ row }) => (
+        <>
+          <code>{row.original.targetType}</code>
+          {row.original.targetLabel !== '' ? <code> {row.original.targetLabel}</code> : null}
+        </>
+      ),
+    },
+  ]
+
+  const table = useTable({ features: auditTableFeatures, columns: auditColumns, data: events })
 
   if (data.status === 'signed-out') {
     return (
       <main>
         <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
         <p className="mt-2">
-          <a className="cursor-pointer underline" href="/">{labels.home}</a>
+          <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
         </p>
       </main>
     )
@@ -114,19 +243,6 @@ function WorkspaceAuditHistoryPage() {
         <p className="mt-2">{data.status === 'denied' ? labels.deniedBody : labels.unavailableBody}</p>
       </main>
     )
-  }
-
-  const events = data.audit.events
-
-  function actorLabel(event: AuditHistoryEvent): string {
-    if (event.actorUserId > 0) return event.actorEmail !== '' ? event.actorEmail : String(event.actorUserId)
-    return labels.unknownActor
-  }
-
-  function outcomeLabel(event: AuditHistoryEvent): string {
-    if (event.outcome === 'success') return labels.outcomeSuccess
-    if (event.outcome === 'failure') return labels.outcomeFailure
-    return event.outcome
   }
 
   return (
@@ -148,43 +264,29 @@ function WorkspaceAuditHistoryPage() {
               <caption className="sr-only">{labels.title}</caption>
               <thead>
                 <tr>
-                  <th scope="col">{labels.time}</th>
-                  <th scope="col">{labels.event}</th>
-                  <th scope="col">{labels.actor}</th>
-                  <th scope="col">{labels.authMethod}</th>
-                  <th scope="col">{labels.action}</th>
-                  <th scope="col">{labels.outcome}</th>
-                  <th scope="col">{labels.target}</th>
+                  {table.getHeaderGroups()[0]?.headers.map((header) => (
+                    <th key={header.id} scope="col">
+                      <table.FlexRender header={header} />
+                    </th>
+                  ))}
                 </tr>
               </thead>
               <tbody>
-                {events.map((event, index) => (
-                  <tr key={`${event.createdAt}-${event.eventType}-${index}`}>
-                    <td>{formatAuditTime(event.createdAt, locale)}</td>
-                    <td className="max-w-64 whitespace-normal wrap-anywhere"><code>{event.eventType}</code></td>
-                    <td className="max-w-64 whitespace-normal wrap-anywhere">
-                      {event.actorUserId > 0 && event.actorEmail === ''
-                        ? <code>{actorLabel(event)}</code>
-                        : actorLabel(event)}
-                    </td>
-                    <td className="max-w-64 whitespace-normal wrap-anywhere"><code>{event.authMethod}</code></td>
-                    <td className="max-w-64 whitespace-normal wrap-anywhere">
-                      <code>{event.action}</code>
-                      {event.categoryName !== '' ? <p>{labels.categoryName}: {event.categoryName}</p> : null}
-                      {event.categoryPreviousName !== '' && event.categoryNewName !== '' ? (
-                        <>
-                          <p>{labels.categoryBefore}: {event.categoryPreviousName}</p>
-                          <p>{labels.categoryAfter}: {event.categoryNewName}</p>
-                        </>
-                      ) : null}
-                    </td>
-                    <td className="max-w-64 whitespace-normal wrap-anywhere">{outcomeLabel(event)}</td>
-                    <td className="max-w-64 whitespace-normal wrap-anywhere">
-                      <code>{event.targetType}</code>
-                      {event.targetLabel !== '' ? <code> {event.targetLabel}</code> : null}
-                    </td>
-                  </tr>
-                ))}
+                {table.getRowModel().rows.map((row, index) => {
+                  const event = row.original
+                  return (
+                    <tr key={`${event.createdAt}-${event.eventType}-${index}`}>
+                      {row.getAllCells().map((cell) => (
+                        <td
+                          key={cell.id}
+                          className={cell.column.id === 'time' ? undefined : 'max-w-64 whitespace-normal wrap-anywhere'}
+                        >
+                          <table.FlexRender cell={cell} />
+                        </td>
+                      ))}
+                    </tr>
+                  )
+                })}
               </tbody>
             </table>
           </div>

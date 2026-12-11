@@ -1,21 +1,20 @@
 import { createServerFn } from '@tanstack/react-start'
-import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
+import { queryOptions } from '@tanstack/react-query'
 import type { AccountContext, AccountUser, Problem, SetAccountLocaleRequest, UpdateAccountRequest, UpdateNotificationPreferenceRequest } from './private-ui-types'
 import { privateUIFetch, readProblem } from './private-ui'
+import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
 export type AccountLoadResult =
   | { status: 'ok'; account: AccountContext; csrf: string | null }
   | { status: 'signed-out' }
 
-export const loadAccount = createServerFn({ method: 'GET' }).handler(async (): Promise<AccountLoadResult> => {
-  setResponseHeader('Cache-Control', 'private, no-store')
-  const cookies = getCookies()
+export const loadAccount = createServerFn({ method: 'GET' }).middleware([sessionMiddleware]).handler(async ({ context }): Promise<AccountLoadResult> => {
   const response = await privateUIFetch({
     path: '/_internal/ui/v1/account',
     method: 'GET',
-    session: cookies['__Host-session'],
-    requestId: getRequestHeader('x-request-id'),
+    session: context.session,
+    requestId: context.requestId,
   })
   if (response.status === 401) {
     clearSessionCookies()
@@ -28,24 +27,39 @@ export const loadAccount = createServerFn({ method: 'GET' }).handler(async (): P
   return {
     status: 'ok',
     account: (await response.json()) as AccountContext,
-    csrf: cookies['__Host-csrf'] ?? null,
+    csrf: context.csrfCookie,
   }
 })
 
+// QUERY-07/08/14/17: shared key+fn for loader prefetch and component
+// useQuery. loadAccount takes no input (session comes from server-side
+// middleware), so resource identity alone is the complete key — shared by
+// /account and /account/language. Key holds no session/CSRF/token values.
+// GET read; the 401 cookie clear is idempotent, so a staleTime:0 refetch
+// is safe (no one-time consumption).
+export function accountOptions() {
+  return queryOptions({
+    // staleTime 0: loader prefetches carry authorized data; never serve the
+    // router-wide 60s cache across navigations (signed-out must bite).
+    staleTime: 0,
+    queryKey: ['account'] as const,
+    queryFn: () => loadAccount(),
+  })
+}
+
 export type UpdateAccountResult = { status: number; user: AccountUser | null; problem: Problem | null }
 
-export const updateAccountProfile = createServerFn({ method: 'POST' })
+export const updateAccountProfile = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: UpdateAccountRequest & { csrf: string }) => input)
-  .handler(async ({ data }): Promise<UpdateAccountResult> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
+  .handler(async ({ data, context }): Promise<UpdateAccountResult> => {
     const { csrf, ...body } = data
     const response = await privateUIFetch({
       path: '/_internal/ui/v1/account',
       method: 'PATCH',
-      session: getCookies()['__Host-session'],
+      session: context.session,
       csrf,
-      origin: getRequestHeader('origin'),
-      requestId: getRequestHeader('x-request-id'),
+      origin: context.origin,
+      requestId: context.requestId,
       body: JSON.stringify(body),
     })
     if (response.status === 401) clearSessionCookies()
@@ -55,18 +69,17 @@ export const updateAccountProfile = createServerFn({ method: 'POST' })
 
 export type UpdateNotificationPreferenceResult = { status: number; problem: Problem | null }
 
-export const updateNotificationPreference = createServerFn({ method: 'POST' })
+export const updateNotificationPreference = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: UpdateNotificationPreferenceRequest & { csrf: string }) => input)
-  .handler(async ({ data }): Promise<UpdateNotificationPreferenceResult> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
+  .handler(async ({ data, context }): Promise<UpdateNotificationPreferenceResult> => {
     const { csrf, ...body } = data
     const response = await privateUIFetch({
       path: '/_internal/ui/v1/account/notification-preferences',
       method: 'PATCH',
-      session: getCookies()['__Host-session'],
+      session: context.session,
       csrf,
-      origin: getRequestHeader('origin'),
-      requestId: getRequestHeader('x-request-id'),
+      origin: context.origin,
+      requestId: context.requestId,
       body: JSON.stringify(body),
     })
     if (response.status === 401) clearSessionCookies()
@@ -75,18 +88,17 @@ export const updateNotificationPreference = createServerFn({ method: 'POST' })
 
 export type UpdateAccountLocaleResult = { status: number; problem: Problem | null }
 
-export const updateAccountLocale = createServerFn({ method: 'POST' })
+export const updateAccountLocale = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: SetAccountLocaleRequest & { csrf: string }) => input)
-  .handler(async ({ data }): Promise<UpdateAccountLocaleResult> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
+  .handler(async ({ data, context }): Promise<UpdateAccountLocaleResult> => {
     const { csrf, ...body } = data
     const response = await privateUIFetch({
       path: '/_internal/ui/v1/account/locale',
       method: 'PATCH',
-      session: getCookies()['__Host-session'],
+      session: context.session,
       csrf,
-      origin: getRequestHeader('origin'),
-      requestId: getRequestHeader('x-request-id'),
+      origin: context.origin,
+      requestId: context.requestId,
       body: JSON.stringify(body),
     })
     if (response.status === 401) clearSessionCookies()

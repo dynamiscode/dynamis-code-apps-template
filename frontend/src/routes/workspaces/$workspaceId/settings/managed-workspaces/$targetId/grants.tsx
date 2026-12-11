@@ -1,11 +1,12 @@
 import { Alert } from '../../../../../../components/ui/alert'
-import { Checkbox } from '../../../../../../components/ui/checkbox'
 import { Button } from '../../../../../../components/ui/button'
 import { useEffect, useRef, useState } from 'react'
-import type { FormEvent } from 'react'
-import { createFileRoute, getRouteApi, useRouter } from '@tanstack/react-router'
+import { useSelector } from '@tanstack/react-form'
+import { useAppForm } from '../../../../../../lib/app-form'
+import { createFileRoute, getRouteApi, Link, useRouter } from '@tanstack/react-router'
 import type { ManagementGrants, ManagementRight } from '../../../../../../server/private-ui-types'
-import { applyManagedGrants, loadManagedGrants, previewManagedGrants } from '../../../../../../server/managed-grants'
+import { useQuery } from '@tanstack/react-query'
+import { applyManagedGrants, managedGrantsOptions, previewManagedGrants } from '../../../../../../server/managed-grants'
 import { handleManagedControlsForm } from '../../../../../../server/managed-controls-form'
 
 type Locale = 'en' | 'es'
@@ -88,13 +89,14 @@ const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/managed-workspaces/$targetId/grants')({
   server: { handlers: { POST: ({ request, params }) => handleManagedControlsForm(request, params.workspaceId, params.targetId, 'grants') } },
-  loader: ({ params }) => {
+  loader: async ({ params, context }) => {
     const workspaceId = Number(params.workspaceId)
     const targetId = Number(params.targetId)
     if (!Number.isInteger(workspaceId) || workspaceId <= 0 || !Number.isInteger(targetId) || targetId <= 0) {
-      return Promise.resolve({ status: 'invalid-target' as const })
+      return { status: 'invalid-target' as const }
     }
-    return loadManagedGrants({ data: { workspaceId, targetId } })
+    // QUERY-17: critical page data, await (no .catch noop).
+    return context.queryClient.query(managedGrantsOptions({ workspaceId, targetId }))
   },
   component: ManagedGrantsPage,
 })
@@ -109,6 +111,12 @@ const expands = (draft: ManagementGrants, current: ManagementGrants): boolean =>
 
 const emptyGrants = (g: ManagementGrants): boolean =>
   CATEGORIES.every((c) => !g[c].exercise && !g[c].delegate)
+
+const EMPTY_GRANTS: ManagementGrants = {
+  limits: { exercise: false, delegate: false },
+  features: { exercise: false, delegate: false },
+  connections: { exercise: false, delegate: false },
+}
 
 function GrantsSummary({ labels, grants }: { labels: Labels; grants: ManagementGrants }) {
   if (emptyGrants(grants)) return <p>{labels.none}</p>
@@ -143,21 +151,24 @@ function rightDifference(labels: Labels, title: string, before: ManagementRight,
 }
 
 function ManagedGrantsPage() {
-  const data = Route.useLoaderData()
+  const loaderData = Route.useLoaderData()
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
   const params = Route.useParams()
   const workspaceId = Number(params.workspaceId)
   const targetId = Number(params.targetId)
+  const { data: queryData } = useQuery({
+    ...managedGrantsOptions({ workspaceId, targetId }),
+    enabled: Number.isInteger(workspaceId) && workspaceId > 0 && Number.isInteger(targetId) && targetId > 0,
+  })
+  const data = queryData ?? loaderData
   const router = useRouter()
 
-  const [draft, setDraft] = useState<ManagementGrants | null>(null)
   const [reviewToken, setReviewToken] = useState<string | null>(null)
   const [impact, setImpact] = useState<ManagementGrants | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
   const errorRef = useRef<HTMLDivElement>(null)
   const reviewRef = useRef<HTMLElement>(null)
 
@@ -168,9 +179,69 @@ function ManagedGrantsPage() {
     if (reviewToken) reviewRef.current?.focus()
   }, [reviewToken])
 
-  const revision = data.status === 'ok' ? data.context.revision : null
+  const failWith = (code: string | undefined) => {
+    setReviewToken(null)
+    setImpact(null)
+    if (code === 'grants-stale') {
+      setError(labels.stale)
+      void router.invalidate()
+    } else {
+      setError(labels.failed)
+    }
+  }
+
+  const reviewForm = useAppForm({
+    defaultValues: data.status === 'ok' ? data.context.direct : EMPTY_GRANTS,
+    onSubmit: async ({ value }) => {
+      const csrf = data.status === 'ok' ? data.csrf : null
+      const revision = data.status === 'ok' ? data.context.revision : null
+      if (!csrf || revision === null) {
+        setError(labels.failed)
+        return
+      }
+      setError(null)
+      setNotice(null)
+      const outcome = await previewManagedGrants({
+        data: { workspaceId, targetId, revision, grants: value, csrf },
+      })
+      if (outcome.review) {
+        setImpact(outcome.review.impact)
+        setReviewToken(outcome.review.reviewToken)
+      } else {
+        failWith(outcome.problem?.code)
+      }
+    },
+  })
+  const applyForm = useAppForm({
+    defaultValues: { reviewToken: '' },
+    onSubmit: async ({ value }) => {
+      const csrf = data.status === 'ok' ? data.csrf : null
+      const revision = data.status === 'ok' ? data.context.revision : null
+      if (!value.reviewToken || !reviewToken || !csrf || revision === null) return
+      setError(null)
+      const outcome = await applyManagedGrants({
+        data: { workspaceId, targetId, revision, grants: reviewForm.state.values, reviewToken: value.reviewToken, csrf },
+      })
+      setReviewToken(null)
+      setImpact(null)
+      if (outcome.result) {
+        setNotice(outcome.result.status === 'pending-approval' ? labels.requested : labels.updated)
+        void router.invalidate()
+      } else {
+        failWith(outcome.problem?.code)
+      }
+    },
+  })
+  const submittingReview = useSelector(reviewForm.store, (state) => state.isSubmitting)
+  const submittingApply = useSelector(applyForm.store, (state) => state.isSubmitting)
+  const busy = submittingReview || submittingApply
+  const currentDraft = useSelector(reviewForm.store, (state) => state.values)
+
   useEffect(() => {
-    if (data.status === 'ok' && !reviewToken) setDraft(data.context.direct)
+    if (reviewToken) applyForm.setFieldValue('reviewToken', reviewToken)
+  }, [reviewToken])
+  useEffect(() => {
+    if (data.status === 'ok' && !reviewToken) reviewForm.reset(data.context.direct)
   }, [data, reviewToken])
 
   if (data.status === 'signed-out') {
@@ -178,7 +249,7 @@ function ManagedGrantsPage() {
       <main>
         <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
         <p className="mt-2">
-          <a className="cursor-pointer underline" href="/">{labels.home}</a>
+          <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
         </p>
       </main>
     )
@@ -190,7 +261,7 @@ function ManagedGrantsPage() {
         <h1 className="text-2xl font-bold">{invalid ? labels.invalidTarget : labels.denied}</h1>
         <p className="mt-2">{invalid ? labels.invalidTargetBody : labels.deniedBody}</p>
         <p className="mt-2">
-          <a className="cursor-pointer underline" href={`/workspaces/${workspaceId}/settings/managed-workspaces`}>{labels.managedTitle}</a>
+          <Link className="cursor-pointer underline" to="/workspaces/$workspaceId/settings/managed-workspaces" params={{ workspaceId: String(workspaceId) }}>{labels.managedTitle}</Link>
         </p>
       </main>
     )
@@ -200,7 +271,6 @@ function ManagedGrantsPage() {
   const csrf = data.csrf
   const formatDate = (value: string) =>
     new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value))
-  const currentDraft = draft ?? context.direct
   const reviewing = reviewToken !== null && impact !== null
   const draftExpands = expands(currentDraft, context.direct)
   const changeLabel = (action: string): string => {
@@ -214,69 +284,12 @@ function ManagedGrantsPage() {
     return key ? labels[key] : action
   }
 
-  const failWith = (code: string | undefined) => {
-    setReviewToken(null)
-    setImpact(null)
-    if (code === 'grants-stale') {
-      setError(labels.stale)
-      void router.invalidate()
-    } else {
-      setError(labels.failed)
-    }
-  }
-
-  const submitReview = async (event: FormEvent) => {
-    event.preventDefault()
-    if (!csrf || revision === null) {
-      setError(labels.failed)
-      return
-    }
-    setBusy(true)
-    setError(null)
-    setNotice(null)
-    try {
-      const outcome = await previewManagedGrants({
-        data: { workspaceId, targetId, revision, grants: currentDraft, csrf },
-      })
-      if (outcome.review) {
-        setImpact(outcome.review.impact)
-        setReviewToken(outcome.review.reviewToken)
-      } else {
-        failWith(outcome.problem?.code)
-      }
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const submitApply = async (event: FormEvent) => {
-    event.preventDefault()
-    if (!reviewToken || !csrf || revision === null) return
-    setBusy(true)
-    setError(null)
-    try {
-      const outcome = await applyManagedGrants({
-        data: { workspaceId, targetId, revision, grants: currentDraft, reviewToken, csrf },
-      })
-      setReviewToken(null)
-      setImpact(null)
-      if (outcome.result) {
-        setNotice(outcome.result.status === 'pending-approval' ? labels.requested : labels.updated)
-        void router.invalidate()
-      } else {
-        failWith(outcome.problem?.code)
-      }
-    } finally {
-      setBusy(false)
-    }
-  }
-
   return (
     <div className="flex flex-col gap-6">
       <header>
         <h1 tabIndex={-1} className="text-2xl font-bold outline-none">{labels.title}</h1>
         <p className="mt-2">
-          <a className="cursor-pointer underline" href={`/workspaces/${workspaceId}/settings/managed-workspaces`}>{labels.managedTitle}</a>
+          <Link className="cursor-pointer underline" to="/workspaces/$workspaceId/settings/managed-workspaces" params={{ workspaceId: String(workspaceId) }}>{labels.managedTitle}</Link>
         </p>
         <p className="mt-2">{labels.workspace.replace('{{workspace}}', context.targetName)}</p>
         <p className="mt-1">{labels.manager.replace('{{workspace}}', context.managingWorkspaceName)}</p>
@@ -384,7 +397,17 @@ function ManagedGrantsPage() {
                 </ul>
               </>
             )}
-            <form onSubmit={(event) => void submitApply(event)} className="mt-4">
+            <form method="post" onSubmit={(event) => { event.preventDefault(); void applyForm.handleSubmit() }} aria-busy={submittingApply} className="mt-4">
+              <input type="hidden" name="csrf" value={csrf ?? ''} />
+              <input type="hidden" name="revision" value={context.revision} />
+              {CATEGORIES.flatMap((category) =>
+                (['exercise', 'delegate'] as const)
+                  .filter((right) => currentDraft[category][right])
+                  .map((right) => <input key={`${category}.${right}`} type="hidden" name={`${category}.${right}`} value="on" />),
+              )}
+              <applyForm.AppField name="reviewToken">
+                {(field) => <input type="hidden" name="reviewToken" value={field.state.value} onChange={(event) => field.handleChange(event.target.value)} />}
+              </applyForm.AppField>
               <div className="flex flex-wrap gap-3">
                 <Button
                   type="button"
@@ -398,14 +421,14 @@ function ManagedGrantsPage() {
                 >
                   {labels.edit}
                 </Button>
-                <Button type="submit" className="min-h-11" disabled={busy}>
+                <applyForm.SubmitButton name="action" value="apply" className="min-h-11" disabled={busy}>
                   {labels.confirm}
-                </Button>
+                </applyForm.SubmitButton>
               </div>
             </form>
           </section>
         ) : (
-          <form method="post" onSubmit={(event) => void submitReview(event)} className="flex flex-col gap-4" aria-busy={busy}>
+          <form method="post" onSubmit={(event) => { event.preventDefault(); void reviewForm.handleSubmit() }} className="flex flex-col gap-4" aria-busy={busy}>
             <input type="hidden" name="csrf" value={csrf ?? ''} />
             <input type="hidden" name="revision" value={context.revision} />
             <fieldset className="grid gap-1">
@@ -414,43 +437,19 @@ function ManagedGrantsPage() {
               {CATEGORIES.map((category) => (
                 <fieldset key={category} className="grid gap-1">
                   <legend className="py-2 text-sm font-semibold">{labels[category]}</legend>
-                  <label className="flex min-h-11 items-center gap-2" htmlFor={`grants-${category}-exercise`}>
-                    <Checkbox
-                      id={`grants-${category}-exercise`}
-                      name={`${category}.exercise`}
-                      checked={currentDraft[category].exercise}
-                      disabled={busy}
-                      onChange={(event) =>
-                        setDraft((current) => ({
-                          ...(current ?? context.direct),
-                          [category]: { ...(current ?? context.direct)[category], exercise: event.target.checked },
-                        }))
-                      }
-                    />
-                    <span>{labels.exercise}</span>
-                  </label>
-                  <label className="flex min-h-11 items-center gap-2" htmlFor={`grants-${category}-delegate`}>
-                    <Checkbox
-                      id={`grants-${category}-delegate`}
-                      name={`${category}.delegate`}
-                      checked={currentDraft[category].delegate}
-                      disabled={busy}
-                      onChange={(event) =>
-                        setDraft((current) => ({
-                          ...(current ?? context.direct),
-                          [category]: { ...(current ?? context.direct)[category], delegate: event.target.checked },
-                        }))
-                      }
-                    />
-                    <span>{labels.delegate}</span>
-                  </label>
+                  <reviewForm.AppField name={`${category}.exercise`}>
+                    {(field) => <field.CheckboxField id={`grants-${category}-exercise`} label={labels.exercise} disabled={busy} />}
+                  </reviewForm.AppField>
+                  <reviewForm.AppField name={`${category}.delegate`}>
+                    {(field) => <field.CheckboxField id={`grants-${category}-delegate`} label={labels.delegate} disabled={busy} />}
+                  </reviewForm.AppField>
                 </fieldset>
               ))}
             </fieldset>
             <div>
-              <Button type="submit" className="min-h-11" disabled={busy}>
+              <reviewForm.SubmitButton className="min-h-11" disabled={busy}>
                 {labels.review}
-              </Button>
+              </reviewForm.SubmitButton>
             </div>
           </form>
         )

@@ -1,8 +1,12 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { createFileRoute, getRouteApi, redirect } from '@tanstack/react-router'
+import { useEffect, useRef, useState } from 'react'
+import { useSelector } from '@tanstack/react-form'
+import { createFileRoute, getRouteApi, Link, redirect } from '@tanstack/react-router'
+import { useQuery } from '@tanstack/react-query'
+import { z } from 'zod'
 import { Alert } from '../../components/ui/alert'
-import { Button, buttonVariants } from '../../components/ui/button'
-import { decideOAuthAuthorize, loadOAuthAuthorize, type OAuthAuthorizeSearch } from '../../server/oauth-authorize'
+import { buttonVariants } from '../../components/ui/button'
+import { useAppForm } from '../../lib/app-form'
+import { decideOAuthAuthorize, oauthAuthorizeOptions } from '../../server/oauth-authorize'
 import type { OAuthAuthorizeContext } from '../../server/private-ui-types'
 type Locale = 'en' | 'es'
 
@@ -92,20 +96,25 @@ const LABELS: Record<Locale, {
 
 const rootApi = getRouteApi('__root__')
 
+// catch+prefault: missing/invalid/non-string -> undefined (key always present, as manual validator; '' kept)
+const oauthAuthorizeSearchSchema = z.object({
+  response_type: z.string().optional().catch(undefined).prefault(undefined),
+  client_id: z.string().optional().catch(undefined).prefault(undefined),
+  redirect_uri: z.string().optional().catch(undefined).prefault(undefined),
+  code_challenge: z.string().optional().catch(undefined).prefault(undefined),
+  code_challenge_method: z.string().optional().catch(undefined).prefault(undefined),
+  resource: z.string().optional().catch(undefined).prefault(undefined),
+  scope: z.string().optional().catch(undefined).prefault(undefined),
+  state: z.string().optional().catch(undefined).prefault(undefined),
+})
+
 export const Route = createFileRoute('/oauth/authorize')({
-  validateSearch: (search: Record<string, unknown>): OAuthAuthorizeSearch => ({
-    response_type: typeof search.response_type === 'string' ? search.response_type : undefined,
-    client_id: typeof search.client_id === 'string' ? search.client_id : undefined,
-    redirect_uri: typeof search.redirect_uri === 'string' ? search.redirect_uri : undefined,
-    code_challenge: typeof search.code_challenge === 'string' ? search.code_challenge : undefined,
-    code_challenge_method: typeof search.code_challenge_method === 'string' ? search.code_challenge_method : undefined,
-    resource: typeof search.resource === 'string' ? search.resource : undefined,
-    scope: typeof search.scope === 'string' ? search.scope : undefined,
-    state: typeof search.state === 'string' ? search.state : undefined,
-  }),
+  validateSearch: oauthAuthorizeSearchSchema,
   loaderDeps: ({ search }) => ({ search }),
-  loader: async ({ deps, location }) => {
-    const result = await loadOAuthAuthorize({ data: deps.search })
+  // QUERY-17: critical page data, awaited via queryClient.query; a failed
+  // load propagates to the error boundary as before.
+  loader: async ({ deps, location, context }) => {
+    const result = await context.queryClient.query(oauthAuthorizeOptions(deps.search))
     if (result.status === 'signed-out') {
       throw redirect({ href: `/login?return_to=${encodeURIComponent(location.href)}` })
     }
@@ -121,14 +130,19 @@ function StatePage({ title, text, home, alert }: { title: string; text: string; 
       <h1 tabIndex={-1} autoFocus className="text-2xl font-bold">{title}</h1>
       <p role={alert ? 'alert' : undefined} className="mt-4">{text}</p>
       <p className="mt-6">
-        <a className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} href="/">{home}</a>
+        <Link className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} to="/">{home}</Link>
       </p>
     </div>
   )
 }
 
 function OAuthAuthorizePage() {
-  const data = Route.useLoaderData()
+  const loaderData = Route.useLoaderData()
+  const search = Route.useSearch()
+  // QUERY-08 (this route): same options the loader prefetched; a signed-out
+  // refetch keeps the loader-provided data, as before (loader redirects).
+  const { data: queryData } = useQuery(oauthAuthorizeOptions(search))
+  const data = queryData && queryData.status !== 'signed-out' ? queryData : loaderData
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
@@ -149,60 +163,55 @@ function OAuthAuthorizePage() {
 type Labels = (typeof LABELS)[Locale]
 
 function ConsentForm({ labels, context, csrf }: { labels: Labels; context: OAuthAuthorizeContext; csrf: string | null }) {
-  const [workspaceId, setWorkspaceId] = useState(context.workspaces[0]?.id ?? '')
-  const [decisionChoice, setDecisionChoice] = useState<'approve' | 'deny'>('approve')
   const [error, setError] = useState<string | null>(null)
-  const [submitting, setSubmitting] = useState(false)
-  const submittingRef = useRef(false)
   const errorRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     if (error) errorRef.current?.focus()
   }, [error])
 
-  const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    if (submittingRef.current) return
-    const decision = decisionChoice
-    if (!csrf) {
-      setError(labels.decisionFailed)
-      return
-    }
-    submittingRef.current = true
-    setSubmitting(true)
-    setError(null)
-    try {
-      const result = await decideOAuthAuthorize({
-        data: {
-          decision,
-          workspaceId: decision === 'approve' ? workspaceId : '',
-          clientId: context.params.clientId,
-          redirectUri: context.params.redirectUri,
-          codeChallenge: context.params.codeChallenge,
-          codeChallengeMethod: context.params.codeChallengeMethod,
-          resource: context.params.resource,
-          scope: context.params.scope,
-          state: context.params.state,
-          csrf,
-        },
-      })
-      if (result.status === 401) {
-        window.location.href = `/login?return_to=${encodeURIComponent(window.location.href)}`
+  const form = useAppForm({
+    defaultValues: {
+      workspaceId: context.workspaces[0]?.id ?? '',
+      decision: 'approve' as 'approve' | 'deny',
+    },
+    onSubmit: async ({ value }) => {
+      if (!csrf) {
+        setError(labels.decisionFailed)
         return
       }
-      // Go built and validated this redirect target; the browser only follows it.
-      if (result.redirectUrl) {
-        window.location.assign(result.redirectUrl)
-        return
+      setError(null)
+      try {
+        const result = await decideOAuthAuthorize({
+          data: {
+            decision: value.decision,
+            workspaceId: value.decision === 'approve' ? value.workspaceId : '',
+            clientId: context.params.clientId,
+            redirectUri: context.params.redirectUri,
+            codeChallenge: context.params.codeChallenge,
+            codeChallengeMethod: context.params.codeChallengeMethod,
+            resource: context.params.resource,
+            scope: context.params.scope,
+            state: context.params.state,
+            csrf,
+          },
+        })
+        if (result.status === 401) {
+          window.location.href = `/login?return_to=${encodeURIComponent(window.location.href)}`
+          return
+        }
+        // Go built and validated this redirect target; the browser only follows it.
+        if (result.redirectUrl) {
+          window.location.assign(result.redirectUrl)
+          return
+        }
+        setError(labels.decisionFailed)
+      } catch {
+        setError(labels.decisionFailed)
       }
-      setError(labels.decisionFailed)
-    } catch {
-      setError(labels.decisionFailed)
-    } finally {
-      submittingRef.current = false
-      setSubmitting(false)
-    }
-  }
+    },
+  })
+  const submitting = useSelector(form.store, (state) => state.isSubmitting)
 
   return (
     <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
@@ -229,36 +238,43 @@ function ConsentForm({ labels, context, csrf }: { labels: Labels; context: OAuth
           </dd>
         </div>
       </dl>
-      <form method="post" action="/oauth/authorize" onSubmit={onSubmit} aria-busy={submitting} className="mt-6">
-        <fieldset>
-          <legend className="font-medium">{labels.workspace}</legend>
-          <div className="mt-2 space-y-2">
-            {context.workspaces.map((workspace) => (
-              <label key={workspace.id} htmlFor={`workspace-${workspace.id}`} className="flex min-h-11 items-center gap-3">
-                <input
-                  id={`workspace-${workspace.id}`}
-                  type="radio"
-                  name="workspace_id"
-                  value={workspace.id}
-                  required
-                  checked={workspaceId === workspace.id}
-                  onChange={() => setWorkspaceId(workspace.id)}
-                  disabled={submitting}
-                />
-                <span className="break-words">{workspace.name}</span>
-              </label>
-            ))}
+      <form method="post" action="/oauth/authorize" onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }} aria-busy={submitting} className="mt-6">
+        <form.AppForm>
+          <form.AppField name="workspaceId">
+            {(field) => (
+              <fieldset>
+                <legend className="font-medium">{labels.workspace}</legend>
+                <div className="mt-2 space-y-2">
+                  {context.workspaces.map((workspace) => (
+                    <label key={workspace.id} htmlFor={`workspace-${workspace.id}`} className="flex min-h-11 items-center gap-3">
+                      <input
+                        id={`workspace-${workspace.id}`}
+                        type="radio"
+                        name="workspace_id"
+                        value={workspace.id}
+                        required
+                        checked={field.state.value === workspace.id}
+                        onChange={() => field.handleChange(workspace.id)}
+                        onBlur={field.handleBlur}
+                        disabled={submitting}
+                      />
+                      <span className="break-words">{workspace.name}</span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            )}
+          </form.AppField>
+          <p className="mt-4 text-sm">{labels.help}</p>
+          <div className="mt-6 flex flex-wrap gap-3">
+            <form.SubmitButton name="decision" value="approve" onClick={() => form.setFieldValue('decision', 'approve')} className="min-h-11">
+              {labels.approve}
+            </form.SubmitButton>
+            <form.SubmitButton name="decision" value="deny" formNoValidate onClick={() => form.setFieldValue('decision', 'deny')} variant="outline" className="min-h-11">
+              {labels.deny}
+            </form.SubmitButton>
           </div>
-        </fieldset>
-        <p className="mt-4 text-sm">{labels.help}</p>
-        <div className="mt-6 flex flex-wrap gap-3">
-          <Button type="submit" name="decision" value="approve" onClick={() => setDecisionChoice('approve')} disabled={submitting} className="min-h-11">
-            {labels.approve}
-          </Button>
-          <Button type="submit" name="decision" value="deny" formNoValidate onClick={() => setDecisionChoice('deny')} disabled={submitting} variant="outline" className="min-h-11">
-            {labels.deny}
-          </Button>
-        </div>
+        </form.AppForm>
       </form>
     </div>
   )

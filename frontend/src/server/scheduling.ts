@@ -1,4 +1,5 @@
 import { createServerFn } from '@tanstack/react-start'
+import { queryOptions } from '@tanstack/react-query'
 import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type {
   BookSchedulingRequest,
@@ -15,7 +16,7 @@ import type {
   UpdateSchedulingTimeZoneRequest,
   WorkspaceSchedulingContext,
 } from './private-ui-types'
-import { privateUIFetch, readProblem } from './private-ui'
+import { privateUIFetch, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type WorkspaceSchedulingLoadResult =
@@ -35,7 +36,7 @@ export const loadWorkspaceScheduling = createServerFn({ method: 'GET' })
     const response = await privateUIFetch({
       path: schedulingPath(data.workspaceId),
       method: 'GET',
-      session: cookies['__Host-session'],
+      session: cookies[sessionCookieName],
       requestId: getRequestHeader('x-request-id'),
     })
     if (response.status === 401) {
@@ -51,9 +52,22 @@ export const loadWorkspaceScheduling = createServerFn({ method: 'GET' })
     return {
       status: 'ok',
       context: (await response.json()) as WorkspaceSchedulingContext,
-      csrf: cookies['__Host-csrf'] ?? null,
+      csrf: cookies[csrfCookieName] ?? null,
     }
   })
+
+// QUERY-07/14: shared key+fn for loader prefetch and component useQuery.
+// Key carries workspaceId only; the query input holds no session/CSRF/token
+// values (those stay server-side in the fn).
+export function workspaceSchedulingOptions(query: { workspaceId: number }) {
+  return queryOptions({
+    // staleTime 0: loader prefetches carry authorized data; never serve the
+    // router-wide 60s cache across navigations (revoked access must bite).
+    staleTime: 0,
+    queryKey: ['workspace-scheduling', { workspaceId: query.workspaceId }] as const,
+    queryFn: () => loadWorkspaceScheduling({ data: query }),
+  })
+}
 
 export type WorkspaceSchedulingOutcome<T> =
   | { status: number; result: T | null; problem: Problem | null }
@@ -67,7 +81,7 @@ async function schedulingPost<T>(
   const response = await privateUIFetch({
     path,
     method: 'POST',
-    session: getCookies()['__Host-session'],
+    session: getCookies()[sessionCookieName],
     csrf,
     origin: getRequestHeader('origin'),
     requestId: getRequestHeader('x-request-id'),

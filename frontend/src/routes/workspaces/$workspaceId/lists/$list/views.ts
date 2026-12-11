@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { getCookies } from '@tanstack/react-start/server'
-import { privateUIFetch, publicOrigin, readProblem } from '../../../../../server/private-ui'
+import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from '../../../../../server/private-ui'
 
 const destinations: Record<string, string> = {
   clients: 'clients', files: 'files', members: 'settings/members', transactions: 'transactions',
@@ -18,7 +18,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/lists/$list/views
         const segment = destinations[params.list]
         if (!Number.isSafeInteger(workspaceId) || workspaceId <= 0 || !segment) return new Response('Invalid list', { status: 400 })
         const page = `/workspaces/${workspaceId}/${segment}`
-        const session = getCookies()['__Host-session']
+        const session = getCookies()[sessionCookieName]
         if (!session) return Response.redirect(new URL(`/login?return_to=${encodeURIComponent(page)}`, request.url), 303)
         if (!publicOrigin || request.headers.get('origin') !== publicOrigin) return new Response('Origin not allowed', { status: 403 })
         const form = await request.formData()
@@ -31,7 +31,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/lists/$list/views
         const labels = spanish
           ? { title: 'No se pudo guardar la vista', retry: 'Intentar de nuevo', back: 'Volver a la lista', name: 'Nombre', confirm: '¿Eliminar esta vista guardada?', warning: 'Esta acción no se puede deshacer.', remove: 'Eliminar vista', cancel: 'Cancelar', error: 'Inténtalo de nuevo.' }
           : { title: 'Unable to save the view', retry: 'Try again', back: 'Back to list', name: 'Name', confirm: 'Delete this saved view?', warning: 'This cannot be undone.', remove: 'Delete view', cancel: 'Cancel', error: 'Please try again.' }
-        if (!csrf || csrf !== getCookies()['__Host-csrf']) return new Response('Invalid CSRF token', { status: 403 })
+        if (!csrf || csrf !== getCookies()[csrfCookieName]) return new Response('Invalid CSRF token', { status: 403 })
         if (action === 'confirm-delete') {
           if (!/^[1-9][0-9]*$/.test(id)) return new Response('Invalid view', { status: 400 })
           const fields = [...form.entries()].filter(([key]) => key !== 'action').map(([key, value]) =>

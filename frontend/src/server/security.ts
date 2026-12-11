@@ -1,4 +1,5 @@
 import { createServerFn } from '@tanstack/react-start'
+import { queryOptions } from '@tanstack/react-query'
 import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type {
   PasskeyCompleteRequest,
@@ -12,7 +13,7 @@ import type {
   TOTPCompleteRequest,
   TOTPEnrollment,
 } from './private-ui-types'
-import { privateUIFetch, readProblem } from './private-ui'
+import { privateUIFetch, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type SecurityLoadResult =
@@ -25,7 +26,7 @@ export const loadSecurity = createServerFn({ method: 'GET' }).handler(async (): 
   const response = await privateUIFetch({
     path: '/_internal/ui/v1/account/security',
     method: 'GET',
-    session: cookies['__Host-session'],
+    session: cookies[sessionCookieName],
     requestId: getRequestHeader('x-request-id'),
   })
   if (response.status === 401) {
@@ -39,9 +40,25 @@ export const loadSecurity = createServerFn({ method: 'GET' }).handler(async (): 
   return {
     status: 'ok',
     security: (await response.json()) as SecurityContext,
-    csrf: cookies['__Host-csrf'] ?? null,
+    csrf: cookies[csrfCookieName] ?? null,
   }
 })
+
+// QUERY-07/08/14/17: shared key+fn for loader prefetch and component
+// useQuery. loadSecurity takes no input (reads session/CSRF cookies
+// server-side, no workspaceId), so the account-scoped resource name alone
+// is the complete key. Key holds no session/CSRF/token values. GET read;
+// the 401 cookie clear is idempotent, so a staleTime:0 refetch is safe
+// (no one-time consumption; enrollment challenges stay in mutations).
+export function securityOptions() {
+  return queryOptions({
+    // staleTime 0: loader prefetches carry authorized data; never serve the
+    // router-wide 60s cache across navigations (signed-out must bite).
+    staleTime: 0,
+    queryKey: ['account-security'] as const,
+    queryFn: () => loadSecurity(),
+  })
+}
 
 type MutationResult<T> = { status: number; problem: Problem | null; data: T | null }
 
@@ -56,7 +73,7 @@ async function mutation<T>(path: string, body: unknown, csrf: string): Promise<M
   const response = await privateUIFetch({
     path,
     method: 'POST',
-    session: getCookies()['__Host-session'],
+    session: getCookies()[sessionCookieName],
     csrf,
     origin: getRequestHeader('origin'),
     requestId: getRequestHeader('x-request-id'),

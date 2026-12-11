@@ -1,11 +1,14 @@
 import { createServerFn } from '@tanstack/react-start'
-import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
+import { getCookies, getRequestHeader } from '@tanstack/react-start/server'
+import { queryOptions } from '@tanstack/react-query'
+
 import type {
   ManagedConnectionsContext,
   ManagedConnectionMutationResult,
   Problem,
 } from './private-ui-types'
-import { privateUIFetch, readProblem } from './private-ui'
+import { privateUIFetch, readProblem, sessionCookieName } from './private-ui'
+import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
 export type ManagedConnectionsLoadResult =
@@ -17,16 +20,14 @@ export type ManagedConnectionsLoadResult =
 const connectionsPath = (workspaceId: number, targetId: number) =>
   `/_internal/ui/v1/workspaces/${workspaceId}/settings/managed-workspaces/${targetId}/connections`
 
-export const loadManagedConnections = createServerFn({ method: 'GET' })
+export const loadManagedConnections = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; targetId: number }) => input)
-  .handler(async ({ data }): Promise<ManagedConnectionsLoadResult> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
-    const cookies = getCookies()
+  .handler(async ({ data, context }): Promise<ManagedConnectionsLoadResult> => {
     const response = await privateUIFetch({
       path: connectionsPath(data.workspaceId, data.targetId),
       method: 'GET',
-      session: cookies['__Host-session'],
-      requestId: getRequestHeader('x-request-id'),
+      session: context.session,
+      requestId: context.requestId,
     })
     if (response.status === 401) {
       clearSessionCookies()
@@ -44,9 +45,21 @@ export const loadManagedConnections = createServerFn({ method: 'GET' })
     return {
       status: 'ok',
       context: (await response.json()) as ManagedConnectionsContext,
-      csrf: cookies['__Host-csrf'] ?? null,
+      csrf: context.csrfCookie,
     }
   })
+
+// QUERY-07/14: shared key+fn for loader prefetch and component useQuery.
+// Key carries workspaceId + targetId only; no session/CSRF/token values.
+export function managedConnectionsOptions(query: { workspaceId: number; targetId: number }) {
+  return queryOptions({
+    // staleTime 0: loader prefetches carry authorized data; never serve the
+    // router-wide 60s cache across navigations (revoked access must bite).
+    staleTime: 0,
+    queryKey: ['managed-connections', { workspaceId: query.workspaceId, targetId: query.targetId }] as const,
+    queryFn: () => loadManagedConnections({ data: { workspaceId: query.workspaceId, targetId: query.targetId } }),
+  })
+}
 
 export type ManagedConnectionOutcome =
   | { status: number; result: ManagedConnectionMutationResult | null; problem: Problem | null }
@@ -55,11 +68,10 @@ const mutateConnection = async (
   data: { workspaceId: number; targetId: number; reviewToken: string; csrf: string },
   action: 'apply' | 'remove',
 ): Promise<ManagedConnectionOutcome> => {
-  setResponseHeader('Cache-Control', 'private, no-store')
   const response = await privateUIFetch({
     path: `${connectionsPath(data.workspaceId, data.targetId)}/${action}`,
     method: 'POST',
-    session: getCookies()['__Host-session'],
+    session: getCookies()[sessionCookieName],
     csrf: data.csrf,
     origin: getRequestHeader('origin'),
     requestId: getRequestHeader('x-request-id'),
@@ -70,10 +82,10 @@ const mutateConnection = async (
   return { status: response.status, result: (await response.json()) as ManagedConnectionMutationResult, problem: null }
 }
 
-export const applyManagedConnection = createServerFn({ method: 'POST' })
+export const applyManagedConnection = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; targetId: number; reviewToken: string; csrf: string }) => input)
   .handler(async ({ data }): Promise<ManagedConnectionOutcome> => mutateConnection(data, 'apply'))
 
-export const removeManagedConnection = createServerFn({ method: 'POST' })
+export const removeManagedConnection = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; targetId: number; reviewToken: string; csrf: string }) => input)
   .handler(async ({ data }): Promise<ManagedConnectionOutcome> => mutateConnection(data, 'remove'))

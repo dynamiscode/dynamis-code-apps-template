@@ -4,6 +4,51 @@ const env = (globalThis as typeof globalThis & { process?: { env?: Record<string
 const baseURL = env?.PRIVATE_UI_API_URL
 const serviceCredential = env?.PRIVATE_UI_SERVICE_CREDENTIAL
 export const publicOrigin = env?.PUBLIC_ORIGIN
+// Explicit local HTTP mode (http PUBLIC_ORIGIN) cannot use Secure or
+// __Host- cookies: browsers reject them over http, so fall back to plain
+// names. Unset origin keeps the secure default.
+// Deployment contract: PUBLIC_ORIGIN's scheme must be the scheme browsers
+// use. Cookie flags derive from it, not the request scheme (TLS may be
+// terminated upstream, so request scheme is unreliable). host-guard.ts
+// rejects malformed/non-origin PUBLIC_ORIGIN values at startup; a scheme
+// mismatch with the real public scheme is a deployment config error.
+function isHttpsOrigin(origin: string | undefined): boolean {
+  if (!origin) return true
+  try {
+    return new URL(origin).protocol === 'https:'
+  } catch {
+    return true
+  }
+}
+export const secureCookies = isHttpsOrigin(publicOrigin)
+const hostCookiePrefix = secureCookies ? '__Host-' : ''
+export const sessionCookieName = `${hostCookiePrefix}session`
+export const csrfCookieName = `${hostCookiePrefix}csrf`
+export const setupCsrfCookieName = `${hostCookiePrefix}setup-csrf`
+export const mfaChallengeCookieName = `${hostCookiePrefix}mfa-challenge`
+export const mfaCsrfCookieName = `${hostCookiePrefix}mfa-csrf`
+export const invitationHandoffCookieName = `${hostCookiePrefix}invitation-handoff`
+export const invitationHandoffBindingCookieName = `${hostCookiePrefix}invitation-handoff-binding`
+export const managedInvitationHandoffCookieName = `${hostCookiePrefix}managed_invitation_handoff`
+export const managedInvitationBindingCookieName = `${hostCookiePrefix}managed_invitation_binding`
+// OIDC flow and ownership-reauth names are the documented cookie contract in
+// docs/private-ui-api.md and stay plain on every scheme, so https behavior is
+// byte-identical; only the Secure flag follows secureCookies (set by callers).
+export const oidcFlowCookieName = 'oidc_flow'
+export const oidcBrowserCookieName = 'oidc_browser'
+export const oidcStateCookieName = 'oidc_state'
+export const oidcVerifierCookieName = 'oidc_verifier'
+export const oidcNonceCookieName = 'oidc_nonce'
+export const oidcReturnCookieName = 'oidc_return'
+export const ownershipReauthCookieName = 'ownership_reauth'
+export const oidcFlowCookieNames = [
+  oidcFlowCookieName,
+  oidcBrowserCookieName,
+  oidcStateCookieName,
+  oidcVerifierCookieName,
+  oidcNonceCookieName,
+  oidcReturnCookieName,
+] as const
 
 export type PrivateUIRequest = {
   path: string

@@ -1,6 +1,6 @@
 import { createServerOnlyFn } from '@tanstack/react-start'
 import { getCookies } from '@tanstack/react-start/server'
-import { privateUIFetch, publicOrigin, readProblem } from './private-ui'
+import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import type { ManagementPresetControls, PresetApplyContext, PresetPreviewResult } from './private-ui-types'
 
 const limits = ['descendants', 'memberships', 'clients', 'retainedBytes'] as const
@@ -14,14 +14,14 @@ export const handleNativePresetApply = createServerOnlyFn(async (request: Reques
   if (!publicOrigin || request.headers.get('origin') !== publicOrigin) return new Response('Forbidden', { status: 403, headers })
   const page = `/workspaces/${workspaceId}/settings/managed-workspaces/presets/apply/${targetId}`
   const cookies = getCookies()
-  if (!cookies['__Host-session']) return new Response(null, { status: 303, headers: { ...headers, Location: `/login?return_to=${encodeURIComponent(page)}` } })
+  if (!cookies[sessionCookieName]) return new Response(null, { status: 303, headers: { ...headers, Location: `/login?return_to=${encodeURIComponent(page)}` } })
   let form: FormData
   try { form = await request.formData() } catch { return new Response('Invalid form', { status: 400, headers }) }
   const value = (key: string) => { const item = form.get(key); return typeof item === 'string' ? item : '' }
   const csrf = value('csrf')
-  if (!csrf || csrf !== cookies['__Host-csrf']) return new Response('Forbidden', { status: 403, headers })
+  if (!csrf || csrf !== cookies[csrfCookieName]) return new Response('Forbidden', { status: 403, headers })
   const path = `/_internal/ui/v1/workspaces/${workspaceId}/settings/managed-workspaces/presets/apply/${targetId}`
-  const fetchUI = (suffix: string, body?: object) => privateUIFetch({ path: path + suffix, method: body ? 'POST' : 'GET', session: cookies['__Host-session'], csrf: body ? csrf : undefined, origin: request.headers.get('origin') ?? undefined, requestId: request.headers.get('x-request-id') ?? undefined, body: body ? JSON.stringify(body) : undefined })
+  const fetchUI = (suffix: string, body?: object) => privateUIFetch({ path: path + suffix, method: body ? 'POST' : 'GET', session: cookies[sessionCookieName], csrf: body ? csrf : undefined, origin: request.headers.get('origin') ?? undefined, requestId: request.headers.get('x-request-id') ?? undefined, body: body ? JSON.stringify(body) : undefined })
   const contextResponse = await fetchUI('')
   if (!contextResponse.ok) return new Response('Unable to access the preset editor.', { status: contextResponse.status, headers })
   const context: PresetApplyContext = await contextResponse.json()

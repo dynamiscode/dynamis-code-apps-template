@@ -1,5 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
-import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
+import { getCookies, getRequestHeader } from '@tanstack/react-start/server'
+import { queryOptions } from '@tanstack/react-query'
+
 import type {
   MemberActionResult,
   Problem,
@@ -7,7 +9,8 @@ import type {
   UpdateWorkspaceMemberRoleRequest,
   WorkspaceMembersContext,
 } from './private-ui-types'
-import { privateUIFetch, readProblem } from './private-ui'
+import { privateUIFetch, readProblem, sessionCookieName } from './private-ui'
+import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
 export type WorkspaceMembersLoadResult =
@@ -28,11 +31,9 @@ export type WorkspaceMembersQuery = {
 const membersBase = (workspaceId: number) =>
   `/_internal/ui/v1/workspaces/${workspaceId}/settings/members`
 
-export const loadWorkspaceMembers = createServerFn({ method: 'GET' })
+export const loadWorkspaceMembers = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: WorkspaceMembersQuery) => input)
-  .handler(async ({ data }): Promise<WorkspaceMembersLoadResult> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
-    const cookies = getCookies()
+  .handler(async ({ data, context }): Promise<WorkspaceMembersLoadResult> => {
     const params = new URLSearchParams()
     for (const key of ['q', 'email', 'role', 'sort'] as const) {
       if (data[key]) params.set(key, data[key] as string)
@@ -43,8 +44,8 @@ export const loadWorkspaceMembers = createServerFn({ method: 'GET' })
     const response = await privateUIFetch({
       path: `${membersBase(data.workspaceId)}${suffix}`,
       method: 'GET',
-      session: cookies['__Host-session'],
-      requestId: getRequestHeader('x-request-id'),
+      session: context.session,
+      requestId: context.requestId,
     })
     if (response.status === 401) {
       clearSessionCookies()
@@ -58,9 +59,33 @@ export const loadWorkspaceMembers = createServerFn({ method: 'GET' })
     return {
       status: 'ok',
       members: (await response.json()) as WorkspaceMembersContext,
-      csrf: cookies['__Host-csrf'] ?? null,
+      csrf: context.csrfCookie,
     }
   })
+
+// QUERY-07/14: shared key+fn for loader prefetch and component useQuery.
+// Key carries workspaceId + validated list identity only; the query input
+// holds no session/CSRF/token values (those stay server-side in the fn).
+export function workspaceMembersOptions(query: WorkspaceMembersQuery) {
+  return queryOptions({
+    // staleTime 0: loader prefetches carry authorized data; never serve the
+    // router-wide 60s cache across navigations (revoked access must bite).
+    staleTime: 0,
+    queryKey: [
+      'workspace-members',
+      {
+        workspaceId: query.workspaceId,
+        q: query.q,
+        email: query.email,
+        role: query.role,
+        sort: query.sort,
+        page: query.page,
+        limit: query.limit,
+      },
+    ] as const,
+    queryFn: () => loadWorkspaceMembers({ data: query }),
+  })
+}
 
 export type WorkspaceMemberActionOutcome = {
   status: number
@@ -73,11 +98,10 @@ async function postMemberAction(
   body: UpdateWorkspaceMemberRoleRequest | RemoveWorkspaceMemberRequest,
   csrf: string,
 ): Promise<WorkspaceMemberActionOutcome> {
-  setResponseHeader('Cache-Control', 'private, no-store')
   const response = await privateUIFetch({
     path,
     method: 'POST',
-    session: getCookies()['__Host-session'],
+    session: getCookies()[sessionCookieName],
     csrf,
     origin: getRequestHeader('origin'),
     requestId: getRequestHeader('x-request-id'),
@@ -89,7 +113,7 @@ async function postMemberAction(
   return { status: response.status, result: (await response.json()) as MemberActionResult, problem: null }
 }
 
-export const changeWorkspaceMemberRole = createServerFn({ method: 'POST' })
+export const changeWorkspaceMemberRole = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator(
     (input: { workspaceId: number; body: UpdateWorkspaceMemberRoleRequest; csrf: string }) => input,
   )
@@ -97,7 +121,7 @@ export const changeWorkspaceMemberRole = createServerFn({ method: 'POST' })
     postMemberAction(`${membersBase(data.workspaceId)}/role`, data.body, data.csrf),
   )
 
-export const removeWorkspaceMember = createServerFn({ method: 'POST' })
+export const removeWorkspaceMember = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator(
     (input: { workspaceId: number; body: RemoveWorkspaceMemberRequest; csrf: string }) => input,
   )

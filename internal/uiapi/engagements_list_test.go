@@ -199,6 +199,24 @@ type engagementListCtxJSON struct {
 		ID    string `json:"id"`
 		Email string `json:"email"`
 	} `json:"members"`
+	Facets map[string][]facetCountJSON `json:"facets"`
+}
+
+func facetSumOf(entries []facetCountJSON) int {
+	total := 0
+	for _, entry := range entries {
+		total += entry.Count
+	}
+	return total
+}
+
+func facetCountOf(entries []facetCountJSON, value string) int {
+	for _, entry := range entries {
+		if entry.Value == value {
+			return entry.Count
+		}
+	}
+	return 0
 }
 
 func (f engagementsListFixture) get(t *testing.T, suffix, secret string) engagementListCtxJSON {
@@ -223,6 +241,14 @@ func TestEngagementsListSearchFilterSortPage(t *testing.T) {
 	}
 	if !got.CanCreate || !got.CanReadStages || !got.Selectable {
 		t.Fatalf("facts = %+v", got)
+	}
+	// Facets over the full filtered set: stage1 holds Alpha + E03..E26 (25),
+	// stage2 holds Beta (1); Alpha is the only owner-assigned row.
+	if facetCountOf(got.Facets["stage"], f.stage1.ID.String()) != 25 || facetCountOf(got.Facets["stage"], f.stage2.ID.String()) != 1 || facetSumOf(got.Facets["stage"]) != 26 {
+		t.Fatalf("stage facets = %+v", got.Facets["stage"])
+	}
+	if facetCountOf(got.Facets["assignee"], "unassigned") != 25 || facetCountOf(got.Facets["assignee"], f.owner.UserID.String()) != 1 || facetSumOf(got.Facets["assignee"]) != 26 {
+		t.Fatalf("assignee facets = %+v", got.Facets["assignee"])
 	}
 	if len(got.Stages) != 2 || got.Stages[0].ID != f.stage1.ID.String() || got.Stages[1].Name != "Proposal" {
 		t.Fatalf("stages = %+v", got.Stages)
@@ -253,6 +279,12 @@ func TestEngagementsListSearchFilterSortPage(t *testing.T) {
 	}
 	if got := f.get(t, "?stage="+f.stage2.ID.String(), f.secret); got.Total != 1 || got.Engagements[0].Name != "Beta work" {
 		t.Fatalf("stage filter = %+v", got)
+	}
+	// Exclude-self: stage facets still sum to the unfiltered total (26)
+	// while assignee facets keep the stage filter (sum to Total = 1).
+	stageFiltered := f.get(t, "?stage="+f.stage2.ID.String(), f.secret)
+	if facetSumOf(stageFiltered.Facets["stage"]) != 26 || facetSumOf(stageFiltered.Facets["assignee"]) != stageFiltered.Total {
+		t.Fatalf("filtered facets = %+v", stageFiltered.Facets)
 	}
 	if got := f.get(t, "?assignee=unassigned", f.secret); got.Total != 25 {
 		t.Fatalf("unassigned = %d", got.Total)
@@ -295,8 +327,8 @@ func TestEngagementsListSearchFilterSortPage(t *testing.T) {
 			t.Fatalf("viewer item canUpdate: %+v", item)
 		}
 	}
-	// Non-member concealed; signed-out rejected.
-	if rec := f.request(http.MethodGet, "", "", f.outsider, ""); rec.Code != http.StatusNotFound || strings.Contains(rec.Body.String(), "Alpha") {
+	// Non-member concealed; signed-out rejected. Concealment carries no facets.
+	if rec := f.request(http.MethodGet, "", "", f.outsider, ""); rec.Code != http.StatusNotFound || strings.Contains(rec.Body.String(), "Alpha") || strings.Contains(rec.Body.String(), `"facets"`) {
 		t.Fatalf("outsider: %d", rec.Code)
 	}
 	if rec := f.request(http.MethodGet, "", "", "", ""); rec.Code != http.StatusUnauthorized {

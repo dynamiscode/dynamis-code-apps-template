@@ -1,7 +1,9 @@
 import { createServerFn } from '@tanstack/react-start'
-import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
+import { queryOptions } from '@tanstack/react-query'
+
 import type { ClientWriteResultContext } from './private-ui-types'
 import { privateUIFetch, readProblem } from './private-ui'
+import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
 export type ClientWriteResultLoadResult =
@@ -9,16 +11,14 @@ export type ClientWriteResultLoadResult =
   | { status: 'signed-out' }
   | { status: 'denied' }
 
-export const loadClientWriteResult = createServerFn({ method: 'GET' })
+export const loadClientWriteResult = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number }) => input)
-  .handler(async ({ data }): Promise<ClientWriteResultLoadResult> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
-    const cookies = getCookies()
+  .handler(async ({ data, context }): Promise<ClientWriteResultLoadResult> => {
     const response = await privateUIFetch({
       path: `/_internal/ui/v1/workspaces/${data.workspaceId}/clients/result`,
       method: 'GET',
-      session: cookies['__Host-session'],
-      requestId: getRequestHeader('x-request-id'),
+      session: context.session,
+      requestId: context.requestId,
     })
     if (response.status === 401) {
       clearSessionCookies()
@@ -36,3 +36,15 @@ export const loadClientWriteResult = createServerFn({ method: 'GET' })
       context: (await response.json()) as ClientWriteResultContext,
     }
   })
+
+// QUERY-07/14: shared key+fn for loader prefetch and component useQuery.
+// The Go endpoint is a pure membership gate (no result token, nothing
+// consumed), so repeat reads are safe. Key/input: workspaceId only.
+export function clientWriteResultOptions(query: { workspaceId: number }) {
+  return queryOptions({
+    // staleTime 0: never serve the router-wide cache across navigations.
+    staleTime: 0,
+    queryKey: ['client-write-result', { workspaceId: query.workspaceId }] as const,
+    queryFn: () => loadClientWriteResult({ data: query }),
+  })
+}

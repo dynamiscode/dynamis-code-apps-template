@@ -1,7 +1,9 @@
 import { createServerFn } from '@tanstack/react-start'
-import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
+import { queryOptions } from '@tanstack/react-query'
+
 import type { DueActionMutationResult, DueActionsContext, Problem } from './private-ui-types'
 import { privateUIFetch, readProblem } from './private-ui'
+import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
 export type DueActionsLoadResult =
@@ -16,14 +18,12 @@ export type DueActionOperation = 'complete' | 'reschedule' | 'reopen'
 const actionsBase = (workspaceId: number) =>
   `/_internal/ui/v1/workspaces/${workspaceId}/engagements/actions`
 
-export const loadDueActions = createServerFn({ method: 'GET' })
+export const loadDueActions = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator(
     (input: { workspaceId: number; filter: DueActionsFilter; owner: string; page: number }) =>
       input,
   )
-  .handler(async ({ data }): Promise<DueActionsLoadResult> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
-    const cookies = getCookies()
+  .handler(async ({ data, context }): Promise<DueActionsLoadResult> => {
     const query = new URLSearchParams()
     if (data.filter) query.set('filter', data.filter)
     if (data.owner) query.set('owner', data.owner)
@@ -32,8 +32,8 @@ export const loadDueActions = createServerFn({ method: 'GET' })
     const response = await privateUIFetch({
       path: `${actionsBase(data.workspaceId)}${suffix}`,
       method: 'GET',
-      session: cookies['__Host-session'],
-      requestId: getRequestHeader('x-request-id'),
+      session: context.session,
+      requestId: context.requestId,
     })
     if (response.status === 401) {
       clearSessionCookies()
@@ -49,14 +49,42 @@ export const loadDueActions = createServerFn({ method: 'GET' })
     return {
       status: 'ok',
       queue: (await response.json()) as DueActionsContext,
-      csrf: cookies['__Host-csrf'] ?? null,
+      csrf: context.csrfCookie,
     }
   })
+
+export type WorkspaceDueActionsQuery = {
+  workspaceId: number
+  filter: DueActionsFilter
+  owner: string
+  page: number
+}
+
+// QUERY-07/14: shared key+fn for loader prefetch and component useQuery.
+// Key carries workspaceId + validated filter/owner/page identity only; the
+// query input holds no session/CSRF/token values (those stay server-side).
+export function workspaceDueActionsOptions(query: WorkspaceDueActionsQuery) {
+  return queryOptions({
+    // staleTime 0: loader prefetches carry authorized data; never serve the
+    // router-wide 60s cache across navigations (revoked access must bite).
+    staleTime: 0,
+    queryKey: [
+      'workspace-due-actions',
+      {
+        workspaceId: query.workspaceId,
+        filter: query.filter,
+        owner: query.owner,
+        page: query.page,
+      },
+    ] as const,
+    queryFn: () => loadDueActions({ data: query }),
+  })
+}
 
 export type DueActionOutcome =
   | { status: number; result: DueActionMutationResult | null; problem: Problem | null }
 
-export const mutateDueAction = createServerFn({ method: 'POST' })
+export const mutateDueAction = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator(
     (input: {
       workspaceId: number
@@ -68,15 +96,14 @@ export const mutateDueAction = createServerFn({ method: 'POST' })
       csrf: string
     }) => input,
   )
-  .handler(async ({ data }): Promise<DueActionOutcome> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
+  .handler(async ({ data, context }): Promise<DueActionOutcome> => {
     const response = await privateUIFetch({
       path: `${actionsBase(data.workspaceId)}/${data.operation}`,
       method: 'POST',
-      session: getCookies()['__Host-session'],
+      session: context.session,
       csrf: data.csrf,
-      origin: getRequestHeader('origin'),
-      requestId: getRequestHeader('x-request-id'),
+      origin: context.origin,
+      requestId: context.requestId,
       body: JSON.stringify({
         engagementId: data.engagementId,
         version: data.version,

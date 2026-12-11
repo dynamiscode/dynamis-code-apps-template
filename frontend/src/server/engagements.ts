@@ -1,5 +1,6 @@
 import { createServerFn } from '@tanstack/react-start'
-import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
+import { queryOptions } from '@tanstack/react-query'
+
 import type {
   BulkMoveEngagementsRequest,
   BulkMoveEngagementsResult,
@@ -7,6 +8,7 @@ import type {
   Problem,
 } from './private-ui-types'
 import { privateUIFetch, readProblem } from './private-ui'
+import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
 export type WorkspaceEngagementsLoadResult =
@@ -27,11 +29,9 @@ export type WorkspaceEngagementsQuery = {
 const engagementsBase = (workspaceId: number) =>
   `/_internal/ui/v1/workspaces/${workspaceId}/engagements`
 
-export const loadWorkspaceEngagements = createServerFn({ method: 'GET' })
+export const loadWorkspaceEngagements = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: WorkspaceEngagementsQuery) => input)
-  .handler(async ({ data }): Promise<WorkspaceEngagementsLoadResult> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
-    const cookies = getCookies()
+  .handler(async ({ data, context }): Promise<WorkspaceEngagementsLoadResult> => {
     const params = new URLSearchParams()
     for (const key of ['q', 'stage', 'assignee', 'sort', 'direction'] as const) {
       if (data[key]) params.set(key, data[key] as string)
@@ -41,8 +41,8 @@ export const loadWorkspaceEngagements = createServerFn({ method: 'GET' })
     const response = await privateUIFetch({
       path: `${engagementsBase(data.workspaceId)}${suffix}`,
       method: 'GET',
-      session: cookies['__Host-session'],
-      requestId: getRequestHeader('x-request-id'),
+      session: context.session,
+      requestId: context.requestId,
     })
     if (response.status === 401) {
       clearSessionCookies()
@@ -58,9 +58,33 @@ export const loadWorkspaceEngagements = createServerFn({ method: 'GET' })
     return {
       status: 'ok',
       engagements: (await response.json()) as EngagementsContext,
-      csrf: cookies['__Host-csrf'] ?? null,
+      csrf: context.csrfCookie,
     }
   })
+
+// QUERY-07/14: shared key+fn for loader prefetch and component useQuery.
+// Key carries workspaceId + validated list identity only; the query input
+// holds no session/CSRF/token values (those stay server-side in the fn).
+export function workspaceEngagementsOptions(query: WorkspaceEngagementsQuery) {
+  return queryOptions({
+    // staleTime 0: loader prefetches carry authorized data; never serve the
+    // router-wide 60s cache across navigations (revoked access must bite).
+    staleTime: 0,
+    queryKey: [
+      'workspace-engagements',
+      {
+        workspaceId: query.workspaceId,
+        q: query.q,
+        stage: query.stage,
+        assignee: query.assignee,
+        sort: query.sort,
+        direction: query.direction,
+        page: query.page,
+      },
+    ] as const,
+    queryFn: () => loadWorkspaceEngagements({ data: query }),
+  })
+}
 
 export type BulkMoveEngagementsOutcome = {
   status: number
@@ -68,18 +92,17 @@ export type BulkMoveEngagementsOutcome = {
   problem: Problem | null
 }
 
-export const bulkMoveWorkspaceEngagements = createServerFn({ method: 'POST' })
+export const bulkMoveWorkspaceEngagements = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: BulkMoveEngagementsRequest & { workspaceId: number; csrf: string }) => input)
-  .handler(async ({ data }): Promise<BulkMoveEngagementsOutcome> => {
+  .handler(async ({ data, context }): Promise<BulkMoveEngagementsOutcome> => {
     const { workspaceId, csrf, ...body } = data
-    setResponseHeader('Cache-Control', 'private, no-store')
     const response = await privateUIFetch({
       path: `${engagementsBase(workspaceId)}/bulk-move`,
       method: 'POST',
-      session: getCookies()['__Host-session'],
+      session: context.session,
       csrf,
-      origin: getRequestHeader('origin'),
-      requestId: getRequestHeader('x-request-id'),
+      origin: context.origin,
+      requestId: context.requestId,
       body: JSON.stringify(body),
     })
     if (response.status === 401) clearSessionCookies()

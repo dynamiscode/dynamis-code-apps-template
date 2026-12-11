@@ -1,5 +1,8 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { createFileRoute, redirect } from '@tanstack/react-router'
+import { useEffect, useRef, useState } from 'react'
+import { useForm, useSelector } from '@tanstack/react-form'
+import { useQueryClient } from '@tanstack/react-query'
+import { createFileRoute, Link, redirect } from '@tanstack/react-router'
+import { z } from 'zod'
 import { Alert } from '../components/ui/alert'
 import { Button, buttonVariants } from '../components/ui/button'
 import { Input } from '../components/ui/input'
@@ -29,6 +32,14 @@ function safeReturnTo(value: string | undefined): string {
   if (parsed.pathname === '/login' || parsed.pathname === '/setup') return '/'
   return `${parsed.pathname}${parsed.search}`
 }
+
+// catch+prefault: missing/invalid/non-string -> undefined (key always present, as manual validator)
+const loginSearchSchema = z.object({
+  return_to: z.string().optional().catch(undefined).prefault(undefined),
+  mfa: z.string().optional().catch(undefined).prefault(undefined),
+  oidc: z.string().optional().catch(undefined).prefault(undefined),
+  error: z.string().optional().catch(undefined).prefault(undefined),
+})
 
 export const Route = createFileRoute('/login')({
   server: {
@@ -65,12 +76,7 @@ export const Route = createFileRoute('/login')({
       },
     },
   },
-  validateSearch: (search: Record<string, unknown>) => ({
-    return_to: typeof search.return_to === 'string' ? search.return_to : undefined,
-    mfa: typeof search.mfa === 'string' ? search.mfa : undefined,
-    oidc: typeof search.oidc === 'string' ? search.oidc : undefined,
-    error: typeof search.error === 'string' ? search.error : undefined,
-  }),
+  validateSearch: loginSearchSchema,
   loaderDeps: ({ search }) => ({ returnTo: search.return_to, mfa: search.mfa, oidc: search.oidc, error: search.error }),
   loader: async ({ deps }) => {
     const { shell } = await loadShellContext({ data: {} })
@@ -88,39 +94,44 @@ function SignIn() {
   const [error, setError] = useState<string | null>(
     mfaEnded ? MFA_ENDED_ERROR : oidcFailed ? OIDC_ERROR : signInError === 'invalid' ? GENERIC_ERROR : signInError === 'unavailable' ? 'Unable to sign in. Please try again.' : null,
   )
-  const [submitting, setSubmitting] = useState(false)
   const errorRef = useRef<HTMLDivElement>(null)
   const submittingRef = useRef(false)
+  const queryClient = useQueryClient()
+  // Loader supplies no email/password prefill (SignInContext = oidcProviders/
+  // setupAvailable/returnTo only); empty defaults are deterministic for SSR
+  // hydration, returnTo default comes from loader data.
+  const form = useForm({
+    defaultValues: { email: '', password: '', returnTo },
+    onSubmit: async ({ value }) => {
+      if (submittingRef.current) return
+      submittingRef.current = true
+      setError(null)
+      try {
+        const result = await signIn({ data: { email: value.email, password: value.password, returnTo: value.returnTo } })
+        if (result.outcome === 'signed_in') {
+          // Drop any prior-account cache before the full-page navigation.
+          queryClient.clear()
+          window.location.href = safeReturnTo(result.returnTo)
+          return
+        }
+
+        if (result.outcome === 'mfa_required') {
+          window.location.href = `/mfa?return_to=${encodeURIComponent(safeReturnTo(result.returnTo))}`
+          return
+        }
+        setError(result.detail || GENERIC_ERROR)
+      } catch {
+        setError('Unable to sign in. Please try again.')
+      } finally {
+        submittingRef.current = false
+      }
+    },
+  })
+  const submitting = useSelector(form.store, (state) => state.isSubmitting)
 
   useEffect(() => {
     if (error && !mfaEnded && !oidcFailed) errorRef.current?.focus()
   }, [error, mfaEnded, oidcFailed])
-
-  const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    if (submittingRef.current) return
-    submittingRef.current = true
-    setSubmitting(true)
-    setError(null)
-    try {
-      const form = new FormData(event.currentTarget)
-      const result = await signIn({ data: { email: String(form.get('email') ?? ''), password: String(form.get('password') ?? ''), returnTo } })
-      if (result.outcome === 'signed_in') {
-        window.location.href = safeReturnTo(result.returnTo)
-        return
-      }
-      if (result.outcome === 'mfa_required') {
-        window.location.href = `/mfa?return_to=${encodeURIComponent(safeReturnTo(result.returnTo))}`
-        return
-      }
-      setError(result.detail || GENERIC_ERROR)
-    } catch {
-      setError('Unable to sign in. Please try again.')
-    } finally {
-      submittingRef.current = false
-      setSubmitting(false)
-    }
-  }
 
   const oidcHref = (providerId: string) =>
     `/auth/oidc/${encodeURIComponent(providerId)}${returnTo !== '/' ? `?return_to=${encodeURIComponent(returnTo)}` : ''}`
@@ -140,42 +151,67 @@ function SignIn() {
             </Alert>
           ) : null}
 
-          <form method="post" action="/login" className="mt-4" onSubmit={onSubmit} aria-busy={submitting} noValidate={false}>
-            <input type="hidden" name="returnTo" value={returnTo} />
-            <label className="mt-4 flex w-full flex-col" htmlFor="email">
-              <span className="pb-1 font-semibold">Email</span>
-              <Input
-                id="email"
-                name="email"
-                type="email"
-                autoComplete="username"
-                required
-                maxLength={320}
-                autoFocus
-                className="min-h-11 w-full"
-              />
-            </label>
-            <label className="mt-4 flex w-full flex-col" htmlFor="password">
-              <span className="pb-1 font-semibold">Password</span>
-              <Input
-                id="password"
-                name="password"
-                type="password"
-                autoComplete="current-password"
-                required
-                maxLength={1024}
-                className="min-h-11 w-full"
-              />
-            </label>
+          <form
+            method="post"
+            action="/login"
+            className="mt-4"
+            onSubmit={(event) => {
+              event.preventDefault()
+              void form.handleSubmit()
+            }}
+            aria-busy={submitting}
+            noValidate={false}
+          >
+            <form.Field name="returnTo">
+              {(field) => <input type="hidden" name={field.name} value={field.state.value} readOnly />}
+            </form.Field>
+            <form.Field name="email">
+              {(field) => (
+                <label className="mt-4 flex w-full flex-col" htmlFor="email">
+                  <span className="pb-1 font-semibold">Email</span>
+                  <Input
+                    id="email"
+                    name={field.name}
+                    type="email"
+                    autoComplete="username"
+                    required
+                    maxLength={320}
+                    autoFocus
+                    className="min-h-11 w-full"
+                    defaultValue={field.state.value}
+                    onChange={(event) => field.handleChange(event.target.value)}
+                    onBlur={field.handleBlur}
+                  />
+                </label>
+              )}
+            </form.Field>
+            <form.Field name="password">
+              {(field) => (
+                <label className="mt-4 flex w-full flex-col" htmlFor="password">
+                  <span className="pb-1 font-semibold">Password</span>
+                  <Input
+                    id="password"
+                    name={field.name}
+                    type="password"
+                    autoComplete="current-password"
+                    required
+                    maxLength={1024}
+                    defaultValue={field.state.value}
+                    onChange={(event) => field.handleChange(event.target.value)}
+                    onBlur={field.handleBlur}
+                  />
+                </label>
+              )}
+            </form.Field>
             <Button type="submit" disabled={submitting} className="mt-6 min-h-11 w-full">
               {submitting ? 'Signing in…' : 'Sign in'}
             </Button>
           </form>
 
           <p className="mt-4">
-            <a className="underline underline-offset-4" href="/password-reset">
+            <Link className="underline underline-offset-4" to="/password-reset">
               Forgot password?
-            </a>
+            </Link>
           </p>
 
           {oidcProviders.length > 0 ? (

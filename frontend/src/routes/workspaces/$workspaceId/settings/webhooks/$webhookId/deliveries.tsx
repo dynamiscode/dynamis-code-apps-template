@@ -1,5 +1,17 @@
-import { createFileRoute, getRouteApi } from '@tanstack/react-router'
-import { loadWebhookDeliveries } from '../../../../../../server/webhook-deliveries'
+import { Link, createFileRoute, getRouteApi } from '@tanstack/react-router'
+import { useQuery } from '@tanstack/react-query'
+import { tableFeatures, useTable, type ColumnDef } from '@tanstack/react-table'
+import { webhookDeliveriesOptions } from '../../../../../../server/webhook-deliveries'
+import type { WebhookDeliveriesContext } from '../../../../../../server/private-ui-types'
+
+type WebhookDelivery = WebhookDeliveriesContext['deliveries'][number]
+
+// TABLE-26 core-only: no sort/page/filter search params exist on this
+// route, so no optional features (and no client row models beyond the
+// core model) are registered. Loader data already carries the full
+// capped delivery list.
+const deliveriesTableFeatures = tableFeatures({})
+type DeliveriesTableFeatures = typeof deliveriesTableFeatures
 
 type Locale = 'en' | 'es'
 
@@ -73,26 +85,89 @@ const LABELS: Record<Locale, Record<string, string>> = {
 const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/webhooks/$webhookId/deliveries')({
-  loader: ({ params }: { params: { workspaceId: string; webhookId: string } }) =>
-    loadWebhookDeliveries({
-      data: { workspaceId: Number(params.workspaceId), webhookId: params.webhookId },
-    }),
+  loader: async ({ params, context }) => {
+    // QUERY-17: deliveries are critical page data, so await (no .catch
+    // noop); a failed load propagates to the error boundary as before.
+    // Loader input is { workspaceId, webhookId } only — no
+    // validateSearch, filters, or page — so that pair is the complete
+    // query identity.
+    return context.queryClient.query(webhookDeliveriesOptions({
+      workspaceId: Number(params.workspaceId),
+      webhookId: params.webhookId,
+    }))
+  },
   component: WebhookDeliveriesPage,
 })
 
 function WebhookDeliveriesPage() {
-  const data = Route.useLoaderData()
+  const loaderData = Route.useLoaderData()
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
   const params = Route.useParams()
-  const backHref = `/workspaces/${params.workspaceId}/settings/webhooks`
+  // QUERY-08 (this route): same options the loader prefetched, so the
+  // dehydrated cache entry renders identically; loader data is only the
+  // pre-hydration fallback. TABLE core below consumes `data` unchanged.
+  const { data: queryData } = useQuery(webhookDeliveriesOptions({
+    workspaceId: Number(params.workspaceId),
+    webhookId: params.webhookId,
+  }))
+  const data = queryData ?? loaderData
+
+  const deliveries = data.status === 'ok' ? data.context.deliveries : []
+
+  const deliveryColumns: ColumnDef<DeliveriesTableFeatures, WebhookDelivery>[] = [
+    {
+      id: 'event',
+      header: labels.event,
+      accessorFn: (delivery) => delivery.eventType,
+      cell: ({ row }) => <code>{row.original.eventType}</code>,
+    },
+    {
+      id: 'status',
+      header: labels.status,
+      accessorFn: (delivery) => delivery.status,
+      cell: ({ row }) => row.original.status === 'pending' ? labels.pending : row.original.status === 'delivered' ? labels.deliveredStatus : labels.failed,
+    },
+    {
+      id: 'attempts',
+      header: labels.attempts,
+      accessorFn: (delivery) => delivery.attemptCount,
+      cell: ({ row }) => row.original.attemptCount,
+    },
+    {
+      id: 'httpStatus',
+      header: labels.httpStatus,
+      accessorFn: (delivery) => delivery.lastStatusCode,
+      cell: ({ row }) => row.original.lastStatusCode ?? '—',
+    },
+    {
+      id: 'created',
+      header: labels.created,
+      accessorFn: (delivery) => delivery.createdAt,
+      cell: ({ row }) => new Intl.DateTimeFormat(locale === 'es' ? 'es' : 'en', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(row.original.createdAt)),
+    },
+    {
+      id: 'delivered',
+      header: labels.delivered,
+      accessorFn: (delivery) => delivery.deliveredAt,
+      cell: ({ row }) => row.original.deliveredAt ? new Intl.DateTimeFormat(locale === 'es' ? 'es' : 'en', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(row.original.deliveredAt)) : '—',
+    },
+    {
+      id: 'error',
+      header: labels.error,
+      accessorFn: (delivery) => delivery.lastErrorKey,
+      cell: ({ row }) => row.original.lastErrorKey ? labels[`error-${row.original.lastErrorKey}`] : '—',
+    },
+  ]
+
+  const table = useTable({ features: deliveriesTableFeatures, columns: deliveryColumns, data: deliveries })
 
   if (data.status === 'signed-out') {
     return (
       <main>
         <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
-        <p className="mt-2"><a className="cursor-pointer underline" href="/">{labels.home}</a></p>
+        <p className="mt-2"><Link className="cursor-pointer underline" to="/">{labels.home}</Link></p>
       </main>
     )
   }
@@ -101,7 +176,7 @@ function WebhookDeliveriesPage() {
       <main>
         <h1 className="text-2xl font-bold">{labels.denied}</h1>
         <p className="mt-2">{labels.deniedBody}</p>
-        <p className="mt-2"><a className="cursor-pointer underline" href="/">{labels.home}</a></p>
+        <p className="mt-2"><Link className="cursor-pointer underline" to="/">{labels.home}</Link></p>
       </main>
     )
   }
@@ -111,7 +186,7 @@ function WebhookDeliveriesPage() {
       <main>
         <h1 className="text-2xl font-bold">{notFound ? labels.notFound : labels.invalid}</h1>
         <p className="mt-2">{notFound ? labels.notFoundBody : labels.invalidBody}</p>
-        <p className="mt-2"><a className="cursor-pointer underline" href={backHref}>{labels.back}</a></p>
+        <p className="mt-2"><Link className="cursor-pointer underline" to="/workspaces/$workspaceId/settings/webhooks" params={{ workspaceId: params.workspaceId }}>{labels.back}</Link></p>
       </main>
     )
   }
@@ -121,7 +196,7 @@ function WebhookDeliveriesPage() {
   return (
     <main>
       <p className="eyebrow">{labels.eyebrow}</p>
-      <p><a className="cursor-pointer underline" href={backHref}>{labels.back}</a></p>
+      <p><Link className="cursor-pointer underline" to="/workspaces/$workspaceId/settings/webhooks" params={{ workspaceId: params.workspaceId }}>{labels.back}</Link></p>
       <h1 className="text-2xl font-bold wrap-anywhere">{context.webhookName}</h1>
       <h2 className="mt-4 text-xl font-bold">{labels.history}</h2>
       {context.deliveries.length > 0 ? (
@@ -138,29 +213,39 @@ function WebhookDeliveriesPage() {
               <caption className="sr-only">{labels.history}</caption>
               <thead>
                 <tr>
-                  <th scope="col">{labels.event}</th>
-                  <th scope="col">{labels.status}</th>
-                  <th scope="col" className="text-right tabular-nums">{labels.attempts}</th>
-                  <th scope="col" className="text-right tabular-nums">{labels.httpStatus}</th>
-                  <th scope="col">{labels.created}</th>
-                  <th scope="col">{labels.delivered}</th>
-                  <th scope="col">{labels.error}</th>
+                  {table.getHeaderGroups()[0]?.headers.map((header) => (
+                    <th
+                      key={header.id}
+                      scope="col"
+                      className={header.column.id === 'attempts' || header.column.id === 'httpStatus' ? 'text-right tabular-nums' : undefined}
+                    >
+                      <table.FlexRender header={header} />
+                    </th>
+                  ))}
                 </tr>
               </thead>
               <tbody>
-                {context.deliveries.map((delivery) => (
-                  <tr key={delivery.id}>
-                    <td className="max-w-64 whitespace-normal wrap-anywhere"><code>{delivery.eventType}</code></td>
-                    <td>{delivery.status === 'pending' ? labels.pending : delivery.status === 'delivered' ? labels.deliveredStatus : labels.failed}</td>
-                    <td className="num">{delivery.attemptCount}</td>
-                    <td className="num">{delivery.lastStatusCode ?? '—'}</td>
-                    <td>{new Intl.DateTimeFormat(locale === 'es' ? 'es' : 'en', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(delivery.createdAt))}</td>
-                    <td>{delivery.deliveredAt ? new Intl.DateTimeFormat(locale === 'es' ? 'es' : 'en', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(delivery.deliveredAt)) : '—'}</td>
-                    <td className="max-w-64 whitespace-normal wrap-anywhere">
-                      {delivery.lastErrorKey ? labels[`error-${delivery.lastErrorKey}`] : '—'}
-                    </td>
-                  </tr>
-                ))}
+                {table.getRowModel().rows.map((row) => {
+                  const delivery = row.original
+                  return (
+                    <tr key={delivery.id}>
+                      {row.getAllCells().map((cell) => (
+                        <td
+                          key={cell.id}
+                          className={
+                            cell.column.id === 'event' || cell.column.id === 'error'
+                              ? 'max-w-64 whitespace-normal wrap-anywhere'
+                              : cell.column.id === 'attempts' || cell.column.id === 'httpStatus'
+                                ? 'num'
+                                : undefined
+                          }
+                        >
+                          <table.FlexRender cell={cell} />
+                        </td>
+                      ))}
+                    </tr>
+                  )
+                })}
               </tbody>
             </table>
           </div>

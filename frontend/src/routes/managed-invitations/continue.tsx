@@ -1,13 +1,13 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { createFileRoute, getRouteApi, redirect } from '@tanstack/react-router'
+import { useEffect, useRef, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { createFileRoute, getRouteApi, Link, redirect } from '@tanstack/react-router'
 import { Alert } from '../../components/ui/alert'
 import { Button, buttonVariants } from '../../components/ui/button'
-import { Input } from '../../components/ui/input'
-import { NativeSelect } from '../../components/ui/native-select'
+import { useAppForm } from '../../lib/app-form'
 import {
   acceptManagedInvitationContinuation,
   declineManagedInvitationContinuation,
-  loadManagedInvitationContinuation,
+  managedInvitationContinuationOptions,
 } from '../../server/managed-invitation-continuation'
 import type { ManagedContinuationOffer } from '../../server/private-ui-types'
 
@@ -133,13 +133,15 @@ const LABELS: Record<Locale, Record<string, string>> = {
 const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/managed-invitations/continue')({
-  loader: () =>
-    loadManagedInvitationContinuation().then((result) => {
-      if (result.status === 'signed-out') {
-        throw redirect({ href: '/login?return_to=%2Fmanaged-invitations%2Fcontinue' })
-      }
-      return result
-    }),
+  // QUERY-17: critical page data, awaited via queryClient.query; a failed
+  // load propagates to the error boundary as before.
+  loader: async ({ context }) => {
+    const result = await context.queryClient.query(managedInvitationContinuationOptions())
+    if (result.status === 'signed-out') {
+      throw redirect({ href: '/login?return_to=%2Fmanaged-invitations%2Fcontinue' })
+    }
+    return result
+  },
   head: () => ({ meta: [{ title: 'Workspace creation invitation' }] }),
   component: ManagedInvitationContinuationPage,
 })
@@ -151,15 +153,51 @@ function useLabels() {
 }
 
 function ManagedInvitationContinuationPage() {
-  const data = Route.useLoaderData()
+  const loaderData = Route.useLoaderData()
+  // QUERY-08 (this route): same options the loader prefetched; a signed-out
+  // refetch keeps the loader-provided data, as before (loader redirects).
+  const { data: queryData } = useQuery(managedInvitationContinuationOptions())
+  const data = queryData && queryData.status !== 'signed-out' ? queryData : loaderData
   const { labels, locale } = useLabels()
   const [unavailable, setUnavailable] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const submittingRef = useRef(false)
   const errorRef = useRef<HTMLDivElement>(null)
-  const [name, setName] = useState('')
-  const [selectedLocale, setSelectedLocale] = useState<Locale>(locale)
+  const csrfValue = data.status === 'ok' ? data.csrf : null
+  const form = useAppForm({
+    defaultValues: { name: '', locale },
+    onSubmit: async ({ value }) => {
+      if (submittingRef.current || !csrfValue) return
+      submittingRef.current = true
+      setSubmitting(true)
+      setError(null)
+      try {
+        const result = await acceptManagedInvitationContinuation({
+          data: { csrf: csrfValue, name: value.name, locale: value.locale === 'es' ? 'es' : 'en' },
+        })
+        switch (result.outcome) {
+          case 'accepted':
+            window.location.href = `/workspaces/${encodeURIComponent(result.workspaceId)}`
+            return
+          case 'unavailable':
+            setUnavailable(true)
+            return
+          case 'signed-out':
+            window.location.href = '/login?return_to=%2Fmanaged-invitations%2Fcontinue'
+            return
+          case 'refused':
+            setError(refusalMessage(labels, result.code, result.detail))
+            return
+        }
+      } catch {
+        setError(labels.acceptFailed)
+      } finally {
+        submittingRef.current = false
+        setSubmitting(false)
+      }
+    },
+  })
 
   useEffect(() => {
     if (error) errorRef.current?.focus()
@@ -179,9 +217,9 @@ function ManagedInvitationContinuationPage() {
             </h1>
             <p className="mt-2">{labels.identityRequired}</p>
             <p className="mt-4">
-              <a className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} href="/account">
+              <Link className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} to="/account">
                 {labels.verifyAccount}
-              </a>
+              </Link>
             </p>
           </div>
         </section>
@@ -190,38 +228,6 @@ function ManagedInvitationContinuationPage() {
   }
 
   const { offer, csrf } = data
-
-  async function onAccept(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (submittingRef.current || !csrf) return
-    submittingRef.current = true
-    setSubmitting(true)
-    setError(null)
-    try {
-      const result = await acceptManagedInvitationContinuation({
-        data: { csrf, name, locale: selectedLocale },
-      })
-      switch (result.outcome) {
-        case 'accepted':
-          window.location.href = `/workspaces/${encodeURIComponent(result.workspaceId)}`
-          return
-        case 'unavailable':
-          setUnavailable(true)
-          return
-        case 'signed-out':
-          window.location.href = '/login?return_to=%2Fmanaged-invitations%2Fcontinue'
-          return
-        case 'refused':
-          setError(refusalMessage(labels, result.code, result.detail))
-          return
-      }
-    } catch {
-      setError(labels.acceptFailed)
-    } finally {
-      submittingRef.current = false
-      setSubmitting(false)
-    }
-  }
 
   async function onDecline() {
     if (submittingRef.current || !csrf) return
@@ -274,36 +280,36 @@ function ManagedInvitationContinuationPage() {
             </Alert>
           ) : null}
 
-          <form className="mt-4" method="post" onSubmit={onAccept} aria-busy={submitting}>
-            <label className="mt-2 block" htmlFor="managed-name">
-              <span className="text-sm">{labels.workspaceName}</span>
-            </label>
-            <Input
-              id="managed-name"
-              name="name"
-              required
-              maxLength={120}
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              className="mt-1 w-full"
-            />
-            <label className="mt-4 block" htmlFor="managed-locale">
-              <span className="text-sm">{labels.languageFallback}</span>
-            </label>
-            <NativeSelect
-              id="managed-locale"
-              name="locale"
-              value={selectedLocale}
-              onChange={(event) => setSelectedLocale(event.target.value === 'es' ? 'es' : 'en')}
-              className="mt-1 w-full"
-            >
-              <option value="en">{labels.english}</option>
-              <option value="es">{labels.spanish}</option>
-            </NativeSelect>
+          <form className="mt-4" method="post" onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }} aria-busy={submitting}>
+            <form.AppField name="name">
+              {(field) => (
+                <field.TextField
+                  id="managed-name"
+                  required
+                  maxLength={120}
+                  label={labels.workspaceName}
+                  labelClassName="mt-2 block text-sm"
+                  className="mt-1 w-full"
+                />
+              )}
+            </form.AppField>
+            <form.AppField name="locale">
+              {(field) => (
+                <field.NativeSelectField
+                  id="managed-locale"
+                  label={labels.languageFallback}
+                  labelClassName="mt-4 block text-sm"
+                  className="mt-1 w-full"
+                >
+                  <option value="en">{labels.english}</option>
+                  <option value="es">{labels.spanish}</option>
+                </field.NativeSelectField>
+              )}
+            </form.AppField>
             <div className="mt-4 flex flex-wrap gap-2">
-              <Button type="submit" disabled={submitting || !csrf || !offer.modeEnabled} className="min-h-11">
-                {submitting ? '…' : labels.create}
-              </Button>
+              <form.SubmitButton disabled={!csrf || !offer.modeEnabled} className="min-h-11" pendingChildren="…">
+                {labels.create}
+              </form.SubmitButton>
               <Button
                 type="button"
                 disabled={submitting || !csrf}
@@ -453,9 +459,9 @@ function Unavailable({ labels }: { labels: Record<string, string> }) {
           </h1>
           <p className="mt-2">{labels.unavailable}</p>
           <p className="mt-4">
-            <a className={buttonVariants({ variant: 'outline', size: 'sm', className: 'min-h-11' })} href="/">
+            <Link className={buttonVariants({ variant: 'outline', size: 'sm', className: 'min-h-11' })} to="/">
               {labels.home}
-            </a>
+            </Link>
           </p>
         </div>
       </section>

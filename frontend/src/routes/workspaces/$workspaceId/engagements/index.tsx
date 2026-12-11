@@ -3,11 +3,31 @@ import { Checkbox } from '../../../../components/ui/checkbox'
 import { NativeSelect } from '../../../../components/ui/native-select'
 import { Button, buttonVariants } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
-import { useState, type FormEvent } from 'react'
-import { createFileRoute, getRouteApi } from '@tanstack/react-router'
+import { useState } from 'react'
+import { useAppForm } from '../../../../lib/app-form'
+import { createFileRoute, getRouteApi, Link } from '@tanstack/react-router'
+import { z } from 'zod'
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import {
+  columnFilteringFeature,
+  globalFilteringFeature,
+  rowPaginationFeature,
+  rowSelectionFeature,
+  rowSortingFeature,
+  tableFeatures,
+  useTable,
+  type ColumnDef,
+  type ColumnFilter,
+  type PaginationState,
+  type RowSelectionState,
+  type SortingState,
+} from '@tanstack/react-table'
+import { resolveUpdater } from '../../../../lib/server-table'
+import type { EngagementItem } from '../../../../server/private-ui-types'
 import {
   bulkMoveWorkspaceEngagements,
-  loadWorkspaceEngagements,
+  workspaceEngagementsOptions,
+  type WorkspaceEngagementsQuery,
 } from '../../../../server/engagements'
 
 type Locale = 'en' | 'es'
@@ -103,33 +123,44 @@ const LABELS: Record<Locale, Record<string, string>> = {
   },
 }
 
-type EngagementsSearch = {
-  q?: string
-  stage?: string
-  assignee?: string
-  sort?: string
-  direction?: string
-  page?: number
+// catch+prefault: missing/invalid -> undefined (key always present, as manual validator)
+const textParam = z.string().min(1).optional().catch(undefined).prefault(undefined)
+const engagementsSearchSchema = z.object({
+  q: textParam,
+  stage: textParam,
+  assignee: textParam,
+  sort: textParam,
+  direction: z.enum(['asc', 'desc']).optional().catch(undefined).prefault(undefined),
+  page: z.coerce.number().int().positive().optional().catch(undefined).prefault(undefined),
+})
+
+type EngagementsSearch = z.infer<typeof engagementsSearchSchema>
+
+// List identity for the query key: validated search fields only.
+function engagementsQueryFor(workspaceId: number, search: EngagementsSearch): WorkspaceEngagementsQuery {
+  return {
+    workspaceId,
+    q: search.q,
+    stage: search.stage,
+    assignee: search.assignee,
+    sort: search.sort,
+    direction: search.direction,
+    page: search.page,
+  }
 }
 
 const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/workspaces/$workspaceId/engagements/')({
-  validateSearch: (search: Record<string, unknown>): EngagementsSearch => {
-    const text = (value: unknown) => (typeof value === 'string' && value !== '' ? value : undefined)
-    const pageRaw = Number(search.page)
-    return {
-      q: text(search.q),
-      stage: text(search.stage),
-      assignee: text(search.assignee),
-      sort: text(search.sort),
-      direction: search.direction === 'asc' || search.direction === 'desc' ? search.direction : undefined,
-      page: Number.isInteger(pageRaw) && pageRaw > 0 ? pageRaw : undefined,
-    }
-  },
+  validateSearch: engagementsSearchSchema,
   loaderDeps: ({ search }: { search: EngagementsSearch }) => search,
-  loader: ({ params, deps }: { params: { workspaceId: string }; deps: EngagementsSearch }) =>
-    loadWorkspaceEngagements({ data: { workspaceId: Number(params.workspaceId), ...deps } }),
+  loader: async ({ params, deps, context }: { params: { workspaceId: string }; deps: EngagementsSearch; context: { queryClient: QueryClient } }) => {
+    // QUERY-17: engagements is critical page data, so await (no .catch noop);
+    // a failed load propagates to the error boundary as before.
+    return context.queryClient.query(
+      workspaceEngagementsOptions(engagementsQueryFor(Number(params.workspaceId), deps)),
+    )
+  },
   component: WorkspaceEngagementsPage,
 })
 
@@ -151,20 +182,217 @@ function hrefFor(path: string, search: EngagementsSearch, overrides: Partial<Eng
   return `${path}${suffix}`
 }
 
-function sortHref(path: string, search: EngagementsSearch, key: string): string {
-  const descending = search.sort === key && search.direction !== 'desc'
-  return hrefFor(path, search, { sort: key, direction: descending ? 'desc' : 'asc', page: 1 })
+function searchFor(search: EngagementsSearch, overrides: Partial<EngagementsSearch>): EngagementsSearch {
+  const merged = { ...search, ...overrides }
+  return {
+    q: merged.q || undefined,
+    stage: merged.stage || undefined,
+    assignee: merged.assignee || undefined,
+    sort: merged.sort || undefined,
+    direction: merged.direction || undefined,
+    page: merged.page && merged.page > 1 ? merged.page : undefined,
+  }
 }
+
+function sortSearch(search: EngagementsSearch, key: string): EngagementsSearch {
+  const descending = search.sort === key && search.direction !== 'desc'
+  return searchFor(search, { sort: key, direction: descending ? 'desc' : 'asc', page: 1 })
+}
+
+const SORTABLE_ENGAGEMENT_KEYS = ['name', 'client', 'stage', 'assignee']
+
+function sortingFromSearch(search: EngagementsSearch): SortingState {
+  // No sort param = Go default order, which is no sort field — never a fake
+  // column. Unknown sort also seeds empty; the native <Link> header still
+  // reflects search.
+  if (!search.sort || !SORTABLE_ENGAGEMENT_KEYS.includes(search.sort)) return []
+  return [{ id: search.sort, desc: search.direction === 'desc' }]
+}
+
+function columnFiltersFromSearch(search: EngagementsSearch): ColumnFilter[] {
+  const filters: ColumnFilter[] = []
+  if (search.stage) filters.push({ id: 'stage', value: search.stage })
+  if (search.assignee) filters.push({ id: 'assignee', value: search.assignee })
+  return filters
+}
+
+// lib/server-table's manual feature set plus row selection: TABLE-08 exists
+// only on this route, so the selection feature is registered locally rather
+// than widening the shared lib used by members/clients/files/transactions.
+const engagementsTableFeatures = tableFeatures({
+  rowSortingFeature,
+  rowPaginationFeature,
+  columnFilteringFeature,
+  globalFilteringFeature,
+  rowSelectionFeature,
+})
+type EngagementsTableFeatures = typeof engagementsTableFeatures
 
 function WorkspaceEngagementsPage() {
   const search: EngagementsSearch = Route.useSearch()
-  const data = Route.useLoaderData()
+  const loaderData = Route.useLoaderData()
   const rootData = rootApi.useLoaderData()
+  const { workspaceId: routeWorkspaceId } = Route.useParams()
+  // QUERY-08 (this route): same options the loader prefetched, so the
+  // dehydrated cache entry renders identically; loader data is only the
+  // pre-hydration fallback. Search params stay the source of truth above.
+  const { data: queryData } = useQuery(
+    workspaceEngagementsOptions(engagementsQueryFor(Number(routeWorkspaceId), search)),
+  )
+  const data = queryData ?? loaderData
+  const queryClient = useQueryClient()
   const locale: Locale = rootData?.shell?.user?.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
-  const [selected, setSelected] = useState<string[]>([])
+  const [rowSelection, setRowSelection] = useState<RowSelectionState>({})
   const [moveError, setMoveError] = useState<string | null>(null)
-  const [moveBusy, setMoveBusy] = useState(false)
+  const navigate = Route.useNavigate()
+  const okContext = data.status === 'ok' ? data.engagements : null
+  const stageName = (id: string) => okContext?.stages.find((s) => s.id === id)?.name ?? ''
+  const assigneeName = (id: string) =>
+    id === 'unassigned' ? labels.unassigned : (okContext?.members.find((m) => m.id === id)?.email ?? id)
+  const itemAssignee = (id: string) =>
+    okContext?.members.find((m) => m.id === id)?.email ?? labels.unassigned
+
+  const tableColumns: ColumnDef<EngagementsTableFeatures, EngagementItem>[] = [
+    {
+      id: 'name',
+      header: labels.name,
+      accessorFn: (engagement) => engagement.name,
+      enableGlobalFilter: true,
+      cell: ({ row }) => {
+        const engagementHref: string = `/workspaces/${routeWorkspaceId}/engagements/${row.original.id}`
+        return (
+          <Link className="underline underline-offset-2" to={engagementHref}>
+            {row.original.name}
+          </Link>
+        )
+      },
+    },
+    {
+      id: 'client',
+      header: labels.client,
+      accessorFn: (engagement) => engagement.clientName,
+      enableGlobalFilter: true,
+      cell: ({ row }) => {
+        const clientHref: string = `/workspaces/${routeWorkspaceId}/clients/${row.original.clientId}`
+        return (
+          <Link className="underline underline-offset-2" to={clientHref}>
+            {row.original.clientName}
+          </Link>
+        )
+      },
+    },
+    {
+      id: 'stage',
+      header: labels.stage,
+      accessorFn: (engagement) => stageName(engagement.stageId),
+      enableColumnFilter: true,
+    },
+    {
+      id: 'assignee',
+      header: labels.assignee,
+      accessorFn: (engagement) => itemAssignee(engagement.assigneeId),
+      enableColumnFilter: true,
+    },
+  ]
+
+  const seededSorting = sortingFromSearch(search)
+  const seededColumnFilters = columnFiltersFromSearch(search)
+  const seededPagination: PaginationState = {
+    pageIndex: okContext ? Math.max(0, okContext.page - 1) : Math.max(0, (search.page ?? 1) - 1),
+    // No `limit` URL param on this route (Go rejects unknown keys and fixes
+    // the page size); pageSize seeds from the loader-returned limit.
+    pageSize: okContext && okContext.limit > 0 ? okContext.limit : 25,
+  }
+  // State is seeded from URL search and synced back to the same params.
+  // Native <Link> sort/pagination links and the GET facet forms stay
+  // primary (no-JS); these handlers are the programmatic sync-back path.
+  const syncSearch = (patch: Partial<EngagementsSearch>) => {
+    void navigate({ replace: true, search: (prev: EngagementsSearch) => ({ ...prev, ...patch }) })
+  }
+  const table = useTable({
+    features: engagementsTableFeatures,
+    columns: tableColumns,
+    data: okContext ? okContext.engagements : [],
+    rowCount: okContext ? okContext.total : 0,
+    manualSorting: true,
+    manualFiltering: true,
+    manualPagination: true,
+    // Row ids are engagement ids so selection keys survive paging exactly
+    // like the hand-rolled id list did; only canUpdate rows can be selected,
+    // which keeps select-all over movable rows only by construction.
+    getRowId: (engagement) => engagement.id,
+    enableRowSelection: (row) => row.original.canUpdate,
+    state: {
+      sorting: seededSorting,
+      columnFilters: seededColumnFilters,
+      globalFilter: search.q || undefined,
+      pagination: seededPagination,
+      rowSelection,
+    },
+    onSortingChange: (updater) => {
+      const first = resolveUpdater(updater, seededSorting)[0]
+      syncSearch({
+        sort: first?.id,
+        direction: first ? (first.desc ? 'desc' : 'asc') : undefined,
+        page: undefined,
+      })
+    },
+    onColumnFiltersChange: (updater) => {
+      const next = resolveUpdater(updater, seededColumnFilters)
+      const valueOf = (id: string) => {
+        const value = next.find((filter) => filter.id === id)?.value
+        return typeof value === 'string' && value !== '' ? value : undefined
+      }
+      syncSearch({ stage: valueOf('stage'), assignee: valueOf('assignee'), page: undefined })
+    },
+    onGlobalFilterChange: (updater) => {
+      const next = resolveUpdater(updater, search.q || undefined)
+      syncSearch({ q: typeof next === 'string' && next !== '' ? next : undefined, page: undefined })
+    },
+    onPaginationChange: (updater) => {
+      const next = resolveUpdater(updater, seededPagination)
+      // searchFor/buildParams omit page ≤ 1 natively; keep that byte-encoding.
+      // No `limit` sync: this route has no limit param to write.
+      syncSearch({ page: next.pageIndex > 0 ? next.pageIndex + 1 : undefined })
+    },
+    onRowSelectionChange: (updater) => setRowSelection(resolveUpdater(updater, rowSelection)),
+  })
+  const selectedIds = Object.keys(rowSelection)
+
+  // Bulk move is a JS-enhanced serverFn submit (it never had a native POST
+  // twin); stage/confirm keep name+required so native validation gates it,
+  // row selection stays table state above, and QUERY-19 invalidation below
+  // refreshes the list on success exactly as before.
+  const bulkForm = useAppForm({
+    defaultValues: { stage: '', confirm: false },
+    onSubmit: async ({ value }) => {
+      const csrf = data.status === 'ok' ? data.csrf : null
+      const wsId = okContext?.workspaceId
+      if (!csrf || wsId == null) {
+        setMoveError(labels.moveFailed)
+        return
+      }
+      setMoveError(null)
+      try {
+        const outcome = await bulkMoveWorkspaceEngagements({
+          data: { workspaceId: wsId, engagementIds: selectedIds, stageId: value.stage, confirm: true, csrf },
+        })
+        if (outcome.problem) {
+          setMoveError(
+            outcome.status === 422
+              ? labels.invalidMove
+              : (outcome.problem.detail ?? labels.moveFailed),
+          )
+          return
+        }
+        setRowSelection({})
+        await queryClient.invalidateQueries({ queryKey: ['workspace-engagements', { workspaceId: wsId }] })
+      } catch {
+        setMoveError(labels.moveFailed)
+      }
+    },
+  })
 
   if (data.status === 'signed-out') {
     return (
@@ -172,9 +400,9 @@ function WorkspaceEngagementsPage() {
         <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
         <p className="mt-2">
           {labels.homeSignedOutBody}{' '}
-          <a className="underline underline-offset-2" href="/">
+          <Link className="underline underline-offset-2" to="/">
             {labels.home}
-          </a>
+          </Link>
         </p>
       </main>
     )
@@ -198,46 +426,19 @@ function WorkspaceEngagementsPage() {
   const pageCount = limit > 0 ? Math.max(1, Math.ceil(context.total / limit)) : 1
   const isEmptyList = context.totalAll === 0
   const hasFilters = Boolean(search.q || search.stage || search.assignee)
-  const stageName = (id: string) => context.stages.find((s) => s.id === id)?.name ?? ''
-  const assigneeName = (id: string) =>
-    id === 'unassigned' ? labels.unassigned : (context.members.find((m) => m.id === id)?.email ?? id)
-  const itemStage = (id: string) => stageName(id)
-  const itemAssignee = (id: string) =>
-    context.members.find((m) => m.id === id)?.email ?? labels.unassigned
   const movable = context.engagements.filter((e) => e.canUpdate)
   const openStages = context.stages.filter((s) => !s.archived)
-
-  async function onBulkMove(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (!csrfToken) {
-      setMoveError(labels.moveFailed)
-      return
-    }
-    const form = new FormData(event.currentTarget)
-    const stageId = String(form.get('stage') ?? '')
-    setMoveBusy(true)
-    setMoveError(null)
-    const outcome = await bulkMoveWorkspaceEngagements({
-      data: { workspaceId, engagementIds: selected, stageId, confirm: true, csrf: csrfToken },
-    })
-    setMoveBusy(false)
-    if (outcome.problem) {
-      setMoveError(
-        outcome.status === 422
-          ? labels.invalidMove
-          : (outcome.problem.detail ?? labels.moveFailed),
-      )
-      return
-    }
-    window.location.href = hrefFor(pagePath, search, {})
+  // Facets: Go degrades stages/members to empty lists (never an error)
+  // without the matching read permission, so an empty list means no facet UI.
+  // Counts are exclude-self: each dimension ignores only its own filter
+  // (stage counts ignore stage, assignee counts ignore assignee), so they
+  // reflect every other active filter. Absent dimension = values-only labels.
+  const hasStageFacet = context.stages.length > 0
+  const hasAssigneeFacet = context.members.length > 0
+  const facetLabel = (label: string, dimension: string, value: string) => {
+    const count = context.facets?.[dimension]?.find((entry) => entry.value === value)?.count
+    return count == null ? label : `${label} (${count})`
   }
-
-  const columns: { key: string; label: string }[] = [
-    { key: 'name', label: labels.name },
-    { key: 'client', label: labels.client },
-    { key: 'stage', label: labels.stage },
-    { key: 'assignee', label: labels.assignee },
-  ]
 
   return (
     <div className="flex flex-col gap-6">
@@ -248,14 +449,14 @@ function WorkspaceEngagementsPage() {
         </div>
         <div className="flex flex-wrap gap-2">
           {context.canReadStages ? (
-            <a className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} href={`${base}/settings/engagement-stages`}>
+            <Link className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} to="/workspaces/$workspaceId/settings/engagement-stages" params={{ workspaceId: String(workspaceId) }}>
               {labels.manageStages}
-            </a>
+            </Link>
           ) : null}
           {!isEmptyList && context.canCreate ? (
-            <a className={buttonVariants({ className: 'min-h-11' })} href={`${pagePath}/new`}>
+            <Link className={buttonVariants({ className: 'min-h-11' })} to="/workspaces/$workspaceId/engagements/new" params={{ workspaceId: String(workspaceId) }}>
               {labels.create}
-            </a>
+            </Link>
           ) : null}
         </div>
       </header>
@@ -265,9 +466,9 @@ function WorkspaceEngagementsPage() {
           <h2 className="text-xl font-semibold">{labels.emptyTitle}</h2>
           <p>{labels.emptyDescription}</p>
           {context.canCreate ? (
-            <a className={buttonVariants({ className: 'min-h-11' })} href={`${pagePath}/new`}>
+            <Link className={buttonVariants({ className: 'min-h-11' })} to="/workspaces/$workspaceId/engagements/new" params={{ workspaceId: String(workspaceId) }}>
               {labels.create}
-            </a>
+            </Link>
           ) : null}
         </section>
       ) : (
@@ -300,13 +501,15 @@ function WorkspaceEngagementsPage() {
               {labels.searchButton}
             </Button>
             {hasFilters ? (
-              <a className="underline underline-offset-2 min-h-11 content-center" href={pagePath}>
+              <Link className="underline underline-offset-2 min-h-11 content-center" to="/workspaces/$workspaceId/engagements" params={{ workspaceId: String(workspaceId) }}>
                 {labels.clearFilters}
-              </a>
+              </Link>
             ) : null}
           </form>
 
+          {hasStageFacet || hasAssigneeFacet ? (
           <form method="get" action={pagePath} className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-end">
+            {hasStageFacet ? (
             <div>
               <label htmlFor="engagement-stage-filter" className="block font-medium">
                 {labels.stage}
@@ -320,11 +523,15 @@ function WorkspaceEngagementsPage() {
                 <option value="">{labels.all}</option>
                 {context.stages.map((stage) => (
                   <option key={stage.id} value={stage.id}>
-                    {stage.name}
+                    {facetLabel(stage.name, 'stage', stage.id)}
                   </option>
                 ))}
               </NativeSelect>
             </div>
+            ) : search.stage ? (
+              <input type="hidden" name="stage" value={search.stage} />
+            ) : null}
+            {hasAssigneeFacet ? (
             <div>
               <label htmlFor="engagement-assignee-filter" className="block font-medium">
                 {labels.assignee}
@@ -336,14 +543,17 @@ function WorkspaceEngagementsPage() {
                 className="mt-1 min-h-11 w-full sm:w-auto"
               >
                 <option value="">{labels.all}</option>
-                <option value="unassigned">{labels.unassigned}</option>
+                <option value="unassigned">{facetLabel(labels.unassigned, 'assignee', 'unassigned')}</option>
                 {context.members.map((member) => (
                   <option key={member.id} value={member.id}>
-                    {member.email}
+                    {facetLabel(member.email, 'assignee', member.id)}
                   </option>
                 ))}
               </NativeSelect>
             </div>
+            ) : search.assignee ? (
+              <input type="hidden" name="assignee" value={search.assignee} />
+            ) : null}
             {search.q ? <input type="hidden" name="q" value={search.q} /> : null}
             {search.sort ? <input type="hidden" name="sort" value={search.sort} /> : null}
             {search.direction ? <input type="hidden" name="direction" value={search.direction} /> : null}
@@ -351,6 +561,7 @@ function WorkspaceEngagementsPage() {
               {labels.apply}
             </Button>
           </form>
+          ) : null}
 
           {search.stage || search.assignee ? (
             <ul className="flex flex-wrap gap-2" aria-label={labels.activeFilters}>
@@ -358,13 +569,14 @@ function WorkspaceEngagementsPage() {
                 <li className="flex items-center gap-2">
                   <Badge variant="outline" className="gap-1 py-3">
                     {labels.stage} {stageName(search.stage)}
-                    <a
+                    <Link
                       className="underline underline-offset-2"
-                      href={hrefFor(pagePath, search, { stage: undefined, page: 1 })}
-                      aria-label={`${labels.removeFilter}: ${labels.stage}`}
+                      to="/workspaces/$workspaceId/engagements"
+                      params={{ workspaceId: String(workspaceId) }}
+                      search={searchFor(search, { stage: undefined, page: 1 })}
                     >
                       ×
-                    </a>
+                    </Link>
                   </Badge>
                 </li>
               ) : null}
@@ -372,13 +584,14 @@ function WorkspaceEngagementsPage() {
                 <li className="flex items-center gap-2">
                   <Badge variant="outline" className="gap-1 py-3">
                     {labels.assignee} {assigneeName(search.assignee)}
-                    <a
+                    <Link
                       className="underline underline-offset-2"
-                      href={hrefFor(pagePath, search, { assignee: undefined, page: 1 })}
-                      aria-label={`${labels.removeFilter}: ${labels.assignee}`}
+                      to="/workspaces/$workspaceId/engagements"
+                      params={{ workspaceId: String(workspaceId) }}
+                      search={searchFor(search, { assignee: undefined, page: 1 })}
                     >
                       ×
-                    </a>
+                    </Link>
                   </Badge>
                 </li>
               ) : null}
@@ -389,58 +602,60 @@ function WorkspaceEngagementsPage() {
             context.total > 0 ? (
               <p role="status" className="text-sm opacity-80">
                 {labels.rowsPastEnd.replace('{total}', String(context.total))}{' '}
-                <a className="underline underline-offset-2" href={hrefFor(pagePath, search, { page: 1 })}>
+                <Link className="underline underline-offset-2" to="/workspaces/$workspaceId/engagements" params={{ workspaceId: String(workspaceId) }} search={searchFor(search, { page: 1 })}>
                   {labels.firstPage}
-                </a>
+                </Link>
               </p>
             ) : hasFilters ? (
               <div role="status" className="text-sm opacity-80">
                 <p>{labels.noMatches}</p>
-                <a className="underline underline-offset-2" href={pagePath}>
+                <Link className="underline underline-offset-2" to="/workspaces/$workspaceId/engagements" params={{ workspaceId: String(workspaceId) }}>
                   {labels.clearFilters}
-                </a>
+                </Link>
               </div>
             ) : null
           ) : (
             <>
               {context.selectable ? (
                 <form
-                  onSubmit={onBulkMove}
+                  onSubmit={(event) => { event.preventDefault(); void bulkForm.handleSubmit() }}
                   className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-end"
                 >
                   <span className="text-sm" role="status" aria-live="polite">
-                    {labels.bulkSelected.replace('{count}', String(selected.length))}
+                    {labels.bulkSelected.replace('{count}', String(selectedIds.length))}
                   </span>
                   <div>
-                    <label htmlFor="bulk-engagement-stage" className="block font-medium">
-                      {labels.moveStage}
-                    </label>
-                    <NativeSelect
-                      id="bulk-engagement-stage"
-                      name="stage"
-                      required
-                      defaultValue=""
-                      className="mt-1 min-h-11 w-full sm:w-auto"
-                    >
-                      <option value="">{labels.selectStage}</option>
-                      {openStages.map((stage) => (
-                        <option key={stage.id} value={stage.id}>
-                          {stage.name}
-                        </option>
-                      ))}
-                    </NativeSelect>
+                    <bulkForm.AppField name="stage">
+                      {(field) => (
+                        <field.NativeSelectField
+                          id="bulk-engagement-stage"
+                          name="stage"
+                          required
+                          label={labels.moveStage}
+                          labelClassName="block font-medium"
+                          className="mt-1 min-h-11 w-full sm:w-auto"
+                        >
+                          <option value="">{labels.selectStage}</option>
+                          {openStages.map((stage) => (
+                            <option key={stage.id} value={stage.id}>
+                              {stage.name}
+                            </option>
+                          ))}
+                        </field.NativeSelectField>
+                      )}
+                    </bulkForm.AppField>
                   </div>
-                  <label className="flex min-h-11 items-center gap-2">
-                    <Checkbox name="confirm" value="yes" required />
-                    {labels.bulkConfirm}
-                  </label>
-                  <Button
-                    type="submit"
-                    disabled={moveBusy || selected.length === 0}
+                  <bulkForm.AppField name="confirm">
+                    {(field) => (
+                      <field.CheckboxField name="confirm" value="yes" required label={labels.bulkConfirm} />
+                    )}
+                  </bulkForm.AppField>
+                  <bulkForm.SubmitButton
+                    disabled={selectedIds.length === 0}
                     variant="outline" className="min-h-11 w-full sm:w-auto"
                   >
                     {labels.bulkMoveSelected}
-                  </Button>
+                  </bulkForm.SubmitButton>
                   {moveError ? (
                     <p role="alert" className="w-full text-destructive">
                       {moveError}
@@ -457,29 +672,29 @@ function WorkspaceEngagementsPage() {
                         <th>
                           <Checkbox
                             aria-label={labels.bulkMoveSelected}
-                            checked={movable.length > 0 && movable.every((e) => selected.includes(e.id))}
-                            onChange={(event) =>
-                              setSelected(event.target.checked ? movable.map((e) => e.id) : [])
-                            }
+                            checked={movable.length > 0 && table.getIsAllPageRowsSelected()}
+                            onChange={(event) => table.toggleAllPageRowsSelected(event.target.checked)}
                           />
                         </th>
                       ) : null}
-                      {columns.map((column) => {
-                        const active = search.sort === column.key
+                      {table.getHeaderGroups()[0]?.headers.map((header) => {
+                        const active = search.sort === header.column.id
                         const direction = active
                           ? search.direction === 'desc'
                             ? 'descending'
                             : 'ascending'
                           : undefined
                         return (
-                          <th key={column.key} aria-sort={direction}>
-                            <a
-                              href={sortHref(pagePath, search, column.key)}
-                              aria-label={labels.sortBy.replace('{name}', column.label)}
+                          <th key={header.id} aria-sort={direction}>
+                            <Link
+                              to="/workspaces/$workspaceId/engagements"
+                              params={{ workspaceId: String(workspaceId) }}
+                              search={sortSearch(search, header.column.id)}
+                              aria-label={labels.sortBy.replace('{name}', String(header.column.columnDef.header ?? header.column.id))}
                             >
-                              {column.label}
+                              <table.FlexRender header={header} />
                               {active ? (search.direction === 'desc' ? ' ↓' : ' ↑') : ''}
-                            </a>
+                            </Link>
                           </th>
                         )
                       })}
@@ -487,44 +702,35 @@ function WorkspaceEngagementsPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {context.engagements.map((engagement) => (
+                    {table.getRowModel().rows.map((row) => {
+                      const engagement = row.original
+                      const engagementHref: string = `${pagePath}/${engagement.id}`
+                      return (
                       <tr key={engagement.id}>
                         {context.selectable ? (
                           <td>
                             {engagement.canUpdate ? (
                               <Checkbox
-                                checked={selected.includes(engagement.id)}
-                                onChange={(event) =>
-                                  setSelected((prev) =>
-                                    event.target.checked
-                                      ? [...prev, engagement.id]
-                                      : prev.filter((id) => id !== engagement.id),
-                                  )
-                                }
+                                checked={row.getIsSelected()}
+                                onChange={(event) => row.toggleSelected(event.target.checked)}
                                 aria-label={labels.bulkSelectRow.replace('{name}', engagement.name)}
                               />
                             ) : null}
                           </td>
                         ) : null}
+                        {row.getAllCells().map((cell) => (
+                          <td key={cell.id}>
+                            <table.FlexRender cell={cell} />
+                          </td>
+                        ))}
                         <td>
-                          <a className="underline underline-offset-2" href={`${pagePath}/${engagement.id}`}>
-                            {engagement.name}
-                          </a>
-                        </td>
-                        <td>
-                          <a className="underline underline-offset-2" href={`${base}/clients/${engagement.clientId}`}>
-                            {engagement.clientName}
-                          </a>
-                        </td>
-                        <td>{itemStage(engagement.stageId)}</td>
-                        <td>{itemAssignee(engagement.assigneeId)}</td>
-                        <td>
-                          <a className="underline underline-offset-2" href={`${pagePath}/${engagement.id}`}>
+                          <Link className="underline underline-offset-2" to={engagementHref}>
                             {labels.open}
-                          </a>
+                          </Link>
                         </td>
                       </tr>
-                    ))}
+                      )
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -534,9 +740,9 @@ function WorkspaceEngagementsPage() {
           {context.total > 0 ? (
             <nav className="flex flex-wrap items-center gap-3" aria-label={labels.pages}>
               {page > 1 ? (
-                <a className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} href={hrefFor(pagePath, search, { page: page - 1 })}>
+                <Link className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} to="/workspaces/$workspaceId/engagements" params={{ workspaceId: String(workspaceId) }} search={searchFor(search, { page: page - 1 })}>
                   {labels.previous}
-                </a>
+                </Link>
               ) : (
                 <span className={buttonVariants({ variant: 'outline', className: 'min-h-11 pointer-events-none opacity-50' })} aria-disabled="true">
                   {labels.previous}
@@ -546,9 +752,9 @@ function WorkspaceEngagementsPage() {
                 {labels.pageOf.replace('{page}', String(page)).replace('{pages}', String(pageCount))}
               </span>
               {page < pageCount ? (
-                <a className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} href={hrefFor(pagePath, search, { page: page + 1 })}>
+                <Link className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} to="/workspaces/$workspaceId/engagements" params={{ workspaceId: String(workspaceId) }} search={searchFor(search, { page: page + 1 })}>
                   {labels.next}
-                </a>
+                </Link>
               ) : (
                 <span className={buttonVariants({ variant: 'outline', className: 'min-h-11 pointer-events-none opacity-50' })} aria-disabled="true">
                   {labels.next}

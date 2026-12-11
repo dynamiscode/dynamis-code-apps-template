@@ -1,5 +1,6 @@
 import { createServerFn } from '@tanstack/react-start'
-import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
+import { queryOptions } from '@tanstack/react-query'
+
 import type {
   Problem,
   SaveWorkspacePaymentMethodRequest,
@@ -7,6 +8,7 @@ import type {
   WorkspacePaymentMethodsContext,
 } from './private-ui-types'
 import { privateUIFetch, readProblem } from './private-ui'
+import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
 export type WorkspacePaymentMethodsLoadResult =
@@ -17,16 +19,14 @@ export type WorkspacePaymentMethodsLoadResult =
 const paymentMethodsPath = (workspaceId: number) =>
   `/_internal/ui/v1/workspaces/${workspaceId}/settings/transactions/payment-methods`
 
-export const loadWorkspacePaymentMethods = createServerFn({ method: 'GET' })
+export const loadWorkspacePaymentMethods = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number }) => input)
-  .handler(async ({ data }): Promise<WorkspacePaymentMethodsLoadResult> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
-    const cookies = getCookies()
+  .handler(async ({ data, context }): Promise<WorkspacePaymentMethodsLoadResult> => {
     const response = await privateUIFetch({
       path: paymentMethodsPath(data.workspaceId),
       method: 'GET',
-      session: cookies['__Host-session'],
-      requestId: getRequestHeader('x-request-id'),
+      session: context.session,
+      requestId: context.requestId,
     })
     if (response.status === 401) {
       clearSessionCookies()
@@ -40,24 +40,61 @@ export const loadWorkspacePaymentMethods = createServerFn({ method: 'GET' })
     return {
       status: 'ok',
       context: (await response.json()) as WorkspacePaymentMethodsContext,
-      csrf: cookies['__Host-csrf'] ?? null,
+      csrf: context.csrfCookie,
     }
   })
+
+// QUERY-07/14: shared key+fn for loader prefetch and component useQuery.
+// Server identity is workspaceId only: verified loader input is
+// { workspaceId } with no validateSearch/filters/page, so no filter or
+// page identity exists to add. Key holds no session/CSRF/token values.
+export function workspacePaymentMethodsOptions(query: { workspaceId: number }) {
+  return queryOptions({
+    // staleTime 0: loader prefetches carry authorized data; never serve the
+    // router-wide 60s cache across navigations (revoked access must bite).
+    staleTime: 0,
+    queryKey: ['workspace-payment-methods', { workspaceId: query.workspaceId }] as const,
+    queryFn: () => loadWorkspacePaymentMethods({ data: { workspaceId: query.workspaceId } }),
+  })
+}
 
 export type WorkspacePaymentMethodOutcome<T> =
   | { status: number; result: T | null; problem: Problem | null }
 
-export const saveWorkspacePaymentMethod = createServerFn({ method: 'POST' })
+export type WorkspacePaymentMethodCheckResult = { name: string; available: boolean }
+
+// FORM-08: advisory peek only — creates, seeds, and audits nothing on
+// the Go side. Any non-OK response degrades to available so the client
+// never blocks on a peek failure; submit-time validation stays
+// authoritative.
+export const checkWorkspacePaymentMethod = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
+  .validator((input: { workspaceId: number; name: string; id?: string; csrf: string }) => input)
+  .handler(async ({ data, context }): Promise<{ available: boolean }> => {
+    const response = await privateUIFetch({
+      path: `${paymentMethodsPath(data.workspaceId)}/check`,
+      method: 'POST',
+      session: context.session,
+      csrf: data.csrf,
+      origin: context.origin,
+      requestId: context.requestId,
+      body: JSON.stringify({ name: data.name, ...(data.id ? { id: data.id } : {}) }),
+    })
+    if (response.status === 401) clearSessionCookies()
+    if (!response.ok) return { available: true }
+    const result = (await response.json().catch(() => null)) as WorkspacePaymentMethodCheckResult | null
+    return { available: result?.available !== false }
+  })
+
+export const saveWorkspacePaymentMethod = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; body: SaveWorkspacePaymentMethodRequest; csrf: string }) => input)
-  .handler(async ({ data }): Promise<WorkspacePaymentMethodOutcome<SaveWorkspacePaymentMethodResult>> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
+  .handler(async ({ data, context }): Promise<WorkspacePaymentMethodOutcome<SaveWorkspacePaymentMethodResult>> => {
     const response = await privateUIFetch({
       path: paymentMethodsPath(data.workspaceId),
       method: 'POST',
-      session: getCookies()['__Host-session'],
+      session: context.session,
       csrf: data.csrf,
-      origin: getRequestHeader('origin'),
-      requestId: getRequestHeader('x-request-id'),
+      origin: context.origin,
+      requestId: context.requestId,
       body: JSON.stringify(data.body),
     })
     if (response.status === 401) clearSessionCookies()

@@ -1,8 +1,9 @@
 import { Alert } from '../../../../components/ui/alert'
 import { buttonVariants } from '../../../../components/ui/button'
 import { useEffect, useRef, useState, type MouseEvent } from 'react'
-import { createFileRoute, getRouteApi } from '@tanstack/react-router'
-import { loadWorkspaceExportSettings } from '../../../../server/workspace-export'
+import { createFileRoute, getRouteApi, Link } from '@tanstack/react-router'
+import { useQuery, type QueryClient } from '@tanstack/react-query'
+import { workspaceExportSettingsOptions } from '../../../../server/workspace-export'
 
 type Locale = 'en' | 'es'
 
@@ -36,16 +37,25 @@ const LABELS: Record<Locale, Record<string, string>> = {
 const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/export')({
-  loader: ({ params }) => {
+  loader: async ({ params, context }: { params: { workspaceId: string }; context: { queryClient: QueryClient } }) => {
     const workspaceId = Number(params.workspaceId)
-    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return Promise.resolve({ status: 'denied' as const })
-    return loadWorkspaceExportSettings({ data: { workspaceId } })
+    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return { status: 'denied' as const }
+    // QUERY-17: critical page data, await (no .catch noop); failure propagates to error boundary as before.
+    return context.queryClient.query(workspaceExportSettingsOptions({ workspaceId }))
   },
   component: WorkspaceExportSettingsPage,
 })
 
 function WorkspaceExportSettingsPage() {
-  const data = Route.useLoaderData()
+  const loaderData = Route.useLoaderData()
+  const { workspaceId: workspaceIdParam } = Route.useParams()
+  // QUERY-08 (this route): same options the loader prefetched; loader data is only pre-hydration fallback. Invalid ids never prefetched, never query them; loader-provided denied renders as before.
+  const routeWorkspaceId = Number(workspaceIdParam)
+  const { data: queryData } = useQuery({
+    ...workspaceExportSettingsOptions({ workspaceId: routeWorkspaceId }),
+    enabled: Number.isInteger(routeWorkspaceId) && routeWorkspaceId > 0,
+  })
+  const data = queryData ?? loaderData
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
@@ -60,7 +70,7 @@ function WorkspaceExportSettingsPage() {
       <main>
         <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
         <p className="mt-2">
-          <a className="cursor-pointer underline" href="/">{labels.home}</a>
+          <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
         </p>
       </main>
     )

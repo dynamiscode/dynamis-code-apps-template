@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, Link, redirect, useRouter } from '@tanstack/react-router'
-import { attestWorkspaceCreator, handleWorkspaceAllowanceNative, loadWorkspaceAllowances, setWorkspaceAllowance } from '../../server/workspace-allowances'
+import { useQuery } from '@tanstack/react-query'
+import { attestWorkspaceCreator, handleWorkspaceAllowanceNative, setWorkspaceAllowance, workspaceAllowancesOptions } from '../../server/workspace-allowances'
 import type { WorkspaceAllowanceResult, WorkspaceCreatorAccount } from '../../server/private-ui-types'
 import { Button } from '../../components/ui/button'
-import { Input } from '../../components/ui/input'
 import { Alert } from '../../components/ui/alert'
 import { Checkbox } from '../../components/ui/checkbox'
+import { useSelector } from '@tanstack/react-form'
+import { useAppForm } from '../../lib/app-form'
 
 type Locale = 'en' | 'es'
 
@@ -70,8 +72,11 @@ const rootApi = getRouteApi('__root__')
 export const Route = createFileRoute('/admin/workspace-allowances')({
   head: () => ({ meta: [{ title: 'Workspace allowances' }] }),
   server: { handlers: { POST: ({ request }) => handleWorkspaceAllowanceNative(request) } },
-  loader: async () => {
-    const result = await loadWorkspaceAllowances()
+  loader: async ({ context }) => {
+    // QUERY-17: allowances is critical page data, so await (no .catch
+    // noop); a failed load propagates to the error boundary as before.
+    // Loader takes no input — resource identity is the complete key.
+    const result = await context.queryClient.query(workspaceAllowancesOptions())
     if (result.status === 'signed-out') throw redirect({ href: LOGIN_RETURN })
     return result
   },
@@ -79,7 +84,13 @@ export const Route = createFileRoute('/admin/workspace-allowances')({
 })
 
 function WorkspaceAllowancesPage() {
-  const data = Route.useLoaderData()
+  const loaderData = Route.useLoaderData()
+  // QUERY-08 (this route): same options the loader prefetched, so the
+  // dehydrated cache entry renders identically; loader data is only the
+  // pre-hydration fallback. Attest/review flows and local drafts stay
+  // untouched (QUERY-24 candidate, not wired here).
+  const { data: queryData } = useQuery(workspaceAllowancesOptions())
+  const data = queryData ?? loaderData
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
@@ -121,13 +132,11 @@ function WorkspaceAllowancesPage() {
     await router.invalidate()
   }
 
-  async function submitAllowance(event: FormEvent<HTMLFormElement>, account: WorkspaceCreatorAccount, confirmed: boolean) {
-    event.preventDefault()
+  async function runSave(account: WorkspaceCreatorAccount, raw: string, confirmed: boolean) {
     if (savingID !== null) return
     setError(null)
     setSaved(false)
     setAttestDone(false)
-    const raw = confirmed && review ? (review.requestedLimit === null ? '' : String(review.requestedLimit)) : (drafts[account.userId] ?? (account.limit === null ? '' : String(account.limit)))
     const trimmed = raw.trim()
     let limit: number | null
     if (trimmed === '') {
@@ -171,39 +180,50 @@ function WorkspaceAllowancesPage() {
     }
   }
 
-  async function submitAttest(event: FormEvent<HTMLFormElement>) {
+  async function submitAllowance(event: FormEvent<HTMLFormElement>, account: WorkspaceCreatorAccount, confirmed: boolean) {
     event.preventDefault()
-    if (attesting) return
-    setAttestError(null)
-    setAttestDone(false)
-    setSaved(false)
-    const fields = new FormData(event.currentTarget)
-    const workspaceId = Number(String(fields.get('workspaceId') ?? '').trim())
-    const userId = Number(String(fields.get('userId') ?? '').trim())
-    const reference = String(fields.get('reference') ?? '').trim()
-    const attested = fields.get('attested') === 'yes'
-    if (!Number.isSafeInteger(workspaceId) || workspaceId <= 0 || !Number.isSafeInteger(userId) || userId <= 0 || reference === '' || !attested) {
-      setAttestError(labels.attestInvalid)
-      return
-    }
-    setAttesting(true)
-    try {
-      const res = await attestWorkspaceCreator({ data: { body: { workspaceId, userId, reference, attested }, csrf } })
-      if (res.status === 401) { window.location.href = LOGIN_RETURN; return }
-      if (res.recorded) {
-        setAttestDone(true)
-        event.currentTarget.reset()
-        await router.invalidate()
+    const raw = confirmed && review ? (review.requestedLimit === null ? '' : String(review.requestedLimit)) : (drafts[account.userId] ?? (account.limit === null ? '' : String(account.limit)))
+    await runSave(account, raw, confirmed)
+  }
+
+  async function submitLimit(raw: string, account: WorkspaceCreatorAccount) {
+    await runSave(account, raw, false)
+  }
+
+  const attestForm = useAppForm({
+    defaultValues: { workspaceId: '', userId: '', reference: '', attested: false },
+    onSubmit: async ({ value }) => {
+      if (attesting) return
+      setAttestError(null)
+      setAttestDone(false)
+      setSaved(false)
+      const workspaceId = Number(value.workspaceId.trim())
+      const userId = Number(value.userId.trim())
+      const reference = value.reference.trim()
+      const attested = value.attested
+      if (!Number.isSafeInteger(workspaceId) || workspaceId <= 0 || !Number.isSafeInteger(userId) || userId <= 0 || reference === '' || !attested) {
+        setAttestError(labels.attestInvalid)
         return
       }
-      if (res.status === 403) { await router.invalidate(); return }
-      setAttestError(res.problem?.code === 'creator-evidence-invalid' ? labels.attestInvalid : (res.problem?.detail ?? labels.attestUnable))
-    } catch {
-      setAttestError(labels.attestUnable)
-    } finally {
-      setAttesting(false)
-    }
-  }
+      setAttesting(true)
+      try {
+        const res = await attestWorkspaceCreator({ data: { body: { workspaceId, userId, reference, attested }, csrf } })
+        if (res.status === 401) { window.location.href = LOGIN_RETURN; return }
+        if (res.recorded) {
+          setAttestDone(true)
+          attestForm.reset()
+          await router.invalidate()
+          return
+        }
+        if (res.status === 403) { await router.invalidate(); return }
+        setAttestError(res.problem?.code === 'creator-evidence-invalid' ? labels.attestInvalid : (res.problem?.detail ?? labels.attestUnable))
+      } catch {
+        setAttestError(labels.attestUnable)
+      } finally {
+        setAttesting(false)
+      }
+    },
+  })
 
   if (data.status === 'denied') {
     return (
@@ -279,9 +299,6 @@ function WorkspaceAllowancesPage() {
         <ul className="flex flex-col gap-4">
           {accounts.map((raw) => {
             const account = review && review.account.userId === raw.userId ? review.account : raw
-            const inputID = `allowance-${account.userId}`
-            const hintID = `${inputID}-hint`
-            const value = drafts[account.userId] ?? (account.limit === null ? '' : String(account.limit))
             return (
               <li key={account.userId} className="flex min-w-0 flex-col rounded-lg border bg-card p-5 text-card-foreground shadow-sm">
                 <div className="flex flex-wrap items-center gap-2">
@@ -289,31 +306,17 @@ function WorkspaceAllowancesPage() {
                   <span className="opacity-70">#{account.userId}</span>
                 </div>
                 <p className="mt-2">{labels.count}: {account.count} · {labels.allowance}: {account.limit === null ? labels.unlimited : account.limit}</p>
-                <form className="mt-4" method="post" action="/admin/workspace-allowances" onSubmit={(e) => void submitAllowance(e, account, false)} aria-busy={savingID === account.userId}>
-                  <input type="hidden" name="csrf" value={csrf} />
-                  <input type="hidden" name="locale" value={locale} />
-                  <input type="hidden" name="operation" value="allowance" />
-                  <input type="hidden" name="userId" value={account.userId} />
-                  <label className="flex w-full flex-col" htmlFor={inputID}>
-                    <span className="pb-1 font-semibold">{labels.allowance}</span>
-                    <Input
-                      id={inputID}
-                      name="limit"
-                      type="text"
-                      inputMode="numeric"
-                      autoComplete="off"
-                      aria-describedby={hintID}
-                      disabled={savingID !== null}
-                      className="min-h-11 w-full"
-                      value={value}
-                      onChange={(e) => setDrafts((d) => ({ ...d, [account.userId]: e.target.value }))}
-                    />
-                  </label>
-                  <p id={hintID} className="mt-1 text-sm opacity-70">{labels.allowanceHint}</p>
-                  <Button type="submit" className="mt-3 min-h-11" disabled={savingID !== null} aria-label={`${labels.save}: ${account.email}`}>
-                    {savingID === account.userId ? labels.saving : labels.save}
-                  </Button>
-                </form>
+                <AllowanceLimitForm
+                  account={account}
+                  labels={labels}
+                  locale={locale}
+                  csrf={csrf}
+                  draft={drafts[account.userId]}
+                  savingAll={savingID !== null}
+                  savingThis={savingID === account.userId}
+                  onDraft={(userId, next) => setDrafts((d) => (d[userId] === next ? d : { ...d, [userId]: next }))}
+                  onSubmitLimit={submitLimit}
+                />
               </li>
             )
           })}
@@ -324,26 +327,22 @@ function WorkspaceAllowancesPage() {
         <div className="flex flex-col p-5 sm:p-6">
           <h2 id="attest-heading" className="text-xl font-semibold">{labels.attestTitle}</h2>
           <p className="mt-1">{labels.attestDescription}</p>
-          <form className="mt-4 flex flex-col gap-3" method="post" action="/admin/workspace-allowances" onSubmit={(e) => void submitAttest(e)} aria-busy={attesting}>
+          <form className="mt-4 flex flex-col gap-3" method="post" action="/admin/workspace-allowances" onSubmit={(event) => { event.preventDefault(); void attestForm.handleSubmit() }} aria-busy={attesting}>
             <input type="hidden" name="csrf" value={csrf} />
             <input type="hidden" name="locale" value={locale} />
             <input type="hidden" name="operation" value="attest" />
-            <label className="flex w-full flex-col" htmlFor="attest-workspace-id">
-              <span className="pb-1 font-semibold">{labels.workspaceId}</span>
-              <Input id="attest-workspace-id" name="workspaceId" type="text" inputMode="numeric" autoComplete="off" disabled={attesting} className="min-h-11 w-full" />
-            </label>
-            <label className="flex w-full flex-col" htmlFor="attest-user-id">
-              <span className="pb-1 font-semibold">{labels.userId}</span>
-              <Input id="attest-user-id" name="userId" type="text" inputMode="numeric" autoComplete="off" disabled={attesting} className="min-h-11 w-full" />
-            </label>
-            <label className="flex w-full flex-col" htmlFor="attest-reference">
-              <span className="pb-1 font-semibold">{labels.reference}</span>
-              <Input id="attest-reference" name="reference" type="text" autoComplete="off" disabled={attesting} className="min-h-11 w-full" />
-            </label>
-            <label className="flex min-h-11 items-center gap-2" htmlFor="attest-confirmed">
-              <Checkbox id="attest-confirmed" name="attested" value="yes" disabled={attesting} />
-              <span>{labels.attested}</span>
-            </label>
+            <attestForm.AppField name="workspaceId">
+              {(field) => <field.TextField id="attest-workspace-id" label={<span className="pb-1 font-semibold">{labels.workspaceId}</span>} labelClassName="flex w-full flex-col" type="text" inputMode="numeric" autoComplete="off" disabled={attesting} className="min-h-11 w-full" />}
+            </attestForm.AppField>
+            <attestForm.AppField name="userId">
+              {(field) => <field.TextField id="attest-user-id" label={<span className="pb-1 font-semibold">{labels.userId}</span>} labelClassName="flex w-full flex-col" type="text" inputMode="numeric" autoComplete="off" disabled={attesting} className="min-h-11 w-full" />}
+            </attestForm.AppField>
+            <attestForm.AppField name="reference">
+              {(field) => <field.TextField id="attest-reference" label={<span className="pb-1 font-semibold">{labels.reference}</span>} labelClassName="flex w-full flex-col" type="text" autoComplete="off" disabled={attesting} className="min-h-11 w-full" />}
+            </attestForm.AppField>
+            <attestForm.AppField name="attested">
+              {(field) => <field.CheckboxField id="attest-confirmed" value="yes" label={labels.attested} disabled={attesting} />}
+            </attestForm.AppField>
             <Button type="submit" className="min-h-11 self-start" disabled={attesting}>
               {attesting ? labels.attesting : labels.attestButton}
             </Button>
@@ -351,5 +350,68 @@ function WorkspaceAllowancesPage() {
         </div>
       </section>
     </div>
+  )
+}
+
+function AllowanceLimitForm({ account, labels, locale, csrf, draft, savingAll, savingThis, onDraft, onSubmitLimit }: {
+  account: WorkspaceCreatorAccount
+  labels: (typeof LABELS)[Locale]
+  locale: Locale
+  csrf: string
+  draft: string | undefined
+  savingAll: boolean
+  savingThis: boolean
+  onDraft: (userId: number, value: string) => void
+  onSubmitLimit: (raw: string, account: WorkspaceCreatorAccount) => Promise<void>
+}) {
+  const inputID = `allowance-${account.userId}`
+  const hintID = `${inputID}-hint`
+  const effective = draft ?? (account.limit === null ? '' : String(account.limit))
+  // Drafts stay authoritative in the parent: typing syncs up only after it
+  // diverges from the last externally supplied value, and an external change
+  // (saved limit / refreshed account) syncs back down. Untouched rows keep
+  // following the server limit, typed rows keep their draft.
+  const baselineRef = useRef(effective)
+  const form = useAppForm({
+    defaultValues: { limit: effective },
+    onSubmit: async ({ value }) => { await onSubmitLimit(value.limit, account) },
+  })
+  const limitValue = useSelector(form.store, (state) => state.values.limit)
+  useEffect(() => {
+    if (limitValue !== baselineRef.current) onDraft(account.userId, limitValue)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [limitValue])
+  useEffect(() => {
+    baselineRef.current = effective
+    if (limitValue !== effective) form.setFieldValue('limit', effective)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [effective])
+  return (
+    <form className="mt-4" method="post" action="/admin/workspace-allowances" onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }} aria-busy={savingThis}>
+      <input type="hidden" name="csrf" value={csrf} />
+      <input type="hidden" name="locale" value={locale} />
+      <input type="hidden" name="operation" value="allowance" />
+      <input type="hidden" name="userId" value={account.userId} />
+      <form.AppField name="limit">
+        {(field) => (
+          <field.TextField
+            id={inputID}
+            label={<span className="pb-1 font-semibold">{labels.allowance}</span>}
+            labelClassName="flex w-full flex-col"
+            type="text"
+            inputMode="numeric"
+            autoComplete="off"
+            help={labels.allowanceHint}
+            helpId={hintID}
+            helpClassName="mt-1 text-sm opacity-70"
+            disabled={savingAll}
+            className="min-h-11 w-full"
+          />
+        )}
+      </form.AppField>
+      <Button type="submit" className="mt-3 min-h-11" disabled={savingAll} aria-label={`${labels.save}: ${account.email}`}>
+        {savingThis ? labels.saving : labels.save}
+      </Button>
+    </form>
   )
 }

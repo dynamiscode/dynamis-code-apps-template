@@ -1,9 +1,11 @@
 import { Alert } from '../../../../components/ui/alert'
-import { NativeSelect } from '../../../../components/ui/native-select'
-import { Button, buttonVariants } from '../../../../components/ui/button'
-import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { createFileRoute, getRouteApi, useRouter } from '@tanstack/react-router'
-import { loadWorkspaceGeneralSettings, updateWorkspaceGeneralNotificationPreference, updateWorkspaceGeneralSettings } from '../../../../server/workspace-general'
+import { buttonVariants } from '../../../../components/ui/button'
+import { useAppForm } from '../../../../lib/app-form'
+import { useSelector } from '@tanstack/react-form'
+import { useEffect, useRef, useState } from 'react'
+import { createFileRoute, getRouteApi, Link, useRouter } from '@tanstack/react-router'
+import { useQuery, type QueryClient } from '@tanstack/react-query'
+import { updateWorkspaceGeneralNotificationPreference, updateWorkspaceGeneralSettings, workspaceGeneralSettingsOptions } from '../../../../server/workspace-general'
 import { submitWorkspaceGeneralForm } from '../../../../server/workspace-general-form'
 
 type Locale = 'en' | 'es'
@@ -60,16 +62,25 @@ const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/general')({
   server: { handlers: { POST: ({ request, params }) => submitWorkspaceGeneralForm(request, params.workspaceId) } },
-  loader: ({ params }) => {
+  loader: async ({ params, context }: { params: { workspaceId: string }; context: { queryClient: QueryClient } }) => {
     const workspaceId = Number(params.workspaceId)
-    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return Promise.resolve({ status: 'denied' as const })
-    return loadWorkspaceGeneralSettings({ data: { workspaceId } })
+    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return { status: 'denied' as const }
+    // QUERY-17: critical page data, await (no .catch noop); failure propagates to error boundary as before.
+    return context.queryClient.query(workspaceGeneralSettingsOptions({ workspaceId }))
   },
   component: WorkspaceGeneralSettingsPage,
 })
 
 function WorkspaceGeneralSettingsPage() {
-  const data = Route.useLoaderData()
+  const loaderData = Route.useLoaderData()
+  const { workspaceId: workspaceIdParam } = Route.useParams()
+  // QUERY-08 (this route): same options the loader prefetched; loader data is only pre-hydration fallback. Invalid ids never prefetched, never query them; loader-provided denied renders as before.
+  const routeWorkspaceId = Number(workspaceIdParam)
+  const { data: queryData } = useQuery({
+    ...workspaceGeneralSettingsOptions({ workspaceId: routeWorkspaceId }),
+    enabled: Number.isInteger(routeWorkspaceId) && routeWorkspaceId > 0,
+  })
+  const data = queryData ?? loaderData
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
@@ -77,17 +88,67 @@ function WorkspaceGeneralSettingsPage() {
 
   const general = data.status === 'ok' ? data.general : null
   const initialChoice: WorkspaceLocale = general?.locale === 'es' || general?.locale === 'en' ? general.locale : ''
-  const [choice, setChoice] = useState<WorkspaceLocale>(initialChoice)
+  const workspaceId = general?.workspaceId ?? 0
+  const csrfToken = data.status === 'ok' ? (data.csrf ?? '') : ''
+  const returnTo = encodeURIComponent(`/workspaces/${workspaceId}/settings/general`)
   const [localeError, setLocaleError] = useState<string | null>(null)
   const [notificationError, setNotificationError] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
-  const [savingLocale, setSavingLocale] = useState(false)
-  const [savingNotification, setSavingNotification] = useState(false)
-  const [notificationKind, setNotificationKind] = useState<NotificationKind>('security')
-  const [notificationEnabled, setNotificationEnabled] = useState(true)
   const localeErrorRef = useRef<HTMLDivElement>(null)
   const notificationErrorRef = useRef<HTMLDivElement>(null)
 
+  const localeForm = useAppForm({
+    defaultValues: { locale: initialChoice },
+    onSubmit: async ({ value }) => {
+      setLocaleError(null)
+      setSaved(false)
+      try {
+        const result = await updateWorkspaceGeneralSettings({ data: { workspaceId, locale: value.locale, csrf: csrfToken } })
+        if (result.status === 401) { window.location.href = `/login?return_to=${returnTo}`; return }
+        if (result.problem) {
+          setLocaleError(
+            result.problem.code === 'invalid-locale' ? labels.invalidLocale
+              : result.problem.code === 'workspace-forbidden' ? labels.deniedBody
+                : (result.problem.detail ?? labels.unableLocale),
+          )
+          return
+        }
+        setSaved(true)
+        if (result.general?.canRead && (result.general.locale === 'en' || result.general.locale === 'es')) {
+          localeForm.setFieldValue('locale', result.general.locale)
+        }
+        await router.invalidate()
+      } catch {
+        setLocaleError(labels.unableLocale)
+      }
+    },
+  })
+  const savingLocale = useSelector(localeForm.store, (state) => state.isSubmitting)
+
+  const notificationForm = useAppForm({
+    defaultValues: { notificationType: 'security' as NotificationKind, enabled: 'true' },
+    onSubmit: async ({ value }) => {
+      setNotificationError(null)
+      setSaved(false)
+      try {
+        const result = await updateWorkspaceGeneralNotificationPreference({ data: { workspaceId, notificationType: value.notificationType, enabled: value.enabled === 'true', csrf: csrfToken } })
+        if (result.status === 401) { window.location.href = `/login?return_to=${returnTo}`; return }
+        if (result.problem) {
+          setNotificationError(
+            result.problem.code === 'notification-preference-invalid' ? labels.invalidNotification
+              : result.problem.code === 'workspace-forbidden' ? labels.deniedBody
+                : (result.problem.detail ?? labels.unableNotification),
+          )
+          return
+        }
+        setSaved(true)
+        await router.invalidate()
+      } catch {
+        setNotificationError(labels.unableNotification)
+      }
+    },
+  })
+  const savingNotification = useSelector(notificationForm.store, (state) => state.isSubmitting)
   useEffect(() => { if (localeError) localeErrorRef.current?.focus() }, [localeError])
   useEffect(() => { if (notificationError) notificationErrorRef.current?.focus() }, [notificationError])
 
@@ -96,7 +157,7 @@ function WorkspaceGeneralSettingsPage() {
       <main>
         <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
         <p className="mt-2">
-          <a className="cursor-pointer underline" href="/">{labels.home}</a>
+          <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
         </p>
       </main>
     )
@@ -110,70 +171,10 @@ function WorkspaceGeneralSettingsPage() {
     )
   }
 
-  const workspaceId = general.workspaceId
-  const csrfToken = data.status === 'ok' ? (data.csrf ?? '') : ''
-  const base = `/workspaces/${workspaceId}`
-  const returnTo = encodeURIComponent(`/workspaces/${workspaceId}/settings/general`)
   const roleLabel = labels[general.role]
-
   const localeOptionLabel = (value: WorkspaceLocale) => (value === '' ? labels.chooseLanguage : value === 'en' ? labels.english : labels.spanish)
   const notificationLabel = (kind: string) =>
     kind === 'security' ? labels.notificationSecurity : kind === 'workspace' ? labels.notificationWorkspace : kind === 'system' ? labels.notificationSystem : kind
-
-  async function onLocaleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (savingLocale) return
-    setLocaleError(null)
-    setSaved(false)
-    setSavingLocale(true)
-    try {
-      const result = await updateWorkspaceGeneralSettings({ data: { workspaceId, locale: choice, csrf: csrfToken } })
-      if (result.status === 401) { window.location.href = `/login?return_to=${returnTo}`; return }
-      if (result.problem) {
-        setLocaleError(
-          result.problem.code === 'invalid-locale' ? labels.invalidLocale
-            : result.problem.code === 'workspace-forbidden' ? labels.deniedBody
-              : (result.problem.detail ?? labels.unableLocale),
-        )
-        return
-      }
-      setSaved(true)
-      if (result.general?.canRead && (result.general.locale === 'en' || result.general.locale === 'es')) {
-        setChoice(result.general.locale)
-      }
-      await router.invalidate()
-    } catch {
-      setLocaleError(labels.unableLocale)
-    } finally {
-      setSavingLocale(false)
-    }
-  }
-
-  async function onNotificationSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (savingNotification) return
-    setNotificationError(null)
-    setSaved(false)
-    setSavingNotification(true)
-    try {
-      const result = await updateWorkspaceGeneralNotificationPreference({ data: { workspaceId, notificationType: notificationKind, enabled: notificationEnabled, csrf: csrfToken } })
-      if (result.status === 401) { window.location.href = `/login?return_to=${returnTo}`; return }
-      if (result.problem) {
-        setNotificationError(
-          result.problem.code === 'notification-preference-invalid' ? labels.invalidNotification
-            : result.problem.code === 'workspace-forbidden' ? labels.deniedBody
-              : (result.problem.detail ?? labels.unableNotification),
-        )
-        return
-      }
-      setSaved(true)
-      await router.invalidate()
-    } catch {
-      setNotificationError(labels.unableNotification)
-    } finally {
-      setSavingNotification(false)
-    }
-  }
 
   return (
     <div className="flex flex-col gap-8">
@@ -192,10 +193,10 @@ function WorkspaceGeneralSettingsPage() {
 
       <div className="flex flex-wrap gap-2">
         {general.canManage ? (
-          <a className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} href={`${base}/settings/authorities/reminders`}>{labels.reminderDelivery}</a>
+          <Link className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} to="/workspaces/$workspaceId/settings/authorities/reminders" params={{ workspaceId: String(general.workspaceId) }}>{labels.reminderDelivery}</Link>
         ) : null}
         {general.role === 'owner' ? (
-          <a className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} href={`${base}/settings/deletion`}>{labels.deleteWorkspace}</a>
+          <Link className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} to="/workspaces/$workspaceId/settings/deletion" params={{ workspaceId: String(general.workspaceId) }}>{labels.deleteWorkspace}</Link>
         ) : null}
       </div>
 
@@ -205,7 +206,7 @@ function WorkspaceGeneralSettingsPage() {
             <h2 id="currency-settings-title" className="text-lg font-semibold">{labels.currencies}</h2>
             <p className="mt-1">{labels.currenciesIntro}</p>
             <div className="mt-4">
-              <a className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} href={`${base}/settings/currencies`}>{labels.manageCurrencies}</a>
+              <Link className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} to="/workspaces/$workspaceId/settings/currencies" params={{ workspaceId: String(general.workspaceId) }}>{labels.manageCurrencies}</Link>
             </div>
           </div>
         </section>
@@ -220,27 +221,20 @@ function WorkspaceGeneralSettingsPage() {
             <Alert variant="destructive" ref={localeErrorRef} tabIndex={-1} role="alert" className="mt-4 outline-none"><span>{localeError}</span></Alert>
           ) : null}
 
-          <form method="post" onSubmit={onLocaleSubmit} aria-busy={savingLocale}>
+          <form method="post" onSubmit={(event) => { event.preventDefault(); void localeForm.handleSubmit() }} aria-busy={savingLocale}>
             <input type="hidden" name="csrf" value={csrfToken} />
             <input type="hidden" name="operation" value="locale" />
-            <label htmlFor="workspace-locale" className="mt-4 block font-medium">{labels.language}</label>
-            <NativeSelect
-              id="workspace-locale"
-              name="locale"
-              value={choice}
-              disabled={!general.canManage}
-              onChange={(event) => setChoice(event.target.value as WorkspaceLocale)}
-              aria-describedby={localeError ? 'workspace-locale-help workspace-locale-error' : 'workspace-locale-help'}
-              aria-invalid={localeError ? true : undefined}
-              className="mt-1 min-h-11 w-full max-w-md"
-            >
-              {LOCALES.map((value) => (
-                <option key={value || 'choose'} value={value}>{localeOptionLabel(value)}</option>
-              ))}
-            </NativeSelect>
-            {localeError ? <p id="workspace-locale-error" className="mt-1 text-sm">{localeError}</p> : null}
+            <localeForm.AppField name="locale">
+              {(field) => (
+                <field.NativeSelectField id="workspace-locale" name="locale" label={labels.language} disabled={!general.canManage} aria-describedby="workspace-locale-help" error={localeError} errorClassName="mt-1 text-sm" className="mt-1 min-h-11 w-full max-w-md">
+                  {LOCALES.map((value) => (
+                    <option key={value || 'choose'} value={value}>{localeOptionLabel(value)}</option>
+                  ))}
+                </field.NativeSelectField>
+              )}
+            </localeForm.AppField>
             {general.canManage ? (
-              <Button type="submit" disabled={savingLocale} className="mt-6 min-h-11 w-full sm:w-auto">{savingLocale ? labels.saving : labels.save}</Button>
+              <localeForm.SubmitButton className="mt-6 min-h-11 w-full sm:w-auto" pendingChildren={labels.saving}>{labels.save}</localeForm.SubmitButton>
             ) : null}
           </form>
         </div>
@@ -268,40 +262,33 @@ function WorkspaceGeneralSettingsPage() {
               <p className="mt-4 text-sm opacity-80">{labels.notificationsEmpty}</p>
             )}
 
-            <form method="post" onSubmit={onNotificationSubmit} aria-busy={savingNotification}>
+            <form method="post" onSubmit={(event) => { event.preventDefault(); void notificationForm.handleSubmit() }} aria-busy={savingNotification}>
               <input type="hidden" name="csrf" value={csrfToken} />
               <input type="hidden" name="operation" value="notification" />
               <div className="mt-4 flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-end">
                 <div>
-                  <label htmlFor="workspace-notification-type" className="block font-medium">{labels.notificationType}</label>
-                  <NativeSelect
-                    id="workspace-notification-type"
-                    name="notification_type"
-                    value={notificationKind}
-                    onChange={(event) => setNotificationKind(event.target.value as NotificationKind)}
-                    className="mt-1 min-h-11 w-full sm:w-auto"
-                  >
-                    {NOTIFICATION_KINDS.map((kind) => (
-                      <option key={kind} value={kind}>{notificationLabel(kind)}</option>
-                    ))}
-                  </NativeSelect>
+                  <notificationForm.AppField name="notificationType">
+                    {(field) => (
+                      <field.NativeSelectField id="workspace-notification-type" name="notification_type" label={labels.notificationType} labelClassName="block font-medium" error={notificationError} errorClassName="mt-1 text-sm" className="mt-1 min-h-11 w-full sm:w-auto">
+                        {NOTIFICATION_KINDS.map((kind) => (
+                          <option key={kind} value={kind}>{notificationLabel(kind)}</option>
+                        ))}
+                      </field.NativeSelectField>
+                    )}
+                  </notificationForm.AppField>
                 </div>
                 <div>
-                  <label htmlFor="workspace-notification-enabled" className="block font-medium">{labels.notificationDelivery}</label>
-                  <NativeSelect
-                    id="workspace-notification-enabled"
-                    name="enabled"
-                    value={notificationEnabled ? 'true' : 'false'}
-                    onChange={(event) => setNotificationEnabled(event.target.value === 'true')}
-                    className="mt-1 min-h-11 w-full sm:w-auto"
-                  >
-                    <option value="true">{labels.enabled}</option>
-                    <option value="false">{labels.disabled}</option>
-                  </NativeSelect>
+                  <notificationForm.AppField name="enabled">
+                    {(field) => (
+                      <field.NativeSelectField id="workspace-notification-enabled" name="enabled" label={labels.notificationDelivery} labelClassName="block font-medium" className="mt-1 min-h-11 w-full sm:w-auto">
+                        <option value="true">{labels.enabled}</option>
+                        <option value="false">{labels.disabled}</option>
+                      </field.NativeSelectField>
+                    )}
+                  </notificationForm.AppField>
                 </div>
               </div>
-              {notificationError ? <p id="workspace-notification-error" className="mt-1 text-sm">{notificationError}</p> : null}
-              <Button type="submit" disabled={savingNotification} className="mt-6 min-h-11 w-full sm:w-auto">{savingNotification ? labels.saving : labels.save}</Button>
+              <notificationForm.SubmitButton className="mt-6 min-h-11 w-full sm:w-auto" pendingChildren={labels.saving}>{labels.save}</notificationForm.SubmitButton>
             </form>
           </div>
         </section>

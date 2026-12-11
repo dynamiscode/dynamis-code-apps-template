@@ -1,7 +1,9 @@
 import { createServerFn } from '@tanstack/react-start'
-import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
+import { queryOptions } from '@tanstack/react-query'
+
 import type { CurrencySettingsContext, Problem, SaveCurrencySettingsRequest } from './private-ui-types'
 import { privateUIFetch, readProblem } from './private-ui'
+import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
 export type WorkspaceCurrenciesLoadResult =
@@ -12,16 +14,14 @@ export type WorkspaceCurrenciesLoadResult =
 const currenciesPath = (workspaceId: number) =>
   `/_internal/ui/v1/workspaces/${workspaceId}/settings/currencies`
 
-export const loadWorkspaceCurrencies = createServerFn({ method: 'GET' })
+export const loadWorkspaceCurrencies = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number }) => input)
-  .handler(async ({ data }): Promise<WorkspaceCurrenciesLoadResult> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
-    const cookies = getCookies()
+  .handler(async ({ data, context }): Promise<WorkspaceCurrenciesLoadResult> => {
     const response = await privateUIFetch({
       path: currenciesPath(data.workspaceId),
       method: 'GET',
-      session: cookies['__Host-session'],
-      requestId: getRequestHeader('x-request-id'),
+      session: context.session,
+      requestId: context.requestId,
     })
     if (response.status === 401) {
       clearSessionCookies()
@@ -35,9 +35,23 @@ export const loadWorkspaceCurrencies = createServerFn({ method: 'GET' })
     return {
       status: 'ok',
       currencies: (await response.json()) as CurrencySettingsContext,
-      csrf: cookies['__Host-csrf'] ?? null,
+      csrf: context.csrfCookie,
     }
   })
+
+// QUERY-07/14: shared key+fn for loader prefetch and component useQuery.
+// Server identity is workspaceId only: verified loader input is
+// { workspaceId } with no validateSearch/filters/page, so no filter or
+// page identity exists to add. Key holds no session/CSRF/token values.
+export function workspaceCurrenciesOptions(query: { workspaceId: number }) {
+  return queryOptions({
+    // staleTime 0: loader prefetches carry authorized data; never serve the
+    // router-wide 60s cache across navigations (revoked access must bite).
+    staleTime: 0,
+    queryKey: ['workspace-currencies', { workspaceId: query.workspaceId }] as const,
+    queryFn: () => loadWorkspaceCurrencies({ data: { workspaceId: query.workspaceId } }),
+  })
+}
 
 export type SaveWorkspaceCurrenciesResult = {
   status: number
@@ -45,18 +59,17 @@ export type SaveWorkspaceCurrenciesResult = {
   problem: Problem | null
 }
 
-export const saveWorkspaceCurrencies = createServerFn({ method: 'POST' })
+export const saveWorkspaceCurrencies = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: SaveCurrencySettingsRequest & { workspaceId: number; csrf: string }) => input)
-  .handler(async ({ data }): Promise<SaveWorkspaceCurrenciesResult> => {
+  .handler(async ({ data, context }): Promise<SaveWorkspaceCurrenciesResult> => {
     const { workspaceId, csrf, ...body } = data
-    setResponseHeader('Cache-Control', 'private, no-store')
     const response = await privateUIFetch({
       path: currenciesPath(workspaceId),
       method: 'POST',
-      session: getCookies()['__Host-session'],
+      session: context.session,
       csrf,
-      origin: getRequestHeader('origin'),
-      requestId: getRequestHeader('x-request-id'),
+      origin: context.origin,
+      requestId: context.requestId,
       body: JSON.stringify(body),
     })
     if (response.status === 401) clearSessionCookies()

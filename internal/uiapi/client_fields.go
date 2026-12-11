@@ -19,6 +19,7 @@ type clientFieldService interface {
 	ListFields(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, input clients.ListFieldsInput) ([]clients.Field, error)
 	ListOptions(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, fieldID clients.FieldID) ([]clients.Option, error)
 	DefineField(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, input clients.FieldInput, audit identity.AuditContext) (clients.Field, error)
+	DefineFieldWithOptions(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, input clients.FieldInput, optionLabels []string, audit identity.AuditContext) (clients.Field, []clients.Option, error)
 	ArchiveField(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, fieldID clients.FieldID, audit identity.AuditContext) (clients.Field, error)
 	RestoreField(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, fieldID clients.FieldID, audit identity.AuditContext) (clients.Field, error)
 	DeleteField(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, fieldID clients.FieldID, audit identity.AuditContext) error
@@ -225,10 +226,17 @@ func (h *Handler) clientFieldMutation(w http.ResponseWriter, r *http.Request, pe
 // read it; a writer without read gets the same blind success the legacy
 // services returned (an empty field) and the write-result page showed.
 func (h *Handler) writeClientFieldResult(w http.ResponseWriter, r *http.Request, actor identity.Principal, workspaceID identity.WorkspaceID, status int, field clients.Field, option *clients.Option) {
+	h.writeClientFieldResultWithOptions(w, r, actor, workspaceID, status, field, nil, option)
+}
+
+// writeClientFieldResultWithOptions is writeClientFieldResult with the
+// batch-created options attached to the field item; concealment is the
+// same: without client_fields:read nothing of the write is carried back.
+func (h *Handler) writeClientFieldResultWithOptions(w http.ResponseWriter, r *http.Request, actor identity.Principal, workspaceID identity.WorkspaceID, status int, field clients.Field, options []clients.Option, option *clients.Option) {
 	result := clientSettingsChangeResultJSON{Saved: true}
 	if _, err := h.identity.Authorize(r.Context(), actor.UserID, workspaceID, permissionClientFieldsRead); err == nil {
 		if field.ID != 0 {
-			item := clientFieldItem(field, nil)
+			item := clientFieldItem(field, options)
 			result.Field = &item
 		}
 		if option != nil && option.ID != 0 {
@@ -257,6 +265,30 @@ func (h *Handler) createClientField(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.writeClientFieldResult(w, r, principal, workspaceID, http.StatusCreated, field, nil)
+}
+
+// createClientFieldBatch creates one field and its options atomically. The
+// request carries the option labels as strings; the response reuses the
+// change-result envelope, with the created options nested under field.
+func (h *Handler) createClientFieldBatch(w http.ResponseWriter, r *http.Request) {
+	principal, workspaceID, ok := h.clientFieldMutation(w, r, permissionClientFieldsCreate)
+	if !ok {
+		return
+	}
+	var input struct {
+		Label   string   `json:"label"`
+		Type    string   `json:"type"`
+		Options []string `json:"options"`
+	}
+	if !h.decodeInvitationBody(w, r, &input) {
+		return
+	}
+	field, options, err := h.clientFields.DefineFieldWithOptions(r.Context(), principal, workspaceID, clients.FieldInput{Label: input.Label, Type: input.Type}, input.Options, h.clientFieldsAudit(r))
+	if err != nil {
+		h.clientFieldProblem(w, r, err, errors.Is(err, clients.ErrOptionLabelRequired))
+		return
+	}
+	h.writeClientFieldResultWithOptions(w, r, principal, workspaceID, http.StatusCreated, field, options, nil)
 }
 
 func (h *Handler) changeClientField(w http.ResponseWriter, r *http.Request, archive bool) {

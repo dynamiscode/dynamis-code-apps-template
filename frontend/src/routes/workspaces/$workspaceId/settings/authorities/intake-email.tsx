@@ -1,11 +1,12 @@
 import { Alert } from '../../../../../components/ui/alert'
-import { NativeSelect } from '../../../../../components/ui/native-select'
-import { Button } from '../../../../../components/ui/button'
-import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { createFileRoute, getRouteApi } from '@tanstack/react-router'
+import { useAppForm } from '../../../../../lib/app-form'
+import { useSelector } from '@tanstack/react-form'
+import { useEffect, useRef, useState } from 'react'
+import { createFileRoute, getRouteApi, Link } from '@tanstack/react-router'
+import { useQuery } from '@tanstack/react-query'
 import {
   clearIntakeEmailAuthority,
-  loadIntakeEmailAuthority,
+  intakeEmailAuthorityOptions,
   retryIntakeEmailDeliveries,
   saveIntakeEmailAuthority,
 } from '../../../../../server/intake-email-authority'
@@ -59,32 +60,124 @@ const LABELS: Record<Locale, Record<string, string>> = {
 const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/authorities/intake-email')({
-  loader: ({ params }) => {
+  loader: async ({ params, context }) => {
     const workspaceId = Number(params.workspaceId)
-    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return Promise.resolve({ status: 'denied' as const })
-    return loadIntakeEmailAuthority({ data: { workspaceId } })
+    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return { status: 'denied' as const }
+    // QUERY-17: intake email authority is critical page data, so await (no
+    // .catch noop); a failed load propagates to the error boundary as
+    // before. Loader input is { workspaceId } only — no validateSearch,
+    // filters, or page — so workspaceId is the complete query identity.
+    return context.queryClient.query(intakeEmailAuthorityOptions({ workspaceId }))
   },
   component: IntakeEmailAuthorityPage,
 })
 
 function IntakeEmailAuthorityPage() {
-  const data = Route.useLoaderData()
+  const loaderData = Route.useLoaderData()
+  const params = Route.useParams()
+  // QUERY-08 (this route): same options the loader prefetched, so the
+  // dehydrated cache entry renders identically; loader data is only the
+  // pre-hydration fallback. Invalid workspace ids never prefetched, so
+  // never query them either; their loader-provided denied renders as before.
+  const routeWorkspaceId = Number(params.workspaceId)
+  const { data: queryData } = useQuery({
+    ...intakeEmailAuthorityOptions({ workspaceId: routeWorkspaceId }),
+    enabled: Number.isInteger(routeWorkspaceId) && routeWorkspaceId > 0,
+  })
+  const data = queryData ?? loaderData
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
 
   const initial: IntakeEmailAuthorityContext | null = data.status === 'ok' ? data.context : null
+  const workspaceId = initial?.workspaceId ?? 0
+  const csrfToken = data.status === 'ok' ? (data.csrf ?? '') : ''
+  const returnTo = encodeURIComponent(`/workspaces/${workspaceId}/settings/authorities/intake-email`)
   const [context, setContext] = useState<IntakeEmailAuthorityContext | null>(initial)
-  const [choice, setChoice] = useState(initial?.currentTokenId ?? '')
   const [saved, setSaved] = useState(false)
   const [retried, setRetried] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [retryError, setRetryError] = useState<string | null>(null)
-  const [saving, setSaving] = useState(false)
-  const [clearing, setClearing] = useState(false)
-  const [retrying, setRetrying] = useState(false)
   const saveErrorRef = useRef<HTMLDivElement>(null)
   const retryErrorRef = useRef<HTMLDivElement>(null)
+
+  const saveErrorText = (code: string | undefined, detail: string | null | undefined) =>
+    code === 'intake-email-token-invalid' ? labels.invalid
+      : code === 'workspace-forbidden' ? labels.deniedBody
+        : (detail ?? labels.unable)
+
+  const saveForm = useAppForm({
+    defaultValues: { tokenId: initial?.currentTokenId ?? '' },
+    onSubmit: async ({ value }) => {
+      if (!value.tokenId) return
+      setSaveError(null)
+      setSaved(false)
+      setRetried(false)
+      try {
+        const result = await saveIntakeEmailAuthority({ data: { workspaceId, body: { tokenId: value.tokenId }, csrf: csrfToken } })
+        if (result.status === 401) { window.location.href = `/login?return_to=${returnTo}`; return }
+        if (result.problem || !result.context) {
+          setSaveError(saveErrorText(result.problem?.code, result.problem?.detail))
+          return
+        }
+        setContext(result.context)
+        saveForm.setFieldValue('tokenId', result.context.currentTokenId)
+        setSaved(true)
+      } catch {
+        setSaveError(labels.unable)
+      }
+    },
+  })
+  const clearForm = useAppForm({
+    defaultValues: {},
+    onSubmit: async () => {
+      setSaveError(null)
+      setSaved(false)
+      setRetried(false)
+      try {
+        const result = await clearIntakeEmailAuthority({ data: { workspaceId, csrf: csrfToken } })
+        if (result.status === 401) { window.location.href = `/login?return_to=${returnTo}`; return }
+        if (result.problem || !result.context) {
+          setSaveError(saveErrorText(result.problem?.code, result.problem?.detail))
+          return
+        }
+        setContext(result.context)
+        saveForm.setFieldValue('tokenId', result.context.currentTokenId)
+        setSaved(true)
+      } catch {
+        setSaveError(labels.unable)
+      }
+    },
+  })
+  const retryForm = useAppForm({
+    defaultValues: {},
+    onSubmit: async () => {
+      setRetryError(null)
+      setSaved(false)
+      setRetried(false)
+      try {
+        const result = await retryIntakeEmailDeliveries({ data: { workspaceId, csrf: csrfToken } })
+        if (result.status === 401) { window.location.href = `/login?return_to=${returnTo}`; return }
+        if (result.problem || !result.context) {
+          setRetryError(
+            result.problem?.code === 'intake-email-retry-failed' ? labels.retryFailed
+              : result.problem?.code === 'workspace-forbidden' ? labels.deniedBody
+                : (result.problem?.detail ?? labels.unable),
+          )
+          return
+        }
+        setContext(result.context)
+        saveForm.setFieldValue('tokenId', result.context.currentTokenId)
+        setRetried(true)
+      } catch {
+        setRetryError(labels.retryFailed)
+      }
+    },
+  })
+  const saving = useSelector(saveForm.store, (state) => state.isSubmitting)
+  const clearing = useSelector(clearForm.store, (state) => state.isSubmitting)
+  const retrying = useSelector(retryForm.store, (state) => state.isSubmitting)
+  const choice = useSelector(saveForm.store, (state) => state.values.tokenId)
 
   useEffect(() => { if (saveError) saveErrorRef.current?.focus() }, [saveError])
   useEffect(() => { if (retryError) retryErrorRef.current?.focus() }, [retryError])
@@ -94,7 +187,7 @@ function IntakeEmailAuthorityPage() {
       <main>
         <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
         <p className="mt-2">
-          <a className="cursor-pointer underline" href="/">{labels.home}</a>
+          <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
         </p>
       </main>
     )
@@ -116,93 +209,8 @@ function IntakeEmailAuthorityPage() {
     )
   }
 
-  const workspaceId = context.workspaceId
-  const csrfToken = data.status === 'ok' ? (data.csrf ?? '') : ''
-  const returnTo = encodeURIComponent(`/workspaces/${workspaceId}/settings/authorities/intake-email`)
   const currentToken = context.tokens.find((token) => token.id === context.currentTokenId)
   const busy = saving || clearing || retrying
-
-  const applyContext = (next: IntakeEmailAuthorityContext) => {
-    setContext(next)
-    setChoice(next.currentTokenId)
-  }
-
-  const saveErrorText = (code: string | undefined, detail: string | null | undefined) =>
-    code === 'intake-email-token-invalid' ? labels.invalid
-      : code === 'workspace-forbidden' ? labels.deniedBody
-        : (detail ?? labels.unable)
-
-  async function onSave(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (busy || !choice) return
-    setSaveError(null)
-    setSaved(false)
-    setRetried(false)
-    setSaving(true)
-    try {
-      const result = await saveIntakeEmailAuthority({ data: { workspaceId, body: { tokenId: choice }, csrf: csrfToken } })
-      if (result.status === 401) { window.location.href = `/login?return_to=${returnTo}`; return }
-      if (result.problem || !result.context) {
-        setSaveError(saveErrorText(result.problem?.code, result.problem?.detail))
-        return
-      }
-      applyContext(result.context)
-      setSaved(true)
-    } catch {
-      setSaveError(labels.unable)
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  async function onClear() {
-    if (busy || !context?.currentTokenId) return
-    setSaveError(null)
-    setSaved(false)
-    setRetried(false)
-    setClearing(true)
-    try {
-      const result = await clearIntakeEmailAuthority({ data: { workspaceId, csrf: csrfToken } })
-      if (result.status === 401) { window.location.href = `/login?return_to=${returnTo}`; return }
-      if (result.problem || !result.context) {
-        setSaveError(saveErrorText(result.problem?.code, result.problem?.detail))
-        return
-      }
-      applyContext(result.context)
-      setSaved(true)
-    } catch {
-      setSaveError(labels.unable)
-    } finally {
-      setClearing(false)
-    }
-  }
-
-  async function onRetry(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (busy) return
-    setRetryError(null)
-    setSaved(false)
-    setRetried(false)
-    setRetrying(true)
-    try {
-      const result = await retryIntakeEmailDeliveries({ data: { workspaceId, csrf: csrfToken } })
-      if (result.status === 401) { window.location.href = `/login?return_to=${returnTo}`; return }
-      if (result.problem || !result.context) {
-        setRetryError(
-          result.problem?.code === 'intake-email-retry-failed' ? labels.retryFailed
-            : result.problem?.code === 'workspace-forbidden' ? labels.deniedBody
-              : (result.problem?.detail ?? labels.unable),
-        )
-        return
-      }
-      applyContext(result.context)
-      setRetried(true)
-    } catch {
-      setRetryError(labels.retryFailed)
-    } finally {
-      setRetrying(false)
-    }
-  }
 
   return (
     <div className="flex flex-col gap-8">
@@ -232,10 +240,9 @@ function IntakeEmailAuthorityPage() {
             {retryError ? (
               <Alert variant="destructive" ref={retryErrorRef} tabIndex={-1} role="alert" className="mt-4 outline-none"><span>{retryError}</span></Alert>
             ) : null}
-            <form method="post" onSubmit={onRetry} aria-busy={retrying} className="mt-4">
-              <Button type="submit" disabled={busy} className="min-h-11 w-full sm:w-auto">
-                {retrying ? labels.retrying : labels.retry}
-              </Button>
+            <form method="post" onSubmit={(event) => { event.preventDefault(); void retryForm.handleSubmit() }} aria-busy={retrying} className="mt-4">
+              <input type="hidden" name="csrf" value={csrfToken} />
+              <retryForm.SubmitButton disabled={busy} className="min-h-11 w-full sm:w-auto" pendingChildren={labels.retrying}>{labels.retry}</retryForm.SubmitButton>
             </form>
           </div>
         </section>
@@ -255,44 +262,39 @@ function IntakeEmailAuthorityPage() {
           {context.tokens.length === 0 ? (
             <p className="mt-4 text-sm opacity-80">{labels.empty}</p>
           ) : (
-            <form method="post" onSubmit={onSave} aria-busy={saving}>
-              <label htmlFor="authority-token" className="mt-4 block font-medium">{labels.token}</label>
-              <NativeSelect
-                id="authority-token"
-                name="token_id"
-                required
-                value={choice}
-                disabled={busy}
-                onChange={(event) => setChoice(event.target.value)}
-                aria-describedby={saveError ? 'intake-email-scopes-help intake-email-token-error' : 'intake-email-scopes-help'}
-                aria-invalid={saveError ? true : undefined}
-                className="mt-1 min-h-11 w-full max-w-md"
-              >
-                <option value="">{labels.choose}</option>
-                {context.tokens.map((token) => (
-                  <option key={token.id} value={token.id}>{token.name} ({token.id})</option>
-                ))}
-              </NativeSelect>
-              {saveError ? <p id="intake-email-token-error" className="mt-1 text-sm">{saveError}</p> : null}
+            <form method="post" onSubmit={(event) => { event.preventDefault(); void saveForm.handleSubmit() }} aria-busy={saving}>
+              <input type="hidden" name="csrf" value={csrfToken} />
+              <saveForm.AppField name="tokenId">
+                {(field) => (
+                  <field.NativeSelectField
+                    id="authority-token"
+                    name="token_id"
+                    required
+                    label={labels.token}
+                    error={saveError}
+                    errorClassName="mt-1 text-sm"
+                    disabled={busy}
+                    aria-describedby="intake-email-scopes-help"
+                    className="mt-1 min-h-11 w-full max-w-md"
+                  >
+                    <option value="">{labels.choose}</option>
+                    {context.tokens.map((token) => (
+                      <option key={token.id} value={token.id}>{token.name} ({token.id})</option>
+                    ))}
+                  </field.NativeSelectField>
+                )}
+              </saveForm.AppField>
               <div className="mt-6">
-                <Button type="submit" disabled={busy || !choice} className="min-h-11 w-full sm:w-auto">
-                  {saving ? labels.saving : labels.save}
-                </Button>
+                {/* SSR-enabled: required select gates natively; aria-disabled keeps JS UX. */}
+                <saveForm.SubmitButton disabled={busy} aria-disabled={busy || !choice} className="min-h-11 w-full sm:w-auto" pendingChildren={labels.saving}>{labels.save}</saveForm.SubmitButton>
               </div>
             </form>
           )}
 
-          <div className="mt-6">
-            <Button
-              type="button"
-              onClick={onClear}
-              disabled={busy || !context.currentTokenId}
-              aria-busy={clearing}
-              variant="outline" className="min-h-11 w-full sm:w-auto"
-            >
-              {labels.clear}
-            </Button>
-          </div>
+          <form method="post" onSubmit={(event) => { event.preventDefault(); void clearForm.handleSubmit() }} aria-busy={clearing} className="mt-6">
+            <input type="hidden" name="csrf" value={csrfToken} />
+            <clearForm.SubmitButton disabled={busy || !context.currentTokenId} variant="outline" className="min-h-11 w-full sm:w-auto">{labels.clear}</clearForm.SubmitButton>
+          </form>
         </div>
       </section>
     </div>

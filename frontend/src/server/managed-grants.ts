@@ -1,4 +1,5 @@
 import { createServerFn } from '@tanstack/react-start'
+import { queryOptions } from '@tanstack/react-query'
 import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type {
   ManagementGrants,
@@ -7,7 +8,7 @@ import type {
   ManagedGrantsPreviewResult,
   Problem,
 } from './private-ui-types'
-import { privateUIFetch, readProblem } from './private-ui'
+import { privateUIFetch, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type ManagedGrantsLoadResult =
@@ -27,7 +28,7 @@ export const loadManagedGrants = createServerFn({ method: 'GET' })
     const response = await privateUIFetch({
       path: grantsPath(data.workspaceId, data.targetId),
       method: 'GET',
-      session: cookies['__Host-session'],
+      session: cookies[sessionCookieName],
       requestId: getRequestHeader('x-request-id'),
     })
     if (response.status === 401) {
@@ -43,9 +44,19 @@ export const loadManagedGrants = createServerFn({ method: 'GET' })
     return {
       status: 'ok',
       context: (await response.json()) as ManagedGrantsContext,
-      csrf: cookies['__Host-csrf'] ?? null,
+      csrf: cookies[csrfCookieName] ?? null,
     }
   })
+
+// QUERY-07/14: shared key+fn for loader prefetch and component useQuery.
+// Key carries workspaceId + targetId only; no session/CSRF/token values.
+export function managedGrantsOptions(query: { workspaceId: number; targetId: number }) {
+  return queryOptions({
+    staleTime: 0,
+    queryKey: ['managed-grants', { workspaceId: query.workspaceId, targetId: query.targetId }] as const,
+    queryFn: () => loadManagedGrants({ data: { workspaceId: query.workspaceId, targetId: query.targetId } }),
+  })
+}
 
 export type ManagedGrantsPreviewOutcome =
   | { status: number; review: ManagedGrantsPreviewResult | null; problem: Problem | null }
@@ -57,7 +68,7 @@ export const previewManagedGrants = createServerFn({ method: 'POST' })
     const response = await privateUIFetch({
       path: `${grantsPath(data.workspaceId, data.targetId)}/preview`,
       method: 'POST',
-      session: getCookies()['__Host-session'],
+      session: getCookies()[sessionCookieName],
       csrf: data.csrf,
       origin: getRequestHeader('origin'),
       requestId: getRequestHeader('x-request-id'),
@@ -87,7 +98,7 @@ export const applyManagedGrants = createServerFn({ method: 'POST' })
     const response = await privateUIFetch({
       path: `${grantsPath(data.workspaceId, data.targetId)}/apply`,
       method: 'POST',
-      session: getCookies()['__Host-session'],
+      session: getCookies()[sessionCookieName],
       csrf: data.csrf,
       origin: getRequestHeader('origin'),
       requestId: getRequestHeader('x-request-id'),

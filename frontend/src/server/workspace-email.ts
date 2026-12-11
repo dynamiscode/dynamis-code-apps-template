@@ -1,7 +1,8 @@
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
+import { queryOptions } from '@tanstack/react-query'
 import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type { Problem, UpdateWorkspaceEmailSettingsRequest, WorkspaceEmailSettings } from './private-ui-types'
-import { privateUIFetch, publicOrigin, readProblem } from './private-ui'
+import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type WorkspaceEmailLoadResult =
@@ -17,7 +18,7 @@ export const loadWorkspaceEmailSettings = createServerFn({ method: 'GET' })
     const response = await privateUIFetch({
       path: `/_internal/ui/v1/workspaces/${data.workspaceId}/settings/email`,
       method: 'GET',
-      session: cookies['__Host-session'],
+      session: cookies[sessionCookieName],
       requestId: getRequestHeader('x-request-id'),
     })
     if (response.status === 401) {
@@ -32,9 +33,20 @@ export const loadWorkspaceEmailSettings = createServerFn({ method: 'GET' })
     return {
       status: 'ok',
       email: (await response.json()) as WorkspaceEmailSettings,
-      csrf: cookies['__Host-csrf'] ?? null,
+      csrf: cookies[csrfCookieName] ?? null,
     }
   })
+
+// QUERY-07/14: shared key+fn for loader prefetch and component useQuery.
+// Server identity is workspaceId only; key/input hold no session/CSRF/token values.
+export function workspaceEmailSettingsOptions(query: { workspaceId: number }) {
+  return queryOptions({
+    // staleTime 0: loader prefetches carry authorized data; never serve the router-wide cache across navigations.
+    staleTime: 0,
+    queryKey: ['workspace-email-settings', { workspaceId: query.workspaceId }] as const,
+    queryFn: () => loadWorkspaceEmailSettings({ data: { workspaceId: query.workspaceId } }),
+  })
+}
 
 export type UpdateWorkspaceEmailResult = { status: number; email: WorkspaceEmailSettings | null; problem: Problem | null }
 
@@ -46,7 +58,7 @@ export const updateWorkspaceEmailSettings = createServerFn({ method: 'POST' })
     const response = await privateUIFetch({
       path: `/_internal/ui/v1/workspaces/${workspaceId}/settings/email`,
       method: 'PATCH',
-      session: getCookies()['__Host-session'],
+      session: getCookies()[sessionCookieName],
       csrf,
       origin: getRequestHeader('origin'),
       requestId: getRequestHeader('x-request-id'),
@@ -61,17 +73,17 @@ export const handleWorkspaceEmailForm = createServerOnlyFn(async (request: Reque
   const base = `/workspaces/${workspaceId}/settings/email`
   const cookies = getCookies()
   if (!publicOrigin || request.headers.get('origin') !== publicOrigin) return new Response('Forbidden', { status: 403, headers: { 'Cache-Control': 'private, no-store' } })
-  if (!cookies['__Host-session']) return Response.redirect(new URL(`/login?return_to=${encodeURIComponent(base)}`, request.url), 303)
+  if (!cookies[sessionCookieName]) return Response.redirect(new URL(`/login?return_to=${encodeURIComponent(base)}`, request.url), 303)
   let form: FormData
   try { form = await request.formData() } catch { return new Response('Invalid form', { status: 400, headers: { 'Cache-Control': 'private, no-store' } }) }
   const value = (name: string) => { const entry = form.get(name); return typeof entry === 'string' ? entry : '' }
   const csrf = value('csrf')
-  if (!Number.isSafeInteger(workspaceId) || workspaceId <= 0 || !csrf || csrf !== cookies['__Host-csrf']) return new Response('Forbidden', { status: 403, headers: { 'Cache-Control': 'private, no-store' } })
+  if (!Number.isSafeInteger(workspaceId) || workspaceId <= 0 || !csrf || csrf !== cookies[csrfCookieName]) return new Response('Forbidden', { status: 403, headers: { 'Cache-Control': 'private, no-store' } })
   const provider = value('provider')
   const response = await privateUIFetch({
     path: `/_internal/ui/v1/workspaces/${workspaceId}/settings/email`,
     method: 'PATCH',
-    session: cookies['__Host-session'],
+    session: cookies[sessionCookieName],
     csrf,
     origin: request.headers.get('origin') ?? undefined,
     requestId: request.headers.get('x-request-id') ?? undefined,

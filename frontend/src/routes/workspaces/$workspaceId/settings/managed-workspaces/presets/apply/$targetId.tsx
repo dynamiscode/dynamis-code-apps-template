@@ -1,13 +1,14 @@
-import { NativeSelect } from '../../../../../../../components/ui/native-select'
 import { Alert } from '../../../../../../../components/ui/alert'
 import { Checkbox } from '../../../../../../../components/ui/checkbox'
 import { Button } from '../../../../../../../components/ui/button'
-import { Input } from '../../../../../../../components/ui/input'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { createFileRoute, getRouteApi } from '@tanstack/react-router'
+import { useSelector } from '@tanstack/react-form'
+import { useAppForm } from '../../../../../../../lib/app-form'
+import { createFileRoute, getRouteApi, Link } from '@tanstack/react-router'
 import type { ManagementPresetControls, PresetPreviewResult } from '../../../../../../../server/private-ui-types'
-import { applyPreset, loadPresetApply, previewPresetApply } from '../../../../../../../server/workspace-preset-apply'
+import { useQuery } from '@tanstack/react-query'
+import { applyPreset, presetApplyOptions, previewPresetApply } from '../../../../../../../server/workspace-preset-apply'
 import { handleNativePresetApply } from '../../../../../../../server/preset-apply-native'
 
 type Locale = 'en' | 'es'
@@ -172,13 +173,13 @@ const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/managed-workspaces/presets/apply/$targetId')({
   server: { handlers: { POST: ({ request, params }) => handleNativePresetApply(request, params.workspaceId, params.targetId) } },
-  loader: ({ params }) => {
+  loader: async ({ params, context }) => {
     const workspaceId = Number(params.workspaceId)
     const targetId = Number(params.targetId)
     if (!Number.isInteger(workspaceId) || workspaceId <= 0 || !Number.isInteger(targetId) || targetId <= 0) {
-      return Promise.resolve({ status: 'invalid-target' as const })
+      return { status: 'invalid-target' as const }
     }
-    return loadPresetApply({ data: { workspaceId, targetId } })
+    return context.queryClient.query(presetApplyOptions({ workspaceId, targetId }))
   },
   component: PresetApplyPage,
 })
@@ -190,22 +191,53 @@ function limitSummary(labels: Labels, label: string, limit: ManagementPresetCont
 }
 
 function PresetApplyPage() {
-  const data = Route.useLoaderData()
+  const loaderData = Route.useLoaderData()
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
   const params = Route.useParams()
   const workspaceId = Number(params.workspaceId)
   const targetId = Number(params.targetId)
+  const { data: queryData } = useQuery({
+    ...presetApplyOptions({ workspaceId, targetId }),
+    enabled: Number.isInteger(workspaceId) && workspaceId > 0 && Number.isInteger(targetId) && targetId > 0,
+  })
+  const data = queryData ?? loaderData
 
-  const [draft, setDraft] = useState<Draft>(blankDraft)
-  const [selectedKey, setSelectedKey] = useState('')
-  const [confirmReplace, setConfirmReplace] = useState(false)
   const [review, setReview] = useState<PresetPreviewResult | null>(null)
   const [confirmApply, setConfirmApply] = useState(false)
+  const [applyBusy, setApplyBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
+  const ready = data.status === 'ok' ? data : null
+  const form = useAppForm({
+    defaultValues: {
+      ...blankDraft(),
+      selectedKey: '',
+      confirmReplace: false,
+      features: Object.fromEntries((ready?.context.features ?? []).map((name) => [name, '' as Action])) as Record<string, Action>,
+    },
+    onSubmit: async ({ value }) => {
+      const csrfNow = ready?.csrf ?? null
+      const controls = controlsFromDraft(value)
+      if (!controls || !csrfNow) {
+        setError(labels.failed)
+        return
+      }
+      setError(null)
+      setNotice(null)
+      const outcome = await previewPresetApply({ data: { workspaceId, targetId, controls, csrf: csrfNow } })
+      if (outcome.review) {
+        setReview(outcome.review)
+        setConfirmApply(false)
+      } else {
+        setError(outcome.problem?.code === 'preset-unavailable' ? labels.unavailable : labels.failed)
+      }
+    },
+  })
+  const submitting = useSelector(form.store, (state) => state.isSubmitting)
+  const busy = submitting || applyBusy
+  const presetAttached = useSelector(form.store, (state) => Boolean(state.values.presetId))
   const errorRef = useRef<HTMLDivElement>(null)
   const reviewRef = useRef<HTMLElement>(null)
 
@@ -221,7 +253,7 @@ function PresetApplyPage() {
       <main>
         <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
         <p className="mt-2">
-          <a className="cursor-pointer underline" href="/">{labels.home}</a>
+          <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
         </p>
       </main>
     )
@@ -233,7 +265,7 @@ function PresetApplyPage() {
         <h1 className="text-2xl font-bold">{invalid ? labels.invalidTarget : labels.denied}</h1>
         <p className="mt-2">{invalid ? labels.invalidTargetBody : labels.deniedBody}</p>
         <p className="mt-2">
-          <a className="cursor-pointer underline" href={`/workspaces/${workspaceId}/settings/managed-workspaces`}>{labels.managedTitle}</a>
+          <Link className="cursor-pointer underline" to="/workspaces/$workspaceId/settings/managed-workspaces" params={{ workspaceId: String(workspaceId) }}>{labels.managedTitle}</Link>
         </p>
       </main>
     )
@@ -245,44 +277,30 @@ function PresetApplyPage() {
     labels[`feature${feature[0].toUpperCase()}${feature.slice(1)}`] ?? feature
 
   const loadPreset = () => {
-    const preset = context.presets.find((item) => item.key === selectedKey)
-    if (!preset || !confirmReplace) {
+    const preset = context.presets.find((item) => item.key === form.getFieldValue('selectedKey'))
+    if (!preset || !form.getFieldValue('confirmReplace')) {
       setNotice(null)
       setError(labels.failed)
       return
     }
     setError(null)
     setNotice(null)
-    setDraft(draftFromControls(preset.controls, preset.key))
+    const next = draftFromControls(preset.controls, preset.key)
+    form.setFieldValue('presetId', next.presetId)
+    form.setFieldValue('grantsAction', next.grantsAction)
+    form.setFieldValue('grants', next.grants)
+    form.setFieldValue('limits', next.limits)
+    const nextFeatures: Record<string, Action> = {}
+    for (const feature of context.features) nextFeatures[feature] = next.features[feature] ?? ''
+    form.setFieldValue('features', nextFeatures)
+    form.setFieldValue('connection', next.connection)
   }
 
-  const submitReview = async (event: FormEvent) => {
-    event.preventDefault()
-    const controls = controlsFromDraft(draft)
-    if (!controls || !csrf) {
-      setError(labels.failed)
-      return
-    }
-    setBusy(true)
-    setError(null)
-    setNotice(null)
-    try {
-      const outcome = await previewPresetApply({ data: { workspaceId, targetId, controls, csrf } })
-      if (outcome.review) {
-        setReview(outcome.review)
-        setConfirmApply(false)
-      } else {
-        setError(outcome.problem?.code === 'preset-unavailable' ? labels.unavailable : labels.failed)
-      }
-    } finally {
-      setBusy(false)
-    }
-  }
-
+  // Confirm-only apply toggle stays a native form (FORM-30); review above owns the fields.
   const submitApply = async (event: FormEvent) => {
     event.preventDefault()
     if (!review || !confirmApply || !csrf) return
-    setBusy(true)
+    setApplyBusy(true)
     setError(null)
     try {
       const outcome = await applyPreset({
@@ -290,9 +308,7 @@ function PresetApplyPage() {
       })
       setReview(null)
       if (outcome.result) {
-        setDraft(blankDraft())
-        setSelectedKey('')
-        setConfirmReplace(false)
+        form.reset()
         setNotice(outcome.result.status === 'pending-approval' ? labels.pending : labels.applied)
       } else if (outcome.problem?.code === 'preset-stale') {
         setError(labels.stale)
@@ -302,26 +318,9 @@ function PresetApplyPage() {
         setError(labels.failed)
       }
     } finally {
-      setBusy(false)
+      setApplyBusy(false)
     }
   }
-
-  const actionSelect = (id: string, label: string, value: Action, onChange: (action: Action) => void, setLabel: string) => (
-    <div className="flex flex-col gap-1">
-      <label htmlFor={id} className="font-semibold">{label}</label>
-      <NativeSelect
-        id={id}
-        className="w-full max-w-xs"
-        value={value}
-        disabled={busy}
-        onChange={(event) => onChange(event.target.value as Action)}
-      >
-        <option value="">{labels.unchanged}</option>
-        <option value="set">{setLabel}</option>
-        <option value="reset">{labels.reset}</option>
-      </NativeSelect>
-    </div>
-  )
 
   const limitLabel = (name: LimitName): string =>
     name === 'descendants'
@@ -344,7 +343,7 @@ function PresetApplyPage() {
       <header>
         <h1 tabIndex={-1} className="text-2xl font-bold outline-none">{labels.title}</h1>
         <p className="mt-2">
-          <a className="cursor-pointer underline" href={`/workspaces/${workspaceId}/settings/managed-workspaces`}>{labels.managedTitle}</a>
+          <Link className="cursor-pointer underline" to="/workspaces/$workspaceId/settings/managed-workspaces" params={{ workspaceId: String(workspaceId) }}>{labels.managedTitle}</Link>
         </p>
         <p className="mt-2">
           {labels.target.replace('{{workspace}}', context.targetName)}
@@ -432,10 +431,15 @@ function PresetApplyPage() {
             ) : null}
           </div>
 
-          <form onSubmit={(event) => void submitApply(event)} className="mt-6">
+          <form method="post" onSubmit={(event) => void submitApply(event)} className="mt-6">
+            <input type="hidden" name="csrf" value={csrf ?? ''} />
+            <input type="hidden" name="locale" value={locale} />
+            <input type="hidden" name="reviewToken" value={review.reviewToken} />
             <label className="flex min-h-11 items-center gap-2" htmlFor="preset-apply-confirm">
               <Checkbox
                 id="preset-apply-confirm"
+                name="confirm"
+                required
                 checked={confirmApply}
                 disabled={busy}
                 onChange={(event) => setConfirmApply(event.target.checked)}
@@ -454,7 +458,8 @@ function PresetApplyPage() {
               >
                 {labels.edit}
               </Button>
-              <Button type="submit" className="min-h-11" disabled={busy || !confirmApply}>
+              {/* SSR-enabled: native required + server handler gate the confirm; aria-disabled keeps JS UX. */}
+              <Button type="submit" name="intent" value="apply" className="min-h-11" disabled={busy} aria-disabled={busy || !confirmApply}>
                 {labels.apply}
               </Button>
             </div>
@@ -465,41 +470,34 @@ function PresetApplyPage() {
           <section aria-labelledby="preset-load-title">
             <h2 id="preset-load-title" className="text-lg font-semibold">{labels.choose}</h2>
             <div className="mt-2 flex flex-col gap-3">
-              <label htmlFor="preset-selected" className="font-semibold">{labels.choose}</label>
-              <NativeSelect
-                id="preset-selected"
-                className="w-full max-w-xs"
-                value={selectedKey}
-                disabled={busy}
-                onChange={(event) => setSelectedKey(event.target.value)}
-              >
-                <option value="">{labels.choosePrompt}</option>
-                {context.presets.map((preset) => (
-                  <option key={preset.key} value={preset.key}>{preset.name}</option>
-                ))}
-              </NativeSelect>
-              <label className="flex min-h-11 items-center gap-2" htmlFor="preset-replace-confirm">
-                <Checkbox
-                  id="preset-replace-confirm"
-                  checked={confirmReplace}
-                  disabled={busy}
-                  onChange={(event) => setConfirmReplace(event.target.checked)}
-                />
-                <span>{labels.replaceConfirm}</span>
-              </label>
+              <form.AppField name="selectedKey">
+                {(field) => (
+                  <field.NativeSelectField id="preset-selected" name="selected" label={labels.choose} labelClassName="font-semibold" className="w-full max-w-xs" disabled={busy}>
+                    <option value="">{labels.choosePrompt}</option>
+                    {context.presets.map((preset) => (
+                      <option key={preset.key} value={preset.key}>{preset.name}</option>
+                    ))}
+                  </field.NativeSelectField>
+                )}
+              </form.AppField>
+              <form.AppField name="confirmReplace">
+                {(field) => (
+                  <field.CheckboxField id="preset-replace-confirm" name="replace" label={labels.replaceConfirm} disabled={busy} />
+                )}
+              </form.AppField>
               <div>
                 <Button type="button" variant="outline" className="min-h-11" disabled={busy} onClick={loadPreset}>
                   {labels.load}
                 </Button>
               </div>
-              {draft.presetId ? (
+              {presetAttached ? (
                 <div>
                   <p className="text-sm opacity-80">{labels.detachHelp}</p>
                   <Button
                     type="button"
                     variant="outline" className="mt-2 min-h-11"
                     disabled={busy}
-                    onClick={() => setDraft((current) => ({ ...current, presetId: '' }))}
+                    onClick={() => form.setFieldValue('presetId', '')}
                   >
                     {labels.detach}
                   </Button>
@@ -508,65 +506,41 @@ function PresetApplyPage() {
             </div>
           </section>
 
-          <form onSubmit={(event) => void submitReview(event)} className="flex flex-col gap-4" aria-busy={busy}>
+          <form method="post" onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }} className="flex flex-col gap-4" aria-busy={busy}>
+            <input type="hidden" name="csrf" value={csrf ?? ''} />
+            <input type="hidden" name="locale" value={locale} />
+            <form.AppField name="presetId">
+              {(field) => <input type="hidden" name="presetId" value={field.state.value ?? ''} readOnly />}
+            </form.AppField>
             <p className="text-sm opacity-80">{labels.resetHelp}</p>
 
             <details>
               <summary className="min-h-11 cursor-pointer font-semibold">{labels.grants}</summary>
               <div className="mt-2 flex flex-col gap-3">
                 <p className="text-sm opacity-80">{labels.grantsExplanation}</p>
-                <label htmlFor="preset-grants-action" className="font-semibold">{labels.grants}</label>
-                <NativeSelect
-                  id="preset-grants-action"
-                  className="w-full max-w-xs"
-                  value={draft.grantsAction}
-                  disabled={busy}
-                  onChange={(event) =>
-                    setDraft((current) => ({ ...current, grantsAction: event.target.value as Draft['grantsAction'] }))
-                  }
-                >
-                  <option value="">{labels.unchanged}</option>
-                  <option value="set">{labels.set}</option>
-                </NativeSelect>
+                <form.AppField name="grantsAction">
+                  {(field) => (
+                    <field.NativeSelectField id="preset-grants-action" name="grantsAction" label={labels.grants} labelClassName="font-semibold" className="w-full max-w-xs" disabled={busy}>
+                      <option value="">{labels.unchanged}</option>
+                      <option value="set">{labels.set}</option>
+                    </field.NativeSelectField>
+                  )}
+                </form.AppField>
                 {GRANT_CATEGORIES.map((category) => (
                   <fieldset key={category} className="grid gap-1">
                     <legend className="py-2 text-sm font-semibold">
                       {labels[`grants${category[0].toUpperCase()}${category.slice(1)}`]}
                     </legend>
-                    <label className="flex min-h-11 items-center gap-2" htmlFor={`preset-grants-${category}-exercise`}>
-                      <Checkbox
-                        id={`preset-grants-${category}-exercise`}
-                        checked={draft.grants[category].exercise}
-                        disabled={busy}
-                        onChange={(event) =>
-                          setDraft((current) => ({
-                            ...current,
-                            grants: {
-                              ...current.grants,
-                              [category]: { ...current.grants[category], exercise: event.target.checked },
-                            },
-                          }))
-                        }
-                      />
-                      <span>{labels.exercise}</span>
-                    </label>
-                    <label className="flex min-h-11 items-center gap-2" htmlFor={`preset-grants-${category}-delegate`}>
-                      <Checkbox
-                        id={`preset-grants-${category}-delegate`}
-                        checked={draft.grants[category].delegate}
-                        disabled={busy}
-                        onChange={(event) =>
-                          setDraft((current) => ({
-                            ...current,
-                            grants: {
-                              ...current.grants,
-                              [category]: { ...current.grants[category], delegate: event.target.checked },
-                            },
-                          }))
-                        }
-                      />
-                      <span>{labels.delegate}</span>
-                    </label>
+                    <form.AppField name={`grants.${category}.exercise`}>
+                      {(field) => (
+                        <field.CheckboxField id={`preset-grants-${category}-exercise`} name={`${category}.exercise`} label={labels.exercise} disabled={busy} />
+                      )}
+                    </form.AppField>
+                    <form.AppField name={`grants.${category}.delegate`}>
+                      {(field) => (
+                        <field.CheckboxField id={`preset-grants-${category}-delegate`} name={`${category}.delegate`} label={labels.delegate} disabled={busy} />
+                      )}
+                    </form.AppField>
                   </fieldset>
                 ))}
               </div>
@@ -577,31 +551,33 @@ function PresetApplyPage() {
               <div className="mt-2 flex flex-col gap-4">
                 {LIMIT_NAMES.map((name) => (
                   <div key={name} className="flex flex-col gap-2">
-                    {actionSelect(`preset-limit-${name}-action`, limitLabel(name), draft.limits[name].action, (action) =>
-                      setDraft((current) => ({
-                        ...current,
-                        limits: { ...current.limits, [name]: { ...current.limits[name], action } },
-                      })),
-                    labels.set)}
-                    <label htmlFor={`preset-limit-${name}-value`}>
-                      {labels.limitValue.replace('{{limit}}', limitLabel(name))}
-                    </label>
-                    <Input
-                      id={`preset-limit-${name}-value`}
-                      type="number"
-                      min="0"
-                      step="1"
-                      inputMode="numeric"
-                      className="w-full max-w-xs"
-                      value={draft.limits[name].value}
-                      disabled={busy}
-                      onChange={(event) =>
-                        setDraft((current) => ({
-                          ...current,
-                          limits: { ...current.limits, [name]: { ...current.limits[name], value: event.target.value } },
-                        }))
-                      }
-                    />
+                    <div className="flex flex-col gap-1">
+                      <form.AppField name={`limits.${name}.action`}>
+                        {(field) => (
+                          <field.NativeSelectField id={`preset-limit-${name}-action`} name={`${name}.action`} label={limitLabel(name)} labelClassName="font-semibold" className="w-full max-w-xs" disabled={busy}>
+                            <option value="">{labels.unchanged}</option>
+                            <option value="set">{labels.set}</option>
+                            <option value="reset">{labels.reset}</option>
+                          </field.NativeSelectField>
+                        )}
+                      </form.AppField>
+                    </div>
+                    <form.AppField name={`limits.${name}.value`}>
+                      {(field) => (
+                        <field.TextField
+                          id={`preset-limit-${name}-value`}
+                          name={`${name}.value`}
+                          type="number"
+                          min="0"
+                          step="1"
+                          inputMode="numeric"
+                          className="w-full max-w-xs"
+                          label={labels.limitValue.replace('{{limit}}', limitLabel(name))}
+                          labelClassName="block"
+                          disabled={busy}
+                        />
+                      )}
+                    </form.AppField>
                   </div>
                 ))}
               </div>
@@ -611,10 +587,16 @@ function PresetApplyPage() {
               <summary className="min-h-11 cursor-pointer font-semibold">{labels.featuresTitle}</summary>
               <div className="mt-2 flex flex-col gap-4">
                 {context.features.map((feature) => (
-                  <div key={feature}>
-                    {actionSelect(`preset-feature-${feature}`, featureLabel(feature), draft.features[feature] ?? '', (action) =>
-                      setDraft((current) => ({ ...current, features: { ...current.features, [feature]: action } })),
-                    labels.restrict)}
+                  <div key={feature} className="flex flex-col gap-1">
+                    <form.AppField name={`features.${feature}`}>
+                      {(field) => (
+                        <field.NativeSelectField id={`preset-feature-${feature}`} name={`feature.${feature}`} label={featureLabel(feature)} labelClassName="font-semibold" className="w-full max-w-xs" disabled={busy}>
+                          <option value="">{labels.unchanged}</option>
+                          <option value="set">{labels.restrict}</option>
+                          <option value="reset">{labels.reset}</option>
+                        </field.NativeSelectField>
+                      )}
+                    </form.AppField>
                   </div>
                 ))}
               </div>
@@ -624,16 +606,24 @@ function PresetApplyPage() {
               <summary className="min-h-11 cursor-pointer font-semibold">{labels.connectionTitle}</summary>
               <div className="mt-2 flex flex-col gap-3">
                 <p className="text-sm opacity-80">{labels.connectionHelp}</p>
-                {actionSelect('preset-connection-action', labels.connectionTitle, draft.connection, (action) =>
-                  setDraft((current) => ({ ...current, connection: action })),
-                labels.set)}
+                <div className="flex flex-col gap-1">
+                  <form.AppField name="connection">
+                    {(field) => (
+                      <field.NativeSelectField id="preset-connection-action" name="connection" label={labels.connectionTitle} labelClassName="font-semibold" className="w-full max-w-xs" disabled={busy}>
+                        <option value="">{labels.unchanged}</option>
+                        <option value="set">{labels.set}</option>
+                        <option value="reset">{labels.reset}</option>
+                      </field.NativeSelectField>
+                    )}
+                  </form.AppField>
+                </div>
               </div>
             </details>
 
             <div>
-              <Button type="submit" className="min-h-11" disabled={busy}>
+              <form.SubmitButton name="intent" value="review" className="min-h-11" disabled={busy}>
                 {labels.review}
-              </Button>
+              </form.SubmitButton>
             </div>
           </form>
         </div>

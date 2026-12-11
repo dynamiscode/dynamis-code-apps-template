@@ -1,7 +1,9 @@
-import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
-import { createFileRoute, redirect } from '@tanstack/react-router'
+import { useRef, useState, type KeyboardEvent } from 'react'
+import { useSelector } from '@tanstack/react-form'
+import { z } from 'zod'
+import { Link, createFileRoute, redirect } from '@tanstack/react-router'
 import { Alert } from '../components/ui/alert'
-import { Button } from '../components/ui/button'
+import { useAppForm } from '../lib/app-form'
 import { Input } from '../components/ui/input'
 import type { ShellWorkspace } from '../server/private-ui-types'
 import { loadShellContext } from '../server/shell'
@@ -49,10 +51,19 @@ function findMember(workspaces: ShellWorkspace[], raw: string | undefined): Shel
 }
 
 export const Route = createFileRoute('/')({
-  validateSearch: (search: Record<string, unknown>) => ({
-    workspaceId: typeof search.workspaceId === 'string' ? search.workspaceId : undefined,
+  validateSearch: z.object({
+    workspaceId: z.string().optional().catch(undefined).prefault(undefined),
+    // Legacy Go picker flag: '1' shows the workspace list instead of
+    // auto-redirecting a sole-workspace user (ownership back link).
+    workspaces: z
+      .union([z.literal('1'), z.literal(1)])
+      .transform(() => '1' as const)
+      .optional()
+      .catch(undefined)
+      .prefault(undefined),
   }),
-  loaderDeps: ({ search }) => ({ workspaceId: search.workspaceId }),
+  loaderDeps: ({ search }) => ({ workspaceId: search.workspaceId, workspaces: search.workspaces }),
+  // Kept: workspaceId here is a search param (validateSearch), not a path param — params.parse does not apply.
   loader: async ({ deps }) => {
     const parsed = deps.workspaceId !== undefined ? Number(deps.workspaceId) : undefined
     const requested = parsed !== undefined && Number.isInteger(parsed) && parsed > 0 ? parsed : undefined
@@ -60,7 +71,7 @@ export const Route = createFileRoute('/')({
     if (!shell) throw redirect({ href: '/login?return_to=%2F' })
     const selected = findMember(shell.workspaces, deps.workspaceId)
     if (selected) throw redirect({ href: `/workspaces/${selected.id}` })
-    if (shell.workspaces.length === 1) throw redirect({ href: `/workspaces/${shell.workspaces[0]!.id}` })
+    if (shell.workspaces.length === 1 && deps.workspaces !== '1') throw redirect({ href: `/workspaces/${shell.workspaces[0]!.id}` })
     return { shell, csrf }
   },
   head: () => ({ meta: [{ title: 'Select workspace' }] }),
@@ -70,14 +81,33 @@ export const Route = createFileRoute('/')({
 
 function WorkspaceSelection() {
   const { shell, csrf } = Route.useLoaderData()
+  const { workspaces: workspacesParam } = Route.useSearch()
   const locale: Locale = shell.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
-  const [name, setName] = useState('')
   const [error, setError] = useState<string | null>(null)
-  const [submitting, setSubmitting] = useState(false)
   const errorRef = useRef<HTMLDivElement>(null)
-  const submittingRef = useRef(false)
   const optionRefs = useRef<(HTMLAnchorElement | null)[]>([])
+
+  const form = useAppForm({
+    defaultValues: { name: '' },
+    onSubmit: async ({ value }) => {
+      if (!csrf) return
+      setError(null)
+      try {
+        const result = await createWorkspace({ data: { name: value.name.trim(), locale, csrf } })
+        if (result.status === 'ok') {
+          window.location.href = `/workspaces/${result.workspaceId}`
+          return
+        }
+        setError(result.detail || labels.createFailed!)
+        requestAnimationFrame(() => errorRef.current?.focus())
+      } catch {
+        setError(labels.createFailed!)
+        requestAnimationFrame(() => errorRef.current?.focus())
+      }
+    },
+  })
+  const submitting = useSelector(form.store, (state) => state.isSubmitting)
 
   const focusOption = (index: number) => {
     const count = shell.workspaces.length
@@ -106,29 +136,6 @@ function WorkspaceSelection() {
     }
   }
 
-  const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    if (submittingRef.current || !csrf) return
-    submittingRef.current = true
-    setSubmitting(true)
-    setError(null)
-    try {
-      const result = await createWorkspace({ data: { name: name.trim(), locale, csrf } })
-      if (result.status === 'ok') {
-        window.location.href = `/workspaces/${result.workspaceId}`
-        return
-      }
-      setError(result.detail || labels.createFailed!)
-      requestAnimationFrame(() => errorRef.current?.focus())
-    } catch {
-      setError(labels.createFailed!)
-      requestAnimationFrame(() => errorRef.current?.focus())
-    } finally {
-      submittingRef.current = false
-      setSubmitting(false)
-    }
-  }
-
   const canCreate = shell.canCreateWorkspace && csrf !== null
   const createForm = canCreate ? (
     <>
@@ -137,26 +144,31 @@ function WorkspaceSelection() {
           <span>{error}</span>
         </Alert>
       ) : null}
-      <form className="mt-4" method="post" action="/" onSubmit={onSubmit} aria-busy={submitting} data-webmcp-tool="workspace-create-v1">
-        <input type="hidden" name="csrf" value={csrf ?? ''} />
-        <input type="hidden" name="locale" value={locale} />
-        <label className="flex w-full flex-col" htmlFor="workspace-name">
-          <span className="pb-1 font-semibold">{labels.workspaceName}</span>
-          <Input
-            id="workspace-name" name="name" type="text" required maxLength={120}
-            autoFocus={shell.workspaces.length === 0} value={name}
-            onChange={(event) => setName(event.target.value)}
-            className="min-h-11 w-full"
-          />
-        </label>
-        <Button type="submit" disabled={submitting} className="mt-6 min-h-11 w-full">
-          {submitting ? labels.creating : labels.createWorkspace}
-        </Button>
+      <form className="mt-4" method="post" action="/" onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }} aria-busy={submitting} data-webmcp-tool="workspace-create-v1">
+        <form.AppForm>
+          <input type="hidden" name="csrf" value={csrf ?? ''} />
+          <input type="hidden" name="locale" value={locale} />
+          <form.AppField name="name">
+            {(field) => (
+              <label className="flex w-full flex-col" htmlFor="workspace-name">
+                <span className="pb-1 font-semibold">{labels.workspaceName}</span>
+                <Input
+                  id="workspace-name" name="name" type="text" required maxLength={120}
+                  autoFocus={shell.workspaces.length === 0} value={field.state.value}
+                  onChange={(event) => field.handleChange(event.target.value)}
+                  onBlur={field.handleBlur}
+                  className="min-h-11 w-full"
+                />
+              </label>
+            )}
+          </form.AppField>
+          <form.SubmitButton className="mt-6 min-h-11 w-full" pendingChildren={labels.creating}>{labels.createWorkspace}</form.SubmitButton>
+        </form.AppForm>
       </form>
     </>
   ) : null
 
-  if (shell.workspaces.length > 1) {
+  if (shell.workspaces.length > 1 || (shell.workspaces.length === 1 && workspacesParam === '1')) {
     return (
       <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
         <section aria-labelledby="workspace-picker-heading" className="rounded-lg border border-input bg-background shadow-xl">
@@ -174,11 +186,12 @@ function WorkspaceSelection() {
             >
               {shell.workspaces.map((workspace, index) => (
                 <li key={String(workspace.id)} role="option" aria-selected="false">
-                  <a
+                  <Link
                     ref={(el) => {
                       optionRefs.current[index] = el
                     }}
-                    href={`/workspaces/${workspace.id}`}
+                    to="/workspaces/$workspaceId"
+                    params={{ workspaceId: String(workspace.id) }}
                     autoFocus={index === 0}
                     className="flex min-h-11 items-center rounded-md px-3 py-2 hover:bg-muted"
                   >
@@ -188,7 +201,7 @@ function WorkspaceSelection() {
                         {labels.role}: {workspace.role}
                       </span>
                     </span>
-                  </a>
+                  </Link>
                 </li>
               ))}
             </ul>
@@ -208,7 +221,7 @@ function WorkspaceSelection() {
           </h1>
           <p className="mt-1">{canCreate ? labels.noWorkspaceBody : labels.noWorkspaceNoCreate}</p>
           <p className="mt-1">
-            <a className="underline underline-offset-4" href="/workspaces/recoverable">{labels.recoverDeleted}</a>
+            <Link className="underline underline-offset-4" to="/workspaces/recoverable">{labels.recoverDeleted}</Link>
           </p>
 
           {createForm}

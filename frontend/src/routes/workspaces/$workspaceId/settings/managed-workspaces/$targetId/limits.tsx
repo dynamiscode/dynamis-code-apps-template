@@ -1,11 +1,12 @@
 import { Alert } from '../../../../../../components/ui/alert'
 import { Button } from '../../../../../../components/ui/button'
-import { Input } from '../../../../../../components/ui/input'
 import { useEffect, useRef, useState } from 'react'
-import type { FormEvent } from 'react'
-import { createFileRoute, getRouteApi } from '@tanstack/react-router'
+import { useSelector } from '@tanstack/react-form'
+import { useAppForm } from '../../../../../../lib/app-form'
+import { createFileRoute, getRouteApi, Link } from '@tanstack/react-router'
 import type { ManagedLimits, ManagedLimitsContext } from '../../../../../../server/private-ui-types'
-import { loadManagedLimits, saveManagedLimits } from '../../../../../../server/managed-limits'
+import { useQuery } from '@tanstack/react-query'
+import { loadManagedLimits, managedLimitsOptions, saveManagedLimits } from '../../../../../../server/managed-limits'
 import { handleManagedControlsForm } from '../../../../../../server/managed-controls-form'
 
 type Locale = 'en' | 'es'
@@ -81,95 +82,64 @@ export const Route = createFileRoute(
   '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/limits',
 )({
   server: { handlers: { POST: ({ request, params }) => handleManagedControlsForm(request, params.workspaceId, params.targetId, 'limits') } },
-  loader: ({ params }) => {
+  loader: async ({ params, context }) => {
     const workspaceId = Number(params.workspaceId)
     const targetId = Number(params.targetId)
     if (!Number.isInteger(workspaceId) || workspaceId <= 0 || !Number.isInteger(targetId) || targetId <= 0) {
-      return Promise.resolve({ status: 'invalid-target' as const })
+      return { status: 'invalid-target' as const }
     }
-    return loadManagedLimits({ data: { workspaceId, targetId } })
+    return context.queryClient.query(managedLimitsOptions({ workspaceId, targetId }))
   },
   component: ManagedLimitsPage,
 })
 
 function ManagedLimitsPage() {
-  const data = Route.useLoaderData()
+  const loaderData = Route.useLoaderData()
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
   const params = Route.useParams()
   const workspaceId = Number(params.workspaceId)
   const targetId = Number(params.targetId)
+  const { data: queryData } = useQuery({
+    ...managedLimitsOptions({ workspaceId, targetId }),
+    enabled: Number.isInteger(workspaceId) && workspaceId > 0 && Number.isInteger(targetId) && targetId > 0,
+  })
+  const data = queryData ?? loaderData
 
   const [context, setContext] = useState<ManagedLimitsContext | null>(data.status === 'ok' ? data.context : null)
-  const [draft, setDraft] = useState<Record<LimitName, string>>(() =>
-    data.status === 'ok' ? draftFrom(data.context.direct) : draftFrom({ descendants: null, memberships: null, clients: null, retainedBytes: null }),
-  )
   const [review, setReview] = useState(false)
   const [fields, setFields] = useState<Record<string, string>>({})
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [staleCurrent, setStaleCurrent] = useState<ManagedLimits | null>(null)
-  const [busy, setBusy] = useState(false)
   const [signedOut, setSignedOut] = useState(false)
   const errorRef = useRef<HTMLDivElement>(null)
   const reviewRef = useRef<HTMLElement>(null)
 
-  useEffect(() => {
-    if (error) errorRef.current?.focus()
-  }, [error])
-  useEffect(() => {
-    if (review) reviewRef.current?.focus()
-  }, [review])
-
-  if (signedOut || data.status === 'signed-out') {
-    return (
-      <main>
-        <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
-        <p className="mt-2"><a className="cursor-pointer underline" href="/">{labels.home}</a></p>
-      </main>
-    )
-  }
-  if (data.status === 'denied') {
-    return (
-      <main>
-        <h1 className="text-2xl font-bold">{labels.denied}</h1>
-        <p className="mt-2">{labels.deniedBody}</p>
-        <p className="mt-2"><a className="cursor-pointer underline" href="/">{labels.home}</a></p>
-      </main>
-    )
-  }
-  if (data.status === 'invalid-target' || !context) {
-    return (
-      <main>
-        <h1 className="text-2xl font-bold">{labels.invalidTarget}</h1>
-        <p className="mt-2">{labels.invalidTargetBody}</p>
-        <p className="mt-2"><a className="cursor-pointer underline" href="/">{labels.home}</a></p>
-      </main>
-    )
-  }
-
-  const names: LimitName[] = ['descendants', 'memberships']
-  if (context.filesEnabled) names.push('retainedBytes')
-  if (context.clientsEnabled) names.push('clients')
-  const csrf = data.status === 'ok' ? (data.csrf ?? '') : ''
-
-  const submitReview = (event: FormEvent) => {
-    event.preventDefault()
-    setError(null)
-    setNotice(null)
-    setFields({})
-    setReview(true)
-  }
-
-  const submitSave = async () => {
-    setBusy(true)
-    setError(null)
-    setNotice(null)
-    setFields({})
-    try {
+  const reviewForm = useAppForm({
+    defaultValues:
+      data.status === 'ok' ? draftFrom(data.context.direct) : draftFrom({ descendants: null, memberships: null, clients: null, retainedBytes: null }),
+    onSubmit: () => {
+      setError(null)
+      setNotice(null)
+      setFields({})
+      setReview(true)
+    },
+  })
+  const saveForm = useAppForm({
+    defaultValues: {},
+    onSubmit: async () => {
+      if (!context) return
+      setError(null)
+      setNotice(null)
+      setFields({})
+      const names: LimitName[] = ['descendants', 'memberships']
+      if (context.filesEnabled) names.push('retainedBytes')
+      if (context.clientsEnabled) names.push('clients')
+      const csrf = data.status === 'ok' ? (data.csrf ?? '') : ''
       const body: Record<string, string | number> = { revision: context.revision }
-      for (const name of names) body[name] = draft[name]
+      for (const name of names) body[name] = reviewForm.state.values[name]
       const outcome = await saveManagedLimits({ data: { workspaceId, targetId, body: body as never, csrf } })
       if (outcome.status === 401) {
         setSignedOut(true)
@@ -177,7 +147,7 @@ function ManagedLimitsPage() {
       }
       if (outcome.result) {
         setContext(outcome.result)
-        setDraft(draftFrom(outcome.result.direct))
+        reviewForm.reset(draftFrom(outcome.result.direct))
         setStaleCurrent(null)
         setReview(false)
         setNotice(labels.saved)
@@ -206,10 +176,49 @@ function ManagedLimitsPage() {
       }
       setError(labels.failed)
       setReview(false)
-    } finally {
-      setBusy(false)
-    }
+    },
+  })
+  const busy = useSelector(saveForm.store, (state) => state.isSubmitting)
+  const draft = useSelector(reviewForm.store, (state) => state.values)
+
+  useEffect(() => {
+    if (error) errorRef.current?.focus()
+  }, [error])
+  useEffect(() => {
+    if (review) reviewRef.current?.focus()
+  }, [review])
+
+  if (signedOut || data.status === 'signed-out') {
+    return (
+      <main>
+        <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
+        <p className="mt-2"><Link className="cursor-pointer underline" to="/">{labels.home}</Link></p>
+      </main>
+    )
   }
+  if (data.status === 'denied') {
+    return (
+      <main>
+        <h1 className="text-2xl font-bold">{labels.denied}</h1>
+        <p className="mt-2">{labels.deniedBody}</p>
+        <p className="mt-2"><Link className="cursor-pointer underline" to="/">{labels.home}</Link></p>
+      </main>
+    )
+  }
+  if (data.status === 'invalid-target' || !context) {
+    return (
+      <main>
+        <h1 className="text-2xl font-bold">{labels.invalidTarget}</h1>
+        <p className="mt-2">{labels.invalidTargetBody}</p>
+        <p className="mt-2"><Link className="cursor-pointer underline" to="/">{labels.home}</Link></p>
+      </main>
+    )
+  }
+
+  const names: LimitName[] = ['descendants', 'memberships']
+  if (context.filesEnabled) names.push('retainedBytes')
+  if (context.clientsEnabled) names.push('clients')
+  const csrf = data.status === 'ok' ? (data.csrf ?? '') : ''
 
   const limitList = (limits: ManagedLimits) => (
     <ul className="flex flex-col gap-1">
@@ -251,35 +260,43 @@ function ManagedLimitsPage() {
               ))}
             </ul>
             <p role="alert">{labels.warning}</p>
-            <div className="flex flex-wrap gap-3">
-              <Button type="button" variant="outline" disabled={busy} onClick={() => setReview(false)}>{labels.edit}</Button>
-              <Button type="button" disabled={busy} onClick={() => void submitSave()}>{busy ? labels.saving : labels.save}</Button>
-            </div>
+            <form method="post" onSubmit={(event) => { event.preventDefault(); void saveForm.handleSubmit() }} aria-busy={busy} className="flex flex-col gap-4">
+              <input type="hidden" name="csrf" value={csrf} />
+              <input type="hidden" name="revision" value={context.revision} />
+              {names.map((name) => (
+                <input key={name} type="hidden" name={name} value={draft[name]} />
+              ))}
+              <div className="flex flex-wrap gap-3">
+                <Button type="button" variant="outline" disabled={busy} onClick={() => setReview(false)}>{labels.edit}</Button>
+                <saveForm.SubmitButton name="action" value="apply" disabled={busy} pendingChildren={labels.saving}>{labels.save}</saveForm.SubmitButton>
+              </div>
+            </form>
           </section>
         ) : (
-          <form method="post" onSubmit={submitReview} noValidate className="mt-4 flex flex-col gap-4">
+          <form method="post" onSubmit={(event) => { event.preventDefault(); void reviewForm.handleSubmit() }} noValidate className="mt-4 flex flex-col gap-4">
             <input type="hidden" name="csrf" value={csrf} />
             <input type="hidden" name="revision" value={context.revision} />
             <p>{labels.help}</p>
             {names.map((name) => (
               <div key={name} className="flex flex-col gap-1">
-                <label htmlFor={`limits-${name}`}>{labels[name]}</label>
-                <Input
-                  id={`limits-${name}`}
-                  name={name}
-                  type="text" inputMode="numeric" pattern="[0-9]*" autoComplete="off"
-                  className="w-full max-w-xl"
-                  value={draft[name]}
-                  aria-invalid={fields[name] ? true : undefined}
-                  aria-describedby={fields[name] ? `limits-${name}-error` : name === 'retainedBytes' ? 'limits-retained-help' : undefined}
-                  onChange={(event) => setDraft((current) => ({ ...current, [name]: event.target.value }))}
-                />
-                {fields[name] ? <p id={`limits-${name}-error`} className="text-destructive text-sm">{fields[name]}</p> : null}
-                {name === 'retainedBytes' ? <p id="limits-retained-help" className="text-sm opacity-80">{labels.retainedHelp}</p> : null}
+                <reviewForm.AppField name={name}>
+                  {(field) => (
+                    <field.TextField
+                      id={`limits-${name}`}
+                      label={labels[name]}
+                      labelClassName=""
+                      type="text" inputMode="numeric" pattern="[0-9]*" autoComplete="off"
+                      className="w-full max-w-xl"
+                      error={fields[name] ?? null}
+                      help={name === 'retainedBytes' ? labels.retainedHelp : undefined}
+                      helpId={name === 'retainedBytes' ? 'limits-retained-help' : undefined}
+                    />
+                  )}
+                </reviewForm.AppField>
               </div>
             ))}
             <div>
-              <Button type="submit">{labels.review}</Button>
+              <reviewForm.SubmitButton>{labels.review}</reviewForm.SubmitButton>
             </div>
           </form>
         )

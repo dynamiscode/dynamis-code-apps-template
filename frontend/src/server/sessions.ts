@@ -1,21 +1,21 @@
 import { createServerFn } from '@tanstack/react-start'
-import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
+import { queryOptions } from '@tanstack/react-query'
+
 import type { AccountSessionsContext, Problem, RevokeSessionResult } from './private-ui-types'
 import { privateUIFetch, readProblem } from './private-ui'
+import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
 export type SessionsLoadResult =
   | { status: 'ok'; sessions: AccountSessionsContext; csrf: string | null }
   | { status: 'signed-out' }
 
-export const loadSessions = createServerFn({ method: 'GET' }).handler(async (): Promise<SessionsLoadResult> => {
-  setResponseHeader('Cache-Control', 'private, no-store')
-  const cookies = getCookies()
+export const loadSessions = createServerFn({ method: 'GET' }).middleware([sessionMiddleware]).handler(async ({ context }): Promise<SessionsLoadResult> => {
   const response = await privateUIFetch({
     path: '/_internal/ui/v1/account/sessions',
     method: 'GET',
-    session: cookies['__Host-session'],
-    requestId: getRequestHeader('x-request-id'),
+    session: context.session,
+    requestId: context.requestId,
   })
   if (response.status === 401) {
     clearSessionCookies()
@@ -28,24 +28,38 @@ export const loadSessions = createServerFn({ method: 'GET' }).handler(async (): 
   return {
     status: 'ok',
     sessions: (await response.json()) as AccountSessionsContext,
-    csrf: cookies['__Host-csrf'] ?? null,
+    csrf: context.csrfCookie,
   }
 })
+
+// QUERY-07/08/14/17: shared key+fn for loader prefetch and component
+// useQuery. loadSessions takes no input (session comes from server-side
+// middleware, no workspaceId), so the account-scoped resource name alone
+// is the complete key. Key holds no session/CSRF/token values. GET read;
+// the 401 cookie clear is idempotent, so a staleTime:0 refetch is safe.
+export function sessionsOptions() {
+  return queryOptions({
+    // staleTime 0: loader prefetches carry authorized data; never serve the
+    // router-wide 60s cache across navigations (revoked sessions must bite).
+    staleTime: 0,
+    queryKey: ['account-sessions'] as const,
+    queryFn: () => loadSessions(),
+  })
+}
 
 export type RevokeSessionOutcome =
   | { status: number; result: RevokeSessionResult | null; problem: Problem | null }
 
-export const revokeSession = createServerFn({ method: 'POST' })
+export const revokeSession = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { sessionId: string; csrf: string }) => input)
-  .handler(async ({ data }): Promise<RevokeSessionOutcome> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
+  .handler(async ({ data, context }): Promise<RevokeSessionOutcome> => {
     const response = await privateUIFetch({
       path: `/_internal/ui/v1/account/sessions/${encodeURIComponent(data.sessionId)}/revoke`,
       method: 'POST',
-      session: getCookies()['__Host-session'],
+      session: context.session,
       csrf: data.csrf,
-      origin: getRequestHeader('origin'),
-      requestId: getRequestHeader('x-request-id'),
+      origin: context.origin,
+      requestId: context.requestId,
     })
     if (response.status === 401) clearSessionCookies()
     if (!response.ok) return { status: response.status, result: null, problem: (await readProblem(response)) ?? null }

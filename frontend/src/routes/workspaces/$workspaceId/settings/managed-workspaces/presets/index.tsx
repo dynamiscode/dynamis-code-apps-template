@@ -1,8 +1,10 @@
 import { Alert } from '../../../../../../components/ui/alert'
 import { Badge } from '../../../../../../components/ui/badge'
-import { createFileRoute, getRouteApi } from '@tanstack/react-router'
+import { createFileRoute, getRouteApi, Link } from '@tanstack/react-router'
+import { z } from 'zod'
 import type { ManagementPreset } from '../../../../../../server/private-ui-types'
-import { loadManagementPresets } from '../../../../../../server/management-presets'
+import { useQuery } from '@tanstack/react-query'
+import { managementPresetsOptions } from '../../../../../../server/management-presets'
 
 type Locale = 'en' | 'es'
 
@@ -87,15 +89,18 @@ const LABELS: Record<Locale, Record<string, string>> = {
 
 const rootApi = getRouteApi('__root__')
 
+// catch+prefault: missing/invalid -> undefined (key always present, as manual validator)
+const managementPresetsSearchSchema = z.object({
+  preset: z.string().min(1).optional().catch(undefined).prefault(undefined),
+})
+
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/managed-workspaces/presets/')({
-  validateSearch: (search: Record<string, unknown>) => ({
-    preset: typeof search.preset === 'string' && search.preset !== '' ? search.preset : undefined,
-  }),
+  validateSearch: managementPresetsSearchSchema,
   loaderDeps: ({ search }) => ({ preset: search.preset }),
-  loader: ({ params, deps }) => {
+  loader: async ({ params, deps, context }) => {
     const workspaceId = Number(params.workspaceId)
-    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return Promise.resolve({ status: 'denied' as const })
-    return loadManagementPresets({ data: { workspaceId, preset: deps.preset } })
+    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return { status: 'denied' as const }
+    return context.queryClient.query(managementPresetsOptions({ workspaceId, preset: deps.preset }))
   },
   component: ManagementPresetsPage,
   head: () => ({ meta: [{ title: 'Management presets' }] }),
@@ -127,7 +132,15 @@ function presetSummary(preset: ManagementPreset, labels: Record<string, string>)
 }
 
 function ManagementPresetsPage() {
-  const data = Route.useLoaderData()
+  const loaderData = Route.useLoaderData()
+  const routeParams = Route.useParams()
+  const search = Route.useSearch()
+  const routeWorkspaceId = Number(routeParams.workspaceId)
+  const { data: queryData } = useQuery({
+    ...managementPresetsOptions({ workspaceId: routeWorkspaceId, preset: search.preset }),
+    enabled: Number.isInteger(routeWorkspaceId) && routeWorkspaceId > 0,
+  })
+  const data = queryData ?? loaderData
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
@@ -137,7 +150,7 @@ function ManagementPresetsPage() {
       <main>
         <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
         <p className="mt-2">
-          <a className="cursor-pointer underline" href="/">{labels.home}</a>
+          <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
         </p>
       </main>
     )
@@ -152,17 +165,16 @@ function ManagementPresetsPage() {
   }
 
   const context = data.presets
-  const base = `/workspaces/${context.workspaceId}/settings/managed-workspaces`
+  const workspaceId = String(context.workspaceId)
   const roleLabel = labels[context.role]
-  const listHref = `${base}/presets`
 
   return (
     <div className="flex flex-col gap-6">
       <header>
         <p className="text-sm">
-          <a className="cursor-pointer underline" href={`/workspaces/${context.workspaceId}/settings`}>{labels.settings}</a>
+          <Link className="cursor-pointer underline" to="/workspaces/$workspaceId/settings" params={{ workspaceId }}>{labels.settings}</Link>
           {' · '}
-          <a className="cursor-pointer underline" href={base}>{labels.managedWorkspaces}</a>
+          <Link className="cursor-pointer underline" to="/workspaces/$workspaceId/settings/managed-workspaces" params={{ workspaceId }}>{labels.managedWorkspaces}</Link>
         </p>
         <h1 className="mt-1 text-2xl font-bold">{labels.title}</h1>
         <p className="mt-1 text-sm opacity-80">
@@ -178,7 +190,7 @@ function ManagementPresetsPage() {
             <h2 id="preset-unavailable-title" className="font-semibold">{labels.unavailableTitle}</h2>
             <p>{labels.unavailableBody}</p>
             <p className="mt-1">
-              <a className="cursor-pointer underline" href={listHref}>{labels.viewPresets}</a>
+              <Link className="cursor-pointer underline" to="/workspaces/$workspaceId/settings/managed-workspaces/presets" params={{ workspaceId }}>{labels.viewPresets}</Link>
             </p>
           </Alert>
         </section>
@@ -196,9 +208,9 @@ function ManagementPresetsPage() {
               return (
                 <li key={preset.key} className="rounded-2xl bg-background p-3">
                   <h3 className="font-semibold">
-                    <a className="cursor-pointer underline" href={`${listHref}?preset=${encodeURIComponent(preset.key)}`} aria-current={selected ? 'true' : undefined}>
+                    <Link className="cursor-pointer underline" to="/workspaces/$workspaceId/settings/managed-workspaces/presets" params={{ workspaceId }} search={{ preset: preset.key }} aria-current={selected ? 'true' : undefined}>
                       {preset.name}
-                    </a>
+                    </Link>
                     {selected ? <Badge variant="secondary" className="ml-2">{labels.selected}</Badge> : null}
                   </h3>
                   {preset.description ? <p className="mt-1 text-sm">{preset.description}</p> : null}
@@ -210,9 +222,9 @@ function ManagementPresetsPage() {
                     </ul>
                   ) : null}
                   <p className="mt-2">
-                    <a className="cursor-pointer underline" href={`${listHref}/invitations/new?preset=${encodeURIComponent(preset.key)}`}>
+                    <Link className="cursor-pointer underline" to="/workspaces/$workspaceId/settings/managed-workspaces/presets/invitations/new" params={{ workspaceId }} search={{ preset: preset.key }}>
                       {labels.newInvite}
-                    </a>
+                    </Link>
                   </p>
                 </li>
               )
@@ -220,8 +232,8 @@ function ManagementPresetsPage() {
           </ul>
         )}
         <p className="mt-4 flex flex-wrap gap-x-4 gap-y-1">
-          <a className="cursor-pointer underline" href={`${listHref}/invitations/new`}>{labels.newInvite}</a>
-          <a className="cursor-pointer underline" href={base}>{labels.applyLink}</a>
+          <Link className="cursor-pointer underline" to="/workspaces/$workspaceId/settings/managed-workspaces/presets/invitations/new" params={{ workspaceId }}>{labels.newInvite}</Link>
+          <Link className="cursor-pointer underline" to="/workspaces/$workspaceId/settings/managed-workspaces" params={{ workspaceId }}>{labels.applyLink}</Link>
         </p>
       </section>
     </div>

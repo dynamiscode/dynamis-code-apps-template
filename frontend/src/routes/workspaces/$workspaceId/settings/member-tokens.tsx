@@ -3,16 +3,19 @@ import { Alert } from '../../../../components/ui/alert'
 import { Badge } from '../../../../components/ui/badge'
 import { Button } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
-import { useRef, useState, type FormEvent } from 'react'
-import { createFileRoute, getRouteApi, useRouter } from '@tanstack/react-router'
+import { useAppForm } from '../../../../lib/app-form'
+import { useRef, useState } from 'react'
+import { createFileRoute, getRouteApi, Link, useRouter } from '@tanstack/react-router'
+import { useQuery, type QueryClient } from '@tanstack/react-query'
 import {
   createWorkspaceMemberToken,
-  loadWorkspaceMemberTokens,
+  workspaceMemberTokensOptions,
   revokeWorkspaceMemberToken,
   updateWorkspaceMemberToken,
   type WorkspaceMemberTokenActionOutcome,
 } from '../../../../server/workspace-member-tokens'
 import { handleWorkspaceTokenForm } from '../../../../server/workspace-token-form'
+import { z } from 'zod'
 
 type Locale = 'en' | 'es'
 
@@ -95,9 +98,12 @@ const LABELS: Record<Locale, Record<string, string>> = {
   },
 }
 
-type MemberTokensSearch = {
-  member_id?: number
-}
+// catch+prefault: missing/invalid -> undefined (key always present, as manual validator).
+const memberTokensSearchSchema = z.object({
+  member_id: z.coerce.number().int().positive().optional().catch(undefined).prefault(undefined),
+})
+
+type MemberTokensSearch = z.infer<typeof memberTokensSearchSchema>
 
 type MemberTokenAction = 'create' | 'update' | 'revoke'
 
@@ -105,20 +111,27 @@ const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/member-tokens')({
   server: { handlers: { POST: ({ request, params }) => handleWorkspaceTokenForm(request, Number(params.workspaceId), 'member-tokens') } },
-  validateSearch: (search: Record<string, unknown>): MemberTokensSearch => {
-    const raw = Number(search.member_id)
-    return { member_id: Number.isInteger(raw) && raw > 0 ? raw : undefined }
-  },
+  validateSearch: memberTokensSearchSchema,
   loaderDeps: ({ search }: { search: MemberTokensSearch }) => search,
-  loader: ({ params, deps }: { params: { workspaceId: string }; deps: MemberTokensSearch }) =>
-    loadWorkspaceMemberTokens({
-      data: { workspaceId: Number(params.workspaceId), memberId: deps.member_id },
-    }),
+  loader: async ({ params, deps, context }: { params: { workspaceId: string }; deps: MemberTokensSearch; context: { queryClient: QueryClient } }) => {
+    // QUERY-17: member tokens is critical page data, so await (no .catch
+    // noop); identity is workspaceId + validated member_id (loaderDeps).
+    return context.queryClient.query(workspaceMemberTokensOptions({ workspaceId: Number(params.workspaceId), memberId: deps.member_id }))
+  },
   component: MemberTokensPage,
 })
 
 function MemberTokensPage() {
-  const data = Route.useLoaderData()
+  const loaderData = Route.useLoaderData()
+  const params = Route.useParams()
+  const search = Route.useSearch()
+  // QUERY-08 (this route): same options the loader prefetched (workspaceId
+  // + validated member_id from search), so the dehydrated cache entry
+  // renders identically; loader data is only the pre-hydration fallback.
+  const { data: queryData } = useQuery(
+    workspaceMemberTokensOptions({ workspaceId: Number(params.workspaceId), memberId: search.member_id }),
+  )
+  const data = queryData ?? loaderData
   const router = useRouter()
   const [secret, setSecret] = useState<string | null>(null)
   const [savedKind, setSavedKind] = useState<'saved' | 'processed' | null>(null)
@@ -130,30 +143,9 @@ function MemberTokensPage() {
   const locale: Locale = rootData?.shell?.user?.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
 
-  if (data.status === 'signed-out') {
-    return (
-      <main>
-        <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
-        <p className="mt-2">
-          <a className="cursor-pointer underline" href="/">
-            {labels.home}
-          </a>
-        </p>
-      </main>
-    )
-  }
-  if (data.status === 'denied' || data.status !== 'ok') {
-    return (
-      <main role="alert">
-        <h1 className="text-2xl font-bold">{labels.denied}</h1>
-        <p className="mt-2">{labels.deniedBody}</p>
-      </main>
-    )
-  }
-
-  const ctx = data.memberTokens
-  const csrfToken = data.csrf ?? ''
-  const workspaceId = ctx.workspaceId
+  const ctx = data.status === 'ok' ? data.memberTokens : null
+  const csrfToken = data.status === 'ok' ? (data.csrf ?? '') : ''
+  const workspaceId = ctx?.workspaceId ?? 0
   const base = `/workspaces/${workspaceId}`
   const pagePath = `${base}/settings/member-tokens`
 
@@ -198,66 +190,80 @@ function MemberTokensPage() {
       }
       setActionError(null)
       if (result.result?.secret) setSecret(result.result.secret)
-      setSavedKind(ctx.blind ? 'processed' : 'saved')
+      setSavedKind(ctx?.blind ? 'processed' : 'saved')
       await router.invalidate()
     } catch {
       showError(action, actionErrorText(action))
     }
   }
 
-  async function onCreate(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    setSecret(null)
-    const form = new FormData(event.currentTarget)
-    await runAction('create', () =>
-      createWorkspaceMemberToken({
-        data: {
-          workspaceId,
-          body: {
-            memberId: Number(form.get('member_id')),
-            name: String(form.get('name') ?? ''),
-            scopes: String(form.get('scopes') ?? ''),
-            expiresAt: String(form.get('expires_at') ?? ''),
+  const createForm = useAppForm({
+    defaultValues: { memberId: String(ctx?.selectedMemberId || ''), name: '', scopes: '', expiresAt: '' },
+    onSubmit: async ({ value }) => {
+      setSecret(null)
+      await runAction('create', () =>
+        createWorkspaceMemberToken({
+          data: {
+            workspaceId,
+            body: { memberId: Number(value.memberId), name: value.name, scopes: value.scopes, expiresAt: value.expiresAt },
+            csrf: csrfToken,
           },
-          csrf: csrfToken,
-        },
-      }),
-    )
-  }
-
-  async function onUpdate(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    setSecret(null)
-    const form = new FormData(event.currentTarget)
-    await runAction('update', () =>
-      updateWorkspaceMemberToken({
-        data: {
-          workspaceId,
-          body: {
-            memberId: Number(form.get('member_id')),
-            tokenId: Number(form.get('token_id')),
-            scopes: String(form.get('scopes') ?? ''),
+        }),
+      )
+    },
+  })
+  const updateForm = useAppForm({
+    defaultValues: { memberId: String(ctx?.selectedMemberId || ''), tokenId: '', scopes: '' },
+    onSubmit: async ({ value }) => {
+      setSecret(null)
+      await runAction('update', () =>
+        updateWorkspaceMemberToken({
+          data: {
+            workspaceId,
+            body: { memberId: Number(value.memberId), tokenId: Number(value.tokenId), scopes: value.scopes },
+            csrf: csrfToken,
           },
-          csrf: csrfToken,
-        },
-      }),
-    )
-  }
+        }),
+      )
+    },
+  })
+  const revokeForm = useAppForm({
+    defaultValues: { memberId: String(ctx?.selectedMemberId || ''), tokenId: '' },
+    onSubmit: async ({ value }) => {
+      setSecret(null)
+      await runAction('revoke', () =>
+        revokeWorkspaceMemberToken({
+          data: {
+            workspaceId,
+            body: { memberId: Number(value.memberId), tokenId: Number(value.tokenId) },
+            csrf: csrfToken,
+          },
+        }),
+      )
+    },
+  })
 
-  async function onRevoke(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    setSecret(null)
-    const form = new FormData(event.currentTarget)
-    await runAction('revoke', () =>
-      revokeWorkspaceMemberToken({
-        data: {
-          workspaceId,
-          body: { memberId: Number(form.get('member_id')), tokenId: Number(form.get('token_id')) },
-          csrf: csrfToken,
-        },
-      }),
+  if (data.status === 'signed-out') {
+    return (
+      <main>
+        <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
+        <p className="mt-2">
+          <Link className="cursor-pointer underline" to="/">
+            {labels.home}
+          </Link>
+        </p>
+      </main>
     )
   }
+  if (data.status === 'denied' || data.status !== 'ok') {
+    return (
+      <main role="alert">
+        <h1 className="text-2xl font-bold">{labels.denied}</h1>
+        <p className="mt-2">{labels.deniedBody}</p>
+      </main>
+    )
+  }
+  if (!ctx) return null
 
   const targetField = (id: string) =>
     ctx.blind ? (
@@ -296,27 +302,6 @@ function MemberTokensPage() {
       </div>
     )
 
-  const textField = (
-    id: string,
-    label: string,
-    name: string,
-    attrs: { type?: string; required?: boolean; maxLength?: number },
-  ) => (
-    <div className="mt-4">
-      <label htmlFor={id} className="block font-medium">
-        {label}
-      </label>
-      <Input
-        id={id}
-        name={name}
-        type={attrs.type ?? 'text'}
-        required={attrs.required}
-        maxLength={attrs.maxLength}
-        className="mt-1 min-h-11 w-full max-w-md"
-      />
-    </div>
-  )
-
   const errorAlert = (action: MemberTokenAction) =>
     actionError?.action === action ? (
       <Alert variant="destructive" ref={errorRef} tabIndex={-1} role="alert" className="mt-4 outline-none">
@@ -332,9 +317,9 @@ function MemberTokensPage() {
       </header>
 
       <p>
-        <a className="cursor-pointer underline" href={`${base}/settings/tokens`}>
+        <Link className="cursor-pointer underline" to="/workspaces/$workspaceId/settings/tokens" params={{ workspaceId: String(workspaceId) }}>
           {labels.tokensLink}
-        </a>
+        </Link>
       </p>
 
       {savedKind ? (
@@ -392,16 +377,41 @@ function MemberTokensPage() {
             {labels.createTitle}
           </h2>
           {errorAlert('create')}
-          <form method="post" onSubmit={(event) => void onCreate(event)}>
+          <form method="post" action={pagePath} onSubmit={(event) => { event.preventDefault(); void createForm.handleSubmit() }}>
             <input type="hidden" name="csrf" value={csrfToken} />
             <input type="hidden" name="action" value="create" />
-            {targetField('create-member')}
-            {textField('member-token-name', labels.name, 'name', { required: true, maxLength: 100 })}
-            {textField('member-token-scopes-create', labels.scopes, 'scopes', { required: true })}
-            {textField('member-token-expiry', labels.expiry, 'expires_at', { type: 'date' })}
-            <Button type="submit" className="mt-4 min-h-11 w-full sm:w-auto">
+            <div className="mt-4">
+              <createForm.AppField name="memberId">
+                {(field) => ctx.blind ? (
+                  <field.TextField id="create-member" name="member_id" type="number" min={1} required label={labels.memberId} labelClassName="block font-medium" className="mt-1 min-h-11 w-full max-w-md" />
+                ) : (
+                  <field.NativeSelectField id="create-member" name="member_id" required label={labels.member} labelClassName="block font-medium" className="mt-1 min-h-11 w-full max-w-md">
+                    <option value="">{labels.selectMember}</option>
+                    {ctx.members.map((member) => (
+                      <option key={member.id} value={member.id}>{member.email}</option>
+                    ))}
+                  </field.NativeSelectField>
+                )}
+              </createForm.AppField>
+            </div>
+            <div className="mt-4">
+              <createForm.AppField name="name">
+                {(field) => <field.TextField id="member-token-name" name="name" type="text" required maxLength={100} label={labels.name} labelClassName="block font-medium" className="mt-1 min-h-11 w-full max-w-md" />}
+              </createForm.AppField>
+            </div>
+            <div className="mt-4">
+              <createForm.AppField name="scopes">
+                {(field) => <field.TextField id="member-token-scopes-create" name="scopes" type="text" required label={labels.scopes} labelClassName="block font-medium" className="mt-1 min-h-11 w-full max-w-md" />}
+              </createForm.AppField>
+            </div>
+            <div className="mt-4">
+              <createForm.AppField name="expiresAt">
+                {(field) => <field.TextField id="member-token-expiry" name="expires_at" type="date" label={labels.expiry} labelClassName="block font-medium" className="mt-1 min-h-11 w-full max-w-md" />}
+              </createForm.AppField>
+            </div>
+            <createForm.SubmitButton className="mt-4 min-h-11 w-full sm:w-auto">
               {labels.create}
-            </Button>
+            </createForm.SubmitButton>
           </form>
         </div>
       </section>
@@ -412,18 +422,36 @@ function MemberTokensPage() {
             {labels.updateTitle}
           </h2>
           {errorAlert('update')}
-          <form method="post" onSubmit={(event) => void onUpdate(event)}>
+          <form method="post" action={pagePath} onSubmit={(event) => { event.preventDefault(); void updateForm.handleSubmit() }}>
             <input type="hidden" name="csrf" value={csrfToken} />
             <input type="hidden" name="action" value="update" />
-            {targetField('update-member')}
-            {textField('member-token-update-id', labels.tokenId, 'token_id', {
-              type: 'number',
-              required: true,
-            })}
-            {textField('member-token-scopes-update', labels.scopes, 'scopes', { required: true })}
-            <Button type="submit" className="mt-4 min-h-11 w-full sm:w-auto">
+            <div className="mt-4">
+              <updateForm.AppField name="memberId">
+                {(field) => ctx.blind ? (
+                  <field.TextField id="update-member" name="member_id" type="number" min={1} required label={labels.memberId} labelClassName="block font-medium" className="mt-1 min-h-11 w-full max-w-md" />
+                ) : (
+                  <field.NativeSelectField id="update-member" name="member_id" required label={labels.member} labelClassName="block font-medium" className="mt-1 min-h-11 w-full max-w-md">
+                    <option value="">{labels.selectMember}</option>
+                    {ctx.members.map((member) => (
+                      <option key={member.id} value={member.id}>{member.email}</option>
+                    ))}
+                  </field.NativeSelectField>
+                )}
+              </updateForm.AppField>
+            </div>
+            <div className="mt-4">
+              <updateForm.AppField name="tokenId">
+                {(field) => <field.TextField id="member-token-update-id" name="token_id" type="number" required label={labels.tokenId} labelClassName="block font-medium" className="mt-1 min-h-11 w-full max-w-md" />}
+              </updateForm.AppField>
+            </div>
+            <div className="mt-4">
+              <updateForm.AppField name="scopes">
+                {(field) => <field.TextField id="member-token-scopes-update" name="scopes" type="text" required label={labels.scopes} labelClassName="block font-medium" className="mt-1 min-h-11 w-full max-w-md" />}
+              </updateForm.AppField>
+            </div>
+            <updateForm.SubmitButton className="mt-4 min-h-11 w-full sm:w-auto">
               {labels.update}
-            </Button>
+            </updateForm.SubmitButton>
           </form>
         </div>
       </section>
@@ -434,17 +462,31 @@ function MemberTokensPage() {
             {labels.revokeTitle}
           </h2>
           {errorAlert('revoke')}
-          <form method="post" onSubmit={(event) => void onRevoke(event)}>
+          <form method="post" action={pagePath} onSubmit={(event) => { event.preventDefault(); void revokeForm.handleSubmit() }}>
             <input type="hidden" name="csrf" value={csrfToken} />
             <input type="hidden" name="action" value="revoke" />
-            {targetField('revoke-member')}
-            {textField('member-token-revoke-id', labels.tokenId, 'token_id', {
-              type: 'number',
-              required: true,
-            })}
-            <Button type="submit" variant="destructive" className="mt-4 min-h-11 w-full sm:w-auto">
+            <div className="mt-4">
+              <revokeForm.AppField name="memberId">
+                {(field) => ctx.blind ? (
+                  <field.TextField id="revoke-member" name="member_id" type="number" min={1} required label={labels.memberId} labelClassName="block font-medium" className="mt-1 min-h-11 w-full max-w-md" />
+                ) : (
+                  <field.NativeSelectField id="revoke-member" name="member_id" required label={labels.member} labelClassName="block font-medium" className="mt-1 min-h-11 w-full max-w-md">
+                    <option value="">{labels.selectMember}</option>
+                    {ctx.members.map((member) => (
+                      <option key={member.id} value={member.id}>{member.email}</option>
+                    ))}
+                  </field.NativeSelectField>
+                )}
+              </revokeForm.AppField>
+            </div>
+            <div className="mt-4">
+              <revokeForm.AppField name="tokenId">
+                {(field) => <field.TextField id="member-token-revoke-id" name="token_id" type="number" required label={labels.tokenId} labelClassName="block font-medium" className="mt-1 min-h-11 w-full max-w-md" />}
+              </revokeForm.AppField>
+            </div>
+            <revokeForm.SubmitButton variant="destructive" className="mt-4 min-h-11 w-full sm:w-auto">
               {labels.revoke}
-            </Button>
+            </revokeForm.SubmitButton>
           </form>
         </div>
       </section>

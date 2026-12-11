@@ -1,7 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeader, setCookie, setResponseHeader } from '@tanstack/react-start/server'
 import type { SignInContext, SignInResult } from './private-ui-types'
-import { privateUIFetch, readProblem } from './private-ui'
+import { privateUIFetch, readProblem, csrfCookieName, mfaChallengeCookieName, secureCookies, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type SignInOutcome =
@@ -52,9 +52,9 @@ export const signIn = createServerFn({ method: 'POST' })
         throw new Error('Sign-in handoff is incomplete')
       }
       clearSessionCookies()
-      setCookie('__Host-mfa-challenge', result.challengeToken, {
+      setCookie(mfaChallengeCookieName, result.challengeToken, {
         path: '/',
-        secure: true,
+        secure: secureCookies,
         httpOnly: true,
         sameSite: 'lax',
         expires: new Date(result.challengeExpiresAt),
@@ -65,8 +65,8 @@ export const signIn = createServerFn({ method: 'POST' })
       throw new Error('Sign-in response is incomplete')
     }
     const expires = new Date(result.expiresAt)
-    const options = { path: '/', secure: true, httpOnly: true, sameSite: 'lax' as const, expires }
-    setCookie('__Host-session', result.sessionSecret, options)
-    setCookie('__Host-csrf', result.csrfSecret, options)
+    const options = { path: '/', secure: secureCookies, httpOnly: true, sameSite: 'lax' as const, expires }
+    setCookie(sessionCookieName, result.sessionSecret, options)
+    setCookie(csrfCookieName, result.csrfSecret, options)
     return { outcome: 'signed_in', returnTo: result.returnTo }
   })

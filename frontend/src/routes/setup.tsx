@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { createFileRoute, useNavigate, useRouter } from '@tanstack/react-router'
+import { useSelector } from '@tanstack/react-form'
+import { createFileRoute, Link, useNavigate, useRouter } from '@tanstack/react-router'
+import { z } from 'zod'
 import { Alert } from '../components/ui/alert'
 import { Button } from '../components/ui/button'
-import { Input } from '../components/ui/input'
-import { NativeSelect } from '../components/ui/native-select'
+import { useAppForm } from '../lib/app-form'
 import { createFirstOwner, handleSetupForm, loadSetupStatus } from '../server/setup'
 
 type FieldErrors = {
@@ -15,14 +16,53 @@ type FieldErrors = {
   workspaceName?: string
 }
 
+type Step1Field = 'setupToken' | 'email' | 'password' | 'passwordConfirmation'
+
 const passwordMismatchMessage = 'The passwords do not match.'
+const passwordLengthMessage = 'The password must be 12 to 1024 UTF-8 bytes.'
 const setupExpiredMessage = 'The setup form expired. Reload and try again.'
+// HTML5 type=email validity, plus the maxLength=320 constraint (tooLong).
+const EMAIL_RE = /^[a-zA-Z0-9.!#$%&'*+\/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$/
+
+// Byte length (not char count): 12-1024 UTF-8 bytes.
+function validatePasswordBytes(value: string): string | undefined {
+  const bytes = new TextEncoder().encode(value).length
+  return bytes < 12 || bytes > 1024 ? passwordLengthMessage : undefined
+}
+
+function mismatchError(password: string, confirmation: string): string | undefined {
+  return password && confirmation && password !== confirmation ? passwordMismatchMessage : undefined
+}
+
+function validateEmail(value: string): string | undefined {
+  const trimmed = value.trim()
+  if (!trimmed) return 'Enter your email address.'
+  if (value.length > 320 || !EMAIL_RE.test(trimmed)) return 'Enter a valid email address.'
+  return undefined
+}
+
+function validateWorkspaceName(value: string): string | undefined {
+  if (!value.trim()) return 'Enter a workspace name.'
+  if (value.length > 120) return 'The workspace name must be at most 120 characters.'
+  return undefined
+}
+
+const fieldIds: Record<string, string> = {
+  setupToken: 'setup-token',
+  email: 'email',
+  password: 'password',
+  passwordConfirmation: 'password-confirmation',
+  workspaceName: 'workspace-name',
+}
+
+// catch+prefault: missing/invalid/non-string -> undefined (key always present, as manual validator)
+const setupSearchSchema = z.object({
+  error: z.string().optional().catch(undefined).prefault(undefined),
+})
 
 export const Route = createFileRoute('/setup')({
   head: () => ({ meta: [{ title: 'Set up Dynamis Code' }] }),
-  validateSearch: (search: Record<string, unknown>) => ({
-    error: typeof search.error === 'string' ? search.error : undefined,
-  }),
+  validateSearch: setupSearchSchema,
   server: { handlers: { POST: ({ request }) => handleSetupForm(request) } },
   loader: () => loadSetupStatus(),
   component: SetupPage,
@@ -37,7 +77,7 @@ function SetupPage() {
         <h1 className="text-2xl font-bold">Set up Dynamis Code</h1>
         <p className="mt-4">Setup is already complete. The first owner account exists, so this page is no longer available.</p>
         <p className="mt-4">
-          <a className="underline underline-offset-4" href="/login">Sign in</a>
+          <Link className="underline underline-offset-4" to="/login">Sign in</Link>
         </p>
       </div>
     )
@@ -56,12 +96,81 @@ function SetupForm({ setupTokenRequired, csrf, error }: { setupTokenRequired: bo
   )
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
   const [unavailable, setUnavailable] = useState(false)
-  const [submitting, setSubmitting] = useState(false)
   const [hydrated, setHydrated] = useState(false)
   const [step, setStep] = useState<1 | 2>(1)
+  const submittingRef = useRef(false)
   const accountLegend = useRef<HTMLLegendElement>(null)
   const workspaceLegend = useRef<HTMLLegendElement>(null)
   const errorRef = useRef<HTMLDivElement>(null)
+
+  const form = useAppForm({
+    defaultValues: {
+      setupTokenFormat: 'plain',
+      setupToken: '',
+      email: '',
+      password: '',
+      passwordConfirmation: '',
+      workspaceName: '',
+      workspaceLocale: 'en',
+    },
+    onSubmit: async ({ value }) => {
+      if (submittingRef.current) return
+      submittingRef.current = true
+      setFormError(null)
+      setFieldErrors({})
+      try {
+        const result = await createFirstOwner({
+          data: {
+            email: value.email.trim(),
+            password: value.password,
+            passwordConfirmation: value.passwordConfirmation,
+            workspaceName: value.workspaceName.trim(),
+            workspaceLocale: value.workspaceLocale === 'es' ? ('es' as const) : ('en' as const),
+            setupToken: setupTokenRequired ? value.setupToken : undefined,
+            setupTokenFormat: setupTokenRequired
+              ? value.setupTokenFormat === 'base64'
+                ? ('base64' as const)
+                : ('plain' as const)
+              : undefined,
+            csrf: csrf ?? '',
+          },
+        })
+        if (result.status === 201) {
+          await navigate({ to: '/', search: { workspaceId: undefined } })
+          return
+        }
+        const problem = result.problem
+        switch (problem?.code) {
+          case 'password-mismatch':
+            setFieldErrors({ password: passwordMismatchMessage, passwordConfirmation: passwordMismatchMessage })
+            setStep(1)
+            requestAnimationFrame(() => focusField('password'))
+            break
+          case 'setup-token-invalid':
+            setFieldErrors({ setupToken: problem.detail })
+            setStep(1)
+            requestAnimationFrame(() => focusField('setupToken'))
+            break
+          case 'csrf-invalid':
+            setFormError(setupExpiredMessage)
+            await router.invalidate()
+            break
+          case 'setup-unavailable':
+            setUnavailable(true)
+            break
+          default:
+            setStep(1)
+            setFormError(problem?.detail ?? 'Unable to complete setup. Please try again.')
+        }
+      } catch {
+        setStep(1)
+        setFormError('Unable to complete setup. Please try again.')
+      } finally {
+        submittingRef.current = false
+      }
+    },
+  })
+  const submitting = useSelector(form.store, (state) => state.isSubmitting)
 
   useEffect(() => { setHydrated(true) }, [])
   useEffect(() => { if (formError) errorRef.current?.focus() }, [formError])
@@ -71,107 +180,56 @@ function SetupForm({ setupTokenRequired, csrf, error }: { setupTokenRequired: bo
     requestAnimationFrame(() => (next === 1 ? accountLegend : workspaceLegend).current?.focus())
   }
 
-  const validateStep = (current: 1 | 2) => {
-    const names: (keyof FieldErrors)[] = current === 1
-      ? [...(setupTokenRequired ? ['setupToken' as const] : []), 'email', 'password', 'passwordConfirmation']
-      : ['workspaceName']
+  const focusField = (name: string) => {
+    document.getElementById(fieldIds[name] ?? name)?.focus()
+  }
+
+  const step1Fields: Step1Field[] = [
+    ...(setupTokenRequired ? ['setupToken' as const] : []),
+    'email',
+    'password',
+    'passwordConfirmation',
+  ]
+
+  const validateFields = async (names: readonly (Step1Field | 'workspaceName')[]) => {
     for (const name of names) {
-      const field = fieldRefs.current[name]
-      if (!field) continue
-      if (name === 'email' || name === 'workspaceName') field.value = field.value.trim()
-      if (!field.checkValidity()) {
-        setFieldErrors({ [name]: field.validationMessage })
-        if (step !== current) setStep(current)
-        requestAnimationFrame(() => field.reportValidity())
+      const errors = await form.validateField(name, 'submit')
+      if (errors?.length) {
+        requestAnimationFrame(() => focusField(name))
         return false
       }
-      if (name === 'password') {
-        const bytes = new TextEncoder().encode(field.value).length
-        if (bytes < 12 || bytes > 1024) {
-          setFieldErrors({ password: 'The password must be 12 to 1024 UTF-8 bytes.' })
-          if (step !== 1) setStep(1)
-          requestAnimationFrame(() => field.focus())
-          return false
-        }
-      }
     }
-    const password = fieldRefs.current.password
-    const confirmation = fieldRefs.current.passwordConfirmation
-    if (current === 1 && password && confirmation && password.value !== confirmation.value) {
+    return true
+  }
+
+  const validateStep1 = async () => {
+    if (!(await validateFields(step1Fields))) return false
+    const { password, passwordConfirmation } = form.state.values
+    if (password !== passwordConfirmation) {
       setFieldErrors({ password: passwordMismatchMessage, passwordConfirmation: passwordMismatchMessage })
-      if (step !== 1) setStep(1)
-      requestAnimationFrame(() => confirmation.focus())
+      requestAnimationFrame(() => focusField('passwordConfirmation'))
       return false
     }
     return true
   }
-  const fieldRefs = useRef<Record<string, HTMLInputElement | HTMLSelectElement | null>>({})
 
-  const focusField = (name: keyof FieldErrors) => {
-    fieldRefs.current[name]?.focus()
-  }
-
-  async function onSubmit(event: FormEvent<HTMLFormElement>) {
+  const onSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (submitting) return
+    if (submittingRef.current) return
     setFormError(null)
     setFieldErrors({})
-    if (step === 1) {
-      if (validateStep(1)) moveToStep(2)
-      return
-    }
-    if (!validateStep(1) || !validateStep(2)) return
-    const form = new FormData(event.currentTarget)
-    const input = {
-      email: String(form.get('email') ?? ''),
-      password: String(form.get('password') ?? ''),
-      passwordConfirmation: String(form.get('passwordConfirmation') ?? ''),
-      workspaceName: String(form.get('workspaceName') ?? ''),
-      workspaceLocale: String(form.get('workspaceLocale') ?? 'en') === 'es' ? ('es' as const) : ('en' as const),
-      setupToken: setupTokenRequired ? String(form.get('setupToken') ?? '') : undefined,
-      setupTokenFormat: setupTokenRequired
-        ? String(form.get('setupTokenFormat') ?? 'plain') === 'base64'
-          ? ('base64' as const)
-          : ('plain' as const)
-        : undefined,
-      csrf: csrf ?? '',
-    }
-    setSubmitting(true)
-    try {
-      const result = await createFirstOwner({ data: input })
-      if (result.status === 201) {
-        await navigate({ to: '/', search: { workspaceId: undefined } })
+    void (async () => {
+      if (step === 1) {
+        if (await validateStep1()) moveToStep(2)
         return
       }
-      const problem = result.problem
-      switch (problem?.code) {
-        case 'password-mismatch':
-          setFieldErrors({ password: passwordMismatchMessage, passwordConfirmation: passwordMismatchMessage })
-          setStep(1)
-          requestAnimationFrame(() => focusField('password'))
-          break
-        case 'setup-token-invalid':
-          setFieldErrors({ setupToken: problem.detail })
-          setStep(1)
-          requestAnimationFrame(() => focusField('setupToken'))
-          break
-        case 'csrf-invalid':
-          setFormError(setupExpiredMessage)
-          await router.invalidate()
-          break
-        case 'setup-unavailable':
-          setUnavailable(true)
-          break
-        default:
-          setStep(1)
-          setFormError(problem?.detail ?? 'Unable to complete setup. Please try again.')
+      if (!(await validateStep1())) {
+        setStep(1)
+        return
       }
-    } catch {
-      setStep(1)
-      setFormError('Unable to complete setup. Please try again.')
-    } finally {
-      setSubmitting(false)
-    }
+      if (!(await validateFields(['workspaceName']))) return
+      await form.handleSubmit()
+    })()
   }
 
   if (unavailable) {
@@ -180,23 +238,11 @@ function SetupForm({ setupTokenRequired, csrf, error }: { setupTokenRequired: bo
         <h1 className="text-2xl font-bold">Set up Dynamis Code</h1>
         <p className="mt-4">Setup is already complete. The first owner account exists, so this page is no longer available.</p>
         <p className="mt-4">
-          <a className="underline underline-offset-4" href="/login">Sign in</a>
+          <Link className="underline underline-offset-4" to="/login">Sign in</Link>
         </p>
       </div>
     )
   }
-
-  const fieldError = (name: keyof FieldErrors, hintId?: string) => {
-    const message = fieldErrors[name]
-    const describedBy = [hintId, message ? `${name}-error` : undefined].filter(Boolean).join(' ')
-    return { message, describedBy: describedBy || undefined }
-  }
-
-  const emailError = fieldError('email')
-  const passwordError = fieldError('password', 'password-hint')
-  const confirmationError = fieldError('passwordConfirmation')
-  const workspaceError = fieldError('workspaceName')
-  const tokenError = fieldError('setupToken')
 
   return (
     <div className="mx-auto max-w-xl p-6">
@@ -209,128 +255,192 @@ function SetupForm({ setupTokenRequired, csrf, error }: { setupTokenRequired: bo
       ) : null}
       <form method="post" action="/setup" onSubmit={onSubmit} aria-busy={submitting} noValidate={hydrated}>
         <input type="hidden" name="csrf" value={csrf ?? ''} />
-        <fieldset className="mt-6" hidden={hydrated && step !== 1}>
-          <legend ref={accountLegend} tabIndex={-1} className="text-lg font-semibold">Your owner account</legend>
-          {setupTokenRequired ? (
-            <>
-              <div className="mt-4">
-                <label htmlFor="setup-token-format" className="mb-1 block font-medium">Setup token format</label>
-                <NativeSelect
-                  id="setup-token-format"
-                  name="setupTokenFormat"
-                  className="w-full"
-                  ref={(el) => { fieldRefs.current.setupTokenFormat = el }}
-                  defaultValue="plain"
-                >
-                  <option value="plain">Plain text</option>
-                  <option value="base64">Base64 (for exact bytes, including line breaks)</option>
-                </NativeSelect>
-              </div>
-              <div className="mt-4">
-                <label htmlFor="setup-token" className="mb-1 block font-medium">Setup token</label>
-                <Input
-                  id="setup-token"
-                  name="setupToken"
-                  type="password"
-                  required
-                  maxLength={4096}
-                  autoComplete="off"
-                  className="w-full"
-                  aria-invalid={tokenError.message ? true : undefined}
-                  aria-describedby={tokenError.describedBy}
-                  ref={(el) => { fieldRefs.current.setupToken = el }}
-                />
-                {tokenError.message ? <p id="setupToken-error" className="mt-1 text-sm">{tokenError.message}</p> : null}
-              </div>
-            </>
+        <form.AppForm>
+          <fieldset className="mt-6" hidden={hydrated && step !== 1}>
+            <legend ref={accountLegend} tabIndex={-1} className="text-lg font-semibold">Your owner account</legend>
+            {setupTokenRequired ? (
+              <>
+                <div className="mt-4">
+                  <form.AppField name="setupTokenFormat">
+                    {(field) => (
+                      <field.NativeSelectField
+                        id="setup-token-format"
+                        label="Setup token format"
+                        labelClassName="mb-1 block font-medium"
+                        className="w-full"
+                      >
+                        <option value="plain">Plain text</option>
+                        <option value="base64">Base64 (for exact bytes, including line breaks)</option>
+                      </field.NativeSelectField>
+                    )}
+                  </form.AppField>
+                </div>
+                <div className="mt-4">
+                  <form.AppField
+                    name="setupToken"
+                    validators={{
+                      onBlur: ({ value }) => (!value ? 'Enter the setup token.' : value.length > 4096 ? 'The setup token is too long.' : undefined),
+                      onSubmit: ({ value }) => (!value ? 'Enter the setup token.' : value.length > 4096 ? 'The setup token is too long.' : undefined),
+                    }}
+                    listeners={{ onChange: () => setFieldErrors((prev) => ({ ...prev, setupToken: undefined })) }}
+                  >
+                    {(field) => (
+                      <field.TextField
+                        id="setup-token"
+                        type="password"
+                        required
+                        maxLength={4096}
+                        autoComplete="off"
+                        label="Setup token"
+                        labelClassName="mb-1 block font-medium"
+                        error={fieldErrors.setupToken ?? null}
+                        errorClassName="mt-1 text-sm"
+                        className="w-full"
+                      />
+                    )}
+                  </form.AppField>
+                </div>
+              </>
+            ) : null}
+            <div className="mt-4">
+              <form.AppField
+                name="email"
+                validators={{
+                  onBlur: ({ value }) => validateEmail(value),
+                  onSubmit: ({ value }) => validateEmail(value),
+                }}
+                listeners={{ onChange: () => setFieldErrors((prev) => ({ ...prev, email: undefined })) }}
+              >
+                {(field) => (
+                  <field.TextField
+                    id="email"
+                    type="email"
+                    required
+                    maxLength={320}
+                    autoComplete="username"
+                    label="Email"
+                    labelClassName="mb-1 block font-medium"
+                    error={fieldErrors.email ?? null}
+                    errorClassName="mt-1 text-sm"
+                    className="w-full"
+                  />
+                )}
+              </form.AppField>
+            </div>
+            <div className="mt-4">
+              <form.AppField
+                name="password"
+                validators={{
+                  onChange: ({ value, fieldApi }) => mismatchError(value, fieldApi.form.getFieldValue('passwordConfirmation')),
+                  onBlur: ({ value }) => validatePasswordBytes(value),
+                  onSubmit: ({ value }) => validatePasswordBytes(value),
+                }}
+                listeners={{ onChange: () => setFieldErrors((prev) => ({ ...prev, password: undefined })) }}
+              >
+                {(field) => (
+                  <field.TextField
+                    id="password"
+                    type="password"
+                    required
+                    maxLength={1024}
+                    autoComplete="new-password"
+                    label="Password"
+                    labelClassName="mb-1 block font-medium"
+                    help={passwordLengthMessage}
+                    helpId="password-hint"
+                    helpClassName="mt-1 text-sm"
+                    error={fieldErrors.password ?? null}
+                    errorClassName="mt-1 text-sm"
+                    className="w-full"
+                  />
+                )}
+              </form.AppField>
+            </div>
+            <div className="mt-4">
+              <form.AppField
+                name="passwordConfirmation"
+                validators={{
+                  onChange: ({ value, fieldApi }) => mismatchError(fieldApi.form.getFieldValue('password'), value),
+                  onChangeListenTo: ['password'],
+                  onBlur: ({ value, fieldApi }) =>
+                    mismatchError(fieldApi.form.getFieldValue('password'), value) ?? (!value ? 'Confirm the password.' : undefined),
+                  onSubmit: ({ value }) => (!value ? 'Confirm the password.' : undefined),
+                }}
+                listeners={{ onChange: () => setFieldErrors((prev) => ({ ...prev, passwordConfirmation: undefined })) }}
+              >
+                {(field) => (
+                  <field.TextField
+                    id="password-confirmation"
+                    type="password"
+                    required
+                    maxLength={1024}
+                    autoComplete="new-password"
+                    label="Confirm password"
+                    labelClassName="mb-1 block font-medium"
+                    error={fieldErrors.passwordConfirmation ?? null}
+                    errorClassName="mt-1 text-sm"
+                    className="w-full"
+                  />
+                )}
+              </form.AppField>
+            </div>
+          </fieldset>
+          <fieldset className="mt-6" hidden={hydrated && step !== 2}>
+            <legend ref={workspaceLegend} tabIndex={-1} className="text-lg font-semibold">Your first workspace</legend>
+            <div className="mt-4">
+              <form.AppField
+                name="workspaceName"
+                validators={{
+                  onBlur: ({ value }) => validateWorkspaceName(value),
+                  onSubmit: ({ value }) => validateWorkspaceName(value),
+                }}
+                listeners={{ onChange: () => setFieldErrors((prev) => ({ ...prev, workspaceName: undefined })) }}
+              >
+                {(field) => (
+                  <field.TextField
+                    id="workspace-name"
+                    type="text"
+                    required
+                    maxLength={120}
+                    autoComplete="organization"
+                    label="Workspace name"
+                    labelClassName="mb-1 block font-medium"
+                    error={fieldErrors.workspaceName ?? null}
+                    errorClassName="mt-1 text-sm"
+                    className="w-full"
+                  />
+                )}
+              </form.AppField>
+            </div>
+            <div className="mt-4">
+              <form.AppField name="workspaceLocale">
+                {(field) => (
+                  <field.NativeSelectField
+                    id="workspace-locale"
+                    label="Workspace language"
+                    labelClassName="mb-1 block font-medium"
+                    help="The workspace language preference is optional and can be changed later."
+                    helpClassName="mt-1 text-sm"
+                    className="w-full"
+                  >
+                    <option value="en">English</option>
+                    <option value="es">Spanish</option>
+                  </field.NativeSelectField>
+                )}
+              </form.AppField>
+            </div>
+          </fieldset>
+          {hydrated && step === 2 ? (
+            <Button type="button" variant="outline" className="mt-6" onClick={() => moveToStep(1)} disabled={submitting}>Back</Button>
           ) : null}
-          <div className="mt-4">
-            <label htmlFor="email" className="mb-1 block font-medium">Email</label>
-            <Input
-              id="email"
-              name="email"
-              type="email"
-              required
-              maxLength={320}
-              autoComplete="username"
-              className="w-full"
-              aria-invalid={emailError.message ? true : undefined}
-              aria-describedby={emailError.describedBy}
-              ref={(el) => { fieldRefs.current.email = el }}
-            />
-            {emailError.message ? <p id="email-error" className="mt-1 text-sm">{emailError.message}</p> : null}
-          </div>
-          <div className="mt-4">
-            <label htmlFor="password" className="mb-1 block font-medium">Password</label>
-            <Input
-              id="password"
-              name="password"
-              type="password"
-              required
-              maxLength={1024}
-              autoComplete="new-password"
-              className="w-full"
-              aria-invalid={passwordError.message ? true : undefined}
-              aria-describedby={passwordError.describedBy}
-              ref={(el) => { fieldRefs.current.password = el }}
-            />
-            <p id="password-hint" className="mt-1 text-sm">The password must be 12 to 1024 UTF-8 bytes.</p>
-            {passwordError.message ? <p id="password-error" className="mt-1 text-sm">{passwordError.message}</p> : null}
-          </div>
-          <div className="mt-4">
-            <label htmlFor="password-confirmation" className="mb-1 block font-medium">Confirm password</label>
-            <Input
-              id="password-confirmation"
-              name="passwordConfirmation"
-              type="password"
-              required
-              maxLength={1024}
-              autoComplete="new-password"
-              className="w-full"
-              aria-invalid={confirmationError.message ? true : undefined}
-              aria-describedby={confirmationError.describedBy}
-              ref={(el) => { fieldRefs.current.passwordConfirmation = el }}
-            />
-            {confirmationError.message ? <p id="passwordConfirmation-error" className="mt-1 text-sm">{confirmationError.message}</p> : null}
-          </div>
-        </fieldset>
-        <fieldset className="mt-6" hidden={hydrated && step !== 2}>
-          <legend ref={workspaceLegend} tabIndex={-1} className="text-lg font-semibold">Your first workspace</legend>
-          <div className="mt-4">
-            <label htmlFor="workspace-name" className="mb-1 block font-medium">Workspace name</label>
-            <Input
-              id="workspace-name"
-              name="workspaceName"
-              type="text"
-              required
-              maxLength={120}
-              autoComplete="organization"
-              className="w-full"
-              aria-invalid={workspaceError.message ? true : undefined}
-              aria-describedby={workspaceError.describedBy}
-              ref={(el) => { fieldRefs.current.workspaceName = el }}
-            />
-            {workspaceError.message ? <p id="workspaceName-error" className="mt-1 text-sm">{workspaceError.message}</p> : null}
-          </div>
-          <div className="mt-4">
-            <label htmlFor="workspace-locale" className="mb-1 block font-medium">Workspace language</label>
-            <NativeSelect id="workspace-locale" name="workspaceLocale" className="w-full" defaultValue="en">
-              <option value="en">English</option>
-              <option value="es">Spanish</option>
-            </NativeSelect>
-            <p className="mt-1 text-sm">The workspace language preference is optional and can be changed later.</p>
-          </div>
-        </fieldset>
-        {hydrated && step === 2 ? (
-          <Button type="button" variant="outline" className="mt-6" onClick={() => moveToStep(1)} disabled={submitting}>Back</Button>
-        ) : null}
-        {hydrated && step === 1 ? (
-          <Button type="submit" className="mt-6 w-full">Next</Button>
-        ) : (
-          <Button type="submit" className="mt-6 w-full" disabled={submitting}>
-            {submitting ? 'Creating owner account…' : 'Create owner account'}
-          </Button>
-        )}
+          {hydrated && step === 1 ? (
+            <Button type="submit" className="mt-6 w-full">Next</Button>
+          ) : (
+            <Button type="submit" className="mt-6 w-full" disabled={submitting}>
+              {submitting ? 'Creating owner account…' : 'Create owner account'}
+            </Button>
+          )}
+        </form.AppForm>
       </form>
     </div>
   )

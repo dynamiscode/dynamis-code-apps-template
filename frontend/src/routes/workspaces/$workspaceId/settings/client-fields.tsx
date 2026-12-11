@@ -1,11 +1,12 @@
 import { Alert } from '../../../../components/ui/alert'
-import { NativeSelect } from '../../../../components/ui/native-select'
 import { Badge } from '../../../../components/ui/badge'
 import { Button, buttonVariants } from '../../../../components/ui/button'
-import { Input } from '../../../../components/ui/input'
-import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
-import { createClientField, createClientFieldOption, loadClientFields } from '../../../../server/client-fields'
+import { useAppForm } from '../../../../lib/app-form'
+import { useSelector } from '@tanstack/react-form'
+import { useEffect, useRef, useState } from 'react'
+import { createFileRoute, getRouteApi, Link, redirect, useRouter } from '@tanstack/react-router'
+import { useQuery } from '@tanstack/react-query'
+import { clientFieldsOptions, createClientFieldBatch, createClientFieldOption } from '../../../../server/client-fields'
 import type { ClientSettingsFieldItem } from '../../../../server/private-ui-types'
 
 type Locale = 'en' | 'es'
@@ -23,7 +24,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     archive: 'Archive', restore: 'Restore', deleteField: 'Delete permanently',
     deleteConfirm: 'Permanently delete this field? Its value is removed from every client and its choices are deleted. This cannot be undone.',
     confirm: 'Confirm', cancel: 'Cancel', archived: 'Archived', active: 'Active',
-    options: 'Options', optionNone: 'No options yet.', optionLabel: 'Option label', addOption: 'Add option',
+    options: 'Options', optionNone: 'No options yet.', optionLabel: 'Option label', addOption: 'Add option', removeOption: 'Remove option',
     deleteOption: 'Delete option',
     optionDeleteConfirm: 'Delete this option? Clients that chose it lose that value. This cannot be undone.',
     saved: 'Custom field saved.',
@@ -48,7 +49,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     archive: 'Archivar', restore: 'Restaurar', deleteField: 'Eliminar permanentemente',
     deleteConfirm: '¿Eliminar este campo de forma permanente? Su valor se quita de todos los clientes y sus opciones se eliminan. No se puede deshacer.',
     confirm: 'Confirmar', cancel: 'Cancelar', archived: 'Archivado', active: 'Activo',
-    options: 'Opciones', optionNone: 'Aún no hay opciones.', optionLabel: 'Nombre de la opción', addOption: 'Añadir opción',
+    options: 'Opciones', optionNone: 'Aún no hay opciones.', optionLabel: 'Nombre de la opción', addOption: 'Añadir opción', removeOption: 'Quitar opción',
     deleteOption: 'Eliminar opción',
     optionDeleteConfirm: '¿Eliminar esta opción? Los clientes que la eligieron perderán ese valor. No se puede deshacer.',
     saved: 'Campo personalizado guardado.',
@@ -74,40 +75,80 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/client-f
   // Keep server-only dependencies out of the client bundle.
   server: { handlers: { POST: async ({ request, params }) => (await import('../../../../server/client-fields-form')).handleClientFieldsForm(request, params.workspaceId) } },
   head: () => ({ meta: [{ title: 'Custom fields' }] }),
-  loader: ({ params }) => {
+  // Reference data: within the gc window revisits reuse this loader's data
+  // (shouldReload:false); JS mutations invalidate on success, native POSTs
+  // 303-reload the page, so edits never wait out the window.
+  staleTime: 60_000,
+  gcTime: 60_000,
+  shouldReload: false,
+  loader: async ({ params, context }) => {
     const workspaceId = Number(params.workspaceId)
     const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/settings/client-fields`
-    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return Promise.resolve({ status: 'denied' as const })
-    return loadClientFields({ data: { workspaceId } }).then((result) => {
-      if (result.status === 'signed-out') {
-        throw redirect({ href: `/login?return_to=${encodeURIComponent(returnTo)}` })
-      }
-      return result
-    })
+    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return { status: 'denied' as const }
+    // QUERY-17: custom fields is critical page data, so await (no
+    // .catch noop); a failed load propagates to the error boundary as
+    // before. Loader input is { workspaceId } only — no validateSearch,
+    // filters, or page — so workspaceId is the complete query identity.
+    const result = await context.queryClient.query(clientFieldsOptions({ workspaceId }))
+    if (result.status === 'signed-out') {
+      throw redirect({ href: `/login?return_to=${encodeURIComponent(returnTo)}` })
+    }
+    return result
   },
   component: ClientFieldsPage,
 })
 
 function ClientFieldsPage() {
-  const data = Route.useLoaderData()
+  const loaderData = Route.useLoaderData()
   const params = Route.useParams()
+  // QUERY-08 (this route): same options the loader prefetched, so the
+  // dehydrated cache entry renders identically; loader data is only the
+  // pre-hydration fallback. 'signed-out' cannot arrive from the loader
+  // (it redirects), so a client refetch returning it also falls back.
+  // Invalid workspace ids never prefetched, so never query them either;
+  // their loader-provided denied renders as before.
+  const routeWorkspaceId = Number(params.workspaceId)
+  const { data: queryData } = useQuery({
+    ...clientFieldsOptions({ workspaceId: routeWorkspaceId }),
+    enabled: Number.isInteger(routeWorkspaceId) && routeWorkspaceId > 0,
+  })
+  const data = queryData && queryData.status !== 'signed-out' ? queryData : loaderData
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
   const router = useRouter()
   const errorRef = useRef<HTMLDivElement>(null)
 
-  const [newLabel, setNewLabel] = useState('')
-  const [newType, setNewType] = useState('text')
   const [optionDrafts, setOptionDrafts] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [errorTarget, setErrorTarget] = useState('')
   const [saved, setSaved] = useState(false)
 
-  useEffect(() => { if (error) errorRef.current?.focus() }, [error])
-
   const context = data.status === 'ok' ? data.context : null
+  const workspaceId = context ? context.workspaceId : Number(params.workspaceId)
+  const csrf = data.status === 'ok' ? (data.csrf ?? '') : ''
+
+  const createForm = useAppForm({
+    defaultValues: { label: '', type: 'text', options: [''] },
+    onSubmit: async ({ value }) => {
+      const options = value.type === 'single_choice' ? value.options.filter((option) => option.trim() !== '') : []
+      if (await run('new', () => createClientFieldBatch({ data: { workspaceId, label: value.label, type: value.type, options, csrf } }))) {
+        createForm.setFieldValue('label', '')
+        createForm.setFieldValue('options', [''])
+      }
+    },
+  })
+  const creating = useSelector(createForm.store, (state) => state.isSubmitting)
+  const newType = useSelector(createForm.store, (state) => state.values.type)
+  const newOptions = useSelector(createForm.store, (state) => state.values.options)
+  // No-JS has no type-driven hiding: SSR renders the option inputs, and
+  // hydration narrows to single_choice only.
+  const [hydrated, setHydrated] = useState(false)
+  useEffect(() => { setHydrated(true) }, [])
+  const showOptions = !hydrated || newType === 'single_choice'
+
+  useEffect(() => { if (error) errorRef.current?.focus() }, [error])
 
   if (data.status === 'denied') {
     return (
@@ -117,10 +158,6 @@ function ClientFieldsPage() {
       </main>
     )
   }
-
-  const workspaceId = context ? context.workspaceId : Number(params.workspaceId)
-  const csrf = data.status === 'ok' ? (data.csrf ?? '') : ''
-  const clientsHref = `/workspaces/${encodeURIComponent(params.workspaceId)}/clients`
 
   function showProblem(code: string | undefined, status: number, target: string) {
     setErrorTarget('')
@@ -145,15 +182,15 @@ function ClientFieldsPage() {
     setError(null); setErrorTarget(''); setSaved(false)
   }
 
-  async function run(busyKey: string, action: () => Promise<{ status: number; result: unknown; problem: { code?: string } | null }>) {
+  async function run(busyKey: string, action: () => Promise<{ status: number; result: unknown; problem: { code?: string } | null }>): Promise<boolean> {
     clearNotice()
     setBusy(busyKey)
     try {
       const outcome = await action()
       if ((outcome.status === 200 || outcome.status === 201) && outcome.result) {
         setSaved(true)
-        if (busyKey === 'new') setNewLabel('')
         await router.invalidate()
+        return true
       } else if (outcome.problem) {
         showProblem(outcome.problem.code, outcome.status, busyKey)
       } else {
@@ -164,31 +201,22 @@ function ClientFieldsPage() {
     } finally {
       setBusy(null)
     }
+    return false
   }
 
-  async function onCreate(event: FormEvent) {
-    event.preventDefault()
-    await run('new', () => createClientField({ data: { workspaceId, label: newLabel, type: newType, csrf } }))
-  }
-
-  async function onAddOption(event: FormEvent, field: ClientSettingsFieldItem) {
-    event.preventDefault()
+  async function onAddOption(field: ClientSettingsFieldItem, label: string) {
     await run(field.id, () =>
-      createClientFieldOption({ data: { workspaceId, fieldId: field.id, label: optionDrafts[field.id] ?? '', csrf } }),
+      createClientFieldOption({ data: { workspaceId, fieldId: field.id, label, csrf } }),
     )
   }
 
   const failedNew = error !== null && errorTarget === 'new'
-  const fieldProps = (target: string) => ({
-    'aria-invalid': error !== null && errorTarget === target ? true : undefined,
-    'aria-describedby': error !== null && errorTarget === target ? 'client-fields-error' : undefined,
-  })
   const readOnly = context?.canRead && !context.canCreate && !context.canArchive && !context.canRestore && !context.canDelete
   const typeLabel = (type: string) => labels[TYPE_LABELS[type] ?? 'typeText'] ?? type
 
   return (
     <div className="flex flex-col gap-4">
-      <a className="cursor-pointer underline w-fit" href={clientsHref}>{labels.back}</a>
+      <Link className="cursor-pointer underline w-fit" to="/workspaces/$workspaceId/clients" params={{ workspaceId: params.workspaceId }}>{labels.back}</Link>
       <header>
         <p className="text-sm opacity-80">{labels.setup}</p>
         <h1 className="text-2xl font-bold">{labels.title}</h1>
@@ -212,37 +240,70 @@ function ClientFieldsPage() {
         {readOnly ? <p className="mt-4 text-sm opacity-80">{labels.readOnly}</p> : null}
 
         {context?.canCreate ? (
-          <form method="post" className="mt-4 flex max-w-xl flex-col gap-3" noValidate onSubmit={(event) => void onCreate(event)}>
+          <form method="post" className="mt-4 flex max-w-xl flex-col gap-3" noValidate aria-busy={creating} onSubmit={(event) => { event.preventDefault(); void createForm.handleSubmit() }}>
             <input type="hidden" name="csrf" value={csrf} />
-            <input type="hidden" name="action" value="create" />
+            <input type="hidden" name="action" value="batch" />
             <div>
-              <label htmlFor="client-field-new-label" className="block font-medium">{labels.newField}: {labels.label}</label>
-              <Input
-                id="client-field-new-label" name="label" type="text" maxLength={100} required autoComplete="off"
-                autoFocus={failedNew}
-                value={newLabel}
-                onChange={(event) => setNewLabel(event.target.value)}
-                {...fieldProps('new')}
-                className="mt-1 min-h-11 w-full"
-              />
+              <createForm.AppField name="label">
+                {(field) => (
+                  <field.TextField
+                    id="client-field-new-label" name="label" type="text" maxLength={100} required autoComplete="off"
+                    autoFocus={failedNew}
+                    label={`${labels.newField}: ${labels.label}`} labelClassName="block font-medium"
+                    aria-invalid={failedNew ? true : undefined}
+                    aria-describedby={failedNew ? 'client-fields-error' : undefined}
+                    className="mt-1 min-h-11 w-full"
+                  />
+                )}
+              </createForm.AppField>
             </div>
             <div>
-              <label htmlFor="client-field-new-type" className="block font-medium">{labels.type}</label>
-              <NativeSelect
-                id="client-field-new-type" name="type"
-                value={newType}
-                onChange={(event) => setNewType(event.target.value)}
-                className="mt-1 min-h-11 w-full"
-              >
-                {Object.keys(TYPE_LABELS).map((type) => (
-                  <option key={type} value={type}>{typeLabel(type)}</option>
+              <createForm.AppField name="type">
+                {(field) => (
+                  <field.NativeSelectField
+                    id="client-field-new-type" name="type"
+                    label={labels.type} labelClassName="block font-medium"
+                    className="mt-1 min-h-11 w-full"
+                  >
+                    {Object.keys(TYPE_LABELS).map((type) => (
+                      <option key={type} value={type}>{typeLabel(type)}</option>
+                    ))}
+                  </field.NativeSelectField>
+                )}
+              </createForm.AppField>
+            </div>
+            {showOptions ? (
+              <div>
+                <h3 className="font-medium">{labels.options}</h3>
+                {newOptions.map((_, index) => (
+                  <div key={index} className="mt-2 flex flex-wrap items-end gap-2">
+                    <div className="min-w-0 flex-1">
+                      <createForm.AppField name={`options[${index}]`}>
+                        {(field) => (
+                          <field.TextField
+                            id={`client-field-new-option-${index}`} name="options[]" type="text" maxLength={100} autoComplete="off"
+                            label={`${labels.optionLabel} ${index + 1}`} labelClassName="block font-medium"
+                            aria-invalid={failedNew ? true : undefined}
+                            aria-describedby={failedNew ? 'client-fields-error' : undefined}
+                            className="mt-1 min-h-11 w-full"
+                          />
+                        )}
+                      </createForm.AppField>
+                    </div>
+                    <Button type="button" variant="outline" className="min-h-11" onClick={() => createForm.setFieldValue('options', newOptions.filter((_, i) => i !== index))}>
+                      {labels.removeOption}
+                    </Button>
+                  </div>
                 ))}
-              </NativeSelect>
-            </div>
+                <Button type="button" variant="outline" className="min-h-11 mt-2" onClick={() => createForm.setFieldValue('options', [...newOptions, ''])}>
+                  {labels.addOption}
+                </Button>
+              </div>
+            ) : null}
             <div>
-              <Button type="submit" className="min-h-11" disabled={busy !== null}>
-                {busy === 'new' ? labels.creating : labels.addField}
-              </Button>
+              <createForm.SubmitButton className="min-h-11" disabled={busy !== null} pendingChildren={labels.creating}>
+                {labels.addField}
+              </createForm.SubmitButton>
             </div>
           </form>
         ) : null}
@@ -295,25 +356,12 @@ function ClientFieldsPage() {
                           </ul>
                         )}
                         {context.canCreate && !field.archived ? (
-                          <form method="post" className="mt-3 flex max-w-xl flex-wrap items-end gap-2" noValidate onSubmit={(event) => void onAddOption(event, field)}>
-                            <input type="hidden" name="csrf" value={csrf} />
-                            <input type="hidden" name="action" value="option" />
-                            <input type="hidden" name="fieldId" value={field.id} />
-                            <div className="min-w-0 flex-1">
-                              <label htmlFor={`client-field-option-${field.id}`} className="block font-medium">{labels.optionLabel}</label>
-                              <Input
-                                id={`client-field-option-${field.id}`} name="label" type="text" maxLength={100} required autoComplete="off"
-                                autoFocus={failed}
-                                value={optionDrafts[field.id] ?? ''}
-                                onChange={(event) => setOptionDrafts((current) => ({ ...current, [field.id]: event.target.value }))}
-                                {...fieldProps(field.id)}
-                                className="mt-1 min-h-11 w-full"
-                              />
-                            </div>
-                            <Button type="submit" variant="outline" className="min-h-11" disabled={busy !== null}>
-                              {labels.addOption}
-                            </Button>
-                          </form>
+                          <AddOptionForm
+                            field={field} labels={labels} csrf={csrf}
+                            draft={optionDrafts[field.id] ?? ''} failed={failed} busy={busy}
+                            onDraftChange={(label) => setOptionDrafts((current) => ({ ...current, [field.id]: label }))}
+                            onAddOption={onAddOption}
+                          />
                         ) : null}
                       </div>
                     ) : null}
@@ -351,5 +399,50 @@ function ClientFieldsPage() {
         ) : null}
       </section>
     </div>
+  )
+}
+
+function AddOptionForm({
+  field, labels, csrf, draft, failed, busy, onDraftChange, onAddOption,
+}: {
+  field: ClientSettingsFieldItem
+  labels: (typeof LABELS)[Locale]
+  csrf: string
+  draft: string
+  failed: boolean
+  busy: string | null
+  onDraftChange: (label: string) => void
+  onAddOption: (field: ClientSettingsFieldItem, label: string) => Promise<void>
+}) {
+  const form = useAppForm({
+    defaultValues: { label: draft },
+    onSubmit: async ({ value }) => {
+      await onAddOption(field, value.label)
+    },
+  })
+  const saving = useSelector(form.store, (state) => state.isSubmitting)
+  return (
+    <form method="post" className="mt-3 flex max-w-xl flex-wrap items-end gap-2" noValidate aria-busy={saving} onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}>
+      <input type="hidden" name="csrf" value={csrf} />
+      <input type="hidden" name="action" value="option" />
+      <input type="hidden" name="fieldId" value={field.id} />
+      <div className="min-w-0 flex-1">
+        <form.AppField name="label" listeners={{ onChange: ({ value }) => onDraftChange(value) }}>
+          {(textField) => (
+            <textField.TextField
+              id={`client-field-option-${field.id}`} name="label" type="text" maxLength={100} required autoComplete="off"
+              autoFocus={failed}
+              label={labels.optionLabel} labelClassName="block font-medium"
+              aria-invalid={failed ? true : undefined}
+              aria-describedby={failed ? 'client-fields-error' : undefined}
+              className="mt-1 min-h-11 w-full"
+            />
+          )}
+        </form.AppField>
+      </div>
+      <form.SubmitButton variant="outline" className="min-h-11" disabled={busy !== null}>
+        {labels.addOption}
+      </form.SubmitButton>
+    </form>
   )
 }

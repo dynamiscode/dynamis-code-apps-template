@@ -112,6 +112,7 @@ type clientsCtxJSON struct {
 		Op    string `json:"op"`
 		Value string `json:"value"`
 	} `json:"filters"`
+	Facets map[string][]facetCountJSON `json:"facets"`
 }
 
 func TestClientsListSearchFilterSortPageArchived(t *testing.T) {
@@ -169,6 +170,15 @@ func TestClientsListSearchFilterSortPageArchived(t *testing.T) {
 	if got.Archived != clients.ArchivedActive || len(got.Fields) != 1 || got.Fields[0].ID != field.ID.String() {
 		t.Fatalf("fields = %+v archived=%q", got.Fields, got.Archived)
 	}
+	// Facets (UNBLOCK-A8): archived counts exclude the archived selector
+	// (active 2 + archived 1 = TotalAll); the unset choice counts the two
+	// active clients with no Tier value.
+	if facetCountOf(got.Facets["archived"], clients.ArchivedActive) != 2 || facetCountOf(got.Facets["archived"], clients.ArchivedOnly) != 1 || facetSumOf(got.Facets["archived"]) != got.TotalAll {
+		t.Fatalf("archived facets = %+v", got.Facets["archived"])
+	}
+	if tier := got.Facets[field.ID.String()]; facetCountOf(tier, "") != 2 || facetSumOf(tier) != got.Total {
+		t.Fatalf("tier facets = %+v", tier)
+	}
 
 	// Search narrows within active clients.
 	got = get("?q=acme")
@@ -207,6 +217,14 @@ func TestClientsListSearchFilterSortPageArchived(t *testing.T) {
 	if len(got.Filters) != 1 || got.Filters[0].Field != field.ID.String() {
 		t.Fatalf("filters echo = %+v", got.Filters)
 	}
+	// Exclude-self: the tier facets still count the active clients the
+	// gold filter removed; archived facets keep the tier filter (empty).
+	if tier := got.Facets[field.ID.String()]; facetCountOf(tier, "") != 2 {
+		t.Fatalf("tier facets after filter = %+v", tier)
+	}
+	if archivedFacets := got.Facets["archived"]; len(archivedFacets) != 0 {
+		t.Fatalf("archived facets after tier filter = %+v", archivedFacets)
+	}
 	if acme.ID == 0 {
 		t.Fatal("acme id zero")
 	}
@@ -233,7 +251,7 @@ func TestClientsListSearchFilterSortPageArchived(t *testing.T) {
 		t.Fatalf("viewer: %d %s", rec.Code, rec.Body.String())
 	}
 	rec = f.request(f.path(""), f.outsider)
-	if rec.Code != http.StatusNotFound || strings.Contains(rec.Body.String(), "Acme") {
+	if rec.Code != http.StatusNotFound || strings.Contains(rec.Body.String(), "Acme") || strings.Contains(rec.Body.String(), `"facets"`) {
 		t.Fatalf("outsider: %d %s", rec.Code, rec.Body.String())
 	}
 	// Signed out.

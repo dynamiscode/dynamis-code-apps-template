@@ -1,6 +1,6 @@
 import { createServerOnlyFn } from '@tanstack/react-start'
 import { getCookies } from '@tanstack/react-start/server'
-import { privateUIFetch, publicOrigin, readProblem } from './private-ui'
+import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import type { CreateWorkspaceInvitationRequest, ShellContext, WorkspaceInvitationResult, WorkspaceInvitationValidationProblem, WorkspaceInvitationsContext } from './private-ui-types'
 import { clearSessionCookies } from './session'
 
@@ -14,14 +14,14 @@ export const handleInvitationsForm = createServerOnlyFn(async (request: Request,
   const fail = (status: number) => new Response('Request not permitted.', { status, headers })
   if (!Number.isSafeInteger(id) || id < 1) return fail(400)
   const cookies = getCookies()
-  const session = cookies['__Host-session']
+  const session = cookies[sessionCookieName]
   if (!session) return redirect(`/login?return_to=${encodeURIComponent(page)}`)
   if (!publicOrigin || request.headers.get('origin') !== publicOrigin) return fail(403)
   let form: FormData
   try { form = await request.formData() } catch { return fail(400) }
   const value = (name: string) => { const entry = form.get(name); return typeof entry === 'string' ? entry : '' }
   const csrf = value('csrf')
-  if (!csrf || csrf !== cookies['__Host-csrf']) return fail(403)
+  if (!csrf || csrf !== cookies[csrfCookieName]) return fail(403)
   const action = value('action')
   if (action !== 'create' && action !== 'resend' && action !== 'revoke') return fail(400)
   const roleIds = form.getAll('role_ids').filter((entry): entry is string => typeof entry === 'string')

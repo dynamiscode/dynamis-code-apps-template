@@ -1,3 +1,4 @@
+import { queryOptions } from '@tanstack/react-query'
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type { CompletePasswordResetRequest, PasswordResetTokenStatus } from './private-ui-types'
@@ -29,6 +30,21 @@ export const loadPasswordResetToken = createServerFn({ method: 'POST' })
     }
     return (await response.json()) as PasswordResetTokenStatus
   })
+
+// QUERY-07/14: shared key+fn for loader prefetch and component useQuery.
+// Pure peek (Go PasswordResetTokenValid is a SELECT; no consume/write/
+// audit), so hydration refetch is safe. Key excludes the token: the route
+// renders exactly one token (its path param, already in SSR/client params),
+// staleTime 0 forces a refetch per navigation, and a raw/hash key would
+// serialize credential-derived bytes into the dehydrated payload for no
+// identity benefit.
+export function passwordResetTokenOptions(token: string) {
+  return queryOptions({
+    staleTime: 0,
+    queryKey: ['password-reset-token-check'] as const,
+    queryFn: () => loadPasswordResetToken({ data: { token } }),
+  })
+}
 
 export type CompletePasswordResetOutcome =
   | { outcome: 'reset' }

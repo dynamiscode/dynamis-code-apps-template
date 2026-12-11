@@ -1,13 +1,13 @@
 import { createServerOnlyFn } from '@tanstack/react-start'
 import { getCookies, getRequestHeader } from '@tanstack/react-start/server'
-import { privateUIFetch } from './private-ui'
+import { privateUIFetch, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export const proxyEvents = createServerOnlyFn(async (request: Request, path: string): Promise<Response> => {
   const response = await privateUIFetch({
     path: `${path}${new URL(request.url).search}`,
     method: 'GET',
-    session: getCookies()['__Host-session'],
+    session: getCookies()[sessionCookieName],
     requestId: getRequestHeader('x-request-id'),
     lastEventId: request.headers.get('last-event-id') ?? undefined,
     signal: request.signal,

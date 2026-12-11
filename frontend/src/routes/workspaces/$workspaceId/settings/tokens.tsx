@@ -1,13 +1,15 @@
 import { Alert } from '../../../../components/ui/alert'
-import { Checkbox } from '../../../../components/ui/checkbox'
 import { Button } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
+import { useAppForm } from '../../../../lib/app-form'
+import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
+import { useQuery } from '@tanstack/react-query'
 import {
   createWorkspaceAPIToken,
-  loadWorkspaceAPITokens,
   revokeWorkspaceAPIToken,
+  workspaceAPITokensOptions,
 } from '../../../../server/workspace-tokens'
 import type { WorkspaceAPITokenItem } from '../../../../server/private-ui-types'
 import { confirmedAction } from '../../../../confirmed-action'
@@ -106,16 +108,18 @@ const rootApi = getRouteApi('__root__')
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/tokens')({
   server: { handlers: { POST: ({ request, params }) => handleWorkspaceTokenForm(request, Number(params.workspaceId), 'tokens') } },
   head: () => ({ meta: [{ title: 'API tokens' }] }),
-  loader: ({ params }) => {
+  loader: async ({ params, context }) => {
     const workspaceId = Number(params.workspaceId)
     const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/settings/tokens`
-    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return Promise.resolve({ status: 'denied' as const })
-    return loadWorkspaceAPITokens({ data: { workspaceId } }).then((result) => {
-      if (result.status === 'signed-out') {
-        throw redirect({ href: `/login?return_to=${encodeURIComponent(returnTo)}` })
-      }
-      return result
-    })
+    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return { status: 'denied' as const }
+    // QUERY-17: API tokens are critical page data, so await (no .catch
+    // noop); a failed load propagates to the error boundary as before.
+    // Signed-out redirect preserved exactly, now on the prefetched result.
+    const result = await context.queryClient.query(workspaceAPITokensOptions({ workspaceId }))
+    if (result.status === 'signed-out') {
+      throw redirect({ href: `/login?return_to=${encodeURIComponent(returnTo)}` })
+    }
+    return result
   },
   component: WorkspaceAPITokensPage,
 })
@@ -139,8 +143,18 @@ function formatDate(locale: Locale, iso: string): string {
 }
 
 function WorkspaceAPITokensPage() {
-  const data = Route.useLoaderData()
+  const loaderData = Route.useLoaderData()
   const params = Route.useParams()
+  // QUERY-08 (this route): same options the loader prefetched, so the
+  // dehydrated cache entry renders identically; loader data is only the
+  // pre-hydration fallback. Invalid workspace ids never prefetched, so
+  // never query them either; their loader-provided denied renders as before.
+  const routeWorkspaceId = Number(params.workspaceId)
+  const { data: queryData } = useQuery({
+    ...workspaceAPITokensOptions({ workspaceId: routeWorkspaceId }),
+    enabled: Number.isInteger(routeWorkspaceId) && routeWorkspaceId > 0,
+  })
+  const data = queryData ?? loaderData
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
@@ -148,15 +162,33 @@ function WorkspaceAPITokensPage() {
   const errorRef = useRef<HTMLDivElement>(null)
   const secretRef = useRef<HTMLInputElement>(null)
 
-  const [name, setName] = useState('')
-  const [scopes, setScopes] = useState<string[]>([])
-  const [expiry, setExpiry] = useState(defaultExpiry)
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [fields, setFields] = useState<Record<string, string>>({})
   const [secret, setSecret] = useState('')
   const [copied, setCopied] = useState(false)
-  const [revokeConfirmed, setRevokeConfirmed] = useState<Record<string, boolean>>({})
+
+  const context = data.status === 'ok' ? data.context : null
+  const workspaceId = context ? context.workspaceId : Number(params.workspaceId)
+  const csrf = data.status === 'ok' ? (data.csrf ?? '') : ''
+  const createForm = useAppForm({
+    defaultValues: { name: '', scopes: [] as string[], expiresAt: defaultExpiry() },
+    onSubmit: async ({ value }) => {
+      if (!context) return
+      const body: { name: string; scopes: string[]; expiresAt?: string } = {
+        name: value.name.trim(), scopes: value.scopes,
+      }
+      if (value.expiresAt.trim() !== '') body.expiresAt = value.expiresAt.trim()
+      await applyOutcome(createWorkspaceAPIToken({ data: { workspaceId, body, csrf } }), async (result) => {
+        setSecret(result.secret ?? '')
+        setCopied(false)
+        createForm.setFieldValue('name', '')
+        createForm.setFieldValue('scopes', [])
+        createForm.setFieldValue('expiresAt', defaultExpiry())
+        await router.invalidate()
+      }, 'create')
+    },
+  })
 
   useEffect(() => { if (error) errorRef.current?.focus() }, [error])
 
@@ -169,9 +201,6 @@ function WorkspaceAPITokensPage() {
     )
   }
 
-  const context = data.status === 'ok' ? data.context : null
-  const workspaceId = context ? context.workspaceId : Number(params.workspaceId)
-  const csrf = data.status === 'ok' ? (data.csrf ?? '') : ''
   const scopeLabel = (permission: string, group?: string, action?: string): string => {
     const special = SPECIAL_SCOPES[permission]
     if (special) return labels[special] ?? permission
@@ -185,19 +214,19 @@ function WorkspaceAPITokensPage() {
     outcome: Promise<{ status: number; result: { secret?: string } | null; problem: { code?: string; fields?: Record<string, string> } | null }>,
     onSuccess: (result: { secret?: string }) => Promise<void> | void,
     kind: 'create' | 'revoke',
-  ) {
+  ): Promise<boolean> {
     try {
       const result = await outcome
       if (result.status === 401) {
         const returnTo = `/workspaces/${workspaceId}/settings/tokens`
         window.location.href = `/login?return_to=${encodeURIComponent(returnTo)}`
-        return
+        return false
       }
       if (result.status === 200 && result.result) {
         setError(null)
         setFields({})
         await onSuccess(result.result)
-        return
+        return true
       }
       const code = result.problem?.code
       const resultFields = result.problem?.fields ?? {}
@@ -210,42 +239,26 @@ function WorkspaceAPITokensPage() {
       else if (code === 'forbidden') setError(labels.failure)
       else setError(labels.revokeFailed)
       await router.invalidate()
+      return false
     } catch {
       setError(kind === 'create' ? labels.createFailed : labels.failure)
+      return false
     } finally {
       setBusy(null)
     }
   }
 
-  async function onCreate() {
-    if (busy !== null || !context) return
-    setBusy('create')
-    const body: { name: string; scopes: string[]; expiresAt?: string } = {
-      name: name.trim(), scopes,
-    }
-    if (expiry.trim() !== '') body.expiresAt = expiry.trim()
-    await applyOutcome(createWorkspaceAPIToken({ data: { workspaceId, body, csrf } }), async (result) => {
-      setSecret(result.secret ?? '')
-      setCopied(false)
-      setName('')
-      setScopes([])
-      setExpiry(defaultExpiry())
-      await router.invalidate()
-    }, 'create')
-  }
-
-  async function onRevoke(token: WorkspaceAPITokenItem) {
-    await confirmedAction(busy === null && revokeConfirmed[token.id] === true, async () => {
+  async function onRevoke(token: WorkspaceAPITokenItem, confirmed: boolean): Promise<boolean> {
+    let succeeded = false
+    await confirmedAction(busy === null && confirmed, async () => {
       setBusy(`revoke:${token.id}`)
-      await applyOutcome(
+      succeeded = await applyOutcome(
         revokeWorkspaceAPIToken({ data: { workspaceId, tokenId: token.id, confirm: true, csrf } }),
-        async () => {
-          setRevokeConfirmed((current) => ({ ...current, [token.id]: false }))
-          await router.invalidate()
-        },
+        async () => { await router.invalidate() },
         'revoke',
       )
     })
+    return succeeded
   }
 
   async function copySecret() {
@@ -297,21 +310,22 @@ function WorkspaceAPITokensPage() {
             <h2 id="token-create-title" className="text-lg font-semibold">{labels.create}</h2>
             <form
               method="post"
+              action={`/workspaces/${workspaceId}/settings/tokens`}
               className="mt-4 flex flex-col gap-4"
-              onSubmit={(event) => { event.preventDefault(); void onCreate() }}
+              onSubmit={(event) => { event.preventDefault(); void createForm.handleSubmit() }}
             >
               <input type="hidden" name="csrf" value={csrf} />
               <input type="hidden" name="action" value="create" />
               <div>
-                <label htmlFor="token-name" className="mt-1 block font-medium">{labels.name}</label>
-                <Input
-                  id="token-name" name="name" type="text" required maxLength={100} autoComplete="off" data-trim="true"
-                  value={name} onChange={(event) => setName(event.target.value)}
-                  aria-invalid={fields.name ? true : undefined}
-                  aria-describedby={fields.name ? 'token-name-error' : undefined}
-                  className="min-h-11 w-full max-w-md"
-                />
-                {fields.name ? <p id="token-name-error" className="text-destructive mt-1 text-sm">{fields.name}</p> : null}
+                <createForm.AppField name="name">
+                  {(field) => (
+                    <field.TextField
+                      id="token-name" name="name" type="text" required maxLength={100} autoComplete="off" data-trim="true"
+                      label={labels.name} labelClassName="mt-1 block font-medium"
+                      error={fields.name ?? null} className="min-h-11 w-full max-w-md"
+                    />
+                  )}
+                </createForm.AppField>
               </div>
               <fieldset aria-describedby={fields.scopes ? 'token-scopes-error' : undefined}>
                 <legend className="font-medium">{labels.scopes}</legend>
@@ -319,39 +333,36 @@ function WorkspaceAPITokensPage() {
                   <p className="mt-2 text-sm opacity-80">{labels.noScopes}</p>
                 ) : (
                   <div className="mt-2 flex flex-col gap-2">
-                    {context.scopes.map((entry) => (
-                      <label key={entry.permission} className="flex min-h-11 items-center gap-2">
-                        <Checkbox name="scope" value={entry.permission}
-                          checked={scopes.includes(entry.permission)}
+                    <createForm.AppField name="scopes">
+                      {(field) => context.scopes.map((entry) => (
+                        <field.CheckboxField
+                          key={entry.permission}
+                          id={`token-scope-${entry.permission.replace(/[^a-zA-Z0-9_-]/g, '-')}`}
+                          name="scope" value={entry.permission}
+                          label={scopeLabel(entry.permission, entry.group, entry.action)}
                           aria-invalid={fields.scopes ? true : undefined}
-                          onChange={(event) => setScopes((current) =>
-                            event.target.checked ? [...current, entry.permission] : current.filter((id) => id !== entry.permission),
-                          )}
                         />
-                        <span>{scopeLabel(entry.permission, entry.group, entry.action)}</span>
-                      </label>
-                    ))}
+                      ))}
+                    </createForm.AppField>
                   </div>
                 )}
                 {fields.scopes ? <p id="token-scopes-error" className="text-destructive mt-1 text-sm">{fields.scopes}</p> : null}
               </fieldset>
               <div>
-                <label htmlFor="token-expiry" className="mt-1 block font-medium">
-                  {labels.expiration} {labels.optional}
-                </label>
-                <Input
-                  id="token-expiry" name="expires_at" type="date"
-                  value={expiry} onChange={(event) => setExpiry(event.target.value)}
-                  aria-invalid={fields.expiresAt ? true : undefined}
-                  aria-describedby={fields.expiresAt ? 'token-expiry-error' : undefined}
-                  className="min-h-11 w-full max-w-md"
-                />
-                {fields.expiresAt ? <p id="token-expiry-error" className="text-destructive mt-1 text-sm">{fields.expiresAt}</p> : null}
+                <createForm.AppField name="expiresAt">
+                  {(field) => (
+                    <field.TextField
+                      id="token-expiry" name="expires_at" type="date"
+                      label={`${labels.expiration} ${labels.optional}`} labelClassName="mt-1 block font-medium"
+                      error={fields.expiresAt ?? null} className="min-h-11 w-full max-w-md"
+                    />
+                  )}
+                </createForm.AppField>
               </div>
               <div>
-                <Button type="submit" className="min-h-11" disabled={busy !== null}>
-                  {busy === 'create' ? labels.creating : labels.create}
-                </Button>
+                <createForm.SubmitButton className="min-h-11" disabled={busy !== null} pendingChildren={labels.creating}>
+                  {labels.create}
+                </createForm.SubmitButton>
               </div>
             </form>
           </div>
@@ -382,31 +393,11 @@ function WorkspaceAPITokensPage() {
                         </p>
                       </div>
                       {token.status === 'active' ? (
-                        <form method="post" onSubmit={(event) => { event.preventDefault(); void onRevoke(token) }} className="flex flex-wrap items-center gap-2" data-webmcp-tool="token-revoke-v1" data-webmcp-id={token.id}>
-                          <input type="hidden" name="csrf" value={csrf} />
-                          <input type="hidden" name="action" value="revoke" />
-                          <input type="hidden" name="token_id" value={token.id} />
-                          <label className="flex min-h-11 items-center gap-2">
-                            <Checkbox
-                              data-webmcp-control=""
-                              name="confirm" value="yes" required
-                              checked={revokeConfirmed[token.id] === true}
-                              aria-label={`${labels.revokeConfirm} ${token.name}`}
-                              onChange={(event) => setRevokeConfirmed((current) => ({ ...current, [token.id]: event.target.checked }))}
-                            />
-                            <span>{labels.revokeConfirm}</span>
-                          </label>
-                          <Button
-                            data-webmcp-control=""
-                            data-webmcp-focus-disabled=""
-                            type="submit" variant="outline" className="min-h-11"
-                            disabled={busy !== null}
-                            aria-disabled={busy !== null || revokeConfirmed[token.id] !== true}
-                            aria-label={`${labels.revoke}: ${token.name}`}
-                          >
-                            {labels.revoke}
-                          </Button>
-                        </form>
+                        <RevokeTokenForm
+                          token={token} csrf={csrf} workspaceId={workspaceId} busy={busy !== null}
+                          revokeLabel={labels.revoke} revokeConfirmLabel={labels.revokeConfirm}
+                          onRevoke={onRevoke}
+                        />
                       ) : null}
                     </div>
                   </li>
@@ -417,5 +408,58 @@ function WorkspaceAPITokensPage() {
         </section>
       ) : null}
     </div>
+  )
+}
+
+function RevokeTokenForm(props: {
+  token: WorkspaceAPITokenItem
+  csrf: string
+  workspaceId: number
+  busy: boolean
+  revokeLabel: string
+  revokeConfirmLabel: string
+  onRevoke: (token: WorkspaceAPITokenItem, confirmed: boolean) => Promise<boolean>
+}) {
+  const { token, csrf, workspaceId, busy, revokeLabel, revokeConfirmLabel, onRevoke } = props
+  const form = useAppForm({
+    defaultValues: { confirm: false },
+    onSubmit: async ({ value }) => {
+      if (await onRevoke(token, value.confirm)) form.setFieldValue('confirm', false)
+    },
+  })
+  const confirmed = useSelector(form.store, (state) => state.values.confirm)
+  return (
+    <form
+      method="post"
+      action={`/workspaces/${workspaceId}/settings/tokens`}
+      onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}
+      className="flex flex-wrap items-center gap-2"
+      data-webmcp-tool="token-revoke-v1" data-webmcp-id={token.id}
+    >
+      <input type="hidden" name="csrf" value={csrf} />
+      <input type="hidden" name="action" value="revoke" />
+      <input type="hidden" name="token_id" value={token.id} />
+      <form.AppField name="confirm">
+        {(field) => (
+          <field.CheckboxField
+            id={`revoke-confirm-${token.id}`}
+            data-webmcp-control=""
+            name="confirm" value="yes" required
+            label={revokeConfirmLabel}
+            aria-label={`${revokeConfirmLabel} ${token.name}`}
+          />
+        )}
+      </form.AppField>
+      <form.SubmitButton
+        data-webmcp-control=""
+        data-webmcp-focus-disabled=""
+        variant="outline" className="min-h-11"
+        disabled={busy}
+        aria-disabled={busy || confirmed !== true}
+        aria-label={`${revokeLabel}: ${token.name}`}
+      >
+        {revokeLabel}
+      </form.SubmitButton>
+    </form>
   )
 }

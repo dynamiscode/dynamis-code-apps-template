@@ -1,11 +1,14 @@
 import { createServerFn } from '@tanstack/react-start'
-import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
+import { getCookies, getRequestHeader } from '@tanstack/react-start/server'
+import { queryOptions } from '@tanstack/react-query'
+
 import type {
   IntakeEmailAuthorityContext,
   Problem,
   UpdateIntakeEmailAuthorityRequest,
 } from './private-ui-types'
-import { privateUIFetch, readProblem } from './private-ui'
+import { privateUIFetch, readProblem, sessionCookieName } from './private-ui'
+import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
 export type IntakeEmailAuthorityLoadResult =
@@ -17,16 +20,14 @@ export type IntakeEmailAuthorityLoadResult =
 const authorityPath = (workspaceId: number) =>
   `/_internal/ui/v1/workspaces/${workspaceId}/settings/authorities/intake-email`
 
-export const loadIntakeEmailAuthority = createServerFn({ method: 'GET' })
+export const loadIntakeEmailAuthority = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number }) => input)
-  .handler(async ({ data }): Promise<IntakeEmailAuthorityLoadResult> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
-    const cookies = getCookies()
+  .handler(async ({ data, context }): Promise<IntakeEmailAuthorityLoadResult> => {
     const response = await privateUIFetch({
       path: authorityPath(data.workspaceId),
       method: 'GET',
-      session: cookies['__Host-session'],
-      requestId: getRequestHeader('x-request-id'),
+      session: context.session,
+      requestId: context.requestId,
     })
     if (response.status === 401) {
       clearSessionCookies()
@@ -41,9 +42,23 @@ export const loadIntakeEmailAuthority = createServerFn({ method: 'GET' })
     return {
       status: 'ok',
       context: (await response.json()) as IntakeEmailAuthorityContext,
-      csrf: cookies['__Host-csrf'] ?? null,
+      csrf: context.csrfCookie,
     }
   })
+
+// QUERY-07/14: shared key+fn for loader prefetch and component useQuery.
+// Server identity is workspaceId only: verified loader input is
+// { workspaceId } with no validateSearch/filters/page, so no filter or
+// page identity exists to add. Key holds no session/CSRF/token values.
+export function intakeEmailAuthorityOptions(query: { workspaceId: number }) {
+  return queryOptions({
+    // staleTime 0: loader prefetches carry authorized data; never serve the
+    // router-wide 60s cache across navigations (revoked access must bite).
+    staleTime: 0,
+    queryKey: ['intake-email-authority', { workspaceId: query.workspaceId }] as const,
+    queryFn: () => loadIntakeEmailAuthority({ data: { workspaceId: query.workspaceId } }),
+  })
+}
 
 export type IntakeEmailAuthorityOutcome =
   | { status: number; context: IntakeEmailAuthorityContext | null; problem: Problem | null }
@@ -53,11 +68,10 @@ async function authorityPost(
   csrf: string,
   body: UpdateIntakeEmailAuthorityRequest | Record<string, never>,
 ): Promise<IntakeEmailAuthorityOutcome> {
-  setResponseHeader('Cache-Control', 'private, no-store')
   const response = await privateUIFetch({
     path,
     method: 'POST',
-    session: getCookies()['__Host-session'],
+    session: getCookies()[sessionCookieName],
     csrf,
     origin: getRequestHeader('origin'),
     requestId: getRequestHeader('x-request-id'),
@@ -69,19 +83,19 @@ async function authorityPost(
   return { status: response.status, context: (await response.json()) as IntakeEmailAuthorityContext, problem: null }
 }
 
-export const saveIntakeEmailAuthority = createServerFn({ method: 'POST' })
+export const saveIntakeEmailAuthority = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; body: UpdateIntakeEmailAuthorityRequest; csrf: string }) => input)
   .handler(async ({ data }): Promise<IntakeEmailAuthorityOutcome> =>
     authorityPost(`${authorityPath(data.workspaceId)}/save`, data.csrf, data.body),
   )
 
-export const clearIntakeEmailAuthority = createServerFn({ method: 'POST' })
+export const clearIntakeEmailAuthority = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; csrf: string }) => input)
   .handler(async ({ data }): Promise<IntakeEmailAuthorityOutcome> =>
     authorityPost(`${authorityPath(data.workspaceId)}/clear`, data.csrf, {}),
   )
 
-export const retryIntakeEmailDeliveries = createServerFn({ method: 'POST' })
+export const retryIntakeEmailDeliveries = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; csrf: string }) => input)
   .handler(async ({ data }): Promise<IntakeEmailAuthorityOutcome> =>
     authorityPost(`${authorityPath(data.workspaceId)}/retry`, data.csrf, {}),

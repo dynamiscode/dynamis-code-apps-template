@@ -1,5 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
-import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
+import { queryOptions } from '@tanstack/react-query'
+import { getCookies, getRequestHeader } from '@tanstack/react-start/server'
+
 import type {
   CreateMemberTokenRequest,
   MemberTokenActionResult,
@@ -8,7 +10,8 @@ import type {
   UpdateMemberTokenScopesRequest,
   WorkspaceMemberTokensContext,
 } from './private-ui-types'
-import { privateUIFetch, readProblem } from './private-ui'
+import { privateUIFetch, readProblem, sessionCookieName } from './private-ui'
+import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
 export type WorkspaceMemberTokensLoadResult =
@@ -19,17 +22,15 @@ export type WorkspaceMemberTokensLoadResult =
 const memberTokensBase = (workspaceId: number) =>
   `/_internal/ui/v1/workspaces/${workspaceId}/settings/member-tokens`
 
-export const loadWorkspaceMemberTokens = createServerFn({ method: 'GET' })
+export const loadWorkspaceMemberTokens = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; memberId?: number }) => input)
-  .handler(async ({ data }): Promise<WorkspaceMemberTokensLoadResult> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
-    const cookies = getCookies()
+  .handler(async ({ data, context }): Promise<WorkspaceMemberTokensLoadResult> => {
     const suffix = data.memberId ? `?member_id=${data.memberId}` : ''
     const response = await privateUIFetch({
       path: `${memberTokensBase(data.workspaceId)}${suffix}`,
       method: 'GET',
-      session: cookies['__Host-session'],
-      requestId: getRequestHeader('x-request-id'),
+      session: context.session,
+      requestId: context.requestId,
     })
     if (response.status === 401) {
       clearSessionCookies()
@@ -43,9 +44,22 @@ export const loadWorkspaceMemberTokens = createServerFn({ method: 'GET' })
     return {
       status: 'ok',
       memberTokens: (await response.json()) as WorkspaceMemberTokensContext,
-      csrf: cookies['__Host-csrf'] ?? null,
+      csrf: context.csrfCookie,
     }
   })
+
+// QUERY-07/14: shared key+fn for loader prefetch and component useQuery.
+// Key carries workspaceId + validated member_id identity only; the query
+// input holds no session/CSRF/token values (those stay server-side in the fn).
+export function workspaceMemberTokensOptions(query: { workspaceId: number; memberId?: number }) {
+  return queryOptions({
+    // staleTime 0: loader prefetches carry authorized data; never serve the
+    // router-wide 60s cache across navigations (revoked access must bite).
+    staleTime: 0,
+    queryKey: ['workspace-member-tokens', { workspaceId: query.workspaceId, memberId: query.memberId }] as const,
+    queryFn: () => loadWorkspaceMemberTokens({ data: { workspaceId: query.workspaceId, memberId: query.memberId } }),
+  })
+}
 
 export type WorkspaceMemberTokenActionOutcome = {
   status: number
@@ -58,11 +72,10 @@ async function postMemberTokenAction(
   body: CreateMemberTokenRequest | UpdateMemberTokenScopesRequest | RevokeMemberTokenRequest,
   csrf: string,
 ): Promise<WorkspaceMemberTokenActionOutcome> {
-  setResponseHeader('Cache-Control', 'private, no-store')
   const response = await privateUIFetch({
     path,
     method: 'POST',
-    session: getCookies()['__Host-session'],
+    session: getCookies()[sessionCookieName],
     csrf,
     origin: getRequestHeader('origin'),
     requestId: getRequestHeader('x-request-id'),
@@ -78,7 +91,7 @@ async function postMemberTokenAction(
   }
 }
 
-export const createWorkspaceMemberToken = createServerFn({ method: 'POST' })
+export const createWorkspaceMemberToken = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator(
     (input: { workspaceId: number; body: CreateMemberTokenRequest; csrf: string }) => input,
   )
@@ -86,7 +99,7 @@ export const createWorkspaceMemberToken = createServerFn({ method: 'POST' })
     postMemberTokenAction(`${memberTokensBase(data.workspaceId)}/create`, data.body, data.csrf),
   )
 
-export const updateWorkspaceMemberToken = createServerFn({ method: 'POST' })
+export const updateWorkspaceMemberToken = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator(
     (input: { workspaceId: number; body: UpdateMemberTokenScopesRequest; csrf: string }) => input,
   )
@@ -94,7 +107,7 @@ export const updateWorkspaceMemberToken = createServerFn({ method: 'POST' })
     postMemberTokenAction(`${memberTokensBase(data.workspaceId)}/update`, data.body, data.csrf),
   )
 
-export const revokeWorkspaceMemberToken = createServerFn({ method: 'POST' })
+export const revokeWorkspaceMemberToken = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator(
     (input: { workspaceId: number; body: RevokeMemberTokenRequest; csrf: string }) => input,
   )

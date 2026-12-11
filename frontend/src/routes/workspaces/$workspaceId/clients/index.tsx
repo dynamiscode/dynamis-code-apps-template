@@ -3,12 +3,27 @@ import { badgeVariants } from '../../../../components/ui/badge'
 import { buttonVariants } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
-import { loadWorkspaceClients } from '../../../../server/clients'
+import { createFileRoute, getRouteApi, Link, redirect } from '@tanstack/react-router'
+import { keepPreviousData, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import {
+  type ColumnDef,
+  type ColumnFilter,
+  type PaginationState,
+  type SortingState,
+} from '@tanstack/react-table'
+import { useServerTable, type ServerTableFeatures } from '../../../../lib/server-table'
+import {
+  loadWorkspaceClients,
+  workspaceClientsOptions,
+  type WorkspaceClientsQuery,
+} from '../../../../server/clients'
 import { loadWorkspaceListViews, resolveDefaultListView } from '../../../../server/list-views'
-import type { ClientField, ListViewsContext } from '../../../../server/private-ui-types'
+import type { ClientField, ClientItem, ListViewsContext } from '../../../../server/private-ui-types'
 import { ListViewSwitcher } from '../../../../components/ListViewSwitcher'
 import { formatClientFilterDate } from '../../../../components/client-date'
+import { useAsyncThrottler } from '@tanstack/react-pacer'
+import { useAppForm } from '../../../../lib/app-form'
+import { z } from 'zod'
 
 type Locale = 'en' | 'es'
 
@@ -67,6 +82,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     rowsPastEnd: 'This page is empty. {total} rows match in total.',
     sortBy: 'Sort by {name}',
     firstPage: 'First page',
+    notSet: 'Not set',
     emptyValue: '—',
     homeSignedOutBody: 'Sign in to view clients.',
   },
@@ -124,75 +140,100 @@ const LABELS: Record<Locale, Record<string, string>> = {
     rowsPastEnd: 'Esta página está vacía. Coinciden {total} filas en total.',
     sortBy: 'Ordenar por {name}',
     firstPage: 'Primera página',
+    notSet: 'Sin establecer',
     emptyValue: '—',
     homeSignedOutBody: 'Inicia sesión para ver los clientes.',
   },
 }
 
-type ClientsSearch = {
-  q?: string
-  sort?: string
-  order?: string
-  archived?: string
-  match?: string
-  filter?: string[]
-  page?: number
-  limit?: number
-  filter_field?: string
-  filter_op?: string
-  filter_value?: string
-  filter_value_to?: string
-  filter_action?: string
+// catch+prefault: missing/invalid -> undefined (key always present, as manual validator).
+// filter: repeatable param — single truthy value wrapped, array kept, non-strings/'' dropped.
+// filter_value(_to): String() of string/number(/boolean) as manual; z.custom<number> keeps
+// NaN/Infinity -> 'NaN'/'Infinity' (z.number() rejects both).
+const clientsTextParam = z.string().min(1).optional().catch(undefined).prefault(undefined)
+const clientsSearchSchema = z.object({
+  q: clientsTextParam,
+  sort: clientsTextParam,
+  order: z.enum(['asc', 'desc']).optional().catch(undefined).prefault(undefined),
+  archived: z.enum(['active', 'archived', 'all']).optional().catch(undefined).prefault(undefined),
+  match: z.enum(['all', 'any']).optional().catch(undefined).prefault(undefined),
+  filter: z
+    .unknown()
+    .transform((value) => {
+      const raw = Array.isArray(value) ? value : value ? [value] : []
+      const filters = raw.filter((entry): entry is string => typeof entry === 'string' && entry !== '')
+      return filters.length > 0 ? filters : undefined
+    })
+    .optional()
+    .catch(undefined)
+    .prefault(undefined),
+  page: z.coerce.number().int().positive().optional().catch(undefined).prefault(undefined),
+  limit: z.coerce.number().int().positive().max(100).optional().catch(undefined).prefault(undefined),
+  filter_field: clientsTextParam,
+  filter_op: clientsTextParam,
+  filter_value: z
+    .union([z.string(), z.custom<number>((value) => typeof value === 'number'), z.boolean()])
+    .transform((value) => String(value))
+    .optional()
+    .catch(undefined)
+    .prefault(undefined),
+  filter_value_to: z
+    .union([z.string(), z.custom<number>((value) => typeof value === 'number')])
+    .transform((value) => String(value))
+    .optional()
+    .catch(undefined)
+    .prefault(undefined),
+  filter_action: clientsTextParam,
+})
+
+type ClientsSearch = z.infer<typeof clientsSearchSchema>
+
+// List identity for the query key: validated search fields only. Filter-builder
+// fields (filter_field/op/value/...) are form inputs, not data identity.
+function clientsQueryFor(workspaceId: number, search: ClientsSearch): WorkspaceClientsQuery {
+  return {
+    workspaceId,
+    q: search.q,
+    sort: search.sort,
+    order: search.order,
+    archived: search.archived,
+    match: search.match,
+    filters: search.filter,
+    page: search.page,
+    limit: search.limit,
+  }
 }
 
 const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/workspaces/$workspaceId/clients/')({
-  validateSearch: (search: Record<string, unknown>): ClientsSearch => {
-    const text = (value: unknown) => (typeof value === 'string' && value !== '' ? value : undefined)
-    const pageRaw = Number(search.page)
-    const limitRaw = Number(search.limit)
-    const rawFilter = search.filter
-    const filters = (Array.isArray(rawFilter) ? rawFilter : rawFilter ? [rawFilter] : []).filter(
-      (value): value is string => typeof value === 'string' && value !== '',
-    )
-    return {
-      q: text(search.q),
-      sort: text(search.sort),
-      order: search.order === 'asc' || search.order === 'desc' ? search.order : undefined,
-      archived:
-        search.archived === 'active' || search.archived === 'archived' || search.archived === 'all'
-          ? search.archived
-          : undefined,
-      match: search.match === 'all' || search.match === 'any' ? search.match : undefined,
-      filter: filters.length > 0 ? filters : undefined,
-      page: Number.isInteger(pageRaw) && pageRaw > 0 ? pageRaw : undefined,
-      limit: Number.isInteger(limitRaw) && limitRaw > 0 && limitRaw <= 100 ? limitRaw : undefined,
-      filter_field: text(search.filter_field),
-      filter_op: text(search.filter_op),
-      filter_value: typeof search.filter_value === 'string' || typeof search.filter_value === 'number' || typeof search.filter_value === 'boolean' ? String(search.filter_value) : undefined,
-      filter_value_to: typeof search.filter_value_to === 'string' || typeof search.filter_value_to === 'number' ? String(search.filter_value_to) : undefined,
-      filter_action: text(search.filter_action),
-    }
-  },
+  validateSearch: clientsSearchSchema,
   loaderDeps: ({ search }: { search: ClientsSearch }) => search,
-  loader: async ({ params, deps, location }: { params: { workspaceId: string }; deps: ClientsSearch; location: { searchStr: string } }) => {
+  loader: async ({ params, deps, location, context }: { params: { workspaceId: string }; deps: ClientsSearch; location: { searchStr: string }; context: { queryClient: QueryClient } }) => {
     const workspaceId = Number(params.workspaceId)
-    const page = await loadWorkspaceClients({ data: { workspaceId, ...deps, filters: deps.filter } })
+    // QUERY-17: clients is critical page data, so await (no .catch noop);
+    // a failed load propagates to the error boundary as before.
+    const clientsOpts = workspaceClientsOptions(clientsQueryFor(workspaceId, deps))
+    const page = await context.queryClient.query(clientsOpts)
     let builderError = false
     if (page.status === 'ok' && deps.filter_action === 'add') {
       const value = (deps.filter_value ?? '').trim()
       const valueTo = (deps.filter_value_to ?? '').trim()
       const field = deps.filter_field ?? ''
       const op = deps.filter_op ?? ''
+      // The builder's "Not set" facet option submits equals:"" for a
+      // choice/yes-no field; Go rejects that but accepts is_empty.
+      const fieldDef = page.status === 'ok' ? page.clients.fields.find((item) => item.id === field) : undefined
+      const submittedOp =
+        op === 'equals' && !value && (fieldDef?.type === 'single_choice' || fieldDef?.type === 'yes_no') ? 'is_empty' : op
       const timestamp = field === 'createdAt' || field === 'updatedAt'
       const from = timestamp && value ? `${value}T00:00:00Z` : value
       const to = timestamp && valueTo ? `${valueTo}T00:00:00Z` : valueTo
-      const filterValue = op === 'is_empty' ? '' : op === 'between' ? `${from},${to}` : from
-      if (!field || !op || (op !== 'is_empty' && !value) || (op === 'between' && !valueTo) || (deps.filter?.length ?? 0) >= 20) {
+      const filterValue = submittedOp === 'is_empty' ? '' : submittedOp === 'between' ? `${from},${to}` : from
+      if (!field || !submittedOp || (submittedOp !== 'is_empty' && !value) || (submittedOp === 'between' && !valueTo) || (deps.filter?.length ?? 0) >= 20) {
         builderError = true
       } else {
-        const filters = [...(deps.filter ?? []), `${field}:${op}:${filterValue}`]
+        const filters = [...(deps.filter ?? []), `${field}:${submittedOp}:${filterValue}`]
         const checked = await loadWorkspaceClients({ data: { workspaceId, ...deps, archived: undefined, page: 1, filters } }).catch((error: unknown) => {
           if (error instanceof Error && error.message === 'The client list selection is invalid.') return null
           throw error
@@ -200,7 +241,12 @@ export const Route = createFileRoute('/workspaces/$workspaceId/clients/')({
         if (checked?.status === 'ok') {
           throw redirect({ href: hrefFor(`/workspaces/${workspaceId}/clients`, deps, { filter: filters, archived: undefined, page: 1 }) })
         }
-        if (checked) return { page: checked, saved: null, builderError: false }
+        if (checked) {
+          // Probe result replaces the shown page; keep the cache entry
+          // identical to the loader return the component falls back to.
+          context.queryClient.setQueryData(clientsOpts.queryKey, checked)
+          return { page: checked, saved: null, builderError: false }
+        }
         builderError = true
       }
     }
@@ -255,21 +301,72 @@ function sortHref(path: string, search: ClientsSearch, key: string): string {
     page: 1,
   })
 }
+// Table features/setup shared via lib/server-table (useServerTable).
+
+const SORTABLE_CLIENT_KEYS = ['displayName', 'email', 'phone', 'notes', 'createdAt', 'updatedAt']
+
+function sortingFromSearch(search: ClientsSearch, sortableKeys: string[]): SortingState {
+  // No sort param = Go default (id DESC, internal/clients/query.go), which
+  // is no sort field — never a fake column. Unknown sort (custom field since
+  // deleted) also seeds empty; the native <a> header still reflects search.
+  if (!search.sort || !sortableKeys.includes(search.sort)) return []
+  return [{ id: search.sort, desc: search.order === 'desc' }]
+}
+
+// Clients filters are repeatable `field:op:value` params (≤20, Go-enforced),
+// not one value per column. ColumnFilter value carries `op:value` (value may
+// itself contain `:`); `${id}:${value}` reproduces the raw param byte-for-byte.
+function columnFiltersFromSearch(search: ClientsSearch): ColumnFilter[] {
+  const filters: ColumnFilter[] = []
+  for (const raw of search.filter ?? []) {
+    const first = raw.indexOf(':')
+    const second = first < 0 ? -1 : raw.indexOf(':', first + 1)
+    if (first <= 0 || second < 0) continue
+    filters.push({ id: raw.slice(0, first), value: raw.slice(first + 1) })
+  }
+  return filters
+}
+
+
 
 function WorkspaceClientsPage() {
   const search: ClientsSearch = Route.useSearch()
-  const { page: data, saved, builderError: nativeBuilderError } = Route.useLoaderData()
+  const { page: loaderPage, saved, builderError: nativeBuilderError } = Route.useLoaderData()
   const rootData = rootApi.useLoaderData()
   const { workspaceId: routeWorkspaceId } = Route.useParams()
-  const router = useRouter()
+  // QUERY-08 (this route): same options the loader prefetched, so the
+  // dehydrated cache entry renders identically; loader page is only the
+  // pre-hydration fallback. Search params stay the source of truth above.
+  const { data: queryPage } = useQuery({
+    ...workspaceClientsOptions(clientsQueryFor(Number(routeWorkspaceId), search)),
+    // QUERY-12: keep previous page visible while search/filter/page switch loads.
+    placeholderData: keepPreviousData,
+  })
+  const data = queryPage ?? loaderPage
+  const queryClient = useQueryClient()
+  // PACER-03: trailing-only throttle (500ms, no leading) collapses an SSE burst
+  // to one invalidateQueries; a single event refreshes after <=500ms. The hook
+  // cancels/aborts a pending trailing run on unmount.
+  const { maybeExecute: throttledRefresh } = useAsyncThrottler(
+    async () => {
+      await queryClient.invalidateQueries({
+        queryKey: ['workspace-clients', { workspaceId: Number(routeWorkspaceId) }],
+      })
+    },
+    { wait: 500, leading: false, trailing: true, onError: () => undefined },
+  )
   useEffect(() => {
     if (data.status !== 'ok') return
     const events = new EventSource(`/workspaces/${encodeURIComponent(routeWorkspaceId)}/clients/events`)
-    const refresh = () => { void router.invalidate() }
+    // QUERY-28 (UNBLOCK-D3): SSE refreshes only this workspace's clients query
+    // (object-subset prefix match in query-core 5.108.7 partialMatchKey: every
+    // key in the filter object must match, extra key fields ignored). Loader,
+    // shell and router-owned data untouched; transport unchanged.
+    const refresh = () => { void throttledRefresh() }
     events.addEventListener('client.changed', refresh)
     events.addEventListener('resync', refresh)
     return () => events.close()
-  }, [data.status, router, routeWorkspaceId])
+  }, [data.status, throttledRefresh, routeWorkspaceId])
   const locale: Locale = rootData?.shell?.user?.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
   const [builderField, setBuilderField] = useState(search.filter_field ?? 'displayName')
@@ -284,16 +381,173 @@ function WorkspaceClientsPage() {
   const [columns, setColumns] = useState<Pick<ListViewsContext, 'visible' | 'order'> | null>(
     saved?.status === 'ok' ? saved.views : null,
   )
+  const navigate = Route.useNavigate()
+  const dateFormat = new Intl.DateTimeFormat(locale === 'es' ? 'es' : 'en-US', {
+    dateStyle: 'medium',
+  })
+  const formatDate = (value: string) => {
+    if (!value) return labels.emptyValue
+    const parsed = new Date(value)
+    return Number.isNaN(parsed.getTime()) ? value : dateFormat.format(parsed)
+  }
+  const blank = (value: string) => (value.trim() === '' ? labels.emptyValue : value)
+  // Facets are values-only: without the matching read permission Go degrades
+  // custom fields/choices to empty (never an error), so the builder falls
+  // back to builtin fields and a plain value input — no empty facet dropdown.
+  const customFields: FilterFieldDef[] = (data.status === 'ok' ? data.clients.fields : []).map((field: ClientField) => ({
+    key: field.id,
+    label: field.label,
+    kind: field.type,
+    choices: field.choices.map((choice) => ({ value: choice.value, label: choice.label })),
+  }))
+  const columnDefs: { key: string; label: string; render: (client: ClientItem) => string }[] = [
+    { key: 'displayName', label: labels.displayName, render: (client) => client.displayName },
+    { key: 'id', label: 'ID', render: (client) => client.id },
+    { key: 'email', label: labels.email, render: (client) => blank(client.email) },
+    { key: 'phone', label: labels.phone, render: (client) => blank(client.phone) },
+    { key: 'notes', label: labels.notes, render: (client) => blank(client.notes) },
+    { key: 'createdAt', label: labels.createdAt, render: (client) => formatDate(client.createdAt) },
+    { key: 'updatedAt', label: labels.updatedAt, render: (client) => formatDate(client.updatedAt) },
+    ...customFields.map((field) => ({
+      key: field.key,
+      label: field.label,
+      render: (client: ClientItem) => {
+        const raw = client.customValues[field.key] ?? ''
+        if (field.kind === 'yes_no' && raw !== '') return raw === 'true' ? labels.yes : labels.no
+        return blank(raw)
+      },
+    })),
+  ]
+  // Column visibility/order prefs are applied before the table (Go saved
+  // views own them via ListViewSwitcher onColumns), so every column handed
+  // to the table is visible — same pre-filter as the hand-built table.
+  const shownColumns = columnDefs
+    .filter((column) => columns?.visible?.[column.key] ?? true)
+    .sort((a, b) => {
+      const order = columns?.order ?? []
+      const ai = order.indexOf(a.key)
+      const bi = order.indexOf(b.key)
+      return (ai < 0 ? order.length : ai) - (bi < 0 ? order.length : bi)
+    })
+  const globalFilterKeys = new Set([
+    'displayName',
+    'email',
+    'phone',
+    'notes',
+    ...customFields.filter((field) => field.kind === 'text').map((field) => field.key),
+  ])
+  const tableColumns: ColumnDef<ServerTableFeatures, ClientItem>[] = shownColumns.map((column) => ({
+    id: column.key,
+    header: column.label,
+    accessorFn: (client: ClientItem) =>
+      column.key === 'displayName'
+        ? client.displayName
+        : column.key === 'email'
+          ? client.email
+          : column.key === 'phone'
+            ? client.phone
+            : column.key === 'notes'
+              ? client.notes
+              : column.key === 'createdAt'
+                ? client.createdAt
+                : column.key === 'updatedAt'
+                  ? client.updatedAt
+                  : column.key === 'id'
+                    ? client.id
+                    : (client.customValues[column.key] ?? ''),
+    enableSorting: column.key !== 'id',
+    enableColumnFilter: column.key !== 'id',
+    enableGlobalFilter: globalFilterKeys.has(column.key),
+    cell: ({ row }) => column.render(row.original),
+  }))
+  const seededSorting = sortingFromSearch(search, [...SORTABLE_CLIENT_KEYS, ...customFields.map((field) => field.key)])
+  const seededColumnFilters = columnFiltersFromSearch(search)
+  const seededPagination: PaginationState = {
+    pageIndex: data.status === 'ok' ? Math.max(0, data.clients.page - 1) : Math.max(0, (search.page ?? 1) - 1),
+    // Go limit is 1..100 (default 50); no Infinity/"all rows" spelling here.
+    pageSize: search.limit ?? (data.status === 'ok' ? data.clients.limit : 50),
+  }
+  // State is seeded from URL search and synced back to the same params.
+  // Native <a> sort/pagination links and GET filter forms stay primary
+  // (no-JS); these handlers are the programmatic sync-back path.
+  const syncSearch = (patch: Partial<ClientsSearch>) => {
+    void navigate({ replace: true, search: (prev: ClientsSearch) => ({ ...prev, ...patch }) })
+  }
+  // FORM-29 pilot (UNBLOCK-R10): the q search GET form is JS-enhanced with
+  // react-form, but keeps method="get" action={pagePath} + hidden carry-over
+  // inputs, so no-JS submit still navigates natively. With JS, handleSubmit
+  // writes the same state to URL search via navigate() (push, like a native
+  // GET): q set/emptied, page reset. Back/forward then restores filters from
+  // the URL, and the effect below re-seeds the field from search.q.
+  const searchForm = useAppForm({
+    defaultValues: { q: search.q ?? '' },
+    onSubmit: async ({ value }) => {
+      void navigate({
+        search: (prev: ClientsSearch) => ({
+          ...prev,
+          q: value.q !== '' ? value.q : undefined,
+          page: undefined,
+        }),
+      })
+    },
+  })
+  useEffect(() => {
+    // Only URL-driven q changes (back/forward, links, submit) land here;
+    // typing changes form state alone, so this never clobbers typing.
+    searchForm.setFieldValue('q', search.q ?? '')
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- searchForm identity is stable; q is the trigger
+  }, [search.q])
+  const onSearchSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    void searchForm.handleSubmit()
+  }
+  const table = useServerTable({
+    columns: tableColumns,
+    data: data.status === 'ok' ? data.clients.clients : [],
+    rowCount: data.status === 'ok' ? data.clients.total : 0,
+    sorting: seededSorting,
+    columnFilters: seededColumnFilters,
+    globalFilter: search.q || undefined,
+    pagination: seededPagination,
+    onSortingChange: (next) => {
+      const first = next[0]
+      syncSearch({
+        sort: first ? first.id : undefined,
+        order: first ? (first.desc ? 'desc' : 'asc') : undefined,
+        page: undefined,
+      })
+    },
+    onColumnFiltersChange: (next) => {
+      const raws = next
+        .filter((filter) => typeof filter.value === 'string' && filter.value !== '')
+        .map((filter) => `${filter.id}:${filter.value as string}`)
+        .slice(0, 20)
+      syncSearch({ filter: raws.length > 0 ? raws : undefined, page: undefined })
+    },
+    onGlobalFilterChange: (next) => {
+      syncSearch({ q: typeof next === 'string' && next !== '' ? next : undefined, page: undefined })
+    },
+    onPaginationChange: (next) => {
+      syncSearch({
+        // buildParams omits page ≤ 1 natively; keep that byte-encoding.
+        page: next.pageIndex > 0 ? next.pageIndex + 1 : undefined,
+        limit: Number.isFinite(next.pageSize) ? next.pageSize : undefined,
+      })
+    },
+  })
 
+  // Reachable despite the layout beforeLoad redirect: the shell check runs
+  // before this page's own query, so a session that expires or is revoked
+  // in between (or a denied workspace for the branch below) lands here.
   if (data.status === 'signed-out') {
     return (
       <main>
         <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
         <p className="mt-2">
           {labels.homeSignedOutBody}{' '}
-          <a className="text-primary underline underline-offset-4 hover:text-primary/80" href="/">
+          <Link className="text-primary underline underline-offset-4 hover:text-primary/80" to="/">
             {labels.home}
-          </a>
+          </Link>
         </p>
       </main>
     )
@@ -318,15 +572,6 @@ function WorkspaceClientsPage() {
   const filters = context.filters
   const hasFilters = filters.length > 0
   const archived = context.archived
-  const dateFormat = new Intl.DateTimeFormat(locale === 'es' ? 'es' : 'en-US', {
-    dateStyle: 'medium',
-  })
-  const formatDate = (value: string) => {
-    if (!value) return labels.emptyValue
-    const parsed = new Date(value)
-    return Number.isNaN(parsed.getTime()) ? value : dateFormat.format(parsed)
-  }
-  const blank = (value: string) => (value.trim() === '' ? labels.emptyValue : value)
 
   const builtinFields: FilterFieldDef[] = [
     { key: 'displayName', label: labels.displayName, kind: 'text', choices: [] },
@@ -336,16 +581,19 @@ function WorkspaceClientsPage() {
     { key: 'createdAt', label: labels.createdAt, kind: 'date', choices: [] },
     { key: 'updatedAt', label: labels.updatedAt, kind: 'date', choices: [] },
   ]
-  const customFields: FilterFieldDef[] = context.fields.map((field: ClientField) => ({
-    key: field.id,
-    label: field.label,
-    kind: field.type,
-    choices: field.choices.map((choice) => ({ value: choice.value, label: choice.label })),
-  }))
   const filterFields = [...builtinFields, ...customFields]
   const selectedField = filterFields.find((field) => field.key === builderField) ?? builtinFields[0]
   const selectedOps = opsForKind(selectedField.kind)
   const effectiveOp = selectedOps.includes(builderOp) ? builderOp : selectedOps[0]
+  // Facet counts (exclude-self-filter over the full filtered set): a
+  // present dimension suffixes its options with ` (count)`; an absent
+  // dimension (degraded response) keeps today's values-only options.
+  // The custom-field "" bucket is the unset count for that field.
+  const facetEntries = (dim: string) => context.facets?.[dim]
+  const facetCount = (dim: string, value: string) => facetEntries(dim)?.find((entry) => entry.value === value)?.count
+  const withFacetCount = (dim: string, value: string, label: string) =>
+    facetEntries(dim) ? `${label} (${facetCount(dim, value) ?? 0})` : label
+  const selectedUnsetCount = facetCount(selectedField.key, '')
   const opLabel = (op: string) =>
     op === 'contains'
       ? labels.opContains
@@ -377,32 +625,6 @@ function WorkspaceClientsPage() {
     return filter.value
   }
 
-  const columnDefs: { key: string; label: string; render: (client: (typeof context.clients)[number]) => string }[] = [
-    { key: 'displayName', label: labels.displayName, render: (client) => client.displayName },
-    { key: 'id', label: 'ID', render: (client) => client.id },
-    { key: 'email', label: labels.email, render: (client) => blank(client.email) },
-    { key: 'phone', label: labels.phone, render: (client) => blank(client.phone) },
-    { key: 'notes', label: labels.notes, render: (client) => blank(client.notes) },
-    { key: 'createdAt', label: labels.createdAt, render: (client) => formatDate(client.createdAt) },
-    { key: 'updatedAt', label: labels.updatedAt, render: (client) => formatDate(client.updatedAt) },
-    ...customFields.map((field) => ({
-      key: field.key,
-      label: field.label,
-      render: (client: (typeof context.clients)[number]) => {
-        const raw = client.customValues[field.key] ?? ''
-        if (field.kind === 'yes_no' && raw !== '') return raw === 'true' ? labels.yes : labels.no
-        return blank(raw)
-      },
-    })),
-  ]
-  const shownColumns = columnDefs
-    .filter((column) => columns?.visible?.[column.key] ?? true)
-    .sort((a, b) => {
-      const order = columns?.order ?? []
-      const ai = order.indexOf(a.key)
-      const bi = order.indexOf(b.key)
-      return (ai < 0 ? order.length : ai) - (bi < 0 ? order.length : bi)
-    })
 
   function onAddFilter(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -415,6 +637,10 @@ function WorkspaceClientsPage() {
     }
     const value = String(form.get('filter_value') ?? '').trim()
     const valueTo = String(form.get('filter_value_to') ?? '').trim()
+    // "Not set" facet option: equals:"" means is_empty for choice/yes-no.
+    const unsetSelection =
+      op === 'equals' && !value && (field.kind === 'single_choice' || field.kind === 'yes_no')
+    const submittedOp = unsetSelection ? 'is_empty' : op
     let filterValue = value
     if (op === 'between') {
       if (!value || !valueTo) {
@@ -422,15 +648,15 @@ function WorkspaceClientsPage() {
         return
       }
       filterValue = `${value},${valueTo}`
-    } else if (op !== 'is_empty' && !value) {
+    } else if (op !== 'is_empty' && !value && !unsetSelection) {
       setBuilderError(labels.value)
       return
     }
-    if (op === 'is_empty') filterValue = ''
+    if (submittedOp === 'is_empty') filterValue = ''
     if (filterValue && (field.key === 'createdAt' || field.key === 'updatedAt')) {
       filterValue = filterValue.split(',').map((date) => `${date}T00:00:00Z`).join(',')
     }
-    const next = [...(search.filter ?? []), `${field.key}:${op}:${filterValue}`]
+    const next = [...(search.filter ?? []), `${field.key}:${submittedOp}:${filterValue}`]
     if (next.length > 20) {
       setBuilderError(labels.value)
       return
@@ -493,20 +719,24 @@ function WorkspaceClientsPage() {
           <form
             method="get"
             action={pagePath}
+            onSubmit={onSearchSubmit}
             className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-end"
           >
+            <searchForm.AppForm>
             <div>
-              <label htmlFor="client-search" className="block font-medium">
-                {labels.search}
-              </label>
-              <Input
-                id="client-search"
-                name="q"
-                type="search"
-                defaultValue={search.q ?? ''}
-                placeholder={labels.searchPlaceholder}
-                className="mt-1 min-h-11 w-full sm:w-auto"
-              />
+              <searchForm.AppField name="q">
+                {(field) => (
+                  <field.TextField
+                    id="client-search"
+                    name="q"
+                    type="search"
+                    placeholder={labels.searchPlaceholder}
+                    label={labels.search}
+                    labelClassName="block font-medium"
+                    className="mt-1 min-h-11 w-full sm:w-auto"
+                  />
+                )}
+              </searchForm.AppField>
             </div>
             <div>
               <span id="client-archived-label" className="block font-medium">
@@ -527,7 +757,11 @@ function WorkspaceClientsPage() {
                     aria-current={archived === value ? 'true' : undefined}
                   >
                     {label}
-                    {value === 'archived' && context.archivedCount > 0 ? ` (${context.archivedCount})` : ''}
+                    {facetEntries('archived')
+                      ? ` (${value === 'all' ? (facetEntries('archived')?.reduce((sum, entry) => sum + entry.count, 0) ?? 0) : (facetCount('archived', value) ?? 0)})`
+                      : value === 'archived' && context.archivedCount > 0
+                        ? ` (${context.archivedCount})`
+                        : ''}
                   </a>
                 ))}
               </div>
@@ -548,6 +782,7 @@ function WorkspaceClientsPage() {
                 {labels.clearFilters}
               </a>
             ) : null}
+            </searchForm.AppForm>
           </form>
 
           {archived === 'archived' ? <p className="text-sm opacity-80">{labels.viewingArchived}</p> : null}
@@ -664,16 +899,22 @@ function WorkspaceClientsPage() {
                 </label>
                 {selectedField.kind === 'yes_no' && effectiveOp === 'equals' ? (
                   <NativeSelect id="filter-value" name="filter_value" className="mt-1 min-h-11 w-full sm:w-auto" defaultValue={search.filter_value ?? 'true'}>
-                    <option value="true">{labels.yes}</option>
-                    <option value="false">{labels.no}</option>
+                    <option value="true">{withFacetCount(selectedField.key, 'true', labels.yes)}</option>
+                    <option value="false">{withFacetCount(selectedField.key, 'false', labels.no)}</option>
+                    {selectedUnsetCount !== undefined ? (
+                      <option value="">{`${labels.notSet} (${selectedUnsetCount})`}</option>
+                    ) : null}
                   </NativeSelect>
-                ) : selectedField.kind === 'single_choice' && effectiveOp === 'equals' ? (
+                ) : selectedField.kind === 'single_choice' && effectiveOp === 'equals' && selectedField.choices.length > 0 ? (
                   <NativeSelect id="filter-value" name="filter_value" className="mt-1 min-h-11 w-full sm:w-auto" defaultValue={search.filter_value ?? selectedField.choices[0]?.value ?? ''}>
                     {selectedField.choices.map((choice) => (
                       <option key={choice.value} value={choice.value}>
-                        {choice.label}
+                        {withFacetCount(selectedField.key, choice.value, choice.label)}
                       </option>
                     ))}
+                    {selectedUnsetCount !== undefined ? (
+                      <option value="">{`${labels.notSet} (${selectedUnsetCount})`}</option>
+                    ) : null}
                   </NativeSelect>
                 ) : (
                   <Input
@@ -748,14 +989,17 @@ function WorkspaceClientsPage() {
               <table className="w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr:not(:last-child)]:border-b [&_tr]:border-border" aria-label={labels.title}>
                 <thead>
                   <tr>
-                    {shownColumns.map((column) => {
-                      const active = search.sort === column.key
+                    {table.getHeaderGroups()[0]?.headers.map((header) => {
+                      const active = search.sort === header.column.id
                       const direction = active ? (search.order === 'desc' ? 'descending' : 'ascending') : undefined
+                      const label = String(header.column.columnDef.header ?? header.column.id)
                       return (
-                        <th key={column.key} aria-sort={direction}>
-                          {column.key === 'id' ? column.label : (
-                            <a href={sortHref(pagePath, search, column.key)} aria-label={labels.sortBy.replace('{name}', column.label)}>
-                              {column.label}
+                        <th key={header.id} aria-sort={direction}>
+                          {header.column.id === 'id' ? (
+                            <table.FlexRender header={header} />
+                          ) : (
+                            <a href={sortHref(pagePath, search, header.column.id)} aria-label={labels.sortBy.replace('{name}', label)}>
+                              <table.FlexRender header={header} />
                               {active ? (search.order === 'desc' ? ' ↓' : ' ↑') : ''}
                             </a>
                           )}
@@ -765,24 +1009,27 @@ function WorkspaceClientsPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {context.clients.map((client) => (
-                    <tr key={client.id}>
-                      {shownColumns.map((column, index) => (
-                        <td key={column.key}>
-                          {index === 0 ? (
-                            <a className="text-primary underline underline-offset-4 hover:text-primary/80" href={`${base}/clients/${client.id}`}>
-                              {column.render(client)}
-                            </a>
-                          ) : (
-                            column.render(client)
-                          )}
-                          {index === 0 && client.archivedAt ? (
-                            <span className={badgeVariants({ variant: 'outline', className: 'ml-2' })}>{labels.archived}</span>
-                          ) : null}
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
+                  {table.getRowModel().rows.map((row) => {
+                    const client = row.original
+                    return (
+                      <tr key={client.id}>
+                        {row.getAllCells().map((cell, index) => (
+                          <td key={cell.id}>
+                            {index === 0 ? (
+                              <a className="text-primary underline underline-offset-4 hover:text-primary/80" href={`${base}/clients/${client.id}`}>
+                                <table.FlexRender cell={cell} />
+                              </a>
+                            ) : (
+                              <table.FlexRender cell={cell} />
+                            )}
+                            {index === 0 && client.archivedAt ? (
+                              <span className={badgeVariants({ variant: 'outline', className: 'ml-2' })}>{labels.archived}</span>
+                            ) : null}
+                          </td>
+                        ))}
+                      </tr>
+                    )
+                  })}
                 </tbody>
               </table>
             </div>

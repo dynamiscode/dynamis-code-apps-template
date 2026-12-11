@@ -1,22 +1,23 @@
-import { NativeSelect } from '../../../components/ui/native-select'
 import { alertVariants } from '../../../components/ui/alert'
-import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { createFileRoute, getRouteApi, Link, redirect, useRouter } from '@tanstack/react-router'
+import { useQuery } from '@tanstack/react-query'
+import { useSelector } from '@tanstack/react-form'
+import { z } from 'zod'
 import { Button, buttonVariants } from '../../../components/ui/button'
-import { Input } from '../../../components/ui/input'
+import { useAppForm } from '../../../lib/app-form'
 import {
   bookWorkspaceScheduling,
   createWorkspaceSchedulingResource,
-  loadWorkspaceScheduling,
   moveWorkspaceSchedulingBooking,
   setWorkspaceSchedulingBookingEngagement,
   setWorkspaceSchedulingBookingStatus,
   updateWorkspaceSchedulingHours,
   updateWorkspaceSchedulingResource,
   updateWorkspaceSchedulingTimeZone,
+  workspaceSchedulingOptions,
 } from '../../../server/scheduling'
 import type {
-  SchedulingResource,
   SchedulingWorkingHours,
   WorkspaceSchedulingContext,
 } from '../../../server/private-ui-types'
@@ -102,30 +103,68 @@ const LABELS: Record<Locale, Record<string, string>> = {
 
 const rootApi = getRouteApi('__root__')
 
+function RoutePending() {
+  return (
+    <div aria-busy="true" className="mx-auto max-w-xl p-6">
+      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <span className="sr-only">Loading…</span>
+    </div>
+  )
+}
+
+function RouteError({ error, reset }: { error: unknown; reset?: () => void }) {
+  const message = error instanceof Error && error.message ? error.message : 'Unable to load this page. Please try again.'
+  return (
+    <div role="alert" className="mx-auto max-w-xl p-6">
+      <h1 className="text-2xl font-bold">Something went wrong</h1>
+      <p className="mt-2">{message}</p>
+      {reset ? (
+        <button type="button" className={`mt-4 ${buttonVariants()}`} onClick={reset}>
+          Try again
+        </button>
+      ) : null}
+    </div>
+  )
+}
+
 export const Route = createFileRoute('/workspaces/$workspaceId/scheduling')({
   server: { handlers: { POST: ({ request, params }) => handleSchedulingCreate(request, params.workspaceId) } },
-  validateSearch: (search: Record<string, unknown>): { saved?: string } => ({ saved: search.saved === '1' ? '1' : undefined }),
+  validateSearch: z.object({ saved: z.literal('1').optional().catch(undefined).prefault(undefined) }),
   head: () => ({ meta: [{ title: 'Bookable resources' }] }),
-  loader: ({ params }) => {
+  loader: async ({ params, context }) => {
     const workspaceId = Number(params.workspaceId)
     const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`
-    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return Promise.resolve({ status: 'denied' as const })
-    return loadWorkspaceScheduling({ data: { workspaceId } }).then((result) => {
-      if (result.status === 'signed-out') {
-        throw redirect({ href: `/login?return_to=${encodeURIComponent(returnTo)}` })
-      }
-      return result
-    })
+    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return { status: 'denied' as const }
+    // QUERY-17: scheduling is critical page data, so await (no .catch noop);
+    // a failed load propagates to the error boundary as before.
+    const result = await context.queryClient.query(workspaceSchedulingOptions({ workspaceId }))
+    if (result.status === 'signed-out') {
+      throw redirect({ href: `/login?return_to=${encodeURIComponent(returnTo)}` })
+    }
+    return result
   },
+  pendingComponent: RoutePending,
+  errorComponent: RouteError,
   component: SchedulingPage,
 })
 
 type HoursRow = { weekday: string; start: string; end: string }
 
 function SchedulingPage() {
-  const data = Route.useLoaderData()
+  const loaderData = Route.useLoaderData()
   const params = Route.useParams()
   const search = Route.useSearch()
+  // QUERY-08 (this route): same options the loader prefetched, so the
+  // dehydrated cache entry renders identically; loader data is only the
+  // pre-hydration fallback. Search params stay the source of truth above.
+  // Invalid workspace ids never fetch (loader returns denied pre-fetch).
+  const workspaceIdNum = Number(params.workspaceId)
+  const { data: queryData } = useQuery({
+    ...workspaceSchedulingOptions({ workspaceId: workspaceIdNum }),
+    enabled: Number.isInteger(workspaceIdNum) && workspaceIdNum > 0,
+  })
+  const data = queryData ?? loaderData
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
@@ -135,19 +174,6 @@ function SchedulingPage() {
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(search.saved ? labels.saved : null)
-  const [zoneDraft, setZoneDraft] = useState(data.status === 'ok' ? data.context.timeZone : '')
-  const [createName, setCreateName] = useState('')
-  const [createUser, setCreateUser] = useState('')
-  const [targetId, setTargetId] = useState('')
-  const [targetName, setTargetName] = useState('')
-  const [targetUser, setTargetUser] = useState('')
-  const [bookingEntry, setBookingEntry] = useState<Record<string, string>>({})
-  const [bookingStart, setBookingStart] = useState<Record<string, string>>({})
-  const [bookingEngagement, setBookingEngagement] = useState<Record<string, string>>({})
-  const [moveStart, setMoveStart] = useState<Record<string, string>>({})
-  const [editName, setEditName] = useState<Record<string, string>>({})
-  const [editUser, setEditUser] = useState<Record<string, string>>({})
-  const [engagementChoice, setEngagementChoice] = useState<Record<string, string>>({})
 
   useEffect(() => { if (error) errorRef.current?.focus() }, [error])
 
@@ -155,8 +181,40 @@ function SchedulingPage() {
   const workspaceId = context ? context.workspaceId : Number(params.workspaceId)
   const csrf = data.status === 'ok' ? (data.csrf ?? '') : ''
 
+  const zoneForm = useAppForm({
+    defaultValues: { timeZone: data.status === 'ok' ? data.context.timeZone : '' },
+    onSubmit: async ({ value }) => {
+      await run('zone', () => updateWorkspaceSchedulingTimeZone({ data: { workspaceId, body: { timeZone: value.timeZone }, csrf } }))
+    },
+  })
+  const createForm = useAppForm({
+    defaultValues: { name: '', userId: '' },
+    onSubmit: async ({ value }) => {
+      await run('create', () =>
+        createWorkspaceSchedulingResource({
+          data: { workspaceId, body: { name: value.name, userId: value.userId === '' ? null : value.userId }, csrf },
+        }),
+      )
+    },
+  })
+  const targetForm = useAppForm({
+    defaultValues: { resourceId: '', name: '', userId: '' },
+    onSubmit: async ({ value }) => {
+      await run('target', () =>
+        updateWorkspaceSchedulingResource({
+          data: {
+            workspaceId,
+            resourceId: value.resourceId.trim(),
+            body: { name: value.name, userId: value.userId === '' ? null : value.userId },
+            csrf,
+          },
+        }),
+      )
+    },
+  })
+
   useEffect(() => {
-    if (context) setZoneDraft(context.timeZone)
+    if (context) zoneForm.setFieldValue('timeZone', context.timeZone)
   }, [context?.timeZone])
   useEffect(() => { setError(null); setNotice(search.saved ? labels.saved : null) }, [workspaceId, search.saved, labels.saved])
 
@@ -227,113 +285,27 @@ function SchedulingPage() {
   }
 
   const fieldClass = 'mt-1 min-h-11 w-full max-w-md'
-  const selectClass = 'mt-1 min-h-11 w-full max-w-md'
 
-  const userSelect = (props: { id: string; value: string; onChange: (value: string) => void }) => (
-    <div>
-      <label htmlFor={props.id} className="mt-1 block font-medium">{labels.user}</label>
-      <NativeSelect id={props.id} name="user_id" value={props.value} onChange={(e) => props.onChange(e.target.value)} className={selectClass}>
-        <option value="">{labels.noUser}</option>
-        {members.map((member) => (
-          <option key={member.id} value={member.id}>{member.email}</option>
-        ))}
-      </NativeSelect>
-    </div>
+  const memberOptions: ReactNode = (
+    <>
+      <option value="">{labels.noUser}</option>
+      {members.map((member) => (
+        <option key={member.id} value={member.id}>{member.email}</option>
+      ))}
+    </>
   )
-
-  const engagementSelect = (props: { id: string; value: string; onChange: (value: string) => void }) => (
-    <div>
-      <label htmlFor={props.id} className="mt-1 block font-medium">{labels.engagement}</label>
-      <NativeSelect id={props.id} name="engagement_id" value={props.value} onChange={(e) => props.onChange(e.target.value)} className={selectClass}>
-        <option value="">{labels.noEngagement}</option>
-        {engagements.map((option) => (
-          <option key={option.id} value={option.id}>{option.label}</option>
-        ))}
-      </NativeSelect>
-    </div>
+  const engagementOptions: ReactNode = (
+    <>
+      <option value="">{labels.noEngagement}</option>
+      {engagements.map((option) => (
+        <option key={option.id} value={option.id}>{option.label}</option>
+      ))}
+    </>
   )
-
-  const onZone = (event: FormEvent) => {
-    event.preventDefault()
-    void run('zone', () => updateWorkspaceSchedulingTimeZone({ data: { workspaceId, body: { timeZone: zoneDraft }, csrf } }))
-  }
-
-  const onCreate = (event: FormEvent) => {
-    event.preventDefault()
-    void run('create', () =>
-      createWorkspaceSchedulingResource({
-        data: { workspaceId, body: { name: createName, userId: createUser === '' ? null : createUser }, csrf },
-      }),
-    )
-  }
-
-  const onTarget = (event: FormEvent) => {
-    event.preventDefault()
-    void run('target', () =>
-      updateWorkspaceSchedulingResource({
-        data: {
-          workspaceId,
-          resourceId: targetId.trim(),
-          body: { name: targetName, userId: targetUser === '' ? null : targetUser },
-          csrf,
-        },
-      }),
-    )
-  }
-
-  const onBook = (event: FormEvent, resource: SchedulingResource) => {
-    event.preventDefault()
-    const entryId = bookingEntry[resource.id] ?? entries[0]?.id ?? ''
-    const engagementId = bookingEngagement[resource.id] ?? ''
-    void run(`book-${resource.id}`, () =>
-      bookWorkspaceScheduling({
-        data: {
-          workspaceId,
-          resourceId: resource.id,
-          body: { entryId, start: bookingStart[resource.id] ?? '', engagementId: engagementId === '' ? null : engagementId },
-          csrf,
-        },
-      }),
-    )
-  }
-
-  const onMove = (event: FormEvent, resourceId: string, bookingId: string, startInput: string) => {
-    event.preventDefault()
-    void run(`move-${bookingId}`, () =>
-      moveWorkspaceSchedulingBooking({
-        data: { workspaceId, resourceId, bookingId, body: { start: moveStart[bookingId] ?? startInput }, csrf },
-      }),
-    )
-  }
 
   const onStatus = (resourceId: string, bookingId: string, status: string) => {
     void run(`status-${bookingId}-${status}`, () =>
       setWorkspaceSchedulingBookingStatus({ data: { workspaceId, resourceId, bookingId, body: { status }, csrf } }),
-    )
-  }
-
-  const onEngagement = (event: FormEvent, bookingId: string, current: string) => {
-    event.preventDefault()
-    const choice = engagementChoice[bookingId] ?? current
-    void run(`engagement-${bookingId}`, () =>
-      setWorkspaceSchedulingBookingEngagement({
-        data: { workspaceId, bookingId, body: { engagementId: choice === '' ? null : choice }, csrf },
-      }),
-    )
-  }
-
-  const onEdit = (event: FormEvent, resource: SchedulingResource) => {
-    event.preventDefault()
-    const userId = editUser[resource.id] ?? resource.userId ?? ''
-    void run(`edit-${resource.id}`, () =>
-      updateWorkspaceSchedulingResource({
-        data: {
-          workspaceId,
-          resourceId: resource.id,
-          body: { name: editName[resource.id] ?? resource.name, userId: userId === '' ? null : userId },
-          csrf,
-        },
-      }),
     )
   }
 
@@ -370,17 +342,22 @@ function SchedulingPage() {
         <section aria-labelledby="scheduling-zone-title" className="rounded-lg border bg-card text-card-foreground shadow-xl max-w-xl">
           <div className="p-6">
             <h2 id="scheduling-zone-title" className="text-lg font-semibold">{labels.zone}</h2>
-            <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`} className="mt-4 flex flex-col gap-4" noValidate onSubmit={onZone}>
-              <input type="hidden" name="csrf" value={csrf} />
-              <input type="hidden" name="intent" value="zone" />
-              <div>
-                <label htmlFor="scheduling-zone" className="mt-1 block font-medium">{labels.zone}</label>
-                <Input
-                  id="scheduling-zone" name="time_zone" type="text" required autoComplete="off"
-                  value={zoneDraft} onChange={(e) => setZoneDraft(e.target.value)} className={fieldClass}
-                />
-              </div>
-              <Button type="submit" className="min-h-11 w-fit" disabled={busy !== null}>{labels.save}</Button>
+            <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`} className="mt-4 flex flex-col gap-4" noValidate onSubmit={(event) => { event.preventDefault(); void zoneForm.handleSubmit() }}>
+              <zoneForm.AppForm>
+                <input type="hidden" name="csrf" value={csrf} />
+                <input type="hidden" name="intent" value="zone" />
+                <div>
+                  <zoneForm.AppField name="timeZone">
+                    {(field) => (
+                      <field.TextField
+                        id="scheduling-zone" name="time_zone" type="text" required autoComplete="off"
+                        label={labels.zone} labelClassName="mt-1 block font-medium" className={fieldClass}
+                      />
+                    )}
+                  </zoneForm.AppField>
+                </div>
+                <zoneForm.SubmitButton className="min-h-11 w-fit" disabled={busy !== null}>{labels.save}</zoneForm.SubmitButton>
+              </zoneForm.AppForm>
             </form>
           </div>
         </section>
@@ -390,17 +367,33 @@ function SchedulingPage() {
         <section aria-labelledby="scheduling-create-title" className="rounded-lg border bg-card text-card-foreground shadow-xl max-w-xl">
           <div className="p-6">
             <h2 id="scheduling-create-title" className="text-lg font-semibold">{labels.create}</h2>
-            <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`} className="mt-4 flex flex-col gap-4" noValidate onSubmit={onCreate}>
-              <input type="hidden" name="csrf" value={csrf} />
-              <div>
-                <label htmlFor="scheduling-create-name" className="mt-1 block font-medium">{labels.name}</label>
-                <Input
-                  id="scheduling-create-name" name="name" type="text" required autoComplete="off"
-                  value={createName} onChange={(e) => setCreateName(e.target.value)} className={fieldClass}
-                />
-              </div>
-              {userSelect({ id: 'scheduling-create-user', value: createUser, onChange: setCreateUser })}
-              <Button type="submit" className="min-h-11 w-fit" disabled={busy !== null}>{labels.create}</Button>
+            <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`} className="mt-4 flex flex-col gap-4" noValidate onSubmit={(event) => { event.preventDefault(); void createForm.handleSubmit() }}>
+              <createForm.AppForm>
+                <input type="hidden" name="csrf" value={csrf} />
+                <div>
+                  <createForm.AppField name="name">
+                    {(field) => (
+                      <field.TextField
+                        id="scheduling-create-name" name="name" type="text" required autoComplete="off"
+                        label={labels.name} labelClassName="mt-1 block font-medium" className={fieldClass}
+                      />
+                    )}
+                  </createForm.AppField>
+                </div>
+                <div>
+                  <createForm.AppField name="userId">
+                    {(field) => (
+                      <field.NativeSelectField
+                        id="scheduling-create-user" name="user_id"
+                        label={labels.user} labelClassName="mt-1 block font-medium" className={fieldClass}
+                      >
+                        {memberOptions}
+                      </field.NativeSelectField>
+                    )}
+                  </createForm.AppField>
+                </div>
+                <createForm.SubmitButton className="min-h-11 w-fit" disabled={busy !== null}>{labels.create}</createForm.SubmitButton>
+              </createForm.AppForm>
             </form>
           </div>
         </section>
@@ -410,25 +403,44 @@ function SchedulingPage() {
         <section aria-labelledby="scheduling-target-title" className="rounded-lg border bg-card text-card-foreground shadow-xl max-w-xl">
           <div className="p-6">
             <h2 id="scheduling-target-title" className="text-lg font-semibold">{labels.edit}</h2>
-            <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`} className="mt-4 flex flex-col gap-4" noValidate onSubmit={onTarget}>
-              <input type="hidden" name="csrf" value={csrf} />
-              <input type="hidden" name="intent" value="edit" />
-              <div>
-                <label htmlFor="scheduling-target-id" className="mt-1 block font-medium">{`${labels.name} ID`}</label>
-                <Input
-                  id="scheduling-target-id" name="resource_id" type="text" required autoComplete="off"
-                  value={targetId} onChange={(e) => setTargetId(e.target.value)} className={fieldClass}
-                />
-              </div>
-              <div>
-                <label htmlFor="scheduling-target-name" className="mt-1 block font-medium">{labels.name}</label>
-                <Input
-                  id="scheduling-target-name" name="name" type="text" required autoComplete="off"
-                  value={targetName} onChange={(e) => setTargetName(e.target.value)} className={fieldClass}
-                />
-              </div>
-              {userSelect({ id: 'scheduling-target-user', value: targetUser, onChange: setTargetUser })}
-              <Button type="submit" className="min-h-11 w-fit" disabled={busy !== null}>{labels.save}</Button>
+            <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`} className="mt-4 flex flex-col gap-4" noValidate onSubmit={(event) => { event.preventDefault(); void targetForm.handleSubmit() }}>
+              <targetForm.AppForm>
+                <input type="hidden" name="csrf" value={csrf} />
+                <input type="hidden" name="intent" value="edit" />
+                <div>
+                  <targetForm.AppField name="resourceId">
+                    {(field) => (
+                      <field.TextField
+                        id="scheduling-target-id" name="resource_id" type="text" required autoComplete="off"
+                        label={`${labels.name} ID`} labelClassName="mt-1 block font-medium" className={fieldClass}
+                      />
+                    )}
+                  </targetForm.AppField>
+                </div>
+                <div>
+                  <targetForm.AppField name="name">
+                    {(field) => (
+                      <field.TextField
+                        id="scheduling-target-name" name="name" type="text" required autoComplete="off"
+                        label={labels.name} labelClassName="mt-1 block font-medium" className={fieldClass}
+                      />
+                    )}
+                  </targetForm.AppField>
+                </div>
+                <div>
+                  <targetForm.AppField name="userId">
+                    {(field) => (
+                      <field.NativeSelectField
+                        id="scheduling-target-user" name="user_id"
+                        label={labels.user} labelClassName="mt-1 block font-medium" className={fieldClass}
+                      >
+                        {memberOptions}
+                      </field.NativeSelectField>
+                    )}
+                  </targetForm.AppField>
+                </div>
+                <targetForm.SubmitButton className="min-h-11 w-fit" disabled={busy !== null}>{labels.save}</targetForm.SubmitButton>
+              </targetForm.AppForm>
             </form>
           </div>
         </section>
@@ -480,38 +492,32 @@ function SchedulingPage() {
                                 </p>
                               ) : null}
                               {booking.canMove && enabled ? (
-                                <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`} className="flex flex-wrap items-end gap-3" noValidate onSubmit={(e) => onMove(e, resource.id, booking.id, booking.startInput)}>
-                                  <input type="hidden" name="csrf" value={csrf} />
-                                  <input type="hidden" name="intent" value="move" />
-                                  <input type="hidden" name="resource_id" value={resource.id} />
-                                  <input type="hidden" name="booking_id" value={booking.id} />
-                                  <div>
-                                    <label htmlFor={`booking-start-${booking.id}`} className="block font-medium">
-                                      {`${labels.start} (${zone})`}
-                                    </label>
-                                    <Input
-                                      id={`booking-start-${booking.id}`} name="start" type="datetime-local" required
-                                      value={moveStart[booking.id] ?? booking.startInput}
-                                      onChange={(e) => setMoveStart((prev) => ({ ...prev, [booking.id]: e.target.value }))}
-                                      className="mt-1 min-h-11 w-full max-w-xs"
-                                    />
-                                  </div>
-                                  <Button type="submit" variant="secondary" size="sm" className="min-h-11" disabled={busy !== null}>{labels.move}</Button>
-                                  <a className={buttonVariants({ variant: 'secondary', size: 'sm', className: 'min-h-11' })} href={`/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`}>{labels.cancel}</a>
-                                </form>
+                                <MoveBookingForm
+                                  action={`/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`}
+                                  workspaceId={workspaceId}
+                                  workspaceIdParam={params.workspaceId}
+                                  csrf={csrf}
+                                  resourceId={resource.id}
+                                  bookingId={booking.id}
+                                  startInput={booking.startInput}
+                                  labels={labels}
+                                  zone={zone}
+                                  disabled={busy !== null}
+                                  onRun={run}
+                                />
                               ) : null}
                               {context.canUpdateBooking && context.canChangeEngagement && engagements.length > 0 && enabled ? (
-                                <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`} className="flex flex-wrap items-end gap-3" noValidate onSubmit={(e) => onEngagement(e, booking.id, booking.engagementId ?? '')}>
-                                  <input type="hidden" name="csrf" value={csrf} />
-                                  <input type="hidden" name="intent" value="engagement" />
-                                  <input type="hidden" name="booking_id" value={booking.id} />
-                                  {engagementSelect({
-                                    id: `booking-engagement-${booking.id}`,
-                                    value: engagementChoice[booking.id] ?? booking.engagementId ?? '',
-                                    onChange: (value) => setEngagementChoice((prev) => ({ ...prev, [booking.id]: value })),
-                                  })}
-                                  <Button type="submit" variant="secondary" size="sm" className="min-h-11" disabled={busy !== null}>{labels.save}</Button>
-                                </form>
+                                <LinkBookingForm
+                                  action={`/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`}
+                                  workspaceId={workspaceId}
+                                  csrf={csrf}
+                                  bookingId={booking.id}
+                                  initialEngagementId={booking.engagementId ?? ''}
+                                  engagementOptions={engagementOptions}
+                                  labels={labels}
+                                  disabled={busy !== null}
+                                  onRun={run}
+                                />
                               ) : null}
                               {booking.canStatus && enabled ? (
                                 <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`} className="flex flex-wrap gap-2" onSubmit={(event) => {
@@ -538,43 +544,21 @@ function SchedulingPage() {
                   {canCreateBooking ? (
                     <details>
                       <summary className={buttonVariants({ variant: 'secondary', size: 'sm', className: 'min-h-11 w-fit' })}>{labels.book}</summary>
-                      <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`} className="mt-4 flex flex-col gap-4" noValidate onSubmit={(e) => onBook(e, resource)}>
-                        <input type="hidden" name="csrf" value={csrf} />
-                        <input type="hidden" name="intent" value="book" />
-                        <input type="hidden" name="resource_id" value={resource.id} />
-                        <div>
-                          <label htmlFor={`booking-entry-${resource.id}`} className="mt-1 block font-medium">{labels.entry}</label>
-                          <NativeSelect
-                            id={`booking-entry-${resource.id}`} name="entry_id" required
-                            value={bookingEntry[resource.id] ?? entries[0]?.id ?? ''}
-                            onChange={(e) => setBookingEntry((prev) => ({ ...prev, [resource.id]: e.target.value }))}
-                            className={selectClass}
-                          >
-                            {entries.map((entry) => (
-                              <option key={entry.id} value={entry.id}>{entry.name}</option>
-                            ))}
-                          </NativeSelect>
-                        </div>
-                        {engagements.length > 0
-                          ? engagementSelect({
-                              id: `booking-new-engagement-${resource.id}`,
-                              value: bookingEngagement[resource.id] ?? '',
-                              onChange: (value) => setBookingEngagement((prev) => ({ ...prev, [resource.id]: value })),
-                            })
-                          : null}
-                        <div>
-                          <label htmlFor={`booking-new-start-${resource.id}`} className="mt-1 block font-medium">
-                            {`${labels.start} (${zone})`}
-                          </label>
-                          <Input
-                            id={`booking-new-start-${resource.id}`} name="start" type="datetime-local" required
-                            value={bookingStart[resource.id] ?? ''}
-                            onChange={(e) => setBookingStart((prev) => ({ ...prev, [resource.id]: e.target.value }))}
-                            className={fieldClass}
-                          />
-                        </div>
-                        <Button type="submit" className="min-h-11 w-fit" disabled={busy !== null}>{labels.book}</Button>
-                      </form>
+                      <BookEntryForm
+                        action={`/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`}
+                        workspaceId={workspaceId}
+                        csrf={csrf}
+                        resourceId={resource.id}
+                        initialEntryId={entries[0]?.id ?? ''}
+                        entryOptions={entries.map((entry) => (
+                          <option key={entry.id} value={entry.id}>{entry.name}</option>
+                        ))}
+                        engagementOptions={engagements.length > 0 ? engagementOptions : null}
+                        labels={labels}
+                        zone={zone}
+                        disabled={busy !== null}
+                        onRun={run}
+                      />
                     </details>
                   ) : null}
 
@@ -619,26 +603,18 @@ function SchedulingPage() {
                   {canUpdateResource ? (
                     <details>
                       <summary className={buttonVariants({ variant: 'secondary', size: 'sm', className: 'min-h-11 w-fit' })}>{labels.edit}</summary>
-                      <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`} className="mt-4 flex flex-col gap-4" noValidate onSubmit={(e) => onEdit(e, resource)}>
-                        <input type="hidden" name="csrf" value={csrf} />
-                        <input type="hidden" name="intent" value="edit" />
-                        <input type="hidden" name="resource_id" value={resource.id} />
-                        <div>
-                          <label htmlFor={`scheduling-edit-name-${resource.id}`} className="mt-1 block font-medium">{labels.name}</label>
-                          <Input
-                            id={`scheduling-edit-name-${resource.id}`} name="name" type="text" required autoComplete="off"
-                            value={editName[resource.id] ?? resource.name}
-                            onChange={(e) => setEditName((prev) => ({ ...prev, [resource.id]: e.target.value }))}
-                            className={fieldClass}
-                          />
-                        </div>
-                        {userSelect({
-                          id: `scheduling-edit-user-${resource.id}`,
-                          value: editUser[resource.id] ?? resource.userId ?? '',
-                          onChange: (value) => setEditUser((prev) => ({ ...prev, [resource.id]: value })),
-                        })}
-                        <Button type="submit" className="min-h-11 w-fit" disabled={busy !== null}>{labels.save}</Button>
-                      </form>
+                      <RenameResourceForm
+                        action={`/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`}
+                        workspaceId={workspaceId}
+                        csrf={csrf}
+                        resourceId={resource.id}
+                        initialName={resource.name}
+                        initialUserId={resource.userId ?? ''}
+                        memberOptions={memberOptions}
+                        labels={labels}
+                        disabled={busy !== null}
+                        onRun={run}
+                      />
                     </details>
                   ) : null}
                 </div>
@@ -651,6 +627,244 @@ function SchedulingPage() {
   )
 }
 
+type RunFn = (key: string, action: () => Promise<{ status: number; problem: { code?: string } | null }>) => Promise<void>
+
+function MoveBookingForm(props: {
+  action: string
+  workspaceId: number
+  workspaceIdParam: string
+  csrf: string
+  resourceId: string
+  bookingId: string
+  startInput: string
+  labels: Record<string, string>
+  zone: string
+  disabled: boolean
+  onRun: RunFn
+}) {
+  const { labels } = props
+  const form = useAppForm({
+    defaultValues: { start: props.startInput },
+    onSubmit: async ({ value }) => {
+      await props.onRun(`move-${props.bookingId}`, () =>
+        moveWorkspaceSchedulingBooking({
+          data: { workspaceId: props.workspaceId, resourceId: props.resourceId, bookingId: props.bookingId, body: { start: value.start }, csrf: props.csrf },
+        }),
+      )
+    },
+  })
+  return (
+    <form method="post" action={props.action} className="flex flex-wrap items-end gap-3" noValidate onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}>
+      <form.AppForm>
+        <input type="hidden" name="csrf" value={props.csrf} />
+        <input type="hidden" name="intent" value="move" />
+        <input type="hidden" name="resource_id" value={props.resourceId} />
+        <input type="hidden" name="booking_id" value={props.bookingId} />
+        <div>
+          <form.AppField name="start">
+            {(field) => (
+              <field.TextField
+                id={`booking-start-${props.bookingId}`} name="start" type="datetime-local" required
+                label={`${labels.start} (${props.zone})`} labelClassName="block font-medium"
+                className="mt-1 min-h-11 w-full max-w-xs"
+              />
+            )}
+          </form.AppField>
+        </div>
+        <form.SubmitButton variant="secondary" size="sm" className="min-h-11" disabled={props.disabled}>{labels.move}</form.SubmitButton>
+        <Link className={buttonVariants({ variant: 'secondary', size: 'sm', className: 'min-h-11' })} to="/workspaces/$workspaceId/scheduling" params={{ workspaceId: props.workspaceIdParam }}>{labels.cancel}</Link>
+      </form.AppForm>
+    </form>
+  )
+}
+
+function LinkBookingForm(props: {
+  action: string
+  workspaceId: number
+  csrf: string
+  bookingId: string
+  initialEngagementId: string
+  engagementOptions: ReactNode
+  labels: Record<string, string>
+  disabled: boolean
+  onRun: RunFn
+}) {
+  const { labels } = props
+  const form = useAppForm({
+    defaultValues: { engagementId: props.initialEngagementId },
+    onSubmit: async ({ value }) => {
+      await props.onRun(`engagement-${props.bookingId}`, () =>
+        setWorkspaceSchedulingBookingEngagement({
+          data: { workspaceId: props.workspaceId, bookingId: props.bookingId, body: { engagementId: value.engagementId === '' ? null : value.engagementId }, csrf: props.csrf },
+        }),
+      )
+    },
+  })
+  return (
+    <form method="post" action={props.action} className="flex flex-wrap items-end gap-3" noValidate onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}>
+      <form.AppForm>
+        <input type="hidden" name="csrf" value={props.csrf} />
+        <input type="hidden" name="intent" value="engagement" />
+        <input type="hidden" name="booking_id" value={props.bookingId} />
+        <div>
+          <form.AppField name="engagementId">
+            {(field) => (
+              <field.NativeSelectField
+                id={`booking-engagement-${props.bookingId}`} name="engagement_id"
+                label={labels.engagement} labelClassName="mt-1 block font-medium"
+                className="mt-1 min-h-11 w-full max-w-md"
+              >
+                {props.engagementOptions}
+              </field.NativeSelectField>
+            )}
+          </form.AppField>
+        </div>
+        <form.SubmitButton variant="secondary" size="sm" className="min-h-11" disabled={props.disabled}>{labels.save}</form.SubmitButton>
+      </form.AppForm>
+    </form>
+  )
+}
+
+function BookEntryForm(props: {
+  action: string
+  workspaceId: number
+  csrf: string
+  resourceId: string
+  initialEntryId: string
+  entryOptions: ReactNode
+  engagementOptions: ReactNode | null
+  labels: Record<string, string>
+  zone: string
+  disabled: boolean
+  onRun: RunFn
+}) {
+  const { labels } = props
+  const form = useAppForm({
+    defaultValues: { entryId: props.initialEntryId, engagementId: '', start: '' },
+    onSubmit: async ({ value }) => {
+      await props.onRun(`book-${props.resourceId}`, () =>
+        bookWorkspaceScheduling({
+          data: {
+            workspaceId: props.workspaceId,
+            resourceId: props.resourceId,
+            body: { entryId: value.entryId, start: value.start, engagementId: value.engagementId === '' ? null : value.engagementId },
+            csrf: props.csrf,
+          },
+        }),
+      )
+    },
+  })
+  const fieldClass = 'mt-1 min-h-11 w-full max-w-md'
+  return (
+    <form method="post" action={props.action} className="mt-4 flex flex-col gap-4" noValidate onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}>
+      <form.AppForm>
+        <input type="hidden" name="csrf" value={props.csrf} />
+        <input type="hidden" name="intent" value="book" />
+        <input type="hidden" name="resource_id" value={props.resourceId} />
+        <div>
+          <form.AppField name="entryId">
+            {(field) => (
+              <field.NativeSelectField
+                id={`booking-entry-${props.resourceId}`} name="entry_id" required
+                label={labels.entry} labelClassName="mt-1 block font-medium" className={fieldClass}
+              >
+                {props.entryOptions}
+              </field.NativeSelectField>
+            )}
+          </form.AppField>
+        </div>
+        {props.engagementOptions ? (
+          <div>
+            <form.AppField name="engagementId">
+              {(field) => (
+                <field.NativeSelectField
+                  id={`booking-new-engagement-${props.resourceId}`} name="engagement_id"
+                  label={labels.engagement} labelClassName="mt-1 block font-medium" className={fieldClass}
+                >
+                  {props.engagementOptions}
+                </field.NativeSelectField>
+              )}
+            </form.AppField>
+          </div>
+        ) : null}
+        <div>
+          <form.AppField name="start">
+            {(field) => (
+              <field.TextField
+                id={`booking-new-start-${props.resourceId}`} name="start" type="datetime-local" required
+                label={`${labels.start} (${props.zone})`} labelClassName="mt-1 block font-medium" className={fieldClass}
+              />
+            )}
+          </form.AppField>
+        </div>
+        <form.SubmitButton className="min-h-11 w-fit" disabled={props.disabled}>{labels.book}</form.SubmitButton>
+      </form.AppForm>
+    </form>
+  )
+}
+
+function RenameResourceForm(props: {
+  action: string
+  workspaceId: number
+  csrf: string
+  resourceId: string
+  initialName: string
+  initialUserId: string
+  memberOptions: ReactNode
+  labels: Record<string, string>
+  disabled: boolean
+  onRun: RunFn
+}) {
+  const { labels } = props
+  const form = useAppForm({
+    defaultValues: { name: props.initialName, userId: props.initialUserId },
+    onSubmit: async ({ value }) => {
+      await props.onRun(`edit-${props.resourceId}`, () =>
+        updateWorkspaceSchedulingResource({
+          data: {
+            workspaceId: props.workspaceId,
+            resourceId: props.resourceId,
+            body: { name: value.name, userId: value.userId === '' ? null : value.userId },
+            csrf: props.csrf,
+          },
+        }),
+      )
+    },
+  })
+  const fieldClass = 'mt-1 min-h-11 w-full max-w-md'
+  return (
+    <form method="post" action={props.action} className="mt-4 flex flex-col gap-4" noValidate onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}>
+      <form.AppForm>
+        <input type="hidden" name="csrf" value={props.csrf} />
+        <input type="hidden" name="intent" value="edit" />
+        <input type="hidden" name="resource_id" value={props.resourceId} />
+        <div>
+          <form.AppField name="name">
+            {(field) => (
+              <field.TextField
+                id={`scheduling-edit-name-${props.resourceId}`} name="name" type="text" required autoComplete="off"
+                label={labels.name} labelClassName="mt-1 block font-medium" className={fieldClass}
+              />
+            )}
+          </form.AppField>
+        </div>
+        <div>
+          <form.AppField name="userId">
+            {(field) => (
+              <field.NativeSelectField
+                id={`scheduling-edit-user-${props.resourceId}`} name="user_id"
+                label={labels.user} labelClassName="mt-1 block font-medium" className={fieldClass}
+              >
+                {props.memberOptions}
+              </field.NativeSelectField>
+            )}
+          </form.AppField>
+        </div>
+        <form.SubmitButton className="min-h-11 w-fit" disabled={props.disabled}>{labels.save}</form.SubmitButton>
+      </form.AppForm>
+    </form>
+  )
+}
 function HoursEditor(props: {
   resourceId: string
   action: string
@@ -658,15 +872,21 @@ function HoursEditor(props: {
   initial: SchedulingWorkingHours[]
   labels: Record<string, string>
   disabled: boolean
-  onSave: (rows: HoursRow[]) => void
+  onSave: (rows: HoursRow[]) => Promise<void>
 }) {
   const { labels } = props
-  const [rows, setRows] = useState<HoursRow[]>(() => [
-    ...props.initial.map((h) => ({ weekday: String(h.weekday), start: h.start, end: h.end })),
-    { weekday: '1', start: '', end: '' },
-  ])
-  const update = (index: number, patch: Partial<HoursRow>) =>
-    setRows((prev) => prev.map((row, i) => (i === index ? { ...row, ...patch } : row)))
+  const form = useAppForm({
+    defaultValues: {
+      rows: [
+        ...props.initial.map((h) => ({ weekday: String(h.weekday), start: h.start, end: h.end })),
+        { weekday: '1', start: '', end: '' },
+      ] as HoursRow[],
+    },
+    onSubmit: async ({ value }) => {
+      await props.onSave(value.rows)
+    },
+  })
+  const rows = useSelector(form.store, (state) => state.values.rows)
 
   return (
     <details>
@@ -678,47 +898,58 @@ function HoursEditor(props: {
         noValidate
         onSubmit={(event) => {
           event.preventDefault()
-          props.onSave(rows)
+          void form.handleSubmit()
         }}
       >
-        <input type="hidden" name="csrf" value={props.csrf} />
-        <input type="hidden" name="intent" value="hours" />
-        <input type="hidden" name="resource_id" value={props.resourceId} />
-        <p className="text-sm opacity-80">{labels.hoursHelp}</p>
-        {rows.map((row, index) => (
-          <fieldset key={index} className="flex flex-wrap gap-3 items-end">
-            <legend className="sr-only">{labels.range}</legend>
-            <div>
-              <label htmlFor={`scheduling-hours-${props.resourceId}-${index}-day`} className="block font-medium">{labels.day}</label>
-              <NativeSelect
-                id={`scheduling-hours-${props.resourceId}-${index}-day`} name="weekday"
-                value={row.weekday} onChange={(e) => update(index, { weekday: e.target.value })}
-                className="mt-1 min-h-11 w-full max-w-xs"
-              >
-                {[0, 1, 2, 3, 4, 5, 6].map((day) => (
-                  <option key={day} value={String(day)}>{labels[`day_${day}`]}</option>
-                ))}
-              </NativeSelect>
-            </div>
-            <div>
-              <label htmlFor={`scheduling-hours-${props.resourceId}-${index}-start`} className="block font-medium">{labels.start}</label>
-              <Input
-                id={`scheduling-hours-${props.resourceId}-${index}-start`} name="start" type="time"
-                value={row.start} onChange={(e) => update(index, { start: e.target.value })}
-                className="mt-1 min-h-11 w-full max-w-xs"
-              />
-            </div>
-            <div>
-              <label htmlFor={`scheduling-hours-${props.resourceId}-${index}-end`} className="block font-medium">{labels.end}</label>
-              <Input
-                id={`scheduling-hours-${props.resourceId}-${index}-end`} name="end" type="time"
-                value={row.end} onChange={(e) => update(index, { end: e.target.value })}
-                className="mt-1 min-h-11 w-full max-w-xs"
-              />
-            </div>
-          </fieldset>
-        ))}
-        <Button type="submit" className="min-h-11 w-fit" disabled={props.disabled}>{labels.save}</Button>
+        <form.AppForm>
+          <input type="hidden" name="csrf" value={props.csrf} />
+          <input type="hidden" name="intent" value="hours" />
+          <input type="hidden" name="resource_id" value={props.resourceId} />
+          <p className="text-sm opacity-80">{labels.hoursHelp}</p>
+          {rows.map((_row, index) => (
+            <fieldset key={index} className="flex flex-wrap gap-3 items-end">
+              <legend className="sr-only">{labels.range}</legend>
+              <div>
+                <form.AppField name={`rows[${index}].weekday`}>
+                  {(field) => (
+                    <field.NativeSelectField
+                      id={`scheduling-hours-${props.resourceId}-${index}-day`} name="weekday"
+                      label={labels.day} labelClassName="block font-medium"
+                      className="mt-1 min-h-11 w-full max-w-xs"
+                    >
+                      {[0, 1, 2, 3, 4, 5, 6].map((day) => (
+                        <option key={day} value={String(day)}>{labels[`day_${day}`]}</option>
+                      ))}
+                    </field.NativeSelectField>
+                  )}
+                </form.AppField>
+              </div>
+              <div>
+                <form.AppField name={`rows[${index}].start`}>
+                  {(field) => (
+                    <field.TextField
+                      id={`scheduling-hours-${props.resourceId}-${index}-start`} name="start" type="time"
+                      label={labels.start} labelClassName="block font-medium"
+                      className="mt-1 min-h-11 w-full max-w-xs"
+                    />
+                  )}
+                </form.AppField>
+              </div>
+              <div>
+                <form.AppField name={`rows[${index}].end`}>
+                  {(field) => (
+                    <field.TextField
+                      id={`scheduling-hours-${props.resourceId}-${index}-end`} name="end" type="time"
+                      label={labels.end} labelClassName="block font-medium"
+                      className="mt-1 min-h-11 w-full max-w-xs"
+                    />
+                  )}
+                </form.AppField>
+              </div>
+            </fieldset>
+          ))}
+          <form.SubmitButton className="min-h-11 w-fit" disabled={props.disabled}>{labels.save}</form.SubmitButton>
+        </form.AppForm>
       </form>
     </details>
   )

@@ -1,7 +1,8 @@
 import { createServerFn } from '@tanstack/react-start'
+import { queryOptions } from '@tanstack/react-query'
 import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type { OAuthAuthorizeContext, OAuthAuthorizeDecisionRequest, OAuthAuthorizeDecisionResult, Problem } from './private-ui-types'
-import { privateUIFetch, readProblem } from './private-ui'
+import { privateUIFetch, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type OAuthAuthorizeSearch = {
@@ -37,7 +38,7 @@ export const loadOAuthAuthorize = createServerFn({ method: 'GET' })
     const response = await privateUIFetch({
       path: `/_internal/ui/v1/oauth/authorize${query.size > 0 ? `?${query.toString()}` : ''}`,
       method: 'GET',
-      session: cookies['__Host-session'],
+      session: cookies[sessionCookieName],
       requestId: getRequestHeader('x-request-id'),
     })
     if (response.status === 401) {
@@ -54,9 +55,25 @@ export const loadOAuthAuthorize = createServerFn({ method: 'GET' })
     return {
       status: 'ok',
       context: (await response.json()) as OAuthAuthorizeContext,
-      csrf: cookies['__Host-csrf'] ?? null,
+      csrf: cookies[csrfCookieName] ?? null,
     }
   })
+
+// QUERY-07/14: shared key+fn for loader prefetch and component useQuery.
+// Pure peek: Go oauthAuthorizeContext only validates the request
+// (ValidateOAuthAuthorizeRequest) and lists eligible workspaces; the
+// decision POST is the sole writer. The only BFF side effect is the
+// idempotent session-cookie clear on 401. The validated search params are
+// the resource identity (and already travel in the URL and the returned
+// context.params payload), so the key carries them: a constant key could
+// flash the previous request's consent context across a param change.
+export function oauthAuthorizeOptions(search: OAuthAuthorizeSearch) {
+  return queryOptions({
+    staleTime: 0,
+    queryKey: ['oauth-authorize-check', search] as const,
+    queryFn: () => loadOAuthAuthorize({ data: search }),
+  })
+}
 
 export type DecideOAuthAuthorizeResult = { status: number; redirectUrl: string | null; problem: Problem | null }
 
@@ -71,7 +88,7 @@ export const decideOAuthAuthorize = createServerFn({ method: 'POST' })
     const response = await privateUIFetch({
       path: '/_internal/ui/v1/oauth/authorize',
       method: 'POST',
-      session: getCookies()['__Host-session'],
+      session: getCookies()[sessionCookieName],
       csrf,
       origin: getRequestHeader('origin'),
       requestId: getRequestHeader('x-request-id'),

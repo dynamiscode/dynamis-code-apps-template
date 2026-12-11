@@ -2,9 +2,14 @@ import { Button, buttonVariants } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
 import { NativeSelect } from '../../../../components/ui/native-select'
 import { Textarea } from '../../../../components/ui/textarea'
-import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react'
-import { createFileRoute, getRouteApi, redirect } from '@tanstack/react-router'
-import { createNewEngagement, handleNewEngagementPost, loadNewEngagement, type NewEngagementLoadResult } from '../../../../server/engagement-new'
+import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react'
+import { useSelector } from '@tanstack/react-form'
+import { createFileRoute, getRouteApi, redirect, useBlocker } from '@tanstack/react-router'
+import { useQuery, type QueryClient } from '@tanstack/react-query'
+import { z } from 'zod'
+import { useAsyncDebouncer } from '@tanstack/react-pacer'
+import { useAppForm } from '../../../../lib/app-form'
+import { createNewEngagement, handleNewEngagementPost, loadNewEngagement, newEngagementOptions, type NewEngagementLoadResult } from '../../../../server/engagement-new'
 import type { NewEngagementClientOption } from '../../../../server/private-ui-types'
 
 type Locale = 'en' | 'es'
@@ -68,28 +73,30 @@ type PickerState = {
   search: string
 }
 
+// catch+prefault: missing/invalid -> undefined (key always present, as manual validator).
+// page: string-only as manual (numeric input -> undefined), then positive integer.
+const textParam = z.string().min(1).optional().catch(undefined).prefault(undefined)
+const newEngagementSearchSchema = z.object({
+  client: textParam,
+  q: textParam,
+  page: z.string().transform((value) => Number(value)).pipe(z.number().int().positive()).optional().catch(undefined).prefault(undefined),
+})
+
 export const Route = createFileRoute('/workspaces/$workspaceId/engagements/new')({
   server: { handlers: { POST: ({ request, params }) => handleNewEngagementPost(request, params.workspaceId) } },
   head: () => ({ meta: [{ title: 'Create engagement' }] }),
-  validateSearch: (search: Record<string, unknown>): { client?: string; q?: string; page?: number } => {
-    const page = typeof search.page === 'string' ? Number(search.page) : undefined
-    return {
-      client: typeof search.client === 'string' && search.client ? search.client : undefined,
-      q: typeof search.q === 'string' && search.q ? search.q : undefined,
-      page: page !== undefined && Number.isInteger(page) && page > 0 ? page : undefined,
-    }
-  },
+  validateSearch: newEngagementSearchSchema,
   loaderDeps: ({ search }) => ({ client: search.client, q: search.q, page: search.page }),
-  loader: ({ params, deps }) => {
+  loader: async ({ params, deps, context }: { params: { workspaceId: string }; deps: { client?: string; q?: string; page?: number }; context: { queryClient: QueryClient } }) => {
     const workspaceId = Number(params.workspaceId)
     const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/engagements/new`
-    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return Promise.resolve({ status: 'denied' as const })
-    return loadNewEngagement({ data: { workspaceId, client: deps.client, q: deps.q, page: deps.page } }).then((result) => {
-      if (result.status === 'signed-out') {
-        throw redirect({ href: `/login?return_to=${encodeURIComponent(returnTo)}` })
-      }
-      return result
-    })
+    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return { status: 'denied' as const }
+    // QUERY-17: critical page data, await (no .catch noop); failure propagates to error boundary as before.
+    const result = await context.queryClient.query(newEngagementOptions({ workspaceId, client: deps.client, q: deps.q, page: deps.page }))
+    if (result.status === 'signed-out') {
+      throw redirect({ href: `/login?return_to=${encodeURIComponent(returnTo)}` })
+    }
+    return result
   },
   component: NewEngagementPage,
 })
@@ -97,8 +104,16 @@ export const Route = createFileRoute('/workspaces/$workspaceId/engagements/new')
 type FieldErrors = { name?: string; client?: string; stage?: string; notes?: string }
 
 function NewEngagementPage() {
-  const data = Route.useLoaderData()
+  const loaderData = Route.useLoaderData()
   const params = Route.useParams()
+  const search = Route.useSearch()
+  // QUERY-08 (this route): same options the loader prefetched; loader data is only pre-hydration fallback. Invalid ids never prefetched, never query them; loader-provided denied renders as before. Picker reloads below keep calling loadNewEngagement directly.
+  const routeWorkspaceId = Number(params.workspaceId)
+  const { data: queryData } = useQuery({
+    ...newEngagementOptions({ workspaceId: routeWorkspaceId, client: search.client, q: search.q, page: search.page }),
+    enabled: Number.isInteger(routeWorkspaceId) && routeWorkspaceId > 0,
+  })
+  const data = queryData ?? loaderData
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
@@ -107,10 +122,6 @@ function NewEngagementPage() {
   const nameRef = useRef<HTMLInputElement>(null)
 
   const initial = data.status === 'ok' ? data.context : null
-  const [name, setName] = useState('')
-  const [clientId, setClientId] = useState(initial?.selectedClient?.id ?? '')
-  const [stageId, setStageId] = useState('')
-  const [notes, setNotes] = useState('')
   const [picker, setPicker] = useState<PickerState>({
     clients: initial?.clients ?? [],
     total: initial?.total ?? 0,
@@ -118,7 +129,8 @@ function NewEngagementPage() {
     search: initial?.search ?? '',
   })
   const [pickerBusy, setPickerBusy] = useState(false)
-  const [busy, setBusy] = useState(false)
+  const pickerSeqRef = useRef(0)
+  const pickerAbortRef = useRef<AbortController | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>(
     initial?.invalidClient ? { client: labels.invalidClient } : {},
@@ -127,8 +139,62 @@ function NewEngagementPage() {
   const [enhanced, setEnhanced] = useState(false)
   const [submitted, setSubmitted] = useState(false)
 
-  const dirty = name !== '' || clientId !== '' || stageId !== '' || notes !== ''
+  const context = data.status === 'ok' ? data.context : null
+  const workspaceId = context ? context.workspaceId : Number(params.workspaceId)
+  const csrf = data.status === 'ok' ? (data.csrf ?? '') : ''
+  const workspacePath = `/workspaces/${encodeURIComponent(params.workspaceId)}`
+  const engagementsPath = `${workspacePath}/engagements`
+  const backHref = engagementsPath
+
+  const form = useAppForm({
+    defaultValues: { name: '', clientId: initial?.selectedClient?.id ?? '', stageId: '', notes: '' },
+    onSubmit: async ({ value }) => {
+      setError(null); setFieldErrors({}); setConfirmDiscard(false)
+      try {
+        const outcome = await createNewEngagement({
+          data: { workspaceId, csrf, body: value },
+        })
+        if ((outcome.status === 201 || outcome.status === 200) && outcome.result) {
+          setSubmitted(true)
+          const engagement = outcome.result.engagement
+          // Canonical detail route (DCS-421); a write-only create (empty id,
+          // concealed by Go) lands on the workspace home, matching the
+          // legacy 204 result destination.
+          window.location.href = engagement.id
+            ? `${engagementsPath}/${encodeURIComponent(engagement.id)}`
+            : workspacePath
+          return
+        }
+        if (outcome.problem) showProblem(outcome.problem.code, outcome.status, outcome.problem.fields)
+        else setError(labels.failure)
+      } catch {
+        setError(labels.failure)
+      }
+    },
+  })
+  const submitting = useSelector(form.store, (state) => state.isSubmitting)
+  // Busy spanned the whole JS submit, including the navigation after success.
+  const busy = submitting || submitted
+  const clientId = useSelector(form.store, (state) => state.values.clientId)
+  // FORM-15: values selector keeps the original dirty predicate exactly,
+  // including a preselected client alone counting as dirty.
+  const dirty = useSelector(form.store, (state) =>
+    state.values.name !== '' || state.values.clientId !== '' || state.values.stageId !== '' || state.values.notes !== '')
   const showDirtyWarning = dirty && !busy && !submitted
+  // ROUTER-37: block client-side nav while dirty, surfacing the same discard
+  // dialog. The native beforeunload effect below stays the document-nav guard
+  // (enableBeforeUnload:false); clean/busy/submitted keeps showDirtyWarning
+  // false, so clean and post-success navigation stay free.
+  const shouldBlockNav = useCallback(() => true, [])
+  const blocker = useBlocker({
+    shouldBlockFn: shouldBlockNav,
+    disabled: !showDirtyWarning,
+    enableBeforeUnload: false,
+    withResolver: true,
+  })
+  useEffect(() => {
+    if (blocker.status === 'blocked') setConfirmDiscard(true)
+  }, [blocker.status])
 
   useEffect(() => { setEnhanced(true) }, [])
   useEffect(() => { if (error) errorRef.current?.focus() }, [error])
@@ -144,6 +210,14 @@ function NewEngagementPage() {
     return () => window.removeEventListener('beforeunload', onBeforeUnload)
   }, [showDirtyWarning])
 
+  // Trailing-only: the first keystroke must not fire a partial-query request.
+  const pickerSearch = useAsyncDebouncer(
+    async (search: string) => {
+      await reloadPicker(search, 1, pickerSearch.getAbortSignal() ?? undefined)
+    },
+    { wait: 300, leading: false, trailing: true },
+  )
+
   if (data.status === 'denied') {
     return (
       <main role="alert">
@@ -152,13 +226,6 @@ function NewEngagementPage() {
       </main>
     )
   }
-
-  const context = data.status === 'ok' ? data.context : null
-  const workspaceId = context ? context.workspaceId : Number(params.workspaceId)
-  const csrf = data.status === 'ok' ? (data.csrf ?? '') : ''
-  const workspacePath = `/workspaces/${encodeURIComponent(params.workspaceId)}`
-  const engagementsPath = `${workspacePath}/engagements`
-  const backHref = engagementsPath
 
   function guardDiscard(event: MouseEvent) {
     if (!dirty || busy) return
@@ -172,12 +239,33 @@ function NewEngagementPage() {
     window.location.href = backHref
   }
 
-  async function reloadPicker(search: string, page: number) {
+  function onDiscard(event: MouseEvent) {
+    setConfirmDiscard(false)
+    if (blocker.status === 'blocked') {
+      // Proceed to the blocked destination instead of the anchor's href.
+      event.preventDefault()
+      blocker.proceed()
+    }
+  }
+
+  function onKeepEditing() {
+    setConfirmDiscard(false)
+    if (blocker.status === 'blocked') blocker.reset()
+    nameRef.current?.focus()
+  }
+
+  async function reloadPicker(search: string, page: number, signal?: AbortSignal) {
+    pickerAbortRef.current?.abort()
+    const controller = new AbortController()
+    pickerAbortRef.current = controller
+    const seq = ++pickerSeqRef.current
+    const isStale = () => seq !== pickerSeqRef.current || controller.signal.aborted || signal?.aborted
     setPickerBusy(true)
     try {
       const result: NewEngagementLoadResult = await loadNewEngagement({
         data: { workspaceId, q: search || undefined, page },
       })
+      if (isStale()) return
       if (result.status === 'ok') {
         setPicker({
           clients: result.context.clients,
@@ -191,10 +279,16 @@ function NewEngagementPage() {
         setError(labels.forbidden)
       }
     } catch {
-      setError(labels.failure)
+      if (!isStale()) setError(labels.failure)
     } finally {
-      setPickerBusy(false)
+      if (seq === pickerSeqRef.current) setPickerBusy(false)
     }
+  }
+
+  function reloadPickerNow(search: string, page: number) {
+    pickerSearch.cancel()
+    pickerSearch.abort()
+    void reloadPicker(search, page)
   }
 
   function showProblem(code: string | undefined, status: number, fields: Record<string, string> | undefined) {
@@ -212,35 +306,6 @@ function NewEngagementPage() {
       setError(next.name || next.client || next.stage || next.notes || labels.invalid)
     } else {
       setError(labels.failure)
-    }
-  }
-
-  async function onSubmit(event: FormEvent) {
-    event.preventDefault()
-    setBusy(true); setError(null); setFieldErrors({}); setConfirmDiscard(false)
-    let navigating = false
-    try {
-      const outcome = await createNewEngagement({
-        data: { workspaceId, csrf, body: { name, clientId, stageId, notes } },
-      })
-      if ((outcome.status === 201 || outcome.status === 200) && outcome.result) {
-        navigating = true
-        setSubmitted(true)
-        const engagement = outcome.result.engagement
-        // Canonical detail route (DCS-421); a write-only create (empty id,
-        // concealed by Go) lands on the workspace home, matching the
-        // legacy 204 result destination.
-        window.location.href = engagement.id
-          ? `${engagementsPath}/${encodeURIComponent(engagement.id)}`
-          : workspacePath
-        return
-      }
-      if (outcome.problem) showProblem(outcome.problem.code, outcome.status, outcome.problem.fields)
-      else setError(labels.failure)
-    } catch {
-      setError(labels.failure)
-    } finally {
-      if (!navigating) setBusy(false)
     }
   }
 
@@ -280,7 +345,7 @@ function NewEngagementPage() {
             <a
               href={backHref}
               className={buttonVariants({ variant: 'destructive', className: 'min-h-11' })}
-              onClick={() => setConfirmDiscard(false)}
+              onClick={onDiscard}
             >
               {labels.discard}
             </a>
@@ -288,7 +353,7 @@ function NewEngagementPage() {
               ref={keepRef}
               type="button"
               variant="outline" className="min-h-11"
-              onClick={() => { setConfirmDiscard(false); nameRef.current?.focus() }}
+              onClick={onKeepEditing}
             >
               {labels.keepEditing}
             </Button>
@@ -317,21 +382,26 @@ function NewEngagementPage() {
       <section aria-labelledby="new-engagement-title" className="rounded-md border border-border bg-card text-card-foreground">
         <div className="p-6 sm:p-8">
           <h2 id="new-engagement-title" className="sr-only">{labels.create}</h2>
-          <form method="post" action={`${workspacePath}/engagements/new`} className="flex flex-col gap-4" noValidate onSubmit={(event) => void onSubmit(event)}>
+          <form method="post" action={`${workspacePath}/engagements/new`} className="flex flex-col gap-4" noValidate onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}>
             <input type="hidden" name="csrf" value={csrf} />
             <input type="hidden" name="locale" value={locale} />
             <input type="hidden" name="page" value={picker.page} />
             <div>
               <label htmlFor="engagement-name" className="mt-1 block font-medium">{labels.name}</label>
-              <Input
-                ref={nameRef}
-                id="engagement-name" name="name" type="text" required maxLength={200} autoComplete="off"
-                value={name} disabled={busy}
-                aria-invalid={fieldErrors.name ? true : undefined}
-                aria-describedby={fieldErrors.name ? 'engagement-name-error' : undefined}
-                onChange={(event) => setName(event.target.value)}
-                className="mt-1 min-h-11 w-full max-w-md"
-              />
+              <form.AppField name="name">
+                {(field) => (
+                  <Input
+                    ref={nameRef}
+                    id="engagement-name" name="name" type="text" required maxLength={200} autoComplete="off"
+                    value={field.state.value} disabled={busy}
+                    aria-invalid={fieldErrors.name ? true : undefined}
+                    aria-describedby={fieldErrors.name ? 'engagement-name-error' : undefined}
+                    onChange={(event) => field.handleChange(event.target.value)}
+                    onBlur={field.handleBlur}
+                    className="mt-1 min-h-11 w-full max-w-md"
+                  />
+                )}
+              </form.AppField>
               {fieldErrors.name ? (
                 <p id="engagement-name-error" className="mt-1 text-sm text-foreground">{fieldErrors.name}</p>
               ) : null}
@@ -339,22 +409,27 @@ function NewEngagementPage() {
 
             <div>
               <label htmlFor="engagement-client" className="mt-1 block font-medium">{labels.client}</label>
-              <NativeSelect
-                id="engagement-client" name="client" required
-                value={clientId} disabled={busy || pickerBusy}
-                aria-invalid={fieldErrors.client ? true : undefined}
-                aria-describedby="engagement-create-requirements engagement-client-error"
-                onChange={(event) => setClientId(event.target.value)}
-                className="mt-1 min-h-11 w-full max-w-md"
-              >
-                <option value="">{labels.chooseClient}</option>
-                {selectedOption ? (
-                  <option value={selectedOption.id}>{selectedOption.displayName}</option>
-                ) : null}
-                {picker.clients.map((client) => (
-                  <option key={client.id} value={client.id}>{client.displayName}</option>
-                ))}
-              </NativeSelect>
+              <form.AppField name="clientId">
+                {(field) => (
+                  <NativeSelect
+                    id="engagement-client" name="client" required
+                    value={field.state.value} disabled={busy || pickerBusy}
+                    aria-invalid={fieldErrors.client ? true : undefined}
+                    aria-describedby="engagement-create-requirements engagement-client-error"
+                    onChange={(event) => field.handleChange(event.target.value)}
+                    onBlur={field.handleBlur}
+                    className="mt-1 min-h-11 w-full max-w-md"
+                  >
+                    <option value="">{labels.chooseClient}</option>
+                    {selectedOption ? (
+                      <option value={selectedOption.id}>{selectedOption.displayName}</option>
+                    ) : null}
+                    {picker.clients.map((client) => (
+                      <option key={client.id} value={client.id}>{client.displayName}</option>
+                    ))}
+                  </NativeSelect>
+                )}
+              </form.AppField>
               <p id="engagement-client-error" className="mt-1 text-sm text-foreground">
                 {fieldErrors.client ?? ''}
               </p>
@@ -381,13 +456,19 @@ function NewEngagementPage() {
                     id="engagement-client-search" name="q" type="search" maxLength={200} autoComplete="off"
                     value={picker.search} disabled={busy || pickerBusy}
                     aria-describedby={pickerBusy ? 'engagement-client-search-loading' : undefined}
-                    onChange={(event) => setPicker((current) => ({ ...current, search: event.target.value }))}
+                    onChange={(event) => {
+                      const value = event.target.value
+                      setPicker((current) => ({ ...current, search: value }))
+                      pickerAbortRef.current?.abort()
+                      pickerSearch.abort()
+                      void pickerSearch.maybeExecute(value)
+                    }}
                     className="mt-1 min-h-11 w-full max-w-md"
                   />
                 </div>
                 <Button
                   type="button" style={enhanced ? undefined : { display: 'none' }} variant="outline" className="min-h-11" disabled={busy || pickerBusy}
-                  onClick={() => void reloadPicker(picker.search, 1)}
+                  onClick={() => reloadPickerNow(picker.search, 1)}
                 >
                   {labels.search}
                 </Button>
@@ -401,7 +482,7 @@ function NewEngagementPage() {
                   {hasPrev ? (
                     <Button
                       type="button" style={enhanced ? undefined : { display: 'none' }} variant="outline" size="sm" className="min-h-11" disabled={busy || pickerBusy}
-                      onClick={() => void reloadPicker(picker.search, picker.page - 1)}
+                      onClick={() => reloadPickerNow(picker.search, picker.page - 1)}
                     >
                       {labels.previousPage}
                     </Button>
@@ -409,7 +490,7 @@ function NewEngagementPage() {
                   {hasNext ? (
                     <Button
                       type="button" style={enhanced ? undefined : { display: 'none' }} variant="outline" size="sm" className="min-h-11" disabled={busy || pickerBusy}
-                      onClick={() => void reloadPicker(picker.search, picker.page + 1)}
+                      onClick={() => reloadPickerNow(picker.search, picker.page + 1)}
                     >
                       {labels.nextPage}
                     </Button>
@@ -424,19 +505,24 @@ function NewEngagementPage() {
 
             <div>
               <label htmlFor="engagement-stage" className="mt-1 block font-medium">{labels.stage}</label>
-              <NativeSelect
-                id="engagement-stage" name="stage" required
-                value={stageId} disabled={busy}
-                aria-invalid={fieldErrors.stage ? true : undefined}
-                aria-describedby={fieldErrors.stage ? 'engagement-stage-error' : undefined}
-                onChange={(event) => setStageId(event.target.value)}
-                className="mt-1 min-h-11 w-full max-w-md"
-              >
-                <option value="">{labels.selectStage}</option>
-                {stages.map((stage) => (
-                  <option key={stage.id} value={stage.id}>{stage.name}</option>
-                ))}
-              </NativeSelect>
+              <form.AppField name="stageId">
+                {(field) => (
+                  <NativeSelect
+                    id="engagement-stage" name="stage" required
+                    value={field.state.value} disabled={busy}
+                    aria-invalid={fieldErrors.stage ? true : undefined}
+                    aria-describedby={fieldErrors.stage ? 'engagement-stage-error' : undefined}
+                    onChange={(event) => field.handleChange(event.target.value)}
+                    onBlur={field.handleBlur}
+                    className="mt-1 min-h-11 w-full max-w-md"
+                  >
+                    <option value="">{labels.selectStage}</option>
+                    {stages.map((stage) => (
+                      <option key={stage.id} value={stage.id}>{stage.name}</option>
+                    ))}
+                  </NativeSelect>
+                )}
+              </form.AppField>
               {fieldErrors.stage ? (
                 <p id="engagement-stage-error" className="mt-1 text-sm text-foreground">{fieldErrors.stage}</p>
               ) : null}
@@ -446,14 +532,19 @@ function NewEngagementPage() {
               <label htmlFor="engagement-notes" className="mt-1 block font-medium">
                 {labels.notes} {labels.optional}
               </label>
-              <Textarea
-                id="engagement-notes" name="notes" maxLength={5000}
-                value={notes} disabled={busy}
-                aria-invalid={fieldErrors.notes ? true : undefined}
-                aria-describedby={fieldErrors.notes ? 'engagement-notes-error' : undefined}
-                onChange={(event) => setNotes(event.target.value)}
-                className="mt-1 min-h-11 w-full max-w-md"
-              />
+              <form.AppField name="notes">
+                {(field) => (
+                  <Textarea
+                    id="engagement-notes" name="notes" maxLength={5000}
+                    value={field.state.value} disabled={busy}
+                    aria-invalid={fieldErrors.notes ? true : undefined}
+                    aria-describedby={fieldErrors.notes ? 'engagement-notes-error' : undefined}
+                    onChange={(event) => field.handleChange(event.target.value)}
+                    onBlur={field.handleBlur}
+                    className="mt-1 min-h-11 w-full max-w-md"
+                  />
+                )}
+              </form.AppField>
               {fieldErrors.notes ? (
                 <p id="engagement-notes-error" className="mt-1 text-sm text-foreground">{fieldErrors.notes}</p>
               ) : null}

@@ -1,7 +1,8 @@
 import { createServerFn } from '@tanstack/react-start'
-import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
+import { queryOptions } from '@tanstack/react-query'
 import type { ClientsContext } from './private-ui-types'
 import { privateUIFetch, readProblem } from './private-ui'
+import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
 export type WorkspaceClientsLoadResult =
@@ -24,11 +25,9 @@ export type WorkspaceClientsQuery = {
 const clientsBase = (workspaceId: number) =>
   `/_internal/ui/v1/workspaces/${workspaceId}/clients`
 
-export const loadWorkspaceClients = createServerFn({ method: 'GET' })
+export const loadWorkspaceClients = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: WorkspaceClientsQuery) => input)
-  .handler(async ({ data }): Promise<WorkspaceClientsLoadResult> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
-    const cookies = getCookies()
+  .handler(async ({ data, context }): Promise<WorkspaceClientsLoadResult> => {
     const params = new URLSearchParams()
     for (const key of ['q', 'sort', 'order', 'archived', 'match'] as const) {
       if (data[key]) params.set(key, data[key] as string)
@@ -40,8 +39,8 @@ export const loadWorkspaceClients = createServerFn({ method: 'GET' })
     const response = await privateUIFetch({
       path: `${clientsBase(data.workspaceId)}${suffix}`,
       method: 'GET',
-      session: cookies['__Host-session'],
-      requestId: getRequestHeader('x-request-id'),
+      session: context.session,
+      requestId: context.requestId,
     })
     if (response.status === 401) {
       clearSessionCookies()
@@ -57,6 +56,35 @@ export const loadWorkspaceClients = createServerFn({ method: 'GET' })
     return {
       status: 'ok',
       clients: (await response.json()) as ClientsContext,
-      csrf: cookies['__Host-csrf'] ?? null,
+      csrf: context.csrfCookie,
     }
   })
+
+// QUERY-07/14: shared key+fn for loader prefetch and component useQuery.
+// Key carries workspaceId + validated list identity only; the query input
+// holds no session/CSRF/token values (those stay server-side in the fn).
+export function workspaceClientsOptions(query: WorkspaceClientsQuery) {
+  return queryOptions({
+    // staleTime 0: loader prefetches carry authorized data; never serve the
+    // router-wide 60s cache across navigations (revoked access must bite).
+    staleTime: 0,
+    // QUERY-06/28 (UNBLOCK-D3): SSE-owned query — focus must not double-fetch
+    // beside SSE invalidation; clients refresh only on SSE/navigation.
+    refetchOnWindowFocus: false,
+    queryKey: [
+      'workspace-clients',
+      {
+        workspaceId: query.workspaceId,
+        q: query.q,
+        sort: query.sort,
+        order: query.order,
+        archived: query.archived,
+        match: query.match,
+        filters: query.filters,
+        page: query.page,
+        limit: query.limit,
+      },
+    ] as const,
+    queryFn: () => loadWorkspaceClients({ data: query }),
+  })
+}

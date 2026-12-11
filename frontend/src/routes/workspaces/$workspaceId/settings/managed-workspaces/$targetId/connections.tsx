@@ -1,12 +1,16 @@
 import { Alert, alertVariants } from '../../../../../../components/ui/alert'
 import { Button } from '../../../../../../components/ui/button'
 import { useEffect, useRef, useState } from 'react'
-import type { FormEvent } from 'react'
-import { createFileRoute, getRouteApi } from '@tanstack/react-router'
+import { createFileRoute, getRouteApi, Link } from '@tanstack/react-router'
+import { useSelector } from '@tanstack/react-form'
+import { useQuery } from '@tanstack/react-query'
+import { useAppForm } from '../../../../../../lib/app-form'
+import { z } from 'zod'
 import type { ManagedConnectionSummary } from '../../../../../../server/private-ui-types'
 import {
   applyManagedConnection,
   loadManagedConnections,
+  managedConnectionsOptions,
   removeManagedConnection,
 } from '../../../../../../server/managed-connections'
 
@@ -65,17 +69,25 @@ const LABELS: Record<Locale, Labels> = {
 
 const rootApi = getRouteApi('__root__')
 
+// saved: '1' | 1 | true -> true, else false; catch+prefault keeps keys always present, as manual validator.
+const managedConnectionsSearchSchema = z.object({
+  saved: z.union([z.literal('1'), z.literal(1), z.literal(true), z.undefined()]).transform((value) => value === '1' || value === 1 || value === true).catch(false).prefault(undefined),
+  error: z.string().optional().catch(undefined).prefault(undefined),
+})
+
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/managed-workspaces/$targetId/connections')({
   // Server-only dependencies must stay out of the client bundle.
   server: { handlers: { POST: async ({ request, params }) => (await import('../../../../../../server/managed-workspaces-native')).handleManagedWorkspaceForm(request, Number(params.workspaceId), Number(params.targetId), 'connections') } },
-  validateSearch: (search: Record<string, unknown>) => ({ saved: search.saved === '1' || search.saved === 1 || search.saved === true, error: typeof search.error === 'string' ? search.error : undefined }),
-  loader: ({ params }) => {
+  validateSearch: managedConnectionsSearchSchema,
+  loader: async ({ params, context }) => {
     const workspaceId = Number(params.workspaceId)
     const targetId = Number(params.targetId)
     if (!Number.isInteger(workspaceId) || workspaceId <= 0 || !Number.isInteger(targetId) || targetId <= 0) {
-      return Promise.resolve({ status: 'invalid-target' as const })
+      return { status: 'invalid-target' as const }
     }
-    return loadManagedConnections({ data: { workspaceId, targetId } })
+    // QUERY-17: managed connections are critical page data, so await (no
+    // .catch noop); a failed load propagates to the error boundary as before.
+    return context.queryClient.query(managedConnectionsOptions({ workspaceId, targetId }))
   },
   component: ManagedConnectionsPage,
 })
@@ -95,7 +107,7 @@ function errorLabel(labels: Labels, code: string | undefined): string {
 }
 
 function ManagedConnectionsPage() {
-  const data = Route.useLoaderData()
+  const loaderData = Route.useLoaderData()
   const search = Route.useSearch()
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
@@ -103,12 +115,20 @@ function ManagedConnectionsPage() {
   const params = Route.useParams()
   const workspaceId = Number(params.workspaceId)
   const targetId = Number(params.targetId)
+  // QUERY-08 (this route): same options the loader prefetched, so the
+  // dehydrated cache entry renders identically; loader data is only the
+  // pre-hydration fallback. Params stay the source of truth above.
+  // Invalid ids never fetch (loader already gates the page).
+  const { data: queryData } = useQuery({
+    ...managedConnectionsOptions({ workspaceId, targetId }),
+    enabled: Number.isInteger(workspaceId) && workspaceId > 0 && Number.isInteger(targetId) && targetId > 0,
+  })
+  const data = queryData ?? loaderData
 
   const [view, setView] = useState(data.status === 'ok' ? data.context : null)
   const [review, setReview] = useState<Review>('')
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
   const errorRef = useRef<HTMLDivElement>(null)
   const reviewRef = useRef<HTMLElement>(null)
   const headingRef = useRef<HTMLHeadingElement>(null)
@@ -125,12 +145,41 @@ function ManagedConnectionsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  async function submitReview(action: 'apply' | 'remove', reviewToken: string) {
+    const csrf = data.status === 'ok' ? data.csrf : null
+    if (!csrf || !reviewToken) return
+    setError(null)
+    setNotice(null)
+    const mutate = action === 'apply' ? applyManagedConnection : removeManagedConnection
+    const outcome = await mutate({ data: { workspaceId, targetId, reviewToken, csrf } })
+    setReview('')
+    if (outcome.result) {
+      const fresh = await loadManagedConnections({ data: { workspaceId, targetId } })
+      if (fresh.status === 'ok') setView(fresh.context)
+      setNotice(labels.saved)
+    } else {
+      setError(errorLabel(labels, outcome.problem?.code))
+    }
+  }
+
+  const applyForm = useAppForm({
+    defaultValues: { reviewToken: '' },
+    onSubmit: async ({ value }) => submitReview('apply', value.reviewToken),
+  })
+  const removeForm = useAppForm({
+    defaultValues: { reviewToken: '' },
+    onSubmit: async ({ value }) => submitReview('remove', value.reviewToken),
+  })
+  const applying = useSelector(applyForm.store, (state) => state.isSubmitting)
+  const removing = useSelector(removeForm.store, (state) => state.isSubmitting)
+  const busy = applying || removing
+
   if (data.status === 'signed-out') {
     return (
       <main>
         <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
         <p className="mt-2">
-          <a className="cursor-pointer underline" href="/">{labels.home}</a>
+          <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
         </p>
       </main>
     )
@@ -142,7 +191,7 @@ function ManagedConnectionsPage() {
         <h1 className="text-2xl font-bold">{invalid ? labels.invalidTarget : labels.denied}</h1>
         <p className="mt-2">{invalid ? labels.invalidTargetBody : labels.deniedBody}</p>
         <p className="mt-2">
-          <a className="cursor-pointer underline" href={`/workspaces/${workspaceId}/settings/managed-workspaces`}>{labels.managedTitle}</a>
+          <Link className="cursor-pointer underline" to="/workspaces/$workspaceId/settings/managed-workspaces" params={{ workspaceId: String(workspaceId) }}>{labels.managedTitle}</Link>
         </p>
       </main>
     )
@@ -176,35 +225,13 @@ function ManagedConnectionsPage() {
     </>
   )
 
-  const submit = async (event: FormEvent, action: 'apply' | 'remove') => {
-    event.preventDefault()
-    const csrf = data.csrf
-    if (!csrf || busy) return
-    setBusy(true)
-    setError(null)
-    setNotice(null)
-    try {
-      const mutate = action === 'apply' ? applyManagedConnection : removeManagedConnection
-      const outcome = await mutate({ data: { workspaceId, targetId, reviewToken: view.reviewToken, csrf } })
-      setReview('')
-      if (outcome.result) {
-        const fresh = await loadManagedConnections({ data: { workspaceId, targetId } })
-        if (fresh.status === 'ok') setView(fresh.context)
-        setNotice(labels.saved)
-      } else {
-        setError(errorLabel(labels, outcome.problem?.code))
-      }
-    } finally {
-      setBusy(false)
-    }
-  }
 
   return (
     <div className="flex flex-col gap-6">
       <header>
         <h1 ref={headingRef} tabIndex={-1} className="text-2xl font-bold outline-none">{labels.title}</h1>
         <p className="mt-2">
-          <a className="cursor-pointer underline" href={`/workspaces/${workspaceId}/settings/managed-workspaces`}>{labels.managedTitle}</a>
+          <Link className="cursor-pointer underline" to="/workspaces/$workspaceId/settings/managed-workspaces" params={{ workspaceId: String(workspaceId) }}>{labels.managedTitle}</Link>
         </p>
         <p className="mt-2">{labels.target.replace('{{workspace}}', view.targetName)}</p>
       </header>
@@ -272,9 +299,13 @@ function ManagedConnectionsPage() {
         <section ref={reviewRef} tabIndex={-1} aria-labelledby="connection-review-apply-title" className="outline-none">
           <h2 id="connection-review-apply-title" className="text-lg font-semibold">{labels.reviewApply}</h2>
           {summary(view.afterApply)}
-          <form onSubmit={(event) => void submit(event, 'apply')} className="mt-4 flex flex-wrap gap-2">
+          <form method="post" onSubmit={(event) => { event.preventDefault(); void applyForm.handleSubmit() }} aria-busy={applying} className="mt-4 flex flex-wrap gap-2">
+            <input type="hidden" name="csrf" value={data.csrf ?? ''} />
+            <applyForm.AppField name="reviewToken">
+              {(field) => <input type="hidden" name="reviewToken" value={field.state.value} onChange={(event) => field.handleChange(event.target.value)} />}
+            </applyForm.AppField>
             <Button type="button" variant="outline" className="min-h-11" disabled={busy} onClick={() => setReview('')}>{labels.edit}</Button>
-            <Button type="submit" className="min-h-11" disabled={busy}>{labels.apply}</Button>
+            <applyForm.SubmitButton className="min-h-11" disabled={busy}>{labels.apply}</applyForm.SubmitButton>
           </form>
         </section>
       ) : review === 'remove' ? (
@@ -287,9 +318,13 @@ function ManagedConnectionsPage() {
               <span>{labels.unavailable}</span>
             </Alert>
           ) : null}
-          <form onSubmit={(event) => void submit(event, 'remove')} className="mt-4 flex flex-wrap gap-2">
+          <form method="post" onSubmit={(event) => { event.preventDefault(); void removeForm.handleSubmit() }} aria-busy={removing} className="mt-4 flex flex-wrap gap-2">
+            <input type="hidden" name="csrf" value={data.csrf ?? ''} />
+            <removeForm.AppField name="reviewToken">
+              {(field) => <input type="hidden" name="reviewToken" value={field.state.value} onChange={(event) => field.handleChange(event.target.value)} />}
+            </removeForm.AppField>
             <Button type="button" variant="outline" className="min-h-11" disabled={busy} onClick={() => setReview('')}>{labels.edit}</Button>
-            <Button type="submit" className="min-h-11" disabled={busy || !view.afterRemoval.configured}>{labels.remove}</Button>
+            <removeForm.SubmitButton className="min-h-11" disabled={busy || !view.afterRemoval.configured}>{labels.remove}</removeForm.SubmitButton>
           </form>
         </section>
       ) : (
@@ -298,7 +333,7 @@ function ManagedConnectionsPage() {
             type="button"
             className="min-h-11"
             disabled={!view.source.configured}
-            onClick={() => { setError(null); setNotice(null); setReview('apply') }}
+            onClick={() => { setError(null); setNotice(null); applyForm.setFieldValue('reviewToken', view.reviewToken); setReview('apply') }}
           >
             {labels.reviewApply}
           </Button>
@@ -306,7 +341,7 @@ function ManagedConnectionsPage() {
             <Button
               type="button"
               variant="outline" className="min-h-11"
-              onClick={() => { setError(null); setNotice(null); setReview('remove') }}
+              onClick={() => { setError(null); setNotice(null); removeForm.setFieldValue('reviewToken', view.reviewToken); setReview('remove') }}
             >
               {labels.reviewRemove}
             </Button>

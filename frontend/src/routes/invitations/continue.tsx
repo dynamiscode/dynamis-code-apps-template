@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { createFileRoute, getRouteApi, redirect } from '@tanstack/react-router'
+import { useQuery } from '@tanstack/react-query'
+import { createFileRoute, getRouteApi, Link, redirect } from '@tanstack/react-router'
 import { Alert } from '../../components/ui/alert'
 import { Button, buttonVariants } from '../../components/ui/button'
-import { acceptInvitationContinuation, loadInvitationContinuation } from '../../server/invitation-continuation'
+import { acceptInvitationContinuation, invitationContinuationOptions } from '../../server/invitation-continuation'
 
 type Locale = 'en' | 'es'
 
@@ -69,13 +70,15 @@ const LABELS: Record<Locale, Record<string, string>> = {
 const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/invitations/continue')({
-  loader: () =>
-    loadInvitationContinuation().then((result) => {
-      if (result.status === 'signed-out') {
-        throw redirect({ href: '/login?return_to=%2Finvitations%2Fcontinue' })
-      }
-      return result
-    }),
+  // QUERY-17: critical page data, awaited via queryClient.query; a failed
+  // load propagates to the error boundary as before.
+  loader: async ({ context }) => {
+    const result = await context.queryClient.query(invitationContinuationOptions())
+    if (result.status === 'signed-out') {
+      throw redirect({ href: '/login?return_to=%2Finvitations%2Fcontinue' })
+    }
+    return result
+  },
   head: () => ({ meta: [{ title: 'Workspace invitation' }] }),
   component: InvitationContinuationPage,
 })
@@ -87,7 +90,11 @@ function useLabels() {
 }
 
 function InvitationContinuationPage() {
-  const data = Route.useLoaderData()
+  const loaderData = Route.useLoaderData()
+  // QUERY-08 (this route): same options the loader prefetched; a signed-out
+  // refetch keeps the loader-provided data, as before (loader redirects).
+  const { data: queryData } = useQuery(invitationContinuationOptions())
+  const data = queryData && queryData.status !== 'signed-out' ? queryData : loaderData
   const labels = useLabels()
   const [unavailable, setUnavailable] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
@@ -114,9 +121,9 @@ function InvitationContinuationPage() {
             </h1>
             <p className="mt-2">{labels.notificationFailed}</p>
             <p className="mt-4">
-              <a className={buttonVariants()} href={`/workspaces/${encodeURIComponent(notice)}`}>
+              <Link className={buttonVariants()} to="/workspaces/$workspaceId" params={{ workspaceId: String(notice) }}>
                 {labels.openWorkspace}
-              </a>
+              </Link>
             </p>
           </div>
         </section>
@@ -189,9 +196,9 @@ function InvitationContinuationPage() {
           </form>
 
           <p className="mt-4">
-            <a className={buttonVariants({ variant: 'outline' })} href="/account">
+            <Link className={buttonVariants({ variant: 'outline' })} to="/account">
               {labels.verifyExisting}
-            </a>
+            </Link>
           </p>
         </div>
       </section>
@@ -222,9 +229,9 @@ function Unavailable({ labels }: { labels: Record<string, string> }) {
           </h1>
           <p className="mt-2">{labels.unavailableHelp}</p>
           <p className="mt-4">
-            <a className={buttonVariants({ variant: 'outline', size: 'sm' })} href="/">
+            <Link className={buttonVariants({ variant: 'outline', size: 'sm' })} to="/">
               {labels.home}
-            </a>
+            </Link>
           </p>
         </div>
       </section>

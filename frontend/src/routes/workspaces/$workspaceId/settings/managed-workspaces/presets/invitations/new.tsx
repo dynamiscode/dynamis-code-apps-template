@@ -1,12 +1,14 @@
 import { Alert } from '../../../../../../../components/ui/alert'
-import { NativeSelect } from '../../../../../../../components/ui/native-select'
-import { Checkbox } from '../../../../../../../components/ui/checkbox'
 import { Button } from '../../../../../../../components/ui/button'
 import { Input } from '../../../../../../../components/ui/input'
-import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { createFileRoute, getRouteApi } from '@tanstack/react-router'
+import { useEffect, useRef, useState } from 'react'
+import { createFileRoute, getRouteApi, Link } from '@tanstack/react-router'
+import { useSelector } from '@tanstack/react-form'
+import { useAppForm } from '../../../../../../../lib/app-form'
 import type { PresetAction, PresetControls, PresetInvitationPreset } from '../../../../../../../server/private-ui-types'
-import { loadPresetInvitation, reviewPresetInvitation, sendPresetInvitation, type PresetProblem } from '../../../../../../../server/preset-invitations'
+import { useQuery } from '@tanstack/react-query'
+import { presetInvitationOptions, reviewPresetInvitation, sendPresetInvitation, type PresetProblem } from '../../../../../../../server/preset-invitations'
+import { z } from 'zod'
 
 type Locale = 'en' | 'es'
 type ActionChoice = '' | PresetAction
@@ -73,13 +75,17 @@ interface SentResult { link: string; deliveryWarning: string | null; email: stri
 const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/managed-workspaces/presets/invitations/new')({
+  // catch+prefault: missing/invalid -> undefined (key always present)
+  validateSearch: z.object({
+    preset: z.string().min(1).optional().catch(undefined).prefault(undefined),
+  }),
   // Keep the server-only handler out of the client bundle.
   server: { handlers: { POST: async ({ request, params }) => (await import('../../../../../../../server/preset-invitation-form')).handlePresetInvitationForm(request, params.workspaceId) } },
   head: () => ({ meta: [{ title: 'Send a preset invitation' }] }),
-  loader: ({ params }) => {
+  loader: async ({ params, context }) => {
     const workspaceId = Number(params.workspaceId)
-    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return Promise.resolve({ status: 'denied' as const })
-    return loadPresetInvitation({ data: { workspaceId } })
+    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return { status: 'denied' as const }
+    return context.queryClient.query(presetInvitationOptions({ workspaceId }))
   },
   component: PresetInvitationPage,
 })
@@ -92,33 +98,72 @@ function blankLimits(): Record<LimitKey, LimitDraft> {
 }
 
 function PresetInvitationPage() {
-  const data = Route.useLoaderData()
+  const loaderData = Route.useLoaderData()
+  const routeParams = Route.useParams()
+  const routeWorkspaceId = Number(routeParams.workspaceId)
+  const { data: queryData } = useQuery({
+    ...presetInvitationOptions({ workspaceId: routeWorkspaceId }),
+    enabled: Number.isInteger(routeWorkspaceId) && routeWorkspaceId > 0,
+  })
+  const data = queryData ?? loaderData
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
 
   const context = data.status === 'ok' ? data.context : null
   const csrf = data.status === 'ok' ? (data.csrf ?? '') : ''
-  const [email, setEmail] = useState('')
-  const [selectedPresetId, setSelectedPresetId] = useState('')
-  const [confirmReplace, setConfirmReplace] = useState(false)
-  const [attachedPresetId, setAttachedPresetId] = useState('')
-  const [grantsAction, setGrantsAction] = useState<ActionChoice>('')
-  const [grants, setGrants] = useState({ limitsExercise: false, limitsDelegate: false, featuresExercise: false, featuresDelegate: false, connectionsExercise: false, connectionsDelegate: false })
-  const [limits, setLimits] = useState<Record<LimitKey, LimitDraft>>(blankLimits())
-  const [featureActions, setFeatureActions] = useState<Record<string, ActionChoice>>({})
-  const [connection, setConnection] = useState<ActionChoice>('')
   const [fields, setFields] = useState<Record<string, string>>({})
   const [error, setError] = useState<string | null>(null)
   const [stale, setStale] = useState(false)
   const [review, setReview] = useState<ReviewSnapshot | null>(null)
   const [sent, setSent] = useState<SentResult | null>(null)
-  const [busy, setBusy] = useState(false)
+  const [sending, setSending] = useState(false)
   const headingRef = useRef<HTMLHeadingElement>(null)
   const errorRef = useRef<HTMLDivElement>(null)
   const reviewRef = useRef<HTMLHeadingElement>(null)
   const sentRef = useRef<HTMLHeadingElement>(null)
   const deniedRef = useRef<HTMLHeadingElement>(null)
+
+  const form = useAppForm({
+    defaultValues: {
+      email: '', selectedPresetId: '', confirmReplace: false, attachedPresetId: '',
+      grantsAction: '' as ActionChoice, grants: { limitsExercise: false, limitsDelegate: false, featuresExercise: false, featuresDelegate: false, connectionsExercise: false, connectionsDelegate: false }, limits: blankLimits(),
+      features: Object.fromEntries((context?.features ?? []).map((name) => [name, '' as ActionChoice])) as Record<string, ActionChoice>,
+      connection: '' as ActionChoice,
+    },
+    onSubmit: async ({ value }) => {
+      if (!context) return
+      const controls: PresetControls = {}
+      if (value.attachedPresetId) controls.preset_id = value.attachedPresetId
+      if (value.grantsAction === 'set') {
+        controls.grants = {
+          limits: { exercise: value.grants.limitsExercise, delegate: value.grants.limitsDelegate },
+          features: { exercise: value.grants.featuresExercise, delegate: value.grants.featuresDelegate },
+          connections: { exercise: value.grants.connectionsExercise, delegate: value.grants.connectionsDelegate },
+        }
+      }
+      for (const key of LIMIT_KEYS) {
+        const draft = value.limits[key]
+        if (draft.action === 'reset') controls[key] = { action: 'reset' }
+        if (draft.action === 'set') {
+          const parsed = Number(draft.value)
+          controls[key] = { action: 'set', value: Number.isInteger(parsed) && parsed >= 0 ? parsed : -1 }
+        }
+      }
+      const features: Record<string, PresetAction> = {}
+      for (const [name, action] of Object.entries(value.features)) if (action) features[name] = action
+      if (Object.keys(features).length > 0) controls.features = features
+      if (value.connection) controls.connection = value.connection
+      setError(null); setStale(false); setFields({})
+      const outcome = await reviewPresetInvitation({ data: { workspaceId: context.workspaceId, body: { email: value.email, controls }, csrf } })
+      if (outcome.result) {
+        setReview({ email: value.email, controls, reviewToken: outcome.result.reviewToken })
+      } else showProblem(outcome.problem)
+    },
+  })
+  const submitting = useSelector(form.store, (state) => state.isSubmitting)
+  const attachedPresetId = useSelector(form.store, (state) => state.values.attachedPresetId)
+  const busy = submitting || sending
 
   useEffect(() => { headingRef.current?.focus() }, [])
   useEffect(() => { if (error || stale) errorRef.current?.focus() }, [error, stale])
@@ -127,9 +172,7 @@ function PresetInvitationPage() {
   useEffect(() => { if (data.status === 'denied') deniedRef.current?.focus() }, [data.status])
 
   function resetDraft() {
-    setEmail(''); setSelectedPresetId(''); setConfirmReplace(false); setAttachedPresetId('')
-    setGrantsAction(''); setGrants({ limitsExercise: false, limitsDelegate: false, featuresExercise: false, featuresDelegate: false, connectionsExercise: false, connectionsDelegate: false })
-    setLimits(blankLimits()); setFeatureActions({}); setConnection('')
+    form.reset()
     setFields({}); setError(null); setStale(false); setReview(null); setSent(null)
   }
 
@@ -142,11 +185,10 @@ function PresetInvitationPage() {
     }
   }
 
-  function applyPreset(preset: PresetInvitationPreset) {
+  function cascadePreset(preset: PresetInvitationPreset) {
     const controls = preset.controls
-    setAttachedPresetId(preset.id)
-    setGrantsAction(controls.grants ? 'set' : '')
-    setGrants({
+    form.setFieldValue('grantsAction', controls.grants ? 'set' : '')
+    form.setFieldValue('grants', {
       limitsExercise: controls.grants?.limits.exercise ?? false, limitsDelegate: controls.grants?.limits.delegate ?? false,
       featuresExercise: controls.grants?.features.exercise ?? false, featuresDelegate: controls.grants?.features.delegate ?? false,
       connectionsExercise: controls.grants?.connections.exercise ?? false, connectionsDelegate: controls.grants?.connections.delegate ?? false,
@@ -156,65 +198,46 @@ function PresetInvitationPage() {
       const limit = controls[key]
       if (limit) nextLimits[key] = { action: limit.action, value: limit.value !== undefined ? String(limit.value) : '0' }
     }
-    setLimits(nextLimits)
+    form.setFieldValue('limits', nextLimits)
     const nextFeatures: Record<string, ActionChoice> = {}
     for (const name of context?.features ?? []) nextFeatures[name] = controls.features?.[name] ?? ''
-    setFeatureActions(nextFeatures)
-    setConnection(controls.connection ?? '')
+    form.setFieldValue('features', nextFeatures)
+    form.setFieldValue('connection', controls.connection ?? '')
     setFields({}); setError(null); setStale(false)
   }
 
-  async function submitReview(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (!context || busy) return
-    const controls: PresetControls = {}
-    if (attachedPresetId) controls.preset_id = attachedPresetId
-    if (grantsAction === 'set') {
-      controls.grants = {
-        limits: { exercise: grants.limitsExercise, delegate: grants.limitsDelegate },
-        features: { exercise: grants.featuresExercise, delegate: grants.featuresDelegate },
-        connections: { exercise: grants.connectionsExercise, delegate: grants.connectionsDelegate },
-      }
-    }
-    for (const key of LIMIT_KEYS) {
-      const draft = limits[key]
-      if (draft.action === 'reset') controls[key] = { action: 'reset' }
-      if (draft.action === 'set') {
-        const parsed = Number(draft.value)
-        controls[key] = { action: 'set', value: Number.isInteger(parsed) && parsed >= 0 ? parsed : -1 }
-      }
-    }
-    const features: Record<string, PresetAction> = {}
-    for (const [name, action] of Object.entries(featureActions)) if (action) features[name] = action
-    if (Object.keys(features).length > 0) controls.features = features
-    if (connection) controls.connection = connection
-    setBusy(true); setError(null); setStale(false); setFields({})
-    try {
-      const outcome = await reviewPresetInvitation({ data: { workspaceId: context.workspaceId, body: { email, controls }, csrf } })
-      if (outcome.result) {
-        setReview({ email, controls, reviewToken: outcome.result.reviewToken })
-      } else showProblem(outcome.problem)
-    } finally { setBusy(false) }
+  function loadPreset() {
+    const selectedPresetId = form.getFieldValue('selectedPresetId')
+    const preset = context?.presets.find((candidate) => candidate.id === selectedPresetId)
+    if (!preset) { setError(labels.choosePresetFirst); return }
+    if (!form.getFieldValue('confirmReplace')) { setError(labels.confirmReplaceFirst); return }
+    form.setFieldValue('attachedPresetId', preset.id)
   }
 
   async function submitSend() {
-    if (!context || !review || busy) return
-    setBusy(true); setError(null); setStale(false); setFields({})
+    if (!context || !review || sending) return
+    setSending(true); setError(null); setStale(false); setFields({})
     try {
       const outcome = await sendPresetInvitation({ data: { workspaceId: context.workspaceId, body: { email: review.email, controls: review.controls, reviewToken: review.reviewToken }, csrf } })
       if (outcome.result) {
-        setSent(outcome.result); setReview(null); setEmail('')
-        setAttachedPresetId(''); setSelectedPresetId(''); setConfirmReplace(false)
-        setGrantsAction(''); setLimits(blankLimits()); setFeatureActions({}); setConnection('')
+        setSent(outcome.result); setReview(null)
+        form.setFieldValue('email', '')
+        form.setFieldValue('attachedPresetId', '')
+        form.setFieldValue('selectedPresetId', '')
+        form.setFieldValue('confirmReplace', false)
+        form.setFieldValue('grantsAction', '')
+        form.setFieldValue('limits', blankLimits())
+        form.setFieldValue('features', {})
+        form.setFieldValue('connection', '')
       } else showProblem(outcome.problem)
-    } finally { setBusy(false) }
+    } finally { setSending(false) }
   }
 
   if (data.status === 'signed-out') {
     return (
       <main>
         <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
-        <p className="mt-2"><a className="cursor-pointer underline" href="/">{labels.home}</a></p>
+        <p className="mt-2"><Link className="cursor-pointer underline" to="/">{labels.home}</Link></p>
       </main>
     )
   }
@@ -232,6 +255,10 @@ function PresetInvitationPage() {
     ['featuresExercise', labels.featuresExercise], ['featuresDelegate', labels.featuresDelegate],
     ['connectionsExercise', labels.connectionsExercise], ['connectionsDelegate', labels.connectionsDelegate],
   ] as const
+
+  const actionOptions = (options: ActionChoice[] = ['', 'set', 'reset'], setLabel?: string) => options.map((option) => (
+    <option key={option || 'empty'} value={option}>{option === '' ? labels.unchanged : option === 'set' ? (setLabel ?? labels.set) : labels.reset}</option>
+  ))
 
   return (
     <div className="flex flex-col gap-8">
@@ -285,40 +312,56 @@ function PresetInvitationPage() {
           </div>
         </section>
       ) : (
-        <form method="post" onSubmit={(event) => void submitReview(event)} noValidate className="flex flex-col gap-6">
+        <form method="post" onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }} noValidate aria-busy={busy} className="flex flex-col gap-6">
           <input type="hidden" name="csrf" value={csrf} />
-          <input type="hidden" name="attachedPresetId" value={attachedPresetId} />
+          {/* Load sets attachedPresetId; its listener cascades preset controls into grants/limits/features/connection. */}
+          <form.AppField
+            name="attachedPresetId"
+            listeners={{
+              onChange: ({ value }) => {
+                if (!value) return
+                const preset = context.presets.find((candidate) => candidate.id === value)
+                if (preset) cascadePreset(preset)
+              },
+            }}
+          >
+            {(field) => <input type="hidden" name="attachedPresetId" value={field.state.value ?? ''} readOnly />}
+          </form.AppField>
+
           <div className="flex flex-col gap-1">
-            <label htmlFor="preset-email">{labels.email}</label>
-            <Input id="preset-email" name="email" type="text" inputMode="email" autoComplete="email" className="w-full max-w-xl"
-              value={email} aria-invalid={fields.email ? true : undefined} aria-describedby={fields.email ? 'preset-email-error' : undefined}
-              onChange={(event) => setEmail(event.target.value)} />
-            {fields.email ? <p id="preset-email-error" className="text-destructive text-sm">{fields.email}</p> : null}
+            <form.AppField name="email">
+              {(field) => (
+                <field.TextField id="preset-email" type="text" inputMode="email" autoComplete="email" className="w-full max-w-xl"
+                  label={labels.email} labelClassName="block" error={fields.email ?? null} />
+              )}
+            </form.AppField>
           </div>
 
           <div className="flex flex-col gap-2">
-            <label htmlFor="preset-choose">{labels.choosePreset}</label>
+            <form.AppField name="selectedPresetId">
+              {(field) => (
+                <field.NativeSelectField id="preset-choose" label={labels.choosePreset} labelClassName="block">
+                  <option value="">{labels.choosePrompt}</option>
+                  {context.presets.map((preset) => <option key={preset.id} value={preset.id}>{preset.name}</option>)}
+                </field.NativeSelectField>
+              )}
+            </form.AppField>
             <div className="flex flex-wrap items-end gap-3">
-              <NativeSelect id="preset-choose" name="selectedPresetId" value={selectedPresetId} onChange={(event) => setSelectedPresetId(event.target.value)}>
-                <option value="">{labels.choosePrompt}</option>
-                {context.presets.map((preset) => <option key={preset.id} value={preset.id}>{preset.name}</option>)}
-              </NativeSelect>
               <Button type="submit" name="action" value="load" formNoValidate variant="outline" onClick={(event) => {
                 event.preventDefault()
-                const preset = context.presets.find((candidate) => candidate.id === selectedPresetId)
-                if (!preset) { setError(labels.choosePresetFirst); return }
-                if (!confirmReplace) { setError(labels.confirmReplaceFirst); return }
-                applyPreset(preset)
+                loadPreset()
               }}>{labels.load}</Button>
             </div>
-            <label className="flex min-h-11 cursor-pointer items-center justify-start gap-2">
-              <Checkbox name="confirmReplace" value="yes" checked={confirmReplace} onChange={(event) => setConfirmReplace(event.target.checked)} />
-              <span>{labels.replaceConfirm}</span>
-            </label>
+            <form.AppField name="confirmReplace">
+              {(field) => (
+                <field.CheckboxField name="confirmReplace" value="yes" label={labels.replaceConfirm}
+                  wrapperClassName="flex min-h-11 cursor-pointer items-center justify-start gap-2" />
+              )}
+            </form.AppField>
             {attachedPresetId ? (
               <div className="flex flex-col gap-1">
                 <p className="text-sm opacity-80">{labels.detachHelp}</p>
-                <Button type="button" variant="outline" className="w-fit" onClick={() => { setAttachedPresetId(''); setSelectedPresetId(''); setReview(null) }}>{labels.detach}</Button>
+                <Button type="button" variant="outline" className="w-fit" onClick={() => { form.setFieldValue('attachedPresetId', ''); form.setFieldValue('selectedPresetId', ''); setReview(null) }}>{labels.detach}</Button>
               </div>
             ) : null}
           </div>
@@ -326,16 +369,23 @@ function PresetInvitationPage() {
           <details>
             <summary className="cursor-pointer font-semibold">{labels.grants}</summary>
             <div className="mt-3 flex flex-col gap-3">
-              <ActionSelect id="preset-grants-action" label={labels.grants} value={grantsAction} labels={labels} onChange={setGrantsAction} options={['', 'set']} />
+              <form.AppField name="grantsAction">
+                {(field) => (
+                  <field.NativeSelectField id="preset-grants-action" name="preset-grants-action" label={labels.grants} labelClassName="block" className="w-full max-w-xl">
+                    {actionOptions(['', 'set'])}
+                  </field.NativeSelectField>
+                )}
+              </form.AppField>
               {GRANT_CATEGORIES.map((category) => (
                 <fieldset key={category} className="grid gap-1 rounded-2xl border border-border p-3">
                   <legend className="px-1">{labels[category]}</legend>
                   {grantKeys.filter(([key]) => key.startsWith(category)).map(([key, label]) => (
-                    <label key={key} className="flex min-h-11 cursor-pointer items-center justify-start gap-2">
-                      <Checkbox name={key} value="yes" checked={grants[key]}
-                        onChange={(event) => setGrants((current) => ({ ...current, [key]: event.target.checked }))} />
-                      <span>{label}</span>
-                    </label>
+                    <form.AppField key={key} name={`grants.${key}`}>
+                      {(field) => (
+                        <field.CheckboxField name={key} value="yes" label={label}
+                          wrapperClassName="flex min-h-11 cursor-pointer items-center justify-start gap-2" />
+                      )}
+                    </form.AppField>
                   ))}
                 </fieldset>
               ))}
@@ -346,10 +396,21 @@ function PresetInvitationPage() {
             <summary className="cursor-pointer font-semibold">{labels.limits}</summary>
             <div className="mt-3 flex flex-col gap-4">
               {LIMIT_KEYS.map((key) => (
-                <LimitControl key={key} id={`preset-${key}`} label={labels[key]} fieldError={fields[key]} labels={labels}
-                  draft={limits[key]}
-                  onAction={(action) => setLimits((current) => ({ ...current, [key]: { ...current[key], action } }))}
-                  onValue={(value) => setLimits((current) => ({ ...current, [key]: { ...current[key], value } }))} />
+                <div key={key} className="flex flex-col gap-2">
+                  <form.AppField name={`limits.${key}.action`}>
+                    {(field) => (
+                      <field.NativeSelectField id={`preset-${key}`} name={`preset-${key}`} label={labels[key]} labelClassName="block" className="w-full max-w-xl">
+                        {actionOptions()}
+                      </field.NativeSelectField>
+                    )}
+                  </form.AppField>
+                  <form.AppField name={`limits.${key}.value`}>
+                    {(field) => (
+                      <field.TextField id={`preset-${key}-value`} name={`preset-${key}-value`} type="text" inputMode="numeric" className="w-full max-w-xl"
+                        label={labels.value} labelClassName="block" error={fields[key] ?? null} />
+                    )}
+                  </form.AppField>
+                </div>
               ))}
             </div>
           </details>
@@ -358,9 +419,13 @@ function PresetInvitationPage() {
             <summary className="cursor-pointer font-semibold">{labels.features}</summary>
             <div className="mt-3 flex flex-col gap-3">
               {context.features.map((name) => (
-                <ActionSelect key={name} id={`preset-feature-${name}`} label={name} value={featureActions[name] ?? ''} labels={labels}
-                  setLabel={labels.restrict} error={fields.features}
-                  onChange={(action) => setFeatureActions((current) => ({ ...current, [name]: action }))} />
+                <form.AppField key={name} name={`features.${name}`}>
+                  {(field) => (
+                    <field.NativeSelectField id={`preset-feature-${name}`} name={`preset-feature-${name}`} label={name} labelClassName="block" className="w-full max-w-xl" error={fields.features ?? null}>
+                      {actionOptions(undefined, labels.restrict)}
+                    </field.NativeSelectField>
+                  )}
+                </form.AppField>
               ))}
             </div>
           </details>
@@ -369,43 +434,19 @@ function PresetInvitationPage() {
             <summary className="cursor-pointer font-semibold">{labels.connection}</summary>
             <div className="mt-3 flex flex-col gap-3">
               <p className="text-sm opacity-80">{labels.connectionHelp}</p>
-              <ActionSelect id="preset-connection-action" label={labels.connection} value={connection} labels={labels} error={fields.connection} onChange={setConnection} />
+              <form.AppField name="connection">
+                {(field) => (
+                  <field.NativeSelectField id="preset-connection-action" name="preset-connection-action" label={labels.connection} labelClassName="block" className="w-full max-w-xl" error={fields.connection ?? null}>
+                    {actionOptions()}
+                  </field.NativeSelectField>
+                )}
+              </form.AppField>
             </div>
           </details>
 
-          <Button type="submit" className="w-fit" disabled={!context.modeEnabled || busy}>{busy ? labels.sending : labels.review}</Button>
+          <form.SubmitButton className="w-fit" disabled={!context.modeEnabled} pendingChildren={labels.sending}>{labels.review}</form.SubmitButton>
         </form>
       )}
-    </div>
-  )
-}
-
-function ActionSelect(props: { id: string; label: string; value: ActionChoice; labels: Record<string, string>; onChange: (value: ActionChoice) => void; setLabel?: string; options?: ActionChoice[]; error?: string }) {
-  const options = props.options ?? ['', 'set', 'reset']
-  const optionLabel = (option: ActionChoice) => option === '' ? props.labels.unchanged : option === 'set' ? (props.setLabel ?? props.labels.set) : props.labels.reset
-  return (
-    <div className="flex flex-col gap-1">
-      <label htmlFor={props.id}>{props.label}</label>
-      <NativeSelect id={props.id} name={props.id} className="w-full max-w-xl" value={props.value} aria-invalid={props.error ? true : undefined}
-        aria-describedby={props.error ? `${props.id}-error` : undefined}
-        onChange={(event) => props.onChange(event.target.value as ActionChoice)}>
-        {options.map((option) => <option key={option || 'empty'} value={option}>{optionLabel(option)}</option>)}
-      </NativeSelect>
-      {props.error ? <p id={`${props.id}-error`} className="text-destructive text-sm">{props.error}</p> : null}
-    </div>
-  )
-}
-
-function LimitControl(props: { id: string; label: string; draft: LimitDraft; labels: Record<string, string>; fieldError?: string; onAction: (value: ActionChoice) => void; onValue: (value: string) => void }) {
-  const valueId = `${props.id}-value`
-  return (
-    <div className="flex flex-col gap-2">
-      <ActionSelect id={props.id} label={props.label} value={props.draft.action} labels={props.labels} onChange={props.onAction} />
-      <label htmlFor={valueId}>{props.labels.value}</label>
-      <Input id={valueId} name={valueId} type="text" inputMode="numeric" className="w-full max-w-xl" value={props.draft.value}
-        aria-invalid={props.fieldError ? true : undefined} aria-describedby={props.fieldError ? `${valueId}-error` : undefined}
-        onChange={(event) => props.onValue(event.target.value)} />
-      {props.fieldError ? <p id={`${valueId}-error`} className="text-destructive text-sm">{props.fieldError}</p> : null}
     </div>
   )
 }

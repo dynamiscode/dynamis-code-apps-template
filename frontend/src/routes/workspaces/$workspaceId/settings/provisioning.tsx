@@ -1,13 +1,15 @@
 import { Alert } from '../../../../components/ui/alert'
-import { NativeSelect } from '../../../../components/ui/native-select'
 import { Checkbox } from '../../../../components/ui/checkbox'
 import { Button } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
+import { useAppForm } from '../../../../lib/app-form'
+import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
-import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
+import { createFileRoute, getRouteApi, Link, redirect, useRouter } from '@tanstack/react-router'
+import { useQuery } from '@tanstack/react-query'
 import {
   createProvisioningCredential,
-  loadWorkspaceProvisioning,
+  workspaceProvisioningOptions,
   revokeProvisioningCredential,
   setProvisioningDefaultRole,
 } from '../../../../server/provisioning'
@@ -84,16 +86,17 @@ const rootApi = getRouteApi('__root__')
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/provisioning')({
   head: () => ({ meta: [{ title: 'SCIM provisioning' }] }),
   server: { handlers: { POST: ({ request, params }) => handleProvisioningForm(request, params.workspaceId) } },
-  loader: ({ params }) => {
+  loader: async ({ params, context }) => {
     const workspaceId = Number(params.workspaceId)
     const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/settings/provisioning`
-    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return Promise.resolve({ status: 'denied' as const })
-    return loadWorkspaceProvisioning({ data: { workspaceId } }).then((result) => {
-      if (result.status === 'signed-out') {
-        throw redirect({ href: `/login?return_to=${encodeURIComponent(returnTo)}` })
-      }
-      return result
-    })
+    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return { status: 'denied' as const }
+    // QUERY-17: provisioning is critical page data, so await (no .catch
+    // noop); signed-out redirect guard preserved exactly as before.
+    const result = await context.queryClient.query(workspaceProvisioningOptions({ workspaceId }))
+    if (result.status === 'signed-out') {
+      throw redirect({ href: `/login?return_to=${encodeURIComponent(returnTo)}` })
+    }
+    return result
   },
   component: WorkspaceProvisioningPage,
 })
@@ -101,8 +104,17 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/provisio
 type Outcome = { status: number; result: { secret?: string; revoked?: boolean; defaultRoleId?: string } | null; problem: { code?: string } | null }
 
 function WorkspaceProvisioningPage() {
-  const data = Route.useLoaderData()
+  const loaderData = Route.useLoaderData()
   const params = Route.useParams()
+  // QUERY-08 (this route): same options the loader prefetched, so the
+  // dehydrated cache entry renders identically; loader data is only the
+  // pre-hydration fallback. Invalid workspace ids never prefetched.
+  const routeWorkspaceId = Number(params.workspaceId)
+  const { data: queryData } = useQuery({
+    ...workspaceProvisioningOptions({ workspaceId: routeWorkspaceId }),
+    enabled: Number.isInteger(routeWorkspaceId) && routeWorkspaceId > 0,
+  })
+  const data = queryData ?? loaderData
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
@@ -114,7 +126,6 @@ function WorkspaceProvisioningPage() {
   const workspaceId = context ? context.workspaceId : Number(params.workspaceId)
   const csrf = data.status === 'ok' ? (data.csrf ?? '') : ''
 
-  const [defaultRole, setDefaultRole] = useState(context?.defaultRoleId ?? '')
   const [secret, setSecret] = useState('')
   const [copied, setCopied] = useState(false)
   const [saved, setSaved] = useState(false)
@@ -123,15 +134,6 @@ function WorkspaceProvisioningPage() {
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => { if (error) errorRef.current?.focus() }, [error])
-
-  if (data.status === 'denied') {
-    return (
-      <main role="alert">
-        <h1 className="text-2xl font-bold">{labels.denied}</h1>
-        <p className="mt-2">{labels.deniedBody}</p>
-      </main>
-    )
-  }
 
   async function applyOutcome(
     outcome: Promise<Outcome>,
@@ -175,15 +177,6 @@ function WorkspaceProvisioningPage() {
     })
   }
 
-  async function onSaveDefaultRole() {
-    if (busy !== null || !context) return
-    setBusy('role')
-    await applyOutcome(setProvisioningDefaultRole({ data: { workspaceId, body: { roleId: defaultRole }, csrf } }), 'role', async () => {
-      setSaved(true)
-      await router.invalidate()
-    })
-  }
-
   async function onRevoke() {
     if (busy !== null) return
     setBusy('revoke')
@@ -193,6 +186,28 @@ function WorkspaceProvisioningPage() {
       setSecret('')
       await router.invalidate()
     })
+  }
+
+  const roleForm = useAppForm({
+    defaultValues: { roleId: context?.defaultRoleId ?? '' },
+    onSubmit: async ({ value }) => {
+      if (busy !== null || !context) return
+      setBusy('role')
+      await applyOutcome(setProvisioningDefaultRole({ data: { workspaceId, body: { roleId: value.roleId }, csrf } }), 'role', async () => {
+        setSaved(true)
+        await router.invalidate()
+      })
+    },
+  })
+  const savingRole = useSelector(roleForm.store, (state) => state.isSubmitting)
+
+  if (data.status === 'denied') {
+    return (
+      <main role="alert">
+        <h1 className="text-2xl font-bold">{labels.denied}</h1>
+        <p className="mt-2">{labels.deniedBody}</p>
+      </main>
+    )
   }
 
   async function copySecret() {
@@ -246,7 +261,7 @@ function WorkspaceProvisioningPage() {
                 <>
                   <p className="mt-2">{labels.defaultRoleRolesHelp}</p>
                   <p className="mt-2">
-                    <a className="cursor-pointer underline" href={`/workspaces/${workspaceId}/settings/roles`}>{labels.defaultRoleRolesLink}</a>
+                    <Link className="cursor-pointer underline" to="/workspaces/$workspaceId/settings/roles" params={{ workspaceId: String(workspaceId) }}>{labels.defaultRoleRolesLink}</Link>
                   </p>
                 </>
               ) : (
@@ -258,7 +273,8 @@ function WorkspaceProvisioningPage() {
               className="mt-4 flex flex-col gap-4"
               method="post"
               action={`/workspaces/${workspaceId}/settings/provisioning`}
-              onSubmit={(event) => { event.preventDefault(); void onSaveDefaultRole() }}
+              onSubmit={(event) => { event.preventDefault(); void roleForm.handleSubmit() }}
+              aria-busy={savingRole}
             >
               <input type="hidden" name="csrf" value={csrf} />
               <input type="hidden" name="operation" value="default-role" />
@@ -272,23 +288,22 @@ function WorkspaceProvisioningPage() {
                   aria-describedby="scim-default-role-scroll"
                   tabIndex={0}
                 >
-                  <NativeSelect
-                    className="w-auto"
-                    id="scim-default-role" name="role_id" required
-                    value={defaultRole}
-                    onChange={(event) => setDefaultRole(event.target.value)}
-                  >
-                    <option value="">{labels.defaultRoleChoose}</option>
-                    {context.roles.map((role) => (
-                      <option key={role.id} value={role.id}>{role.name}</option>
-                    ))}
-                  </NativeSelect>
+                  <roleForm.AppField name="roleId">
+                    {(field) => (
+                      <field.NativeSelectField className="w-auto" id="scim-default-role" name="role_id" required>
+                        <option value="">{labels.defaultRoleChoose}</option>
+                        {context.roles.map((role) => (
+                          <option key={role.id} value={role.id}>{role.name}</option>
+                        ))}
+                      </field.NativeSelectField>
+                    )}
+                  </roleForm.AppField>
                 </div>
               </div>
               <div>
-                <Button type="submit" className="min-h-11" disabled={busy !== null}>
+                <roleForm.SubmitButton className="min-h-11" disabled={busy !== null}>
                   {labels.defaultRoleSave}
-                </Button>
+                </roleForm.SubmitButton>
               </div>
             </form>
           )}

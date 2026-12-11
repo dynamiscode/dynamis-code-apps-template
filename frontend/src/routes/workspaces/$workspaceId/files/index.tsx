@@ -2,12 +2,21 @@ import { Alert } from '../../../../components/ui/alert'
 import { NativeSelect } from '../../../../components/ui/native-select'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
-import { loadFiles, uploadFile } from '../../../../server/files'
+import { createFileRoute, getRouteApi, redirect } from '@tanstack/react-router'
+import { z } from 'zod'
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { uploadFile, workspaceFilesOptions, type FilesQuery } from '../../../../server/files'
 import { acknowledgeFileUpload, cancelFileUpload } from '../../../../server/file-versions'
 import { loadWorkspaceListViews, resolveDefaultListView } from '../../../../server/list-views'
 import { ListViewSwitcher } from '../../../../components/ListViewSwitcher'
-import type { ListViewsContext } from '../../../../server/private-ui-types'
+import {
+  type ColumnDef,
+  type ColumnFilter,
+  type PaginationState,
+  type SortingState,
+} from '@tanstack/react-table'
+import { useServerTable, type ServerTableFeatures } from '../../../../lib/server-table'
+import type { FileItem, ListViewsContext } from '../../../../server/private-ui-types'
 import { Button, buttonVariants } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
 
@@ -129,48 +138,54 @@ const LABELS: Record<Locale, Record<string, string>> = {
   },
 }
 
-type FilesSearch = {
-  q?: string
-  mime?: string
-  min_size?: number
-  max_size?: number
-  sort?: string
-  match?: string
-  page?: number
-  limit?: number
-}
-
 const SORTS = ['original_name', '-original_name', 'size', '-size', 'created_at', '-created_at']
+
+// catch+prefault: missing/invalid -> undefined (key always present, as manual validator).
+// min_size/max_size: '' rejected explicitly — Number('') is 0, but the manual validator mapped '' -> undefined.
+const textParam = z.string().min(1).optional().catch(undefined).prefault(undefined)
+const nonnegParam = z.union([z.literal(''), z.coerce.number().int().nonnegative()]).transform((value) => (value === '' ? undefined : value)).optional().catch(undefined).prefault(undefined)
+const filesSearchSchema = z.object({
+  q: textParam,
+  mime: textParam,
+  min_size: nonnegParam,
+  max_size: nonnegParam,
+  sort: z.enum(SORTS as [string, ...string[]]).optional().catch(undefined).prefault(undefined),
+  match: z.enum(['all', 'any']).optional().catch(undefined).prefault(undefined),
+  page: z.coerce.number().int().positive().optional().catch(undefined).prefault(undefined),
+  limit: z.coerce.number().int().positive().max(100).optional().catch(undefined).prefault(undefined),
+})
+
+type FilesSearch = z.infer<typeof filesSearchSchema>
+
+// List identity for the query key: validated search fields only; every
+// search field is list identity here, so the whole validated search maps.
+function filesQueryFor(workspaceId: number, search: FilesSearch): FilesQuery {
+  return {
+    workspaceId,
+    q: search.q,
+    mime: search.mime,
+    min_size: search.min_size,
+    max_size: search.max_size,
+    sort: search.sort,
+    match: search.match,
+    page: search.page,
+    limit: search.limit,
+  }
+}
 
 const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/workspaces/$workspaceId/files/')({
   head: () => ({ meta: [{ title: 'Files' }] }),
-  validateSearch: (search: Record<string, unknown>): FilesSearch => {
-    const text = (value: unknown) => (typeof value === 'string' && value !== '' ? value : undefined)
-    const num = (value: unknown) => {
-      const parsed = Number(value)
-      return value !== undefined && value !== '' && Number.isInteger(parsed) && parsed >= 0 ? parsed : undefined
-    }
-    const pageRaw = Number(search.page)
-    const limitRaw = Number(search.limit)
-    return {
-      q: text(search.q),
-      mime: text(search.mime),
-      min_size: num(search.min_size),
-      max_size: num(search.max_size),
-      sort: SORTS.includes(String(search.sort)) ? String(search.sort) : undefined,
-      match: search.match === 'all' || search.match === 'any' ? String(search.match) : undefined,
-      page: Number.isInteger(pageRaw) && pageRaw > 0 ? pageRaw : undefined,
-      limit: Number.isInteger(limitRaw) && limitRaw >= 1 && limitRaw <= 100 ? limitRaw : undefined,
-    }
-  },
+  validateSearch: filesSearchSchema,
   loaderDeps: ({ search }: { search: FilesSearch }) => search,
-  loader: async ({ params, deps, location }: { params: { workspaceId: string }; deps: FilesSearch; location: { searchStr: string } }) => {
+  loader: async ({ params, deps, location, context }: { params: { workspaceId: string }; deps: FilesSearch; location: { searchStr: string }; context: { queryClient: QueryClient } }) => {
     const workspaceId = Number(params.workspaceId)
     const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/files`
     if (!Number.isInteger(workspaceId) || workspaceId <= 0) return { page: { status: 'denied' as const }, saved: null }
-    const page = await loadFiles({ data: { workspaceId, ...deps } })
+    // QUERY-17: files is critical page data, so await (no .catch noop);
+    // a failed load propagates to the error boundary as before.
+    const page = await context.queryClient.query(workspaceFilesOptions(filesQueryFor(workspaceId, deps)))
     if (page.status === 'signed-out') {
       throw redirect({ href: `/login?return_to=${encodeURIComponent(returnTo)}` })
     }
@@ -203,12 +218,50 @@ function hrefFor(path: string, search: FilesSearch, overrides: Partial<FilesSear
   const suffix = params.toString() ? `?${params.toString()}` : ''
   return `${path}${suffix}`
 }
+// Table features/setup shared via lib/server-table (useServerTable).
+
+// Files sortable keys are the SORTS whitelist field parts (`-` = desc).
+const SORTABLE_FILE_KEYS = ['original_name', 'size', 'created_at']
+
+function sortingFromSearch(search: FilesSearch): SortingState {
+  // Go defaults an absent sort to `-created_at` (internal/uiapi/files_list.go).
+  const raw = search.sort ?? '-created_at'
+  const desc = raw.startsWith('-')
+  const id = desc ? raw.slice(1) : raw
+  return SORTABLE_FILE_KEYS.includes(id) ? [{ id, desc }] : [{ id: 'created_at', desc: true }]
+}
+
+// Files filters are separate params, not one value per column: `mime` maps
+// to the detected_mime column; the size bounds ride together as the size
+// column's `[min_size, max_size]` value. `q` is the global filter; `match`
+// (all/any) is not a column filter and is preserved untouched by sync.
+function columnFiltersFromSearch(search: FilesSearch): ColumnFilter[] {
+  const filters: ColumnFilter[] = []
+  if (search.mime) filters.push({ id: 'detected_mime', value: search.mime })
+  if (search.min_size !== undefined || search.max_size !== undefined) {
+    filters.push({ id: 'size', value: [search.min_size, search.max_size] })
+  }
+  return filters
+}
+
+
+
 
 function FilesPage() {
   const search: FilesSearch = Route.useSearch()
-  const { page: data, saved } = Route.useLoaderData()
+  const { page: loaderPage, saved } = Route.useLoaderData()
   const params = Route.useParams()
-  const router = useRouter()
+  // QUERY-08 (this route): same options the loader prefetched, so the
+  // dehydrated cache entry renders identically; loader page is only the
+  // pre-hydration fallback. Search params stay the source of truth above.
+  // Invalid workspace ids never fetch (loader returns denied pre-fetch).
+  const workspaceIdNum = Number(params.workspaceId)
+  const { data: queryPage } = useQuery({
+    ...workspaceFilesOptions(filesQueryFor(workspaceIdNum, search)),
+    enabled: Number.isInteger(workspaceIdNum) && workspaceIdNum > 0,
+  })
+  const data = queryPage ?? loaderPage
+  const queryClient = useQueryClient()
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
@@ -224,8 +277,114 @@ function FilesPage() {
 
   useEffect(() => { if (error) errorRef.current?.focus() }, [error])
   useEffect(() => { if (notice) successRef.current?.focus() }, [notice])
+  const navigate = Route.useNavigate()
+  const dateFormat = new Intl.DateTimeFormat(locale === 'es' ? 'es' : 'en-US', { dateStyle: 'medium' })
+  const formatDate = (value: string) => {
+    const parsed = new Date(value)
+    return Number.isNaN(parsed.getTime()) ? value : dateFormat.format(parsed)
+  }
+  const columns = [
+    { key: 'original_name', label: labels.name },
+    { key: 'id', label: 'ID' },
+    { key: 'detected_mime', label: labels.type },
+    { key: 'size', label: labels.size },
+    { key: 'created_at', label: labels.createdAt },
+  ]
+  // Column visibility/order prefs are applied before the table (Go saved
+  // views own them via ListViewSwitcher onColumns), so every column handed
+  // to the table is visible — same pre-filter as the hand-built table.
+  const visibleColumns = columns
+    .filter((column) => columnPrefs?.visible?.[column.key] ?? true)
+    .sort((a, b) => {
+      const order = columnPrefs?.order ?? []
+      const ai = order.indexOf(a.key)
+      const bi = order.indexOf(b.key)
+      return (ai < 0 ? order.length : ai) - (bi < 0 ? order.length : bi)
+    })
+  // Go `q` searches original_name only (internal/files/service.go:875).
+  const tableColumns: ColumnDef<ServerTableFeatures, FileItem>[] = visibleColumns.map((column) => ({
+    id: column.key,
+    header: column.label,
+    accessorFn: (file: FileItem) =>
+      column.key === 'original_name'
+        ? file.name
+        : column.key === 'id'
+          ? file.id
+          : column.key === 'detected_mime'
+            ? file.mime
+            : column.key === 'size'
+              ? file.size
+              : file.createdAt,
+    enableSorting: column.key !== 'id' && column.key !== 'detected_mime',
+    enableColumnFilter: column.key === 'detected_mime' || column.key === 'size',
+    enableGlobalFilter: column.key === 'original_name',
+    cell: ({ getValue }) =>
+      column.key === 'size'
+        ? `${getValue()} ${labels.bytes}`
+        : column.key === 'created_at'
+          ? formatDate(String(getValue()))
+          : getValue(),
+  }))
+  const seededSorting = sortingFromSearch(search)
+  const seededColumnFilters = columnFiltersFromSearch(search)
+  const seededPagination: PaginationState = {
+    pageIndex:
+      data.status === 'ok' ? Math.max(0, data.context.page - 1) : Math.max(0, (search.page ?? 1) - 1),
+    // Go limit is 1..100 (default 50); no Infinity/"all rows" spelling here.
+    pageSize: search.limit ?? (data.status === 'ok' ? data.context.limit : 50),
+  }
+  // State is seeded from URL search and synced back to the same params.
+  // Native <a> sort/pagination links and GET filter forms stay primary
+  // (no-JS); these handlers are the programmatic sync-back path.
+  const syncSearch = (patch: Partial<FilesSearch>) => {
+    void navigate({ replace: true, search: (prev: FilesSearch) => ({ ...prev, ...patch }) })
+  }
+  const table = useServerTable({
+    columns: tableColumns,
+    data: data.status === 'ok' ? data.context.files : [],
+    rowCount: data.status === 'ok' ? data.context.total : 0,
+    sorting: seededSorting,
+    columnFilters: seededColumnFilters,
+    globalFilter: search.q || undefined,
+    pagination: seededPagination,
+    onSortingChange: (next) => {
+      const first = next[0]
+      syncSearch({
+        // `-` prefix = descending; clearing the sort drops the param and
+        // Go re-applies its `-created_at` default.
+        sort: first ? `${first.desc ? '-' : ''}${first.id}` : undefined,
+        page: undefined,
+      })
+    },
+    onColumnFiltersChange: (next) => {
+      const mimeValue = next.find((filter) => filter.id === 'detected_mime')?.value
+      const sizeValue = next.find((filter) => filter.id === 'size')?.value
+      const sizeBounds = Array.isArray(sizeValue) ? sizeValue : []
+      const bound = (value: unknown) =>
+        typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : undefined
+      syncSearch({
+        mime: typeof mimeValue === 'string' && mimeValue !== '' ? mimeValue : undefined,
+        min_size: bound(sizeBounds[0]),
+        max_size: bound(sizeBounds[1]),
+        page: undefined,
+      })
+    },
+    onGlobalFilterChange: (next) => {
+      syncSearch({ q: typeof next === 'string' && next !== '' ? next : undefined, page: undefined })
+    },
+    onPaginationChange: (next) => {
+      syncSearch({
+        // buildParams omits page ≤ 1 natively; keep that byte-encoding.
+        page: next.pageIndex > 0 ? next.pageIndex + 1 : undefined,
+        limit: Number.isFinite(next.pageSize) ? next.pageSize : undefined,
+      })
+    },
+  })
 
-  if (data.status === 'denied' || data.status === 'not-found') {
+
+  // 'signed-out' cannot arrive here from the loader (it redirects), but a
+  // client refetch can surface it via useQuery; fail closed to denied copy.
+  if (data.status !== 'ok') {
     const notFound = data.status === 'not-found'
     return (
       <main role="alert">
@@ -262,11 +421,6 @@ function FilesPage() {
     (context.sort ?? '').replace(/^-/, '') === key
       ? (context.sort ?? '').startsWith('-') ? 'descending' as const : 'ascending' as const
       : undefined
-  const dateFormat = new Intl.DateTimeFormat(locale === 'es' ? 'es' : 'en-US', { dateStyle: 'medium' })
-  const formatDate = (value: string) => {
-    const parsed = new Date(value)
-    return Number.isNaN(parsed.getTime()) ? value : dateFormat.format(parsed)
-  }
 
   function uploadError(code: string | undefined): string {
     switch (code) {
@@ -307,11 +461,11 @@ function FilesPage() {
       if (outcome.status === 200 && outcome.result) {
         setNotice(labels.success)
         form.reset()
-        await router.invalidate()
+        await queryClient.invalidateQueries({ queryKey: ['workspace-files', { workspaceId }] })
         return
       }
       setError(uploadError(outcome.problem?.code))
-      await router.invalidate()
+      await queryClient.invalidateQueries({ queryKey: ['workspace-files', { workspaceId }] })
     } catch {
       setError(labels.unknown)
     } finally {
@@ -335,7 +489,7 @@ function FilesPage() {
         setError(uploadError(outcome.problem?.code))
         return
       }
-      await router.invalidate()
+      await queryClient.invalidateQueries({ queryKey: ['workspace-files', { workspaceId }] })
     } catch {
       setError(labels.unknown)
     } finally {
@@ -344,21 +498,6 @@ function FilesPage() {
   }
 
 
-  const columns = [
-    { key: 'original_name', label: labels.name },
-    { key: 'id', label: 'ID' },
-    { key: 'detected_mime', label: labels.type },
-    { key: 'size', label: labels.size },
-    { key: 'created_at', label: labels.createdAt },
-  ]
-  const visibleColumns = columns
-    .filter((column) => columnPrefs?.visible?.[column.key] ?? true)
-    .sort((a, b) => {
-      const order = columnPrefs?.order ?? []
-      const ai = order.indexOf(a.key)
-      const bi = order.indexOf(b.key)
-      return (ai < 0 ? order.length : ai) - (bi < 0 ? order.length : bi)
-    })
 
   return (
     <div className="flex flex-col gap-6">
@@ -516,50 +655,54 @@ function FilesPage() {
               <table className="w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr]:border-b [&_tr]:border-border" aria-label={labels.recent}>
                 <thead>
                   <tr>
-                    {visibleColumns.map((column) => (
-                      <th key={column.key} aria-sort={column.key === 'detected_mime' || column.key === 'id' ? undefined : sortState(column.key)}>
-                        {column.key === 'detected_mime' || column.key === 'id' ? (
-                          column.label
-                        ) : (
-                          <a href={sortHref(column.key)} aria-label={labels.sortBy.replace('{name}', column.label)}>
-                            {column.label}
-                            {sortState(column.key) === 'ascending' ? ' ↑' : sortState(column.key) === 'descending' ? ' ↓' : ''}
-                          </a>
-                        )}
-                      </th>
-                    ))}
+                    {table.getHeaderGroups()[0]?.headers.map((header) => {
+                      const key = header.column.id
+                      const label = String(header.column.columnDef.header ?? key)
+                      const nonSortable = key === 'detected_mime' || key === 'id'
+                      return (
+                        <th key={header.id} aria-sort={nonSortable ? undefined : sortState(key)}>
+                          {nonSortable ? (
+                            <table.FlexRender header={header} />
+                          ) : (
+                            <a href={sortHref(key)} aria-label={labels.sortBy.replace('{name}', label)}>
+                              <table.FlexRender header={header} />
+                              {sortState(key) === 'ascending' ? ' ↑' : sortState(key) === 'descending' ? ' ↓' : ''}
+                            </a>
+                          )}
+                        </th>
+                      )
+                    })}
                     <th>{labels.actions}</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {context.files.map((file) => (
-                    <tr key={file.id}>
-                      {visibleColumns.map((column) => (
-                        <td key={column.key}>
-                          {column.key === 'original_name' ? file.name
-                            : column.key === 'id' ? file.id
-                            : column.key === 'detected_mime' ? file.mime
-                              : column.key === 'size' ? `${file.size} ${labels.bytes}`
-                                : formatDate(file.createdAt)}
-                        </td>
-                      ))}
-                      <td>
-                        <div className="flex flex-wrap gap-2">
-                          <a className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} href={`${pagePath}/${encodeURIComponent(file.id)}/download`} aria-label={`${labels.download}: ${file.name}`}>
-                            {labels.download}
-                          </a>
-                          <a className={buttonVariants({ variant: 'ghost', className: 'min-h-11 content-center' })} href={`${pagePath}/${encodeURIComponent(file.id)}/versions`}>
-                            {labels.versions}
-                          </a>
-                          {context.canUpload ? (
-                            <a className={buttonVariants({ variant: 'ghost', className: 'min-h-11 content-center' })} href={`${pagePath}/${encodeURIComponent(file.id)}/copy`}>
-                              {labels.copy}
+                  {table.getRowModel().rows.map((row) => {
+                    const file = row.original
+                    return (
+                      <tr key={file.id}>
+                        {row.getAllCells().map((cell) => (
+                          <td key={cell.id}>
+                            <table.FlexRender cell={cell} />
+                          </td>
+                        ))}
+                        <td>
+                          <div className="flex flex-wrap gap-2">
+                            <a className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} href={`${pagePath}/${encodeURIComponent(file.id)}/download`} aria-label={`${labels.download}: ${file.name}`}>
+                              {labels.download}
                             </a>
-                          ) : null}
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
+                            <a className={buttonVariants({ variant: 'ghost', className: 'min-h-11 content-center' })} href={`${pagePath}/${encodeURIComponent(file.id)}/versions`}>
+                              {labels.versions}
+                            </a>
+                            {context.canUpload ? (
+                              <a className={buttonVariants({ variant: 'ghost', className: 'min-h-11 content-center' })} href={`${pagePath}/${encodeURIComponent(file.id)}/copy`}>
+                                {labels.copy}
+                              </a>
+                            ) : null}
+                          </div>
+                        </td>
+                      </tr>
+                    )
+                  })}
                 </tbody>
               </table>
             </div>

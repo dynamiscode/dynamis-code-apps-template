@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import Markdown from 'react-markdown'
+import rehypeHighlight from 'rehype-highlight'
 import remarkGfm from 'remark-gfm'
 import { canAttemptVisual } from './notes-source'
 import { Textarea } from './ui/textarea'
@@ -7,7 +8,7 @@ import { Textarea } from './ui/textarea'
 const RichNotesEditor = lazy(() => import('./rich-notes-editor'))
 
 export function EngagementNotesDisplay({ notes }: { notes: string }) {
-  return <div className="break-words"><Markdown remarkPlugins={[remarkGfm]}>{notes}</Markdown></div>
+  return <div className="break-words [&_pre]:overflow-x-auto [&_pre]:rounded-md [&_pre]:bg-muted [&_pre]:p-3 [&_.hljs-keyword]:text-primary [&_.hljs-built_in]:text-primary [&_.hljs-title]:text-primary [&_.hljs-string]:text-secondary [&_.hljs-regexp]:text-secondary [&_.hljs-comment]:text-foreground/60 [&_.hljs-comment]:italic"><Markdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeHighlight]}>{notes}</Markdown></div>
 }
 
 export function EngagementNotesInput({ initial, label, spanish }: { initial: string; label: string; spanish: boolean }) {

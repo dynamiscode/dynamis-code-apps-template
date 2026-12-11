@@ -1,4 +1,5 @@
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
+import { queryOptions } from '@tanstack/react-query'
 import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type {
   AddClientTimelineRequest,
@@ -11,7 +12,7 @@ import type {
   UpdateClientFieldRequest,
   UpdateClientRequest,
 } from './private-ui-types'
-import { privateUIFetch, publicOrigin, readProblem } from './private-ui'
+import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type ClientDetailLoadResult =
@@ -31,7 +32,7 @@ export const loadClientDetail = createServerFn({ method: 'GET' })
     const response = await privateUIFetch({
       path: `${detailPath(data.workspaceId, data.clientId)}${suffix}`,
       method: 'GET',
-      session: cookies['__Host-session'],
+      session: cookies[sessionCookieName],
       requestId: getRequestHeader('x-request-id'),
     })
     if (response.status === 401) {
@@ -46,9 +47,36 @@ export const loadClientDetail = createServerFn({ method: 'GET' })
     return {
       status: 'ok',
       context: (await response.json()) as ClientDetailContext,
-      csrf: cookies['__Host-csrf'] ?? null,
+      csrf: cookies[csrfCookieName] ?? null,
     }
   })
+
+// QUERY-07/14: shared key+fn for loader prefetch and component useQuery.
+// Key carries workspaceId + clientId + validated timeline_page identity
+// only; the query input holds no session/CSRF/token values (those stay
+// server-side in the fn).
+export type ClientDetailQuery = {
+  workspaceId: number
+  clientId: string
+  timelinePage?: number
+}
+
+export function clientDetailOptions(query: ClientDetailQuery) {
+  return queryOptions({
+    // staleTime 0: loader prefetches carry authorized data; never serve the
+    // router-wide 60s cache across navigations (revoked access must bite).
+    staleTime: 0,
+    queryKey: [
+      'client-detail',
+      {
+        workspaceId: query.workspaceId,
+        clientId: query.clientId,
+        timelinePage: query.timelinePage,
+      },
+    ] as const,
+    queryFn: () => loadClientDetail({ data: query }),
+  })
+}
 
 export type ClientDetailOutcome<T> = {
   status: number
@@ -67,7 +95,7 @@ async function mutate<T>(
   const response = await privateUIFetch({
     path: `${detailPath(workspaceId, clientId)}${suffix}`,
     method: 'POST',
-    session: getCookies()['__Host-session'],
+    session: getCookies()[sessionCookieName],
     csrf,
     origin: getRequestHeader('origin'),
     requestId: getRequestHeader('x-request-id'),
@@ -145,13 +173,13 @@ export const handleClientDetailNative = createServerOnlyFn(async (request: Reque
   const page = `/workspaces/${encodeURIComponent(rawWorkspaceId)}/clients/${encodeURIComponent(clientId)}`
   const cookies = getCookies()
   const login = () => new Response(null, { status: 303, headers: { ...headers, Location: `/login?return_to=${encodeURIComponent(page)}` } })
-  if (!cookies['__Host-session']) return login()
+  if (!cookies[sessionCookieName]) return login()
   if (!publicOrigin || request.headers.get('origin') !== publicOrigin) return new Response('Forbidden', { status: 403, headers })
   let form: FormData
   try { form = await request.formData() } catch { return new Response('Invalid form', { status: 400, headers }) }
   const text = (key: string) => { const value = form.get(key); return typeof value === 'string' ? value : '' }
   const csrf = text('csrf')
-  if (!csrf || csrf !== cookies['__Host-csrf']) return new Response('Invalid CSRF token', { status: 403, headers })
+  if (!csrf || csrf !== cookies[csrfCookieName]) return new Response('Invalid CSRF token', { status: 403, headers })
   const spanish = text('locale') === 'es'
   const labels = spanish
     ? { title: 'Cliente', back: 'Volver al cliente', save: 'Guardar valor', clear: 'Borrar valor', changed: 'Este cliente cambió. Revisa los valores actuales e inténtalo de nuevo.', current: 'Valor actual', forbidden: 'No tienes permiso para hacer este cambio.', failure: 'Algo salió mal. Vuelve a intentarlo.', invalid: 'Los valores del cliente no son válidos.', nameRequired: 'El nombre para mostrar es obligatorio.', emailInvalid: 'La dirección de correo electrónico no es válida.', valueInvalid: 'El valor no es válido. Para quitar un valor, usa Borrar.', valueOption: 'Elija una de las opciones de este campo.', timelineText: 'Texto', timelineType: 'Tipo', timelineChannel: 'Canal', timelineAdd: 'Agregar entrada', timelineRequired: 'El texto es obligatorio.', timelineLong: 'El texto debe tener 2.000 caracteres o menos.', timelineInvalid: 'La entrada no es válida.', fields: { display_name: 'Nombre para mostrar', email: 'Correo electrónico', phone: 'Teléfono', notes: 'Notas' } as Record<string, string> }
@@ -161,7 +189,7 @@ export const handleClientDetailNative = createServerOnlyFn(async (request: Reque
     : { archiveClient: 'Archive', archiveConfirm: 'Archive this client? It will be hidden from the active list and can be restored.', unarchive: 'Unarchive' }
   const operation = text('operation')
   if (!['field', 'value', 'clear-value', 'timeline', 'archive', 'unarchive'].includes(operation)) return new Response('Invalid form', { status: 400, headers })
-  const session = cookies['__Host-session']
+  const session = cookies[sessionCookieName]
   const origin = request.headers.get('origin') ?? undefined
   const requestId = request.headers.get('x-request-id') ?? undefined
   const base = detailPath(workspaceId, clientId)

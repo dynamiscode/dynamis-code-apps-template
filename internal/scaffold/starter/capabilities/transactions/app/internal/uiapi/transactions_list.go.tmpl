@@ -29,6 +29,8 @@ import (
 
 type transactionService interface {
 	ListPage(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, filter transactions.ListFilter) ([]transactions.Entry, int, error)
+	Summary(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, filter transactions.ListFilter) ([]transactions.SummaryRow, error)
+	Facets(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, filter transactions.ListFilter) (map[string][]transactions.FacetCount, error)
 	EntriesByID(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, ids []transactions.EntryID) (map[transactions.EntryID]transactions.Entry, error)
 	RefundCounts(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, receipts []transactions.EntryID) (map[transactions.EntryID]int, error)
 	Currencies(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID) ([]currency.Currency, error)
@@ -112,11 +114,20 @@ type transactionClientOptionJSON struct {
 	Name string `json:"name"`
 }
 
+type transactionSummaryJSON struct {
+	Currency    string `json:"currency"`
+	Direction   string `json:"direction"`
+	Count       int64  `json:"count"`
+	AmountMinor int64  `json:"amountMinor"`
+}
+
 type transactionsContextJSON struct {
 	WorkspaceID     int64                         `json:"workspaceId"`
 	Mode            string                        `json:"mode"`
 	Locale          string                        `json:"locale"`
 	Entries         []transactionEntryJSON        `json:"entries"`
+	Summary         []transactionSummaryJSON      `json:"summary"`
+	Facets          map[string][]facetCountJSON   `json:"facets"`
 	Total           int                           `json:"total"`
 	Page            int                           `json:"page"`
 	Limit           int                           `json:"limit"`
@@ -363,7 +374,7 @@ func (h *Handler) transactionsListContext(w http.ResponseWriter, r *http.Request
 	ctx := r.Context()
 	result := transactionsContextJSON{
 		WorkspaceID: int64(workspaceID), Locale: locale,
-		Entries: []transactionEntryJSON{}, Currencies: []transactionCurrencyJSON{},
+		Entries: []transactionEntryJSON{}, Summary: []transactionSummaryJSON{}, Facets: map[string][]facetCountJSON{}, Currencies: []transactionCurrencyJSON{},
 		Methods: []transactionMethodJSON{}, FilterMethods: []transactionMethodJSON{},
 		Categories: []transactionCategoryJSON{}, ClientOptions: []transactionClientOptionJSON{},
 		CanCreate: principal.Permissions["transactions:create"],
@@ -452,6 +463,22 @@ func (h *Handler) transactionsListContext(w http.ResponseWriter, r *http.Request
 		return
 	}
 	result.Total = total
+	summary, err := h.transactions.Summary(ctx, principal, workspaceID, q.filter)
+	if err != nil {
+		h.txnError(w, r, err)
+		return
+	}
+	for _, row := range summary {
+		result.Summary = append(result.Summary, transactionSummaryJSON{row.Currency, row.Direction, row.Count, row.AmountMinor})
+	}
+	facets, err := h.transactions.Facets(ctx, principal, workspaceID, q.filter)
+	if err != nil {
+		h.txnError(w, r, err)
+		return
+	}
+	result.Facets = facetsJSON(facets, func(entry transactions.FacetCount) facetCountJSON {
+		return facetCountJSON{Value: entry.Value, Count: entry.Count}
+	})
 	listCount := len(entries)
 	// Detail entry within list context: fetch outside the page when needed.
 	var detailEntry *transactions.Entry

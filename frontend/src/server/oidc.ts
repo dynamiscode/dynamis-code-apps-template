@@ -1,7 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getCookies, getRequestHeader, setCookie, setResponseHeader } from '@tanstack/react-start/server'
 import type { OIDCBegin } from './private-ui-types'
-import { privateUIFetch } from './private-ui'
+import { privateUIFetch, oidcBrowserCookieName, oidcFlowCookieName, oidcNonceCookieName, oidcReturnCookieName, oidcStateCookieName, oidcVerifierCookieName, secureCookies } from './private-ui'
 
 export type OIDCInitiationOutcome =
   | { outcome: 'redirect'; authorizeUrl: string }
@@ -12,7 +12,7 @@ export type OIDCInitiationOutcome =
 // oidc_nonce/oidc_return, set beside each other at transaction expiry. The
 // callback forwards them to Go and clears them on completion.
 const flowCookie = (name: string, value: string, expires: Date) =>
-  setCookie(name, value, { path: '/', secure: true, httpOnly: true, sameSite: 'lax', expires })
+  setCookie(name, value, { path: '/', secure: secureCookies, httpOnly: true, sameSite: 'lax', expires })
 
 function isHttpRedirect(value: string): boolean {
   try {
@@ -37,7 +37,7 @@ export const beginOIDCInitiation = createServerFn({ method: 'GET' })
     const response = await privateUIFetch({
       path: `/_internal/ui/v1/auth/oidc/${encodeURIComponent(data.providerId)}${query.size ? `?${query}` : ''}`,
       method: 'GET',
-      oidcBrowser: getCookies()['oidc_browser'],
+      oidcBrowser: getCookies()[oidcBrowserCookieName],
       requestId: getRequestHeader('x-request-id'),
     })
     if (!response.ok) return { outcome: 'unavailable' }
@@ -54,11 +54,11 @@ export const beginOIDCInitiation = createServerFn({ method: 'GET' })
       return { outcome: 'unavailable' }
     }
     const expires = new Date(begin.expiresAt)
-    flowCookie('oidc_browser', begin.browserSession, expires)
-    flowCookie('oidc_flow', 'login', expires)
-    flowCookie('oidc_state', begin.state, expires)
-    flowCookie('oidc_verifier', begin.pkceVerifier, expires)
-    flowCookie('oidc_nonce', begin.nonce, expires)
-    flowCookie('oidc_return', begin.returnTo, expires)
+    flowCookie(oidcBrowserCookieName, begin.browserSession, expires)
+    flowCookie(oidcFlowCookieName, 'login', expires)
+    flowCookie(oidcStateCookieName, begin.state, expires)
+    flowCookie(oidcVerifierCookieName, begin.pkceVerifier, expires)
+    flowCookie(oidcNonceCookieName, begin.nonce, expires)
+    flowCookie(oidcReturnCookieName, begin.returnTo, expires)
     return { outcome: 'redirect', authorizeUrl: begin.authorizeUrl }
   })

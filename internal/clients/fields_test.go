@@ -162,3 +162,71 @@ func TestFieldWritesAreAudited(t *testing.T) {
 		}
 	}
 }
+
+func TestDefineFieldWithOptionsIsAtomic(t *testing.T) {
+	f := newFixture(t)
+	counts := func() (int, int) {
+		var fields, options int
+		if err := f.db.QueryRowContext(f.ctx,
+			`SELECT COUNT(*) FROM client_fields WHERE workspace_id = ?`, f.workspaceID,
+		).Scan(&fields); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.db.QueryRowContext(f.ctx,
+			`SELECT COUNT(*) FROM client_field_options WHERE workspace_id = ?`, f.workspaceID,
+		).Scan(&options); err != nil {
+			t.Fatal(err)
+		}
+		return fields, options
+	}
+
+	field, options, err := f.service.DefineFieldWithOptions(f.ctx, f.owner, f.workspaceID,
+		FieldInput{Label: " Tier ", Type: FieldTypeSingleChoice}, []string{" Gold ", "Silver"}, identity.AuditContext{})
+	if err != nil {
+		t.Fatalf("DefineFieldWithOptions() error = %v", err)
+	}
+	if field.Label != "Tier" || field.Type != FieldTypeSingleChoice || field.ID == 0 {
+		t.Fatalf("DefineFieldWithOptions() field = %+v", field)
+	}
+	if len(options) != 2 || options[0].Label != "Gold" || options[1].Label != "Silver" || options[0].ID == 0 || options[1].ID == 0 {
+		t.Fatalf("DefineFieldWithOptions() options = %+v", options)
+	}
+	listed, err := f.service.ListOptions(f.ctx, f.owner, f.workspaceID, field.ID)
+	if err != nil || len(listed) != 2 || listed[0].ID != options[0].ID || listed[1].ID != options[1].ID {
+		t.Fatalf("ListOptions() = %+v, %v", listed, err)
+	}
+	textField, textOptions, err := f.service.DefineFieldWithOptions(f.ctx, f.owner, f.workspaceID,
+		FieldInput{Label: "Note", Type: FieldTypeText}, nil, identity.AuditContext{})
+	if err != nil || textField.ID == 0 || len(textOptions) != 0 {
+		t.Fatalf("text batch = %+v, %+v, %v", textField, textOptions, err)
+	}
+
+	overCap := make([]string, maxFieldOptions+1)
+	for i := range overCap {
+		overCap[i] = "Option"
+	}
+	failures := []struct {
+		name    string
+		actor   identity.Principal
+		service *Service
+		input   FieldInput
+		options []string
+		want    error
+	}{
+		{"blank option", f.owner, f.service, FieldInput{Label: "Blank", Type: FieldTypeSingleChoice}, []string{"Gold", "  "}, ErrOptionLabelRequired},
+		{"over-cap options", f.owner, f.service, FieldInput{Label: "Many", Type: FieldTypeSingleChoice}, overCap, ErrOptionLimit},
+		{"options on text field", f.owner, f.service, FieldInput{Label: "Choice", Type: FieldTypeText}, []string{"Gold"}, ErrNotChoiceField},
+		{"long option", f.owner, f.service, FieldInput{Label: "Long", Type: FieldTypeSingleChoice}, []string{strings.Repeat("x", maxOptionLabelRunes+1)}, ErrInvalidInput},
+		{"member refused", f.member, f.service, FieldInput{Label: "Blocked", Type: FieldTypeSingleChoice}, []string{"Gold"}, identity.ErrForbidden},
+		{"field limit", f.owner, NewService(f.db, config.SQLite, f.auth, 1), FieldInput{Label: "Extra", Type: FieldTypeSingleChoice}, []string{"Gold"}, ErrLimit},
+	}
+	for _, tc := range failures {
+		beforeFields, beforeOptions := counts()
+		if _, _, err := tc.service.DefineFieldWithOptions(f.ctx, tc.actor, f.workspaceID, tc.input, tc.options, identity.AuditContext{}); !errors.Is(err, tc.want) {
+			t.Fatalf("%s: DefineFieldWithOptions() error = %v, want %v", tc.name, err, tc.want)
+		}
+		if fields, options := counts(); fields != beforeFields || options != beforeOptions {
+			t.Fatalf("%s: rollback left %d fields/%d options, want %d/%d", tc.name, fields, options, beforeFields, beforeOptions)
+		}
+	}
+}

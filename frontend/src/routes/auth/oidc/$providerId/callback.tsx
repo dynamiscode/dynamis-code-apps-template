@@ -1,5 +1,13 @@
 import { createFileRoute, redirect } from '@tanstack/react-router'
+import { z } from 'zod'
 import { completeOIDCCallback } from '../../../../server/oidc-callback'
+
+// catch+prefault: missing/invalid/non-string -> undefined (key always present, as manual validator)
+const oidcCallbackSearchSchema = z.object({
+  code: z.string().optional().catch(undefined).prefault(undefined),
+  state: z.string().optional().catch(undefined).prefault(undefined),
+  error: z.string().optional().catch(undefined).prefault(undefined),
+})
 
 // Same local-path defense as sign-in: Go sanitizes return targets, but the
 // browser rechecks that only a local path is used before navigating.
@@ -24,11 +32,7 @@ function safeReturnTo(value: string | undefined): string {
 // handoff); every failure — denial, state mismatch, exchange error — lands
 // on /login with the one generic message, and never establishes a session.
 export const Route = createFileRoute('/auth/oidc/$providerId/callback')({
-  validateSearch: (search: Record<string, unknown>) => ({
-    code: typeof search.code === 'string' ? search.code : undefined,
-    state: typeof search.state === 'string' ? search.state : undefined,
-    error: typeof search.error === 'string' ? search.error : undefined,
-  }),
+  validateSearch: oidcCallbackSearchSchema,
   loaderDeps: ({ search }) => ({ code: search.code, state: search.state, error: search.error }),
   loader: async ({ params, deps }) => {
     let outcome

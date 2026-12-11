@@ -3,8 +3,11 @@ import { Checkbox } from '../../../../../components/ui/checkbox'
 import { Button, buttonVariants } from '../../../../../components/ui/button'
 import { Input } from '../../../../../components/ui/input'
 import { useEffect, useRef, useState } from 'react'
-import { createFileRoute, getRouteApi, useRouter } from '@tanstack/react-router'
-import { applyRoleChange, loadRoleDetail, previewRoleChange } from '../../../../../server/role-detail'
+import { Link, createFileRoute, getRouteApi, useRouter } from '@tanstack/react-router'
+import { useSelector } from '@tanstack/react-form'
+import { useQuery } from '@tanstack/react-query'
+import { useAppForm } from '../../../../../lib/app-form'
+import { applyRoleChange, previewRoleChange, roleDetailOptions } from '../../../../../server/role-detail'
 import type {
   RoleChangeRequest,
   RoleDetailCatalogEntry,
@@ -126,16 +129,24 @@ const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/roles/$roleId')({
   head: () => ({ meta: [{ title: 'Roles' }] }),
-  loader: ({ params }) => {
+  loader: async ({ params, context }) => {
     const workspaceId = Number(params.workspaceId)
-    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return Promise.resolve({ status: 'denied' as const })
-    return loadRoleDetail({ data: { workspaceId, roleId: params.roleId } })
+    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return { status: 'denied' as const }
+    // QUERY-17: role detail is critical page data, so await (no .catch
+    // noop); a failed load propagates to the error boundary as before.
+    return context.queryClient.query(roleDetailOptions({ workspaceId, roleId: params.roleId }))
   },
   component: RoleDetailPage,
 })
 
 function grantValue(permission: string, conditions: string[]): string {
   return [permission, ...conditions].join('|')
+}
+
+type RoleDraftValues = { name: string; parentIds: string[]; grants: string[] }
+
+function draftSnapshotOf(values: RoleDraftValues): string {
+  return JSON.stringify({ name: values.name, parents: [...values.parentIds].sort(), grants: [...values.grants].sort() })
 }
 
 function grantOptions(entry: RoleDetailCatalogEntry): string[][] {
@@ -163,7 +174,18 @@ function catalogGroups(catalog: RoleDetailCatalogEntry[]): { name: string; entri
 }
 
 function RoleDetailPage() {
-  const data = Route.useLoaderData()
+  const loaderData = Route.useLoaderData()
+  const params = Route.useParams()
+  // QUERY-08 (this route): same options the loader prefetched, so the
+  // dehydrated cache entry renders identically; loader data is only the
+  // pre-hydration fallback. Params stay the source of truth above.
+  // Invalid ids never fetch (loader already gates the page).
+  const workspaceIdNum = Number(params.workspaceId)
+  const { data: queryData } = useQuery({
+    ...roleDetailOptions({ workspaceId: workspaceIdNum, roleId: params.roleId }),
+    enabled: Number.isInteger(workspaceIdNum) && workspaceIdNum > 0 && params.roleId.length > 0,
+  })
+  const data = queryData ?? loaderData
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
@@ -171,17 +193,28 @@ function RoleDetailPage() {
 
   const context: RoleDetailContext | null = data.status === 'ok' ? data.context : null
   const isCreate = context?.roleId === 'new'
-  const [name, setName] = useState(() => context?.role?.name ?? '')
   const [version, setVersion] = useState(() => context?.role?.version ?? 0)
-  const [parentIds, setParentIds] = useState<string[]>(() => context?.role?.parentIds ?? [])
-  const [selected, setSelected] = useState<string[]>(() =>
-    (context?.role?.grants ?? []).map((g) => grantValue(g.permission, g.conditions)),
-  )
-  const [baseline, setBaseline] = useState(() => JSON.stringify({
+  const [baseline, setBaseline] = useState(() => draftSnapshotOf({
     name: context?.role?.name ?? '',
-    parents: [...(context?.role?.parentIds ?? [])].sort(),
-    grants: (context?.role?.grants ?? []).map((g) => grantValue(g.permission, g.conditions)).sort(),
+    parentIds: context?.role?.parentIds ?? [],
+    grants: (context?.role?.grants ?? []).map((g) => grantValue(g.permission, g.conditions)),
   }))
+  // Single app form (no withForm split: preview->apply reuses these values plus
+  // previewToken/confirm held outside the form, and delete stays a native
+  // confirm-only form, so splitting would only pass the same props through).
+  // parentIds/grants are array-valued fields (FORM-18): CheckboxField toggles
+  // membership; no-JS posts repeated parent=/grant= params as before.
+  const form = useAppForm({
+    defaultValues: {
+      name: context?.role?.name ?? '',
+      parentIds: [...(context?.role?.parentIds ?? [])],
+      grants: (context?.role?.grants ?? []).map((g) => grantValue(g.permission, g.conditions)),
+    } satisfies RoleDraftValues,
+    onSubmit: async ({ value }) => {
+      await runPreview(isCreate ? 'create' : 'update', '', 1, value)
+    },
+  })
+  const values = useSelector(form.store, (state) => state.values)
   const [impact, setImpact] = useState<RoleDetailImpact | null>(null)
   const [impactKind, setImpactKind] = useState<ChangeKind>('update')
   const [confirm, setConfirm] = useState(false)
@@ -196,7 +229,7 @@ function RoleDetailPage() {
 
   useEffect(() => { if (errorKind) errorRef.current?.focus() }, [errorKind])
   useEffect(() => { if (impact) impactRef.current?.focus() }, [impact])
-  const draftSnapshot = JSON.stringify({ name, parents: [...parentIds].sort(), grants: [...selected].sort() })
+  const draftSnapshot = draftSnapshotOf(values)
   const dirty = draftSnapshot !== baseline
   useEffect(() => {
     if (!dirty) return
@@ -214,7 +247,7 @@ function RoleDetailPage() {
       <main>
         <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
         <p className="mt-2">
-          <a className="cursor-pointer underline" href="/">{labels.home}</a>
+          <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
         </p>
       </main>
     )
@@ -248,24 +281,24 @@ function RoleDetailPage() {
   const actionLabel = (value: string) => labelsFor(ACTIONS, value)
   const conditionLabel = (value: string) => labelsFor(CONDITIONS, value)
 
-  const draftGrants = (): RoleDetailGrant[] =>
-    selected.map((value) => {
+  const draftGrants = (grants: string[]): RoleDetailGrant[] =>
+    grants.map((value) => {
       const [permission = '', ...conditions] = value.split('|')
       return { permission, conditions }
     })
 
-  function buildBody(kind: ChangeKind, search: string, page: number): RoleChangeRequest {
+  function buildBody(kind: ChangeKind, search: string, page: number, draft: RoleDraftValues): RoleChangeRequest {
     if (kind === 'delete') {
       return { kind, expectedVersion: version, name: '', parentIds: [], grants: [], search, page }
     }
     return {
       kind: isCreate ? 'create' : 'update',
       expectedVersion: isCreate ? 0 : version,
-      name, parentIds, grants: draftGrants(), search, page,
+      name: draft.name, parentIds: draft.parentIds, grants: draftGrants(draft.grants), search, page,
     }
   }
 
-  const selectedPermissions = new Set(draftGrants().map((g) => g.permission))
+  const selectedPermissions = new Set(draftGrants(values.grants).map((g) => g.permission))
   const readGroups = new Set(
     context.catalog.filter((e) => e.action === 'read' && selectedPermissions.has(e.permission)).map((e) => e.group),
   )
@@ -289,14 +322,14 @@ function RoleDetailPage() {
     return 'failure'
   }
 
-  async function runPreview(kind: ChangeKind, search: string, page: number) {
+  async function runPreview(kind: ChangeKind, search: string, page: number, draft: RoleDraftValues = form.state.values) {
     if (busy) return
     setErrorKind(null)
     setSaved(false)
     setBusy(true)
     try {
       const result = await previewRoleChange({
-        data: { workspaceId, roleId, csrf: csrfToken, ...buildBody(kind, search, page) },
+        data: { workspaceId, roleId, csrf: csrfToken, ...buildBody(kind, search, page, draft) },
       })
       if (result.status === 401) { window.location.href = `/login?return_to=${returnTo}`; return }
       if (result.problem) {
@@ -325,10 +358,11 @@ function RoleDetailPage() {
     setSaved(false)
     setBusy(true)
     try {
+      const draft = form.state.values
       const result = await applyRoleChange({
         data: {
           workspaceId, roleId, csrf: csrfToken,
-          ...buildBody(impactKind, impactSearch, impactPage),
+          ...buildBody(impactKind, impactSearch, impactPage, draft),
           previewToken: impact.previewToken, confirm: true,
         },
       })
@@ -344,7 +378,7 @@ function RoleDetailPage() {
         return
       }
       if (impactKind === 'update') {
-        setBaseline(draftSnapshot)
+        setBaseline(draftSnapshotOf(draft))
         setVersion((v) => v + 1)
         setImpact(null)
         setConfirm(false)
@@ -363,10 +397,6 @@ function RoleDetailPage() {
     }
   }
 
-  function toggleValue(list: string[], value: string, checked: boolean): string[] {
-    return checked ? [...list, value] : list.filter((v) => v !== value)
-  }
-
   const groups = catalogGroups(context.catalog)
   const parentChoices = context.roles.filter((r) => r.id !== roleId)
   const hasNext = impact !== null && (impactPage * 20 < impact.memberCount || impactPage * 20 < impact.roleCount)
@@ -374,7 +404,7 @@ function RoleDetailPage() {
   return (
     <div className="flex flex-col gap-8">
       <p>
-        <a className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} href={`${base}/settings/roles`}>{labels.back}</a>
+        <Link className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} to="/workspaces/$workspaceId/settings/roles" params={{ workspaceId: String(workspaceId) }}>{labels.back}</Link>
       </p>
 
       <header>
@@ -416,7 +446,7 @@ function RoleDetailPage() {
         aria-busy={busy}
         onSubmit={(event) => {
           event.preventDefault()
-          void runPreview(isCreate ? 'create' : 'update', '', 1)
+          void form.handleSubmit()
         }}
       >
         <input type="hidden" name="csrf" value={csrfToken} />
@@ -426,33 +456,37 @@ function RoleDetailPage() {
           <div className="flex flex-col gap-2 flex flex-col gap-4 p-6 sm:p-8">
             <fieldset disabled={!canEdit || impact !== null} className="flex flex-col gap-4">
               <div>
-                <label htmlFor="role-name" className="block font-medium">{labels.name}</label>
-                <Input
-                  id="role-name"
-                  name="name"
-                  type="text"
-                  required
-                  maxLength={120}
-                  value={name}
-                  onChange={(event) => setName(event.target.value)}
-                  className="mt-1 min-h-11 w-full max-w-md"
-                />
+                <form.AppField name="name">
+                  {(field) => (
+                    <field.TextField
+                      id="role-name"
+                      name="name"
+                      type="text"
+                      required
+                      maxLength={120}
+                      label={labels.name}
+                      labelClassName="block font-medium"
+                      className="mt-1 min-h-11 w-full max-w-md"
+                    />
+                  )}
+                </form.AppField>
               </div>
 
               <fieldset className="rounded-2xl border border-border p-4">
                 <legend className="font-semibold">{labels.parents}</legend>
                 <p className="mt-1">{labels.parentsHelp}</p>
-                {parentChoices.map((role) => (
-                  <label key={role.id} className="mt-2 flex min-h-11 items-center gap-2">
-                    <Checkbox
+                <form.AppField name="parentIds">
+                  {(field) => parentChoices.map((role) => (
+                    <field.CheckboxField
+                      key={role.id}
+                      id={`role-parent-${role.id}`}
                       name="parent"
                       value={role.id}
-                      checked={parentIds.includes(role.id)}
-                      onChange={(event) => setParentIds((prev) => toggleValue(prev, role.id, event.target.checked))}
+                      label={role.name}
+                      wrapperClassName="mt-2 flex min-h-11 items-center gap-2"
                     />
-                    {role.name}
-                  </label>
-                ))}
+                  ))}
+                </form.AppField>
               </fieldset>
 
               <fieldset className="rounded-2xl border border-border p-4">
@@ -469,22 +503,23 @@ function RoleDetailPage() {
                         {group.entries.map((entry) => (
                           <fieldset key={entry.permission} className="mt-2">
                             <legend className="font-medium">{actionLabel(entry.action)}</legend>
-                            {grantOptions(entry).map((conditions) => {
-                              const value = grantValue(entry.permission, conditions)
-                              return (
-                                <label key={value} className="mt-1 flex min-h-11 items-center gap-2">
-                                  <Checkbox
+                            <form.AppField name="grants">
+                              {(field) => grantOptions(entry).map((conditions) => {
+                                const value = grantValue(entry.permission, conditions)
+                                return (
+                                  <field.CheckboxField
+                                    key={value}
+                                    id={`role-grant-${value.replace(/[^a-zA-Z0-9_-]/g, '-')}`}
                                     name="grant"
                                     value={value}
-                                    checked={selected.includes(value)}
-                                    onChange={(event) => setSelected((prev) => toggleValue(prev, value, event.target.checked))}
+                                    label={conditions.length === 0
+                                      ? labels.unconditional
+                                      : conditions.map((c) => conditionLabel(c)).join(' + ')}
+                                    wrapperClassName="mt-1 flex min-h-11 items-center gap-2"
                                   />
-                                  {conditions.length === 0
-                                    ? labels.unconditional
-                                    : conditions.map((c) => conditionLabel(c)).join(' + ')}
-                                </label>
-                              )
-                            })}
+                                )
+                              })}
+                            </form.AppField>
                           </fieldset>
                         ))}
                       </div>

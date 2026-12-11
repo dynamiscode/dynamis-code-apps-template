@@ -1,7 +1,9 @@
 import { createServerFn } from '@tanstack/react-start'
-import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
+import { queryOptions } from '@tanstack/react-query'
+
 import type { ManagementPresetsContext } from './private-ui-types'
 import { privateUIFetch, readProblem } from './private-ui'
+import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
 export type ManagementPresetsLoadResult =
@@ -9,17 +11,15 @@ export type ManagementPresetsLoadResult =
   | { status: 'signed-out' }
   | { status: 'denied' }
 
-export const loadManagementPresets = createServerFn({ method: 'GET' })
+export const loadManagementPresets = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; preset?: string }) => input)
-  .handler(async ({ data }): Promise<ManagementPresetsLoadResult> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
-    const cookies = getCookies()
+  .handler(async ({ data, context }): Promise<ManagementPresetsLoadResult> => {
     const ref = data.preset ? `?preset=${encodeURIComponent(data.preset)}` : ''
     const response = await privateUIFetch({
       path: `/_internal/ui/v1/workspaces/${data.workspaceId}/settings/managed-workspaces/presets${ref}`,
       method: 'GET',
-      session: cookies['__Host-session'],
-      requestId: getRequestHeader('x-request-id'),
+      session: context.session,
+      requestId: context.requestId,
     })
     if (response.status === 401) {
       clearSessionCookies()
@@ -32,3 +32,13 @@ export const loadManagementPresets = createServerFn({ method: 'GET' })
     }
     return { status: 'ok', presets: (await response.json()) as ManagementPresetsContext }
   })
+
+// QUERY-07/14: shared key+fn for loader prefetch and component useQuery.
+// Key carries workspaceId + validated preset identity only; no session/CSRF/token values.
+export function managementPresetsOptions(query: { workspaceId: number; preset?: string }) {
+  return queryOptions({
+    staleTime: 0,
+    queryKey: ['management-presets', { workspaceId: query.workspaceId, preset: query.preset }] as const,
+    queryFn: () => loadManagementPresets({ data: { workspaceId: query.workspaceId, preset: query.preset } }),
+  })
+}

@@ -1,7 +1,8 @@
 import { createServerFn } from '@tanstack/react-start'
+import { queryOptions } from '@tanstack/react-query'
 import { getRequestHeader, setCookie, setResponseHeader } from '@tanstack/react-start/server'
 import type { CompleteInvitationProofRequest, CompleteInvitationProofResponse, InvitationProofStatus } from './private-ui-types'
-import { privateUIFetch, readProblem } from './private-ui'
+import { privateUIFetch, readProblem, csrfCookieName, secureCookies, sessionCookieName } from './private-ui'
 
 // The proof token is a credential: it travels only in the JSON body between
 // this server and Go, never in a URL query, log line, or page data. The
@@ -30,6 +31,22 @@ export const loadInvitationProof = createServerFn({ method: 'POST' })
     }
     return (await response.json()) as InvitationProofStatus
   })
+
+// QUERY-07/14: shared key+fn for loader prefetch and component useQuery.
+// Pure peek (Go invitationProofCheck: "without consuming it";
+// InvitationForEmailVerification is a read-only tx), so hydration refetch
+// is safe. Key excludes the token: the route renders exactly one token
+// (its path param, already in SSR/client params), staleTime 0 forces a
+// refetch per navigation, and a raw/hash key would serialize
+// credential-derived bytes into the dehydrated payload for no identity
+// benefit (QPublic precedent).
+export function invitationProofOptions(token: string) {
+  return queryOptions({
+    staleTime: 0,
+    queryKey: ['invitation-proof-check'] as const,
+    queryFn: () => loadInvitationProof({ data: { token } }),
+  })
+}
 
 export type CompleteInvitationProofOutcome =
   | { outcome: 'created'; workspaceId: string; notificationFailed: boolean }
@@ -72,12 +89,12 @@ export const completeInvitationProof = createServerFn({ method: 'POST' })
     }
     const options = {
       path: '/',
-      secure: true,
+      secure: secureCookies,
       httpOnly: true,
       sameSite: 'lax' as const,
       expires: new Date(result.expiresAt),
     }
-    setCookie('__Host-session', result.sessionSecret, options)
-    setCookie('__Host-csrf', result.csrfSecret, options)
+    setCookie(sessionCookieName, result.sessionSecret, options)
+    setCookie(csrfCookieName, result.csrfSecret, options)
     return { outcome: 'created', workspaceId: result.workspaceId, notificationFailed: result.notificationFailed }
   })

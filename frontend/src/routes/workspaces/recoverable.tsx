@@ -1,7 +1,8 @@
 import { Alert } from '../../components/ui/alert'
 import { useEffect, useRef, useState } from 'react'
-import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
-import { loadRecoverableWorkspaces, restoreRecoverableWorkspace } from '../../server/recoverable-workspaces'
+import { createFileRoute, getRouteApi, Link, redirect, useRouter } from '@tanstack/react-router'
+import { useQuery } from '@tanstack/react-query'
+import { recoverableWorkspacesOptions, restoreRecoverableWorkspace } from '../../server/recoverable-workspaces'
 import type { RecoverableWorkspace } from '../../server/private-ui-types'
 import { Button, buttonVariants } from '../../components/ui/button'
 
@@ -50,8 +51,10 @@ const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/workspaces/recoverable')({
   head: () => ({ meta: [{ title: 'Recover deleted workspaces' }] }),
-  loader: async () => {
-    const result = await loadRecoverableWorkspaces()
+  // QUERY-17: critical page data, awaited via queryClient.query; a failed
+  // load propagates to the error boundary as before.
+  loader: async ({ context }) => {
+    const result = await context.queryClient.query(recoverableWorkspacesOptions())
     if (result.status === 'signed-out') throw redirect({ href: LOGIN_RETURN })
     if (result.status === 'mfa-required') throw redirect({ href: MFA_RETURN })
     return result
@@ -64,7 +67,11 @@ function formatDeadline(locale: Locale, iso: string): string {
 }
 
 function RecoverablePage() {
-  const data = Route.useLoaderData()
+  const loaderData = Route.useLoaderData()
+  // QUERY-08 (this route): same options the loader prefetched; a non-ok
+  // refetch keeps the loader-provided data, as before (loader redirects).
+  const { data: queryData } = useQuery(recoverableWorkspacesOptions())
+  const data = queryData?.status === 'ok' ? queryData : loaderData
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
@@ -121,7 +128,7 @@ function RecoverablePage() {
         <p className="text-sm font-semibold tracking-wide uppercase opacity-70">{labels.eyebrow}</p>
         <h1 className="text-2xl font-bold">{labels.title}</h1>
         <p className="mt-1">{labels.note}</p>
-        <a className={buttonVariants({ variant: 'outline', className: 'mt-4 min-h-11' })} href="/">{labels.back}</a>
+        <Link className={buttonVariants({ variant: 'outline', className: 'mt-4 min-h-11' })} to="/">{labels.back}</Link>
       </header>
 
       {error ? (
@@ -132,7 +139,7 @@ function RecoverablePage() {
       {restored && !error ? (
         <Alert ref={successRef} tabIndex={-1} role="status" variant="success" className="outline-none">
           <span>{labels.restored} </span>
-          <a className="underline underline-offset-2 font-semibold" href={`/workspaces/${restored.id}`}>{labels.openWorkspace}: {restored.name}</a>
+          <Link className="underline underline-offset-2 font-semibold" to="/workspaces/$workspaceId" params={{ workspaceId: String(restored.id) }}>{labels.openWorkspace}: {restored.name}</Link>
         </Alert>
       ) : null}
 

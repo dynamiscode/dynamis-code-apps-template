@@ -1,7 +1,8 @@
 import { Badge } from '../../../components/ui/badge'
-import { createFileRoute, getRouteApi } from '@tanstack/react-router'
+import { createFileRoute, getRouteApi, Link } from '@tanstack/react-router'
+import { useQuery } from '@tanstack/react-query'
 import type { HomeActivity, WorkspaceHome } from '../../../server/private-ui-types'
-import { loadWorkspaceHome } from '../../../server/workspace-home'
+import { workspaceHomeOptions } from '../../../server/workspace-home'
 
 type Locale = 'en' | 'es'
 
@@ -35,10 +36,12 @@ const LABELS: Record<Locale, Record<string, string>> = {
 const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/workspaces/$workspaceId/')({
-  loader: ({ params }) => {
+  loader: async ({ params, context }) => {
     const workspaceId = Number(params.workspaceId)
-    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return Promise.resolve({ status: 'denied' as const })
-    return loadWorkspaceHome({ data: { workspaceId } })
+    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return { status: 'denied' as const }
+    // QUERY-17: workspace home is critical page data, so await (no .catch
+    // noop); a failed load propagates to the error boundary as before.
+    return context.queryClient.query(workspaceHomeOptions({ workspaceId }))
   },
   component: WorkspaceHomePage,
 })
@@ -51,7 +54,18 @@ function activityText(event: HomeActivity, labels: Record<string, string>): stri
 }
 
 function WorkspaceHomePage() {
-  const data = Route.useLoaderData()
+  const loaderData = Route.useLoaderData()
+  const params = Route.useParams()
+  // QUERY-08 (this route): same options the loader prefetched, so the
+  // dehydrated cache entry renders identically; loader data is only the
+  // pre-hydration fallback. Invalid workspace ids never prefetched, so
+  // never query them either; their loader-provided denied renders as before.
+  const routeWorkspaceId = Number(params.workspaceId)
+  const { data: queryData } = useQuery({
+    ...workspaceHomeOptions({ workspaceId: routeWorkspaceId }),
+    enabled: Number.isInteger(routeWorkspaceId) && routeWorkspaceId > 0,
+  })
+  const data = queryData ?? loaderData
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
@@ -61,7 +75,7 @@ function WorkspaceHomePage() {
       <main>
         <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
         <p className="mt-2">
-          <a className="underline underline-offset-2" href="/">{labels.home}</a>
+          <Link className="underline underline-offset-2" to="/">{labels.home}</Link>
         </p>
       </main>
     )
@@ -103,14 +117,16 @@ function WorkspaceHomePage() {
           <p className="mt-2 text-sm opacity-80">{labels.noDue}</p>
         ) : (
           <ul className="mt-3 flex flex-col gap-2">
-            {home.dueActions.map((action, index) => (
+            {home.dueActions.map((action, index) => {
+              const engagementHref: string = `${base}/engagements/${action.engagementId}`
+              return (
               <li
                 key={`${action.engagementId}-${action.dueDate}-${index}`}
                 className={`rounded-2xl border border-border bg-background p-3 ${index === 0 ? 'border-l-4 border-l-warning' : ''}`}
               >
                 {index === 0 ? <span className="sr-only">{labels.highestPriority}</span> : null}
                 <p className="font-medium">
-                  <a className="no-underline hover:underline" href={`${base}/engagements/${action.engagementId}`}>{action.text}</a>
+                  <Link className="no-underline hover:underline" to={engagementHref}>{action.text}</Link>
                 </p>
                 <p className="mt-1 text-sm">
                   <span className={action.overdue ? 'font-semibold text-destructive' : 'font-medium'}>
@@ -119,7 +135,8 @@ function WorkspaceHomePage() {
                   <span className="opacity-80"> — {action.engagementName} · {action.clientName}</span>
                 </p>
               </li>
-            ))}
+              )
+            })}
           </ul>
         )}
       </section>
@@ -134,11 +151,11 @@ function WorkspaceHomePage() {
           <ul className="mt-3 flex flex-wrap gap-2">
             {home.stages.map((stage) => (
               <li key={stage.id}>
-                <a href={`${base}/engagements`}><Badge variant="outline" className="gap-2 p-3 tabular-nums">
+                <Link to="/workspaces/$workspaceId/engagements" params={{ workspaceId: String(home.workspaceId) }}><Badge variant="outline" className="gap-2 p-3 tabular-nums">
                   {stage.name}
                   {stage.count !== null ? <strong>{stage.count}</strong> : null}
                   <span className="sr-only">{labels.engagementsCount}</span>
-                </Badge></a>
+                </Badge></Link>
               </li>
             ))}
           </ul>
@@ -151,7 +168,7 @@ function WorkspaceHomePage() {
           <ul className="mt-2 flex w-full max-w-xs flex-col rounded-2xl bg-background p-2">
             {shortcuts.map((item) => (
               <li key={item.href}>
-                <a className="block rounded-lg px-4 py-2 hover:bg-muted focus-visible:bg-muted" href={item.href}>{item.label}</a>
+                <Link className="block rounded-lg px-4 py-2 hover:bg-muted focus-visible:bg-muted" to={item.href}>{item.label}</Link>
               </li>
             ))}
           </ul>
@@ -175,7 +192,7 @@ function WorkspaceHomePage() {
                   : base
               return (
                 <li key={`${event.kind}-${event.createdAt}-${index}`} className="text-sm">
-                  <a className="no-underline hover:underline" href={href}>{text}</a>
+                  <Link className="no-underline hover:underline" to={href}>{text}</Link>
                   <span className="opacity-80"> — {event.clientName}</span>{' '}
                   <time className="opacity-70 tabular-nums" dateTime={event.createdAt}>{event.createdAt.slice(0, 10)}</time>
                 </li>

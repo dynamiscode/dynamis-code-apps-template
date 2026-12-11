@@ -1,4 +1,4 @@
-import { privateUIFetch, publicOrigin, readProblem } from './private-ui'
+import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, managedInvitationBindingCookieName, managedInvitationHandoffCookieName, secureCookies, sessionCookieName } from './private-ui'
 import type { CompleteInvitationProofResponse, CompleteManagedInvitationProofResponse } from './private-ui-types'
 
 const escapeHTML = (value: string) => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;')
@@ -34,15 +34,15 @@ export async function handleNativeInvitationProof(request: Request, token: strin
       if (problem?.code === 'invitation-password-invalid' || problem?.code === 'managed-invitation-password-invalid') return page(problem.detail, 400, true)
       return page('The account could not be created. Check the password or ask the sender for a new invitation.', 400, true)
     }
-    const cookie = (name: string, value: string, expires: string) => headers.append('Set-Cookie', `${name}=${encodeURIComponent(value)}; Path=/; Secure; HttpOnly; SameSite=Lax; Expires=${new Date(expires).toUTCString()}`)
+    const cookie = (name: string, value: string, expires: string) => headers.append('Set-Cookie', `${name}=${encodeURIComponent(value)}; Path=/;${secureCookies ? ' Secure;' : ''} HttpOnly; SameSite=Lax; Expires=${new Date(expires).toUTCString()}`)
     if (managed) {
       const result = (await response.json()) as CompleteManagedInvitationProofResponse
       if (!result.handoffToken || !result.binding || !result.handoffExpiresAt) throw new Error('Managed invitation completion handoff is incomplete')
-      cookie('__Host-managed_invitation_handoff', result.handoffToken, result.handoffExpiresAt)
-      cookie('__Host-managed_invitation_binding', result.binding, result.handoffExpiresAt)
+      cookie(managedInvitationHandoffCookieName, result.handoffToken, result.handoffExpiresAt)
+      cookie(managedInvitationBindingCookieName, result.binding, result.handoffExpiresAt)
       if (result.sessionSecret && result.csrfSecret && result.sessionExpiresAt) {
-        cookie('__Host-session', result.sessionSecret, result.sessionExpiresAt)
-        cookie('__Host-csrf', result.csrfSecret, result.sessionExpiresAt)
+        cookie(sessionCookieName, result.sessionSecret, result.sessionExpiresAt)
+        cookie(csrfCookieName, result.csrfSecret, result.sessionExpiresAt)
         headers.set('Location', '/managed-invitations/continue')
       } else {
         headers.set('Location', '/login?return_to=%2Fmanaged-invitations%2Fcontinue')
@@ -50,8 +50,8 @@ export async function handleNativeInvitationProof(request: Request, token: strin
     } else {
       const result = (await response.json()) as CompleteInvitationProofResponse
       if (!result.sessionSecret || !result.csrfSecret || !result.expiresAt || !result.workspaceId) throw new Error('Invitation completion handoff is incomplete')
-      cookie('__Host-session', result.sessionSecret, result.expiresAt)
-      cookie('__Host-csrf', result.csrfSecret, result.expiresAt)
+      cookie(sessionCookieName, result.sessionSecret, result.expiresAt)
+      cookie(csrfCookieName, result.csrfSecret, result.expiresAt)
       if (result.notificationFailed) return page('You joined the workspace, but a membership notification could not be delivered. Tell the workspace owner.', 200, false)
       headers.set('Location', '/')
     }

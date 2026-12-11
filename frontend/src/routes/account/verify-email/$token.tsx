@@ -1,19 +1,27 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { createFileRoute } from '@tanstack/react-router'
-import { completeEmailVerification, loadEmailVerificationToken } from '../../../server/email-verification'
+import { useQuery } from '@tanstack/react-query'
+import { Link, createFileRoute } from '@tanstack/react-router'
+import { completeEmailVerification, emailVerificationTokenOptions } from '../../../server/email-verification'
 import { Button } from '../../../components/ui/button'
 import { Alert } from '../../../components/ui/alert'
 
 const unavailableMessage = 'The email verification link is invalid or expired. It may already have been used.'
 
 export const Route = createFileRoute('/account/verify-email/$token')({
-  loader: ({ params }) => loadEmailVerificationToken({ data: { token: params.token } }),
+  // QUERY-17: critical page data, awaited via queryClient.query; a failed
+  // load propagates to the error boundary as before.
+  loader: ({ params, context }) => context.queryClient.query(emailVerificationTokenOptions(params.token)),
   head: () => ({ meta: [{ title: 'Email verification' }] }),
   component: EmailVerificationPage,
 })
 
 function EmailVerificationPage() {
-  const { valid } = Route.useLoaderData()
+  const loaderData = Route.useLoaderData()
+  const { token } = Route.useParams()
+  // QUERY-08 (this route): same options the loader prefetched; loader data
+  // is only the pre-hydration fallback.
+  const { data: queryData } = useQuery(emailVerificationTokenOptions(token))
+  const { valid } = queryData ?? loaderData
   if (!valid) {
     return <Unavailable />
   }
@@ -30,14 +38,14 @@ function Unavailable() {
           </h1>
           <p className="mt-2">{unavailableMessage}</p>
           <p className="mt-4">
-            <a className="underline underline-offset-2" href="/account">
+            <Link className="underline underline-offset-2" to="/account">
               Return to account
-            </a>
+            </Link>
           </p>
           <p className="mt-4">
-            <a className="underline underline-offset-2" href="/login">
+            <Link className="underline underline-offset-2" to="/login">
               Back to sign in
-            </a>
+            </Link>
           </p>
         </div>
       </section>
@@ -105,14 +113,14 @@ function ConfirmForm() {
               <span>Email verified.</span>
             </Alert>
             <p className="mt-4">
-              <a className="underline underline-offset-2" href="/account">
+              <Link className="underline underline-offset-2" to="/account">
                 Return to account
-              </a>
+              </Link>
             </p>
             <p className="mt-4">
-              <a className="underline underline-offset-2" href="/login">
+              <Link className="underline underline-offset-2" to="/login">
                 Back to sign in
-              </a>
+              </Link>
             </p>
           </div>
         </section>

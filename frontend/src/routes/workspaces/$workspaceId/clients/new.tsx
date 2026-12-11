@@ -2,11 +2,14 @@ import { alertVariants } from '../../../../components/ui/alert'
 import { buttonVariants } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
 import { Textarea } from '../../../../components/ui/textarea'
-import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react'
-import { createFileRoute, getRouteApi, redirect } from '@tanstack/react-router'
+import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react'
+import { useSelector } from '@tanstack/react-form'
+import { createFileRoute, getRouteApi, redirect, useBlocker } from '@tanstack/react-router'
+import { useQuery, type QueryClient } from '@tanstack/react-query'
+import { useAppForm } from '../../../../lib/app-form'
 import { getCookies } from '@tanstack/react-start/server'
-import { createNewClient, loadNewClient, type NewClientOutcome } from '../../../../server/client-new'
-import { publicOrigin } from '../../../../server/private-ui'
+import { createNewClient, newClientOptions, type NewClientOutcome } from '../../../../server/client-new'
+import { publicOrigin, csrfCookieName, sessionCookieName } from '../../../../server/private-ui'
 import { loadShellContext } from '../../../../server/shell'
 
 type Locale = 'en' | 'es'
@@ -51,7 +54,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/clients/new')({
     const page = `${clientsPath}/new`
     if (!Number.isSafeInteger(workspaceId) || workspaceId < 1) return new Response('Invalid workspace', { status: 400, headers })
     const cookies = getCookies()
-    if (!cookies['__Host-session']) return new Response(null, { status: 303, headers: { ...headers, Location: `/login?return_to=${encodeURIComponent(page)}` } })
+    if (!cookies[sessionCookieName]) return new Response(null, { status: 303, headers: { ...headers, Location: `/login?return_to=${encodeURIComponent(page)}` } })
     if (!publicOrigin || request.headers.get('origin') !== publicOrigin) return new Response('Request not permitted', { status: 403, headers })
     let form: FormData
     try { form = await request.formData() } catch { return new Response('Invalid form', { status: 400, headers }) }
@@ -60,7 +63,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/clients/new')({
       return typeof entry === 'string' ? entry : ''
     }
     const csrf = value('csrf')
-    if (!csrf || csrf !== cookies['__Host-csrf']) return new Response('Invalid CSRF token', { status: 403, headers })
+    if (!csrf || csrf !== cookies[csrfCookieName]) return new Response('Invalid CSRF token', { status: 403, headers })
     const body = { displayName: value('display_name'), email: value('email'), phone: value('phone'), notes: value('notes') }
     let outcome: NewClientOutcome | undefined
     try { outcome = await createNewClient({ data: { workspaceId, csrf, body } }) } catch { /* Keep the draft when the outcome is unknown. */ }
@@ -85,16 +88,16 @@ export const Route = createFileRoute('/workspaces/$workspaceId/clients/new')({
     })
   } } },
   head: () => ({ meta: [{ title: 'New client' }] }),
-  loader: ({ params }) => {
+  loader: async ({ params, context }: { params: { workspaceId: string }; context: { queryClient: QueryClient } }) => {
     const workspaceId = Number(params.workspaceId)
     const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/clients/new`
-    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return Promise.resolve({ status: 'denied' as const })
-    return loadNewClient({ data: { workspaceId } }).then((result) => {
-      if (result.status === 'signed-out') {
-        throw redirect({ href: `/login?return_to=${encodeURIComponent(returnTo)}` })
-      }
-      return result
-    })
+    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return { status: 'denied' as const }
+    // QUERY-17: critical page data, await (no .catch noop); failure propagates to error boundary as before.
+    const result = await context.queryClient.query(newClientOptions({ workspaceId }))
+    if (result.status === 'signed-out') {
+      throw redirect({ href: `/login?return_to=${encodeURIComponent(returnTo)}` })
+    }
+    return result
   },
   component: NewClientPage,
 })
@@ -102,8 +105,15 @@ export const Route = createFileRoute('/workspaces/$workspaceId/clients/new')({
 type FieldErrors = { displayName?: string; email?: string }
 
 function NewClientPage() {
-  const data = Route.useLoaderData()
+  const loaderData = Route.useLoaderData()
   const params = Route.useParams()
+  // QUERY-08 (this route): same options the loader prefetched; loader data is only pre-hydration fallback. Invalid ids never prefetched, never query them; loader-provided denied renders as before.
+  const routeWorkspaceId = Number(params.workspaceId)
+  const { data: queryData } = useQuery({
+    ...newClientOptions({ workspaceId: routeWorkspaceId }),
+    enabled: Number.isInteger(routeWorkspaceId) && routeWorkspaceId > 0,
+  })
+  const data = queryData ?? loaderData
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
@@ -111,18 +121,68 @@ function NewClientPage() {
   const keepRef = useRef<HTMLButtonElement>(null)
   const nameRef = useRef<HTMLInputElement>(null)
 
-  const [displayName, setDisplayName] = useState('')
-  const [email, setEmail] = useState('')
-  const [phone, setPhone] = useState('')
-  const [notes, setNotes] = useState('')
-  const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
   const [confirmDiscard, setConfirmDiscard] = useState(false)
   const [submitted, setSubmitted] = useState(false)
 
-  const dirty = displayName !== '' || email !== '' || phone !== '' || notes !== ''
+  const context = data.status === 'ok' ? data.context : null
+  const workspaceId = context ? context.workspaceId : Number(params.workspaceId)
+  const csrf = data.status === 'ok' ? (data.csrf ?? '') : ''
+  const clientsPath = `/workspaces/${encodeURIComponent(params.workspaceId)}/clients`
+  const backHref = context?.canReadClients ? clientsPath : `/workspaces/${encodeURIComponent(params.workspaceId)}`
+  const backLabel = context?.canReadClients ? labels.back : labels.backWorkspaces
+
+  const form = useAppForm({
+    defaultValues: { displayName: '', email: '', phone: '', notes: '' },
+    onSubmit: async ({ value }) => {
+      setError(null); setFieldErrors({}); setConfirmDiscard(false)
+      try {
+        const outcome = await createNewClient({
+          data: { workspaceId, csrf, body: value },
+        })
+        if ((outcome.status === 201 || outcome.status === 200) && outcome.result) {
+          setSubmitted(true)
+          const client = outcome.result.client
+          // Legacy destination: a readable client opens its detail page; a
+          // write-only create (empty id, concealed by Go) lands on the
+          // client write-result route.
+          window.location.href = client.id
+            ? `${clientsPath}/${encodeURIComponent(client.id)}`
+            : `${clientsPath}/result`
+          return
+        }
+        if (outcome.problem) showProblem(outcome.problem.code, outcome.status, outcome.problem.fields)
+        else setError(labels.failure)
+      } catch {
+        setError(labels.failure)
+      }
+    },
+  })
+  const submitting = useSelector(form.store, (state) => state.isSubmitting)
+  // Busy spanned the whole JS submit, including the navigation after success.
+  const busy = submitting || submitted
+  // FORM-15: dirty derives from field meta. isDefaultValue (not persistent
+  // isDirty) keeps the old semantics: reverting every field to '' is clean.
+  const dirty = useSelector(form.store, (state) =>
+    Object.values(state.fieldMeta).some((meta) => meta != null && !meta.isDefaultValue))
+  const advancedFilled = useSelector(form.store, (state) =>
+    Boolean(state.values.email || state.values.phone || state.values.notes))
   const showDirtyWarning = dirty && !busy && !submitted
+  // ROUTER-37: block client-side nav while dirty, surfacing the same discard
+  // dialog. The native beforeunload effect below stays the document-nav guard
+  // (enableBeforeUnload:false); clean/busy/submitted keeps showDirtyWarning
+  // false, so clean and post-success navigation stay free.
+  const shouldBlockNav = useCallback(() => true, [])
+  const blocker = useBlocker({
+    shouldBlockFn: shouldBlockNav,
+    disabled: !showDirtyWarning,
+    enableBeforeUnload: false,
+    withResolver: true,
+  })
+  useEffect(() => {
+    if (blocker.status === 'blocked') setConfirmDiscard(true)
+  }, [blocker.status])
 
   useEffect(() => { if (error) errorRef.current?.focus() }, [error])
   useEffect(() => { if (confirmDiscard) keepRef.current?.focus() }, [confirmDiscard])
@@ -146,13 +206,6 @@ function NewClientPage() {
     )
   }
 
-  const context = data.status === 'ok' ? data.context : null
-  const workspaceId = context ? context.workspaceId : Number(params.workspaceId)
-  const csrf = data.status === 'ok' ? (data.csrf ?? '') : ''
-  const clientsPath = `/workspaces/${encodeURIComponent(params.workspaceId)}/clients`
-  const backHref = context?.canReadClients ? clientsPath : `/workspaces/${encodeURIComponent(params.workspaceId)}`
-  const backLabel = context?.canReadClients ? labels.back : labels.backWorkspaces
-
   function guardDiscard(event: MouseEvent) {
     if (!dirty || busy) return
     event.preventDefault()
@@ -163,6 +216,21 @@ function NewClientPage() {
     if (busy) return
     if (dirty) { setConfirmDiscard(true); return }
     window.location.href = backHref
+  }
+
+  function onDiscard(event: MouseEvent) {
+    setConfirmDiscard(false)
+    if (blocker.status === 'blocked') {
+      // Proceed to the blocked destination instead of the anchor's href.
+      event.preventDefault()
+      blocker.proceed()
+    }
+  }
+
+  function onKeepEditing() {
+    setConfirmDiscard(false)
+    if (blocker.status === 'blocked') blocker.reset()
+    nameRef.current?.focus()
   }
 
   function showProblem(code: string | undefined, status: number, fields: Record<string, string> | undefined) {
@@ -178,36 +246,7 @@ function NewClientPage() {
     else setError(labels.failure)
   }
 
-  async function onSubmit(event: FormEvent) {
-    event.preventDefault()
-    setBusy(true); setError(null); setFieldErrors({}); setConfirmDiscard(false)
-    let navigating = false
-    try {
-      const outcome = await createNewClient({
-        data: { workspaceId, csrf, body: { displayName, email, phone, notes } },
-      })
-      if ((outcome.status === 201 || outcome.status === 200) && outcome.result) {
-        navigating = true
-        setSubmitted(true)
-        const client = outcome.result.client
-        // Legacy destination: a readable client opens its detail page; a
-        // write-only create (empty id, concealed by Go) lands on the
-        // client write-result route.
-        window.location.href = client.id
-          ? `${clientsPath}/${encodeURIComponent(client.id)}`
-          : `${clientsPath}/result`
-        return
-      }
-      if (outcome.problem) showProblem(outcome.problem.code, outcome.status, outcome.problem.fields)
-      else setError(labels.failure)
-    } catch {
-      setError(labels.failure)
-    } finally {
-      if (!navigating) setBusy(false)
-    }
-  }
-
-  const advancedOpen = Boolean(error || email || phone || notes)
+  const advancedOpen = Boolean(error || advancedFilled)
 
   return (
     <div className="flex flex-col gap-6">
@@ -235,7 +274,7 @@ function NewClientPage() {
             <a
               href={backHref}
               className={buttonVariants({ variant: 'destructive', className: 'min-h-11' })}
-              onClick={() => setConfirmDiscard(false)}
+              onClick={onDiscard}
             >
               {labels.discard}
             </a>
@@ -243,7 +282,7 @@ function NewClientPage() {
               ref={keepRef}
               type="button"
               className={buttonVariants({ variant: 'secondary', className: 'min-h-11' })}
-              onClick={() => { setConfirmDiscard(false); nameRef.current?.focus() }}
+              onClick={onKeepEditing}
             >
               {labels.keepEditing}
             </button>
@@ -254,19 +293,24 @@ function NewClientPage() {
       <section aria-labelledby="new-client-title" className="rounded-lg border border-border bg-card text-card-foreground">
         <div className="p-6 sm:p-8">
           <h2 id="new-client-title" className="sr-only">{labels.newClient}</h2>
-          <form method="post" className="flex flex-col gap-4" noValidate onSubmit={(event) => void onSubmit(event)}>
+          <form method="post" className="flex flex-col gap-4" noValidate aria-busy={busy} onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}>
             <input type="hidden" name="csrf" value={csrf} />
             <div>
               <label htmlFor="client-display-name" className="mt-1 block font-medium">{labels.displayName}</label>
-              <Input
-                ref={nameRef}
-                id="client-display-name" name="display_name" type="text" required maxLength={200} autoComplete="off"
-                value={displayName} disabled={busy}
-                aria-invalid={fieldErrors.displayName ? true : undefined}
-                aria-describedby={fieldErrors.displayName ? 'client-display-name-error' : undefined}
-                onChange={(event) => setDisplayName(event.target.value)}
-                className="mt-1 min-h-11 w-full max-w-md"
-              />
+              <form.AppField name="displayName">
+                {(field) => (
+                  <Input
+                    ref={nameRef}
+                    id="client-display-name" name="display_name" type="text" required maxLength={200} autoComplete="off"
+                    value={field.state.value} disabled={busy}
+                    aria-invalid={fieldErrors.displayName ? true : undefined}
+                    aria-describedby={fieldErrors.displayName ? 'client-display-name-error' : undefined}
+                    onChange={(event) => field.handleChange(event.target.value)}
+                    onBlur={field.handleBlur}
+                    className="mt-1 min-h-11 w-full max-w-md"
+                  />
+                )}
+              </form.AppField>
               {fieldErrors.displayName ? (
                 <p id="client-display-name-error" className="mt-1 text-sm text-destructive">{fieldErrors.displayName}</p>
               ) : null}
@@ -278,14 +322,19 @@ function NewClientPage() {
                   <label htmlFor="client-email" className="mt-1 block font-medium">
                     {labels.email} {labels.optional}
                   </label>
-                  <Input
-                    id="client-email" name="email" type="email" maxLength={254} autoComplete="off"
-                    value={email} disabled={busy}
-                    aria-invalid={fieldErrors.email ? true : undefined}
-                    aria-describedby={fieldErrors.email ? 'client-email-error' : undefined}
-                    onChange={(event) => setEmail(event.target.value)}
-                    className="mt-1 min-h-11 w-full max-w-md"
-                  />
+                  <form.AppField name="email">
+                    {(field) => (
+                      <Input
+                        id="client-email" name="email" type="email" maxLength={254} autoComplete="off"
+                        value={field.state.value} disabled={busy}
+                        aria-invalid={fieldErrors.email ? true : undefined}
+                        aria-describedby={fieldErrors.email ? 'client-email-error' : undefined}
+                        onChange={(event) => field.handleChange(event.target.value)}
+                        onBlur={field.handleBlur}
+                        className="mt-1 min-h-11 w-full max-w-md"
+                      />
+                    )}
+                  </form.AppField>
                   {fieldErrors.email ? (
                     <p id="client-email-error" className="mt-1 text-sm text-destructive">{fieldErrors.email}</p>
                   ) : null}
@@ -294,23 +343,33 @@ function NewClientPage() {
                   <label htmlFor="client-phone" className="mt-1 block font-medium">
                     {labels.phone} {labels.optional}
                   </label>
-                  <Input
-                    id="client-phone" name="phone" type="tel" maxLength={50} autoComplete="off"
-                    value={phone} disabled={busy}
-                    onChange={(event) => setPhone(event.target.value)}
-                    className="mt-1 min-h-11 w-full max-w-md"
-                  />
+                  <form.AppField name="phone">
+                    {(field) => (
+                      <Input
+                        id="client-phone" name="phone" type="tel" maxLength={50} autoComplete="off"
+                        value={field.state.value} disabled={busy}
+                        onChange={(event) => field.handleChange(event.target.value)}
+                        onBlur={field.handleBlur}
+                        className="mt-1 min-h-11 w-full max-w-md"
+                      />
+                    )}
+                  </form.AppField>
                 </div>
                 <div>
                   <label htmlFor="client-notes" className="mt-1 block font-medium">
                     {labels.notes} {labels.optional}
                   </label>
-                  <Textarea
-                    id="client-notes" name="notes" maxLength={5000}
-                    value={notes} disabled={busy}
-                    onChange={(event) => setNotes(event.target.value)}
-                    className="mt-1 min-h-11 w-full max-w-md"
-                  />
+                  <form.AppField name="notes">
+                    {(field) => (
+                      <Textarea
+                        id="client-notes" name="notes" maxLength={5000}
+                        value={field.state.value} disabled={busy}
+                        onChange={(event) => field.handleChange(event.target.value)}
+                        onBlur={field.handleBlur}
+                        className="mt-1 min-h-11 w-full max-w-md"
+                      />
+                    )}
+                  </form.AppField>
                 </div>
               </div>
             </details>

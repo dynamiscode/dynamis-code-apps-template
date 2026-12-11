@@ -1,7 +1,10 @@
 import { createServerFn } from '@tanstack/react-start'
-import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
+import { getCookies, getRequestHeader } from '@tanstack/react-start/server'
+import { queryOptions } from '@tanstack/react-query'
+
 import type { Problem, RoleChangeRequest, RoleDetailApplyResult, RoleDetailContext, RoleDetailImpact } from './private-ui-types'
-import { privateUIFetch, readProblem } from './private-ui'
+import { privateUIFetch, readProblem, sessionCookieName } from './private-ui'
+import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
 export type RoleDetailLoadResult =
@@ -13,16 +16,14 @@ export type RoleDetailLoadResult =
 const roleDetailPath = (workspaceId: number, roleId: string) =>
   `/_internal/ui/v1/workspaces/${workspaceId}/settings/roles/${encodeURIComponent(roleId)}/detail`
 
-export const loadRoleDetail = createServerFn({ method: 'GET' })
+export const loadRoleDetail = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; roleId: string }) => input)
-  .handler(async ({ data }): Promise<RoleDetailLoadResult> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
-    const cookies = getCookies()
+  .handler(async ({ data, context }): Promise<RoleDetailLoadResult> => {
     const response = await privateUIFetch({
       path: roleDetailPath(data.workspaceId, data.roleId),
       method: 'GET',
-      session: cookies['__Host-session'],
-      requestId: getRequestHeader('x-request-id'),
+      session: context.session,
+      requestId: context.requestId,
     })
     if (response.status === 401) {
       clearSessionCookies()
@@ -37,9 +38,22 @@ export const loadRoleDetail = createServerFn({ method: 'GET' })
     return {
       status: 'ok',
       context: (await response.json()) as RoleDetailContext,
-      csrf: cookies['__Host-csrf'] ?? null,
+      csrf: context.csrfCookie,
     }
   })
+
+// QUERY-07/14: shared key+fn for loader prefetch and component useQuery.
+// Key carries workspaceId + roleId (string, may be 'new') only; no
+// session/CSRF/token values (those stay server-side in the fn).
+export function roleDetailOptions(query: { workspaceId: number; roleId: string }) {
+  return queryOptions({
+    // staleTime 0: loader prefetches carry authorized data; never serve the
+    // router-wide 60s cache across navigations (revoked access must bite).
+    staleTime: 0,
+    queryKey: ['role-detail', { workspaceId: query.workspaceId, roleId: query.roleId }] as const,
+    queryFn: () => loadRoleDetail({ data: { workspaceId: query.workspaceId, roleId: query.roleId } }),
+  })
+}
 
 export type RoleChangeResult<T> = {
   status: number
@@ -54,11 +68,10 @@ async function postRoleChange<T>(
   body: RoleChangeRequest,
   action: 'preview' | 'apply',
 ): Promise<RoleChangeResult<T>> {
-  setResponseHeader('Cache-Control', 'private, no-store')
   const response = await privateUIFetch({
     path: `${roleDetailPath(workspaceId, roleId)}/${action}`,
     method: 'POST',
-    session: getCookies()['__Host-session'],
+    session: getCookies()[sessionCookieName],
     csrf,
     origin: getRequestHeader('origin'),
     requestId: getRequestHeader('x-request-id'),
@@ -70,14 +83,14 @@ async function postRoleChange<T>(
   return { status: response.status, value: (await response.json()) as T, problem: null }
 }
 
-export const previewRoleChange = createServerFn({ method: 'POST' })
+export const previewRoleChange = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: RoleChangeRequest & { workspaceId: number; roleId: string; csrf: string }) => input)
   .handler(async ({ data }): Promise<RoleChangeResult<RoleDetailImpact>> => {
     const { workspaceId, roleId, csrf, ...body } = data
     return postRoleChange<RoleDetailImpact>(workspaceId, roleId, csrf, body, 'preview')
   })
 
-export const applyRoleChange = createServerFn({ method: 'POST' })
+export const applyRoleChange = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: RoleChangeRequest & { workspaceId: number; roleId: string; csrf: string }) => input)
   .handler(async ({ data }): Promise<RoleChangeResult<RoleDetailApplyResult>> => {
     const { workspaceId, roleId, csrf, ...body } = data

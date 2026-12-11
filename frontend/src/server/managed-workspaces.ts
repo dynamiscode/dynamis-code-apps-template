@@ -1,7 +1,9 @@
 import { createServerFn } from '@tanstack/react-start'
-import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
+import { queryOptions } from '@tanstack/react-query'
+
 import type { ManagedWorkspacesOverview } from './private-ui-types'
 import { privateUIFetch, readProblem } from './private-ui'
+import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
 export type ManagedWorkspacesLoadResult =
@@ -9,16 +11,14 @@ export type ManagedWorkspacesLoadResult =
   | { status: 'signed-out' }
   | { status: 'denied' }
 
-export const loadManagedWorkspaces = createServerFn({ method: 'GET' })
+export const loadManagedWorkspaces = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number }) => input)
-  .handler(async ({ data }): Promise<ManagedWorkspacesLoadResult> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
-    const cookies = getCookies()
+  .handler(async ({ data, context }): Promise<ManagedWorkspacesLoadResult> => {
     const response = await privateUIFetch({
       path: `/_internal/ui/v1/workspaces/${data.workspaceId}/managed-workspaces`,
       method: 'GET',
-      session: cookies['__Host-session'],
-      requestId: getRequestHeader('x-request-id'),
+      session: context.session,
+      requestId: context.requestId,
     })
     if (response.status === 401) {
       clearSessionCookies()
@@ -31,3 +31,16 @@ export const loadManagedWorkspaces = createServerFn({ method: 'GET' })
     }
     return { status: 'ok', overview: (await response.json()) as ManagedWorkspacesOverview }
   })
+
+// QUERY-07/14: shared key+fn for loader prefetch and component useQuery.
+// Key carries workspaceId only; the query input holds no session/CSRF/token
+// values (those stay server-side in the fn).
+export function managedWorkspacesOptions(query: { workspaceId: number }) {
+  return queryOptions({
+    // staleTime 0: loader prefetches carry authorized data; never serve the
+    // router-wide 60s cache across navigations (revoked access must bite).
+    staleTime: 0,
+    queryKey: ['managed-workspaces', { workspaceId: query.workspaceId }] as const,
+    queryFn: () => loadManagedWorkspaces({ data: { workspaceId: query.workspaceId } }),
+  })
+}

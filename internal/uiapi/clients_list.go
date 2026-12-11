@@ -79,6 +79,7 @@ type clientsContextJSON struct {
 	Limit         int                `json:"limit"`
 	Archived      string             `json:"archived"`
 	ArchivedCount int                `json:"archivedCount"`
+	Facets        map[string][]facetCountJSON `json:"facets"`
 	CanCreate     bool               `json:"canCreate"`
 	CanUpdate     bool               `json:"canUpdate"`
 	CanArchive    bool               `json:"canArchive"`
@@ -377,6 +378,9 @@ func (h *Handler) clientsListContext(w http.ResponseWriter, r *http.Request) {
 		Clients: []clientItemJSON{}, Total: page.Total, TotalAll: all.Total,
 		Page: parsed.input.Page, Limit: parsed.input.Limit, Archived: parsed.input.Archived,
 		ArchivedCount: archivedCount, Fields: fieldJSON,
+		Facets: facetsJSON(page.Facets, func(entry clients.FacetCount) facetCountJSON {
+			return facetCountJSON{Value: entry.Value, Count: entry.Count}
+		}),
 		Filters: parsed.filters, Match: parsed.input.Match,
 	}
 	if result.Filters == nil {

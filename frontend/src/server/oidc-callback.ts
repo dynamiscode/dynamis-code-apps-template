@@ -1,7 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import { deleteCookie, getCookies, getRequestHeader, setCookie, setResponseHeader } from '@tanstack/react-start/server'
 import type { OIDCCallbackRequest, OIDCOwnershipCallbackResult, SignInResult } from './private-ui-types'
-import { privateUIFetch, publicOrigin } from './private-ui'
+import { privateUIFetch, publicOrigin, csrfCookieName, mfaChallengeCookieName, oidcBrowserCookieName, oidcFlowCookieName, oidcFlowCookieNames, oidcNonceCookieName, oidcReturnCookieName, oidcStateCookieName, oidcVerifierCookieName, ownershipReauthCookieName, secureCookies, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type OIDCCallbackOutcome =
@@ -10,10 +10,10 @@ export type OIDCCallbackOutcome =
   | { outcome: 'ownership_reauthenticated'; returnTo: string }
   | { outcome: 'error'; returnTo?: string }
 
-const flowCookieOptions = { path: '/', secure: true, httpOnly: true, sameSite: 'lax' as const }
+const flowCookieOptions = { path: '/', secure: secureCookies, httpOnly: true, sameSite: 'lax' as const }
 
 function clearOIDCCookies() {
-  for (const name of ['oidc_flow', 'oidc_browser', 'oidc_state', 'oidc_verifier', 'oidc_nonce', 'oidc_return']) {
+  for (const name of oidcFlowCookieNames) {
     deleteCookie(name, flowCookieOptions)
   }
 }
@@ -31,17 +31,17 @@ export const completeOIDCCallback = createServerFn({ method: 'POST' })
   .handler(async ({ data }): Promise<OIDCCallbackOutcome> => {
     setResponseHeader('Cache-Control', 'private, no-store')
     const cookies = getCookies()
-    if (cookies['oidc_flow'] === 'ownership') {
-      const returnTo = cookies['oidc_return']
+    if (cookies[oidcFlowCookieName] === 'ownership') {
+      const returnTo = cookies[oidcReturnCookieName]
       const ownershipResponse = await privateUIFetch({
         path: '/_internal/ui/v1/auth/oidc-ownership-callback',
         method: 'POST',
-        session: cookies['__Host-session'],
+        session: cookies[sessionCookieName],
         sessionCookieOnly: true,
-        oidcFlow: cookies['oidc_flow'],
-        oidcState: cookies['oidc_state'],
-        oidcVerifier: cookies['oidc_verifier'],
-        oidcNonce: cookies['oidc_nonce'],
+        oidcFlow: cookies[oidcFlowCookieName],
+        oidcState: cookies[oidcStateCookieName],
+        oidcVerifier: cookies[oidcVerifierCookieName],
+        oidcNonce: cookies[oidcNonceCookieName],
         origin: publicOrigin,
         requestId: getRequestHeader('x-request-id'),
         body: JSON.stringify({ code: data.code ?? '', state: data.state ?? '', error: data.error }),
@@ -50,7 +50,7 @@ export const completeOIDCCallback = createServerFn({ method: 'POST' })
       if (!ownershipResponse.ok) return { outcome: 'error', returnTo }
       const proof = (await ownershipResponse.json()) as OIDCOwnershipCallbackResult
       if (!proof.proof || !proof.expiresAt) return { outcome: 'error', returnTo }
-      setCookie('ownership_reauth', proof.proof, { ...flowCookieOptions, expires: new Date(proof.expiresAt) })
+      setCookie(ownershipReauthCookieName, proof.proof, { ...flowCookieOptions, expires: new Date(proof.expiresAt) })
       return { outcome: 'ownership_reauthenticated', returnTo: returnTo ?? '/' }
     }
     const body: OIDCCallbackRequest = {
@@ -58,17 +58,17 @@ export const completeOIDCCallback = createServerFn({ method: 'POST' })
       code: data.code,
       state: data.state ?? '',
       error: data.error,
-      returnTo: cookies['oidc_return'],
+      returnTo: cookies[oidcReturnCookieName],
     }
     const response = await privateUIFetch({
       path: '/_internal/ui/v1/auth/oidc-callback',
       method: 'POST',
       unauthenticated: true,
-      oidcFlow: cookies['oidc_flow'],
-      oidcBrowser: cookies['oidc_browser'],
-      oidcState: cookies['oidc_state'],
-      oidcVerifier: cookies['oidc_verifier'],
-      oidcNonce: cookies['oidc_nonce'],
+      oidcFlow: cookies[oidcFlowCookieName],
+      oidcBrowser: cookies[oidcBrowserCookieName],
+      oidcState: cookies[oidcStateCookieName],
+      oidcVerifier: cookies[oidcVerifierCookieName],
+      oidcNonce: cookies[oidcNonceCookieName],
       origin: publicOrigin,
       requestId: getRequestHeader('x-request-id'),
       body: JSON.stringify(body),
@@ -81,7 +81,7 @@ export const completeOIDCCallback = createServerFn({ method: 'POST' })
         throw new Error('OIDC callback handoff is incomplete')
       }
       clearSessionCookies()
-      setCookie('__Host-mfa-challenge', result.challengeToken, {
+      setCookie(mfaChallengeCookieName, result.challengeToken, {
         ...flowCookieOptions,
         expires: new Date(result.challengeExpiresAt),
       })
@@ -91,7 +91,7 @@ export const completeOIDCCallback = createServerFn({ method: 'POST' })
       throw new Error('OIDC callback response is incomplete')
     }
     const options = { ...flowCookieOptions, expires: new Date(result.expiresAt) }
-    setCookie('__Host-session', result.sessionSecret, options)
-    setCookie('__Host-csrf', result.csrfSecret, options)
+    setCookie(sessionCookieName, result.sessionSecret, options)
+    setCookie(csrfCookieName, result.csrfSecret, options)
     return { outcome: 'signed_in', returnTo: result.returnTo }
   })

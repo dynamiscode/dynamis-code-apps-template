@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { createFileRoute, Outlet, useMatches } from '@tanstack/react-router'
+import { createFileRoute, Link, Outlet, useMatches } from '@tanstack/react-router'
 import { Alert } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
 import { loadInvitationLanding, sendInvitationVerification } from '../../server/invitation-landing'
@@ -101,9 +101,9 @@ function AuthenticatedNextStep() {
         </Button>
       </p>
       <p className="mt-4">
-        <a className="underline" href="/account">
+        <Link className="underline" to="/account">
           Verify your account email
-        </a>
+        </Link>
       </p>
     </div>
   )
@@ -190,9 +190,9 @@ function UnauthenticatedNextSteps({ email }: { email: string }) {
 
       <p className="mt-6">Already have an account?</p>
       <p className="mt-2">
-        <a className="underline" href="/login?return_to=%2Finvitations%2Fcontinue">
+        <Link className="underline" to="/login" search={{ return_to: '/invitations/continue' }}>
           Sign in, then accept
-        </a>
+        </Link>
       </p>
     </div>
   )
@@ -208,14 +208,14 @@ function Unavailable() {
           </h1>
           <p className="mt-2">{unavailableMessage}</p>
           <p className="mt-4">
-            <a className="underline" href="/login">
+            <Link className="underline" to="/login">
               Back to sign in
-            </a>
+            </Link>
           </p>
           <p className="mt-4">
-            <a className="underline" href="/">
+            <Link className="underline" to="/">
               Home
-            </a>
+            </Link>
           </p>
         </div>
       </section>

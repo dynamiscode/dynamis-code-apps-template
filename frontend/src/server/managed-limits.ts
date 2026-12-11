@@ -1,11 +1,13 @@
 import { createServerFn } from '@tanstack/react-start'
-import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
+import { queryOptions } from '@tanstack/react-query'
+
 import type {
   ManagedLimitsContext,
   ManagedLimitsSaveRequest,
   ManagedLimitsValidationProblem,
 } from './private-ui-types'
 import { privateUIFetch, readProblem } from './private-ui'
+import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
 export type ManagedLimitsProblem = ManagedLimitsValidationProblem
@@ -19,16 +21,14 @@ export type ManagedLimitsLoadResult =
 const limitsPath = (workspaceId: number, targetId: number) =>
   `/_internal/ui/v1/workspaces/${workspaceId}/settings/managed-workspaces/${targetId}/limits`
 
-export const loadManagedLimits = createServerFn({ method: 'GET' })
+export const loadManagedLimits = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; targetId: number }) => input)
-  .handler(async ({ data }): Promise<ManagedLimitsLoadResult> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
-    const cookies = getCookies()
+  .handler(async ({ data, context }): Promise<ManagedLimitsLoadResult> => {
     const response = await privateUIFetch({
       path: limitsPath(data.workspaceId, data.targetId),
       method: 'GET',
-      session: cookies['__Host-session'],
-      requestId: getRequestHeader('x-request-id'),
+      session: context.session,
+      requestId: context.requestId,
     })
     if (response.status === 401) {
       clearSessionCookies()
@@ -43,27 +43,36 @@ export const loadManagedLimits = createServerFn({ method: 'GET' })
     return {
       status: 'ok',
       context: (await response.json()) as ManagedLimitsContext,
-      csrf: cookies['__Host-csrf'] ?? null,
+      csrf: context.csrfCookie,
     }
   })
+
+// QUERY-07/14: shared key+fn for loader prefetch and component useQuery.
+// Key carries workspaceId + targetId only; no session/CSRF/token values.
+export function managedLimitsOptions(query: { workspaceId: number; targetId: number }) {
+  return queryOptions({
+    staleTime: 0,
+    queryKey: ['managed-limits', { workspaceId: query.workspaceId, targetId: query.targetId }] as const,
+    queryFn: () => loadManagedLimits({ data: { workspaceId: query.workspaceId, targetId: query.targetId } }),
+  })
+}
 
 export type ManagedLimitsSaveOutcome =
   | { status: number; result: ManagedLimitsContext | null; problem: ManagedLimitsProblem | null }
 
-export const saveManagedLimits = createServerFn({ method: 'POST' })
+export const saveManagedLimits = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator(
     (input: { workspaceId: number; targetId: number; body: ManagedLimitsSaveRequest; csrf: string }) =>
       input,
   )
-  .handler(async ({ data }): Promise<ManagedLimitsSaveOutcome> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
+  .handler(async ({ data, context }): Promise<ManagedLimitsSaveOutcome> => {
     const response = await privateUIFetch({
       path: limitsPath(data.workspaceId, data.targetId),
       method: 'POST',
-      session: getCookies()['__Host-session'],
+      session: context.session,
       csrf: data.csrf,
-      origin: getRequestHeader('origin'),
-      requestId: getRequestHeader('x-request-id'),
+      origin: context.origin,
+      requestId: context.requestId,
       body: JSON.stringify(data.body),
     })
     if (response.status === 401) clearSessionCookies()

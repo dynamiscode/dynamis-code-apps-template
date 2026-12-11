@@ -1,17 +1,17 @@
 import { Alert } from '../../../../components/ui/alert'
-import { NativeSelect } from '../../../../components/ui/native-select'
-import { Checkbox } from '../../../../components/ui/checkbox'
 import { Badge } from '../../../../components/ui/badge'
 import { Button, buttonVariants } from '../../../../components/ui/button'
-import { Input } from '../../../../components/ui/input'
+import { useAppForm } from '../../../../lib/app-form'
+import { useSelector } from '@tanstack/react-form'
 import { Toggle } from '@ui-sdk/react/toggle'
-import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
+import { useEffect, useRef, useState } from 'react'
+import { createFileRoute, getRouteApi, Link, redirect, useRouter } from '@tanstack/react-router'
+import { useQuery } from '@tanstack/react-query'
 import {
   archiveEngagementStage,
   createEngagementStage,
+  engagementStagesOptions,
   handleEngagementStagesNative,
-  loadEngagementStages,
   reorderEngagementStages,
   setEngagementStageLabel,
 } from '../../../../server/engagement-stages'
@@ -87,16 +87,25 @@ const rootApi = getRouteApi('__root__')
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/engagement-stages')({
   head: () => ({ meta: [{ title: 'Engagement stages' }] }),
   server: { handlers: { POST: ({ request, params }) => handleEngagementStagesNative(request, params.workspaceId) } },
-  loader: ({ params }) => {
+  // Reference data: within the gc window revisits reuse this loader's data
+  // (shouldReload:false); JS mutations invalidate on success, native POSTs
+  // 303-reload the page, so edits never wait out the window.
+  staleTime: 60_000,
+  gcTime: 60_000,
+  shouldReload: false,
+  loader: async ({ params, context }) => {
     const workspaceId = Number(params.workspaceId)
     const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/settings/engagement-stages`
-    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return Promise.resolve({ status: 'denied' as const })
-    return loadEngagementStages({ data: { workspaceId } }).then((result) => {
-      if (result.status === 'signed-out') {
-        throw redirect({ href: `/login?return_to=${encodeURIComponent(returnTo)}` })
-      }
-      return result
-    })
+    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return { status: 'denied' as const }
+    // QUERY-17: engagement stages is critical page data, so await (no
+    // .catch noop); a failed load propagates to the error boundary as
+    // before. Loader input is { workspaceId } only — no validateSearch,
+    // filters, or page — so workspaceId is the complete query identity.
+    const result = await context.queryClient.query(engagementStagesOptions({ workspaceId }))
+    if (result.status === 'signed-out') {
+      throw redirect({ href: `/login?return_to=${encodeURIComponent(returnTo)}` })
+    }
+    return result
   },
   component: EngagementStagesPage,
 })
@@ -104,30 +113,160 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/engageme
 type PendingMove = { stage: EngagementStageItem; newKind: StageKind; beforeId: string; count: number }
 
 function EngagementStagesPage() {
-  const data = Route.useLoaderData()
+  const loaderData = Route.useLoaderData()
   const params = Route.useParams()
+  // QUERY-08 (this route): same options the loader prefetched, so the
+  // dehydrated cache entry renders identically; loader data is only the
+  // pre-hydration fallback. 'signed-out' cannot arrive from the loader
+  // (it redirects), so a client refetch returning it also falls back.
+  // Invalid workspace ids never prefetched, so never query them either;
+  // their loader-provided denied renders as before.
+  const routeWorkspaceId = Number(params.workspaceId)
+  const { data: queryData } = useQuery({
+    ...engagementStagesOptions({ workspaceId: routeWorkspaceId }),
+    enabled: Number.isInteger(routeWorkspaceId) && routeWorkspaceId > 0,
+  })
+  const data = queryData && queryData.status !== 'signed-out' ? queryData : loaderData
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
   const router = useRouter()
   const errorRef = useRef<HTMLDivElement>(null)
 
-  const [newName, setNewName] = useState('')
-  const [newKind, setNewKind] = useState<StageKind>('open')
-  const [labelDraft, setLabelDraft] = useState<string | null>(null)
   const [showArchived, setShowArchived] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [errorTarget, setErrorTarget] = useState('')
   const [saved, setSaved] = useState(false)
   const [confirmArchiveId, setConfirmArchiveId] = useState('')
-  const [archiveChecked, setArchiveChecked] = useState<Record<string, boolean>>({})
   const [pendingMove, setPendingMove] = useState<PendingMove | null>(null)
-  const [moveChecked, setMoveChecked] = useState(false)
 
   useEffect(() => { if (error) errorRef.current?.focus() }, [error])
 
   const context = data.status === 'ok' ? data.context : null
+  const workspaceId = context ? context.workspaceId : Number(params.workspaceId)
+  const csrf = data.status === 'ok' ? (data.csrf ?? '') : ''
+
+  // FORM-18 array field does not fit reorder: the server RPC moves one stage
+  // (stageId/kind/beforeId/snapshot/confirmMove/count) with a confirmation
+  // round-trip, so buttons sync these controlled form values then submit.
+  const labelForm = useAppForm({
+    defaultValues: { label: context?.label ?? '' },
+    onSubmit: async ({ value }) => {
+      clearNotice()
+      setBusy('label')
+      try {
+        const outcome = await setEngagementStageLabel({ data: { workspaceId, label: value.label, csrf } })
+        if (outcome.status === 200 && outcome.result) {
+          labelForm.setFieldValue('label', outcome.result.label)
+          setSaved(true)
+          await router.invalidate()
+        } else if (outcome.problem) {
+          showProblem(outcome.problem.code, outcome.status, 'label')
+        } else {
+          setError(labels.failure)
+        }
+      } catch {
+        setError(labels.failure)
+      } finally {
+        setBusy(null)
+      }
+    },
+  })
+  const createForm = useAppForm({
+    defaultValues: { name: '', kind: 'open' },
+    onSubmit: async ({ value }) => {
+      clearNotice()
+      setBusy('create')
+      try {
+        const outcome = await createEngagementStage({ data: { workspaceId, name: value.name, kind: value.kind as StageKind, csrf } })
+        if ((outcome.status === 200 || outcome.status === 201) && outcome.result) {
+          createForm.setFieldValue('name', '')
+          setSaved(true)
+          await router.invalidate()
+        } else if (outcome.problem) {
+          showProblem(outcome.problem.code, outcome.status, 'new')
+        } else {
+          setError(labels.failure)
+        }
+      } catch {
+        setError(labels.failure)
+      } finally {
+        setBusy(null)
+      }
+    },
+  })
+  const archiveForm = useAppForm({
+    defaultValues: { stageId: '', confirm: false },
+    onSubmit: async ({ value }) => {
+      const stage = context?.stages.find((item) => item.id === value.stageId)
+      if (!stage) { setError(labels.failure); return }
+      clearNotice()
+      setBusy(stage.id)
+      try {
+        const outcome = await archiveEngagementStage({ data: { workspaceId, stageId: stage.id, confirm: true, csrf } })
+        if (outcome.status === 200 && outcome.result) {
+          setConfirmArchiveId('')
+          setSaved(true)
+          await router.invalidate()
+        } else if (outcome.problem) {
+          showProblem(outcome.problem.code, outcome.status, stage.id)
+        } else {
+          setError(labels.failure)
+        }
+      } catch {
+        setError(labels.failure)
+      } finally {
+        setBusy(null)
+      }
+    },
+  })
+  const reorderForm = useAppForm({
+    defaultValues: { stageId: '', kind: 'open', beforeId: '', confirmMove: false, count: 0 },
+    onSubmit: async ({ value }) => {
+      const stage = context?.stages.find((item) => item.id === value.stageId)
+      if (!stage) { setError(labels.failure); return }
+      clearNotice()
+      setBusy(stage.id)
+      try {
+        const outcome = await reorderEngagementStages({
+          data: { workspaceId, stageId: stage.id, kind: value.kind as StageKind, beforeId: value.beforeId, snapshot: context?.snapshot ?? '', confirmMove: value.confirmMove, count: value.count, csrf },
+        })
+        if (outcome.status === 200 && outcome.result) {
+          if (outcome.result.confirmationRequired) {
+            setPendingMove({ stage, newKind: value.kind as StageKind, beforeId: value.beforeId, count: outcome.result.count })
+            reorderForm.setFieldValue('confirmMove', false)
+            reorderForm.setFieldValue('count', outcome.result.count)
+          } else {
+            setPendingMove(null)
+            setSaved(true)
+            await router.invalidate()
+          }
+        } else if (outcome.problem) {
+          showProblem(outcome.problem.code, outcome.status, stage.id)
+        } else {
+          setError(labels.failure)
+        }
+      } catch {
+        setError(labels.failure)
+      } finally {
+        setBusy(null)
+      }
+    },
+  })
+  const savingLabel = useSelector(labelForm.store, (state) => state.isSubmitting)
+  const savingCreate = useSelector(createForm.store, (state) => state.isSubmitting)
+  const savingArchive = useSelector(archiveForm.store, (state) => state.isSubmitting)
+  const savingReorder = useSelector(reorderForm.store, (state) => state.isSubmitting)
+
+  function submitReorder(stageId: string, kind: StageKind, beforeId: string, confirmMove: boolean, count: number) {
+    reorderForm.setFieldValue('stageId', stageId)
+    reorderForm.setFieldValue('kind', kind)
+    reorderForm.setFieldValue('beforeId', beforeId)
+    reorderForm.setFieldValue('confirmMove', confirmMove)
+    reorderForm.setFieldValue('count', count)
+    void reorderForm.handleSubmit()
+  }
 
   if (data.status === 'denied') {
     return (
@@ -138,9 +277,6 @@ function EngagementStagesPage() {
     )
   }
 
-  const workspaceId = context ? context.workspaceId : Number(params.workspaceId)
-  const csrf = data.status === 'ok' ? (data.csrf ?? '') : ''
-  const engagementsHref = `/workspaces/${encodeURIComponent(params.workspaceId)}/engagements`
   const stagesAction = `/workspaces/${encodeURIComponent(params.workspaceId)}/settings/engagement-stages`
   const stages = context?.stages ?? []
   const hasArchived = stages.some((stage) => stage.archived)
@@ -172,104 +308,7 @@ function EngagementStagesPage() {
     setError(null); setErrorTarget(''); setSaved(false)
   }
 
-  async function onCreate(event: FormEvent) {
-    event.preventDefault()
-    clearNotice()
-    setBusy('create')
-    try {
-      const outcome = await createEngagementStage({ data: { workspaceId, name: newName, kind: newKind, csrf } })
-      if ((outcome.status === 200 || outcome.status === 201) && outcome.result) {
-        setNewName('')
-        setSaved(true)
-        await router.invalidate()
-      } else if (outcome.problem) {
-        showProblem(outcome.problem.code, outcome.status, 'new')
-      } else {
-        setError(labels.failure)
-      }
-    } catch {
-      setError(labels.failure)
-    } finally {
-      setBusy(null)
-    }
-  }
-
-  async function onSaveLabel(event: FormEvent) {
-    event.preventDefault()
-    clearNotice()
-    setBusy('label')
-    try {
-      const outcome = await setEngagementStageLabel({ data: { workspaceId, label: labelDraft ?? context?.label ?? '', csrf } })
-      if (outcome.status === 200 && outcome.result) {
-        setLabelDraft(null)
-        setSaved(true)
-        await router.invalidate()
-      } else if (outcome.problem) {
-        showProblem(outcome.problem.code, outcome.status, 'label')
-      } else {
-        setError(labels.failure)
-      }
-    } catch {
-      setError(labels.failure)
-    } finally {
-      setBusy(null)
-    }
-  }
-
-  async function reorder(stage: EngagementStageItem, kind: StageKind, beforeId: string, confirmMove: boolean, count: number) {
-    clearNotice()
-    setBusy(stage.id)
-    try {
-      const outcome = await reorderEngagementStages({
-        data: { workspaceId, stageId: stage.id, kind, beforeId, snapshot: context?.snapshot ?? '', confirmMove, count, csrf },
-      })
-      if (outcome.status === 200 && outcome.result) {
-        if (outcome.result.confirmationRequired) {
-          setPendingMove({ stage, newKind: kind, beforeId, count: outcome.result.count })
-          setMoveChecked(false)
-        } else {
-          setPendingMove(null)
-          setSaved(true)
-          await router.invalidate()
-        }
-      } else if (outcome.problem) {
-        showProblem(outcome.problem.code, outcome.status, stage.id)
-      } else {
-        setError(labels.failure)
-      }
-    } catch {
-      setError(labels.failure)
-    } finally {
-      setBusy(null)
-    }
-  }
-
-  async function onArchive(stage: EngagementStageItem) {
-    clearNotice()
-    setBusy(stage.id)
-    try {
-      const outcome = await archiveEngagementStage({ data: { workspaceId, stageId: stage.id, confirm: true, csrf } })
-      if (outcome.status === 200 && outcome.result) {
-        setConfirmArchiveId('')
-        setSaved(true)
-        await router.invalidate()
-      } else if (outcome.problem) {
-        showProblem(outcome.problem.code, outcome.status, stage.id)
-      } else {
-        setError(labels.failure)
-      }
-    } catch {
-      setError(labels.failure)
-    } finally {
-      setBusy(null)
-    }
-  }
-
   const failedNew = error !== null && errorTarget === 'new'
-  const fieldProps = (target: string) => ({
-    'aria-invalid': error !== null && errorTarget === target ? true : undefined,
-    'aria-describedby': error !== null && errorTarget === target ? 'engagement-stage-error' : undefined,
-  })
   const kindLabel = (kind: string) => labels[kind] ?? kind
   const nativeHidden = (operation: string, extra: Record<string, string>) => (
     <>
@@ -321,7 +360,7 @@ function EngagementStagesPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <a className="cursor-pointer underline w-fit" href={engagementsHref}>{labels.back}</a>
+      <Link className="cursor-pointer underline w-fit" to="/workspaces/$workspaceId/engagements" params={{ workspaceId: params.workspaceId }}>{labels.back}</Link>
       <header>
         <p className="text-sm opacity-80">{labels.setup}</p>
         <h1 className="text-2xl font-bold">{labels.title}</h1>
@@ -343,24 +382,27 @@ function EngagementStagesPage() {
         ) : null}
 
         {context?.canManageLabel ? (
-          <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/settings/engagement-stages`} className="mt-4 flex max-w-xl flex-col gap-3" noValidate onSubmit={(event) => void onSaveLabel(event)}>
+          <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/settings/engagement-stages`} className="mt-4 flex max-w-xl flex-col gap-3" noValidate aria-busy={savingLabel} onSubmit={(event) => { event.preventDefault(); void labelForm.handleSubmit() }}>
             <input type="hidden" name="csrf" value={csrf} />
             <input type="hidden" name="locale" value={locale} />
             <input type="hidden" name="operation" value="label" />
             <div>
-              <label htmlFor="engagement-stage-label" className="block font-medium">{labels.label}</label>
-              <Input
-                id="engagement-stage-label" name="label" type="text" maxLength={100} autoComplete="off"
-                value={labelDraft ?? context.label}
-                onChange={(event) => setLabelDraft(event.target.value)}
-                {...fieldProps('label')}
-                className="mt-1 min-h-11 w-full"
-              />
+              <labelForm.AppField name="label">
+                {(field) => (
+                  <field.TextField
+                    id="engagement-stage-label" name="label" type="text" maxLength={100} autoComplete="off"
+                    label={labels.label} labelClassName="block font-medium"
+                    aria-invalid={error !== null && errorTarget === 'label' ? true : undefined}
+                    aria-describedby={error !== null && errorTarget === 'label' ? 'engagement-stage-error' : undefined}
+                    className="mt-1 min-h-11 w-full"
+                  />
+                )}
+              </labelForm.AppField>
             </div>
             <div>
-              <Button type="submit" className="min-h-11" disabled={busy !== null}>
+              <labelForm.SubmitButton className="min-h-11" disabled={busy !== null}>
                 {labels.saveLabel}
-              </Button>
+              </labelForm.SubmitButton>
             </div>
           </form>
         ) : context?.label ? (
@@ -368,23 +410,25 @@ function EngagementStagesPage() {
         ) : null}
 
         {context?.canCreate ? (
-          <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/settings/engagement-stages`} className="mt-6 flex max-w-xl flex-col gap-3" noValidate onSubmit={(event) => void onCreate(event)}>
+          <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/settings/engagement-stages`} className="mt-6 flex max-w-xl flex-col gap-3" noValidate aria-busy={savingCreate} onSubmit={(event) => { event.preventDefault(); void createForm.handleSubmit() }}>
             <input type="hidden" name="csrf" value={csrf} />
             <input type="hidden" name="locale" value={locale} />
             <input type="hidden" name="operation" value="create" />
             <div>
-              <label htmlFor="engagement-stage-name" className="block font-medium">{labels.name}</label>
-              <Input
-                id="engagement-stage-name" name="name" type="text" maxLength={200} required autoComplete="off"
-                autoFocus={failedNew}
-                aria-invalid={failedNew ? true : undefined}
-                aria-describedby={failedNew ? 'engagement-stage-name-hint engagement-stage-error' : 'engagement-stage-name-hint'}
-                list="engagement-stage-name-examples"
-                value={newName}
-                onChange={(event) => setNewName(event.target.value)}
-                className="mt-1 min-h-11 w-full"
-              />
-              <p id="engagement-stage-name-hint" className="mt-1 text-sm opacity-80">{labels.stageExamplesHint}</p>
+              <createForm.AppField name="name">
+                {(field) => (
+                  <field.TextField
+                    id="engagement-stage-name" name="name" type="text" maxLength={200} required autoComplete="off"
+                    autoFocus={failedNew}
+                    label={labels.name} labelClassName="block font-medium"
+                    help={labels.stageExamplesHint} helpId="engagement-stage-name-hint" helpClassName="mt-1 text-sm opacity-80"
+                    aria-invalid={failedNew ? true : undefined}
+                    aria-describedby={failedNew ? 'engagement-stage-error' : undefined}
+                    list="engagement-stage-name-examples"
+                    className="mt-1 min-h-11 w-full"
+                  />
+                )}
+              </createForm.AppField>
               <datalist id="engagement-stage-name-examples">
                 <option value={labels.exampleDiscovery} />
                 <option value={labels.exampleProposal} />
@@ -392,22 +436,24 @@ function EngagementStagesPage() {
               </datalist>
             </div>
             <div>
-              <label htmlFor="engagement-stage-kind" className="block font-medium">{labels.kind}</label>
-              <NativeSelect
-                id="engagement-stage-kind" name="kind" required
-                value={newKind}
-                onChange={(event) => setNewKind(event.target.value as StageKind)}
-                className="mt-1 min-h-11 w-full"
-              >
-                {KINDS.map((kind) => (
-                  <option key={kind} value={kind}>{kindLabel(kind)}</option>
-                ))}
-              </NativeSelect>
+              <createForm.AppField name="kind">
+                {(field) => (
+                  <field.NativeSelectField
+                    id="engagement-stage-kind" name="kind" required
+                    label={labels.kind} labelClassName="block font-medium"
+                    className="mt-1 min-h-11 w-full"
+                  >
+                    {KINDS.map((kind) => (
+                      <option key={kind} value={kind}>{kindLabel(kind)}</option>
+                    ))}
+                  </field.NativeSelectField>
+                )}
+              </createForm.AppField>
             </div>
             <div>
-              <Button type="submit" className="min-h-11" disabled={busy !== null}>
-                {busy === 'create' ? labels.adding : labels.add}
-              </Button>
+              <createForm.SubmitButton className="min-h-11" disabled={busy !== null} pendingChildren={labels.adding}>
+                {labels.add}
+              </createForm.SubmitButton>
             </div>
           </form>
         ) : null}
@@ -446,10 +492,8 @@ function EngagementStagesPage() {
             <form
               method="post"
               action={stagesAction}
-              onSubmit={(event) => {
-                event.preventDefault()
-                void reorder(pendingMove.stage, pendingMove.newKind, pendingMove.beforeId, true, pendingMove.count)
-              }}
+              aria-busy={savingReorder}
+              onSubmit={(event) => { event.preventDefault(); void reorderForm.handleSubmit() }}
             >
               <input type="hidden" name="csrf" value={csrf} />
               <input type="hidden" name="locale" value={locale} />
@@ -460,16 +504,17 @@ function EngagementStagesPage() {
               <input type="hidden" name="snapshot" value={context?.snapshot ?? ''} />
               <input type="hidden" name="confirmMove" value="true" />
               <input type="hidden" name="count" value={pendingMove.count} />
-            <label className="mt-3 flex items-center gap-2">
-              <Checkbox
-                name="confirm"
-                value="yes"
-                required
-                checked={moveChecked}
-                onChange={(event) => setMoveChecked(event.target.checked)}
-              />
-              <span>{labels.confirmMoveCheckbox}</span>
-            </label>
+            <reorderForm.AppField name="confirmMove">
+              {(field) => (
+                <field.CheckboxField
+                  name="confirm"
+                  value="yes"
+                  required
+                  label={labels.confirmMoveCheckbox}
+                  wrapperClassName="mt-3 flex items-center gap-2"
+                />
+              )}
+            </reorderForm.AppField>
             <div className="mt-3 flex flex-wrap gap-2">
               <Button
                 type="submit" className="min-h-11" disabled={busy !== null}
@@ -507,14 +552,14 @@ function EngagementStagesPage() {
                               <Button
                                 type="button" variant="outline" className="min-h-11" disabled={busy !== null || index === 0}
                                 aria-label={`${labels.up}: ${stage.name}`}
-                                onClick={() => void reorder(stage, kind, group[index - 1]?.id ?? '', false, 0)}
+                                onClick={() => submitReorder(stage.id, kind, group[index - 1]?.id ?? '', false, 0)}
                               >
                                 {labels.up}
                               </Button>
                               <Button
                                 type="button" variant="outline" className="min-h-11" disabled={busy !== null || index === group.length - 1}
                                 aria-label={`${labels.down}: ${stage.name}`}
-                                onClick={() => void reorder(stage, kind, group[index + 2]?.id ?? '', false, 0)}
+                                onClick={() => submitReorder(stage.id, kind, group[index + 2]?.id ?? '', false, 0)}
                               >
                                 {labels.down}
                               </Button>
@@ -523,7 +568,7 @@ function EngagementStagesPage() {
                                   key={target}
                                   type="button" variant="ghost" className="min-h-11" disabled={busy !== null}
                                   aria-label={`${labels.moveTo} ${kindLabel(target)}: ${stage.name}`}
-                                  onClick={() => void reorder(stage, target, '', false, 0)}
+                                  onClick={() => submitReorder(stage.id, target, '', false, 0)}
                                 >
                                   {labels.moveTo} {kindLabel(target)}
                                 </Button>
@@ -535,7 +580,12 @@ function EngagementStagesPage() {
                               type="button" variant="ghost" className="min-h-11" disabled={busy !== null}
                               aria-label={`${labels.archive}: ${stage.name}`}
                               aria-expanded={confirmArchiveId === stage.id}
-                              onClick={() => setConfirmArchiveId(confirmArchiveId === stage.id ? '' : stage.id)}
+                              onClick={() => {
+                                if (confirmArchiveId === stage.id) { setConfirmArchiveId(''); return }
+                                archiveForm.setFieldValue('stageId', stage.id)
+                                archiveForm.setFieldValue('confirm', false)
+                                setConfirmArchiveId(stage.id)
+                              }}
                             >
                               {labels.archive} {stage.name}
                             </Button>
@@ -549,25 +599,24 @@ function EngagementStagesPage() {
                             method="post"
                             action={stagesAction}
                             className="flex w-full flex-col items-start gap-2"
-                            onSubmit={(event) => {
-                              event.preventDefault()
-                              void onArchive(stage)
-                            }}
+                            aria-busy={savingArchive}
+                            onSubmit={(event) => { event.preventDefault(); void archiveForm.handleSubmit() }}
                           >
                             <input type="hidden" name="csrf" value={csrf} />
                             <input type="hidden" name="locale" value={locale} />
                             <input type="hidden" name="operation" value="archive" />
                             <input type="hidden" name="stageId" value={stage.id} />
                           <p>{labels.archiveNoRestore}</p>
-                          <label className="mt-2 flex items-center gap-2">
-                            <Checkbox required
-                              name="confirm"
-                              value="yes"
-                              checked={archiveChecked[stage.id] ?? false}
-                              onChange={(event) => setArchiveChecked((current) => ({ ...current, [stage.id]: event.target.checked }))}
-                            />
-                            <span>{labels.archiveConsequence} {stage.name}</span>
-                          </label>
+                          <archiveForm.AppField name="confirm">
+                            {(field) => (
+                              <field.CheckboxField required
+                                name="confirm"
+                                value="yes"
+                                label={`${labels.archiveConsequence} ${stage.name}`}
+                                wrapperClassName="mt-2 flex items-center gap-2"
+                              />
+                            )}
+                          </archiveForm.AppField>
                           <div className="mt-3 flex flex-wrap gap-2">
                             <Button
                               type="submit" variant="destructive" className="min-h-11" disabled={busy !== null}

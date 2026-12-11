@@ -1,19 +1,20 @@
-import { Checkbox } from '../../../../components/ui/checkbox'
 import { Alert } from '../../../../components/ui/alert'
-import { NativeSelect } from '../../../../components/ui/native-select'
 import { Button } from '../../../../components/ui/button'
-import { Input } from '../../../../components/ui/input'
 import { useEffect, useRef, useState } from 'react'
-import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
+import { useSelector } from '@tanstack/react-form'
+import { useAppForm } from '../../../../lib/app-form'
+import { createFileRoute, getRouteApi, Link, redirect, useRouter } from '@tanstack/react-router'
+import { useQuery } from '@tanstack/react-query'
 import {
   acceptOwnership,
   beginOwnershipOIDC,
   cancelOwnership,
   leaveWorkspace,
-  loadOwnershipContext,
+  workspaceOwnershipOptions,
   proposeOwnership,
 } from '../../../../server/ownership'
 import type { WorkspaceOwnershipContext } from '../../../../server/private-ui-types'
+import { z } from 'zod'
 
 type Locale = 'en' | 'es'
 
@@ -79,30 +80,58 @@ const LABELS: Record<Locale, Record<string, string>> = {
   },
 }
 
+// catch+prefault: missing/invalid -> undefined/false (keys always present, as manual validator).
+// memberId falls back to member_id only when memberId is not string/number (''/0/NaN still win),
+// so resolve precedence after parsing both; z.custom<number> keeps NaN/Infinity via String().
+const ownershipIdParam = z
+  .union([z.string(), z.custom<number>((value) => typeof value === 'number')])
+  .transform((value) => String(value))
+  .optional()
+  .catch(undefined)
+  .prefault(undefined)
+const ownershipOneParam = z
+  .union([z.literal('1'), z.literal(1)])
+  .transform(() => '1' as const)
+  .optional()
+  .catch(undefined)
+  .prefault(undefined)
+const ownershipSearchSchema = z
+  .object({
+    memberId: ownershipIdParam,
+    member_id: ownershipIdParam,
+    leave: ownershipOneParam,
+    cancelled: ownershipOneParam,
+    reauth: z.string().optional().catch(undefined).prefault(undefined),
+    error: z.string().optional().catch(undefined).prefault(undefined),
+    notificationFailed: z
+      .union([z.literal('1'), z.literal(1), z.literal(true), z.undefined()])
+      .transform((value) => value === '1' || value === 1 || value === true)
+      .catch(false)
+      .prefault(undefined),
+  })
+  .transform(({ member_id, memberId, ...rest }) => ({
+    memberId: memberId !== undefined ? memberId : member_id,
+    ...rest,
+  }))
+
 const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/ownership')({
   // A static import of the native handler exposes server-only dependencies to the client bundle.
   server: { handlers: { POST: async ({ request, params }) => (await import('../../../../server/ownership')).handleOwnershipForm(request, Number(params.workspaceId)) } },
   head: () => ({ meta: [{ title: 'Ownership and membership' }] }),
-  validateSearch: (search: Record<string, unknown>) => ({
-    memberId: typeof search.memberId === 'string' || typeof search.memberId === 'number' ? String(search.memberId) : typeof search.member_id === 'string' || typeof search.member_id === 'number' ? String(search.member_id) : undefined,
-    leave: search.leave === '1' || search.leave === 1 ? '1' : undefined,
-    cancelled: search.cancelled === '1' || search.cancelled === 1 ? '1' : undefined,
-    reauth: typeof search.reauth === 'string' ? search.reauth : undefined,
-    error: typeof search.error === 'string' ? search.error : undefined,
-    notificationFailed: search.notificationFailed === '1' || search.notificationFailed === 1 || search.notificationFailed === true,
-  }),
-  loader: ({ params }) => {
+  validateSearch: ownershipSearchSchema,
+  loader: async ({ params, context }) => {
     const workspaceId = Number(params.workspaceId)
     const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/settings/ownership`
-    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return Promise.resolve({ status: 'denied' as const })
-    return loadOwnershipContext({ data: { workspaceId } }).then((result) => {
-      if (result.status === 'signed-out') {
-        throw redirect({ href: `/login?return_to=${encodeURIComponent(returnTo)}` })
-      }
-      return result
-    })
+    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return { status: 'denied' as const }
+    // QUERY-17: ownership is critical page data, so await (no .catch noop);
+    // signed-out redirect guard preserved exactly as before.
+    const result = await context.queryClient.query(workspaceOwnershipOptions({ workspaceId }))
+    if (result.status === 'signed-out') {
+      throw redirect({ href: `/login?return_to=${encodeURIComponent(returnTo)}` })
+    }
+    return result
   },
   component: OwnershipPage,
 })
@@ -116,8 +145,22 @@ function formatTime(locale: Locale, iso: string): string {
 type Busy = 'propose' | 'accept' | 'cancel' | 'leave' | 'reauth' | null
 
 function OwnershipPage() {
-  const data = Route.useLoaderData()
+  const loaderData = Route.useLoaderData()
+  const params = Route.useParams()
   const search = Route.useSearch()
+  // QUERY-08 (this route): same options the loader prefetched, so the
+  // dehydrated cache entry renders identically; loader data is only the
+  // pre-hydration fallback. Search stays form/error display only, not key.
+  // Invalid workspace ids never prefetched, so never query them either.
+  const routeWorkspaceId = Number(params.workspaceId)
+  const { data: queryData } = useQuery({
+    ...workspaceOwnershipOptions({ workspaceId: routeWorkspaceId }),
+    enabled: Number.isInteger(routeWorkspaceId) && routeWorkspaceId > 0,
+  })
+  // Loader already redirected signed-out before render, so a signed-out
+  // query result never replaces the loader's ok/denied data (as before,
+  // when signed-out could not reach this component at all).
+  const data = queryData && queryData.status !== 'signed-out' ? queryData : loaderData
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
@@ -125,12 +168,28 @@ function OwnershipPage() {
   const headingRef = useRef<HTMLHeadingElement>(null)
   const errorRef = useRef<HTMLDivElement>(null)
 
-  const [memberId, setMemberId] = useState<number>(() => {
+  const initialMemberId = (() => {
     const fromSearch = Number(search.memberId ?? '')
     return Number.isInteger(fromSearch) && fromSearch > 0 ? fromSearch : 0
+  })()
+  const contextForForm = data.status === 'denied' ? null : data.context
+  const pendingForForm = contextForForm?.pending
+  let formMode: 'propose' | 'pending' | 'accept' | 'leave' | 'unavailable'
+  if (pendingForForm?.viewerRole === 'target') formMode = 'accept'
+  else if (pendingForForm?.viewerRole === 'owner') formMode = 'pending'
+  else if (search.leave === '1' && contextForForm?.role !== 'owner') formMode = 'leave'
+  else if (contextForForm?.role === 'owner' && contextForForm.members.length > 0) formMode = 'propose'
+  else formMode = 'unavailable'
+  const form = useAppForm({
+    defaultValues: { memberId: String(initialMemberId), password: '', confirm: false },
+    onSubmit: async ({ value }) => {
+      if (formMode === 'propose') await onPropose(value)
+      else if (formMode === 'accept') await onAccept(value)
+      else if (formMode === 'pending') await onCancelOffer(value)
+      else if (formMode === 'leave') await onLeave(value)
+    },
   })
-  const [password, setPassword] = useState('')
-  const [confirmChecked, setConfirmChecked] = useState(false)
+  const formMemberId = useSelector(form.store, (state) => state.values.memberId)
   const [busy, setBusy] = useState<Busy>(null)
   const [error, setError] = useState<string | null>(search.reauth === 'failed' || search.error === 'reauthentication-failed' ? labels.reauthFailed : search.error === 'confirmation-required' ? labels.confirmRequired : search.error === 'mfa-required' ? labels.mfaRequired : search.error ? labels.failed : null)
   const [notificationFailed, setNotificationFailed] = useState(search.notificationFailed)
@@ -151,7 +210,7 @@ function OwnershipPage() {
   const csrf = data.csrf ?? ''
   const pending = context.pending
   const selectedMember =
-    context.members.find((member) => member.memberId === memberId) ?? context.members[0]
+    context.members.find((member) => member.memberId === Number(formMemberId)) ?? context.members[0]
 
   let mode: 'propose' | 'pending' | 'accept' | 'leave' | 'unavailable'
   if (pending?.viewerRole === 'target') mode = 'accept'
@@ -167,8 +226,8 @@ function OwnershipPage() {
     else if (code === 'mfa-required') setError(labels.mfaRequired)
     else if (mode === 'leave') setError(labels.leaveFailed)
     else setError(labels.failed)
-    setConfirmChecked(false)
-    setPassword('')
+    form.setFieldValue('confirm', false)
+    form.setFieldValue('password', '')
   }
 
   async function applyOutcome(
@@ -196,47 +255,47 @@ function OwnershipPage() {
     }
   }
 
-  async function onPropose() {
+  async function onPropose(value: { memberId: string; password: string; confirm: boolean }) {
     if (busy !== null || !selectedMember) return
     setBusy('propose')
     setNotificationFailed(false)
     await applyOutcome(
-      proposeOwnership({ data: { workspaceId, memberId: selectedMember.memberId, confirm: confirmChecked, password, csrf } }),
+      proposeOwnership({ data: { workspaceId, memberId: selectedMember.memberId, confirm: value.confirm, password: value.password, csrf } }),
       async (failed) => {
         setNotificationFailed(failed)
-        setPassword('')
-        setConfirmChecked(false)
+        form.setFieldValue('password', '')
+        form.setFieldValue('confirm', false)
         await router.invalidate()
       },
     )
   }
 
-  async function onAccept() {
+  async function onAccept(value: { memberId: string; password: string; confirm: boolean }) {
     if (busy !== null) return
     setBusy('accept')
     setNotificationFailed(false)
     await applyOutcome(
-      acceptOwnership({ data: { workspaceId, confirm: confirmChecked, password, csrf } }),
+      acceptOwnership({ data: { workspaceId, confirm: value.confirm, password: value.password, csrf } }),
       () => { window.location.href = '/?ownership=accepted' },
     )
   }
 
-  async function onCancelOffer() {
+  async function onCancelOffer(value: { memberId: string; password: string; confirm: boolean }) {
     if (busy !== null) return
     setBusy('cancel')
     setNotificationFailed(false)
     await applyOutcome(
-      cancelOwnership({ data: { workspaceId, confirm: confirmChecked, csrf } }),
+      cancelOwnership({ data: { workspaceId, confirm: value.confirm, csrf } }),
       () => { window.location.href = `/workspaces/${workspaceId}/settings/ownership?cancelled=1` },
     )
   }
 
-  async function onLeave() {
+  async function onLeave(value: { memberId: string; password: string; confirm: boolean }) {
     if (busy !== null) return
     setBusy('leave')
     setNotificationFailed(false)
     await applyOutcome(
-      leaveWorkspace({ data: { workspaceId, confirm: confirmChecked, csrf } }),
+      leaveWorkspace({ data: { workspaceId, confirm: value.confirm, csrf } }),
       () => { window.location.href = '/?membership=left' },
     )
   }
@@ -284,19 +343,22 @@ function OwnershipPage() {
       return <p>{labels.oidcVerified}</p>
     }
     return (
-      <div className="flex flex-col gap-1">
-        <label htmlFor="ownership-password" className="font-medium">{labels.password}</label>
-        <Input
-          id="ownership-password"
-          name="password"
-          type="password"
-          autoComplete="current-password"
-          required
-          className="max-w-full"
-          value={password}
-          onChange={(event) => setPassword(event.target.value)}
-        />
-      </div>
+      <form.AppField name="password">
+        {(field) => (
+          <div className="flex flex-col gap-1">
+            <field.TextField
+              id="ownership-password"
+              name="password"
+              type="password"
+              autoComplete="current-password"
+              required
+              label={labels.password}
+              labelClassName="font-medium"
+              className="max-w-full"
+            />
+          </div>
+        )}
+      </form.AppField>
     )
   }
 
@@ -304,18 +366,19 @@ function OwnershipPage() {
 
   function confirmField(id: string, text: string) {
     return (
-      <label htmlFor={id} className="flex min-w-0 items-start gap-2">
-        <Checkbox
-          id={id}
-          name="confirm"
-          value="yes"
-          className="mt-0.5 shrink-0"
-          required
-          checked={confirmChecked}
-          onChange={(event) => setConfirmChecked(event.target.checked)}
-        />
-        <span className="min-w-0 break-words">{text}</span>
-      </label>
+      <form.AppField name="confirm">
+        {(field) => (
+          <field.CheckboxField
+            id={id}
+            name="confirm"
+            value="yes"
+            className="mt-0.5 shrink-0"
+            required
+            label={<span className="min-w-0 break-words">{text}</span>}
+            wrapperClassName="flex min-w-0 items-start gap-2"
+          />
+        )}
+      </form.AppField>
     )
   }
 
@@ -324,7 +387,7 @@ function OwnershipPage() {
       <h1 ref={headingRef} tabIndex={-1} className="text-2xl font-bold outline-none">{labels.title}</h1>
       <p className="mt-1">{context.workspaceName}</p>
       <p className="mt-2">
-        <a href="/?workspaces=1">{labels.back}</a>
+        <Link to="/" search={{ workspaces: '1' }}>{labels.back}</Link>
       </p>
       {error ? (
         <Alert variant="destructive" ref={errorRef} tabIndex={-1} role="alert" className="mt-4 outline-none">
@@ -345,29 +408,34 @@ function OwnershipPage() {
             method="post"
             action={`/workspaces/${workspaceId}/settings/ownership`}
             className="mt-4 flex flex-col gap-4"
-            onSubmit={(event) => { event.preventDefault(); void onPropose() }}
+            onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}
           >
             <input type="hidden" name="csrf" value={csrf} />
             <input type="hidden" name="action" value="propose" />
+            <form.AppForm>
             <div className="flex flex-col gap-1">
-              <label htmlFor="ownership-member" className="font-medium">{labels.member}</label>
-              <NativeSelect
-                id="ownership-member"
-                name="memberId"
-                className="max-w-full"
-                value={selectedMember.memberId}
-                onChange={(event) => setMemberId(Number(event.target.value))}
-              >
-                {context.members.map((member) => (
-                  <option key={member.memberId} value={member.memberId}>{member.email}</option>
-                ))}
-              </NativeSelect>
+              <form.AppField name="memberId">
+                {(field) => (
+                  <field.NativeSelectField
+                    id="ownership-member"
+                    name="memberId"
+                    label={labels.member}
+                    labelClassName="font-medium"
+                    className="max-w-full"
+                  >
+                    {context.members.map((member) => (
+                      <option key={member.memberId} value={member.memberId}>{member.email}</option>
+                    ))}
+                  </field.NativeSelectField>
+                )}
+              </form.AppField>
             </div>
             {freshAuth('propose')}
             {confirmField('confirm-ownership-propose', labels.proposeConfirm)}
             <Button type="submit" className="min-h-11 self-start" disabled={busy !== null || oidcBlocked}>
               {busy === 'propose' ? labels.working : labels.propose}
             </Button>
+            </form.AppForm>
           </form>
         </section>
       ) : null}
@@ -386,14 +454,16 @@ function OwnershipPage() {
             method="post"
             action={`/workspaces/${workspaceId}/settings/ownership`}
             className="mt-4 flex flex-col gap-4"
-            onSubmit={(event) => { event.preventDefault(); void onCancelOffer() }}
+            onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}
           >
             <input type="hidden" name="csrf" value={csrf} />
             <input type="hidden" name="action" value="cancel" />
+            <form.AppForm>
             {confirmField('confirm-cancel-transfer', labels.cancelConfirm)}
             <Button type="submit" variant="outline" className="min-h-11 self-start" disabled={busy !== null}>
               {busy === 'cancel' ? labels.working : labels.cancel}
             </Button>
+            </form.AppForm>
           </form>
         </section>
       ) : null}
@@ -408,15 +478,17 @@ function OwnershipPage() {
             method="post"
             action={`/workspaces/${workspaceId}/settings/ownership`}
             className="mt-4 flex flex-col gap-4"
-            onSubmit={(event) => { event.preventDefault(); void onAccept() }}
+            onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}
           >
             <input type="hidden" name="csrf" value={csrf} />
             <input type="hidden" name="action" value="accept" />
+            <form.AppForm>
             {freshAuth('accept')}
             {confirmField('confirm-ownership-accept', labels.acceptConfirm)}
             <Button type="submit" className="min-h-11 self-start" disabled={busy !== null || oidcBlocked}>
               {busy === 'accept' ? labels.working : labels.accept}
             </Button>
+            </form.AppForm>
           </form>
         </section>
       ) : null}
@@ -428,14 +500,16 @@ function OwnershipPage() {
             method="post"
             action={`/workspaces/${workspaceId}/settings/ownership`}
             className="mt-4 flex flex-col gap-4"
-            onSubmit={(event) => { event.preventDefault(); void onLeave() }}
+            onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}
           >
             <input type="hidden" name="csrf" value={csrf} />
             <input type="hidden" name="action" value="leave" />
+            <form.AppForm>
             {confirmField('confirm-leave-workspace', labels.leaveConfirm)}
             <Button type="submit" variant="destructive" className="min-h-11 self-start" disabled={busy !== null}>
               {busy === 'leave' ? labels.working : labels.leave}
             </Button>
+            </form.AppForm>
           </form>
         </section>
       ) : null}

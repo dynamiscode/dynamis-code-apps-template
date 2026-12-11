@@ -1,7 +1,9 @@
+import { queryOptions } from '@tanstack/react-query'
 import { createServerFn } from '@tanstack/react-start'
-import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
+
 import type { FileCopyContext, FileCopyResult, Problem } from './private-ui-types'
 import { privateUIFetch, readProblem } from './private-ui'
+import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
 export type FileCopyLoadResult =
@@ -13,16 +15,14 @@ export type FileCopyLoadResult =
 const copyPath = (workspaceId: number, fileId: string) =>
   `/_internal/ui/v1/workspaces/${workspaceId}/files/${encodeURIComponent(fileId)}/copy`
 
-export const loadFileCopy = createServerFn({ method: 'GET' })
+export const loadFileCopy = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; fileId: string }) => input)
-  .handler(async ({ data }): Promise<FileCopyLoadResult> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
-    const cookies = getCookies()
+  .handler(async ({ data, context }): Promise<FileCopyLoadResult> => {
     const response = await privateUIFetch({
       path: copyPath(data.workspaceId, data.fileId),
       method: 'GET',
-      session: cookies['__Host-session'],
-      requestId: getRequestHeader('x-request-id'),
+      session: context.session,
+      requestId: context.requestId,
     })
     if (response.status === 401) {
       clearSessionCookies()
@@ -37,24 +37,38 @@ export const loadFileCopy = createServerFn({ method: 'GET' })
     return {
       status: 'ok',
       context: (await response.json()) as FileCopyContext,
-      csrf: cookies['__Host-csrf'] ?? null,
+      csrf: context.csrfCookie,
     }
   })
+
+// QUERY-07/14: shared key+fn for loader prefetch and component useQuery.
+// Key carries workspaceId + fileId only; the query input holds no
+// session/CSRF/token values (those stay server-side in the fn).
+export type FileCopyQuery = { workspaceId: number; fileId: string }
+
+export function fileCopyOptions(query: FileCopyQuery) {
+  return queryOptions({
+    // staleTime 0: loader prefetches carry authorized data; never serve
+    // the router-wide cache across navigations (revoked access must bite).
+    staleTime: 0,
+    queryKey: ['file-copy', { workspaceId: query.workspaceId, fileId: query.fileId }] as const,
+    queryFn: () => loadFileCopy({ data: query }),
+  })
+}
 
 export type FileCopyOutcome =
   | { status: number; result: FileCopyResult | null; problem: Problem | null }
 
-export const copyFile = createServerFn({ method: 'POST' })
+export const copyFile = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; fileId: string; operationId: string; csrf: string }) => input)
-  .handler(async ({ data }): Promise<FileCopyOutcome> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
+  .handler(async ({ data, context }): Promise<FileCopyOutcome> => {
     const response = await privateUIFetch({
       path: copyPath(data.workspaceId, data.fileId),
       method: 'POST',
-      session: getCookies()['__Host-session'],
+      session: context.session,
       csrf: data.csrf,
-      origin: getRequestHeader('origin'),
-      requestId: getRequestHeader('x-request-id'),
+      origin: context.origin,
+      requestId: context.requestId,
       body: JSON.stringify({ operationId: data.operationId }),
     })
     if (response.status === 401) clearSessionCookies()

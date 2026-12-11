@@ -1,9 +1,11 @@
 import { Alert, alertVariants } from '../../../../../../components/ui/alert'
 import { Button } from '../../../../../../components/ui/button'
 import { useEffect, useRef, useState } from 'react'
-import { createFileRoute, getRouteApi } from '@tanstack/react-router'
+import { createFileRoute, getRouteApi, Link } from '@tanstack/react-router'
+import { useQuery } from '@tanstack/react-query'
+import { z } from 'zod'
 import type { ManagedFeaturesContext } from '../../../../../../server/private-ui-types'
-import { loadManagedFeatures, setManagedFeatureRestriction } from '../../../../../../server/managed-features'
+import { loadManagedFeatures, managedFeaturesOptions, setManagedFeatureRestriction } from '../../../../../../server/managed-features'
 
 type Locale = 'en' | 'es'
 type Labels = Record<string, string>
@@ -49,23 +51,31 @@ const LABELS: Record<Locale, Labels> = {
 
 const rootApi = getRouteApi('__root__')
 
+// saved: '1' | 1 | true -> true, else false; catch+prefault keeps keys always present, as manual validator.
+const managedFeaturesSearchSchema = z.object({
+  saved: z.union([z.literal('1'), z.literal(1), z.literal(true), z.undefined()]).transform((value) => value === '1' || value === 1 || value === true).catch(false).prefault(undefined),
+  error: z.string().optional().catch(undefined).prefault(undefined),
+})
+
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/managed-workspaces/$targetId/features')({
   // Server-only dependencies must stay out of the client bundle.
   server: { handlers: { POST: async ({ request, params }) => (await import('../../../../../../server/managed-workspaces-native')).handleManagedWorkspaceForm(request, Number(params.workspaceId), Number(params.targetId), 'features') } },
-  validateSearch: (search: Record<string, unknown>) => ({ saved: search.saved === '1' || search.saved === 1 || search.saved === true, error: typeof search.error === 'string' ? search.error : undefined }),
-  loader: ({ params }) => {
+  validateSearch: managedFeaturesSearchSchema,
+  loader: async ({ params, context }) => {
     const workspaceId = Number(params.workspaceId)
     const targetId = Number(params.targetId)
     if (!Number.isInteger(workspaceId) || workspaceId <= 0 || !Number.isInteger(targetId) || targetId <= 0) {
-      return Promise.resolve({ status: 'invalid-target' as const })
+      return { status: 'invalid-target' as const }
     }
-    return loadManagedFeatures({ data: { workspaceId, targetId } })
+    // QUERY-17: feature restrictions are critical page data, so await (no
+    // .catch noop); a failed load propagates to the error boundary as before.
+    return context.queryClient.query(managedFeaturesOptions({ workspaceId, targetId }))
   },
   component: ManagedFeaturesPage,
 })
 
 function ManagedFeaturesPage() {
-  const data = Route.useLoaderData()
+  const loaderData = Route.useLoaderData()
   const search = Route.useSearch()
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
@@ -73,6 +83,15 @@ function ManagedFeaturesPage() {
   const params = Route.useParams()
   const workspaceId = Number(params.workspaceId)
   const targetId = Number(params.targetId)
+  // QUERY-08 (this route): same options the loader prefetched, so the
+  // dehydrated cache entry renders identically; loader data is only the
+  // pre-hydration fallback. Params stay the source of truth above.
+  // Invalid ids never fetch (loader already gates the page).
+  const { data: queryData } = useQuery({
+    ...managedFeaturesOptions({ workspaceId, targetId }),
+    enabled: Number.isInteger(workspaceId) && workspaceId > 0 && Number.isInteger(targetId) && targetId > 0,
+  })
+  const data = queryData ?? loaderData
 
   const [context, setContext] = useState<ManagedFeaturesContext | null>(data.status === 'ok' ? data.context : null)
   const [pendingFeature, setPendingFeature] = useState<string | null>(null)
@@ -89,7 +108,7 @@ function ManagedFeaturesPage() {
       <main>
         <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
         <p className="mt-2">
-          <a className="cursor-pointer underline" href="/">{labels.home}</a>
+          <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
         </p>
       </main>
     )
@@ -145,7 +164,7 @@ function ManagedFeaturesPage() {
       <header>
         <h1 tabIndex={-1} className="text-2xl font-bold outline-none">{labels.title}</h1>
         <p className="mt-2">
-          <a className="cursor-pointer underline" href={`/workspaces/${workspaceId}/settings/managed-workspaces`}>{labels.managedTitle}</a>
+          <Link className="cursor-pointer underline" to="/workspaces/$workspaceId/settings/managed-workspaces" params={{ workspaceId: String(workspaceId) }}>{labels.managedTitle}</Link>
         </p>
         {context.targetName ? (
           <p className="mt-2">{labels.workspace.replace('{{workspace}}', context.targetName)}</p>

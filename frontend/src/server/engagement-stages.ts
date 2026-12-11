@@ -1,4 +1,5 @@
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
+import { queryOptions } from '@tanstack/react-query'
 import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type {
   EngagementStageLabelResult,
@@ -7,7 +8,7 @@ import type {
   EngagementStagesContext,
   ReorderEngagementStagesResult,
 } from './private-ui-types'
-import { privateUIFetch, publicOrigin, readProblem } from './private-ui'
+import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type EngagementStagesLoadResult =
@@ -26,7 +27,7 @@ export const loadEngagementStages = createServerFn({ method: 'GET' })
     const response = await privateUIFetch({
       path: stagesPath(data.workspaceId),
       method: 'GET',
-      session: cookies['__Host-session'],
+      session: cookies[sessionCookieName],
       requestId: getRequestHeader('x-request-id'),
     })
     if (response.status === 401) {
@@ -41,9 +42,23 @@ export const loadEngagementStages = createServerFn({ method: 'GET' })
     return {
       status: 'ok',
       context: (await response.json()) as EngagementStagesContext,
-      csrf: cookies['__Host-csrf'] ?? null,
+      csrf: cookies[csrfCookieName] ?? null,
     }
   })
+
+// QUERY-07/14/17: shared key+fn for loader prefetch and component useQuery.
+// Server identity is workspaceId only: verified loader input is
+// { workspaceId } with no validateSearch/filters/page, so no further
+// identity exists to add. Key holds no session/CSRF/token values.
+export function engagementStagesOptions(query: { workspaceId: number }) {
+  return queryOptions({
+    // staleTime 0: loader prefetches carry authorized data; never serve the
+    // router-wide 60s cache across navigations (revoked access must bite).
+    staleTime: 0,
+    queryKey: ['engagement-stages', { workspaceId: query.workspaceId }] as const,
+    queryFn: () => loadEngagementStages({ data: { workspaceId: query.workspaceId } }),
+  })
+}
 
 export type EngagementStageProblem = EngagementStageValidationProblem
 
@@ -59,7 +74,7 @@ async function stagePost<T>(
   const response = await privateUIFetch({
     path,
     method: 'POST',
-    session: getCookies()['__Host-session'],
+    session: getCookies()[sessionCookieName],
     csrf,
     origin: getRequestHeader('origin'),
     requestId: getRequestHeader('x-request-id'),
@@ -132,20 +147,20 @@ export const handleEngagementStagesNative = createServerOnlyFn(async (request: R
   const page = `/workspaces/${encodeURIComponent(rawWorkspaceId)}/settings/engagement-stages`
   const cookies = getCookies()
   const login = () => new Response(null, { status: 303, headers: { ...headers, Location: `/login?return_to=${encodeURIComponent(page)}` } })
-  if (!cookies['__Host-session']) return login()
+  if (!cookies[sessionCookieName]) return login()
   if (!publicOrigin || request.headers.get('origin') !== publicOrigin) return new Response('Forbidden', { status: 403, headers })
   let form: FormData
   try { form = await request.formData() } catch { return new Response('Invalid form', { status: 400, headers }) }
   const text = (key: string) => { const value = form.get(key); return typeof value === 'string' ? value : '' }
   const csrf = text('csrf')
-  if (!csrf || csrf !== cookies['__Host-csrf']) return new Response('Invalid CSRF token', { status: 403, headers })
+  if (!csrf || csrf !== cookies[csrfCookieName]) return new Response('Invalid CSRF token', { status: 403, headers })
   const spanish = text('locale') === 'es'
   const labels = spanish
     ? { title: 'Etapas de gestión', label: 'Nombre del trabajo (dejar vacío para restablecer)', saveLabel: 'Guardar nombre', name: 'Nombre', kind: 'Tipo', add: 'Añadir etapa', invalid: 'Introduce un nombre y tipo válidos.', invalidLabel: 'Introduce un nombre de hasta 100 caracteres.', failure: 'Las etapas de gestión no se pudieron guardar. Revisa las etapas actuales e inténtalo de nuevo.', forbidden: 'Este espacio de trabajo no está disponible con tus permisos actuales.', back: 'Volver a las etapas', stale: 'Las etapas o el número de gestiones afectadas cambiaron. Revisa las etapas actuales y vuelve a intentarlo.', invalidMove: 'Este movimiento de etapa no es válido. Revisa las etapas y vuelve a intentarlo.', archiveConfirmationRequired: 'Confirma las consecuencias antes de archivar esta etapa.', confirmMoveTitle: 'Confirmar cambio de grupo de etapa', stage: 'Etapa', oldKind: 'Grupo actual', newKind: 'Nuevo grupo', affectedCount: 'Gestiones afectadas', moveConsequence: 'Esto cambia la clasificación de estas gestiones en el panel y la cola. Las gestiones y su historial se conservan.', confirmMoveCheckbox: 'Confirmo este cambio de grupo.', confirmMove: 'Confirmar cambio de grupo de etapa', archiveNoRestore: 'Actualmente no se pueden restaurar las etapas archivadas. Las gestiones todavía se pueden mover fuera de ellas.', archiveConsequence: 'Entiendo que las gestiones permanecen en esta etapa, pero no se pueden mover gestiones a ella:', archiveConfirm: 'Confirmar archivo', retry: 'Confirmar' }
     : { title: 'Engagement stages', label: 'Work item label (leave empty to reset)', saveLabel: 'Save label', name: 'Name', kind: 'Kind', add: 'Add stage', invalid: 'Enter a valid name and kind.', invalidLabel: 'Enter a label of at most 100 characters.', failure: 'The engagement stages could not be saved. Review the current stages and try again.', forbidden: 'This workspace is not available with your current permissions.', back: 'Back to engagement stages', stale: 'Stages or the number of affected engagements changed. Review the current stages and try again.', invalidMove: 'This stage move is not valid. Review the stages and try again.', archiveConfirmationRequired: 'Confirm the consequences before archiving this stage.', confirmMoveTitle: 'Confirm stage group change', stage: 'Stage', oldKind: 'Current group', newKind: 'New group', affectedCount: 'Affected engagements', moveConsequence: 'This changes how these engagements are classified on the dashboard and in the queue. Engagements and their history are preserved.', confirmMoveCheckbox: 'I confirm this group change.', confirmMove: 'Confirm stage group change', archiveNoRestore: 'Archived stages cannot currently be restored. Work can still be moved out.', archiveConsequence: 'I understand work stays in this stage, but no work can be moved into it:', archiveConfirm: 'Confirm archive', retry: 'Confirm' }
   const operation = text('operation')
   if (!['label', 'create', 'reorder', 'archive'].includes(operation)) return new Response('Invalid form', { status: 400, headers })
-  const session = cookies['__Host-session']
+  const session = cookies[sessionCookieName]
   const origin = request.headers.get('origin') ?? undefined
   const requestId = request.headers.get('x-request-id') ?? undefined
   const label = text('label')

@@ -1,7 +1,9 @@
 import { createServerFn } from '@tanstack/react-start'
-import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
+import { queryOptions } from '@tanstack/react-query'
+
 import type { WorkspaceRolesContext } from './private-ui-types'
 import { privateUIFetch, readProblem } from './private-ui'
+import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
 export type WorkspaceRolesLoadResult =
@@ -10,15 +12,14 @@ export type WorkspaceRolesLoadResult =
   | { status: 'denied' }
   | { status: 'unavailable' }
 
-export const loadWorkspaceRoles = createServerFn({ method: 'GET' })
+export const loadWorkspaceRoles = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number }) => input)
-  .handler(async ({ data }): Promise<WorkspaceRolesLoadResult> => {
-    setResponseHeader('Cache-Control', 'private, no-store')
+  .handler(async ({ data, context }): Promise<WorkspaceRolesLoadResult> => {
     const response = await privateUIFetch({
       path: `/_internal/ui/v1/workspaces/${data.workspaceId}/settings/roles`,
       method: 'GET',
-      session: getCookies()['__Host-session'],
-      requestId: getRequestHeader('x-request-id'),
+      session: context.session,
+      requestId: context.requestId,
     })
     if (response.status === 401) {
       clearSessionCookies()
@@ -32,3 +33,17 @@ export const loadWorkspaceRoles = createServerFn({ method: 'GET' })
     }
     return { status: 'ok', roles: (await response.json()) as WorkspaceRolesContext }
   })
+
+// QUERY-07/14: shared key+fn for loader prefetch and component useQuery.
+// Server identity is workspaceId only: verified loader input is
+// { workspaceId } with no validateSearch/filters/page, so no filter or
+// page identity exists to add. Key holds no session/CSRF/token values.
+export function workspaceRolesOptions(query: { workspaceId: number }) {
+  return queryOptions({
+    // staleTime 0: loader prefetches carry authorized data; never serve the
+    // router-wide 60s cache across navigations (revoked access must bite).
+    staleTime: 0,
+    queryKey: ['workspace-roles', { workspaceId: query.workspaceId }] as const,
+    queryFn: () => loadWorkspaceRoles({ data: { workspaceId: query.workspaceId } }),
+  })
+}

@@ -1,4 +1,5 @@
 import { createServerFn } from '@tanstack/react-start'
+import { queryOptions } from '@tanstack/react-query'
 import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type {
   ArchiveCatalogEntryRequest,
@@ -17,7 +18,7 @@ import type {
   UpdateCatalogPriceResult,
   WorkspaceCatalogContext,
 } from './private-ui-types'
-import { privateUIFetch, readProblem } from './private-ui'
+import { privateUIFetch, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type WorkspaceCatalogLoadResult =
@@ -36,7 +37,7 @@ export const loadWorkspaceCatalog = createServerFn({ method: 'GET' })
     const response = await privateUIFetch({
       path: catalogPath(data.workspaceId),
       method: 'GET',
-      session: cookies['__Host-session'],
+      session: cookies[sessionCookieName],
       requestId: getRequestHeader('x-request-id'),
     })
     if (response.status === 401) {
@@ -51,9 +52,29 @@ export const loadWorkspaceCatalog = createServerFn({ method: 'GET' })
     return {
       status: 'ok',
       context: (await response.json()) as WorkspaceCatalogContext,
-      csrf: cookies['__Host-csrf'] ?? null,
+      csrf: cookies[csrfCookieName] ?? null,
     }
   })
+
+// QUERY-07/14: shared key+fn for loader prefetch and component useQuery.
+// Server identity is workspaceId only: the fn GETs the whole catalog
+// (active + archived entries, prices, currencies) with no entry or
+// includeArchived param — `?entry=` detail is a client find over that
+// payload and includeArchived/status is the TABLE client filter, so
+// neither belongs in the key. Key holds no session/CSRF/token values.
+export type WorkspaceCatalogQuery = {
+  workspaceId: number
+}
+
+export function workspaceCatalogOptions(query: WorkspaceCatalogQuery) {
+  return queryOptions({
+    // staleTime 0: loader prefetches carry authorized data; never serve the
+    // router-wide 60s cache across navigations (revoked access must bite).
+    staleTime: 0,
+    queryKey: ['workspace-catalog', { workspaceId: query.workspaceId }] as const,
+    queryFn: () => loadWorkspaceCatalog({ data: { workspaceId: query.workspaceId } }),
+  })
+}
 
 export type WorkspaceCatalogOutcome<T> =
   | { status: number; result: T | null; problem: Problem | null }
@@ -67,7 +88,7 @@ async function catalogPost<T>(
   const response = await privateUIFetch({
     path,
     method: 'POST',
-    session: getCookies()['__Host-session'],
+    session: getCookies()[sessionCookieName],
     csrf,
     origin: getRequestHeader('origin'),
     requestId: getRequestHeader('x-request-id'),

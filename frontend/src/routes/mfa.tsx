@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { createFileRoute, redirect } from '@tanstack/react-router'
+import { useEffect, useRef, useState } from 'react'
+import { createFileRoute, Link, redirect } from '@tanstack/react-router'
+import { z } from 'zod'
 import { Alert } from '../components/ui/alert'
 import { Button } from '../components/ui/button'
-import { Input } from '../components/ui/input'
+import { useQueryClient } from '@tanstack/react-query'
+import { useAppForm } from '../lib/app-form'
 import { loadShellContext } from '../server/shell'
 import {
   cancelMFAChallenge,
@@ -37,6 +39,12 @@ function safeReturnTo(value: string | undefined): string {
   return `${parsed.pathname}${parsed.search}`
 }
 
+// catch+prefault: missing/invalid/non-string -> undefined (key always present, as manual validator, incl. enum error)
+const mfaSearchSchema = z.object({
+  return_to: z.string().optional().catch(undefined).prefault(undefined),
+  error: z.enum(['totp', 'recovery']).optional().catch(undefined).prefault(undefined),
+})
+
 export const Route = createFileRoute('/mfa')({
   server: {
     handlers: {
@@ -61,10 +69,7 @@ export const Route = createFileRoute('/mfa')({
       },
     },
   },
-  validateSearch: (search: Record<string, unknown>) => ({
-    return_to: typeof search.return_to === 'string' ? search.return_to : undefined,
-    error: search.error === 'totp' || search.error === 'recovery' ? search.error : undefined,
-  }),
+  validateSearch: mfaSearchSchema,
   loaderDeps: ({ search }) => ({ returnTo: search.return_to, error: search.error }),
   loader: async ({ deps }) => {
     const returnTo = safeReturnTo(deps.returnTo)
@@ -115,6 +120,7 @@ function MFAChallenge() {
   const [busy, setBusy] = useState<BusyMethod | null>(null)
   const errorRef = useRef<HTMLDivElement>(null)
   const busyRef = useRef(false)
+  const queryClient = useQueryClient()
 
   useEffect(() => {
     if (error) errorRef.current?.focus()
@@ -127,6 +133,8 @@ function MFAChallenge() {
 
   function handleOutcome(result: MFAVerifyOutcome, fallback: string) {
     if (result.outcome === 'signed_in') {
+      // Drop any prior-account cache before the full-page navigation.
+      queryClient.clear()
       window.location.href = safeReturnTo(result.returnTo)
       return
     }
@@ -152,17 +160,28 @@ function MFAChallenge() {
     }
   }
 
-  function onCodeSubmit(kind: 'totp' | 'recovery', fallback: string) {
-    return (event: FormEvent<HTMLFormElement>) => {
-      event.preventDefault()
-      const code = new FormData(event.currentTarget).get('code')
-      void runBusy(kind, async () => {
-        const input = { code: typeof code === 'string' ? code : '', returnTo, csrf }
-        const result = kind === 'totp' ? await verifyMFATOTP({ data: input }) : await verifyMFARecovery({ data: input })
-        handleOutcome(result, fallback)
-      })
-    }
+  // Code passes verbatim (no trim/strip/case change): normalization lives
+  // server-side in Go, exactly as the old FormData read delivered it.
+  async function submitCode(kind: 'totp' | 'recovery', code: string) {
+    await runBusy(kind, async () => {
+      const input = { code, returnTo, csrf }
+      const result = kind === 'totp' ? await verifyMFATOTP({ data: input }) : await verifyMFARecovery({ data: input })
+      handleOutcome(result, kind === 'totp' ? TOTP_ERROR : RECOVERY_ERROR)
+    })
   }
+
+  const totpForm = useAppForm({
+    defaultValues: { code: '' },
+    onSubmit: async ({ value }) => {
+      await submitCode('totp', value.code)
+    },
+  })
+  const recoveryForm = useAppForm({
+    defaultValues: { code: '' },
+    onSubmit: async ({ value }) => {
+      await submitCode('recovery', value.code)
+    },
+  })
 
   async function onPasskey() {
     await runBusy('passkey', async () => {
@@ -253,9 +272,9 @@ function MFAChallenge() {
                 The verification attempt ended. It may have expired or had too many failed attempts.
               </p>
               <p className="mt-2">
-                <a className="underline underline-offset-4" href="/login?mfa=ended">
+                <Link className="underline underline-offset-4" to="/login" search={{ mfa: 'ended' }}>
                   Sign in again to retry
-                </a>
+                </Link>
               </p>
             </div>
           ) : null}
@@ -282,29 +301,42 @@ function MFAChallenge() {
                 Authenticator app
               </h2>
               <p className="mt-1">Enter the current code from your authenticator app.</p>
-              <form method="post" action="/mfa" className="mt-2" onSubmit={onCodeSubmit('totp', TOTP_ERROR)} aria-busy={busy === 'totp'}>
+              <form
+                method="post"
+                action="/mfa"
+                className="mt-2"
+                onSubmit={(event) => {
+                  event.preventDefault()
+                  void totpForm.handleSubmit()
+                }}
+                aria-busy={busy === 'totp'}
+              >
                 <input type="hidden" name="kind" value="totp" />
                 <input type="hidden" name="csrf" value={csrf} />
                 <input type="hidden" name="returnTo" value={returnTo} />
-                <label className="mt-2 flex w-full flex-col" htmlFor="totp-code">
-                  <span className="pb-1 font-semibold">Authenticator code</span>
-                  <Input
-                    id="totp-code"
-                    name="code"
-                    type="text"
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    required
-                    minLength={6}
-                    maxLength={9}
-                    autoFocus={!hasPasskey}
-                    disabled={busy !== null}
-                    className="min-h-11 w-full"
-                  />
-                </label>
-                <Button type="submit" disabled={busy !== null} className="mt-4 min-h-11 w-full">
-                  {busy === 'totp' ? 'Verifying…' : 'Verify code'}
-                </Button>
+                <totpForm.AppForm>
+                  <totpForm.AppField name="code">
+                    {(field) => (
+                      <field.TextField
+                        id="totp-code"
+                        label="Authenticator code"
+                        labelClassName="mt-2 block pb-1 font-semibold"
+                        type="text"
+                        inputMode="numeric"
+                        autoComplete="one-time-code"
+                        required
+                        minLength={6}
+                        maxLength={9}
+                        autoFocus={!hasPasskey}
+                        disabled={busy !== null}
+                        className="min-h-11 w-full"
+                      />
+                    )}
+                  </totpForm.AppField>
+                  <totpForm.SubmitButton disabled={busy !== null} className="mt-4 min-h-11 w-full" pendingChildren="Verifying…">
+                    Verify code
+                  </totpForm.SubmitButton>
+                </totpForm.AppForm>
               </form>
             </section>
           ) : null}
@@ -315,27 +347,40 @@ function MFAChallenge() {
                 Use a recovery code
               </h2>
               <p className="mt-1">Each recovery code works once. Use one if you cannot access your other method.</p>
-              <form method="post" action="/mfa" className="mt-2" onSubmit={onCodeSubmit('recovery', RECOVERY_ERROR)} aria-busy={busy === 'recovery'}>
+              <form
+                method="post"
+                action="/mfa"
+                className="mt-2"
+                onSubmit={(event) => {
+                  event.preventDefault()
+                  void recoveryForm.handleSubmit()
+                }}
+                aria-busy={busy === 'recovery'}
+              >
                 <input type="hidden" name="kind" value="recovery" />
                 <input type="hidden" name="csrf" value={csrf} />
                 <input type="hidden" name="returnTo" value={returnTo} />
-                <label className="mt-2 flex w-full flex-col" htmlFor="recovery-code">
-                  <span className="pb-1 font-semibold">Recovery code</span>
-                  <Input
-                    id="recovery-code"
-                    name="code"
-                    type="text"
-                    autoComplete="one-time-code"
-                    autoCapitalize="characters"
-                    spellCheck={false}
-                    required
-                    disabled={busy !== null}
-                    className="min-h-11 w-full"
-                  />
-                </label>
-                <Button type="submit" disabled={busy !== null} className="mt-4 min-h-11 w-full">
-                  {busy === 'recovery' ? 'Verifying…' : 'Use recovery code'}
-                </Button>
+                <recoveryForm.AppForm>
+                  <recoveryForm.AppField name="code">
+                    {(field) => (
+                      <field.TextField
+                        id="recovery-code"
+                        label="Recovery code"
+                        labelClassName="mt-2 block pb-1 font-semibold"
+                        type="text"
+                        autoComplete="one-time-code"
+                        autoCapitalize="characters"
+                        spellCheck={false}
+                        required
+                        disabled={busy !== null}
+                        className="min-h-11 w-full"
+                      />
+                    )}
+                  </recoveryForm.AppField>
+                  <recoveryForm.SubmitButton disabled={busy !== null} className="mt-4 min-h-11 w-full" pendingChildren="Verifying…">
+                    Use recovery code
+                  </recoveryForm.SubmitButton>
+                </recoveryForm.AppForm>
               </form>
             </section>
           ) : null}

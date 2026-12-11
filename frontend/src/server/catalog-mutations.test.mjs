@@ -9,6 +9,24 @@ let canUpdate = true
 mock.module('@tanstack/react-start/server', () => ({ getCookies: () => cookies }))
 mock.module('./private-ui', () => ({
   publicOrigin: 'https://example.test',
+  secureCookies: true,
+  sessionCookieName: '__Host-session',
+  csrfCookieName: '__Host-csrf',
+  setupCsrfCookieName: '__Host-setup-csrf',
+  mfaChallengeCookieName: '__Host-mfa-challenge',
+  mfaCsrfCookieName: '__Host-mfa-csrf',
+  invitationHandoffCookieName: '__Host-invitation-handoff',
+  invitationHandoffBindingCookieName: '__Host-invitation-handoff-binding',
+  managedInvitationHandoffCookieName: '__Host-managed_invitation_handoff',
+  managedInvitationBindingCookieName: '__Host-managed_invitation_binding',
+  oidcFlowCookieName: 'oidc_flow',
+  oidcBrowserCookieName: 'oidc_browser',
+  oidcStateCookieName: 'oidc_state',
+  oidcVerifierCookieName: 'oidc_verifier',
+  oidcNonceCookieName: 'oidc_nonce',
+  oidcReturnCookieName: 'oidc_return',
+  ownershipReauthCookieName: 'ownership_reauth',
+  oidcFlowCookieNames: ['oidc_flow', 'oidc_browser', 'oidc_state', 'oidc_verifier', 'oidc_nonce', 'oidc_return'],
   readProblem: async (response) => response.json(),
   privateUIFetch: async (request) => {
     calls.push(request)

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { useLocation, useMatch } from '@tanstack/react-router'
+import { Link, useLocation, useMatch, useMatchRoute } from '@tanstack/react-router'
+import { useIsMutating } from '@tanstack/react-query'
 import { buttonVariants } from './ui/button'
 import type { ShellContext, ShellWorkspace } from '../server/private-ui-types'
 
@@ -11,7 +12,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     accountNav: 'Account navigation', account: 'Account', workspace: 'Workspace', home: 'Home',
     members: 'Members & invitations', settings: 'Settings', audit: 'Audit history', export: 'Export',
     notifications: 'Notifications', language: 'Language settings', security: 'Security', sessions: 'Sessions',
-    switchWorkspace: 'Switch workspace', signOut: 'Sign out', breadcrumb: 'Breadcrumb',
+    switchWorkspace: 'Switch workspace', signOut: 'Sign out', breadcrumb: 'Breadcrumb', busy: 'Working…',
     catalog: 'Items', clients: 'Clients', engagements: 'Engagements', actionQueue: 'Action queue', files: 'Files',
     scheduling: 'Scheduling', transactions: 'Transactions', webhooks: 'Webhooks', tokens: 'API tokens',
     provisioning: 'Provisioning (SCIM)', invitations: 'Invitations', roles: 'Roles', role: 'Role', newRole: 'New role', general: 'General',
@@ -22,7 +23,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     accountNav: 'Navegación de la cuenta', account: 'Cuenta', workspace: 'Espacio de trabajo', home: 'Inicio',
     members: 'Miembros e invitaciones', settings: 'Configuración', audit: 'Historial de auditoría', export: 'Exportar',
     notifications: 'Notificaciones', language: 'Configuración de idioma', security: 'Seguridad', sessions: 'Sesiones',
-    switchWorkspace: 'Cambiar espacio de trabajo', signOut: 'Cerrar sesión', breadcrumb: 'Ruta de navegación',
+    switchWorkspace: 'Cambiar espacio de trabajo', signOut: 'Cerrar sesión', breadcrumb: 'Ruta de navegación', busy: 'Trabajando…',
     catalog: 'Elementos', clients: 'Clientes', engagements: 'Compromisos', actionQueue: 'Cola de acciones', files: 'Archivos',
     scheduling: 'Programación', transactions: 'Transacciones', webhooks: 'Webhooks', tokens: 'Tokens de API',
     provisioning: 'Aprovisionamiento (SCIM)', invitations: 'Invitaciones', roles: 'Roles', role: 'Rol', newRole: 'Nuevo rol', general: 'General',
@@ -117,12 +118,12 @@ function Menu({ buttonLabel, children, alignEnd = false }: { buttonLabel: ReactN
   )
 }
 
-function NavLink({ href, active, children }: { href: string; active: boolean; children: ReactNode }) {
+function NavLink({ href, active, onClick, children }: { href: string; active: boolean; onClick?: () => void; children: ReactNode }) {
   return (
     <li>
-      <a href={href} aria-current={active ? 'page' : undefined} className={`flex min-h-11 items-center rounded-md px-3 hover:bg-accent hover:text-accent-foreground ${active ? 'bg-accent font-semibold text-accent-foreground' : ''}`}>
+      <Link to={href} onClick={onClick} aria-current={active ? 'page' : undefined} className={`flex min-h-11 items-center rounded-md px-3 hover:bg-accent hover:text-accent-foreground ${active ? 'bg-accent font-semibold text-accent-foreground' : ''}`}>
         {children}
-      </a>
+      </Link>
     </li>
   )
 }
@@ -154,7 +155,7 @@ function Breadcrumbs({ shell, labels, pathname }: { shell: ShellContext; labels:
           <li key={`${crumb.label}-${i}`} className="flex max-w-full min-w-0 items-start gap-2">
             {i > 0 && <span aria-hidden="true">/</span>}
             {crumb.href && i < crumbs.length - 1 ? (
-              <a className="block! [overflow-wrap:anywhere]" href={crumb.href}>{crumb.label}</a>
+              <Link className="block! [overflow-wrap:anywhere]" to={crumb.href}>{crumb.label}</Link>
             ) : (
               <span className="block! [overflow-wrap:anywhere]" aria-current={i === crumbs.length - 1 ? 'page' : undefined}>{crumb.label}</span>
             )}
@@ -169,6 +170,8 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
   const locale: Locale = shell.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
   const pathname = useLocation({ select: (location) => location.pathname })
+  const matchRoute = useMatchRoute()
+  const mutating = useIsMutating()
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const toggleRef = useRef<HTMLButtonElement>(null)
   const current: ShellWorkspace | null = shell.currentWorkspace
@@ -177,29 +180,49 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
   const features = new Set(current?.features ?? [])
   const displayName = shell.user.displayName.trim() || shell.user.email
 
-  const workspaceLinks = current
+  const visibleWorkspaceLinks = current
     ? [
-        { href: workspacePath(current.id), label: labels.home!, visible: can('workspace:read') },
-        { href: workspacePath(current.id, '/clients'), label: labels.clients!, visible: features.has('clients') && can('clients:read') },
-        { href: workspacePath(current.id, '/engagements'), label: labels.engagements!, visible: features.has('clients') && can('engagements:read') },
-        { href: workspacePath(current.id, '/files'), label: labels.files!, visible: features.has('files') && (can('files:read') || can('files:create')) },
-        { href: workspacePath(current.id, '/catalog'), label: labels.catalog!, visible: features.has('catalog') && (can('catalog_entries:read') || (can('catalog_entries:create') && can('prices:create') && can('currencies:read'))) },
-        { href: workspacePath(current.id, '/transactions'), label: labels.transactions!, visible: features.has('transactions') && (can('transactions:read') || can('transactions:create')) },
-        { href: workspacePath(current.id, '/scheduling'), label: labels.scheduling!, visible: features.has('catalog') && (can('scheduling_resources:read') || can('scheduling_resources:create') || can('working_hours:update') || (can('scheduling_resources:update') && can('members:read'))) },
-        { href: workspacePath(current.id, '/settings/members'), label: labels.members!, visible: can('members:read') },
-        { href: workspacePath(current.id, '/settings'), label: labels.settings!, visible: can('workspace:read') },
-        { href: workspacePath(current.id, '/settings/audit'), label: labels.audit!, visible: can('audit:read') },
-        { href: workspacePath(current.id, '/settings/export'), label: labels.export!, visible: can('workspace:export') },
+        { href: workspacePath(current.id), to: '/workspaces/$workspaceId' as const, label: labels.home!, visible: can('workspace:read') },
+        { href: workspacePath(current.id, '/clients'), to: '/workspaces/$workspaceId/clients' as const, label: labels.clients!, visible: features.has('clients') && can('clients:read') },
+        { href: workspacePath(current.id, '/engagements'), to: '/workspaces/$workspaceId/engagements' as const, label: labels.engagements!, visible: features.has('clients') && can('engagements:read') },
+        { href: workspacePath(current.id, '/files'), to: '/workspaces/$workspaceId/files' as const, label: labels.files!, visible: features.has('files') && (can('files:read') || can('files:create')) },
+        { href: workspacePath(current.id, '/catalog'), to: '/workspaces/$workspaceId/catalog' as const, label: labels.catalog!, visible: features.has('catalog') && (can('catalog_entries:read') || (can('catalog_entries:create') && can('prices:create') && can('currencies:read'))) },
+        { href: workspacePath(current.id, '/transactions'), to: '/workspaces/$workspaceId/transactions' as const, label: labels.transactions!, visible: features.has('transactions') && (can('transactions:read') || can('transactions:create')) },
+        { href: workspacePath(current.id, '/scheduling'), to: '/workspaces/$workspaceId/scheduling' as const, label: labels.scheduling!, visible: features.has('catalog') && (can('scheduling_resources:read') || can('scheduling_resources:create') || can('working_hours:update') || (can('scheduling_resources:update') && can('members:read'))) },
+        { href: workspacePath(current.id, '/settings/members'), to: '/workspaces/$workspaceId/settings/members' as const, label: labels.members!, visible: can('members:read') },
+        { href: workspacePath(current.id, '/settings'), to: '/workspaces/$workspaceId/settings' as const, label: labels.settings!, visible: can('workspace:read') },
+        { href: workspacePath(current.id, '/settings/audit'), to: '/workspaces/$workspaceId/settings/audit' as const, label: labels.audit!, visible: can('audit:read') },
+        { href: workspacePath(current.id, '/settings/export'), to: '/workspaces/$workspaceId/settings/export' as const, label: labels.export!, visible: can('workspace:export') },
       ].filter((link) => link.visible)
     : []
+  const workspaceId = current ? String(current.id) : ''
+  const workspaceLinks = visibleWorkspaceLinks.map((link) => ({
+    ...link,
+    // Root links match exactly (fuzzy would mark Home on every subpage);
+    // section links match fuzzily so subpages keep their section active.
+    // Settings keeps the manual rule (exact, or under /settings/ unless a sibling link matches): useMatchRoute fuzzy matching cannot express that precedence.
+    active:
+      current !== null && link.href === workspacePath(current.id)
+        ? pathname === link.href
+        : link.to === '/workspaces/$workspaceId/settings'
+          ? pathname === link.href || (pathname.startsWith(`${link.href}/`) && !visibleWorkspaceLinks.some((other) => other.to !== link.to && pathname.startsWith(other.href)))
+          : Boolean(matchRoute({ to: link.to, params: { workspaceId }, includeSearch: false, caseSensitive: true })),
+  }))
 
   const accountLinks = [
-    { href: '/account', label: labels.account! },
-    { href: '/notifications', label: labels.notifications! },
-    { href: '/account/language', label: labels.language! },
-    { href: '/account/security', label: labels.security! },
-    { href: '/account/sessions', label: labels.sessions! },
-  ]
+    { href: '/account', to: '/account' as const, label: labels.account! },
+    { href: '/notifications', to: '/notifications' as const, label: labels.notifications! },
+    { href: '/account/language', to: '/account/language' as const, label: labels.language! },
+    { href: '/account/security', to: '/account/security' as const, label: labels.security! },
+    { href: '/account/sessions', to: '/account/sessions' as const, label: labels.sessions! },
+  ].map((link) => ({
+    ...link,
+    // /account root matches exactly; fuzzy would duplicate aria-current
+    // with /account/* links on every account subpage.
+    active: link.href === '/account'
+      ? pathname === link.href
+      : Boolean(matchRoute({ to: link.to, includeSearch: false, caseSensitive: true })),
+  }))
 
   const closeSidebarOnEscape = (event: React.KeyboardEvent) => {
     if (event.key === 'Escape' && sidebarOpen) {
@@ -231,26 +254,33 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
               <li className="px-3 py-2 text-sm font-semibold text-foreground">{labels.switchWorkspace}</li>
               {shell.workspaces.map((workspace) => (
                 <li key={workspace.id}>
-                  <a
+                  <Link
                     role="menuitem"
-                    href={`/?workspaceId=${workspace.id}`}
+                    to="/"
+                    search={{ workspaceId: String(workspace.id) }}
                     aria-current={workspace.id === current.id ? 'true' : undefined}
                   >
                     <span>
                       <strong>{workspace.name}</strong>{' '}
                       <span className="opacity-70">{workspace.role}</span>
                     </span>
-                  </a>
+                  </Link>
                 </li>
               ))}
             </Menu>
           ) : current ? (
-            <a className={buttonVariants({ variant: 'ghost', size: 'sm', className: 'min-h-11 max-w-[55vw] justify-start truncate text-base font-bold' })} href={workspacePath(current.id)}>
+            <Link className={buttonVariants({ variant: 'ghost', size: 'sm', className: 'min-h-11 max-w-[55vw] justify-start truncate text-base font-bold' })} to="/workspaces/$workspaceId" params={{ workspaceId: String(current.id) }}>
               {current.name}
-            </a>
+            </Link>
           ) : null}
         </div>
         <div className="flex items-center justify-end">
+          {mutating > 0 ? (
+            <span role="status" className="mr-2 inline-flex items-center">
+              <span aria-hidden="true" className="h-2 w-2 animate-pulse rounded-full bg-primary" />
+              <span className="sr-only">{labels.busy}</span>
+            </span>
+          ) : null}
           <Menu
             alignEnd
             buttonLabel={
@@ -270,9 +300,9 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
             </li>
             {accountLinks.map((link) => (
               <li key={link.href}>
-                <a role="menuitem" href={link.href} aria-current={pathname === link.href ? 'page' : undefined}>
+                <Link role="menuitem" to={link.href} aria-current={link.active ? 'page' : undefined}>
                   {link.label}
-                </a>
+                </Link>
               </li>
             ))}
             {csrf ? <li><form action="/account/sessions" method="post"><input type="hidden" name="csrf" value={csrf} /><button role="menuitem" type="submit">{labels.signOut}</button></form></li> : null}
@@ -282,6 +312,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
       <noscript>
         <nav aria-label={labels.workspaceNav}><ul>{workspaceLinks.map((link) => <li key={link.href}><a href={link.href}>{link.label}</a></li>)}</ul></nav>
         <nav aria-label={labels.accountNav}><ul>{accountLinks.map((link) => <li key={link.href}><a href={link.href}>{link.label}</a></li>)}</ul>{csrf ? <form action="/account/sessions" method="post"><input type="hidden" name="csrf" value={csrf} /><button type="submit">{labels.signOut}</button></form> : null}</nav>
+
       </noscript>
 
       <div className="flex items-start">
@@ -293,7 +324,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
             <ul className="w-full list-none p-0">
               <li className="px-3 py-2 text-sm font-semibold text-foreground">{labels.workspace}</li>
               {workspaceLinks.map((link) => (
-                <NavLink key={link.href} href={link.href} active={pathname === link.href || (link.label === labels.settings && pathname.startsWith(`${link.href}/`) && !workspaceLinks.some((other) => other.label !== labels.settings && pathname.startsWith(other.href)))}>
+                <NavLink key={link.href} href={link.href} onClick={() => setSidebarOpen(false)} active={link.active}>
                   {link.label}
                 </NavLink>
               ))}
@@ -303,7 +334,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
             <ul className="w-full list-none p-0">
               <li className="px-3 py-2 text-sm font-semibold text-foreground">{labels.account}</li>
               {accountLinks.map((link) => (
-                <NavLink key={link.href} href={link.href} active={pathname === link.href}>
+                <NavLink key={link.href} href={link.href} onClick={() => setSidebarOpen(false)} active={link.active}>
                   {link.label}
                 </NavLink>
               ))}

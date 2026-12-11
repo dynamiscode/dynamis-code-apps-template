@@ -1,11 +1,12 @@
 import { createServerFn } from '@tanstack/react-start'
+import { queryOptions } from '@tanstack/react-query'
 import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type {
   ClientFieldValidationProblem,
   ClientSettingsChangeResult,
   ClientSettingsContext,
 } from './private-ui-types'
-import { privateUIFetch, readProblem } from './private-ui'
+import { privateUIFetch, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type ClientFieldsLoadResult =
@@ -24,7 +25,7 @@ export const loadClientFields = createServerFn({ method: 'GET' })
     const response = await privateUIFetch({
       path: fieldsPath(data.workspaceId),
       method: 'GET',
-      session: cookies['__Host-session'],
+      session: cookies[sessionCookieName],
       requestId: getRequestHeader('x-request-id'),
     })
     if (response.status === 401) {
@@ -39,9 +40,23 @@ export const loadClientFields = createServerFn({ method: 'GET' })
     return {
       status: 'ok',
       context: (await response.json()) as ClientSettingsContext,
-      csrf: cookies['__Host-csrf'] ?? null,
+      csrf: cookies[csrfCookieName] ?? null,
     }
   })
+
+// QUERY-07/14/17: shared key+fn for loader prefetch and component useQuery.
+// Server identity is workspaceId only: verified loader input is
+// { workspaceId } with no validateSearch/filters/page, so no further
+// identity exists to add. Key holds no session/CSRF/token values.
+export function clientFieldsOptions(query: { workspaceId: number }) {
+  return queryOptions({
+    // staleTime 0: loader prefetches carry authorized data; never serve the
+    // router-wide 60s cache across navigations (revoked access must bite).
+    staleTime: 0,
+    queryKey: ['client-fields', { workspaceId: query.workspaceId }] as const,
+    queryFn: () => loadClientFields({ data: { workspaceId: query.workspaceId } }),
+  })
+}
 
 export type ClientFieldProblem = ClientFieldValidationProblem
 
@@ -51,13 +66,13 @@ export type ClientFieldOutcome =
 async function fieldPost(
   path: string,
   csrf: string,
-  body: { label: string; type?: string } | Record<string, never>,
+  body: { label: string; type?: string; options?: string[] } | Record<string, never>,
 ): Promise<ClientFieldOutcome> {
   setResponseHeader('Cache-Control', 'private, no-store')
   const response = await privateUIFetch({
     path,
     method: 'POST',
-    session: getCookies()['__Host-session'],
+    session: getCookies()[sessionCookieName],
     csrf,
     origin: getRequestHeader('origin'),
     requestId: getRequestHeader('x-request-id'),
@@ -77,6 +92,18 @@ export const createClientField = createServerFn({ method: 'POST' })
   .validator((input: { workspaceId: number; label: string; type: string; csrf: string }) => input)
   .handler(async ({ data }): Promise<ClientFieldOutcome> =>
     fieldPost(fieldsPath(data.workspaceId), data.csrf, { label: data.label, type: data.type }),
+  )
+
+// Atomic create: Go validates field + every option in one transaction and
+// rolls back all of it on any failure (blank/over-limit option, field cap).
+export const createClientFieldBatch = createServerFn({ method: 'POST' })
+  .validator((input: { workspaceId: number; label: string; type: string; options: string[]; csrf: string }) => input)
+  .handler(async ({ data }): Promise<ClientFieldOutcome> =>
+    fieldPost(`${fieldsPath(data.workspaceId)}/batch`, data.csrf, {
+      label: data.label,
+      type: data.type,
+      options: data.options,
+    }),
   )
 
 export const archiveClientField = createServerFn({ method: 'POST' })

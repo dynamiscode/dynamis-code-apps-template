@@ -1,5 +1,6 @@
-import { createFileRoute, getRouteApi } from '@tanstack/react-router'
-import { loadTransactionSettings } from '../../../../../server/transaction-settings'
+import { Link, createFileRoute, getRouteApi } from '@tanstack/react-router'
+import { useQuery } from '@tanstack/react-query'
+import { transactionSettingsOptions } from '../../../../../server/transaction-settings'
 import type { TransactionSettingsContext } from '../../../../../server/private-ui-types'
 
 type Locale = 'en' | 'es'
@@ -52,10 +53,13 @@ const LABELS: Record<Locale, Record<string, string>> = {
 const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/transactions/')({
-  loader: ({ params }) => {
+  loader: async ({ params, context }) => {
     const workspaceId = Number(params.workspaceId)
-    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return Promise.resolve({ status: 'denied' as const })
-    return loadTransactionSettings({ data: { workspaceId } })
+    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return { status: 'denied' as const }
+    // QUERY-17: transaction settings are critical page data, so await (no
+    // .catch noop); a failed load propagates to the error boundary as
+    // before. Signed-out/denied/unavailable guards stay in the component.
+    return context.queryClient.query(transactionSettingsOptions({ workspaceId }))
   },
   component: TransactionSettingsPage,
 })
@@ -73,7 +77,18 @@ function permissionRows(settings: TransactionSettingsContext) {
 }
 
 function TransactionSettingsPage() {
-  const data = Route.useLoaderData()
+  const loaderData = Route.useLoaderData()
+  const params = Route.useParams()
+  // QUERY-08 (this route): same options the loader prefetched, so the
+  // dehydrated cache entry renders identically; loader data is only the
+  // pre-hydration fallback. Invalid workspace ids never prefetched, so
+  // never query them either; their loader-provided denied renders as before.
+  const routeWorkspaceId = Number(params.workspaceId)
+  const { data: queryData } = useQuery({
+    ...transactionSettingsOptions({ workspaceId: routeWorkspaceId }),
+    enabled: Number.isInteger(routeWorkspaceId) && routeWorkspaceId > 0,
+  })
+  const data = queryData ?? loaderData
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
@@ -83,7 +98,7 @@ function TransactionSettingsPage() {
       <main>
         <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
         <p className="mt-2">
-          <a className="underline underline-offset-4" href="/">{labels.home}</a>
+          <Link className="underline underline-offset-4" to="/">{labels.home}</Link>
         </p>
       </main>
     )
@@ -106,7 +121,6 @@ function TransactionSettingsPage() {
   }
 
   const settings = data.settings
-  const base = `/workspaces/${settings.workspaceId}`
   const showMethods = settings.canReadMethods || settings.canCreateMethod
   const showCategories = settings.canReadCategories || settings.canCreateCategory
 
@@ -122,7 +136,7 @@ function TransactionSettingsPage() {
   return (
     <div className="flex flex-col gap-8">
       <p>
-        <a className="underline underline-offset-4" href={`${base}/transactions`}>{labels.back}</a>
+        <Link className="underline underline-offset-4" to="/workspaces/$workspaceId/transactions" params={{ workspaceId: String(settings.workspaceId) }}>{labels.back}</Link>
       </p>
       <header>
         <h1 className="text-2xl font-bold">{labels.title}</h1>
@@ -133,22 +147,22 @@ function TransactionSettingsPage() {
         <ul className="grid list-none gap-4 p-0 sm:grid-cols-2">
           {showMethods ? (
             <li>
-              <a className="block rounded-lg border bg-card text-card-foreground shadow-xl" href={`${base}/settings/transactions/payment-methods`}>
+              <Link className="block rounded-lg border bg-card text-card-foreground shadow-xl" to="/workspaces/$workspaceId/settings/transactions/payment-methods" params={{ workspaceId: String(settings.workspaceId) }}>
                 <span className="flex flex-col gap-2 p-6">
                   <span className="text-lg font-semibold">{labels.methods}</span>
                   <span>{labels.methodHelp}</span>
                 </span>
-              </a>
+              </Link>
             </li>
           ) : null}
           {showCategories ? (
             <li>
-              <a className="block rounded-lg border bg-card text-card-foreground shadow-xl" href={`${base}/settings/transactions/categories`}>
+              <Link className="block rounded-lg border bg-card text-card-foreground shadow-xl" to="/workspaces/$workspaceId/settings/transactions/categories" params={{ workspaceId: String(settings.workspaceId) }}>
                 <span className="flex flex-col gap-2 p-6">
                   <span className="text-lg font-semibold">{labels.categories}</span>
                   <span>{labels.categoryHelp}</span>
                 </span>
-              </a>
+              </Link>
             </li>
           ) : null}
         </ul>

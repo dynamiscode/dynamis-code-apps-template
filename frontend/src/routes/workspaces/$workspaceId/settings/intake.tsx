@@ -2,10 +2,12 @@ import { Alert } from '../../../../components/ui/alert'
 import { Button, buttonVariants } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
 import { Textarea } from '../../../../components/ui/textarea'
-import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { createFileRoute, getRouteApi } from '@tanstack/react-router'
+import { useAppForm } from '../../../../lib/app-form'
+import { useEffect, useRef, useState } from 'react'
+import { createFileRoute, getRouteApi, Link } from '@tanstack/react-router'
+import { useQuery, type QueryClient } from '@tanstack/react-query'
 import {
-  loadIntakeSettings,
+  intakeSettingsOptions,
   mutateIntakeSettings,
   type IntakeSettingsAction,
 } from '../../../../server/intake-settings'
@@ -91,23 +93,31 @@ const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/intake')({
   server: { handlers: { POST: ({ request, params }) => handleIntakeSettingsForm(request, params.workspaceId) } },
-  loader: ({ params }) => {
+  loader: async ({ params, context }: { params: { workspaceId: string }; context: { queryClient: QueryClient } }) => {
     const workspaceId = Number(params.workspaceId)
-    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return Promise.resolve({ status: 'denied' as const })
-    return loadIntakeSettings({ data: { workspaceId } })
+    if (!Number.isInteger(workspaceId) || workspaceId <= 0) return { status: 'denied' as const }
+    // QUERY-17: critical page data, await (no .catch noop); failure propagates to error boundary as before.
+    return context.queryClient.query(intakeSettingsOptions({ workspaceId }))
   },
   component: IntakeSettingsPage,
 })
 
 function IntakeSettingsPage() {
-  const data = Route.useLoaderData()
+  const loaderData = Route.useLoaderData()
+  const { workspaceId: workspaceIdParam } = Route.useParams()
+  // QUERY-08 (this route): same options the loader prefetched; loader data is only pre-hydration fallback. Invalid ids never prefetched, never query them; loader-provided denied renders as before.
+  const routeWorkspaceId = Number(workspaceIdParam)
+  const { data: queryData } = useQuery({
+    ...intakeSettingsOptions({ workspaceId: routeWorkspaceId }),
+    enabled: Number.isInteger(routeWorkspaceId) && routeWorkspaceId > 0,
+  })
+  const data = queryData ?? loaderData
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
 
   const initial: IntakeSettingsContext | null = data.status === 'ok' ? data.context : null
   const [context, setContext] = useState<IntakeSettingsContext | null>(initial)
-  const [consent, setConsent] = useState(initial?.consentText ?? '')
   const [saved, setSaved] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
   const [busyAction, setBusyAction] = useState<IntakeSettingsAction | null>(null)
@@ -120,12 +130,17 @@ function IntakeSettingsPage() {
   useEffect(() => { if (actionError) errorRef.current?.focus() }, [actionError])
   useEffect(() => { if (confirmAction) confirmRef.current?.focus() }, [confirmAction])
 
+  const consentForm = useAppForm({
+    defaultValues: { consent: initial?.consentText ?? '' },
+    onSubmit: async ({ value }) => { await run('consent', { consentText: value.consent }) },
+  })
+
   if (data.status === 'signed-out') {
     return (
       <main>
         <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
         <p className="mt-2">
-          <a className="cursor-pointer underline" href="/">{labels.home}</a>
+          <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
         </p>
       </main>
     )
@@ -155,7 +170,7 @@ function IntakeSettingsPage() {
 
   const applyContext = (next: IntakeSettingsContext) => {
     setContext(next)
-    setConsent(next.consentText)
+    consentForm.setFieldValue('consent', next.consentText)
     setConfirmAction(null)
     setCopied(false)
   }
@@ -186,11 +201,6 @@ function IntakeSettingsPage() {
     } finally {
       setBusyAction(null)
     }
-  }
-
-  async function onSaveConsent(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    await run('consent', { consentText: consent })
   }
 
   async function onCopy() {
@@ -227,7 +237,7 @@ function IntakeSettingsPage() {
           ) : !context.hasOpenStage ? (
             <Alert variant="warning" role="status" className="mt-4">
               <span>{labels.noOpenStage}</span>
-              <a className="font-semibold underline" href={`/workspaces/${workspaceId}/settings/engagement-stages`}>{labels.stages}</a>
+              <Link className="font-semibold underline" to="/workspaces/$workspaceId/settings/engagement-stages" params={{ workspaceId: String(workspaceId) }}>{labels.stages}</Link>
             </Alert>
           ) : null}
           {context.active && formUsable ? (
@@ -277,23 +287,28 @@ function IntakeSettingsPage() {
       <section aria-labelledby="intake-consent-title" className="flex flex-col rounded-2xl bg-background shadow-xl">
         <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h2 id="intake-consent-title" className="text-lg font-semibold">{labels.consent}</h2>
-          <form id="intake-settings-form" method="post" onSubmit={onSaveConsent} aria-busy={busyAction === 'consent'} className="mt-4">
+          <form id="intake-settings-form" method="post" onSubmit={(event) => { event.preventDefault(); void consentForm.handleSubmit() }} aria-busy={busyAction === 'consent'} className="mt-4">
             <input type="hidden" name="csrf" value={csrfToken} />
             <input type="hidden" name="locale" value={locale} />
             <p id="intake-consent-help">{labels.consentHelp}</p>
             <label htmlFor="intake-consent" className="mt-4 block font-medium">{labels.consent}</label>
-            <Textarea
-              id="intake-consent"
-              name="consent"
-              required
-              maxLength={2000}
-              rows={5}
-              value={consent}
-              disabled={busy}
-              onChange={(event) => setConsent(event.target.value)}
-              aria-describedby="intake-consent-help"
-              className="mt-1 w-full"
-            />
+            <consentForm.AppField name="consent">
+              {(field) => (
+                <Textarea
+                  id="intake-consent"
+                  name={field.name}
+                  required
+                  maxLength={2000}
+                  rows={5}
+                  value={field.state.value}
+                  disabled={busy}
+                  onChange={(event) => field.handleChange(event.target.value)}
+                  onBlur={field.handleBlur}
+                  aria-describedby="intake-consent-help"
+                  className="mt-1 w-full"
+                />
+              )}
+            </consentForm.AppField>
             {context.consentText ? (
               <>
                 <p className="mt-4">{labels.consentPreview}</p>
@@ -322,7 +337,7 @@ function IntakeSettingsPage() {
                 <Button
                   type="submit" name="action" value="create"
                   disabled={busy}
-                  onClick={(event) => { event.preventDefault(); void run('create', { consentText: consent }) }}
+                  onClick={(event) => { event.preventDefault(); void run('create', { consentText: consentForm.getFieldValue('consent') ?? '' }) }}
                   className="min-h-11"
                 >
                   {busyAction === 'create' ? labels.creating : labels.create}
@@ -338,7 +353,7 @@ function IntakeSettingsPage() {
                 <Button
                   type="button"
                   disabled={busy}
-                  onClick={() => void run(confirmAction, confirmAction === 'rotate' ? { consentText: consent, confirmed: true } : { confirmed: true })}
+                  onClick={() => void run(confirmAction, confirmAction === 'rotate' ? { consentText: consentForm.getFieldValue('consent') ?? '', confirmed: true } : { confirmed: true })}
                   variant="destructive" className="min-h-11"
                 >
                   {confirmAction === 'rotate'
@@ -377,8 +392,8 @@ function IntakeSettingsPage() {
           <h2 id="intake-delivery-title" className="text-lg font-semibold">{labels.delivery}</h2>
           <p className="mt-4">{labels.deliveryHelp}</p>
           <div className="mt-4 flex flex-wrap gap-3">
-            <a className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} href={`/workspaces/${workspaceId}/settings/email`}>{labels.emailSettings}</a>
-            <a className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} href={`/workspaces/${workspaceId}/clients`}>{labels.viewClients}</a>
+            <Link className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} to="/workspaces/$workspaceId/settings/email" params={{ workspaceId: String(workspaceId) }}>{labels.emailSettings}</Link>
+            <Link className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} to="/workspaces/$workspaceId/clients" params={{ workspaceId: String(workspaceId) }}>{labels.viewClients}</Link>
           </div>
         </div>
       </section>
