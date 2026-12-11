@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react'
 import { createFileRoute, getRouteApi, redirect } from '@tanstack/react-router'
-import { createNewEngagement, loadNewEngagement, type NewEngagementLoadResult } from '../../../../server/engagement-new'
+import { createNewEngagement, handleNewEngagementPost, loadNewEngagement, type NewEngagementLoadResult } from '../../../../server/engagement-new'
 import type { NewEngagementClientOption } from '../../../../server/private-ui-types'
 
 type Locale = 'en' | 'es'
@@ -65,6 +65,7 @@ type PickerState = {
 }
 
 export const Route = createFileRoute('/workspaces/$workspaceId/engagements/new')({
+  server: { handlers: { POST: ({ request, params }) => handleNewEngagementPost(request, params.workspaceId) } },
   head: () => ({ meta: [{ title: 'Create engagement' }] }),
   validateSearch: (search: Record<string, unknown>): { client?: string; q?: string; page?: number } => {
     const page = typeof search.page === 'string' ? Number(search.page) : undefined
@@ -119,11 +120,13 @@ function NewEngagementPage() {
     initial?.invalidClient ? { client: labels.invalidClient } : {},
   )
   const [confirmDiscard, setConfirmDiscard] = useState(false)
+  const [enhanced, setEnhanced] = useState(false)
   const [submitted, setSubmitted] = useState(false)
 
   const dirty = name !== '' || clientId !== '' || stageId !== '' || notes !== ''
   const showDirtyWarning = dirty && !busy && !submitted
 
+  useEffect(() => { setEnhanced(true) }, [])
   useEffect(() => { if (error) errorRef.current?.focus() }, [error])
   useEffect(() => { if (confirmDiscard) keepRef.current?.focus() }, [confirmDiscard])
 
@@ -310,7 +313,10 @@ function NewEngagementPage() {
       <section aria-labelledby="new-engagement-title" className="card bg-base-100 shadow-xl">
         <div className="card-body p-6 sm:p-8">
           <h2 id="new-engagement-title" className="sr-only">{labels.create}</h2>
-          <form className="flex flex-col gap-4" noValidate onSubmit={(event) => void onSubmit(event)}>
+          <form method="post" action={`${workspacePath}/engagements/new`} className="flex flex-col gap-4" noValidate onSubmit={(event) => void onSubmit(event)}>
+            <input type="hidden" name="csrf" value={csrf} />
+            <input type="hidden" name="locale" value={locale} />
+            <input type="hidden" name="page" value={picker.page} />
             <div>
               <label htmlFor="engagement-name" className="mt-1 block font-medium">{labels.name}</label>
               <input
@@ -376,11 +382,12 @@ function NewEngagementPage() {
                   />
                 </div>
                 <button
-                  type="button" className="btn btn-outline min-h-11" disabled={busy || pickerBusy}
+                  type="button" hidden={!enhanced} className="btn btn-outline min-h-11" disabled={busy || pickerBusy}
                   onClick={() => void reloadPicker(picker.search, 1)}
                 >
                   {labels.search}
                 </button>
+                <noscript><button type="submit" name="intent" value="search" className="btn btn-outline min-h-11">{labels.search}</button></noscript>
                 {pickerBusy ? (
                   <span id="engagement-client-search-loading" role="status" className="text-sm">{labels.loading}</span>
                 ) : null}
@@ -389,7 +396,7 @@ function NewEngagementPage() {
                 <nav aria-label={labels.pages} className="mt-3 flex flex-wrap gap-2">
                   {hasPrev ? (
                     <button
-                      type="button" className="btn btn-outline btn-sm min-h-11" disabled={busy || pickerBusy}
+                      type="button" hidden={!enhanced} className="btn btn-outline btn-sm min-h-11" disabled={busy || pickerBusy}
                       onClick={() => void reloadPicker(picker.search, picker.page - 1)}
                     >
                       {labels.previousPage}
@@ -397,12 +404,16 @@ function NewEngagementPage() {
                   ) : null}
                   {hasNext ? (
                     <button
-                      type="button" className="btn btn-outline btn-sm min-h-11" disabled={busy || pickerBusy}
+                      type="button" hidden={!enhanced} className="btn btn-outline btn-sm min-h-11" disabled={busy || pickerBusy}
                       onClick={() => void reloadPicker(picker.search, picker.page + 1)}
                     >
                       {labels.nextPage}
                     </button>
                   ) : null}
+                  <noscript>
+                    {hasPrev ? <button type="submit" name="intent" value="previous" className="btn btn-outline btn-sm min-h-11">{labels.previousPage}</button> : null}
+                    {hasNext ? <button type="submit" name="intent" value="next" className="btn btn-outline btn-sm min-h-11">{labels.nextPage}</button> : null}
+                  </noscript>
                 </nav>
               ) : null}
             </div>
@@ -449,9 +460,10 @@ function NewEngagementPage() {
               <button type="submit" className="btn btn-primary min-h-11" disabled={busy} aria-busy={busy || undefined} aria-describedby="engagement-create-requirements">
                 {labels.create}
               </button>
-              <button type="button" className="btn min-h-11" disabled={busy} onClick={onCancel}>
+              <button type="button" hidden={!enhanced} className="btn min-h-11" disabled={busy} onClick={onCancel}>
                 {labels.cancel}
               </button>
+              <noscript><a href={backHref} className="btn min-h-11">{labels.cancel}</a></noscript>
               {busy ? <span role="status" aria-live="polite" className="text-sm">{labels.saving}</span> : null}
             </div>
           </form>
