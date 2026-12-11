@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useLocation, useMatch } from '@tanstack/react-router'
+import { buttonVariants } from './ui/button'
 import type { ShellContext, ShellWorkspace } from '../server/private-ui-types'
 
 type Locale = 'en' | 'es'
@@ -94,7 +95,7 @@ function Menu({ buttonLabel, children, alignEnd = false }: { buttonLabel: ReactN
       <button
         ref={buttonRef}
         type="button"
-        className="btn btn-ghost btn-sm min-h-11 normal-case"
+        className={buttonVariants({ variant: 'ghost', size: 'sm', className: 'min-h-11' })}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
@@ -104,7 +105,7 @@ function Menu({ buttonLabel, children, alignEnd = false }: { buttonLabel: ReactN
       {open ? (
         <ul
           role="menu"
-          className={`menu absolute z-40 mt-2 w-64 max-w-[90vw] rounded-box bg-base-100 p-2 shadow-lg ${alignEnd ? 'right-0' : 'left-0'}`}
+          className={`absolute z-40 mt-2 w-64 max-w-[90vw] rounded-md border border-input bg-background p-2 shadow-lg [&_a]:flex [&_a]:min-h-11 [&_a]:items-center [&_a]:rounded-md [&_a]:px-3 [&_a:hover]:bg-accent [&_button]:min-h-11 [&_button]:w-full [&_button]:rounded-md [&_button]:px-3 [&_button]:text-left [&_button:hover]:bg-accent ${alignEnd ? 'right-0' : 'left-0'}`}
           onClick={(event) => {
             if ((event.target as HTMLElement).closest('a')) setOpen(false)
           }}
@@ -119,7 +120,7 @@ function Menu({ buttonLabel, children, alignEnd = false }: { buttonLabel: ReactN
 function NavLink({ href, active, children }: { href: string; active: boolean; children: ReactNode }) {
   return (
     <li>
-      <a href={href} aria-current={active ? 'page' : undefined} className={active ? 'menu-active font-semibold' : undefined}>
+      <a href={href} aria-current={active ? 'page' : undefined} className={`flex min-h-11 items-center rounded-md px-3 hover:bg-accent ${active ? 'bg-accent font-semibold' : ''}`}>
         {children}
       </a>
     </li>
@@ -147,7 +148,7 @@ function Breadcrumbs({ shell, labels, pathname }: { shell: ShellContext; labels:
     crumbs.push({ label: label!, href: i === rest.length - 1 ? undefined : href })
   })
   return (
-    <nav aria-label={labels.breadcrumb} className="breadcrumbs max-w-full py-1 text-sm">
+    <nav aria-label={labels.breadcrumb} className="max-w-full py-1 text-sm">
       <ol className="flex flex-wrap whitespace-normal!">
         {crumbs.map((crumb, i) => (
           <li key={`${crumb.label}-${i}`} className="max-w-full min-w-0">
@@ -207,16 +208,16 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
   }
 
   return (
-    <div className="min-h-screen bg-base-200 text-base-content" onKeyDown={closeSidebarOnEscape}>
-      <a href="#main-content" className="skip-link btn btn-primary btn-sm">
+    <div className="min-h-screen bg-muted text-foreground" onKeyDown={closeSidebarOnEscape}>
+      <a href="#main-content" className={buttonVariants({ size: 'sm', className: 'skip-link' })}>
         {labels.skip}
       </a>
-      <header className="navbar sticky top-0 z-30 bg-base-100 shadow-sm">
-        <div className="navbar-start gap-1">
+      <header className="sticky top-0 z-30 flex min-h-16 items-center justify-between bg-background px-3 shadow-sm">
+        <div className="flex min-w-0 items-center gap-1">
           <button
             ref={toggleRef}
             type="button"
-            className="btn btn-ghost btn-sm min-h-11 lg:hidden"
+            className={buttonVariants({ variant: 'ghost', size: 'sm', className: 'min-h-11 lg:hidden' })}
             aria-expanded={sidebarOpen}
             aria-controls="app-sidebar"
             aria-label={sidebarOpen ? labels.closeMenu : labels.menu}
@@ -226,7 +227,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
           </button>
           {current && shell.workspaces.length > 1 ? (
             <Menu buttonLabel={<>{current.name} <span aria-hidden="true">▾</span></>}>
-              <li className="menu-title text-base-content">{labels.switchWorkspace}</li>
+              <li className="px-3 py-2 text-sm font-semibold text-foreground">{labels.switchWorkspace}</li>
               {shell.workspaces.map((workspace) => (
                 <li key={workspace.id}>
                   <a
@@ -243,18 +244,18 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
               ))}
             </Menu>
           ) : current ? (
-            <a className="btn btn-ghost btn-sm min-h-11 max-w-[55vw] justify-start truncate text-base font-bold normal-case" href={workspacePath(current.id)}>
+            <a className={buttonVariants({ variant: 'ghost', size: 'sm', className: 'min-h-11 max-w-[55vw] justify-start truncate text-base font-bold' })} href={workspacePath(current.id)}>
               {current.name}
             </a>
           ) : null}
         </div>
-        <div className="navbar-end">
+        <div className="flex items-center justify-end">
           <Menu
             alignEnd
             buttonLabel={
               <>
-                <span aria-hidden="true" className="avatar placeholder">
-                  <span className="grid h-8 w-8 place-items-center rounded-full bg-neutral text-sm font-semibold text-neutral-content">
+                <span aria-hidden="true" className="inline-flex">
+                  <span className="grid h-8 w-8 place-items-center rounded-full bg-primary text-sm font-semibold text-primary-foreground">
                     {initials(displayName)}
                   </span>
                 </span>
@@ -262,7 +263,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
               </>
             }
           >
-            <li className="menu-title text-base-content">
+            <li className="px-3 py-2 text-sm font-semibold text-foreground">
               {displayName}
               <span className="block text-xs font-normal normal-case opacity-70">{shell.user.email}</span>
             </li>
@@ -273,23 +274,23 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
                 </a>
               </li>
             ))}
-            {csrf ? <li><form action="/account/sessions" method="post"><input type="hidden" name="csrf" value={csrf} /><input type="hidden" name="sessionId" value={shell.sessionId} /><button role="menuitem" type="submit">{labels.signOut}</button></form></li> : null}
+            {csrf ? <li><form action="/account/sessions" method="post"><input type="hidden" name="csrf" value={csrf} /><button role="menuitem" type="submit">{labels.signOut}</button></form></li> : null}
           </Menu>
         </div>
       </header>
       <noscript>
         <nav aria-label={labels.workspaceNav}><ul>{workspaceLinks.map((link) => <li key={link.href}><a href={link.href}>{link.label}</a></li>)}</ul></nav>
-        <nav aria-label={labels.accountNav}><ul>{accountLinks.map((link) => <li key={link.href}><a href={link.href}>{link.label}</a></li>)}</ul>{csrf ? <form action="/account/sessions" method="post"><input type="hidden" name="csrf" value={csrf} /><input type="hidden" name="sessionId" value={shell.sessionId} /><button type="submit">{labels.signOut}</button></form> : null}</nav>
+        <nav aria-label={labels.accountNav}><ul>{accountLinks.map((link) => <li key={link.href}><a href={link.href}>{link.label}</a></li>)}</ul>{csrf ? <form action="/account/sessions" method="post"><input type="hidden" name="csrf" value={csrf} /><button type="submit">{labels.signOut}</button></form> : null}</nav>
       </noscript>
 
       <div className="flex items-start">
         <aside
           id="app-sidebar"
-          className={`${sidebarOpen ? 'block' : 'hidden'} fixed inset-y-0 left-0 z-40 w-72 max-w-[85vw] overflow-y-auto bg-base-100 pt-16 shadow-lg lg:sticky lg:top-16 lg:pt-3 lg:z-0 lg:block lg:h-[calc(100vh-4rem)] lg:w-64 lg:shrink-0 lg:shadow-none`}
+          className={`${sidebarOpen ? 'block' : 'hidden'} fixed inset-y-0 left-0 z-40 w-72 max-w-[85vw] overflow-y-auto bg-background pt-16 shadow-lg lg:sticky lg:top-16 lg:pt-3 lg:z-0 lg:block lg:h-[calc(100vh-4rem)] lg:w-64 lg:shrink-0 lg:shadow-none`}
         >
           <nav aria-label={labels.workspaceNav} className="p-3">
-            <ul className="menu w-full">
-              <li className="menu-title text-base-content">{labels.workspace}</li>
+            <ul className="w-full list-none p-0">
+              <li className="px-3 py-2 text-sm font-semibold text-foreground">{labels.workspace}</li>
               {workspaceLinks.map((link) => (
                 <NavLink key={link.href} href={link.href} active={pathname === link.href || (link.label === labels.settings && pathname.startsWith(`${link.href}/`) && !workspaceLinks.some((other) => other.label !== labels.settings && pathname.startsWith(other.href)))}>
                   {link.label}
@@ -298,8 +299,8 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
             </ul>
           </nav>
           <nav aria-label={labels.accountNav} className="p-3 pt-0">
-            <ul className="menu w-full">
-              <li className="menu-title text-base-content">{labels.account}</li>
+            <ul className="w-full list-none p-0">
+              <li className="px-3 py-2 text-sm font-semibold text-foreground">{labels.account}</li>
               {accountLinks.map((link) => (
                 <NavLink key={link.href} href={link.href} active={pathname === link.href}>
                   {link.label}
