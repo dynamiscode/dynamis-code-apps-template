@@ -1,3 +1,5 @@
+import { NativeSelect } from '../../../../components/ui/native-select'
+import { badgeVariants } from '../../../../components/ui/badge'
 import { buttonVariants } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
@@ -289,7 +291,7 @@ function WorkspaceClientsPage() {
         <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
         <p className="mt-2">
           {labels.homeSignedOutBody}{' '}
-          <a className="link" href="/">
+          <a className="text-primary underline underline-offset-4 hover:text-primary/80" href="/">
             {labels.home}
           </a>
         </p>
@@ -510,7 +512,7 @@ function WorkspaceClientsPage() {
               <span id="client-archived-label" className="block font-medium">
                 {labels.archivedLegend}
               </span>
-              <div role="group" aria-labelledby="client-archived-label" className="join mt-1">
+              <div role="group" aria-labelledby="client-archived-label" className="mt-1 inline-flex flex-wrap gap-1">
                 {(
                   [
                     ['active', labels.statusActive],
@@ -542,7 +544,7 @@ function WorkspaceClientsPage() {
               {labels.search}
             </button>
             {search.q || hasFilters || archived !== 'active' ? (
-              <a className="link min-h-11 content-center" href={pagePath} onClick={() => undefined}>
+              <a className="text-primary underline underline-offset-4 hover:text-primary/80 min-h-11 content-center" href={pagePath} onClick={() => undefined}>
                 {labels.clearFilters}
               </a>
             ) : null}
@@ -557,10 +559,10 @@ function WorkspaceClientsPage() {
                   const remaining = (search.filter ?? []).filter((_, i) => i !== index)
                   return (
                     <li key={`${filter.field}:${filter.op}:${filter.value}:${index}`} className="flex items-center gap-2">
-                      <span className="badge badge-outline gap-1 py-3">
+                      <span className={badgeVariants({ variant: 'outline', className: 'gap-1 py-3' })}>
                         {fieldLabel(filter.field)} {opLabel(filter.op)} {filterValueLabel(filter)}
                         <a
-                          className="link"
+                          className="text-primary underline underline-offset-4 hover:text-primary/80"
                           href={hrefFor(pagePath, search, { filter: remaining.length > 0 ? remaining : undefined, page: 1 })}
                           aria-label={`${labels.removeFilter}: ${fieldLabel(filter.field)}`}
                         >
@@ -577,15 +579,15 @@ function WorkspaceClientsPage() {
                     <label htmlFor="client-match" className="block font-medium">
                       {labels.operator}
                     </label>
-                    <select
+                    <NativeSelect
                       id="client-match"
                       name="match"
                       defaultValue={context.match}
-                      className="select select-bordered mt-1 min-h-11"
+                      className="mt-1 min-h-11"
                     >
                       <option value="all">{labels.matchAll}</option>
                       <option value="any">{labels.matchAny}</option>
-                    </select>
+                    </NativeSelect>
                   </div>
                   {search.q ? <input type="hidden" name="q" value={search.q} /> : null}
                   {search.sort ? <input type="hidden" name="sort" value={search.sort} /> : null}
@@ -616,11 +618,11 @@ function WorkspaceClientsPage() {
               <label htmlFor="filter-field" className="block font-medium">
                 {labels.field}
               </label>
-              <select
+              <NativeSelect
                 id="filter-field"
                 ref={fieldRef}
                 name="filter_field"
-                className="select select-bordered mt-1 min-h-11 w-full sm:w-auto"
+                className="mt-1 min-h-11 w-full sm:w-auto"
                 defaultValue={selectedField.key}
                 onChange={(event) => {
                   const next = filterFields.find((field) => field.key === event.target.value)
@@ -633,18 +635,18 @@ function WorkspaceClientsPage() {
                     {field.label}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </div>
             <div>
               <label htmlFor="filter-op" className="block font-medium">
                 {labels.operator}
               </label>
-              <select
+              <NativeSelect
                 ref={opRef}
                 key={selectedField.key}
                 id="filter-op"
                 name="filter_op"
-                className="select select-bordered mt-1 min-h-11 w-full sm:w-auto"
+                className="mt-1 min-h-11 w-full sm:w-auto"
                 defaultValue={effectiveOp}
                 onChange={(event) => setBuilderOp(event.target.value)}
               >
@@ -653,7 +655,7 @@ function WorkspaceClientsPage() {
                     {opLabel(op)}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </div>
             {effectiveOp !== 'is_empty' ? (
               <div>
@@ -661,18 +663,18 @@ function WorkspaceClientsPage() {
                   {labels.value}
                 </label>
                 {selectedField.kind === 'yes_no' && effectiveOp === 'equals' ? (
-                  <select id="filter-value" name="filter_value" className="select select-bordered mt-1 min-h-11 w-full sm:w-auto" defaultValue={search.filter_value ?? 'true'}>
+                  <NativeSelect id="filter-value" name="filter_value" className="mt-1 min-h-11 w-full sm:w-auto" defaultValue={search.filter_value ?? 'true'}>
                     <option value="true">{labels.yes}</option>
                     <option value="false">{labels.no}</option>
-                  </select>
+                  </NativeSelect>
                 ) : selectedField.kind === 'single_choice' && effectiveOp === 'equals' ? (
-                  <select id="filter-value" name="filter_value" className="select select-bordered mt-1 min-h-11 w-full sm:w-auto" defaultValue={search.filter_value ?? selectedField.choices[0]?.value ?? ''}>
+                  <NativeSelect id="filter-value" name="filter_value" className="mt-1 min-h-11 w-full sm:w-auto" defaultValue={search.filter_value ?? selectedField.choices[0]?.value ?? ''}>
                     {selectedField.choices.map((choice) => (
                       <option key={choice.value} value={choice.value}>
                         {choice.label}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 ) : (
                   <Input
                     id="filter-value"
@@ -705,7 +707,7 @@ function WorkspaceClientsPage() {
               {labels.addFilter}
             </button>
             {builderError || nativeBuilderError ? (
-              <p role="alert" className="text-error">
+              <p role="alert" className="text-destructive">
                 {nativeBuilderError ? labels.invalidFilter : builderError}
               </p>
             ) : null}
@@ -715,14 +717,14 @@ function WorkspaceClientsPage() {
             context.total > 0 ? (
               <p role="status" className="text-sm opacity-80">
                 {labels.rowsPastEnd.replace('{total}', String(context.total))}{' '}
-                <a className="link" href={hrefFor(pagePath, search, { page: 1 })}>
+                <a className="text-primary underline underline-offset-4 hover:text-primary/80" href={hrefFor(pagePath, search, { page: 1 })}>
                   {labels.firstPage}
                 </a>
               </p>
             ) : hasFilters || search.q ? (
               <div role="status" className="text-sm opacity-80">
                 <p>{labels.noMatches}</p>
-                <a className="link" href={pagePath}>
+                <a className="text-primary underline underline-offset-4 hover:text-primary/80" href={pagePath}>
                   {labels.clearFilters}
                 </a>
               </div>
@@ -742,8 +744,8 @@ function WorkspaceClientsPage() {
               </div>
             )
           ) : (
-            <div className="overflow-x-auto rounded-box">
-              <table className="table w-full" aria-label={labels.title}>
+            <div className="overflow-x-auto rounded-lg">
+              <table className="w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr:not(:last-child)]:border-b [&_tr]:border-border" aria-label={labels.title}>
                 <thead>
                   <tr>
                     {shownColumns.map((column) => {
@@ -768,14 +770,14 @@ function WorkspaceClientsPage() {
                       {shownColumns.map((column, index) => (
                         <td key={column.key}>
                           {index === 0 ? (
-                            <a className="link" href={`${base}/clients/${client.id}`}>
+                            <a className="text-primary underline underline-offset-4 hover:text-primary/80" href={`${base}/clients/${client.id}`}>
                               {column.render(client)}
                             </a>
                           ) : (
                             column.render(client)
                           )}
                           {index === 0 && client.archivedAt ? (
-                            <span className="badge badge-outline ml-2">{labels.archived}</span>
+                            <span className={badgeVariants({ variant: 'outline', className: 'ml-2' })}>{labels.archived}</span>
                           ) : null}
                         </td>
                       ))}
@@ -814,13 +816,13 @@ function WorkspaceClientsPage() {
                   <label htmlFor="client-limit" className="block text-sm font-medium">
                     {labels.pageSize}
                   </label>
-                  <select id="client-limit" name="limit" defaultValue={String(limit)} className="select select-bordered mt-1 min-h-11">
+                  <NativeSelect id="client-limit" name="limit" defaultValue={String(limit)} className="mt-1 min-h-11">
                     {[10, 25, 50, 100].map((size) => (
                       <option key={size} value={size}>
                         {size}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </div>
                 {search.q ? <input type="hidden" name="q" value={search.q} /> : null}
                 {search.sort ? <input type="hidden" name="sort" value={search.sort} /> : null}

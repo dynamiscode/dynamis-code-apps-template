@@ -1,3 +1,6 @@
+import { NativeSelect } from '../../../components/ui/native-select'
+import { badgeVariants } from '../../../components/ui/badge'
+import { alertVariants } from '../../../components/ui/alert'
 import { useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
 import {
@@ -372,7 +375,7 @@ function WorkspaceTransactionsPage() {
       <main>
         <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
         <p className="mt-2">
-          <a className="link" href="/">
+          <a className="text-primary underline underline-offset-4 hover:text-primary/80" href="/">
             {labels.home}
           </a>
         </p>
@@ -625,7 +628,7 @@ function WorkspaceTransactionsPage() {
   }
 
   const inputCls = 'mt-1 min-h-11 w-full'
-  const selectCls = 'select select-bordered mt-1 min-h-11 w-full'
+  const selectCls = 'mt-1 min-h-11 w-full'
 
   const editField = (entry: TransactionEntry, field: string, label: string, current: string) => {
     const key = `${entry.id}:${field}`
@@ -691,29 +694,29 @@ function WorkspaceTransactionsPage() {
 
       {createOnly ? <p className="text-sm opacity-80">{labels.createOnlyNote}</p> : null}
       {search.saved === '1' ? (
-        <p role="status" className="alert alert-success">
+        <p role="status" className={alertVariants({ variant: 'success' })}>
           <span>{labels.saved}</span>
         </p>
       ) : null}
       {search.voided === '1' ? (
-        <p role="status" className="alert alert-success">
+        <p role="status" className={alertVariants({ variant: 'success' })}>
           <span>{labels.voidedSuccess}</span>
         </p>
       ) : null}
       {notice ? (
-        <p role="status" className="alert alert-success">
+        <p role="status" className={alertVariants({ variant: 'success' })}>
           <span>{notice}</span>
         </p>
       ) : null}
       {actionError ? (
-        <div ref={errorRef} tabIndex={-1} role="alert" className="alert alert-error outline-none">
+        <div ref={errorRef} tabIndex={-1} role="alert" className={alertVariants({ variant: 'destructive', className: 'outline-none' })}>
           <span>{actionError}</span>
         </div>
       ) : null}
 
       {!createOnly ? (
-        <section aria-labelledby="txn-filters-title" className="card bg-card text-card-foreground shadow-xl">
-          <div className="card-body p-6 sm:p-8">
+        <section aria-labelledby="txn-filters-title" className="rounded-lg border bg-card text-card-foreground shadow-xl">
+          <div className="p-6 sm:p-8">
             <h2 id="txn-filters-title" className="text-lg font-semibold">
               {labels.filters}
             </h2>
@@ -735,7 +738,7 @@ function WorkspaceTransactionsPage() {
                   <label htmlFor="txn-direction" className="block font-medium">
                     {labels.direction}
                   </label>
-                  <select
+                  <NativeSelect
                     id="txn-direction"
                     name="direction"
                     defaultValue={search.direction ?? ''}
@@ -744,13 +747,13 @@ function WorkspaceTransactionsPage() {
                     <option value="">{labels.all}</option>
                     <option value="in">{labels.moneyIn}</option>
                     <option value="out">{labels.moneyOut}</option>
-                  </select>
+                  </NativeSelect>
                 </div>
                 <div>
                   <label htmlFor="txn-method" className="block font-medium">
                     {labels.method}
                   </label>
-                  <select
+                  <NativeSelect
                     id="txn-method"
                     name="payment_method"
                     defaultValue={search.payment_method ?? ''}
@@ -762,13 +765,13 @@ function WorkspaceTransactionsPage() {
                         {methodLabel(labels, m)}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </div>
                 <div>
                   <label htmlFor="txn-category" className="block font-medium">
                     {labels.category}
                   </label>
-                  <select
+                  <NativeSelect
                     id="txn-category"
                     name="category_id"
                     defaultValue={search.category_id ?? ''}
@@ -780,13 +783,13 @@ function WorkspaceTransactionsPage() {
                         {c.name}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </div>
                 <div>
                   <label htmlFor="txn-client-filter" className="block font-medium">
                     {labels.client}
                   </label>
-                  <select
+                  <NativeSelect
                     id="txn-client-filter"
                     name="client_id"
                     defaultValue={search.client_id ?? ''}
@@ -798,7 +801,7 @@ function WorkspaceTransactionsPage() {
                         {c.name}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </div>
                 <div>
                   <label htmlFor="txn-entry-id" className="block font-medium">
@@ -846,7 +849,7 @@ function WorkspaceTransactionsPage() {
                 </button>
                 {hasFilters ? (
                   <a
-                    className="link min-h-11 content-center"
+                    className="text-primary underline underline-offset-4 hover:text-primary/80 min-h-11 content-center"
                     href={buildHref(basePath, search, {
                       q: undefined,
                       direction: undefined,
@@ -883,8 +886,8 @@ function WorkspaceTransactionsPage() {
               {hasFilters ? labels.filterEmpty : labels.empty}
             </p>
           ) : (
-            <div className="mt-3 overflow-x-auto rounded-box">
-              <table className="table w-full">
+            <div className="mt-3 overflow-x-auto rounded-lg">
+              <table className="w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr:not(:last-child)]:border-b [&_tr]:border-border">
                 <thead>
                   <tr>
                     {columns.map((column) => (
@@ -912,12 +915,12 @@ function WorkspaceTransactionsPage() {
                                     : column.key === 'category' ? entry.categoryName
                                       : column.key === 'client' ? entry.clientName
                                         : column.key === 'note' ? entry.note
-                                          : entry.voidedAt ? <span className="badge badge-outline">{labels.statusVoided}</span> : null}
+                                          : entry.voidedAt ? <span className={badgeVariants({ variant: 'outline' })}>{labels.statusVoided}</span> : null}
                         </td>
                       ))}
                       <td>
                         <a
-                          className="link"
+                          className="text-primary underline underline-offset-4 hover:text-primary/80"
                           href={buildHref(basePath, search, { details: entry.id })}
                         >
                           {labels.details}
@@ -958,16 +961,16 @@ function WorkspaceTransactionsPage() {
       {detail && !createOnly ? (
         <section
           aria-labelledby="txn-detail-title"
-          className="card bg-card text-card-foreground shadow-xl"
+          className="rounded-lg border bg-card text-card-foreground shadow-xl"
           id="transactions-entry-details"
         >
-          <div className="card-body p-6 sm:p-8">
+          <div className="p-6 sm:p-8">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <h2 id="txn-detail-title" className="text-lg font-semibold">
                 {labels.detailsActions}
               </h2>
               <a
-                className="link min-h-11 content-center"
+                className="text-primary underline underline-offset-4 hover:text-primary/80 min-h-11 content-center"
                 href={buildHref(basePath, search, { details: undefined })}
               >
                 {labels.closeDetails}
@@ -1043,7 +1046,7 @@ function WorkspaceTransactionsPage() {
               <p className="mt-3 text-sm">
                 {detail.replacesEntryId ? labels.originalReplacement : labels.originalRefund}:{' '}
                 <a
-                  className="link"
+                  className="text-primary underline underline-offset-4 hover:text-primary/80"
                   href={buildHref(basePath, search, { details: txns.detailSource.id })}
                 >
                   {txns.detailSource.description || txns.detailSource.id}
@@ -1097,7 +1100,7 @@ function WorkspaceTransactionsPage() {
                     className="mt-1 min-h-11 w-full max-w-md"
                   />
                   <label className="mt-3 flex min-h-11 items-center gap-2">
-                    <input type="checkbox" name="confirm_void" value="yes" required className="checkbox" />
+                    <input type="checkbox" name="confirm_void" value="yes" required className="size-4 accent-primary" />
                     <span>{labels.voidConfirm}</span>
                   </label>
                   <button type="submit" className={buttonVariants({ variant: 'destructive', className: 'mt-2 min-h-11 w-full sm:w-auto' })}>
@@ -1111,15 +1114,15 @@ function WorkspaceTransactionsPage() {
       ) : null}
 
       {txns.canCreate ? (
-        <div ref={createRef} className="card bg-card text-card-foreground shadow-xl">
-          <div className="card-body p-6 sm:p-8">
+        <div ref={createRef} className="rounded-lg border bg-card text-card-foreground shadow-xl">
+          <div className="p-6 sm:p-8">
             <h2 className="text-lg font-semibold">{labels.create}</h2>
             {formDraft.refundOfEntryId ? (
               <p role="status" className="text-sm">
                 {labels.correctionRefundOf}: {formDraft.refundOfEntryId}{' '}
                 <button
                   type="button"
-                  className="link"
+                  className="text-primary underline underline-offset-4 hover:text-primary/80"
                   onClick={() =>
                     setDraft({ ...formDraft, refundOfEntryId: '', replacesEntryId: '' })
                   }
@@ -1133,7 +1136,7 @@ function WorkspaceTransactionsPage() {
                 {labels.correctionReplaces}: {formDraft.replacesEntryId}{' '}
                 <button
                   type="button"
-                  className="link"
+                  className="text-primary underline underline-offset-4 hover:text-primary/80"
                   onClick={() =>
                     setDraft({ ...formDraft, refundOfEntryId: '', replacesEntryId: '' })
                   }
@@ -1163,7 +1166,7 @@ function WorkspaceTransactionsPage() {
                 <label htmlFor="create-direction" className="block font-medium">
                   {labels.direction}
                 </label>
-                <select
+                <NativeSelect
                   id="create-direction"
                   name="direction"
                   required
@@ -1173,7 +1176,7 @@ function WorkspaceTransactionsPage() {
                 >
                   <option value="in">{labels.moneyIn}</option>
                   <option value="out">{labels.moneyOut}</option>
-                </select>
+                </NativeSelect>
               </div>
               <div>
                 <label htmlFor="create-amount" className="block font-medium">
@@ -1194,7 +1197,7 @@ function WorkspaceTransactionsPage() {
                 <label htmlFor="create-amount-mode" className="block font-medium">
                   {labels.amountFormat}
                 </label>
-                <select
+                <NativeSelect
                   id="create-amount-mode"
                   name="amountMode"
                   value={formDraft.amountMode}
@@ -1203,13 +1206,13 @@ function WorkspaceTransactionsPage() {
                 >
                   <option value="decimal">{labels.amountDecimal}</option>
                   <option value="minor">{labels.amountMinor}</option>
-                </select>
+                </NativeSelect>
               </div>
               <div>
                 <label htmlFor="create-currency" className="block font-medium">
                   {labels.currency}
                 </label>
-                <select
+                <NativeSelect
                   id="create-currency"
                   name="currency"
                   required
@@ -1222,13 +1225,13 @@ function WorkspaceTransactionsPage() {
                       {c.code}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </div>
               <div>
                 <label htmlFor="create-method" className="block font-medium">
                   {labels.method}
                 </label>
-                <select
+                <NativeSelect
                   id="create-method"
                   name="paymentMethod"
                   required
@@ -1244,7 +1247,7 @@ function WorkspaceTransactionsPage() {
                         {methodLabel(labels, m)}
                       </option>
                     ))}
-                </select>
+                </NativeSelect>
               </div>
               <div>
                 <label htmlFor="create-date" className="block font-medium">
@@ -1264,7 +1267,7 @@ function WorkspaceTransactionsPage() {
                 <label htmlFor="create-category" className="block font-medium">
                   {labels.category}
                 </label>
-                <select
+                <NativeSelect
                   id="create-category"
                   name="categoryId"
                   value={formDraft.categoryId}
@@ -1277,7 +1280,7 @@ function WorkspaceTransactionsPage() {
                       {c.name}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
                 {formDraft.direction === 'in' ? (
                   <p className="mt-1 text-sm opacity-80">{labels.categoryDirection}</p>
                 ) : null}
@@ -1286,7 +1289,7 @@ function WorkspaceTransactionsPage() {
                 <label htmlFor="create-client" className="block font-medium">
                   {labels.client}
                 </label>
-                <select
+                <NativeSelect
                   id="create-client"
                   name="clientId"
                   value={formDraft.clientId}
@@ -1299,7 +1302,7 @@ function WorkspaceTransactionsPage() {
                       {c.name}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
                 <div className="mt-2 flex gap-2">
                   <Input
                     aria-label={labels.searchClients}

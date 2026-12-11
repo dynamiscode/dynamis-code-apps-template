@@ -1,4 +1,4 @@
-import { Alert } from '../../../../../../components/ui/alert'
+import { Alert, alertVariants } from '../../../../../../components/ui/alert'
 import { Button } from '../../../../../../components/ui/button'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, getRouteApi } from '@tanstack/react-router'
@@ -153,8 +153,8 @@ function ManagedFeaturesPage() {
         <p className="mt-1 text-sm opacity-80">{labels.explanation}</p>
       </header>
 
-      {search.error ? <p role="alert" className="alert alert-error">{search.error === 'managed-feature-stale' ? labels.stale : labels.failed}</p> : null}
-      {search.saved ? <p role="status" className="alert alert-success">{labels.saved}</p> : null}
+      {search.error ? <p role="alert" className={alertVariants({ variant: 'destructive' })}>{search.error === 'managed-feature-stale' ? labels.stale : labels.failed}</p> : null}
+      {search.saved ? <p role="status" className={alertVariants({ variant: 'success' })}>{labels.saved}</p> : null}
       {error ? (
         <Alert variant="destructive" ref={errorRef} tabIndex={-1} role="alert" className="outline-none">
           <span>{error}</span>

@@ -418,7 +418,7 @@ function WorkspaceWebhooksPage() {
                     {confirmRotateId === item.id ? (
                       <Alert variant="warning" role="alert" className="mt-3 outline-none">
                         <span>{labels.rotateConfirm}</span>
-                        <Button type="button" className="min-h-11 bg-warning text-warning-content hover:bg-warning/90" disabled={busy !== null} onClick={() => void onRotate(item)}>
+                        <Button type="button" className="min-h-11" disabled={busy !== null} onClick={() => void onRotate(item)}>
                           {labels.confirm}
                         </Button>
                         <Button type="button" variant="outline" className="min-h-11" onClick={() => setConfirmRotateId('')}>

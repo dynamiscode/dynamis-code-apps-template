@@ -1,4 +1,4 @@
-import { Alert } from '../../../../../../components/ui/alert'
+import { Alert, alertVariants } from '../../../../../../components/ui/alert'
 import { Button } from '../../../../../../components/ui/button'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
@@ -209,8 +209,8 @@ function ManagedConnectionsPage() {
         <p className="mt-2">{labels.target.replace('{{workspace}}', view.targetName)}</p>
       </header>
 
-      {search.error ? <p role="alert" className="alert alert-error">{errorLabel(labels, search.error)}</p> : null}
-      {search.saved ? <p role="status" className="alert alert-success">{labels.saved}</p> : null}
+      {search.error ? <p role="alert" className={alertVariants({ variant: 'destructive' })}>{errorLabel(labels, search.error)}</p> : null}
+      {search.saved ? <p role="status" className={alertVariants({ variant: 'success' })}>{labels.saved}</p> : null}
       {error ? (
         <Alert variant="destructive" ref={errorRef} tabIndex={-1} role="alert" className="outline-none">
           <span>{error}</span>

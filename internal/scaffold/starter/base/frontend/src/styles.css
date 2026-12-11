@@ -1,43 +1,5 @@
 @import "tailwindcss";
 
-@plugin "daisyui" {
-  themes: cue-ledger --default;
-}
-
-@plugin "daisyui/theme" {
-  name: "cue-ledger";
-  default: true;
-  prefersdark: false;
-  color-scheme: light;
-  --color-base-100: var(--cue-canvas);
-  --color-base-200: var(--cue-hover);
-  --color-base-300: var(--cue-rule);
-  --color-base-content: var(--cue-ink);
-  --color-primary: var(--cue-shell);
-  --color-primary-content: var(--cue-surface);
-  --color-secondary: var(--cue-priority);
-  --color-secondary-content: var(--cue-shell);
-  --color-accent: var(--cue-overdue);
-  --color-accent-content: var(--cue-overdue-ink);
-  --color-neutral: var(--cue-ink);
-  --color-neutral-content: var(--cue-surface);
-  --color-info: var(--cue-shell);
-  --color-info-content: var(--cue-surface);
-  --color-success: var(--cue-shell);
-  --color-success-content: var(--cue-surface);
-  --color-warning: var(--cue-priority);
-  --color-warning-content: var(--cue-shell);
-  --color-error: var(--cue-overdue);
-  --color-error-content: var(--cue-overdue-ink);
-  --radius-selector: 0.25rem;
-  --radius-field: 0.25rem;
-  --radius-box: 0.3rem;
-  --size-selector: 0.25rem;
-  --size-field: 0.25rem;
-  --border: 1px;
-  --depth: 0;
-  --noise: 0;
-}
 
 @theme inline {
   --color-background: var(--background);
@@ -113,8 +75,6 @@
   --cue-hover: #2b4150;
   --cue-focus-halo: #111f2c;
   --secondary-foreground: var(--cue-surface);
-  --color-secondary-content: var(--cue-surface);
-  --color-warning-content: var(--cue-surface);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -132,14 +92,11 @@
     --cue-hover: #2b4150;
     --cue-focus-halo: #111f2c;
     --secondary-foreground: var(--cue-surface);
-    --color-secondary-content: var(--cue-surface);
-    --color-warning-content: var(--cue-surface);
   }
 
   :root[data-theme="cue-ledger"] .atom-field-error { color: var(--cue-overdue); }
 }
 body {
-  min-width: 320px;
   min-height: 100vh;
   margin: 0;
   background: var(--cue-canvas);

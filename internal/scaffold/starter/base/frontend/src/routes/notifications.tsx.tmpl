@@ -179,7 +179,7 @@ function NotificationsPage() {
           <h2 id="notifications-empty-title" className="text-lg font-semibold">{emptyTitle}</h2>
           <p className="mt-1">{labels.emptyDescription}</p>
           <p className="mt-3">
-            <Link to="/account" className={buttonVariants({ variant: 'outline', size: 'sm' })}>{labels.managePreferences}</Link>
+            <Link to="/account" className={buttonVariants({ variant: 'outline', size: 'sm', className: 'h-auto whitespace-normal py-2 text-center' })}>{labels.managePreferences}</Link>
           </p>
         </section>
       ) : (

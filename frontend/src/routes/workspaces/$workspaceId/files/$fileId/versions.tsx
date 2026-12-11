@@ -267,7 +267,7 @@ function FileVersionsPage() {
               <p>{recoveryText}</p>
               {recovery.state === 'pending' ? (
                 <div className="flex flex-wrap gap-3">
-                  <a href={selfPath} className="btn btn-secondary min-h-11">{labels.checkUpload}</a>
+                  <a href={selfPath} className={buttonVariants({ variant: 'secondary', className: 'min-h-11' })}>{labels.checkUpload}</a>
                   <form method="post" action={selfPath} onSubmit={(event) => { event.preventDefault(); void act('cancel') }}>
                     <input type="hidden" name="csrf" value={csrf} />
                     <input type="hidden" name="action" value="cancel" />

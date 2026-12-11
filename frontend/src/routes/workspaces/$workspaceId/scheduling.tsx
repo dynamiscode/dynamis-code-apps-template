@@ -1,3 +1,5 @@
+import { NativeSelect } from '../../../components/ui/native-select'
+import { alertVariants } from '../../../components/ui/alert'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
 import { Button, buttonVariants } from '../../../components/ui/button'
@@ -170,7 +172,7 @@ function SchedulingPage() {
     return (
       <main>
         <h1 className="text-2xl font-bold">{labels.title}</h1>
-        <div role="alert" className="alert alert-warning mt-4 outline-none">
+        <div role="alert" className={alertVariants({ variant: 'warning', className: 'mt-4 outline-none' })}>
           <span><strong>{labels.unavailableTitle}.</strong> {labels.unavailableBody}</span>
         </div>
       </main>
@@ -225,29 +227,29 @@ function SchedulingPage() {
   }
 
   const fieldClass = 'mt-1 min-h-11 w-full max-w-md'
-  const selectClass = 'select select-bordered mt-1 min-h-11 w-full max-w-md'
+  const selectClass = 'mt-1 min-h-11 w-full max-w-md'
 
   const userSelect = (props: { id: string; value: string; onChange: (value: string) => void }) => (
     <div>
       <label htmlFor={props.id} className="mt-1 block font-medium">{labels.user}</label>
-      <select id={props.id} name="user_id" value={props.value} onChange={(e) => props.onChange(e.target.value)} className={selectClass}>
+      <NativeSelect id={props.id} name="user_id" value={props.value} onChange={(e) => props.onChange(e.target.value)} className={selectClass}>
         <option value="">{labels.noUser}</option>
         {members.map((member) => (
           <option key={member.id} value={member.id}>{member.email}</option>
         ))}
-      </select>
+      </NativeSelect>
     </div>
   )
 
   const engagementSelect = (props: { id: string; value: string; onChange: (value: string) => void }) => (
     <div>
       <label htmlFor={props.id} className="mt-1 block font-medium">{labels.engagement}</label>
-      <select id={props.id} name="engagement_id" value={props.value} onChange={(e) => props.onChange(e.target.value)} className={selectClass}>
+      <NativeSelect id={props.id} name="engagement_id" value={props.value} onChange={(e) => props.onChange(e.target.value)} className={selectClass}>
         <option value="">{labels.noEngagement}</option>
         {engagements.map((option) => (
           <option key={option.id} value={option.id}>{option.label}</option>
         ))}
-      </select>
+      </NativeSelect>
     </div>
   )
 
@@ -342,20 +344,20 @@ function SchedulingPage() {
       </div>
 
       {!enabled ? (
-        <div role="alert" className="alert alert-warning outline-none">
+        <div role="alert" className={alertVariants({ variant: 'warning', className: 'outline-none' })}>
           <span><strong>{labels.disabledTitle}.</strong> {labels.disabledBody}</span>
         </div>
       ) : readOnly ? (
-        <p role="status" className="alert outline-none">
+        <p role="status" className={alertVariants({ className: 'outline-none' })}>
           <span><strong>{labels.readOnlyTitle}.</strong> {labels.readOnlyBody}</span>
         </p>
       ) : null}
 
       {notice ? (
-        <p role="status" className="alert alert-success outline-none"><span>{notice}</span></p>
+        <p role="status" className={alertVariants({ variant: 'success', className: 'outline-none' })}><span>{notice}</span></p>
       ) : null}
       {error ? (
-        <div ref={errorRef} tabIndex={-1} role="alert" className="alert alert-error outline-none">
+        <div ref={errorRef} tabIndex={-1} role="alert" className={alertVariants({ variant: 'destructive', className: 'outline-none' })}>
           <span>{error}</span>
         </div>
       ) : null}
@@ -365,8 +367,8 @@ function SchedulingPage() {
       ) : null}
 
       {canUpdateHours ? (
-        <section aria-labelledby="scheduling-zone-title" className="card bg-card text-card-foreground shadow-xl max-w-xl">
-          <div className="card-body p-6">
+        <section aria-labelledby="scheduling-zone-title" className="rounded-lg border bg-card text-card-foreground shadow-xl max-w-xl">
+          <div className="p-6">
             <h2 id="scheduling-zone-title" className="text-lg font-semibold">{labels.zone}</h2>
             <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`} className="mt-4 flex flex-col gap-4" noValidate onSubmit={onZone}>
               <input type="hidden" name="csrf" value={csrf} />
@@ -385,8 +387,8 @@ function SchedulingPage() {
       ) : null}
 
       {canCreateResource ? (
-        <section aria-labelledby="scheduling-create-title" className="card bg-card text-card-foreground shadow-xl max-w-xl">
-          <div className="card-body p-6">
+        <section aria-labelledby="scheduling-create-title" className="rounded-lg border bg-card text-card-foreground shadow-xl max-w-xl">
+          <div className="p-6">
             <h2 id="scheduling-create-title" className="text-lg font-semibold">{labels.create}</h2>
             <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`} className="mt-4 flex flex-col gap-4" noValidate onSubmit={onCreate}>
               <input type="hidden" name="csrf" value={csrf} />
@@ -405,8 +407,8 @@ function SchedulingPage() {
       ) : null}
 
       {!context?.canReadResources && canUpdateResource ? (
-        <section aria-labelledby="scheduling-target-title" className="card bg-card text-card-foreground shadow-xl max-w-xl">
-          <div className="card-body p-6">
+        <section aria-labelledby="scheduling-target-title" className="rounded-lg border bg-card text-card-foreground shadow-xl max-w-xl">
+          <div className="p-6">
             <h2 id="scheduling-target-title" className="text-lg font-semibold">{labels.edit}</h2>
             <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`} className="mt-4 flex flex-col gap-4" noValidate onSubmit={onTarget}>
               <input type="hidden" name="csrf" value={csrf} />
@@ -438,8 +440,8 @@ function SchedulingPage() {
         ) : (
           <ul className="flex flex-col gap-6">
             {resources.map((resource) => (
-              <li key={resource.id} className="card bg-card text-card-foreground shadow-xl">
-                <div className="card-body p-6 flex flex-col gap-4">
+              <li key={resource.id} className="rounded-lg border bg-card text-card-foreground shadow-xl">
+                <div className="p-6 flex flex-col gap-4">
                   <h2 className="text-lg font-semibold break-words">{resource.name}</h2>
                   {resource.userId ? <p className="break-words">{members.find((m) => m.id === resource.userId)?.email ?? ''}</p> : null}
 
@@ -470,7 +472,7 @@ function SchedulingPage() {
                               {booking.engagementId && booking.engagementLabel ? (
                                 <p>
                                   <a
-                                    className="link break-words"
+                                    className="text-primary underline underline-offset-4 hover:text-primary/80 break-words"
                                     href={engagements.find((o) => o.id === booking.engagementId)?.clientUrl ?? '#'}
                                   >
                                     {booking.engagementLabel}
@@ -542,7 +544,7 @@ function SchedulingPage() {
                         <input type="hidden" name="resource_id" value={resource.id} />
                         <div>
                           <label htmlFor={`booking-entry-${resource.id}`} className="mt-1 block font-medium">{labels.entry}</label>
-                          <select
+                          <NativeSelect
                             id={`booking-entry-${resource.id}`} name="entry_id" required
                             value={bookingEntry[resource.id] ?? entries[0]?.id ?? ''}
                             onChange={(e) => setBookingEntry((prev) => ({ ...prev, [resource.id]: e.target.value }))}
@@ -551,7 +553,7 @@ function SchedulingPage() {
                             {entries.map((entry) => (
                               <option key={entry.id} value={entry.id}>{entry.name}</option>
                             ))}
-                          </select>
+                          </NativeSelect>
                         </div>
                         {engagements.length > 0
                           ? engagementSelect({
@@ -688,15 +690,15 @@ function HoursEditor(props: {
             <legend className="sr-only">{labels.range}</legend>
             <div>
               <label htmlFor={`scheduling-hours-${props.resourceId}-${index}-day`} className="block font-medium">{labels.day}</label>
-              <select
+              <NativeSelect
                 id={`scheduling-hours-${props.resourceId}-${index}-day`} name="weekday"
                 value={row.weekday} onChange={(e) => update(index, { weekday: e.target.value })}
-                className="select select-bordered mt-1 min-h-11 w-full max-w-xs"
+                className="mt-1 min-h-11 w-full max-w-xs"
               >
                 {[0, 1, 2, 3, 4, 5, 6].map((day) => (
                   <option key={day} value={String(day)}>{labels[`day_${day}`]}</option>
                 ))}
-              </select>
+              </NativeSelect>
             </div>
             <div>
               <label htmlFor={`scheduling-hours-${props.resourceId}-${index}-start`} className="block font-medium">{labels.start}</label>
