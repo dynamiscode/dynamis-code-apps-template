@@ -6,7 +6,7 @@ import type {
   InvitationContinuationBeginResult,
   InvitationContinuationOffer,
 } from './private-ui-types'
-import { privateUIFetch, readProblem, csrfCookieName, invitationHandoffBindingCookieName as invitationHandoffBindingCookie, invitationHandoffCookieName as invitationHandoffCookie, secureCookies, sessionCookieName } from './private-ui'
+import { fetchAuthed, privateUIFetch, readProblem, csrfCookieName, invitationHandoffBindingCookieName as invitationHandoffBindingCookie, invitationHandoffCookieName as invitationHandoffCookie, secureCookies, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 // The return handoff is a credential pair minted by Go (BeginInvitationReturn)
@@ -49,6 +49,7 @@ export const beginInvitationContinuation = createServerFn({ method: 'POST' })
     const session = cookies[sessionCookieName]
     const csrf = cookies[csrfCookieName]
     const signedIn = Boolean(session && csrf)
+    // Direct privateUIFetch (not fetchAuthed): signed-in vs unauthenticated mode is conditional on the session/CSRF cookie pair.
     const response = await privateUIFetch({
       path: '/_internal/ui/v1/invitations/continue/begin',
       method: 'POST',
@@ -91,13 +92,16 @@ export const loadInvitationContinuation = createServerFn({ method: 'GET' }).hand
     const session = cookies[sessionCookieName]
     const csrf = cookies[csrfCookieName]
     if (!session || !csrf) return { status: 'signed-out' }
-    const response = await privateUIFetch({
+    const response = await fetchAuthed(
+      {
+        session,
+        origin: getRequestHeader('origin') ?? (globalThis as typeof globalThis & { process?: { env?: Record<string, string | undefined> } }).process?.env?.PUBLIC_ORIGIN,
+        requestId: getRequestHeader('x-request-id'),
+      },
+      {
       path: '/_internal/ui/v1/invitations/continue/check',
       method: 'POST',
-      session,
       csrf,
-      origin: getRequestHeader('origin') ?? (globalThis as typeof globalThis & { process?: { env?: Record<string, string | undefined> } }).process?.env?.PUBLIC_ORIGIN,
-      requestId: getRequestHeader('x-request-id'),
       body: JSON.stringify({ handoffToken: handoff.token, handoffBinding: handoff.binding }),
     })
     if (response.status === 401) {
@@ -149,13 +153,12 @@ export const acceptInvitationContinuation = createServerFn({ method: 'POST' })
     setResponseHeader('Cache-Control', 'private, no-store')
     const handoff = readHandoff()
     if (!handoff) return { outcome: 'unavailable' }
-    const response = await privateUIFetch({
+    const response = await fetchAuthed(
+      { session: getCookies()[sessionCookieName], origin: getRequestHeader('origin'), requestId: getRequestHeader('x-request-id') },
+      {
       path: '/_internal/ui/v1/invitations/continue/accept',
       method: 'POST',
-      session: getCookies()[sessionCookieName],
       csrf: data.csrf,
-      origin: getRequestHeader('origin'),
-      requestId: getRequestHeader('x-request-id'),
       body: JSON.stringify({ handoffToken: handoff.token, handoffBinding: handoff.binding }),
     })
     if (response.status === 401) {

@@ -2,7 +2,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 
 import type { IntakeSettingsContext, IntakeSettingsRequest, Problem } from './private-ui-types'
-import { privateMutation, privateUIFetch, readProblem } from './private-ui'
+import { fetchAuthed, privateMutation, readProblem } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -20,11 +20,9 @@ const settingsPath = (workspaceId: number) =>
 export const loadIntakeSettings = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number }) => input)
   .handler(async ({ data, context }): Promise<IntakeSettingsLoadResult> => {
-    const response = await privateUIFetch({
+    const response = await fetchAuthed(context, {
       path: settingsPath(data.workspaceId),
       method: 'GET',
-      session: context.session,
-      requestId: context.requestId,
     })
     if (response.status === 401) {
       clearSessionCookies()
@@ -76,13 +74,10 @@ export const mutateIntakeSettings = createServerFn({ method: 'POST' }).middlewar
   .handler(async ({ data, context }): Promise<IntakeSettingsOutcome> => {
     const outcome = await privateMutation<IntakeSettingsContext>(
       () =>
-        privateUIFetch({
+        fetchAuthed(context, {
           path: `${settingsPath(data.workspaceId)}/${data.action}`,
           method: 'POST',
-          session: context.session,
           csrf: data.csrf,
-          origin: context.origin,
-          requestId: context.requestId,
           body: JSON.stringify(data.body),
         }),
       { onUnauthorized: () => clearSessionCookies() },

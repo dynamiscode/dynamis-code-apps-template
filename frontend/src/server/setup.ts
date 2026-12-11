@@ -7,6 +7,7 @@ export type SetupLoadResult = { status: SetupStatus; csrf: string | null }
 
 export const loadSetupStatus = createServerFn({ method: 'GET' }).handler(async (): Promise<SetupLoadResult> => {
   setResponseHeader('Cache-Control', 'private, no-store')
+  // Direct privateUIFetch (not fetchAuthed): pre-auth setup status read carries no session.
   const response = await privateUIFetch({
     path: '/_internal/ui/v1/setup',
     method: 'GET',
@@ -39,6 +40,7 @@ export type CreateFirstOwnerResult = { status: number; problem: Problem | null }
 const submitFirstOwner = createServerOnlyFn(async (data: CreateFirstOwnerInput): Promise<CreateFirstOwnerResult> => {
     setResponseHeader('Cache-Control', 'private, no-store')
     const { csrf, ...body } = data
+    // Direct privateUIFetch (not fetchAuthed): setupCsrfCookie pair has no fetchAuthed field.
     const response = await privateUIFetch({
       path: '/_internal/ui/v1/setup',
       method: 'POST',

@@ -9,7 +9,7 @@ import { loadShellContext } from '../server/shell'
 import { createWorkspace, handleWorkspaceCreateNative } from '../server/workspace-selection'
 import { createLabels, type Locale } from '../lib/locale'
 import { throwSignedOut } from '../lib/auth-redirects'
-import { headingPageClass } from '../lib/table-classes'
+import { CardShell } from '../lib/state-page'
 
 
 const LABELS = createLabels({
@@ -171,12 +171,7 @@ function WorkspaceSelection() {
 
   if (shell.workspaces.length > 1 || (shell.workspaces.length === 1 && workspacesParam === '1')) {
     return (
-      <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-        <section aria-labelledby="workspace-picker-heading" className="rounded-lg border border-input bg-background shadow-xl">
-          <div className="p-6 sm:p-8">
-            <h1 id="workspace-picker-heading" className={headingPageClass}>
-              {labels.chooseWorkspace}
-            </h1>
+      <CardShell headingId="workspace-picker-heading" title={labels.chooseWorkspace} sectionClassName="rounded-lg border border-input bg-background shadow-xl" innerClassName="p-6 sm:p-8">
             <p id="workspace-picker-hint" className="mt-1 text-sm opacity-80">{labels.chooseHint}</p>
             <ul
               role="listbox"
@@ -207,27 +202,18 @@ function WorkspaceSelection() {
               ))}
             </ul>
             {createForm}
-          </div>
-        </section>
-      </div>
+      </CardShell>
     )
   }
 
   return (
-    <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-      <section aria-labelledby="workspace-empty-heading" className="rounded-lg border border-input bg-background shadow-xl">
-        <div className="p-6 sm:p-8">
-          <h1 id="workspace-empty-heading" className={headingPageClass}>
-            {labels.noWorkspace}
-          </h1>
+    <CardShell headingId="workspace-empty-heading" title={labels.noWorkspace} sectionClassName="rounded-lg border border-input bg-background shadow-xl" innerClassName="p-6 sm:p-8">
           <p className="mt-1">{canCreate ? labels.noWorkspaceBody : labels.noWorkspaceNoCreate}</p>
           <p className="mt-1">
             <Link className="underline underline-offset-4" to="/workspaces/recoverable">{labels.recoverDeleted}</Link>
           </p>
 
           {createForm}
-        </div>
-      </section>
-    </div>
+    </CardShell>
   )
 }

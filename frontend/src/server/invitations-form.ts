@@ -1,6 +1,6 @@
 import { createServerOnlyFn } from '@tanstack/react-start'
 import { getCookies } from '@tanstack/react-start/server'
-import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { fetchAuthed, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import type { CreateWorkspaceInvitationRequest, ShellContext, WorkspaceInvitationResult, WorkspaceInvitationValidationProblem, WorkspaceInvitationsContext } from './private-ui-types'
 import { clearSessionCookies } from './session'
 
@@ -37,7 +37,7 @@ export const handleInvitationsForm = createServerOnlyFn(async (request: Request,
   const requestId = request.headers.get('x-request-id') ?? undefined
   let response: Response | undefined
   try {
-    response = await privateUIFetch({ path: `${base}/${action}`, method: 'POST', session, csrf, origin: request.headers.get('origin') ?? undefined, requestId, body: JSON.stringify(body) })
+    response = await fetchAuthed({ session, origin: request.headers.get('origin') ?? undefined, requestId }, { path: `${base}/${action}`, method: 'POST', csrf, body: JSON.stringify(body) })
   } catch { /* The mutation outcome is unknown. */ }
   if (response?.status === 401) {
     clearSessionCookies()
@@ -46,7 +46,7 @@ export const handleInvitationsForm = createServerOnlyFn(async (request: Request,
   if (response?.ok && action === 'revoke') return redirect(page)
   const result: WorkspaceInvitationResult | null = response?.ok ? await response.json() : null
   const problem = response && !response.ok ? await readProblem(response) as WorkspaceInvitationValidationProblem | undefined : undefined
-  const shellResponse = await privateUIFetch({ path: '/_internal/ui/v1/shell-context', method: 'GET', session, requestId }).catch(() => undefined)
+  const shellResponse = await fetchAuthed({ session, origin: undefined, requestId }, { path: '/_internal/ui/v1/shell-context', method: 'GET' }).catch(() => undefined)
   const shell: ShellContext | null = shellResponse?.ok ? await shellResponse.json() : null
   const es = shell?.user.locale === 'es'
   const t = (en: string, spanish: string) => es ? spanish : en
@@ -59,7 +59,7 @@ export const handleInvitationsForm = createServerOnlyFn(async (request: Request,
     const message = !response ? t('The outcome is unknown. Check the invitation list before trying again.', 'Se desconoce el resultado. Revisa la lista de invitaciones antes de volver a intentarlo.') : problem?.code === 'invitation-active' ? t('An active invitation already exists for this email. Resend or revoke the pending invitation instead.', 'Ya existe una invitación activa para este correo. Reenvía o revoca la invitación pendiente.') : problem?.code === 'invitation-conflict' || problem?.code === 'invitation-not-found' ? t('This invitation is no longer available for that action. The list has been refreshed.', 'Esta invitación ya no está disponible para esa acción. La lista se actualizó.') : problem?.code === 'confirmation-required' ? t('Confirm invitation revocation to continue.', 'Confirma la revocación de la invitación para continuar.') : t('The invitation could not be processed. Review the current list and try again.', 'No se pudo procesar la invitación. Revisa la lista actual e inténtalo de nuevo.')
     content = `<p role="alert">${escapeHTML(message)}</p>`
     if (action === 'create') {
-      const contextResponse = await privateUIFetch({ path: base, method: 'GET', session, requestId }).catch(() => undefined)
+      const contextResponse = await fetchAuthed({ session, origin: undefined, requestId }, { path: base, method: 'GET' }).catch(() => undefined)
       if (contextResponse?.ok) {
         const context: WorkspaceInvitationsContext = await contextResponse.json()
         if (context.canCreate) {

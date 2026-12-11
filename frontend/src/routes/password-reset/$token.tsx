@@ -6,8 +6,7 @@ import { Alert } from '../../components/ui/alert'
 import { busyFormOptions, useAppForm } from '../../lib/app-form'
 import { completePasswordReset, handlePasswordResetTokenForm, passwordResetTokenOptions } from '../../server/password-reset-token'
 import { RoutePending } from '../../lib/route-boundaries'
-import { StatePage } from '../../lib/state-page'
-import { headingPageClass } from '../../lib/table-classes'
+import { CardShell, StatePage } from '../../lib/state-page'
 
 type FieldErrors = {
   password?: string
@@ -155,12 +154,7 @@ function ResetForm() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-      <section aria-labelledby="reset-heading" className="rounded-lg border border-input bg-background shadow-xl">
-        <div className="p-6 sm:p-8">
-          <h1 id="reset-heading" className={headingPageClass}>
-            Choose a new password
-          </h1>
+    <CardShell headingId="reset-heading" title="Choose a new password" sectionClassName="rounded-lg border border-input bg-background shadow-xl" innerClassName="p-6 sm:p-8">
           <p className="mt-1">Enter a new password for your account.</p>
 
           {formError ? (
@@ -238,8 +232,6 @@ function ResetForm() {
               Back to sign in
             </Link>
           </p>
-        </div>
-      </section>
-    </div>
+    </CardShell>
   )
 }

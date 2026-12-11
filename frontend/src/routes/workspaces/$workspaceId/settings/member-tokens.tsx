@@ -17,6 +17,8 @@ import {
   updateWorkspaceMemberToken,
   type WorkspaceMemberTokenActionOutcome,
 } from '../../../../server/workspace-member-tokens'
+import { headingPageClass, headingSectionClass } from '../../../../lib/table-classes'
+import { EmptyState } from '../../../../lib/empty-state'
 import { handleWorkspaceTokenForm } from '../../../../server/workspace-token-form'
 import { z } from 'zod'
 
@@ -254,7 +256,7 @@ function MemberTokensContent() {
   if (data.status === 'signed-out') {
     return (
       <main>
-        <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
+        <h1 className={headingPageClass}>{labels.signedOut}</h1>
         <p className="mt-2">
           <Link className="cursor-pointer underline" to="/">
             {labels.home}
@@ -315,7 +317,7 @@ function MemberTokensContent() {
   return (
     <div className="flex flex-col gap-8">
       <header>
-        <h1 className="text-2xl font-bold">{labels.title}</h1>
+        <h1 className={headingPageClass}>{labels.title}</h1>
         <p className="mt-1 text-sm opacity-80">{labels.subtitle}</p>
       </header>
 
@@ -348,11 +350,12 @@ function MemberTokensContent() {
           </form>
           {ctx.selectedMemberId ? (
             <section aria-labelledby="member-token-list-title">
-              <h2 id="member-token-list-title" className="text-lg font-semibold">
+              <h2 id="member-token-list-title" className={headingSectionClass}>
                 {labels.list}
               </h2>
               {ctx.tokens.length === 0 ? (
-                <p className="mt-2 text-sm opacity-80">{labels.empty}</p>
+                <EmptyState as="p" className="mt-2 text-sm opacity-80" description={labels.empty} />
+
               ) : (
                 <ul className="mt-2 flex flex-col gap-2">
                   {ctx.tokens.map((token) => (
@@ -376,7 +379,7 @@ function MemberTokensContent() {
 
       <section aria-labelledby="member-token-create-title" className="flex flex-col rounded-2xl bg-background shadow-xl">
         <div className="flex flex-col gap-2 p-6 sm:p-8">
-          <h2 id="member-token-create-title" className="text-lg font-semibold">
+          <h2 id="member-token-create-title" className={headingSectionClass}>
             {labels.createTitle}
           </h2>
           {errorAlert('create')}
@@ -421,7 +424,7 @@ function MemberTokensContent() {
 
       <section aria-labelledby="member-token-update-title" className="flex flex-col rounded-2xl bg-background shadow-xl">
         <div className="flex flex-col gap-2 p-6 sm:p-8">
-          <h2 id="member-token-update-title" className="text-lg font-semibold">
+          <h2 id="member-token-update-title" className={headingSectionClass}>
             {labels.updateTitle}
           </h2>
           {errorAlert('update')}
@@ -461,7 +464,7 @@ function MemberTokensContent() {
 
       <section aria-labelledby="member-token-revoke-title" className="flex flex-col rounded-2xl bg-background shadow-xl">
         <div className="flex flex-col gap-2 p-6 sm:p-8">
-          <h2 id="member-token-revoke-title" className="text-lg font-semibold">
+          <h2 id="member-token-revoke-title" className={headingSectionClass}>
             {labels.revokeTitle}
           </h2>
           {errorAlert('revoke')}

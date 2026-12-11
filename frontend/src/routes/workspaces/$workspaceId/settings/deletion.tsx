@@ -15,6 +15,7 @@ import {
   workspaceDeletionOptions,
   type WorkspaceDeletionView,
 } from '../../../../server/workspace-deletion'
+import { headingSectionClass } from '../../../../lib/table-classes'
 import type { WorkspaceDeletionControl, WorkspaceDeletionPreview } from '../../../../server/private-ui-types'
 
 
@@ -318,7 +319,7 @@ function DeletionPreview(props: DeletionPreviewProps) {
   })
   return (
     <section className="flex flex-col rounded-2xl min-w-0 bg-background p-5 shadow-sm" aria-labelledby="deletion-preview">
-      <h2 id="deletion-preview" className="text-lg font-semibold">
+      <h2 id="deletion-preview" className={headingSectionClass}>
         {labels.preview}: {preview.workspaceName}
       </h2>
       <p className="mt-2">

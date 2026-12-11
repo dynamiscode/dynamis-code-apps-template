@@ -17,6 +17,7 @@ import {
   setProvisioningDefaultRole,
   type WorkspaceProvisioningView,
 } from '../../../../server/provisioning'
+import { headingPageClass, headingSectionClass } from '../../../../lib/table-classes'
 import { handleProvisioningForm } from '../../../../server/provisioning-form'
 
 
@@ -243,7 +244,7 @@ function WorkspaceProvisioningContent({ routeWorkspaceId }: { routeWorkspaceId: 
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <h1 className="text-2xl font-bold">{labels.title}</h1>
+        <h1 className={headingPageClass}>{labels.title}</h1>
         <p className="mt-1 text-sm opacity-80">{labels.settingsAccess}</p>
       </div>
       <p className="settings-intro">{labels.description}</p>
@@ -262,7 +263,7 @@ function WorkspaceProvisioningContent({ routeWorkspaceId }: { routeWorkspaceId: 
 
       <section aria-labelledby="scim-endpoint-heading" className="settings-panel flex flex-col rounded-2xl min-w-0 bg-background p-5 shadow-xl">
         <div className="flex flex-col gap-2 p-6 sm:p-8">
-          <h2 id="scim-endpoint-heading" className="text-lg font-semibold">{labels.endpoint}</h2>
+          <h2 id="scim-endpoint-heading" className={headingSectionClass}>{labels.endpoint}</h2>
           <p className="mt-2">{labels.endpointDescription}</p>
           <p className="mt-2 break-all"><code className="breakable">{context.endpoint}</code></p>
         </div>
@@ -270,7 +271,7 @@ function WorkspaceProvisioningContent({ routeWorkspaceId }: { routeWorkspaceId: 
 
       <section aria-labelledby="scim-default-role-heading" className="settings-panel flex flex-col rounded-2xl min-w-0 bg-background p-5 shadow-xl">
         <div className="flex flex-col gap-2 p-6 sm:p-8">
-          <h2 id="scim-default-role-heading" className="text-lg font-semibold">{labels.defaultRole}</h2>
+          <h2 id="scim-default-role-heading" className={headingSectionClass}>{labels.defaultRole}</h2>
           <p className="mt-2">{labels.defaultRoleDescription}</p>
           {context.roles.length === 0 ? (
             <>
@@ -330,7 +331,7 @@ function WorkspaceProvisioningContent({ routeWorkspaceId }: { routeWorkspaceId: 
 
       <section aria-labelledby="scim-credential-heading" className="settings-panel flex flex-col rounded-2xl min-w-0 bg-background p-5 shadow-xl">
         <div className="flex flex-col gap-2 p-6 sm:p-8">
-          <h2 id="scim-credential-heading" className="text-lg font-semibold">{labels.credential}</h2>
+          <h2 id="scim-credential-heading" className={headingSectionClass}>{labels.credential}</h2>
           <p className="mt-2">{labels.credentialDescription}</p>
           {secret ? (
             <>
@@ -361,7 +362,7 @@ function WorkspaceProvisioningContent({ routeWorkspaceId }: { routeWorkspaceId: 
 
       <section aria-labelledby="scim-revoke-heading" className="settings-panel flex flex-col rounded-2xl min-w-0 border border-destructive bg-background p-5 shadow-xl">
         <div className="flex flex-col gap-2 p-6 sm:p-8">
-          <h2 id="scim-revoke-heading" className="text-lg font-semibold">{labels.revokeTitle}</h2>
+          <h2 id="scim-revoke-heading" className={headingSectionClass}>{labels.revokeTitle}</h2>
           <p className="mt-2">{labels.revokeDescription}</p>
           <form method="post" action={`/workspaces/${workspaceId}/settings/provisioning`} className="mt-4 flex flex-wrap items-center gap-4" onSubmit={(event) => { event.preventDefault(); void onRevoke() }}>
             <CsrfHidden token={csrf} />

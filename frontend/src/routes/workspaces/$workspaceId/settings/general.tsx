@@ -9,6 +9,7 @@ import { createLabels, useLocale, type Locale } from '../../../../lib/locale'
 import { useQueryClient, useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
 import { updateWorkspaceGeneralNotificationPreference, updateWorkspaceGeneralSettings, workspaceGeneralSettingsOptions, type WorkspaceGeneralSettingsView } from '../../../../server/workspace-general'
 import { submitWorkspaceGeneralForm } from '../../../../server/workspace-general-form'
+import { headingPageClass, headingSectionClass } from '../../../../lib/table-classes'
 
 type WorkspaceLocale = '' | 'en' | 'es'
 type NotificationKind = 'security' | 'workspace' | 'system'
@@ -93,7 +94,7 @@ function WorkspaceGeneralSettingsStatusView({ data }: { data: WorkspaceGeneralSe
   if (data.status === 'signed-out') {
     return (
       <main>
-        <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
+        <h1 className={headingPageClass}>{labels.signedOut}</h1>
         <p className="mt-2">
           <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
         </p>
@@ -190,7 +191,7 @@ function WorkspaceGeneralSettingsContent({ routeWorkspaceId }: { routeWorkspaceI
   if (data.status === 'signed-out') {
     return (
       <main>
-        <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
+        <h1 className={headingPageClass}>{labels.signedOut}</h1>
         <p className="mt-2">
           <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
         </p>
@@ -209,7 +210,7 @@ function WorkspaceGeneralSettingsContent({ routeWorkspaceId }: { routeWorkspaceI
   return (
     <div className="flex flex-col gap-8">
       <header>
-        <h1 className="text-2xl font-bold">{labels.title}</h1>
+        <h1 className={headingPageClass}>{labels.title}</h1>
         <p className="mt-1 text-sm opacity-80">
           {labels.subtitle}
           {general.workspaceName ? ` · ${general.workspaceName}` : null}
@@ -233,7 +234,7 @@ function WorkspaceGeneralSettingsContent({ routeWorkspaceId }: { routeWorkspaceI
       {general.catalogEnabled ? (
         <section aria-labelledby="currency-settings-title" className="flex flex-col rounded-2xl bg-background shadow-xl">
           <div className="flex flex-col gap-2 p-6 sm:p-8">
-            <h2 id="currency-settings-title" className="text-lg font-semibold">{labels.currencies}</h2>
+            <h2 id="currency-settings-title" className={headingSectionClass}>{labels.currencies}</h2>
             <p className="mt-1">{labels.currenciesIntro}</p>
             <div className="mt-4">
               <Link className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} to="/workspaces/$workspaceId/settings/currencies" params={{ workspaceId: String(general.workspaceId) }}>{labels.manageCurrencies}</Link>
@@ -244,7 +245,7 @@ function WorkspaceGeneralSettingsContent({ routeWorkspaceId }: { routeWorkspaceI
 
       <section aria-labelledby="workspace-locale-title" className="flex flex-col rounded-2xl bg-background shadow-xl">
         <div className="flex flex-col gap-2 p-6 sm:p-8">
-          <h2 id="workspace-locale-title" className="text-lg font-semibold">{labels.languageFallback}</h2>
+          <h2 id="workspace-locale-title" className={headingSectionClass}>{labels.languageFallback}</h2>
           <p id="workspace-locale-help" className="mt-1">{labels.languageFallbackDescription}</p>
 
           {localeError ? (
@@ -273,7 +274,7 @@ function WorkspaceGeneralSettingsContent({ routeWorkspaceId }: { routeWorkspaceI
       {general.canRead ? (
         <section aria-labelledby="workspace-notifications-title" className="flex flex-col rounded-2xl bg-background shadow-xl">
           <div className="flex flex-col gap-2 p-6 sm:p-8">
-            <h2 id="workspace-notifications-title" className="text-lg font-semibold">{labels.notifications}</h2>
+            <h2 id="workspace-notifications-title" className={headingSectionClass}>{labels.notifications}</h2>
 
             {notificationError ? (
               <Alert variant="destructive" ref={notificationErrorRef} tabIndex={-1} role="alert" className="mt-4 outline-none"><span>{notificationError}</span></Alert>

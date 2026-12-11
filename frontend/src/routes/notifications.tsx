@@ -13,7 +13,7 @@ import { Button, buttonVariants } from '../components/ui/button'
 import { RoutePending } from '../lib/route-boundaries'
 import { createLabels, useLocale, intlLocale, type Locale } from '../lib/locale'
 import { loginReturnTo, throwSignedOut } from '../lib/auth-redirects'
-import { headingPageClass } from '../lib/table-classes'
+import { headingPageClass, eyebrowClass, headingSectionClass } from '../lib/table-classes'
 
 
 const LABELS = createLabels({
@@ -248,7 +248,7 @@ function NotificationsPage() {
   return (
     <div className="flex flex-col gap-8">
       <header>
-        <p className="text-sm font-semibold tracking-wide uppercase opacity-70">{labels.eyebrow}</p>
+        <p className={eyebrowClass}>{labels.eyebrow}</p>
         <h1 className={headingPageClass}>{labels.title}</h1>
         <p className="mt-1">{labels.description}</p>
       </header>
@@ -287,7 +287,7 @@ function NotificationsPage() {
 
       {notifications.length === 0 ? (
         <section aria-labelledby="notifications-empty-title" className="rounded-lg border border-input border-l-4 border-l-primary bg-background p-5 shadow-xl">
-          <h2 id="notifications-empty-title" className="text-lg font-semibold">{emptyTitle}</h2>
+          <h2 id="notifications-empty-title" className={headingSectionClass}>{emptyTitle}</h2>
           <p className="mt-1">{labels.emptyDescription}</p>
           <p className="mt-3">
             <Link to="/account" className={buttonVariants({ variant: 'outline', size: 'sm', className: 'h-auto whitespace-normal py-2 text-center' })}>{labels.managePreferences}</Link>

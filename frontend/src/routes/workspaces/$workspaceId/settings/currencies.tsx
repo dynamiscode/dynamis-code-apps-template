@@ -12,6 +12,7 @@ import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { saveWorkspaceCurrencies, workspaceCurrenciesOptions, type WorkspaceCurrenciesView } from '../../../../server/workspace-currencies'
 import { submitWorkspaceCurrenciesForm } from '../../../../server/workspace-currencies-form'
 import type { CurrencySettingRow } from '../../../../server/private-ui-types'
+import { headingPageClass } from '../../../../lib/table-classes'
 
 
 // Legacy currency.settings strings, kept word for word in both locales.
@@ -96,7 +97,7 @@ function CurrencySettingsStatusView({ data }: { data: WorkspaceCurrenciesView })
   if (data.status === 'signed-out') {
     return (
       <main>
-        <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
+        <h1 className={headingPageClass}>{labels.signedOut}</h1>
         <p className="mt-2">
           <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
         </p>
@@ -164,7 +165,7 @@ function CurrencySettingsContent({ routeWorkspaceId }: { routeWorkspaceId: numbe
   if (data.status === 'signed-out') {
     return (
       <main>
-        <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
+        <h1 className={headingPageClass}>{labels.signedOut}</h1>
         <p className="mt-2">
           <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
         </p>
@@ -197,7 +198,7 @@ function CurrencySettingsContent({ routeWorkspaceId }: { routeWorkspaceId: numbe
       ) : null}
 
       <header>
-        <h1 className="text-2xl font-bold">{labels.title}</h1>
+        <h1 className={headingPageClass}>{labels.title}</h1>
         <p className="mt-1 text-sm opacity-80">{labels.subtitle}</p>
         <p className="mt-2">{labels.intro}</p>
       </header>

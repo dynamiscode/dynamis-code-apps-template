@@ -7,7 +7,7 @@ import type {
   SaveWorkspacePaymentMethodResult,
   WorkspacePaymentMethodsContext,
 } from './private-ui-types'
-import { loadPrivateGet, peekAvailable, privateMutation, privateUIFetch } from './private-ui'
+import { fetchAuthed, loadPrivateGet, peekAvailable, privateMutation } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -24,11 +24,9 @@ export const loadWorkspacePaymentMethods = createServerFn({ method: 'GET' }).mid
   .handler(async ({ data, context }): Promise<WorkspacePaymentMethodsLoadResult> => {
     const result = await loadPrivateGet<WorkspacePaymentMethodsContext>(
       () =>
-        privateUIFetch({
+        fetchAuthed(context, {
           path: paymentMethodsPath(data.workspaceId),
           method: 'GET',
-          session: context.session,
-          requestId: context.requestId,
         }),
       {
         onUnauthorized: () => clearSessionCookies(),
@@ -77,13 +75,10 @@ export const checkWorkspacePaymentMethod = createServerFn({ method: 'POST' }).mi
   .validator((input: { workspaceId: number; name: string; id?: string; csrf: string }) => input)
   .handler(async ({ data, context }): Promise<{ available: boolean }> =>
     peekAvailable(() =>
-      privateUIFetch({
+      fetchAuthed(context, {
         path: `${paymentMethodsPath(data.workspaceId)}/check`,
         method: 'POST',
-        session: context.session,
         csrf: data.csrf,
-        origin: context.origin,
-        requestId: context.requestId,
         body: JSON.stringify({ name: data.name, ...(data.id ? { id: data.id } : {}) }),
       }),
       clearSessionCookies,
@@ -95,13 +90,10 @@ export const saveWorkspacePaymentMethod = createServerFn({ method: 'POST' }).mid
   .handler(async ({ data, context }): Promise<WorkspacePaymentMethodOutcome<SaveWorkspacePaymentMethodResult>> => {
     return privateMutation<SaveWorkspacePaymentMethodResult>(
       () =>
-        privateUIFetch({
+        fetchAuthed(context, {
           path: paymentMethodsPath(data.workspaceId),
           method: 'POST',
-          session: context.session,
           csrf: data.csrf,
-          origin: context.origin,
-          requestId: context.requestId,
           body: JSON.stringify(data.body),
         }),
       { onUnauthorized: () => clearSessionCookies() },

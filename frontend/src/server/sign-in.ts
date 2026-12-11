@@ -14,6 +14,7 @@ export const loadSignInContext = createServerFn({ method: 'GET' })
   .handler(async ({ data }): Promise<SignInContext> => {
     setResponseHeader('Cache-Control', 'private, no-store')
     const query = data.returnTo ? `?returnTo=${encodeURIComponent(data.returnTo)}` : ''
+    // Direct privateUIFetch (not fetchAuthed): pre-auth sign-in context read carries no session.
     const response = await privateUIFetch({
       path: `/_internal/ui/v1/auth/sign-in-context${query}`,
       method: 'GET',
@@ -33,6 +34,7 @@ export const signIn = createServerFn({ method: 'POST' })
   .validator((input: { email: string; password: string; returnTo?: string }) => input)
   .handler(async ({ data }): Promise<SignInOutcome> => {
     setResponseHeader('Cache-Control', 'private, no-store')
+    // Direct privateUIFetch (not fetchAuthed): unauthenticated sign-in carries no session/CSRF pair.
     const response = await privateUIFetch({
       path: '/_internal/ui/v1/auth/sign-in',
       method: 'POST',

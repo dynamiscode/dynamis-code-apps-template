@@ -10,6 +10,7 @@ import { createLabels, useLocale, type Locale } from '../../../../lib/locale'
 import { z } from 'zod'
 import { useQueryClient, useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
 import { updateWorkspaceEmailSettings, workspaceEmailSettingsOptions, type WorkspaceEmailSettingsView } from '../../../../server/workspace-email'
+import { headingPageClass } from '../../../../lib/table-classes'
 
 type Provider = 'smtp' | 'resend' | 'postmark'
 
@@ -138,7 +139,7 @@ function WorkspaceEmailSettingsStatusView({ data }: { data: WorkspaceEmailSettin
   if (data.status === 'signed-out') {
     return (
       <main>
-        <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
+        <h1 className={headingPageClass}>{labels.signedOut}</h1>
         <p className="mt-2">
           <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
         </p>
@@ -223,7 +224,7 @@ function WorkspaceEmailSettingsContent({ routeWorkspaceId }: { routeWorkspaceId:
   if (data.status === 'signed-out') {
     return (
       <main>
-        <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
+        <h1 className={headingPageClass}>{labels.signedOut}</h1>
         <p className="mt-2">
           <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
         </p>
@@ -246,7 +247,7 @@ function WorkspaceEmailSettingsContent({ routeWorkspaceId }: { routeWorkspaceId:
   return (
     <div className="flex flex-col gap-8">
       <header>
-        <h1 className="text-2xl font-bold">{labels.title}</h1>
+        <h1 className={headingPageClass}>{labels.title}</h1>
         <p className="mt-1 text-sm opacity-80">{labels.subtitle}{email.workspaceName ? ` · ${email.workspaceName}` : null}{roleLabel ? ` · ${roleLabel}` : null}</p>
       </header>
 

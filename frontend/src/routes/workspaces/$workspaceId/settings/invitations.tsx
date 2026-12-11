@@ -19,6 +19,7 @@ import {
   revokeWorkspaceInvitation,
   type WorkspaceInvitationsView,
 } from '../../../../server/workspace-invitations'
+import { headingPageClass, headingSectionClass } from '../../../../lib/table-classes'
 import type { WorkspaceInvitationItem } from '../../../../server/private-ui-types'
 import { confirmedAction } from '../../../../confirmed-action'
 import { clearInvitationBeforeHydration, readInvitationBeforeHydration } from '../../../../invitation-prehydration'
@@ -455,7 +456,7 @@ function WorkspaceInvitationsContent({ workspaceIdNum }: { workspaceIdNum: numbe
 
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="text-2xl font-bold">{labels.title}</h1>
+      <h1 className={headingPageClass}>{labels.title}</h1>
       {context ? <p className="text-sm opacity-80">{context.workspaceName}</p> : null}
 
       {error ? (
@@ -489,7 +490,7 @@ function WorkspaceInvitationsContent({ workspaceIdNum }: { workspaceIdNum: numbe
       {context?.canCreate ? (
         <section aria-labelledby="invitation-create-title" className="flex flex-col rounded-2xl bg-background shadow-xl">
           <div className="flex flex-col gap-2 p-6 sm:p-8">
-            <h2 id="invitation-create-title" className="text-lg font-semibold">{labels.create}</h2>
+            <h2 id="invitation-create-title" className={headingSectionClass}>{labels.create}</h2>
             {restored ? <p role="status">{labels.restored}</p> : null}
             <form
               className="mt-4 flex flex-col gap-4"
@@ -603,7 +604,7 @@ function WorkspaceInvitationsContent({ workspaceIdNum }: { workspaceIdNum: numbe
       {context?.canRead ? (
         <section aria-labelledby="invitation-list-title" className="flex flex-col rounded-2xl min-w-0 bg-background shadow-xl">
           <div className="flex flex-col gap-2 p-6 sm:p-8">
-            <h2 id="invitation-list-title" className="text-lg font-semibold">{labels.title}</h2>
+            <h2 id="invitation-list-title" className={headingSectionClass}>{labels.title}</h2>
             {context.invitations.length === 0 ? (
               <p className="mt-4">{labels.empty}</p>
             ) : (

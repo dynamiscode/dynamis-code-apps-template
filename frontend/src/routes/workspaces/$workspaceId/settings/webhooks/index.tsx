@@ -18,6 +18,7 @@ import {
   workspaceWebhooksOptions,
   type WorkspaceWebhooksView,
 } from '../../../../../server/webhooks'
+import { headingPageClass, headingSectionClass } from '../../../../../lib/table-classes'
 import { handleWebhookForm } from '../../../../../server/webhooks-form'
 import type { WorkspaceWebhookItem } from '../../../../../server/private-ui-types'
 
@@ -312,7 +313,7 @@ function WorkspaceWebhooksContent({ routeWorkspaceId }: { routeWorkspaceId: numb
 
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="text-2xl font-bold">{labels.title}</h1>
+      <h1 className={headingPageClass}>{labels.title}</h1>
       <p className="text-sm opacity-80">{labels.description}</p>
 
       {context && !context.secretKeyConfigured ? (
@@ -346,7 +347,7 @@ function WorkspaceWebhooksContent({ routeWorkspaceId }: { routeWorkspaceId: numb
       {context?.canCreate ? (
         <section aria-labelledby="webhook-create-title" className="flex flex-col rounded-2xl bg-background shadow-xl">
           <div className="flex flex-col gap-2 p-6 sm:p-8">
-            <h2 id="webhook-create-title" className="text-lg font-semibold">{labels.newWebhook}</h2>
+            <h2 id="webhook-create-title" className={headingSectionClass}>{labels.newWebhook}</h2>
             <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/settings/webhooks/`} className="mt-4 flex flex-col gap-4" noValidate aria-busy={creating} onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}>
               <CsrfHidden token={csrf} />
               <input type="hidden" name="action" value="create" />
@@ -455,7 +456,7 @@ function WorkspaceWebhooksContent({ routeWorkspaceId }: { routeWorkspaceId: numb
 
       {context?.canRead ? (
         <section aria-labelledby="webhooks-registered-title">
-          <h2 id="webhooks-registered-title" className="text-lg font-semibold">{labels.registered}</h2>
+          <h2 id="webhooks-registered-title" className={headingSectionClass}>{labels.registered}</h2>
           {context.webhooks.length === 0 ? (
             <p className="mt-2 text-sm opacity-80">{labels.none}</p>
           ) : (

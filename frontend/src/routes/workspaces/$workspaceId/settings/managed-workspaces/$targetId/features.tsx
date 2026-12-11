@@ -10,6 +10,7 @@ import { useSuspenseQuery } from '@tanstack/react-query'
 import { z } from 'zod'
 import type { ManagedFeaturesContext } from '../../../../../../server/private-ui-types'
 import { loadManagedFeatures, managedFeaturesOptions, setManagedFeatureRestriction, type ManagedFeaturesView } from '../../../../../../server/managed-features'
+import { headingPageClass, headingSectionClass } from '../../../../../../lib/table-classes'
 
 type Labels = Record<string, string>
 
@@ -98,7 +99,7 @@ function ManagedFeaturesStatusView({ data }: { data: ManagedFeaturesView }) {
   const labels = LABELS[locale]
   return (
     <main role="alert">
-      <h1 className="text-2xl font-bold">{labels.invalidTarget}</h1>
+      <h1 className={headingPageClass}>{labels.invalidTarget}</h1>
       <p className="mt-2">{labels.invalidTargetBody}</p>
     </main>
   )
@@ -130,7 +131,7 @@ function ManagedFeaturesContent({ workspaceId, targetId }: { workspaceId: number
   if (data.status === 'signed-out') {
     return (
       <main>
-        <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
+        <h1 className={headingPageClass}>{labels.signedOut}</h1>
         <p className="mt-2">
           <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
         </p>
@@ -143,7 +144,7 @@ function ManagedFeaturesContent({ workspaceId, targetId }: { workspaceId: number
   if (data.status === 'invalid-target' || !context) {
     return (
       <main role="alert">
-        <h1 className="text-2xl font-bold">{labels.invalidTarget}</h1>
+        <h1 className={headingPageClass}>{labels.invalidTarget}</h1>
         <p className="mt-2">{labels.invalidTargetBody}</p>
       </main>
     )
@@ -206,7 +207,7 @@ function ManagedFeaturesContent({ workspaceId, targetId }: { workspaceId: number
 
       {context.features.map((feature) => (
         <section key={feature.name} aria-labelledby={`feature-${feature.name}`}>
-          <h2 id={`feature-${feature.name}`} className="text-lg font-semibold">{featureLabel(feature.name)}</h2>
+          <h2 id={`feature-${feature.name}`} className={headingSectionClass}>{featureLabel(feature.name)}</h2>
           {feature.restricted ? (
             <>
               <p className="mt-1">{labels.blocked}</p>

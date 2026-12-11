@@ -10,7 +10,7 @@ let concurrentUpdate = false
 mock.module('@tanstack/react-start', () => ({ createServerOnlyFn: (handler) => handler }))
 mock.module('@tanstack/react-start/server', () => ({ getCookies: () => cookies }))
 mock.module('./session', () => ({ clearSessionCookies: () => undefined }))
-mock.module('./private-ui', () => ({
+mock.module('./private-ui', () => { const mocked = {
   publicOrigin: 'https://example.test',
   secureCookies: true,
   sessionCookieName: '__Host-session',
@@ -41,7 +41,9 @@ mock.module('./private-ui', () => ({
     if (request.path.endsWith('/scheduling')) return Response.json({ schedulingEnabled: true, canCreateResource: allowed, members: [] })
     return Response.json({ canCreate: allowed, locale: 'en', today: '2026-12-10', currencies: [{ code: 'USD', usable: true }], methods: [{ id: 'cash', name: 'Cash', enabled: true }], categories: [], clientOptions: [], clientPage: 1, clientTotal: 0, detail: { id: 'entry-1', revision: transactionRevision, direction: 'in', amountMinor: 1250, amountFormatted: '$12.50', currency: 'USD', paymentMethod: 'cash', description: 'Original', clientId: '', categoryId: '', note: transactionNote, occurredOn: '2026-12-10', refundOfEntryId: '', voidedAt: '', canUpdate: allowed, canVoid: allowed } })
   },
-}))
+  }
+  mocked.fetchAuthed = (context, input) => mocked.privateUIFetch({ path: input.path, method: input.method, session: context?.session, origin: context?.origin, requestId: context?.requestId, csrf: input.csrf, signal: input.signal, body: input.body === undefined || typeof input.body === 'string' ? input.body : JSON.stringify(input.body) })
+  return mocked })
 
 // Dynamic imports let the native handlers see the mocked request boundary.
 const { handleCatalogCreate } = await import('./catalog-native')

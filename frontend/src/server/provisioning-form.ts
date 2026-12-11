@@ -1,5 +1,5 @@
 import { getCookies } from '@tanstack/react-start/server'
-import { privateUIFetch, publicOrigin, readProblem, sessionCookieName } from './private-ui'
+import { fetchAuthed, publicOrigin, readProblem, sessionCookieName } from './private-ui'
 import type { ShellContext, WorkspaceProvisioningContext } from './private-ui-types'
 
 const escapeHTML = (value: string) => value.replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character] ?? character)
@@ -26,12 +26,12 @@ export async function handleProvisioningForm(request: Request, workspaceId: stri
   }
   const path = `/_internal/ui/v1/workspaces/${id}/settings/provisioning`
   const returnTo = `/workspaces/${id}/settings/provisioning`
-  const shellResponse = await privateUIFetch({ path: `/_internal/ui/v1/shell-context?workspaceId=${id}`, method: 'GET', session: cookies[sessionCookieName] })
+  const shellResponse = await fetchAuthed({ session: cookies[sessionCookieName], origin: undefined, requestId: undefined }, { path: `/_internal/ui/v1/shell-context?workspaceId=${id}`, method: 'GET' })
   const shell: ShellContext | null = shellResponse.ok ? await shellResponse.json() : null
   const locale = shell?.user.locale === 'es' ? 'es' : 'en'
   const text = labels[locale]
   const body = operation === 'revoke' ? { confirm: field('confirm') === 'on' } : operation === 'default-role' ? { roleId: field('role_id') } : {}
-  const response = await privateUIFetch({ path: `${path}/${operation}`, method: 'POST', session: cookies[sessionCookieName], csrf, origin, requestId: request.headers.get('x-request-id') ?? undefined, body: JSON.stringify(body) })
+  const response = await fetchAuthed({ session: cookies[sessionCookieName], origin: origin ?? undefined, requestId: request.headers.get('x-request-id') ?? undefined }, { path: `${path}/${operation}`, method: 'POST', csrf, body: JSON.stringify(body) })
   if (response.status === 401) {
     return new Response(null, { status: 303, headers: { ...headers, Location: `/login?return_to=${encodeURIComponent(returnTo)}` } })
   }
@@ -46,7 +46,7 @@ export async function handleProvisioningForm(request: Request, workspaceId: stri
     const problem = await readProblem(response)
     content = `<div role="alert">${problem?.code === 'confirmation-required' ? text.confirm : text.failed}</div>`
     if (operation === 'default-role' && response.status !== 403) {
-      const currentResponse = await privateUIFetch({ path, method: 'GET', session: cookies[sessionCookieName] })
+      const currentResponse = await fetchAuthed({ session: cookies[sessionCookieName], origin: undefined, requestId: undefined }, { path, method: 'GET' })
       if (currentResponse.ok) {
         const current: WorkspaceProvisioningContext = await currentResponse.json()
         const selected = field('role_id')

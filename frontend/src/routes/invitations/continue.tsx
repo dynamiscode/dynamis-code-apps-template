@@ -7,8 +7,7 @@ import { acceptInvitationContinuation, invitationContinuationOptions } from '../
 import { RoutePending } from '../../lib/route-boundaries'
 import { createLabels, useLocale, type Locale } from '../../lib/locale'
 import { loginReturnTo, throwSignedOut } from '../../lib/auth-redirects'
-import { StatePage } from '../../lib/state-page'
-import { headingPageClass } from '../../lib/table-classes'
+import { CardShell, StatePage } from '../../lib/state-page'
 
 
 // Legacy continuation strings, kept word for word in both locales.
@@ -110,21 +109,14 @@ function InvitationContinuationPage() {
 
   if (notice) {
     return (
-      <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-        <section aria-labelledby="invitation-heading" className="rounded-2xl bg-background shadow-xl">
-          <div className="flex flex-col gap-2 p-6 sm:p-8">
-            <h1 id="invitation-heading" className={headingPageClass}>
-              {labels.joined}
-            </h1>
+      <CardShell headingId="invitation-heading" title={labels.joined}>
             <p className="mt-2">{labels.notificationFailed}</p>
             <p className="mt-4">
               <Link className={buttonVariants()} to="/workspaces/$workspaceId" params={{ workspaceId: String(notice) }}>
                 {labels.openWorkspace}
               </Link>
             </p>
-          </div>
-        </section>
-      </div>
+      </CardShell>
     )
   }
 
@@ -166,12 +158,7 @@ function InvitationContinuationPage() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-      <section aria-labelledby="invitation-heading" className="rounded-2xl bg-background shadow-xl">
-        <div className="flex flex-col gap-2 p-6 sm:p-8">
-          <h1 id="invitation-heading" className={headingPageClass}>
-            {labels.title}
-          </h1>
+    <CardShell headingId="invitation-heading" title={labels.title}>
           <p className="mt-2">
             {labels.invitedAs} {roleLabel} {labels.toWorkspace} {offer.workspaceName}.
           </p>
@@ -197,9 +184,7 @@ function InvitationContinuationPage() {
               {labels.verifyExisting}
             </Link>
           </p>
-        </div>
-      </section>
-    </div>
+    </CardShell>
   )
 }
 

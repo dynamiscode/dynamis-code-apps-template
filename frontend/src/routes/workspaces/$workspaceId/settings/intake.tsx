@@ -15,6 +15,7 @@ import {
   type IntakeSettingsAction,
   type IntakeSettingsView,
 } from '../../../../server/intake-settings'
+import { headingPageClass, headingSectionClass } from '../../../../lib/table-classes'
 import { handleIntakeSettingsForm } from '../../../../server/intake-settings-form'
 import type { IntakeSettingsContext, IntakeSettingsRequest } from '../../../../server/private-ui-types'
 
@@ -127,7 +128,7 @@ function IntakeSettingsStatusView({ data }: { data: IntakeSettingsView }) {
   if (data.status === 'signed-out') {
     return (
       <main>
-        <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
+        <h1 className={headingPageClass}>{labels.signedOut}</h1>
         <p className="mt-2">
           <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
         </p>
@@ -140,7 +141,7 @@ function IntakeSettingsStatusView({ data }: { data: IntakeSettingsView }) {
   if (data.status === 'unavailable') {
     return (
       <main role="alert">
-        <h1 className="text-2xl font-bold">{labels.title}</h1>
+        <h1 className={headingPageClass}>{labels.title}</h1>
         <p className="mt-2">{labels.unavailable}</p>
       </main>
     )
@@ -179,7 +180,7 @@ function IntakeSettingsContent({ routeWorkspaceId }: { routeWorkspaceId: number 
   if (data.status === 'signed-out') {
     return (
       <main>
-        <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
+        <h1 className={headingPageClass}>{labels.signedOut}</h1>
         <p className="mt-2">
           <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
         </p>
@@ -192,7 +193,7 @@ function IntakeSettingsContent({ routeWorkspaceId }: { routeWorkspaceId: number 
   if (data.status === 'unavailable' || !context) {
     return (
       <main role="alert">
-        <h1 className="text-2xl font-bold">{labels.title}</h1>
+        <h1 className={headingPageClass}>{labels.title}</h1>
         <p className="mt-2">{labels.unavailable}</p>
       </main>
     )
@@ -252,7 +253,7 @@ function IntakeSettingsContent({ routeWorkspaceId }: { routeWorkspaceId: number 
   return (
     <div className="flex flex-col gap-8">
       <header>
-        <h1 className="text-2xl font-bold">{labels.title}</h1>
+        <h1 className={headingPageClass}>{labels.title}</h1>
         <p className="mt-1 text-sm opacity-80">{labels.subtitle}</p>
       </header>
 
@@ -264,7 +265,7 @@ function IntakeSettingsContent({ routeWorkspaceId }: { routeWorkspaceId: number 
 
       <section aria-labelledby="intake-readiness-title" className="flex flex-col rounded-2xl bg-background shadow-xl">
         <div className="flex flex-col gap-2 p-6 sm:p-8">
-          <h2 id="intake-readiness-title" className="text-lg font-semibold">{labels.readiness}</h2>
+          <h2 id="intake-readiness-title" className={headingSectionClass}>{labels.readiness}</h2>
           {saved ? (
             <Alert variant="success" role="status" className="mt-4"><span>{labels.saved}</span></Alert>
           ) : null}
@@ -286,7 +287,7 @@ function IntakeSettingsContent({ routeWorkspaceId }: { routeWorkspaceId: number 
 
       <section aria-labelledby="intake-share-title" className="flex flex-col rounded-2xl bg-background shadow-xl">
         <div className="flex flex-col gap-2 p-6 sm:p-8">
-          <h2 id="intake-share-title" className="text-lg font-semibold">{labels.share}</h2>
+          <h2 id="intake-share-title" className={headingSectionClass}>{labels.share}</h2>
           {context.publicLink ? (
             <>
               <p className="mt-4">{labels.copy}</p>
@@ -322,7 +323,7 @@ function IntakeSettingsContent({ routeWorkspaceId }: { routeWorkspaceId: number 
 
       <section aria-labelledby="intake-consent-title" className="flex flex-col rounded-2xl bg-background shadow-xl">
         <div className="flex flex-col gap-2 p-6 sm:p-8">
-          <h2 id="intake-consent-title" className="text-lg font-semibold">{labels.consent}</h2>
+          <h2 id="intake-consent-title" className={headingSectionClass}>{labels.consent}</h2>
           <form id="intake-settings-form" method="post" onSubmit={(event) => { event.preventDefault(); void consentForm.handleSubmit() }} aria-busy={busyAction === 'consent'} className="mt-4">
             <CsrfHidden token={csrfToken} />
             <input type="hidden" name="locale" value={locale} />
@@ -425,7 +426,7 @@ function IntakeSettingsContent({ routeWorkspaceId }: { routeWorkspaceId: number 
 
       <section aria-labelledby="intake-delivery-title" className="flex flex-col rounded-2xl bg-background shadow-xl">
         <div className="flex flex-col gap-2 p-6 sm:p-8">
-          <h2 id="intake-delivery-title" className="text-lg font-semibold">{labels.delivery}</h2>
+          <h2 id="intake-delivery-title" className={headingSectionClass}>{labels.delivery}</h2>
           <p className="mt-4">{labels.deliveryHelp}</p>
           <div className="mt-4 flex flex-wrap gap-3">
             <Link className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} to="/workspaces/$workspaceId/settings/email" params={{ workspaceId: String(workspaceId) }}>{labels.emailSettings}</Link>

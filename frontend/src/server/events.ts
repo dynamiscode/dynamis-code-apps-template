@@ -4,6 +4,7 @@ import { privateUIFetch, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export const proxyEvents = createServerOnlyFn(async (request: Request, path: string): Promise<Response> => {
+  // Direct privateUIFetch (not fetchAuthed): SSE stream proxy forwards lastEventId + request signal; fetchAuthed has no lastEventId field.
   const response = await privateUIFetch({
     path: `${path}${new URL(request.url).search}`,
     method: 'GET',

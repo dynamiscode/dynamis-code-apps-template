@@ -4,6 +4,7 @@ import { DeniedScreen } from '../../../../lib/status-screen'
 import { createLabels, useLocale, type Locale } from '../../../../lib/locale'
 import { useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
 import { workspaceSettingsOptions, type WorkspaceSettingsView } from '../../../../server/workspace-settings'
+import { headingPageClass, headingSectionClass } from '../../../../lib/table-classes'
 
 type Feature = 'clients' | 'transactions' | 'files'
 
@@ -163,7 +164,7 @@ function WorkspaceSettingsStatusView({ data }: { data: WorkspaceSettingsView }) 
   if (data.status === 'signed-out') {
     return (
       <main>
-        <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
+        <h1 className={headingPageClass}>{labels.signedOut}</h1>
         <p className="mt-2">
           <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
         </p>
@@ -191,7 +192,7 @@ function WorkspaceSettingsContent({ workspaceIdNum }: { workspaceIdNum: number }
   if (data.status === 'signed-out') {
     return (
       <main>
-        <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
+        <h1 className={headingPageClass}>{labels.signedOut}</h1>
         <p className="mt-2">
           <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
         </p>
@@ -220,7 +221,7 @@ function WorkspaceSettingsContent({ workspaceIdNum }: { workspaceIdNum: number }
   return (
     <div className="flex flex-col gap-8">
       <header>
-        <h1 className="text-2xl font-bold">{labels.title}</h1>
+        <h1 className={headingPageClass}>{labels.title}</h1>
         <p className="mt-1 text-sm opacity-80">
           {landing.workspaceName}
           {roleLabel ? ` · ${roleLabel}` : null}
@@ -232,7 +233,7 @@ function WorkspaceSettingsContent({ workspaceIdNum }: { workspaceIdNum: number }
       ) : (
         groups.map((group) => (
           <section key={group.key} aria-labelledby={`settings-${group.key}`}>
-            <h2 id={`settings-${group.key}`} className="text-lg font-semibold">{labels[group.key]}</h2>
+            <h2 id={`settings-${group.key}`} className={headingSectionClass}>{labels[group.key]}</h2>
             <nav aria-label={labels[group.key]} className="mt-2">
               <ul className="flex flex-col [&_a]:block [&_a]:rounded-lg [&_a]:px-4 [&_a]:py-2 [&_a:hover]:bg-muted [&_a:focus-visible]:outline [&_a:focus-visible]:outline-2 w-full max-w-md rounded-2xl bg-background p-2">
                 {group.sections.map((section) => {

@@ -6,8 +6,7 @@ import { buttonVariants } from '../../../components/ui/button'
 import { busyFormOptions, useAppForm } from '../../../lib/app-form'
 import { completeInvitationProof, invitationProofOptions } from '../../../server/invitation-proof'
 import { RoutePending } from '../../../lib/route-boundaries'
-import { StatePage } from '../../../lib/state-page'
-import { headingPageClass } from '../../../lib/table-classes'
+import { CardShell, StatePage } from '../../../lib/state-page'
 
 const unavailableMessage =
   'This invitation link is unavailable. It may have expired, been revoked, or already been used. The inviter\'s authority or the offered roles may also have changed. Ask the inviter to review the access and send a new invitation.'
@@ -97,31 +96,19 @@ function ProofForm({ email }: { email: string }) {
 
   if (notice) {
     return (
-      <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-        <section aria-labelledby="invitation-heading" className="rounded-2xl bg-background shadow-xl">
-          <div className="flex flex-col gap-2 p-6 sm:p-8">
-            <h1 id="invitation-heading" className={headingPageClass}>
-              You joined the workspace
-            </h1>
+      <CardShell headingId="invitation-heading" title="You joined the workspace">
             <p className="mt-2">Your access is active, but a membership notification could not be delivered. Tell the workspace owner.</p>
             <p className="mt-4">
               <Link className={buttonVariants()} to="/">
                 Open workspace
               </Link>
             </p>
-          </div>
-        </section>
-      </div>
+      </CardShell>
     )
   }
 
   return (
-    <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-      <section aria-labelledby="invitation-heading" className="rounded-2xl bg-background shadow-xl">
-        <div className="flex flex-col gap-2 p-6 sm:p-8">
-          <h1 id="invitation-heading" className={headingPageClass}>
-            Create account and accept
-          </h1>
+    <CardShell headingId="invitation-heading" title="Create account and accept">
           {email ? <p className="mt-2">Invitation email: {email}</p> : null}
 
           {formError ? (
@@ -162,8 +149,6 @@ function ProofForm({ email }: { email: string }) {
               Sign in, then accept
             </Link>
           </p>
-        </div>
-      </section>
-    </div>
+    </CardShell>
   )
 }

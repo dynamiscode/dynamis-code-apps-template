@@ -8,6 +8,7 @@ import { z } from 'zod'
 import type { ManagementPreset } from '../../../../../../server/private-ui-types'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { managementPresetsOptions, type ManagementPresetsView } from '../../../../../../server/management-presets'
+import { headingPageClass, headingSectionClass } from '../../../../../../lib/table-classes'
 
 
 const LABELS = createLabels({
@@ -155,7 +156,7 @@ function ManagementPresetsStatusView({ data }: { data: ManagementPresetsView }) 
   if (data.status === 'signed-out') {
     return (
       <main>
-        <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
+        <h1 className={headingPageClass}>{labels.signedOut}</h1>
         <p className="mt-2">
           <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
         </p>
@@ -181,7 +182,7 @@ function ManagementPresetsContent({ routeWorkspaceId, preset }: { routeWorkspace
   if (data.status === 'signed-out') {
     return (
       <main>
-        <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
+        <h1 className={headingPageClass}>{labels.signedOut}</h1>
         <p className="mt-2">
           <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
         </p>
@@ -225,7 +226,7 @@ function ManagementPresetsContent({ routeWorkspaceId, preset }: { routeWorkspace
       ) : null}
 
       <section aria-labelledby="presets-list-title">
-        <h2 id="presets-list-title" className="text-lg font-semibold">{labels.savedTitle}</h2>
+        <h2 id="presets-list-title" className={headingSectionClass}>{labels.savedTitle}</h2>
         {context.presets.length === 0 ? (
           <p className="mt-2 text-sm opacity-80">{labels.empty}</p>
         ) : (

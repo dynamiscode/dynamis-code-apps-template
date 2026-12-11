@@ -5,7 +5,7 @@ import { Alert } from '../../../components/ui/alert'
 import { busyFormOptions, useAppForm } from '../../../lib/app-form'
 import { completeManagedInvitationProof, managedInvitationProofOptions } from '../../../server/managed-invitation-proof'
 import { RoutePending } from '../../../lib/route-boundaries'
-import { StatePage } from '../../../lib/state-page'
+import { CardShell, StatePage } from '../../../lib/state-page'
 import { loginReturnTo } from '../../../lib/auth-redirects'
 import { headingPageClass } from '../../../lib/table-classes'
 
@@ -95,12 +95,7 @@ function ProofForm({ email }: { email: string }) {
   }
 
   return (
-    <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-      <section aria-labelledby="managed-invitation-heading" className="rounded-2xl bg-background shadow-xl">
-        <div className="flex flex-col gap-2 p-6 sm:p-8">
-          <h1 id="managed-invitation-heading" className={headingPageClass}>
-            Create account
-          </h1>
+    <CardShell headingId="managed-invitation-heading" title="Create account">
           {email ? <p className="mt-2">Invitation email: {email}</p> : null}
 
           {formError ? (
@@ -134,8 +129,6 @@ function ProofForm({ email }: { email: string }) {
               Create account
             </form.SubmitButton>
           </form>
-        </div>
-      </section>
-    </div>
+    </CardShell>
   )
 }

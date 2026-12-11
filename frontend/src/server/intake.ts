@@ -16,6 +16,7 @@ export const loadPublicIntake = createServerFn({ method: 'POST' })
     // Checking never mutates and the caller is this server (the document
     // request that runs the loader may carry no Origin); fall back to the
     // configured public origin the Go middleware expects.
+    // Direct privateUIFetch (not fetchAuthed): unauthenticated peek carries no session/CSRF pair.
     const response = await privateUIFetch({
       path: '/_internal/ui/v1/intake/check',
       method: 'POST',
@@ -67,6 +68,7 @@ export const submitPublicIntake = createServerFn({ method: 'POST' })
   .validator((input: PublicIntakeSubmitRequest) => input)
   .handler(async ({ data }): Promise<SubmitPublicIntakeOutcome> => {
     setResponseHeader('Cache-Control', 'private, no-store')
+    // Direct privateUIFetch (not fetchAuthed): unauthenticated submit carries no session/CSRF pair.
     const response = await privateUIFetch({
       path: '/_internal/ui/v1/intake/submit',
       method: 'POST',
@@ -128,11 +130,13 @@ export const handlePublicIntakeNative = createServerOnlyFn(async (request: Reque
   const text = (key: string) => { const value = form.get(key); return typeof value === 'string' ? value : '' }
   const origin = requestOrigin ?? publicOrigin
   const requestId = request.headers.get('x-request-id') ?? undefined
+  // Direct privateUIFetch (not fetchAuthed): unauthenticated peek carries no session/CSRF pair.
   const check = await privateUIFetch({ path: '/_internal/ui/v1/intake/check', method: 'POST', unauthenticated: true, origin, requestId, body: JSON.stringify({ token }) }).catch(() => undefined)
   if (!check?.ok) return unavailable()
   const status = (await check.json().catch(() => null)) as PublicIntakeStatus | null
   if (!status?.available) return unavailable()
   const values = { name: text('name'), phone: text('phone'), email: text('email'), notes: text('notes'), website: text('website'), consent: text('consent') === 'on' }
+  // Direct privateUIFetch (not fetchAuthed): unauthenticated submit carries no session/CSRF pair.
   const response = await privateUIFetch({
     path: '/_internal/ui/v1/intake/submit', method: 'POST', unauthenticated: true, origin, requestId,
     body: JSON.stringify({ token, name: values.name, phone: values.phone, email: values.email, notes: values.notes, consent: values.consent, website: values.website }),

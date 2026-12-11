@@ -13,6 +13,7 @@ import {
   workspacePaymentMethodsOptions,
   type WorkspacePaymentMethodsView,
 } from '../../../../../server/payment-methods'
+import { headingPageClass, headingSectionClass } from '../../../../../lib/table-classes'
 import { handlePaymentMethodForm } from '../../../../../server/payment-methods-form'
 import type { WorkspacePaymentMethod } from '../../../../../server/private-ui-types'
 
@@ -204,7 +205,7 @@ function WorkspacePaymentMethodsContent({ workspaceIdNum, loaderData }: { worksp
 
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="text-2xl font-bold">{labels.title}</h1>
+      <h1 className={headingPageClass}>{labels.title}</h1>
       <p className="text-sm opacity-80">{labels.help}</p>
 
       {saved ? (
@@ -222,7 +223,7 @@ function WorkspacePaymentMethodsContent({ workspaceIdNum, loaderData }: { worksp
       {context?.canCreate ? (
         <section aria-labelledby="payment-method-create-title" className="flex flex-col rounded-2xl bg-background shadow-xl">
           <div className="flex flex-col gap-2 p-6 sm:p-8">
-            <h2 id="payment-method-create-title" className="text-lg font-semibold">{labels.add}</h2>
+            <h2 id="payment-method-create-title" className={headingSectionClass}>{labels.add}</h2>
             <form method="post" className="mt-4 flex flex-col gap-4" noValidate aria-busy={savingCreate} onSubmit={(event) => { event.preventDefault(); void createForm.handleSubmit() }}>
               <CsrfHidden token={csrf} />
               <input type="hidden" name="action" value="create" />
@@ -282,7 +283,7 @@ function WorkspacePaymentMethodsContent({ workspaceIdNum, loaderData }: { worksp
 
       {context?.canRead ? (
         <section aria-labelledby="payment-methods-title">
-          <h2 id="payment-methods-title" className="text-lg font-semibold">{labels.title}</h2>
+          <h2 id="payment-methods-title" className={headingSectionClass}>{labels.title}</h2>
           <ul className="mt-4 flex list-none flex-col gap-4 p-0">
             {context.methods.map((method, index) => {
               const label = methodLabel(method)

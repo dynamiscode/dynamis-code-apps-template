@@ -20,6 +20,8 @@ import {
   updateWorkspaceCatalogPrice,
   workspaceCatalogOptions,
 } from '../../../server/catalog'
+import { headingPageClass, headingSectionClass } from '../../../lib/table-classes'
+import { EmptyState } from '../../../lib/empty-state'
 import { handleCatalogMutation } from '../../../server/catalog-native'
 import {
   columnFilteringFeature,
@@ -635,7 +637,7 @@ function CatalogDeniedView() {
   const labels = LABELS[locale]
   return (
     <main role="alert">
-      <h1 className="text-2xl font-bold">{labels.denied}</h1>
+      <h1 className={headingPageClass}>{labels.denied}</h1>
       <p className="mt-2">{labels.deniedBody}</p>
     </main>
   )
@@ -1041,7 +1043,7 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
   if (data.status === 'denied') {
     return (
       <main role="alert">
-        <h1 className="text-2xl font-bold">{labels.denied}</h1>
+        <h1 className={headingPageClass}>{labels.denied}</h1>
         <p className="mt-2">{labels.deniedBody}</p>
       </main>
     )
@@ -1226,7 +1228,7 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
       ) : null}
 
       <div className="feature-list-heading flex flex-wrap items-start justify-between gap-3">
-        <h1 className="text-2xl font-bold">{search.entry && detailEntry ? detailEntry.name : labels.title}</h1>
+        <h1 className={headingPageClass}>{search.entry && detailEntry ? detailEntry.name : labels.title}</h1>
         {!search.entry && canCreate && context?.canRead ? (
           <a className={buttonVariants({ className: "min-h-11" })} href={`${basePath}?create=true`}>{labels.create}</a>
         ) : null}
@@ -1242,7 +1244,7 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
       {context?.canRead && !search.entry && allEntries.length > 0 ? (
         <section aria-labelledby="catalog-summary-title" className="rounded-lg border bg-card text-card-foreground shadow-xl">
           <div className="p-6 sm:p-8">
-            <h2 id="catalog-summary-title" className="text-lg font-semibold">{labels.summary}</h2>
+            <h2 id="catalog-summary-title" className={headingSectionClass}>{labels.summary}</h2>
             <dl className="mt-4 grid gap-4 sm:grid-cols-2">
               <div>
                 <dt className="font-medium">{labels.summaryEntries}</dt>
@@ -1291,7 +1293,7 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
       {canCreate && (search.create === 'true' || !context?.canRead) && !search.entry ? (
         <section aria-labelledby="catalog-create-title" className="rounded-lg border bg-card text-card-foreground shadow-xl">
           <div className="p-6 sm:p-8">
-            <h2 id="catalog-create-title" className="text-lg font-semibold">{labels.create}</h2>
+            <h2 id="catalog-create-title" className={headingSectionClass}>{labels.create}</h2>
             <CreateEntryForm
               labels={labels} currencies={currencies} csrf={csrf} locale={locale} basePath={basePath}
               busy={busy !== null} canRead={Boolean(context?.canRead)} onSubmit={onCreate}
@@ -1334,15 +1336,13 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
       ) : null}
 
       {context?.canRead && !search.entry && allEntries.length === 0 && !includeArchived ? (
-        <section className="flex min-h-64 flex-col items-center justify-center gap-4 px-4 text-center">
-          <h2 className="text-xl font-semibold">{labels.emptyTitle}</h2>
-          <p>{labels.emptyDescription}</p>
+        <EmptyState as="section" className="flex min-h-64 flex-col items-center justify-center gap-4 px-4 text-center" title={labels.emptyTitle} description={labels.emptyDescription}>
           {canCreate ? (
             <a className={buttonVariants({ className: "min-h-11" })} href={`${basePath}?create=true`}>{labels.create}</a>
           ) : null}
-        </section>
+        </EmptyState>
       ) : context?.canRead && !search.entry && visible.length === 0 ? (
-        <p role="status" className="text-sm opacity-80">{includeArchived ? labels.emptyArchived : labels.empty}</p>
+        <EmptyState as="p" role="status" className="text-sm opacity-80" description={includeArchived ? labels.emptyArchived : labels.empty} />
       ) : null}
 
       {context?.canRead && !search.entry && visible.length > 0 ? (
@@ -1448,7 +1448,7 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
 
       {detailEntry ? (
         <article className="rounded-lg border bg-card text-card-foreground p-4 shadow-xl sm:p-6">
-          <h2 className="text-lg font-semibold">{labels.entryDetails}</h2>
+          <h2 className={headingSectionClass}>{labels.entryDetails}</h2>
           <div className="mt-2 flex flex-wrap items-center gap-2">
             {detailEntry.archived ? <span className={badgeVariants({  })}>{labels.archived}</span> : null}
             <p className="text-sm">{labels.durationLabel}: {durationText(detailEntry)}</p>

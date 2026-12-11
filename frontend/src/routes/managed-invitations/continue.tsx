@@ -13,8 +13,8 @@ import type { ManagedContinuationOffer } from '../../server/private-ui-types'
 import { RoutePending } from '../../lib/route-boundaries'
 import { createLabels, useLocale, type Locale } from '../../lib/locale'
 import { loginReturnTo, throwSignedOut } from '../../lib/auth-redirects'
-import { StatePage } from '../../lib/state-page'
-import { headingPageClass } from '../../lib/table-classes'
+import { CardShell, StatePage } from '../../lib/state-page'
+import { headingSectionClass } from '../../lib/table-classes'
 
 type PresetLimit = { action: string; value?: number }
 
@@ -210,21 +210,14 @@ function ManagedInvitationContinuationPage() {
 
   if (data.status === 'identity-required') {
     return (
-      <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-        <section aria-labelledby="managed-heading" className="rounded-2xl bg-background shadow-xl">
-          <div className="flex flex-col gap-2 p-6 sm:p-8">
-            <h1 id="managed-heading" className={headingPageClass}>
-              {labels.title}
-            </h1>
+      <CardShell headingId="managed-heading" title={labels.title}>
             <p className="mt-2">{labels.identityRequired}</p>
             <p className="mt-4">
               <Link className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} to="/account">
                 {labels.verifyAccount}
               </Link>
             </p>
-          </div>
-        </section>
-      </div>
+      </CardShell>
     )
   }
 
@@ -260,12 +253,7 @@ function ManagedInvitationContinuationPage() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-      <section aria-labelledby="managed-heading" className="rounded-2xl bg-background shadow-xl">
-        <div className="flex flex-col gap-2 p-6 sm:p-8">
-          <h1 id="managed-heading" className={headingPageClass}>
-            {labels.title}
-          </h1>
+    <CardShell headingId="managed-heading" title={labels.title}>
           <p className="mt-2">
             {labels.offeredBy} {offer.managingWorkspaceName}.
           </p>
@@ -322,9 +310,7 @@ function ManagedInvitationContinuationPage() {
               </Button>
             </div>
           </form>
-        </div>
-      </section>
-    </div>
+    </CardShell>
   )
 }
 
@@ -335,7 +321,7 @@ function GrantsSummary({ offer, labels }: { offer: ManagedContinuationOffer; lab
     (!grants.limits?.exercise && !grants.limits?.delegate && !grants.features?.exercise && !grants.features?.delegate && !grants.connections?.exercise && !grants.connections?.delegate)
   return (
     <div className="mt-4">
-      <h2 className="text-lg font-semibold">{labels.grants}</h2>
+      <h2 className={headingSectionClass}>{labels.grants}</h2>
       {empty ? (
         <p className="mt-1">{labels.grantsNone}</p>
       ) : (
@@ -385,7 +371,7 @@ function PresetSummary({ offer, labels }: { offer: ManagedContinuationOffer; lab
   const features = Object.entries(controls.features ?? {})
   return (
     <section aria-label={labels.presetTitle} className="mt-4">
-      <h2 className="text-lg font-semibold">{labels.presetTitle}</h2>
+      <h2 className={headingSectionClass}>{labels.presetTitle}</h2>
       <h3 className="mt-2 font-medium">{labels.presetLimits}</h3>
       <ul className="mt-1 list-disc pl-5">
         <PresetLimitRow label={labels.descendants} limit={controls.descendants as PresetLimit | undefined} labels={labels} />

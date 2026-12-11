@@ -6,6 +6,7 @@ import { useSuspenseQuery } from '@tanstack/react-query'
 import { tableFeatures, useTable, type ColumnDef } from '@tanstack/react-table'
 import { webhookDeliveriesOptions, type WebhookDeliveriesView } from '../../../../../../server/webhook-deliveries'
 import type { WebhookDeliveriesContext } from '../../../../../../server/private-ui-types'
+import { headingPageClass } from '../../../../../../lib/table-classes'
 
 type WebhookDelivery = WebhookDeliveriesContext['deliveries'][number]
 
@@ -125,7 +126,7 @@ function WebhookDeliveriesStatusView({ data, workspaceIdParam }: { data: Webhook
   if (data.status === 'signed-out') {
     return (
       <main>
-        <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
+        <h1 className={headingPageClass}>{labels.signedOut}</h1>
         <p className="mt-2"><Link className="cursor-pointer underline" to="/">{labels.home}</Link></p>
       </main>
     )
@@ -141,7 +142,7 @@ function WebhookDeliveriesStatusView({ data, workspaceIdParam }: { data: Webhook
     const notFound = data.status === 'not-found'
     return (
       <main>
-        <h1 className="text-2xl font-bold">{notFound ? labels.notFound : labels.invalid}</h1>
+        <h1 className={headingPageClass}>{notFound ? labels.notFound : labels.invalid}</h1>
         <p className="mt-2">{notFound ? labels.notFoundBody : labels.invalidBody}</p>
         <p className="mt-2"><Link className="cursor-pointer underline" to="/workspaces/$workspaceId/settings/webhooks" params={{ workspaceId: workspaceIdParam }}>{labels.back}</Link></p>
       </main>
@@ -212,7 +213,7 @@ function WebhookDeliveriesContent({ workspaceId, webhookId, workspaceIdParam }: 
   if (data.status === 'signed-out') {
     return (
       <main>
-        <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
+        <h1 className={headingPageClass}>{labels.signedOut}</h1>
         <p className="mt-2"><Link className="cursor-pointer underline" to="/">{labels.home}</Link></p>
       </main>
     )
@@ -228,7 +229,7 @@ function WebhookDeliveriesContent({ workspaceId, webhookId, workspaceIdParam }: 
     const notFound = data.status === 'not-found'
     return (
       <main>
-        <h1 className="text-2xl font-bold">{notFound ? labels.notFound : labels.invalid}</h1>
+        <h1 className={headingPageClass}>{notFound ? labels.notFound : labels.invalid}</h1>
         <p className="mt-2">{notFound ? labels.notFoundBody : labels.invalidBody}</p>
         <p className="mt-2"><Link className="cursor-pointer underline" to="/workspaces/$workspaceId/settings/webhooks" params={{ workspaceId: params.workspaceId }}>{labels.back}</Link></p>
       </main>

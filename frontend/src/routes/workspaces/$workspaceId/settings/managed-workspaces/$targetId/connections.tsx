@@ -17,6 +17,7 @@ import {
   removeManagedConnection,
   type ManagedConnectionsView,
 } from '../../../../../../server/managed-connections'
+import { headingPageClass, headingSectionClass } from '../../../../../../lib/table-classes'
 
 type Review = '' | 'apply' | 'remove'
 type Labels = Record<string, string>
@@ -207,7 +208,7 @@ function ManagedConnectionsContent({ workspaceId, targetId }: { workspaceId: num
   if (data.status === 'signed-out') {
     return (
       <main>
-        <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
+        <h1 className={headingPageClass}>{labels.signedOut}</h1>
         <p className="mt-2">
           <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
         </p>
@@ -278,12 +279,12 @@ function ManagedConnectionsContent({ workspaceId, targetId }: { workspaceId: num
       ) : null}
 
       <section>
-        <h2 className="text-lg font-semibold">{labels.effective}</h2>
+        <h2 className={headingSectionClass}>{labels.effective}</h2>
         {summary(view.effective)}
       </section>
 
       <section>
-        <h2 className="text-lg font-semibold">{labels.applied}</h2>
+        <h2 className={headingSectionClass}>{labels.applied}</h2>
         {view.applied ? summary(view.applied) : <p className="mt-2">{labels.unconfigured}</p>}
       </section>
 
@@ -299,7 +300,7 @@ function ManagedConnectionsContent({ workspaceId, targetId }: { workspaceId: num
       ) : null}
 
       <section>
-        <h2 className="text-lg font-semibold">{labels.source}</h2>
+        <h2 className={headingSectionClass}>{labels.source}</h2>
         {summary(view.source)}
       </section>
 
@@ -325,7 +326,7 @@ function ManagedConnectionsContent({ workspaceId, targetId }: { workspaceId: num
 
       {review === 'apply' ? (
         <section ref={reviewRef} tabIndex={-1} aria-labelledby="connection-review-apply-title" className="outline-none">
-          <h2 id="connection-review-apply-title" className="text-lg font-semibold">{labels.reviewApply}</h2>
+          <h2 id="connection-review-apply-title" className={headingSectionClass}>{labels.reviewApply}</h2>
           {summary(view.afterApply)}
           <form method="post" onSubmit={(event) => { event.preventDefault(); void applyForm.handleSubmit() }} aria-busy={applying} className="mt-4 flex flex-wrap gap-2">
             <CsrfHidden token={data.csrf ?? ''} />
@@ -338,7 +339,7 @@ function ManagedConnectionsContent({ workspaceId, targetId }: { workspaceId: num
         </section>
       ) : review === 'remove' ? (
         <section ref={reviewRef} tabIndex={-1} aria-labelledby="connection-review-remove-title" className="outline-none">
-          <h2 id="connection-review-remove-title" className="text-lg font-semibold">{labels.reviewRemove}</h2>
+          <h2 id="connection-review-remove-title" className={headingSectionClass}>{labels.reviewRemove}</h2>
           <p className="mt-2">{labels.fallback}</p>
           {summary(view.afterRemoval)}
           {!view.afterRemoval.configured ? (

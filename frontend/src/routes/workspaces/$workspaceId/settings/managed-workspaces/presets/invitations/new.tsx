@@ -12,6 +12,7 @@ import type { PresetAction, PresetControls, PresetInvitationPreset } from '../..
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { presetInvitationOptions, reviewPresetInvitation, sendPresetInvitation, type PresetInvitationView, type PresetProblem } from '../../../../../../../server/preset-invitations'
 import { z } from 'zod'
+import { headingPageClass, headingSectionClass } from '../../../../../../../lib/table-classes'
 
 type ActionChoice = '' | PresetAction
 type LimitKey = 'descendants' | 'memberships' | 'clients' | 'retainedBytes'
@@ -122,7 +123,7 @@ function PresetInvitationStatusView({ data }: { data: PresetInvitationView }) {
   if (data.status === 'signed-out') {
     return (
       <main>
-        <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
+        <h1 className={headingPageClass}>{labels.signedOut}</h1>
         <p className="mt-2"><Link className="cursor-pointer underline" to="/">{labels.home}</Link></p>
       </main>
     )
@@ -270,7 +271,7 @@ function PresetInvitationContent({ routeWorkspaceId }: { routeWorkspaceId: numbe
   if (data.status === 'signed-out') {
     return (
       <main>
-        <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
+        <h1 className={headingPageClass}>{labels.signedOut}</h1>
         <p className="mt-2"><Link className="cursor-pointer underline" to="/">{labels.home}</Link></p>
       </main>
     )
@@ -292,7 +293,7 @@ function PresetInvitationContent({ routeWorkspaceId }: { routeWorkspaceId: numbe
   return (
     <div className="flex flex-col gap-8">
       <header>
-        <h1 ref={headingRef} tabIndex={-1} className="text-2xl font-bold">{labels.title}</h1>
+        <h1 ref={headingRef} tabIndex={-1} className={headingPageClass}>{labels.title}</h1>
         <p className="mt-1 text-sm opacity-80">{context.workspaceName} · {labels.subtitle}</p>
       </header>
 
@@ -306,7 +307,7 @@ function PresetInvitationContent({ routeWorkspaceId }: { routeWorkspaceId: numbe
 
       {sent ? (
         <div className="flex flex-col gap-3">
-          <h2 ref={sentRef} tabIndex={-1} className="text-lg font-semibold">{labels.linkReady}</h2>
+          <h2 ref={sentRef} tabIndex={-1} className={headingSectionClass}>{labels.linkReady}</h2>
           {sent.deliveryWarning ? <Alert variant="warning" role="alert" ><span>{sent.deliveryWarning}</span></Alert> : null}
           <label htmlFor="preset-invitation-link">{labels.copyLink}</label>
           <Input id="preset-invitation-link" className="w-full max-w-xl" value={sent.link} readOnly />
@@ -316,7 +317,7 @@ function PresetInvitationContent({ routeWorkspaceId }: { routeWorkspaceId: numbe
 
       {review ? (
         <section aria-labelledby="preset-review-title" className="flex flex-col gap-3">
-          <h2 id="preset-review-title" ref={reviewRef} tabIndex={-1} className="text-lg font-semibold">{labels.reviewTitle}</h2>
+          <h2 id="preset-review-title" ref={reviewRef} tabIndex={-1} className={headingSectionClass}>{labels.reviewTitle}</h2>
           <p>{labels.email}: {review.email}</p>
           <p>{labels.invitationCapture}</p>
           {review.controls.grants ? (

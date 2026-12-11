@@ -14,6 +14,7 @@ import {
   saveIntakeEmailAuthority,
   type IntakeEmailAuthorityView,
 } from '../../../../../server/intake-email-authority'
+import { headingPageClass, headingSectionClass } from '../../../../../lib/table-classes'
 import type { IntakeEmailAuthorityContext } from '../../../../../server/private-ui-types'
 
 
@@ -98,7 +99,7 @@ function IntakeEmailAuthorityStatusView({ data }: { data: IntakeEmailAuthorityVi
   if (data.status === 'signed-out') {
     return (
       <main>
-        <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
+        <h1 className={headingPageClass}>{labels.signedOut}</h1>
         <p className="mt-2">
           <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
         </p>
@@ -218,7 +219,7 @@ function IntakeEmailAuthorityContent({ routeWorkspaceId }: { routeWorkspaceId: n
   if (data.status === 'signed-out') {
     return (
       <main>
-        <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
+        <h1 className={headingPageClass}>{labels.signedOut}</h1>
         <p className="mt-2">
           <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
         </p>
@@ -231,7 +232,7 @@ function IntakeEmailAuthorityContent({ routeWorkspaceId }: { routeWorkspaceId: n
   if (data.status === 'unavailable' || !context) {
     return (
       <main role="alert">
-        <h1 className="text-2xl font-bold">{labels.title}</h1>
+        <h1 className={headingPageClass}>{labels.title}</h1>
         <p className="mt-2">{labels.unavailable}</p>
       </main>
     )
@@ -243,7 +244,7 @@ function IntakeEmailAuthorityContent({ routeWorkspaceId }: { routeWorkspaceId: n
   return (
     <div className="flex flex-col gap-8">
       <header>
-        <h1 className="text-2xl font-bold">{labels.title}</h1>
+        <h1 className={headingPageClass}>{labels.title}</h1>
         <p className="mt-1 text-sm opacity-80">{labels.subtitle}</p>
       </header>
 
@@ -281,7 +282,7 @@ function IntakeEmailAuthorityContent({ routeWorkspaceId }: { routeWorkspaceId: n
 
       <section aria-labelledby="intake-email-authority-title" className="flex flex-col rounded-2xl bg-background shadow-xl">
         <div className="flex flex-col gap-2 p-6 sm:p-8">
-          <h2 id="intake-email-authority-title" className="text-lg font-semibold">{labels.token}</h2>
+          <h2 id="intake-email-authority-title" className={headingSectionClass}>{labels.token}</h2>
 
           {saveError ? (
             <Alert variant="destructive" ref={saveErrorRef} tabIndex={-1} role="alert" className="mt-4 outline-none"><span>{saveError}</span></Alert>

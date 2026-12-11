@@ -7,7 +7,7 @@ import type {
   ExpenseCategoriesContext,
   ExpenseCategoryValidationProblem,
 } from './private-ui-types'
-import { loadPrivateGet, peekAvailable, privateMutation, privateUIFetch, sessionCookieName } from './private-ui'
+import { fetchAuthed, loadPrivateGet, peekAvailable, privateMutation, sessionCookieName } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -24,11 +24,9 @@ export const loadExpenseCategories = createServerFn({ method: 'GET' }).middlewar
   .handler(async ({ data, context }): Promise<ExpenseCategoriesLoadResult> => {
     const result = await loadPrivateGet<ExpenseCategoriesContext>(
       () =>
-        privateUIFetch({
+        fetchAuthed(context, {
           path: categoriesPath(data.workspaceId),
           method: 'GET',
-          session: context.session,
-          requestId: context.requestId,
         }),
       {
         onUnauthorized: () => clearSessionCookies(),
@@ -80,15 +78,10 @@ async function categoryPost(
 ): Promise<ExpenseCategoryOutcome> {
   const outcome = await privateMutation<ChangeExpenseCategoryResult>(
     () =>
-      privateUIFetch({
-        path,
-        method: 'POST',
-        session: getCookies()[sessionCookieName],
-        csrf,
-        origin: getRequestHeader('origin'),
-        requestId: getRequestHeader('x-request-id'),
-        body: JSON.stringify(body),
-      }),
+      fetchAuthed(
+        { session: getCookies()[sessionCookieName], origin: getRequestHeader('origin'), requestId: getRequestHeader('x-request-id') },
+        { path, method: 'POST', csrf, body: JSON.stringify(body) },
+      ),
     { onUnauthorized: () => clearSessionCookies() },
   )
   return {
@@ -107,15 +100,15 @@ export const checkExpenseCategory = createServerFn({ method: 'POST' }).middlewar
   .validator((input: { workspaceId: number; name: string; categoryId?: string; csrf: string }) => input)
   .handler(async ({ data }): Promise<{ available: boolean }> =>
     peekAvailable(() =>
-      privateUIFetch({
-        path: `${categoriesPath(data.workspaceId)}/check`,
-        method: 'POST',
-        session: getCookies()[sessionCookieName],
-        csrf: data.csrf,
-        origin: getRequestHeader('origin'),
-        requestId: getRequestHeader('x-request-id'),
-        body: JSON.stringify({ name: data.name, ...(data.categoryId ? { categoryId: data.categoryId } : {}) }),
-      }),
+      fetchAuthed(
+        { session: getCookies()[sessionCookieName], origin: getRequestHeader('origin'), requestId: getRequestHeader('x-request-id') },
+        {
+          path: `${categoriesPath(data.workspaceId)}/check`,
+          method: 'POST',
+          csrf: data.csrf,
+          body: JSON.stringify({ name: data.name, ...(data.categoryId ? { categoryId: data.categoryId } : {}) }),
+        },
+      ),
       clearSessionCookies,
     ),
   )

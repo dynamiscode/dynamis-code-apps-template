@@ -17,6 +17,7 @@ export const loadInvitationLanding = createServerFn({ method: 'POST' })
     // configured public origin the Go middleware expects. The visitor's
     // session cookie, when present, is forwarded so Go can report whether
     // the page is authenticated; it grants nothing on this read.
+    // Direct privateUIFetch (not fetchAuthed): unauthenticated peek + optionalSession have no fetchAuthed fields.
     const response = await privateUIFetch({
       path: '/_internal/ui/v1/invitations/landing/check',
       method: 'POST',
@@ -46,6 +47,7 @@ export const sendInvitationVerification = createServerFn({ method: 'POST' })
   .validator((input: { token: string }) => input)
   .handler(async ({ data }): Promise<SendInvitationVerificationOutcome> => {
     setResponseHeader('Cache-Control', 'private, no-store')
+    // Direct privateUIFetch (not fetchAuthed): unauthenticated registration carries no session/CSRF pair.
     const response = await privateUIFetch({
       path: '/_internal/ui/v1/invitations/landing/register',
       method: 'POST',

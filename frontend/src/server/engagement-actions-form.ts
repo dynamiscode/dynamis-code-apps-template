@@ -1,6 +1,6 @@
 import { getCookies } from '@tanstack/react-start/server'
 import type { ShellContext } from './private-ui-types'
-import { privateUIFetch, publicOrigin, sessionCookieName } from './private-ui'
+import { fetchAuthed, publicOrigin, sessionCookieName } from './private-ui'
 
 const escapeHTML = (value: string) => value.replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character] ?? character)
 
@@ -57,20 +57,22 @@ export async function submitDueActionForm(request: Request, workspaceId: string)
   if (field('owner')) query.set('owner', field('owner'))
   if (field('page')) query.set('page', field('page'))
   const returnTo = queue + (query.size ? `?${query}` : '')
-  const response = await privateUIFetch({
-    path: `${base}/${operation}`, method: 'POST', session: cookies[sessionCookieName], csrf: field('csrf'), origin,
-    body: JSON.stringify({ engagementId: field('engagementId'), version: Number(field('version')), dueDate: operation === 'reschedule' ? field('dueDate') : undefined, historyId: operation === 'reopen' ? Number(field('historyId')) : undefined }),
-  })
+  const response = await fetchAuthed(
+    { session: cookies[sessionCookieName], origin: origin ?? undefined, requestId: undefined },
+    {
+      path: `${base}/${operation}`, method: 'POST', csrf: field('csrf'),
+      body: JSON.stringify({ engagementId: field('engagementId'), version: Number(field('version')), dueDate: operation === 'reschedule' ? field('dueDate') : undefined, historyId: operation === 'reopen' ? Number(field('historyId')) : undefined }),
+    },
+  )
   if (response.ok) {
     query.set('status', operation)
     return new Response(null, { status: 303, headers: { Location: `${queue}?${query}`, 'Cache-Control': 'private, no-store' } })
   }
 
-  const shellResponse = await privateUIFetch({
-    path: `/_internal/ui/v1/shell-context?workspaceId=${id}`,
-    method: 'GET',
-    session: cookies[sessionCookieName],
-  })
+  const shellResponse = await fetchAuthed(
+    { session: cookies[sessionCookieName], origin: undefined, requestId: undefined },
+    { path: `/_internal/ui/v1/shell-context?workspaceId=${id}`, method: 'GET' },
+  )
   const shell: ShellContext | null = shellResponse.ok ? await shellResponse.json() : null
   const locale = shell?.user.locale === 'es' ? 'es' : 'en'
   const text = labels[locale]
@@ -81,11 +83,10 @@ export async function submitDueActionForm(request: Request, workspaceId: string)
   let message = text.failed
   if (operation === 'reschedule' && (response.status === 409 || response.status === 422)) {
     message = response.status === 409 ? text.conflict : text.invalid
-    const currentResponse = await privateUIFetch({
-      path: `${base}/${encodeURIComponent(field('engagementId'))}/recovery`,
-      method: 'GET',
-      session: cookies[sessionCookieName],
-    })
+    const currentResponse = await fetchAuthed(
+      { session: cookies[sessionCookieName], origin: undefined, requestId: undefined },
+      { path: `${base}/${encodeURIComponent(field('engagementId'))}/recovery`, method: 'GET' },
+    )
     if (currentResponse.ok) {
       const current: { engagementId: string; name: string; actionText: string; dueDate: string; version: number } = await currentResponse.json()
       detail = `<dl class="grid gap-2"><div><dt class="font-semibold">${text.engagement}</dt><dd>${escapeHTML(current.name)}</dd></div><div><dt class="font-semibold">${text.action}</dt><dd>${escapeHTML(current.actionText)}</dd></div><div><dt class="font-semibold">${text.due}</dt><dd>${escapeHTML(current.dueDate || '—')}</dd></div><div><dt class="font-semibold">${text.submitted}</dt><dd>${escapeHTML(field('dueDate') || '—')}</dd></div></dl>`

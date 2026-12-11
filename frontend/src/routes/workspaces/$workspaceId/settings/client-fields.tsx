@@ -11,6 +11,7 @@ import { createLabels, useLocale, type Locale } from '../../../../lib/locale'
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { clientFieldsOptions, createClientFieldBatch, createClientFieldOption, type ClientFieldsView } from '../../../../server/client-fields'
 import type { ClientSettingsFieldItem } from '../../../../server/private-ui-types'
+import { headingPageClass } from '../../../../lib/table-classes'
 
 
 // Legacy client-field strings, kept word for word in both locales.
@@ -235,7 +236,7 @@ function ClientFieldsContent({ workspaceIdNum, loaderData }: { workspaceIdNum: n
       <Link className="cursor-pointer underline w-fit" to="/workspaces/$workspaceId/clients" params={{ workspaceId: params.workspaceId }}>{labels.back}</Link>
       <header>
         <p className="text-sm opacity-80">{labels.setup}</p>
-        <h1 className="text-2xl font-bold">{labels.title}</h1>
+        <h1 className={headingPageClass}>{labels.title}</h1>
       </header>
       <section className="settings-panel flex flex-col rounded-2xl min-w-0 bg-background p-5 shadow-xl" aria-labelledby="client-fields-heading">
         <h2 id="client-fields-heading" className="text-xl font-bold">{labels.title}</h2>

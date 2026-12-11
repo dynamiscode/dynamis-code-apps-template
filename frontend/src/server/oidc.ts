@@ -34,6 +34,7 @@ export const beginOIDCInitiation = createServerFn({ method: 'GET' })
     setResponseHeader('Cache-Control', 'private, no-store')
     const query = new URLSearchParams()
     if (data.returnTo) query.set('returnTo', data.returnTo)
+    // Direct privateUIFetch (not fetchAuthed): oidcBrowser cookie has no fetchAuthed field.
     const response = await privateUIFetch({
       path: `/_internal/ui/v1/auth/oidc/${encodeURIComponent(data.providerId)}${query.size ? `?${query}` : ''}`,
       method: 'GET',

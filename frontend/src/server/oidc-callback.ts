@@ -33,6 +33,7 @@ export const completeOIDCCallback = createServerFn({ method: 'POST' })
     const cookies = getCookies()
     if (cookies[oidcFlowCookieName] === 'ownership') {
       const returnTo = cookies[oidcReturnCookieName]
+      // Direct privateUIFetch (not fetchAuthed): sessionCookieOnly + OIDC flow cookies have no fetchAuthed fields.
       const ownershipResponse = await privateUIFetch({
         path: '/_internal/ui/v1/auth/oidc-ownership-callback',
         method: 'POST',
@@ -60,6 +61,7 @@ export const completeOIDCCallback = createServerFn({ method: 'POST' })
       error: data.error,
       returnTo: cookies[oidcReturnCookieName],
     }
+    // Direct privateUIFetch (not fetchAuthed): unauthenticated callback + OIDC flow cookies have no fetchAuthed fields.
     const response = await privateUIFetch({
       path: '/_internal/ui/v1/auth/oidc-callback',
       method: 'POST',

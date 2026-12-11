@@ -13,6 +13,7 @@ import type { ManagementPresetControls, PresetPreviewResult } from '../../../../
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { applyPreset, presetApplyOptions, previewPresetApply, type PresetApplyView } from '../../../../../../../server/workspace-preset-apply'
 import { handleNativePresetApply } from '../../../../../../../server/preset-apply-native'
+import { headingPageClass, headingSectionClass } from '../../../../../../../lib/table-classes'
 
 type Action = '' | 'set' | 'reset'
 type LimitName = 'descendants' | 'memberships' | 'clients' | 'retainedBytes'
@@ -214,7 +215,7 @@ function PresetApplyStatusView({ data, workspaceId }: { data: PresetApplyView; w
   if (data.status === 'signed-out') {
     return (
       <main>
-        <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
+        <h1 className={headingPageClass}>{labels.signedOut}</h1>
         <p className="mt-2">
           <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
         </p>
@@ -292,7 +293,7 @@ function PresetApplyContent({ workspaceId, targetId }: { workspaceId: number; ta
   if (data.status === 'signed-out') {
     return (
       <main>
-        <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
+        <h1 className={headingPageClass}>{labels.signedOut}</h1>
         <p className="mt-2">
           <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
         </p>
@@ -403,7 +404,7 @@ function PresetApplyContent({ workspaceId, targetId }: { workspaceId: number; ta
 
       {review ? (
         <section ref={reviewRef} tabIndex={-1} aria-labelledby="preset-review-title" className="outline-none">
-          <h2 id="preset-review-title" className="text-lg font-semibold">{labels.review}</h2>
+          <h2 id="preset-review-title" className={headingSectionClass}>{labels.review}</h2>
           {review.requiresApproval ? <p className="mt-2">{labels.pendingHelp}</p> : null}
 
           {review.controls.grants ? (
@@ -507,7 +508,7 @@ function PresetApplyContent({ workspaceId, targetId }: { workspaceId: number; ta
       ) : (
         <div className="flex flex-col gap-6">
           <section aria-labelledby="preset-load-title">
-            <h2 id="preset-load-title" className="text-lg font-semibold">{labels.choose}</h2>
+            <h2 id="preset-load-title" className={headingSectionClass}>{labels.choose}</h2>
             <div className="mt-2 flex flex-col gap-3">
               <form.AppField name="selectedKey">
                 {(field) => (

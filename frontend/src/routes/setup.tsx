@@ -7,6 +7,7 @@ import { Button } from '../components/ui/button'
 import { busyFormOptions, useAppForm } from '../lib/app-form'
 import { createFirstOwner, handleSetupForm, loadSetupStatus } from '../server/setup'
 import { CardShell } from '../lib/state-page'
+import { headingSectionClass } from '../lib/table-classes'
 
 type FieldErrors = {
   setupToken?: string
@@ -257,7 +258,7 @@ function SetupForm({ setupTokenRequired, csrf, error }: { setupTokenRequired: bo
         <input type="hidden" name="csrf" value={csrf ?? ''} />
         <form.AppForm>
           <fieldset className="mt-6" hidden={hydrated && step !== 1}>
-            <legend ref={accountLegend} tabIndex={-1} className="text-lg font-semibold">Your owner account</legend>
+            <legend ref={accountLegend} tabIndex={-1} className={headingSectionClass}>Your owner account</legend>
             {setupTokenRequired ? (
               <>
                 <div className="mt-4">
@@ -386,7 +387,7 @@ function SetupForm({ setupTokenRequired, csrf, error }: { setupTokenRequired: bo
             </div>
           </fieldset>
           <fieldset className="mt-6" hidden={hydrated && step !== 2}>
-            <legend ref={workspaceLegend} tabIndex={-1} className="text-lg font-semibold">Your first workspace</legend>
+            <legend ref={workspaceLegend} tabIndex={-1} className={headingSectionClass}>Your first workspace</legend>
             <div className="mt-4">
               <form.AppField
                 name="workspaceName"

@@ -9,7 +9,7 @@ let problemCode
 mock.module('@tanstack/react-start', () => ({ createServerOnlyFn: (handler) => handler }))
 mock.module('@tanstack/react-start/server', () => ({ getCookies: () => cookies }))
 mock.module('./session', () => ({ clearSessionCookies: () => undefined }))
-mock.module('./private-ui', () => ({
+mock.module('./private-ui', () => { const mocked = {
   publicOrigin: 'https://example.test',
   secureCookies: true,
   sessionCookieName: '__Host-session',
@@ -37,7 +37,9 @@ mock.module('./private-ui', () => ({
       ? Response.json({ ok: true })
       : Response.json({ code: problemCode }, { status: postStatus })
   },
-}))
+  }
+  mocked.fetchAuthed = (context, input) => mocked.privateUIFetch({ path: input.path, method: input.method, session: context?.session, origin: context?.origin, requestId: context?.requestId, csrf: input.csrf, signal: input.signal, body: input.body === undefined || typeof input.body === 'string' ? input.body : JSON.stringify(input.body) })
+  return mocked })
 
 const { handleSchedulingCreate } = await import('./scheduling-form')
 const request = (fields) => new Request('https://example.test/workspaces/1/scheduling', {

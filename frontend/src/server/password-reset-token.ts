@@ -15,6 +15,7 @@ export const loadPasswordResetToken = createServerFn({ method: 'POST' })
     // Checking never mutates and the caller is this server (the document
     // request that runs the loader may carry no Origin); fall back to the
     // configured public origin the Go middleware expects.
+    // Direct privateUIFetch (not fetchAuthed): unauthenticated peek carries no session/CSRF pair.
     const response = await privateUIFetch({
       path: '/_internal/ui/v1/auth/password-reset-token/check',
       method: 'POST',
@@ -58,6 +59,7 @@ export const completePasswordReset = createServerFn({ method: 'POST' })
   .validator((input: CompletePasswordResetRequest) => input)
   .handler(async ({ data }): Promise<CompletePasswordResetOutcome> => {
     setResponseHeader('Cache-Control', 'private, no-store')
+    // Direct privateUIFetch (not fetchAuthed): unauthenticated completion carries no session/CSRF pair.
     const response = await privateUIFetch({
       path: '/_internal/ui/v1/auth/password-reset-token/complete',
       method: 'POST',
@@ -95,6 +97,7 @@ export const handlePasswordResetTokenForm = createServerOnlyFn(async (request: R
     if (typeof password !== 'string' || typeof passwordConfirmation !== 'string') {
       state = 'invalid'
     } else {
+      // Direct privateUIFetch (not fetchAuthed): unauthenticated completion carries no session/CSRF pair.
       const response = await privateUIFetch({
         path: '/_internal/ui/v1/auth/password-reset-token/complete',
         method: 'POST',

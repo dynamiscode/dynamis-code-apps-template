@@ -6,6 +6,7 @@ import { createLabels, useLocale, type Locale } from '../../../../lib/locale'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { workspaceRolesOptions, type WorkspaceRolesView } from '../../../../server/workspace-roles'
 import type { WorkspaceRoleSummary } from '../../../../server/private-ui-types'
+import { headingPageClass } from '../../../../lib/table-classes'
 
 
 const LABELS = createLabels({
@@ -110,7 +111,7 @@ function WorkspaceRolesContent({ workspaceId: routeWorkspaceId }: { workspaceId:
   if (data.status === 'signed-out') {
     return (
       <div>
-        <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
+        <h1 className={headingPageClass}>{labels.signedOut}</h1>
         <p className="mt-2">
           <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
         </p>

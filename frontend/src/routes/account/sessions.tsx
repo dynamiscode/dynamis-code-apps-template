@@ -14,7 +14,7 @@ import { Badge } from '../../components/ui/badge'
 import { RoutePending } from '../../lib/route-boundaries'
 import { createLabels, useLocale, intlLocale, type Locale } from '../../lib/locale'
 import { loginReturnTo, throwSignedOut } from '../../lib/auth-redirects'
-import { headingPageClass } from '../../lib/table-classes'
+import { headingPageClass, eyebrowClass } from '../../lib/table-classes'
 
 
 const LABELS = createLabels({
@@ -221,7 +221,7 @@ function SessionsPage() {
   return (
     <div className="flex flex-col gap-8">
       <header>
-        <p className="text-sm font-semibold tracking-wide uppercase opacity-70">{labels.eyebrow}</p>
+        <p className={eyebrowClass}>{labels.eyebrow}</p>
         <h1 className={headingPageClass}>{labels.title}</h1>
         <p className="mt-1">{labels.description}</p>
       </header>

@@ -4,6 +4,7 @@ import { DeniedScreen } from '../../../../../lib/status-screen'
 import { createLabels, useLocale, type Locale } from '../../../../../lib/locale'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { transactionSettingsOptions, type TransactionSettingsView } from '../../../../../server/transaction-settings'
+import { headingPageClass, headingSectionClass } from '../../../../../lib/table-classes'
 
 
 const LABELS = createLabels({
@@ -96,7 +97,7 @@ function TransactionSettingsStatusView({ data }: { data: TransactionSettingsView
   if (data.status === 'signed-out') {
     return (
       <main>
-        <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
+        <h1 className={headingPageClass}>{labels.signedOut}</h1>
         <p className="mt-2">
           <Link className="underline underline-offset-4" to="/">{labels.home}</Link>
         </p>
@@ -109,7 +110,7 @@ function TransactionSettingsStatusView({ data }: { data: TransactionSettingsView
   if (data.status === 'unavailable') {
     return (
       <main role="alert">
-        <h1 className="text-2xl font-bold">{labels.unavailable}</h1>
+        <h1 className={headingPageClass}>{labels.unavailable}</h1>
         <p className="mt-2">{labels.unavailableBody}</p>
       </main>
     )
@@ -131,7 +132,7 @@ function TransactionSettingsContent({ workspaceIdNum }: { workspaceIdNum: number
   if (data.status === 'signed-out') {
     return (
       <main>
-        <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
+        <h1 className={headingPageClass}>{labels.signedOut}</h1>
         <p className="mt-2">
           <Link className="underline underline-offset-4" to="/">{labels.home}</Link>
         </p>
@@ -144,7 +145,7 @@ function TransactionSettingsContent({ workspaceIdNum }: { workspaceIdNum: number
   if (data.status === 'unavailable') {
     return (
       <main role="alert">
-        <h1 className="text-2xl font-bold">{labels.unavailable}</h1>
+        <h1 className={headingPageClass}>{labels.unavailable}</h1>
         <p className="mt-2">{labels.unavailableBody}</p>
       </main>
     )
@@ -157,7 +158,7 @@ function TransactionSettingsContent({ workspaceIdNum }: { workspaceIdNum: number
   if (!settings.transactionsEnabled) {
     return (
       <main role="alert">
-        <h1 className="text-2xl font-bold">{labels.disabled}</h1>
+        <h1 className={headingPageClass}>{labels.disabled}</h1>
         <p className="mt-2">{labels.disabledBody}</p>
       </main>
     )
@@ -169,7 +170,7 @@ function TransactionSettingsContent({ workspaceIdNum }: { workspaceIdNum: number
         <Link className="underline underline-offset-4" to="/workspaces/$workspaceId/transactions" params={{ workspaceId: String(settings.workspaceId) }}>{labels.back}</Link>
       </p>
       <header>
-        <h1 className="text-2xl font-bold">{labels.title}</h1>
+        <h1 className={headingPageClass}>{labels.title}</h1>
         <p className="mt-1 text-sm opacity-80">{labels.subtitle}</p>
       </header>
 
@@ -179,7 +180,7 @@ function TransactionSettingsContent({ workspaceIdNum }: { workspaceIdNum: number
             <li>
               <Link className="block rounded-lg border bg-card text-card-foreground shadow-xl" to="/workspaces/$workspaceId/settings/transactions/payment-methods" params={{ workspaceId: String(settings.workspaceId) }}>
                 <span className="flex flex-col gap-2 p-6">
-                  <span className="text-lg font-semibold">{labels.methods}</span>
+                  <span className={headingSectionClass}>{labels.methods}</span>
                   <span>{labels.methodHelp}</span>
                 </span>
               </Link>
@@ -189,7 +190,7 @@ function TransactionSettingsContent({ workspaceIdNum }: { workspaceIdNum: number
             <li>
               <Link className="block rounded-lg border bg-card text-card-foreground shadow-xl" to="/workspaces/$workspaceId/settings/transactions/categories" params={{ workspaceId: String(settings.workspaceId) }}>
                 <span className="flex flex-col gap-2 p-6">
-                  <span className="text-lg font-semibold">{labels.categories}</span>
+                  <span className={headingSectionClass}>{labels.categories}</span>
                   <span>{labels.categoryHelp}</span>
                 </span>
               </Link>

@@ -18,6 +18,7 @@ import type {
   RoleDetailGrant,
   RoleDetailImpact,
 } from '../../../../../server/private-ui-types'
+import { headingPageClass } from '../../../../../lib/table-classes'
 
 type ChangeKind = RoleChangeRequest['kind']
 type ErrorKind = 'invalid' | 'stale' | 'denied' | 'confirm-required' | 'not-found' | 'failure'
@@ -186,7 +187,7 @@ function RoleDetailStatusView({ data }: { data: RoleDetailView }) {
   if (data.status === 'signed-out') {
     return (
       <main>
-        <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
+        <h1 className={headingPageClass}>{labels.signedOut}</h1>
         <p className="mt-2">
           <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
         </p>
@@ -199,7 +200,7 @@ function RoleDetailStatusView({ data }: { data: RoleDetailView }) {
   if (data.status === 'not-found') {
     return (
       <main role="alert">
-        <h1 className="text-2xl font-bold">{labels.notFound}</h1>
+        <h1 className={headingPageClass}>{labels.notFound}</h1>
         <p className="mt-2">{labels.notFoundBody}</p>
       </main>
     )
@@ -271,7 +272,7 @@ function RoleDetailContent({ workspaceIdNum, roleId: routeRoleId }: { workspaceI
   if (data.status === 'signed-out') {
     return (
       <main>
-        <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
+        <h1 className={headingPageClass}>{labels.signedOut}</h1>
         <p className="mt-2">
           <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
         </p>
@@ -284,7 +285,7 @@ function RoleDetailContent({ workspaceIdNum, roleId: routeRoleId }: { workspaceI
   if (data.status === 'not-found' || !context) {
     return (
       <main role="alert">
-        <h1 className="text-2xl font-bold">{labels.notFound}</h1>
+        <h1 className={headingPageClass}>{labels.notFound}</h1>
         <p className="mt-2">{labels.notFoundBody}</p>
       </main>
     )
@@ -428,7 +429,7 @@ function RoleDetailContent({ workspaceIdNum, roleId: routeRoleId }: { workspaceI
       </p>
 
       <header>
-        <h1 className="text-2xl font-bold">{labels.title}</h1>
+        <h1 className={headingPageClass}>{labels.title}</h1>
         <p className="mt-1 text-sm opacity-80">{labels.subtitle}</p>
         <p className="mt-2">{labels.intro}</p>
       </header>

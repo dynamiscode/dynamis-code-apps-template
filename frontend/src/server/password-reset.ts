@@ -14,6 +14,7 @@ export const requestPasswordReset = createServerFn({ method: 'POST' })
   .validator((input: PasswordResetRequest) => input)
   .handler(async ({ data }): Promise<PasswordResetOutcome> => {
     setResponseHeader('Cache-Control', 'private, no-store')
+    // Direct privateUIFetch (not fetchAuthed): unauthenticated request carries no session/CSRF pair.
     const response = await privateUIFetch({
       path: '/_internal/ui/v1/auth/password-reset',
       method: 'POST',
@@ -37,6 +38,7 @@ export const handlePasswordResetForm = createServerOnlyFn(async (request: Reques
     if (typeof email !== 'string') {
       state = 'invalid'
     } else {
+      // Direct privateUIFetch (not fetchAuthed): unauthenticated request carries no session/CSRF pair.
       const response = await privateUIFetch({
         path: '/_internal/ui/v1/auth/password-reset',
         method: 'POST',

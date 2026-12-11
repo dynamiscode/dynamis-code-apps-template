@@ -6,6 +6,8 @@ import { useSuspenseQuery } from '@tanstack/react-query'
 import { tableFeatures, useTable, type ColumnDef } from '@tanstack/react-table'
 import type { ManagedInvitationSummary, ManagedWorkspaceSummary } from '../../../../../server/private-ui-types'
 import { managedWorkspacesOptions, type ManagedWorkspacesView } from '../../../../../server/managed-workspaces'
+import { headingPageClass, headingSectionClass } from '../../../../../lib/table-classes'
+import { EmptyState } from '../../../../../lib/empty-state'
 
 // TABLE-26 core-only: no sort/page/filter search params exist on this
 // route, so no optional features (and no client row models beyond the
@@ -145,7 +147,7 @@ function ManagedWorkspacesContent({ workspaceId: routeWorkspaceId }: { workspace
   if (data.status === 'signed-out') {
     return (
       <main>
-        <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
+        <h1 className={headingPageClass}>{labels.signedOut}</h1>
         <p className="mt-2">
           <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
         </p>
@@ -177,13 +179,13 @@ function ManagedWorkspacesContent({ workspaceId: routeWorkspaceId }: { workspace
   return (
     <div className="flex flex-col gap-8">
       <header>
-        <h1 className="text-2xl font-bold">{labels.title}</h1>
+        <h1 className={headingPageClass}>{labels.title}</h1>
       </header>
 
       <section aria-labelledby="managed-workspaces-title">
-        <h2 id="managed-workspaces-title" className="text-lg font-semibold">{labels.workspaces}</h2>
+        <h2 id="managed-workspaces-title" className={headingSectionClass}>{labels.workspaces}</h2>
         {overview.workspaces.length === 0 ? (
-          <p className="mt-2 text-sm opacity-80">{labels.emptyWorkspaces}</p>
+          <EmptyState as="p" className="mt-2 text-sm opacity-80" description={labels.emptyWorkspaces} />
         ) : (
           <ul className="mt-2 flex flex-col gap-1">
             {overview.workspaces.map((workspace) => (
@@ -210,9 +212,9 @@ function ManagedWorkspacesContent({ workspaceId: routeWorkspaceId }: { workspace
       </section>
 
       <section aria-labelledby="managed-invitations-title">
-        <h2 id="managed-invitations-title" className="text-lg font-semibold">{labels.invitations}</h2>
+        <h2 id="managed-invitations-title" className={headingSectionClass}>{labels.invitations}</h2>
         {overview.invitations.length === 0 ? (
-          <p className="mt-2 text-sm opacity-80">{labels.emptyInvitations}</p>
+          <EmptyState as="p" className="mt-2 text-sm opacity-80" description={labels.emptyInvitations} />
         ) : (
           <>
             <p id="managed-invitations-scroll" className="mt-2 text-sm opacity-80">{labels.invitationsScroll}</p>
@@ -252,7 +254,7 @@ function ManagedWorkspacesContent({ workspaceId: routeWorkspaceId }: { workspace
       </section>
 
       <section aria-labelledby="managed-create-title">
-        <h2 id="managed-create-title" className="text-lg font-semibold">{labels.create}</h2>
+        <h2 id="managed-create-title" className={headingSectionClass}>{labels.create}</h2>
         {!overview.modeEnabled ? (
           <p className="mt-2 text-sm opacity-80">{labels.singleMode}</p>
         ) : null}

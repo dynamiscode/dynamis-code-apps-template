@@ -11,6 +11,7 @@ import type { ManagementGrants, ManagementRight } from '../../../../../../server
 import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
 import { applyManagedGrants, managedGrantsOptions, previewManagedGrants, type ManagedGrantsView } from '../../../../../../server/managed-grants'
 import { handleManagedControlsForm } from '../../../../../../server/managed-controls-form'
+import { headingPageClass, headingSectionClass } from '../../../../../../lib/table-classes'
 
 type GrantCategory = 'limits' | 'features' | 'connections'
 
@@ -280,7 +281,7 @@ function ManagedGrantsContent({ workspaceId, targetId }: { workspaceId: number; 
   if (data.status === 'signed-out') {
     return (
       <main>
-        <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
+        <h1 className={headingPageClass}>{labels.signedOut}</h1>
         <p className="mt-2">
           <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
         </p>
@@ -338,19 +339,19 @@ function ManagedGrantsContent({ workspaceId, targetId }: { workspaceId: number; 
       ) : null}
 
       <section aria-labelledby="grants-direct-title">
-        <h2 id="grants-direct-title" className="text-lg font-semibold">{labels.direct}</h2>
+        <h2 id="grants-direct-title" className={headingSectionClass}>{labels.direct}</h2>
         <GrantsSummary labels={labels} grants={context.direct} />
       </section>
 
       <section aria-labelledby="grants-effective-title">
-        <h2 id="grants-effective-title" className="text-lg font-semibold">{labels.effective}</h2>
+        <h2 id="grants-effective-title" className={headingSectionClass}>{labels.effective}</h2>
         <GrantsSummary labels={labels} grants={context.effective} />
         {!sameGrants(context.direct, context.effective) ? <p className="mt-1">{labels.restricted}</p> : null}
       </section>
 
       {context.sources.length > 0 ? (
         <section aria-labelledby="grants-sources-title">
-          <h2 id="grants-sources-title" className="text-lg font-semibold">{labels.sources}</h2>
+          <h2 id="grants-sources-title" className={headingSectionClass}>{labels.sources}</h2>
           {context.sources.map((source) => (
             <div key={source.workspaceId} className="mt-2">
               <h3 className="font-semibold">{source.workspaceName}</h3>
@@ -362,7 +363,7 @@ function ManagedGrantsContent({ workspaceId, targetId }: { workspaceId: number; 
 
       {context.pending ? (
         <section aria-labelledby="grants-pending-title">
-          <h2 id="grants-pending-title" className="text-lg font-semibold">{labels.pending}</h2>
+          <h2 id="grants-pending-title" className={headingSectionClass}>{labels.pending}</h2>
           <GrantsSummary labels={labels} grants={context.pending.grants} />
           {context.pending.controls ? (
             <p className="mt-1">
@@ -389,7 +390,7 @@ function ManagedGrantsContent({ workspaceId, targetId }: { workspaceId: number; 
 
       {context.changes.length > 0 ? (
         <section aria-labelledby="grants-changes-title">
-          <h2 id="grants-changes-title" className="text-lg font-semibold">{labels.changes}</h2>
+          <h2 id="grants-changes-title" className={headingSectionClass}>{labels.changes}</h2>
           <ul className="mt-1 list-inside list-disc">
             {context.changes.map((change, index) => (
               <li key={`${change.action}-${change.createdAt}-${index}`}>
@@ -403,7 +404,7 @@ function ManagedGrantsContent({ workspaceId, targetId }: { workspaceId: number; 
       {context.manager ? (
         reviewing ? (
           <section ref={reviewRef} tabIndex={-1} aria-labelledby="grants-review-title" className="outline-none">
-            <h2 id="grants-review-title" className="text-lg font-semibold">{labels.review}</h2>
+            <h2 id="grants-review-title" className={headingSectionClass}>{labels.review}</h2>
             <GrantsSummary labels={labels} grants={currentDraft} />
             {!sameGrants(currentDraft, context.direct) ? (
               <>

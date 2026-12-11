@@ -11,6 +11,7 @@ import type { ManagedLimits, ManagedLimitsContext } from '../../../../../../serv
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { loadManagedLimits, managedLimitsOptions, saveManagedLimits, type ManagedLimitsView } from '../../../../../../server/managed-limits'
 import { handleManagedControlsForm } from '../../../../../../server/managed-controls-form'
+import { headingPageClass, headingSectionClass } from '../../../../../../lib/table-classes'
 
 type LimitName = 'descendants' | 'memberships' | 'clients' | 'retainedBytes'
 
@@ -114,7 +115,7 @@ function ManagedLimitsStatusView({ data }: { data: ManagedLimitsView }) {
   const labels = LABELS[locale]
   return (
     <main>
-      <h1 className="text-2xl font-bold">{labels.invalidTarget}</h1>
+      <h1 className={headingPageClass}>{labels.invalidTarget}</h1>
       <p className="mt-2">{labels.invalidTargetBody}</p>
       <p className="mt-2"><Link className="cursor-pointer underline" to="/">{labels.home}</Link></p>
     </main>
@@ -219,7 +220,7 @@ function ManagedLimitsContent({ workspaceId, targetId }: { workspaceId: number; 
   if (signedOut || data.status === 'signed-out') {
     return (
       <main>
-        <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
+        <h1 className={headingPageClass}>{labels.signedOut}</h1>
         <p className="mt-2"><Link className="cursor-pointer underline" to="/">{labels.home}</Link></p>
       </main>
     )
@@ -234,7 +235,7 @@ function ManagedLimitsContent({ workspaceId, targetId }: { workspaceId: number; 
   if (data.status === 'invalid-target' || !context) {
     return (
       <main>
-        <h1 className="text-2xl font-bold">{labels.invalidTarget}</h1>
+        <h1 className={headingPageClass}>{labels.invalidTarget}</h1>
         <p className="mt-2">{labels.invalidTargetBody}</p>
         <p className="mt-2"><Link className="cursor-pointer underline" to="/">{labels.home}</Link></p>
       </main>
@@ -256,7 +257,7 @@ function ManagedLimitsContent({ workspaceId, targetId }: { workspaceId: number; 
 
   return (
     <main>
-      <h1 className="text-2xl font-bold" tabIndex={error ? -1 : undefined}>{labels.title}</h1>
+      <h1 className={headingPageClass} tabIndex={error ? -1 : undefined}>{labels.title}</h1>
       <p className="mt-2">{labels.workspace}: {context.targetName}</p>
 
       {error ? (
@@ -270,7 +271,7 @@ function ManagedLimitsContent({ workspaceId, targetId }: { workspaceId: number; 
 
       {staleCurrent ? (
         <section aria-labelledby="limits-current" className="mt-6">
-          <h2 id="limits-current" className="text-lg font-semibold">{labels.direct}</h2>
+          <h2 id="limits-current" className={headingSectionClass}>{labels.direct}</h2>
           <div className="mt-2">{limitList(staleCurrent)}</div>
         </section>
       ) : null}
@@ -334,7 +335,7 @@ function ManagedLimitsContent({ workspaceId, targetId }: { workspaceId: number; 
       )}
 
       <section aria-labelledby="limits-inherited-title" className="mt-8">
-        <h2 id="limits-inherited-title" className="text-lg font-semibold">{labels.inherited}</h2>
+        <h2 id="limits-inherited-title" className={headingSectionClass}>{labels.inherited}</h2>
         <p className="mt-2">{labels.shared}</p>
         {context.inherited.length === 0 ? (
           <p className="mt-2">{labels.none}</p>

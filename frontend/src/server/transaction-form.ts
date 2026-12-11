@@ -1,6 +1,6 @@
 import { createServerOnlyFn } from '@tanstack/react-start'
 import { getCookies } from '@tanstack/react-start/server'
-import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { fetchAuthed, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import type { TransactionsContext } from './private-ui-types'
 import { clearSessionCookies } from './session'
 
@@ -34,7 +34,7 @@ export const handleTransactionForm = createServerOnlyFn(async (request: Request,
   }
   let context: TransactionsContext
   try {
-    const response = await privateUIFetch({ path: query.size ? `${path}?${query}` : path, method: 'GET', session, requestId })
+    const response = await fetchAuthed({ session, origin: undefined, requestId }, { path: query.size ? `${path}?${query}` : path, method: 'GET' })
     if (response.status === 401) { clearSessionCookies(); return redirect(`/login?return_to=${encodeURIComponent(base)}`) }
     if (!response.ok) return fail(response.status, 'Transactions are unavailable.')
     context = await response.json() as TransactionsContext
@@ -67,12 +67,12 @@ export const handleTransactionForm = createServerOnlyFn(async (request: Request,
     }
     if (action === 'void' && value('confirm_void') !== 'yes') return retryAction(400, t('Confirm the void before continuing.', 'Confirma la anulación antes de continuar.'))
     try {
-      const response = await privateUIFetch({ path: `${path}/${encodeURIComponent(entryId)}/${action === 'edit' ? 'update-field' : 'void'}`, method: 'POST', session, csrf, origin: request.headers.get('origin') ?? undefined, requestId, body: JSON.stringify(body) })
+      const response = await fetchAuthed({ session, origin: request.headers.get('origin') ?? undefined, requestId }, { path: `${path}/${encodeURIComponent(entryId)}/${action === 'edit' ? 'update-field' : 'void'}`, method: 'POST', csrf, body: JSON.stringify(body) })
       if (response.status === 401) { clearSessionCookies(); return redirect(`/login?return_to=${encodeURIComponent(base)}`) }
       if (response.ok) return redirect(`${base}?details=${encodeURIComponent(entryId)}&${action === 'void' ? 'voided' : 'saved'}=1`)
       const problem = await readProblem(response)
       if (action === 'edit' && problem?.code === 'edit-conflict') {
-        const latestResponse = await privateUIFetch({ path: `${path}?${query}`, method: 'GET', session, requestId })
+        const latestResponse = await fetchAuthed({ session, origin: undefined, requestId }, { path: `${path}?${query}`, method: 'GET' })
         if (latestResponse.status === 401) { clearSessionCookies(); return redirect(`/login?return_to=${encodeURIComponent(base)}`) }
         if (!latestResponse.ok) return retryAction(response.status, t('Could not load the current entry. Your draft is retained; try again.', 'No se pudo cargar el movimiento actual. Se conservó tu borrador; inténtalo de nuevo.'))
         const latest = await latestResponse.json() as TransactionsContext
@@ -122,7 +122,7 @@ export const handleTransactionForm = createServerOnlyFn(async (request: Request,
   if (action === 'refund' || action === 'replace' || action === 'clear-correction' || action.startsWith('search')) return retry(200, t('Review the entry before recording it.', 'Revisa el movimiento antes de registrarlo.'))
   if (!['in', 'out'].includes(draft.direction) || !['decimal', 'minor'].includes(draft.amountMode)) return retry(400, t('Review the entry and try again.', 'Revisa el movimiento e inténtalo de nuevo.'))
   try {
-    const response = await privateUIFetch({ path, method: 'POST', session, csrf, origin: request.headers.get('origin') ?? undefined, requestId, body: JSON.stringify({ ...draft, amountLocale: context.locale, clientId: draft.clientId || undefined, categoryId: draft.categoryId || undefined, replacesEntryId: draft.replacesEntryId || undefined, refundOfEntryId: draft.refundOfEntryId || undefined }) })
+    const response = await fetchAuthed({ session, origin: request.headers.get('origin') ?? undefined, requestId }, { path, method: 'POST', csrf, body: JSON.stringify({ ...draft, amountLocale: context.locale, clientId: draft.clientId || undefined, categoryId: draft.categoryId || undefined, replacesEntryId: draft.replacesEntryId || undefined, refundOfEntryId: draft.refundOfEntryId || undefined }) })
     if (response.status === 401) { clearSessionCookies(); return redirect(`/login?return_to=${encodeURIComponent(base)}`) }
     if (response.ok) return redirect(`${base}?saved=1`)
     const problem = await readProblem(response)

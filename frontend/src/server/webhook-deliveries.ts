@@ -2,7 +2,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 
 import type { WebhookDeliveriesContext } from './private-ui-types'
-import { privateUIFetch, readProblem } from './private-ui'
+import { fetchAuthed, readProblem } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -47,11 +47,9 @@ export function webhookDeliveriesOptions(query: WebhookDeliveriesQuery) {
 export const loadWebhookDeliveries = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: WebhookDeliveriesQuery) => input)
   .handler(async ({ data, context }): Promise<WebhookDeliveriesLoadResult> => {
-    const response = await privateUIFetch({
+    const response = await fetchAuthed(context, {
       path: `/_internal/ui/v1/workspaces/${data.workspaceId}/settings/webhooks/${encodeURIComponent(data.webhookId)}/deliveries`,
       method: 'GET',
-      session: context.session,
-      requestId: context.requestId,
     })
     if (response.status === 401) {
       clearSessionCookies()

@@ -1,6 +1,6 @@
 import { createServerOnlyFn } from '@tanstack/react-start'
 import { getCookies } from '@tanstack/react-start/server'
-import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { fetchAuthed, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import type { RecoveryCodesResult, TOTPEnrollment } from './private-ui-types'
 import { clearSessionCookies } from './session'
 
@@ -39,7 +39,7 @@ export const handleSecurityForm = createServerOnlyFn(async (request: Request): P
   const completeForm = () => `<form method="post" action="/account/security">${hidden('action', 'totp-complete')}${hidden('csrf', csrf)}${hidden('challenge', challenge)}<label>Authenticator code <input name="code" inputmode="numeric" autocomplete="one-time-code" required minlength="6" maxlength="9"></label><button type="submit">Confirm authenticator</button></form>`
   let response: Response
   try {
-    response = await privateUIFetch({ path: `/_internal/ui/v1/account/security/${path}`, method: 'POST', session, csrf, origin: request.headers.get('origin') ?? undefined, requestId: request.headers.get('x-request-id') ?? undefined, body: JSON.stringify(body) })
+    response = await fetchAuthed({ session, origin: request.headers.get('origin') ?? undefined, requestId: request.headers.get('x-request-id') ?? undefined }, { path: `/_internal/ui/v1/account/security/${path}`, method: 'POST', csrf, body: JSON.stringify(body) })
   } catch {
     return fail('The request could not be completed. Try again.', 502)
   }

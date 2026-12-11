@@ -13,6 +13,7 @@ import { RoutePending, RouteError } from '../../../../lib/route-boundaries'
 import { StatePage } from '../../../../lib/state-page'
 import { throwSignedOut } from '../../../../lib/auth-redirects'
 import { headingPageClass } from '../../../../lib/table-classes'
+import { EmptyState } from '../../../../lib/empty-state'
 
 
 const FILTERS: DueActionsFilter[] = ['', 'overdue', 'today', 'upcoming', 'undated', 'completed']
@@ -370,16 +371,14 @@ function DueActionsContent({ workspaceIdNum }: { workspaceIdNum: number }) {
 
       <section className="flex min-w-0 flex-col rounded-2xl bg-background p-5 shadow-xl" aria-label={labels.title}>
         {!queue || queue.entries.length === 0 ? (
-          <div className="flex flex-col gap-3">
-            {search.filter === '' && search.owner === '' ? (
-              <p>{labels.emptyUrgent}</p>
-            ) : (
-              <>
-                <p>{labels.empty}</p>
-                <a className="underline underline-offset-2 w-fit" href={basePath}>
-                  {labels.clearFilters}
-                </a>
-              </>
+          <EmptyState
+            className="flex flex-col gap-3"
+            description={search.filter === '' && search.owner === '' ? labels.emptyUrgent : labels.empty}
+          >
+            {search.filter === '' && search.owner === '' ? null : (
+              <a className="underline underline-offset-2 w-fit" href={basePath}>
+                {labels.clearFilters}
+              </a>
             )}
             <div className="flex flex-wrap gap-2">
               <a className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} href={hrefFor({ filter: 'upcoming', page: 1 })}>
@@ -389,7 +388,8 @@ function DueActionsContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                 {labels.filterUndated}
               </a>
             </div>
-          </div>
+          </EmptyState>
+
         ) : (
           <ul className="flex flex-col">
             {queue.entries.map((entry) => {

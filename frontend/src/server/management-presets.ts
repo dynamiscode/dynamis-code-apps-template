@@ -2,7 +2,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 
 import type { ManagementPresetsContext } from './private-ui-types'
-import { loadPrivateGet, privateUIFetch } from './private-ui'
+import { fetchAuthed, loadPrivateGet } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -17,11 +17,9 @@ export const loadManagementPresets = createServerFn({ method: 'GET' }).middlewar
     const ref = data.preset ? `?preset=${encodeURIComponent(data.preset)}` : ''
     const result = await loadPrivateGet<ManagementPresetsContext>(
       () =>
-        privateUIFetch({
+        fetchAuthed(context, {
           path: `/_internal/ui/v1/workspaces/${data.workspaceId}/settings/managed-workspaces/presets${ref}`,
           method: 'GET',
-          session: context.session,
-          requestId: context.requestId,
         }),
       {
         onUnauthorized: () => clearSessionCookies(),

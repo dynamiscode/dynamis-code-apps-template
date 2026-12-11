@@ -12,7 +12,7 @@ import { useAppForm } from '../../lib/app-form'
 import { RoutePending } from '../../lib/route-boundaries'
 import { createLabels, useLocale, type Locale } from '../../lib/locale'
 import { loginReturnTo, throwSignedOut } from '../../lib/auth-redirects'
-import { headingPageClass } from '../../lib/table-classes'
+import { headingPageClass, eyebrowClass, headingSectionClass } from '../../lib/table-classes'
 
 
 const LABELS = createLabels({
@@ -238,7 +238,7 @@ function WorkspaceAllowancesPage() {
     return (
       <div className="flex flex-col gap-8">
         <header>
-          <p className="text-sm font-semibold tracking-wide uppercase opacity-70">{labels.eyebrow}</p>
+          <p className={eyebrowClass}>{labels.eyebrow}</p>
           <h1 className={headingPageClass}>{labels.title}</h1>
         </header>
         <Alert ref={deniedRef} tabIndex={-1} role="alert" variant="destructive" className="outline-none">
@@ -254,7 +254,7 @@ function WorkspaceAllowancesPage() {
   return (
     <div className="flex flex-col gap-8">
       <header>
-        <p className="text-sm font-semibold tracking-wide uppercase opacity-70">{labels.eyebrow}</p>
+        <p className={eyebrowClass}>{labels.eyebrow}</p>
         <h1 className={headingPageClass}>{labels.title}</h1>
         <p className="mt-1">{labels.description}</p>
       </header>
@@ -279,7 +279,7 @@ function WorkspaceAllowancesPage() {
       {review ? (
         <div ref={reviewRef} tabIndex={-1} role="alert" className="rounded-lg border bg-card text-card-foreground shadow-sm outline-none">
           <div className="flex flex-col p-5 sm:p-6">
-            <h2 className="text-lg font-semibold">{labels.reviewTitle}</h2>
+            <h2 className={headingSectionClass}>{labels.reviewTitle}</h2>
             <p className="mt-1">{labels.reviewBody}</p>
             <p className="mt-2">{labels.currentCount}: {review.account.count} · {labels.allowance}: {review.account.limit === null ? labels.unlimited : review.account.limit}</p>
             <form method="post" action="/admin/workspace-allowances" onSubmit={(e) => void submitAllowance(e, review.account, true)}>

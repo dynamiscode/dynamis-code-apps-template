@@ -15,6 +15,8 @@ import {
   workspaceAPITokensOptions,
   type WorkspaceAPITokensView,
 } from '../../../../server/workspace-tokens'
+import { headingPageClass, headingSectionClass } from '../../../../lib/table-classes'
+import { EmptyState } from '../../../../lib/empty-state'
 import type { WorkspaceAPITokenItem } from '../../../../server/private-ui-types'
 import { confirmedAction } from '../../../../confirmed-action'
 import { handleWorkspaceTokenForm } from '../../../../server/workspace-token-form'
@@ -279,7 +281,7 @@ function WorkspaceAPITokensContent({ routeWorkspaceId }: { routeWorkspaceId: num
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <h1 className="text-2xl font-bold">{labels.title}</h1>
+        <h1 className={headingPageClass}>{labels.title}</h1>
         <p className="mt-1 text-sm opacity-80">{labels.settingsAccess}</p>
         {context ? <p className="mt-1 text-sm opacity-80">{context.workspaceName}</p> : null}
       </div>
@@ -294,7 +296,7 @@ function WorkspaceAPITokensContent({ routeWorkspaceId }: { routeWorkspaceId: num
       {secret ? (
         <section aria-labelledby="token-secret-title" className="flex flex-col rounded-2xl min-w-0 bg-background shadow-xl">
           <div className="flex flex-col gap-2 flex flex-col gap-2 p-6 sm:p-8" role="status">
-            <h2 id="token-secret-title" className="text-lg font-semibold">{labels.secretWarning}</h2>
+            <h2 id="token-secret-title" className={headingSectionClass}>{labels.secretWarning}</h2>
             <label htmlFor="token-secret" className="sr-only">{labels.copySecret}</label>
             <div className="flex flex-wrap gap-2">
               <Input
@@ -312,7 +314,7 @@ function WorkspaceAPITokensContent({ routeWorkspaceId }: { routeWorkspaceId: num
       {context ? (
         <section aria-labelledby="token-create-title" className="flex flex-col rounded-2xl min-w-0 bg-background shadow-xl">
           <div className="flex flex-col gap-2 p-6 sm:p-8">
-            <h2 id="token-create-title" className="text-lg font-semibold">{labels.create}</h2>
+            <h2 id="token-create-title" className={headingSectionClass}>{labels.create}</h2>
             <form
               method="post"
               action={`/workspaces/${workspaceId}/settings/tokens`}
@@ -377,9 +379,10 @@ function WorkspaceAPITokensContent({ routeWorkspaceId }: { routeWorkspaceId: num
       {context ? (
         <section aria-labelledby="token-list-title" className="flex flex-col rounded-2xl min-w-0 bg-background shadow-xl">
           <div className="flex flex-col gap-2 p-6 sm:p-8">
-            <h2 id="token-list-title" className="text-lg font-semibold">{labels.title}</h2>
+            <h2 id="token-list-title" className={headingSectionClass}>{labels.title}</h2>
             {context.tokens.length === 0 ? (
-              <p className="mt-4">{labels.empty}</p>
+              <EmptyState as="p" className="mt-4" description={labels.empty} />
+
             ) : (
               <ul className="mt-4 grid list-none gap-4 p-0">
                 {context.tokens.map((token) => (

@@ -18,7 +18,7 @@ import type {
   UpdateCatalogPriceResult,
   WorkspaceCatalogContext,
 } from './private-ui-types'
-import { loadPrivateGet, privateMutation, privateUIFetch, csrfCookieName, sessionCookieName } from './private-ui'
+import { fetchAuthed, loadPrivateGet, privateMutation, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type WorkspaceCatalogLoadResult =
@@ -36,12 +36,10 @@ export const loadWorkspaceCatalog = createServerFn({ method: 'GET' })
     const cookies = getCookies()
     const result = await loadPrivateGet<WorkspaceCatalogContext>(
       () =>
-        privateUIFetch({
-          path: catalogPath(data.workspaceId),
-          method: 'GET',
-          session: cookies[sessionCookieName],
-          requestId: getRequestHeader('x-request-id'),
-        }),
+        fetchAuthed(
+          { session: cookies[sessionCookieName], origin: undefined, requestId: getRequestHeader('x-request-id') },
+          { path: catalogPath(data.workspaceId), method: 'GET' },
+        ),
       {
         onUnauthorized: () => clearSessionCookies(),
         deniedStatuses: [403],
@@ -99,15 +97,10 @@ async function catalogPost<T>(
   setResponseHeader('Cache-Control', 'private, no-store')
   return privateMutation<T>(
     () =>
-      privateUIFetch({
-        path,
-        method: 'POST',
-        session: getCookies()[sessionCookieName],
-        csrf,
-        origin: getRequestHeader('origin'),
-        requestId: getRequestHeader('x-request-id'),
-        body: JSON.stringify(body),
-      }),
+      fetchAuthed(
+        { session: getCookies()[sessionCookieName], origin: getRequestHeader('origin'), requestId: getRequestHeader('x-request-id') },
+        { path, method: 'POST', csrf, body: JSON.stringify(body) },
+      ),
     { onUnauthorized: () => clearSessionCookies() },
   )
 }

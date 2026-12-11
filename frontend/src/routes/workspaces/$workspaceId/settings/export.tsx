@@ -7,6 +7,7 @@ import { DeniedScreen } from '../../../../lib/status-screen'
 import { createLabels, useLocale, type Locale } from '../../../../lib/locale'
 import { useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
 import { workspaceExportSettingsOptions, type WorkspaceExportSettingsView } from '../../../../server/workspace-export'
+import { headingPageClass } from '../../../../lib/table-classes'
 
 
 const LABELS = createLabels({
@@ -71,7 +72,7 @@ function WorkspaceExportSettingsStatusView({ data }: { data: WorkspaceExportSett
   if (data.status === 'signed-out') {
     return (
       <main>
-        <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
+        <h1 className={headingPageClass}>{labels.signedOut}</h1>
         <p className="mt-2">
           <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
         </p>
@@ -97,7 +98,7 @@ function WorkspaceExportSettingsContent({ routeWorkspaceId }: { routeWorkspaceId
   if (data.status === 'signed-out') {
     return (
       <main>
-        <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
+        <h1 className={headingPageClass}>{labels.signedOut}</h1>
         <p className="mt-2">
           <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
         </p>
@@ -110,7 +111,7 @@ function WorkspaceExportSettingsContent({ routeWorkspaceId }: { routeWorkspaceId
   if (data.status === 'unavailable') {
     return (
       <main role="alert">
-        <h1 className="text-2xl font-bold">{labels.unavailable}</h1>
+        <h1 className={headingPageClass}>{labels.unavailable}</h1>
         <p className="mt-2">{labels.unavailableBody}</p>
       </main>
     )
@@ -148,7 +149,7 @@ function WorkspaceExportSettingsContent({ routeWorkspaceId }: { routeWorkspaceId
   return (
     <div className="flex flex-col gap-8">
       <header>
-        <h1 className="text-2xl font-bold">{`${workspace.workspaceName} ${labels.title}`}</h1>
+        <h1 className={headingPageClass}>{`${workspace.workspaceName} ${labels.title}`}</h1>
         <p className="mt-1 text-sm opacity-80">{labels.subtitle}</p>
       </header>
 

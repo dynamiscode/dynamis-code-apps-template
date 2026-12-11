@@ -1,7 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
 
 import type { ListViewsContext, SavedViewState } from './private-ui-types'
-import { privateUIFetch, readProblem } from './private-ui'
+import { fetchAuthed, readProblem } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -77,11 +77,9 @@ const listViewsBase = (workspaceId: number, list: string) =>
 export const loadWorkspaceListViews = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; list: string }) => input)
   .handler(async ({ data, context }): Promise<WorkspaceListViewsLoadResult> => {
-    const response = await privateUIFetch({
+    const response = await fetchAuthed(context, {
       path: listViewsBase(data.workspaceId, data.list),
       method: 'GET',
-      session: context.session,
-      requestId: context.requestId,
     })
     if (response.status === 401) {
       clearSessionCookies()
@@ -134,13 +132,10 @@ export const mutateWorkspaceListView = createServerFn({ method: 'POST' }).middle
         path = `${base}/clear/default`
         break
     }
-    const response = await privateUIFetch({
+    const response = await fetchAuthed(context, {
       path,
       method: 'POST',
-      session: context.session,
       csrf: data.csrf,
-      origin: context.origin,
-      requestId: context.requestId,
       body: JSON.stringify(body),
     })
     if (response.status === 401) {

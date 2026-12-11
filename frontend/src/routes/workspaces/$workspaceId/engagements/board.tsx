@@ -13,6 +13,7 @@ import { RoutePending, RouteError } from '../../../../lib/route-boundaries'
 import { StatePage } from '../../../../lib/state-page'
 import { throwSignedOut } from '../../../../lib/auth-redirects'
 import { headingPageClass } from '../../../../lib/table-classes'
+import { EmptyState } from '../../../../lib/empty-state'
 
 
 const KINDS: EngagementBoardKind[] = ['open', 'won', 'lost']
@@ -376,7 +377,8 @@ function EngagementBoardContent({ workspaceIdNum }: { workspaceIdNum: number }) 
                   : ''}
               </p>
               {column.engagements.length === 0 ? (
-                <p className="mt-3 text-sm opacity-80">{labels.emptyColumn}</p>
+                <EmptyState as="p" className="mt-3 text-sm opacity-80" description={labels.emptyColumn} />
+
               ) : (
                 <ul className="mt-3 flex flex-col gap-3">
                   {column.engagements.map((item) => (

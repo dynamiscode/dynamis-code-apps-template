@@ -1,6 +1,6 @@
 import { createServerOnlyFn } from '@tanstack/react-start'
 import { getCookies } from '@tanstack/react-start/server'
-import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { fetchAuthed, privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 const escapeHTML = (value: string) => value.replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character] ?? character)
@@ -41,6 +41,7 @@ export const handleFileNativePost = createServerOnlyFn(async (request: Request, 
       body = JSON.stringify({})
     }
   }
+  // Direct privateUIFetch (not fetchAuthed): raw multipart body (rawBody/nativeMultipart) has no fetchAuthed path.
   const response = await privateUIFetch({ path, method: 'POST', session: cookies[sessionCookieName], csrf, origin: request.headers.get('origin') ?? undefined, requestId: request.headers.get('x-request-id') ?? undefined, body, rawBody: multipart, nativeMultipart: multipart ? contentType : undefined }).catch(() => undefined)
   if (response?.status === 401) {
     clearSessionCookies()
@@ -48,7 +49,7 @@ export const handleFileNativePost = createServerOnlyFn(async (request: Request, 
   }
   if (kind === 'versions' && response?.ok) return new Response(null, { status: 303, headers: { ...headers, Location: page } })
 
-  const shellResponse = await privateUIFetch({ path: '/_internal/ui/v1/shell-context', method: 'GET', session: cookies[sessionCookieName], requestId: request.headers.get('x-request-id') ?? undefined }).catch(() => undefined)
+  const shellResponse = await fetchAuthed({ session: cookies[sessionCookieName], origin: undefined, requestId: request.headers.get('x-request-id') ?? undefined }, { path: '/_internal/ui/v1/shell-context', method: 'GET' }).catch(() => undefined)
   const shell = shellResponse?.ok ? await shellResponse.json() : null
   const es = shell?.user?.locale === 'es'
   const t = (en: string, spanish: string) => es ? spanish : en

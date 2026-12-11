@@ -22,6 +22,7 @@ export async function handleNativeInvitationProof(request: Request, token: strin
   const password = form.get('password')
   if (typeof password !== 'string') return page('Enter a password and try again.', 400, true)
   try {
+    // Direct privateUIFetch (not fetchAuthed): unauthenticated completion carries no session/CSRF pair.
     const response = await privateUIFetch({
       path: managed ? '/_internal/ui/v1/managed-invitations/proof/complete' : '/_internal/ui/v1/invitations/proof/complete',
       method: 'POST', unauthenticated: true, origin: request.headers.get('origin') ?? undefined,

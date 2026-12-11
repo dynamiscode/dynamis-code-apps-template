@@ -10,7 +10,7 @@ import { busyFormOptions, useAppForm } from '../../lib/app-form'
 import { RoutePending } from '../../lib/route-boundaries'
 import { createLabels, useLocale, type Locale } from '../../lib/locale'
 import { loginReturnTo, throwSignedOut } from '../../lib/auth-redirects'
-import { headingPageClass } from '../../lib/table-classes'
+import { headingPageClass, headingSectionClass } from '../../lib/table-classes'
 
 type NotificationType = 'security' | 'workspace' | 'system'
 type Theme = 'system' | 'light' | 'dark'
@@ -200,7 +200,7 @@ function AccountPage() {
 
       <section aria-labelledby="account-profile-heading" className="rounded-md border border-input bg-background">
         <div className="p-6 sm:p-8">
-          <h2 id="account-profile-heading" className="text-lg font-semibold">{labels.profile}</h2>
+          <h2 id="account-profile-heading" className={headingSectionClass}>{labels.profile}</h2>
           <p className="mt-1">{labels.profileDescription}</p>
 
           {saved ? (
@@ -262,7 +262,7 @@ function AccountPage() {
 
       <section aria-labelledby="account-notifications-heading" className="rounded-md border border-input bg-background">
         <div className="p-6 sm:p-8">
-          <h2 id="account-notifications-heading" className="text-lg font-semibold">{labels.notifications}</h2>
+          <h2 id="account-notifications-heading" className={headingSectionClass}>{labels.notifications}</h2>
           <p className="mt-1">{labels.notificationsDescription}</p>
 
           {notifSaved ? (

@@ -5,8 +5,7 @@ import { completeEmailVerification, emailVerificationTokenOptions } from '../../
 import { Button } from '../../../components/ui/button'
 import { Alert } from '../../../components/ui/alert'
 import { RoutePending } from '../../../lib/route-boundaries'
-import { StatePage } from '../../../lib/state-page'
-import { headingPageClass } from '../../../lib/table-classes'
+import { CardShell, StatePage } from '../../../lib/state-page'
 
 const unavailableMessage = 'The email verification link is invalid or expired. It may already have been used.'
 
@@ -123,12 +122,7 @@ function ConfirmForm() {
 
   if (verified) {
     return (
-      <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-        <section aria-labelledby="verify-heading" className="rounded-lg border bg-card text-card-foreground shadow-xl">
-          <div className="flex flex-col p-6 sm:p-8">
-            <h1 id="verify-heading" className={headingPageClass}>
-              Email verification
-            </h1>
+      <CardShell headingId="verify-heading" title="Email verification" sectionClassName="rounded-lg border bg-card text-card-foreground shadow-xl" innerClassName="flex flex-col p-6 sm:p-8">
             <Alert ref={successRef} tabIndex={-1} role="status" variant="success" className="mt-4 outline-none">
               <span>Email verified.</span>
             </Alert>
@@ -142,19 +136,12 @@ function ConfirmForm() {
                 Back to sign in
               </Link>
             </p>
-          </div>
-        </section>
-      </div>
+      </CardShell>
     )
   }
 
   return (
-    <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-      <section aria-labelledby="verify-heading" className="rounded-lg border bg-card text-card-foreground shadow-xl">
-        <div className="flex flex-col p-6 sm:p-8">
-          <h1 id="verify-heading" className={headingPageClass}>
-            Email verification
-          </h1>
+    <CardShell headingId="verify-heading" title="Email verification" sectionClassName="rounded-lg border bg-card text-card-foreground shadow-xl" innerClassName="flex flex-col p-6 sm:p-8">
           <p className="mt-1">Confirm this email address to finish verifying your account.</p>
 
           {formError ? (
@@ -168,8 +155,6 @@ function ConfirmForm() {
               {submitting ? 'Verifying…' : 'Verify email'}
             </Button>
           </form>
-        </div>
-      </section>
-    </div>
+    </CardShell>
   )
 }

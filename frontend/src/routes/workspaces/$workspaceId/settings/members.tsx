@@ -17,6 +17,9 @@ import {
   type PaginationState,
   type SortingState,
 } from '@tanstack/react-table'
+import { headingPageClass, headingSectionClass } from '../../../../lib/table-classes'
+import { HiddenInputs } from '../../../../lib/search-hidden-inputs'
+import { EmptyState } from '../../../../lib/empty-state'
 import { useServerTable, type ServerTableFeatures } from '../../../../lib/server-table'
 import {
   changeWorkspaceMemberRole,
@@ -481,7 +484,7 @@ function WorkspaceMembersPage() {
   if (data.status === 'signed-out') {
     return (
       <main>
-        <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
+        <h1 className={headingPageClass}>{labels.signedOut}</h1>
         <p className="mt-2">
           <Link className="cursor-pointer underline" to="/">
             {labels.home}
@@ -585,7 +588,7 @@ function WorkspaceMembersPage() {
     return (
       <div className="flex flex-col gap-8">
         <header>
-          <h1 className="text-2xl font-bold">{labels.title}</h1>
+          <h1 className={headingPageClass}>{labels.title}</h1>
           <p className="mt-1 text-sm opacity-80">{labels.subtitle}</p>
         </header>
         {blindProcessed || search.native ? (
@@ -600,7 +603,7 @@ function WorkspaceMembersPage() {
         ) : null}
         <section aria-labelledby="blind-remove-title" className="flex flex-col rounded-2xl bg-background shadow-xl">
           <div className="flex flex-col gap-2 p-6 sm:p-8">
-            <h2 id="blind-remove-title" className="text-lg font-semibold">
+            <h2 id="blind-remove-title" className={headingSectionClass}>
               {labels.remove}
             </h2>
             <BlindRemoveForm labels={labels} csrfToken={csrfToken} onSubmitRemove={async (memberId, confirm) => { await submitRemove(memberId, confirm, true) }} />
@@ -613,7 +616,7 @@ function WorkspaceMembersPage() {
   return (
     <div className="flex flex-col gap-8">
       <header>
-        <h1 className="text-2xl font-bold">{labels.title}</h1>
+        <h1 className={headingPageClass}>{labels.title}</h1>
         <p className="mt-1 text-sm opacity-80">{labels.subtitle}</p>
       </header>
       <ListViewSwitcher
@@ -693,8 +696,7 @@ function WorkspaceMembersPage() {
             <option value="member">{labels.member}</option>
           </NativeSelect>
         </div>
-        {search.sort ? <input type="hidden" name="sort" value={search.sort} /> : null}
-        {search.limit ? <input type="hidden" name="limit" value={String(search.limit)} /> : null}
+        <HiddenInputs fields={[['sort', search.sort], ['limit', search.limit]]} />
         <Button type="submit" variant="outline" className="min-h-11 w-full sm:w-auto">
           {labels.search}
         </Button>
@@ -706,9 +708,8 @@ function WorkspaceMembersPage() {
       </form>
 
       {members.members.length === 0 ? (
-        <p role="status" className="text-sm opacity-80">
-          {labels.none}
-        </p>
+        <EmptyState as="p" role="status" className="text-sm opacity-80" description={labels.none} />
+
       ) : (
         <div className="overflow-x-auto rounded-2xl">
           <table className="w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr:not(:last-child)]:border-b [&_tr]:border-border">

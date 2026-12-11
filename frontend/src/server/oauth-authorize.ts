@@ -2,7 +2,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type { OAuthAuthorizeContext, OAuthAuthorizeDecisionRequest, OAuthAuthorizeDecisionResult, Problem } from './private-ui-types'
-import { privateMutation, privateUIFetch, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { fetchAuthed, privateMutation, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
 export type OAuthAuthorizeSearch = {
@@ -35,12 +35,10 @@ export const loadOAuthAuthorize = createServerFn({ method: 'GET' })
       if (value !== undefined) query.set(key, value)
     }
     const cookies = getCookies()
-    const response = await privateUIFetch({
-      path: `/_internal/ui/v1/oauth/authorize${query.size > 0 ? `?${query.toString()}` : ''}`,
-      method: 'GET',
-      session: cookies[sessionCookieName],
-      requestId: getRequestHeader('x-request-id'),
-    })
+    const response = await fetchAuthed(
+      { session: cookies[sessionCookieName], origin: undefined, requestId: getRequestHeader('x-request-id') },
+      { path: `/_internal/ui/v1/oauth/authorize${query.size > 0 ? `?${query.toString()}` : ''}`, method: 'GET' },
+    )
     if (response.status === 401) {
       clearSessionCookies()
       return { status: 'signed-out' }
@@ -89,13 +87,12 @@ export const decideOAuthAuthorize = createServerFn({ method: 'POST' })
     const { csrf, ...body } = data
     const outcome = await privateMutation<OAuthAuthorizeDecisionResult>(
       () =>
-        privateUIFetch({
+        fetchAuthed(
+          { session: getCookies()[sessionCookieName], origin: getRequestHeader('origin'), requestId: getRequestHeader('x-request-id') },
+          {
           path: '/_internal/ui/v1/oauth/authorize',
           method: 'POST',
-          session: getCookies()[sessionCookieName],
           csrf,
-          origin: getRequestHeader('origin'),
-          requestId: getRequestHeader('x-request-id'),
           body: JSON.stringify(body),
         }),
       { onUnauthorized: () => clearSessionCookies() },

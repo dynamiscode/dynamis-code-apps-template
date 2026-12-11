@@ -7,6 +7,7 @@ import type { RecoverableWorkspace } from '../../server/private-ui-types'
 import { Button, buttonVariants } from '../../components/ui/button'
 import { createLabels, useLocale, type Locale } from '../../lib/locale'
 import { RoutePending } from '../../lib/route-boundaries'
+import { eyebrowClass, headingPageClass, headingSectionClass } from '../../lib/table-classes'
 
 // DC-X3 pilot: en-first (key/type source); es partial, missing keys fall
 // back to en. Recoverable es is currently complete (22/22), so no key
@@ -135,8 +136,8 @@ function RecoverablePage() {
   return (
     <div className="flex flex-col gap-8">
       <header>
-        <p className="text-sm font-semibold tracking-wide uppercase opacity-70">{labels.eyebrow}</p>
-        <h1 className="text-2xl font-bold">{labels.title}</h1>
+        <p className={eyebrowClass}>{labels.eyebrow}</p>
+        <h1 className={headingPageClass}>{labels.title}</h1>
         <p className="mt-1">{labels.note}</p>
         <Link className={buttonVariants({ variant: 'outline', className: 'mt-4 min-h-11' })} to="/">{labels.back}</Link>
       </header>
@@ -165,7 +166,7 @@ function RecoverablePage() {
             const isConfirming = confirmingID === workspace.workspaceId
             return (
               <li key={workspace.workspaceId} className="flex min-w-0 flex-col rounded-2xl bg-background p-5 shadow-sm" aria-label={workspace.workspaceName}>
-                <h2 className="text-lg font-semibold">{workspace.workspaceName}</h2>
+                <h2 className={headingSectionClass}>{workspace.workspaceName}</h2>
                 <dl className="my-4 grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr))]">
                   <div>
                     <dt className="text-sm opacity-70">{labels.manager}</dt>

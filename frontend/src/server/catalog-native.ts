@@ -1,5 +1,5 @@
 import { getCookies } from '@tanstack/react-start/server'
-import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { fetchAuthed, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import type { WorkspaceCatalogContext } from './private-ui-types'
 
 const escapeHTML = (value: string) => value.replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character] ?? character)
@@ -26,18 +26,20 @@ export async function handleCatalogCreate(request: Request, rawWorkspaceId: stri
   const validDuration = parsedDuration === null || (Number.isSafeInteger(parsedDuration) && parsedDuration > 0)
   let response: Response | undefined
   if (validDuration) {
-    response = await privateUIFetch({
-      path: `/_internal/ui/v1/workspaces/${workspaceId}/catalog`, method: 'POST', session: cookies[sessionCookieName], csrf,
-      origin: request.headers.get('origin') ?? undefined, requestId: request.headers.get('x-request-id') ?? undefined,
-      body: JSON.stringify({ name, durationMinutes: parsedDuration, price: { amount: amount.trim() || null, currency, variant: 'Standard', eligibility: '' } }),
-    }).catch(() => undefined)
+    response = await fetchAuthed(
+      { session: cookies[sessionCookieName], origin: request.headers.get('origin') ?? undefined, requestId: request.headers.get('x-request-id') ?? undefined },
+      {
+        path: `/_internal/ui/v1/workspaces/${workspaceId}/catalog`, method: 'POST', csrf,
+        body: JSON.stringify({ name, durationMinutes: parsedDuration, price: { amount: amount.trim() || null, currency, variant: 'Standard', eligibility: '' } }),
+      },
+    ).catch(() => undefined)
     if (response?.ok) return new Response(null, { status: 303, headers: { ...headers, Location: `${page}?created=1` } })
   }
   const problem = response ? await readProblem(response).catch(() => undefined) : undefined
-  const contextResponse = await privateUIFetch({
-    path: `/_internal/ui/v1/workspaces/${workspaceId}/catalog`, method: 'GET', session: cookies[sessionCookieName],
-    requestId: request.headers.get('x-request-id') ?? undefined,
-  }).catch(() => undefined)
+  const contextResponse = await fetchAuthed(
+    { session: cookies[sessionCookieName], origin: undefined, requestId: request.headers.get('x-request-id') ?? undefined },
+    { path: `/_internal/ui/v1/workspaces/${workspaceId}/catalog`, method: 'GET' },
+  ).catch(() => undefined)
   const context: WorkspaceCatalogContext | null = contextResponse?.ok
     ? await contextResponse.json().catch(() => null) : null
   const currencies = context?.catalogEnabled && context.canCreate ? context.currencies : []
@@ -99,21 +101,20 @@ export async function handleCatalogMutation(request: Request, rawWorkspaceId: st
     && ((action !== 'delete-entry' && action !== 'delete-price') || confirmed)
   let response: Response | undefined
   if (valid) {
-    response = await privateUIFetch({
-      path, method: 'POST', session: cookies[sessionCookieName], csrf,
-      origin: request.headers.get('origin') ?? undefined, requestId: request.headers.get('x-request-id') ?? undefined,
-      body: JSON.stringify(body),
-    }).catch(() => undefined)
+    response = await fetchAuthed(
+      { session: cookies[sessionCookieName], origin: request.headers.get('origin') ?? undefined, requestId: request.headers.get('x-request-id') ?? undefined },
+      { path, method: 'POST', csrf, body: JSON.stringify(body) },
+    ).catch(() => undefined)
     if (response?.ok) {
       const location = action === 'delete-entry' ? page : `${page}?entry=${encodeURIComponent(entryId)}`
       return new Response(null, { status: 303, headers: { ...headers, Location: location } })
     }
   }
   const problem = response ? await readProblem(response).catch(() => undefined) : undefined
-  const contextResponse = await privateUIFetch({
-    path: `/_internal/ui/v1/workspaces/${workspaceId}/catalog`, method: 'GET', session: cookies[sessionCookieName],
-    requestId: request.headers.get('x-request-id') ?? undefined,
-  }).catch(() => undefined)
+  const contextResponse = await fetchAuthed(
+    { session: cookies[sessionCookieName], origin: undefined, requestId: request.headers.get('x-request-id') ?? undefined },
+    { path: `/_internal/ui/v1/workspaces/${workspaceId}/catalog`, method: 'GET' },
+  ).catch(() => undefined)
   const context: WorkspaceCatalogContext | null = contextResponse?.ok ? await contextResponse.json().catch(() => null) : null
   const entry = context?.entries.find((item) => item.id === entryId)
   const currentPrice = entry?.prices.find((item) => item.id === priceId)

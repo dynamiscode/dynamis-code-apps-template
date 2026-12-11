@@ -1,6 +1,6 @@
 import { createServerOnlyFn } from '@tanstack/react-start'
 import { getCookies } from '@tanstack/react-start/server'
-import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { fetchAuthed, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import type { WorkspaceSchedulingContext } from './private-ui-types'
 import { clearSessionCookies } from './session'
 
@@ -25,7 +25,7 @@ export const handleSchedulingCreate = createServerOnlyFn(async (request: Request
   const requestId = request.headers.get('x-request-id') ?? undefined
   let context: WorkspaceSchedulingContext
   try {
-    const response = await privateUIFetch({ path, method: 'GET', session, requestId })
+    const response = await fetchAuthed({ session, origin: undefined, requestId }, { path, method: 'GET' })
     if (response.status === 401) { clearSessionCookies(); return redirect(`/login?return_to=${encodeURIComponent(base)}`) }
     if (!response.ok) return fail(response.status, 'Scheduling is unavailable.')
     context = await response.json() as WorkspaceSchedulingContext
@@ -106,7 +106,7 @@ export const handleSchedulingCreate = createServerOnlyFn(async (request: Request
       return new Response(`<!doctype html><html lang="${spanish ? 'es' : 'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(t('Scheduling', 'Agenda'))}</title></head><body><main><h1>${escape(t('Scheduling', 'Agenda'))}</h1><p role="alert">${escape(message)}</p><form method="post" action="${escape(base)}"><input type="hidden" name="csrf" value="${escape(csrf)}">${hidden}${fields}<button type="submit">${escape(t('Try again', 'Intentar de nuevo'))}</button></form><p><a href="${escape(base)}">${escape(t('Back to scheduling', 'Volver a la agenda'))}</a></p></main></body></html>`, { status, headers })
     }
     try {
-      const response = await privateUIFetch({ path: target, method: 'POST', session, csrf, origin: request.headers.get('origin') ?? undefined, requestId, body: JSON.stringify(body) })
+      const response = await fetchAuthed({ session, origin: request.headers.get('origin') ?? undefined, requestId }, { path: target, method: 'POST', csrf, body: JSON.stringify(body) })
       if (response.status === 401) { clearSessionCookies(); return redirect(`/login?return_to=${encodeURIComponent(base)}`) }
       if (response.ok) return redirect(`${base}?saved=1`)
       const problem = await readProblem(response)
@@ -136,7 +136,7 @@ export const handleSchedulingCreate = createServerOnlyFn(async (request: Request
     return new Response(`<!doctype html><html lang="${spanish ? 'es' : 'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(t('Create resource', 'Crear recurso'))}</title></head><body><main><h1>${escape(t('Create resource', 'Crear recurso'))}</h1><p role="alert">${escape(message)}</p><form method="post" action="${escape(base)}"><input type="hidden" name="csrf" value="${escape(csrf)}"><label>${escape(t('Resource name', 'Nombre del recurso'))} <input name="name" value="${escape(name)}" required></label><br><label>${escape(t('Linked workspace member (optional)', 'Miembro vinculado (opcional)'))} <select name="user_id">${options}</select></label><br><button type="submit">${escape(t('Create', 'Crear'))}</button></form><p><a href="${escape(base)}">${escape(t('Back to scheduling', 'Volver a la agenda'))}</a></p></main></body></html>`, { status, headers })
   }
   try {
-    const response = await privateUIFetch({ path, method: 'POST', session, csrf, origin: request.headers.get('origin') ?? undefined, requestId, body: JSON.stringify({ name, userId: userId || null }) })
+    const response = await fetchAuthed({ session, origin: request.headers.get('origin') ?? undefined, requestId }, { path, method: 'POST', csrf, body: JSON.stringify({ name, userId: userId || null }) })
     if (response.status === 401) { clearSessionCookies(); return redirect(`/login?return_to=${encodeURIComponent(base)}`) }
     if (response.ok) return redirect(`${base}?saved=1`)
     const problem = await readProblem(response)

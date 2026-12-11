@@ -9,6 +9,7 @@ import { createLabels, useLocale, type Locale } from '../../../../../lib/locale'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import type { ReminderAuthorityContext } from '../../../../../server/private-ui-types'
 import { updateWorkspaceReminderAuthority, workspaceReminderAuthorityOptions, type WorkspaceReminderAuthorityView } from '../../../../../server/reminder-authority'
+import { headingPageClass } from '../../../../../lib/table-classes'
 
 
 const LABELS = createLabels({
@@ -86,7 +87,7 @@ function ReminderAuthorityStatusView({ data }: { data: WorkspaceReminderAuthorit
   if (data.status === 'signed-out') {
     return (
       <main>
-        <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
+        <h1 className={headingPageClass}>{labels.signedOut}</h1>
         <p className="mt-2">
           <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
         </p>
@@ -164,7 +165,7 @@ function ReminderAuthorityContent({ routeWorkspaceId }: { routeWorkspaceId: numb
   if (data.status === 'signed-out') {
     return (
       <main>
-        <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
+        <h1 className={headingPageClass}>{labels.signedOut}</h1>
         <p className="mt-2">
           <Link className="cursor-pointer underline" to="/">{labels.home}</Link>
         </p>
@@ -178,7 +179,7 @@ function ReminderAuthorityContent({ routeWorkspaceId }: { routeWorkspaceId: numb
     return (
       <div className="flex flex-col gap-8">
         <header>
-          <h1 className="text-2xl font-bold">{labels.title}</h1>
+          <h1 className={headingPageClass}>{labels.title}</h1>
           <p className="mt-1 text-sm opacity-80">{labels.settings}</p>
         </header>
         <Alert variant="warning" role="alert" ><span>{labels.unavailable}</span></Alert>
@@ -193,7 +194,7 @@ function ReminderAuthorityContent({ routeWorkspaceId }: { routeWorkspaceId: numb
   return (
     <div className="flex flex-col gap-8">
       <header>
-        <h1 className="text-2xl font-bold">{labels.title}</h1>
+        <h1 className={headingPageClass}>{labels.title}</h1>
         <p className="mt-1 text-sm opacity-80">{labels.settings}</p>
       </header>
 

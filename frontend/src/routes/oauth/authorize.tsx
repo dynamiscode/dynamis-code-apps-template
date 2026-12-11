@@ -11,8 +11,7 @@ import type { OAuthAuthorizeContext } from '../../server/private-ui-types'
 import { RoutePending } from '../../lib/route-boundaries'
 import { createLabels, useLocale, type Locale } from '../../lib/locale'
 import { loginReturnTo, throwSignedOut } from '../../lib/auth-redirects'
-import { StatePage } from '../../lib/state-page'
-import { headingPageClass } from '../../lib/table-classes'
+import { CardShell, StatePage } from '../../lib/state-page'
 
 
 const LABELS = createLabels({
@@ -201,8 +200,7 @@ function ConsentForm({ labels, scopeLabels, context, csrf }: { labels: Labels; s
   const submitting = submitBusy !== null
 
   return (
-    <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-      <h1 className={headingPageClass}>{labels.title}</h1>
+    <CardShell title={labels.title} sectionClassName={null}>
       <p className="mt-4">{labels.intro}</p>
       {error ? (
         <Alert ref={errorRef} tabIndex={-1} role="alert" variant="destructive" className="mt-4">
@@ -263,6 +261,6 @@ function ConsentForm({ labels, scopeLabels, context, csrf }: { labels: Labels; s
           </div>
         </form.AppForm>
       </form>
-    </div>
+    </CardShell>
   )
 }

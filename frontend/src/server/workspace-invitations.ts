@@ -9,7 +9,7 @@ import type {
   WorkspaceInvitationValidationProblem,
   WorkspaceInvitationsContext,
 } from './private-ui-types'
-import { loadPrivateGet, peekAvailable, privateMutation, privateUIFetch, sessionCookieName } from './private-ui'
+import { fetchAuthed, loadPrivateGet, peekAvailable, privateMutation, sessionCookieName } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
@@ -28,11 +28,9 @@ export const loadWorkspaceInvitations = createServerFn({ method: 'GET' }).middle
   .handler(async ({ data, context }): Promise<WorkspaceInvitationsLoadResult> => {
     const result = await loadPrivateGet<WorkspaceInvitationsContext>(
       () =>
-        privateUIFetch({
+        fetchAuthed(context, {
           path: invitationsPath(data.workspaceId),
           method: 'GET',
-          session: context.session,
-          requestId: context.requestId,
         }),
       {
         onUnauthorized: () => clearSessionCookies(),
@@ -91,15 +89,10 @@ async function invitationPost(
 ): Promise<WorkspaceInvitationOutcome> {
   const outcome = await privateMutation<WorkspaceInvitationResult>(
     () =>
-      privateUIFetch({
-        path,
-        method: 'POST',
-        session: getCookies()[sessionCookieName],
-        csrf,
-        origin: getRequestHeader('origin'),
-        requestId: getRequestHeader('x-request-id'),
-        body: JSON.stringify(body),
-      }),
+      fetchAuthed(
+        { session: getCookies()[sessionCookieName], origin: getRequestHeader('origin'), requestId: getRequestHeader('x-request-id') },
+        { path, method: 'POST', csrf, body: JSON.stringify(body) },
+      ),
     { onUnauthorized: () => clearSessionCookies() },
   )
   return { ...outcome, problem: outcome.problem as WorkspaceInvitationProblem | null }
@@ -120,15 +113,15 @@ export const checkWorkspaceInvitation = createServerFn({ method: 'POST' }).middl
   .validator((input: { workspaceId: number; email: string; replaceInvitationId?: string; csrf: string }) => input)
   .handler(async ({ data }): Promise<{ available: boolean }> =>
     peekAvailable(() =>
-      privateUIFetch({
-        path: `${invitationsPath(data.workspaceId)}/check`,
-        method: 'POST',
-        session: getCookies()[sessionCookieName],
-        csrf: data.csrf,
-        origin: getRequestHeader('origin'),
-        requestId: getRequestHeader('x-request-id'),
-        body: JSON.stringify({ email: data.email, ...(data.replaceInvitationId ? { replaceInvitationId: data.replaceInvitationId } : {}) }),
-      }),
+      fetchAuthed(
+        { session: getCookies()[sessionCookieName], origin: getRequestHeader('origin'), requestId: getRequestHeader('x-request-id') },
+        {
+          path: `${invitationsPath(data.workspaceId)}/check`,
+          method: 'POST',
+          csrf: data.csrf,
+          body: JSON.stringify({ email: data.email, ...(data.replaceInvitationId ? { replaceInvitationId: data.replaceInvitationId } : {}) }),
+        },
+      ),
       clearSessionCookies,
     ),
   )

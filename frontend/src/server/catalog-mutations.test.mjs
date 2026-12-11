@@ -7,7 +7,7 @@ let mutationProblem = { code: 'catalog-invalid' }
 let canUpdate = true
 
 mock.module('@tanstack/react-start/server', () => ({ getCookies: () => cookies }))
-mock.module('./private-ui', () => ({
+mock.module('./private-ui', () => { const mocked = {
   publicOrigin: 'https://example.test',
   secureCookies: true,
   sessionCookieName: '__Host-session',
@@ -43,7 +43,9 @@ mock.module('./private-ui', () => ({
       entries: [{ id: 'entry-1', name: 'Current name', durationMinutes: 45, revision: 4, archived: false, prices: [{ id: 'price-1', revision: 2 }] }],
     })
   },
-}))
+  }
+  mocked.fetchAuthed = (context, input) => mocked.privateUIFetch({ path: input.path, method: input.method, session: context?.session, origin: context?.origin, requestId: context?.requestId, csrf: input.csrf, signal: input.signal, body: input.body === undefined || typeof input.body === 'string' ? input.body : JSON.stringify(input.body) })
+  return mocked })
 
 const { handleCatalogMutation } = await import('./catalog-native')
 const request = (fields) => new Request('https://example.test/workspaces/1/catalog', {

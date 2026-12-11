@@ -22,6 +22,8 @@ import { createLabels, useLocale, formatDateMedium } from '../../../../lib/local
 import { RoutePending, RouteError } from '../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../lib/status-screen'
 import { throwSignedOut } from '../../../../lib/auth-redirects'
+import { HiddenInputs } from '../../../../lib/search-hidden-inputs'
+import { EmptyState } from '../../../../lib/empty-state'
 import { sortingFromSearch, pageCount as pageCountFor } from '../../../../lib/table-helpers'
 
 
@@ -662,15 +664,13 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
 
           {context.files.length === 0 ? (
             context.total > 0 ? (
-              <p role="status" className="text-sm opacity-80">
-                {labels.rowsPastEnd.replace('{total}', String(context.total))}{' '}
+              <EmptyState as="p" role="status" className="text-sm opacity-80" description={<>{labels.rowsPastEnd.replace('{total}', String(context.total))}{' '}</>}>
                 <a className="underline underline-offset-2" href={hrefFor(pagePath, search, { page: 1 })}>{labels.firstPage}</a>
-              </p>
+              </EmptyState>
             ) : hasFilters ? (
-              <div role="status" className="text-sm opacity-80">
-                <p>{labels.none}</p>
+              <EmptyState role="status" className="text-sm opacity-80" description={labels.none}>
                 <a className="underline underline-offset-2" href={pagePath}>{labels.clearFilters}</a>
-              </div>
+              </EmptyState>
             ) : (
               <div className="flex flex-col items-center gap-4 px-4 text-center">
                 <h3 className="text-xl font-semibold">{labels.emptyTitle}</h3>
@@ -762,12 +762,8 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                     ))}
                   </NativeSelect>
                 </div>
-                {search.q ? <input type="hidden" name="q" value={search.q} /> : null}
-                {search.mime ? <input type="hidden" name="mime" value={search.mime} /> : null}
-                {search.min_size !== undefined ? <input type="hidden" name="min_size" value={search.min_size} /> : null}
-                {search.max_size !== undefined ? <input type="hidden" name="max_size" value={search.max_size} /> : null}
-                {search.sort ? <input type="hidden" name="sort" value={search.sort} /> : null}
-                {search.match ? <input type="hidden" name="match" value={search.match} /> : null}
+                <HiddenInputs fields={[['q', search.q], ['mime', search.mime], ['min_size', search.min_size !== undefined ? String(search.min_size) : undefined], ['max_size', search.max_size !== undefined ? String(search.max_size) : undefined], ['sort', search.sort], ['match', search.match]]} />
+
                 <Button type="submit" variant="outline" className="min-h-11">{labels.apply}</Button>
               </form>
             </nav>

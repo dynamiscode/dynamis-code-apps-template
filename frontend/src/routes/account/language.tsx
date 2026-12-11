@@ -7,7 +7,7 @@ import { Alert } from '../../components/ui/alert'
 import { RoutePending } from '../../lib/route-boundaries'
 import { createLabels, useLocale, type Locale } from '../../lib/locale'
 import { loginReturnTo, throwSignedOut } from '../../lib/auth-redirects'
-import { headingPageClass } from '../../lib/table-classes'
+import { headingPageClass, headingSectionClass } from '../../lib/table-classes'
 
 type AccountLocale = '' | 'en' | 'es'
 
@@ -111,7 +111,7 @@ function LanguagePage() {
 
       <section aria-labelledby="language-heading" className="rounded-lg border bg-card text-card-foreground shadow-xl">
         <div className="flex flex-col p-6 sm:p-8">
-          <h2 id="language-heading" className="text-lg font-semibold">{labels.heading}</h2>
+          <h2 id="language-heading" className={headingSectionClass}>{labels.heading}</h2>
           <p className="mt-1">{labels.current}: {optionLabel(effective)}</p>
 
           {saved ? (

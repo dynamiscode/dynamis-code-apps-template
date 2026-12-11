@@ -1,4 +1,4 @@
-import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
+import { fetchAuthed, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import type { RoleChangeRequest, RoleDetailApplyResult, RoleDetailContext, RoleDetailImpact, ShellContext } from './private-ui-types'
 
 type Locale = 'en' | 'es'
@@ -120,7 +120,7 @@ export async function handleRoleDetailForm(request: Request, workspaceId: number
   const page = Number(value('page') || '1')
   if ((kind !== 'create' && kind !== 'update' && kind !== 'delete') || !['preview', 'apply', 'edit', 'delete', 'review'].includes(command) || !Number.isSafeInteger(version) || version < 0 || !Number.isSafeInteger(page) || page < 1) return fail(text[locale].invalid, 400)
   const draft: Draft = { kind: command === 'delete' ? 'delete' : kind, expectedVersion: version, name: value('name'), parentIds: values('parent'), grants: values('grant').map((grant) => { const [permission = '', ...conditions] = grant.split('|'); return { permission, conditions } }), search: value('search'), page }
-  const fetchRead = (readPath: string) => privateUIFetch({ path: readPath, method: 'GET', session, requestId })
+  const fetchRead = (readPath: string) => fetchAuthed({ session, origin: undefined, requestId }, { path: readPath, method: 'GET' })
   const [contextResponse, shellResponse] = await Promise.all([fetchRead(path), fetchRead(`/_internal/ui/v1/shell-context?workspaceId=${workspaceId}`)])
   if (shellResponse.ok) {
     const shell = (await shellResponse.json()) as ShellContext
@@ -136,7 +136,7 @@ export async function handleRoleDetailForm(request: Request, workspaceId: number
   if (command === 'edit' || command === 'review') return render(editor(context, draft, csrf, action, locale))
   if (command === 'apply' && (value('confirm') !== 'yes' || !value('previewToken'))) return render(`<p role="alert">${escape(t.confirmRequired)}</p>${editor(context, draft, csrf, action, locale)}`, 400)
   const body: Draft = command === 'apply' ? { ...draft, previewToken: value('previewToken'), confirm: true } : draft
-  const response = await privateUIFetch({ path: `${path}/${command === 'apply' ? 'apply' : 'preview'}`, method: 'POST', session, csrf, origin: request.headers.get('origin') ?? undefined, requestId, body: JSON.stringify(body) })
+  const response = await fetchAuthed({ session, origin: request.headers.get('origin') ?? undefined, requestId }, { path: `${path}/${command === 'apply' ? 'apply' : 'preview'}`, method: 'POST', csrf, body: JSON.stringify(body) })
   if (response.status === 401) return fail(t.signedOut, 401)
   if (!response.ok) {
     const problem = await readProblem(response)

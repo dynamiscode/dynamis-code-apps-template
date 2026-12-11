@@ -6,7 +6,7 @@ import { Textarea } from '../../components/ui/textarea'
 import { busyFormOptions, useAppForm } from '../../lib/app-form'
 import { handlePublicIntakeNative, publicIntakeOptions, submitPublicIntake, type IntakeFieldErrors } from '../../server/intake'
 import { RoutePending } from '../../lib/route-boundaries'
-import { StatePage } from '../../lib/state-page'
+import { CardShell, StatePage } from '../../lib/state-page'
 import { headingPageClass } from '../../lib/table-classes'
 
 type FieldName = 'name' | 'phone' | 'email' | 'notes' | 'consent'
@@ -128,12 +128,7 @@ function IntakeForm({ consentText }: { consentText: string }) {
   const errorClassName = 'mt-1 block text-sm'
 
   return (
-    <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-      <section aria-labelledby="intake-heading" className="rounded-2xl bg-background shadow-xl">
-        <div className="flex flex-col gap-2 p-6 sm:p-8">
-          <h1 id="intake-heading" className={headingPageClass}>
-            Contact us
-          </h1>
+    <CardShell headingId="intake-heading" title="Contact us">
           <p id="intake-contact-help" className="mt-1">
             Enter a phone number or email address.
           </p>
@@ -241,8 +236,6 @@ function IntakeForm({ consentText }: { consentText: string }) {
               Send
             </form.SubmitButton>
           </form>
-        </div>
-      </section>
-    </div>
+    </CardShell>
   )
 }
