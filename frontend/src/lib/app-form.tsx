@@ -280,7 +280,10 @@ export interface MutationOutcomeLike<T, P> {
  * their csrf and body), redirect to login on 401, show mapped problem text,
  * run the caller's success side effects, and show failureText on throw.
  * Success means "no problem" unless isSuccess says otherwise (tokens also
- * require status 200 with a result). When setBusy is passed it is cleared
+ * require status 200 with a result). onThrow, when passed, runs in the
+ * catch before failureText is shown, so callers can undo success-branch
+ * side effects when onSuccess (or anything else in the try) throws.
+ * When setBusy is passed it is cleared
  * unconditionally in finally, matching the per-file busy flags it replaces;
  * busyKey only sets it up front (row forms set their own key before calling).
  * Returns whether the success branch ran.
@@ -296,6 +299,7 @@ export async function submitMutation<T, P extends { code?: string; detail?: stri
   isSuccess?: (outcome: MutationOutcomeLike<T, P>) => boolean
   onSuccess?: (result: T | null, outcome: MutationOutcomeLike<T, P>) => Promise<void> | void
   onProblem?: (problem: P | null, status: number) => Promise<void> | void
+  onThrow?: () => void
 }): Promise<boolean> {
   if (args.setBusy && args.busyKey !== undefined) args.setBusy(args.busyKey)
   try {
@@ -315,6 +319,7 @@ export async function submitMutation<T, P extends { code?: string; detail?: stri
     await args.onProblem?.(outcome.problem, outcome.status)
     return false
   } catch {
+    args.onThrow?.()
     args.setError(args.failureText)
     return false
   } finally {

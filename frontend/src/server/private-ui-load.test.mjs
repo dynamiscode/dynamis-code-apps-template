@@ -120,6 +120,33 @@ describe('loadPrivateGet mapStatus override', () => {
     await expect(load(malformed(), { mapStatus: () => null })).rejects.toThrow()
   })
 
+  test('malformed body: 403-only parseError guard rethrows on 403 but 400 still maps by status', async () => {
+    const malformed = (status) =>
+      new Response('{not json', { status, headers: { 'content-type': 'application/problem+json' } })
+    // preset-apply-style mapper: only 403 derives from problem.code.
+    const presetApply = (status, problem, parseError) => {
+      if (status === 403 && parseError) throw parseError
+      return status === 403
+        ? { status: problem?.code === 'target-invalid' ? 'invalid-target' : 'denied' }
+        : status === 400
+          ? { status: 'invalid-target' }
+          : null
+    }
+    await expect(load(malformed(403), { mapStatus: presetApply })).rejects.toThrow()
+    expect(await load(malformed(400), { mapStatus: presetApply })).toEqual({ status: 'invalid-target' })
+    // Well-formed bodies still map by code / status.
+    expect(await load(problem(403, 'target-invalid', 'bad target'), { mapStatus: presetApply })).toEqual({
+      status: 'invalid-target',
+    })
+    expect(await load(problem(403, 'other', 'no'), { mapStatus: presetApply })).toEqual({ status: 'denied' })
+    // A mapper without the guard still maps a malformed 403 by status.
+    const byCode = (status, problem) =>
+      status === 403
+        ? { status: 'denied', reason: problem?.code === 'mfa-required' ? 'mfa-required' : 'forbidden' }
+        : null
+    expect(await load(malformed(403), { mapStatus: byCode })).toEqual({ status: 'denied', reason: 'forbidden' })
+  })
+
   test('ok bypasses mapStatus entirely', async () => {
     let mapped = 0
     const result = await load(ok({ id: 1 }), {

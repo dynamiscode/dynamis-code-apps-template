@@ -396,6 +396,7 @@ function WorkspaceInvitationsContent({ workspaceIdNum }: { workspaceIdNum: numbe
         }, labels.failure)
       },
       failureText: labels.failure,
+      onThrow: () => setProcessed(false),
       loginReturnTo: `/workspaces/${workspaceId}/settings/invitations`,
       isSuccess: (result) => result.status === 200 && result.result !== null,
       onSuccess: async (result) => {

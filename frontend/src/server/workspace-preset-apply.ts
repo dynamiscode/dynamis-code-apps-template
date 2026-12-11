@@ -34,12 +34,14 @@ export const loadPresetApply = createServerFn({ method: 'GET' })
       context,
       {
         path: applyPath(data.workspaceId, data.targetId),
-        mapStatus: (status, problem) =>
-          status === 403
+        mapStatus: (status, problem, parseError) => {
+          if (status === 403 && parseError) throw parseError
+          return status === 403
             ? { status: problem?.code === 'target-invalid' ? 'invalid-target' : 'denied' }
             : status === 400
               ? { status: 'invalid-target' }
-              : null,
+              : null
+        },
         errorMessage: 'Unable to load the preset editor',
       },
       { onUnauthorized: () => clearSessionCookies() },

@@ -198,6 +198,10 @@ export function clearSessionOn401(response: { status: number } | null | undefine
 // and returns its discriminant (bare string, or a status object when
 // the variant carries extra fields) or null to fall through to the
 // default denied/not-found table and then the problem-detail throw.
+// parseError (3rd mapper arg) lets a mapper rethrow on malformed
+// bodies only for the statuses whose discriminant derives from
+// problem.code; status-only statuses still map with
+// problem=undefined.
 export type PrivateLoadResult<T, M extends boolean = false, X extends { status: string } = never> =
   | { status: 'ok'; data: T }
   | { status: 'signed-out' }
@@ -209,6 +213,7 @@ export type PrivateLoadResult<T, M extends boolean = false, X extends { status: 
 export type PrivateStatusMapper<X extends { status: string }> = (
   status: number,
   problem: Problem | undefined,
+  parseError: unknown,
 ) => X | X['status'] | null
 
 export async function loadPrivateGet<T, M extends boolean = false, X extends { status: string } = never>(
@@ -237,7 +242,7 @@ export async function loadPrivateGet<T, M extends boolean = false, X extends { s
     } catch (error) {
       parseError = error
     }
-    const mapped = options.mapStatus(response.status, problem)
+    const mapped = options.mapStatus(response.status, problem, parseError)
     if (mapped !== null) {
       return (typeof mapped === 'string' ? { status: mapped } : mapped) as PrivateLoadResult<T, M, X>
     }

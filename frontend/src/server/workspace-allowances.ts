@@ -26,10 +26,12 @@ export const loadWorkspaceAllowances = createServerFn({ method: 'GET' }).handler
     context,
     {
       path: '/_internal/ui/v1/admin/workspace-allowances',
-      mapStatus: (status, problem) =>
-        status === 403
+      mapStatus: (status, problem, parseError) => {
+        if (status === 403 && parseError) throw parseError
+        return status === 403
           ? { status: 'denied', reason: problem?.code === 'mfa-required' ? 'mfa-required' : 'forbidden' }
-          : null,
+          : null
+      },
       errorMessage: 'Unable to load workspace allowances',
     },
     { onUnauthorized: () => clearSessionCookies() },
