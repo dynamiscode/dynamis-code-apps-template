@@ -1,3 +1,6 @@
+import { cardClass } from '../../components/ui/card'
+import { alertVariants } from '../../components/ui/alert'
+import { Checkbox } from '../../components/ui/checkbox'
 import { Input as ShadcnInput } from '../../components/ui/input'
 import { Textarea } from '../../components/ui/textarea'
 import { buttonVariants } from '../../components/ui/button'
@@ -28,8 +31,8 @@ function PublicIntakePage() {
 function Unavailable() {
   return (
     <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-      <section aria-labelledby="intake-heading" className="card bg-base-100 shadow-xl">
-        <div className="card-body p-6 sm:p-8">
+      <section aria-labelledby="intake-heading" className={cardClass}>
+        <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h1 id="intake-heading" className="text-2xl font-bold">
             Form unavailable
           </h1>
@@ -118,8 +121,8 @@ function IntakeForm({ consentText }: { consentText: string }) {
   if (submitted) {
     return (
       <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-        <section aria-labelledby="intake-heading" className="card bg-base-100 shadow-xl">
-          <div className="card-body p-6 sm:p-8">
+        <section aria-labelledby="intake-heading" className={cardClass}>
+          <div className="flex flex-col gap-2 p-6 sm:p-8">
             <div ref={thanksRef} tabIndex={-1} className="outline-none">
               <h1 id="intake-heading" className="text-2xl font-bold">
                 Thank you. Your message has been received.
@@ -149,8 +152,8 @@ function IntakeForm({ consentText }: { consentText: string }) {
 
   return (
     <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-      <section aria-labelledby="intake-heading" className="card bg-base-100 shadow-xl">
-        <div className="card-body p-6 sm:p-8">
+      <section aria-labelledby="intake-heading" className={cardClass}>
+        <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h1 id="intake-heading" className="text-2xl font-bold">
             Contact us
           </h1>
@@ -159,7 +162,7 @@ function IntakeForm({ consentText }: { consentText: string }) {
           </p>
 
           {formError ? (
-            <div ref={formErrorRef} tabIndex={-1} role="alert" className="alert alert-error mt-4 outline-none">
+            <div ref={formErrorRef} tabIndex={-1} role="alert" className={alertVariants({ variant: 'destructive', className: 'mt-4 outline-none' })}>
               <span>{formError}</span>
             </div>
           ) : null}
@@ -257,13 +260,12 @@ function IntakeForm({ consentText }: { consentText: string }) {
 
             <div className="mt-4">
               <label className="flex items-start gap-2" htmlFor="consent">
-                <input
+                <Checkbox
                   ref={(el) => {
                     fieldRefs.current.consent = el
                   }}
-                  className="checkbox mt-0.5 shrink-0"
+                  className="mt-0.5"
                   id="consent"
-                  type="checkbox"
                   name="consent"
                   required
                   aria-invalid={consentError.invalid}

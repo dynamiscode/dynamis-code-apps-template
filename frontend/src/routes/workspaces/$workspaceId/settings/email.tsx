@@ -1,3 +1,5 @@
+import { Alert } from '../../../../components/ui/alert'
+import { NativeSelect } from '../../../../components/ui/native-select'
 import { Button, buttonVariants } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
@@ -143,7 +145,7 @@ function WorkspaceEmailSettingsPage() {
       <main>
         <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
         <p className="mt-2">
-          <a className="link" href="/">{labels.home}</a>
+          <a className="cursor-pointer underline" href="/">{labels.home}</a>
         </p>
       </main>
     )
@@ -234,7 +236,7 @@ function WorkspaceEmailSettingsPage() {
   }
 
   const inputClass = 'mt-1 min-h-11 w-full max-w-md'
-  const selectClass = 'select select-bordered mt-1 min-h-11 w-full max-w-md'
+  const selectClass = 'mt-1 min-h-11 w-full max-w-md'
   const labelClass = 'mt-4 block font-medium'
 
   function renderFieldError(key: string, id: string) {
@@ -259,16 +261,16 @@ function WorkspaceEmailSettingsPage() {
       ) : null}
 
       {error ? (
-        <div ref={errorRef} tabIndex={-1} role="alert" className="alert alert-error outline-none">
+        <Alert variant="destructive" ref={errorRef} tabIndex={-1} role="alert" className="outline-none">
           <span>
             {error}
             {reason ? <span className="mt-1 block"><code>{reason}</code></span> : null}
           </span>
-        </div>
+        </Alert>
       ) : null}
 
       {saved ? (
-        <div role="status" className="alert alert-success"><span>{labels.saved}</span></div>
+        <Alert variant="success" role="status" ><span>{labels.saved}</span></Alert>
       ) : null}
 
       {email.canRead ? (
@@ -305,13 +307,13 @@ function WorkspaceEmailSettingsPage() {
         <p>{labels.domainStatus}: <code>{email.senderDomainStatus || labels.domainStatusNone}</code></p>
       ) : null}
 
-      <section className="card bg-base-100 shadow-xl" aria-label={labels.title}>
-        <div className="card-body p-5">
+      <section className="flex flex-col rounded-2xl bg-base-100 shadow-xl" aria-label={labels.title}>
+        <div className="flex flex-col gap-2 p-5">
           <form method="post" action={`${base}/settings/email`} onSubmit={onSubmit} aria-busy={saving}>
             <input type="hidden" name="csrf" value={csrfToken} />
             <fieldset disabled={formDisabled}>
               <label htmlFor="email-provider" className={labelClass}>{labels.provider}</label>
-              <select
+              <NativeSelect
                 id="email-provider"
                 name="provider"
                 value={provider}
@@ -323,7 +325,7 @@ function WorkspaceEmailSettingsPage() {
                 {PROVIDERS.map((value) => (
                   <option key={value} value={value}>{value === 'smtp' ? labels.providerSmtp : value === 'resend' ? labels.providerResend : labels.providerPostmark}</option>
                 ))}
-              </select>
+              </NativeSelect>
               {renderFieldError('provider', 'email-provider-error')}
 
               <label htmlFor="email-sender-name" className={labelClass}>{labels.senderName} ({labels.optional})</label>

@@ -1,3 +1,5 @@
+import { cardClass } from '../../../../components/ui/card'
+import { alertVariants } from '../../../../components/ui/alert'
 import { NativeSelect as ShadcnNativeSelect } from '../../../../components/ui/native-select'
 import { buttonVariants } from '../../../../components/ui/button'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
@@ -188,7 +190,7 @@ function WorkspaceGeneralSettingsPage() {
       </header>
 
       {saved ? (
-        <div role="status" className="alert alert-success"><span>{labels.saved}</span></div>
+        <div role="status" className={alertVariants({ variant: 'success' })}><span>{labels.saved}</span></div>
       ) : null}
 
       <div className="flex flex-wrap gap-2">
@@ -201,8 +203,8 @@ function WorkspaceGeneralSettingsPage() {
       </div>
 
       {general.catalogEnabled ? (
-        <section aria-labelledby="currency-settings-title" className="card bg-base-100 shadow-xl">
-          <div className="card-body p-6 sm:p-8">
+        <section aria-labelledby="currency-settings-title" className={cardClass}>
+          <div className="flex flex-col gap-2 p-6 sm:p-8">
             <h2 id="currency-settings-title" className="text-lg font-semibold">{labels.currencies}</h2>
             <p className="mt-1">{labels.currenciesIntro}</p>
             <div className="mt-4">
@@ -212,13 +214,13 @@ function WorkspaceGeneralSettingsPage() {
         </section>
       ) : null}
 
-      <section aria-labelledby="workspace-locale-title" className="card bg-base-100 shadow-xl">
-        <div className="card-body p-6 sm:p-8">
+      <section aria-labelledby="workspace-locale-title" className={cardClass}>
+        <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h2 id="workspace-locale-title" className="text-lg font-semibold">{labels.languageFallback}</h2>
           <p id="workspace-locale-help" className="mt-1">{labels.languageFallbackDescription}</p>
 
           {localeError ? (
-            <div ref={localeErrorRef} tabIndex={-1} role="alert" className="alert alert-error mt-4 outline-none"><span>{localeError}</span></div>
+            <div ref={localeErrorRef} tabIndex={-1} role="alert" className={alertVariants({ variant: 'destructive', className: 'mt-4 outline-none' })}><span>{localeError}</span></div>
           ) : null}
 
           <form method="post" onSubmit={onLocaleSubmit} aria-busy={savingLocale}>
@@ -246,12 +248,12 @@ function WorkspaceGeneralSettingsPage() {
       </section>
 
       {general.canRead ? (
-        <section aria-labelledby="workspace-notifications-title" className="card bg-base-100 shadow-xl">
-          <div className="card-body p-6 sm:p-8">
+        <section aria-labelledby="workspace-notifications-title" className={cardClass}>
+          <div className="flex flex-col gap-2 p-6 sm:p-8">
             <h2 id="workspace-notifications-title" className="text-lg font-semibold">{labels.notifications}</h2>
 
             {notificationError ? (
-              <div ref={notificationErrorRef} tabIndex={-1} role="alert" className="alert alert-error mt-4 outline-none"><span>{notificationError}</span></div>
+              <div ref={notificationErrorRef} tabIndex={-1} role="alert" className={alertVariants({ variant: 'destructive', className: 'mt-4 outline-none' })}><span>{notificationError}</span></div>
             ) : null}
 
             {general.notificationPreferences.length > 0 ? (

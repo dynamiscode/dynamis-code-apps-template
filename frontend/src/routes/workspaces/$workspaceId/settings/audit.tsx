@@ -102,7 +102,7 @@ function WorkspaceAuditHistoryPage() {
       <main>
         <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
         <p className="mt-2">
-          <a className="link" href="/">{labels.home}</a>
+          <a className="cursor-pointer underline" href="/">{labels.home}</a>
         </p>
       </main>
     )
@@ -145,7 +145,7 @@ function WorkspaceAuditHistoryPage() {
             aria-describedby="audit-table-scroll-help"
             style={{ overflowX: 'auto' }}
           >
-            <table className="table">
+            <table className="w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr:not(:last-child)]:border-b [&_tr]:border-base-200">
               <caption className="sr-only">{labels.title}</caption>
               <thead>
                 <tr>

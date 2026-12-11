@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Outlet, useMatches } from '@tanstack/react-router'
+import { Alert } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
 import { loadInvitationLanding, sendInvitationVerification } from '../../server/invitation-landing'
 import { beginInvitationContinuation } from '../../server/invitation-continuation'
@@ -32,8 +33,8 @@ function InvitationLanding() {
   }
   return (
     <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-      <section aria-labelledby="invitation-heading" className="card bg-base-100 shadow-xl">
-        <div className="card-body p-6 sm:p-8">
+      <section aria-labelledby="invitation-heading" className="rounded-2xl bg-base-100 shadow-xl">
+        <div className="flex flex-col gap-2 p-6 sm:p-8">
           <p className="eyebrow">Workspace invitation</p>
           <h1 id="invitation-heading" className="text-2xl font-bold">
             Workspace invitation
@@ -90,9 +91,9 @@ function AuthenticatedNextStep() {
   return (
     <div className="mt-6">
       {error ? (
-        <div ref={errorRef} role="alert" tabIndex={-1} className="alert alert-error mb-4">
+        <Alert ref={errorRef} role="alert" tabIndex={-1} variant="destructive" className="mb-4">
           <span>{error}</span>
-        </div>
+        </Alert>
       ) : null}
       <p>
         <Button type="button" className="min-h-11 w-full" disabled={busy} onClick={onAccept}>
@@ -100,7 +101,7 @@ function AuthenticatedNextStep() {
         </Button>
       </p>
       <p className="mt-4">
-        <a className="link" href="/account">
+        <a className="underline" href="/account">
           Verify your account email
         </a>
       </p>
@@ -172,9 +173,9 @@ function UnauthenticatedNextSteps({ email }: { email: string }) {
   return (
     <div className="mt-6">
       {formError ? (
-        <div ref={formErrorRef} tabIndex={-1} role="alert" className="alert alert-error outline-none">
+        <Alert ref={formErrorRef} tabIndex={-1} role="alert" variant="destructive" className="outline-none">
           <span>{formError}</span>
-        </div>
+        </Alert>
       ) : null}
 
       <section aria-labelledby="new-account-heading" className="mt-4">
@@ -189,7 +190,7 @@ function UnauthenticatedNextSteps({ email }: { email: string }) {
 
       <p className="mt-6">Already have an account?</p>
       <p className="mt-2">
-        <a className="link" href="/login?return_to=%2Finvitations%2Fcontinue">
+        <a className="underline" href="/login?return_to=%2Finvitations%2Fcontinue">
           Sign in, then accept
         </a>
       </p>
@@ -200,19 +201,19 @@ function UnauthenticatedNextSteps({ email }: { email: string }) {
 function Unavailable() {
   return (
     <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-      <section aria-labelledby="invitation-heading" className="card bg-base-100 shadow-xl">
-        <div className="card-body p-6 sm:p-8">
+      <section aria-labelledby="invitation-heading" className="rounded-2xl bg-base-100 shadow-xl">
+        <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h1 id="invitation-heading" className="text-2xl font-bold">
             Workspace invitation
           </h1>
           <p className="mt-2">{unavailableMessage}</p>
           <p className="mt-4">
-            <a className="link" href="/login">
+            <a className="underline" href="/login">
               Back to sign in
             </a>
           </p>
           <p className="mt-4">
-            <a className="link" href="/">
+            <a className="underline" href="/">
               Home
             </a>
           </p>

@@ -1,3 +1,5 @@
+import { cardClass } from '../components/ui/card'
+import { alertVariants } from '../components/ui/alert'
 import { Input as ShadcnInput } from '../components/ui/input'
 import { buttonVariants } from '../components/ui/button'
 import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
@@ -131,7 +133,7 @@ function WorkspaceSelection() {
   const createForm = canCreate ? (
     <>
       {error ? (
-        <div ref={errorRef} tabIndex={-1} role="alert" className="alert alert-error mt-4 outline-none">
+        <div ref={errorRef} tabIndex={-1} role="alert" className={alertVariants({ variant: 'destructive', className: 'mt-4 outline-none' })}>
           <span>{error}</span>
         </div>
       ) : null}
@@ -155,8 +157,8 @@ function WorkspaceSelection() {
   if (shell.workspaces.length > 1) {
     return (
       <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-        <section aria-labelledby="workspace-picker-heading" className="card bg-base-100 shadow-xl">
-          <div className="card-body p-6 sm:p-8">
+        <section aria-labelledby="workspace-picker-heading" className={cardClass}>
+          <div className="flex flex-col gap-2 p-6 sm:p-8">
             <h1 id="workspace-picker-heading" className="text-2xl font-bold">
               {labels.chooseWorkspace}
             </h1>
@@ -165,7 +167,7 @@ function WorkspaceSelection() {
               role="listbox"
               aria-labelledby="workspace-picker-heading"
               aria-describedby="workspace-picker-hint"
-              className="menu mt-4 w-full rounded-box bg-base-200 p-2"
+              className="mt-4 flex w-full flex-col gap-1 rounded-sm bg-muted p-2 [&_a]:flex [&_a]:items-center [&_a]:rounded-sm [&_a]:px-3 [&_a]:py-2 [&_a:hover]:bg-background [&_a:focus-visible]:outline-2"
               onKeyDown={onListKeyDown}
             >
               {shell.workspaces.map((workspace, index) => (
@@ -197,8 +199,8 @@ function WorkspaceSelection() {
 
   return (
     <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-      <section aria-labelledby="workspace-empty-heading" className="card bg-base-100 shadow-xl">
-        <div className="card-body p-6 sm:p-8">
+      <section aria-labelledby="workspace-empty-heading" className={cardClass}>
+        <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h1 id="workspace-empty-heading" className="text-2xl font-bold">
             {labels.noWorkspace}
           </h1>

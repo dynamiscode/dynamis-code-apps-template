@@ -1,3 +1,5 @@
+import { Table } from '../../../../components/ui/table'
+import { Checkbox } from '../../../../components/ui/checkbox'
 import { badgeVariants } from '../../../../components/ui/badge'
 import { NativeSelect as ShadcnNativeSelect } from '../../../../components/ui/native-select'
 import { Input as ShadcnInput } from '../../../../components/ui/input'
@@ -430,7 +432,7 @@ function WorkspaceEngagementsPage() {
                     </ShadcnNativeSelect>
                   </div>
                   <label className="flex min-h-11 items-center gap-2">
-                    <input type="checkbox" name="confirm" value="yes" required className="checkbox" />
+                    <Checkbox name="confirm" value="yes" required />
                     {labels.bulkConfirm}
                   </label>
                   <button
@@ -449,14 +451,12 @@ function WorkspaceEngagementsPage() {
               ) : null}
 
               <div className="overflow-x-auto rounded-box">
-                <table className="table w-full" aria-label={labels.title}>
+                <Table aria-label={labels.title}>
                   <thead>
                     <tr>
                       {context.selectable ? (
                         <th>
-                          <input
-                            type="checkbox"
-                            className="checkbox"
+                          <Checkbox
                             aria-label={labels.bulkMoveSelected}
                             checked={movable.length > 0 && movable.every((e) => selected.includes(e.id))}
                             onChange={(event) =>
@@ -493,9 +493,7 @@ function WorkspaceEngagementsPage() {
                         {context.selectable ? (
                           <td>
                             {engagement.canUpdate ? (
-                              <input
-                                type="checkbox"
-                                className="checkbox"
+                              <Checkbox
                                 checked={selected.includes(engagement.id)}
                                 onChange={(event) =>
                                   setSelected((prev) =>
@@ -529,7 +527,7 @@ function WorkspaceEngagementsPage() {
                       </tr>
                     ))}
                   </tbody>
-                </table>
+                </Table>
               </div>
             </>
           )}

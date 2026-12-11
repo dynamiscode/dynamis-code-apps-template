@@ -1,3 +1,5 @@
+import { cardClass } from '../../../../components/ui/card'
+import { alertVariants } from '../../../../components/ui/alert'
 import { NativeSelect as ShadcnNativeSelect } from '../../../../components/ui/native-select'
 import { Input as ShadcnInput } from '../../../../components/ui/input'
 import { buttonVariants } from '../../../../components/ui/button'
@@ -260,7 +262,7 @@ function WorkspaceEmailSettingsPage() {
       ) : null}
 
       {error ? (
-        <div ref={errorRef} tabIndex={-1} role="alert" className="alert alert-error outline-none">
+        <div ref={errorRef} tabIndex={-1} role="alert" className={alertVariants({ variant: 'destructive', className: 'outline-none' })}>
           <span>
             {error}
             {reason ? <span className="mt-1 block"><code>{reason}</code></span> : null}
@@ -269,7 +271,7 @@ function WorkspaceEmailSettingsPage() {
       ) : null}
 
       {saved ? (
-        <div role="status" className="alert alert-success"><span>{labels.saved}</span></div>
+        <div role="status" className={alertVariants({ variant: 'success' })}><span>{labels.saved}</span></div>
       ) : null}
 
       {email.canRead ? (
@@ -306,8 +308,8 @@ function WorkspaceEmailSettingsPage() {
         <p>{labels.domainStatus}: <code>{email.senderDomainStatus || labels.domainStatusNone}</code></p>
       ) : null}
 
-      <section className="card bg-base-100 shadow-xl" aria-label={labels.title}>
-        <div className="card-body p-5">
+      <section className={cardClass} aria-label={labels.title}>
+        <div className="flex flex-col gap-2 p-5">
           <form method="post" action={`${base}/settings/email`} onSubmit={onSubmit} aria-busy={saving}>
             <input type="hidden" name="csrf" value={csrfToken} />
             <fieldset disabled={formDisabled}>

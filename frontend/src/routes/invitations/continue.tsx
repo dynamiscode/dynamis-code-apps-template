@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, redirect } from '@tanstack/react-router'
+import { Alert } from '../../components/ui/alert'
 import { Button, buttonVariants } from '../../components/ui/button'
 import { acceptInvitationContinuation, loadInvitationContinuation } from '../../server/invitation-continuation'
 
@@ -106,8 +107,8 @@ function InvitationContinuationPage() {
   if (notice) {
     return (
       <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-        <section aria-labelledby="invitation-heading" className="card bg-base-100 shadow-xl">
-          <div className="card-body p-6 sm:p-8">
+        <section aria-labelledby="invitation-heading" className="rounded-2xl bg-base-100 shadow-xl">
+          <div className="flex flex-col gap-2 p-6 sm:p-8">
             <h1 id="invitation-heading" className="text-2xl font-bold">
               {labels.joined}
             </h1>
@@ -162,8 +163,8 @@ function InvitationContinuationPage() {
 
   return (
     <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-      <section aria-labelledby="invitation-heading" className="card bg-base-100 shadow-xl">
-        <div className="card-body p-6 sm:p-8">
+      <section aria-labelledby="invitation-heading" className="rounded-2xl bg-base-100 shadow-xl">
+        <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h1 id="invitation-heading" className="text-2xl font-bold">
             {labels.title}
           </h1>
@@ -176,9 +177,9 @@ function InvitationContinuationPage() {
           <p className="status-line mt-2">{labels.accountMatchHelp}</p>
 
           {error ? (
-            <div ref={errorRef} tabIndex={-1} role="alert" className="alert alert-error mt-4 outline-none">
+            <Alert ref={errorRef} tabIndex={-1} role="alert" variant="destructive" className="mt-4 outline-none">
               <span>{error}</span>
-            </div>
+            </Alert>
           ) : null}
 
           <form className="mt-4" method="post" onSubmit={onSubmit} aria-busy={submitting}>
@@ -214,8 +215,8 @@ function refusalMessage(labels: Record<string, string>, code: string): string {
 function Unavailable({ labels }: { labels: Record<string, string> }) {
   return (
     <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-      <section aria-labelledby="invitation-heading" className="card bg-base-100 shadow-xl">
-        <div className="card-body p-6 sm:p-8">
+      <section aria-labelledby="invitation-heading" className="rounded-2xl bg-base-100 shadow-xl">
+        <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h1 id="invitation-heading" className="text-2xl font-bold">
             {labels.unavailable}
           </h1>

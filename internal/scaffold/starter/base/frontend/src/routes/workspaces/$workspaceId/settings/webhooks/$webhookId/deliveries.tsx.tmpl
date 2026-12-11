@@ -1,3 +1,4 @@
+import { Table } from '../../../../../../components/ui/table'
 import { createFileRoute, getRouteApi } from '@tanstack/react-router'
 import { loadWebhookDeliveries } from '../../../../../../server/webhook-deliveries'
 
@@ -135,7 +136,7 @@ function WebhookDeliveriesPage() {
             aria-describedby="webhook-deliveries-scroll-help"
             style={{"{{"}} overflowX: 'auto' {{"}}"}}
           >
-            <table className="table">
+            <Table>
               <caption className="sr-only">{labels.history}</caption>
               <thead>
                 <tr>
@@ -163,7 +164,7 @@ function WebhookDeliveriesPage() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </Table>
           </div>
         </>
       ) : (

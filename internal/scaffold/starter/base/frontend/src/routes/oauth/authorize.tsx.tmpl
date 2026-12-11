@@ -1,3 +1,4 @@
+import { alertVariants } from '../../components/ui/alert'
 import { buttonVariants } from '../../components/ui/button'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, redirect } from '@tanstack/react-router'
@@ -208,7 +209,7 @@ function ConsentForm({ labels, context, csrf }: { labels: Labels; context: OAuth
       <h1 className="text-2xl font-bold">{labels.title}</h1>
       <p className="mt-4">{labels.intro}</p>
       {error ? (
-        <div ref={errorRef} tabIndex={-1} role="alert" className="alert alert-error mt-4">
+        <div ref={errorRef} tabIndex={-1} role="alert" className={alertVariants({ variant: 'destructive', className: 'mt-4' })}>
           <span>{error}</span>
         </div>
       ) : null}

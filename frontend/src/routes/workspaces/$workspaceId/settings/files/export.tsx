@@ -26,12 +26,12 @@ function FilesExportPage() {
   const t = labels[root?.shell?.user.locale === 'es' ? 'es' : 'en']
   const path = `/workspaces/${encodeURIComponent(workspaceId)}/settings/files/export`
   if (data.status !== 'ok') {
-    return <div><h1 className="text-2xl font-bold">{t.title}</h1><p role="alert" className="mt-4">{data.status === 'signed-out' ? t.signedOut : t[data.status]}</p><a className="link" href={data.status === 'signed-out' ? '/' : path}>{data.status === 'signed-out' ? t.home : t.first}</a></div>
+    return <div><h1 className="text-2xl font-bold">{t.title}</h1><p role="alert" className="mt-4">{data.status === 'signed-out' ? t.signedOut : t[data.status]}</p><a className="cursor-pointer underline" href={data.status === 'signed-out' ? '/' : path}>{data.status === 'signed-out' ? t.home : t.first}</a></div>
   }
   const { files, page, total } = data.page
   return <div className="flex flex-col gap-6">
     <header><h1 className="text-2xl font-bold">{t.title}</h1><p className="mt-2">{t.help}</p></header>
-    {files.length === 0 ? <p>{t.empty}</p> : <ul className="flex flex-col gap-3">{files.map(file => <li key={file.id}><a className="link break-all" href={`${path}/${encodeURIComponent(file.id)}/download`}>{file.originalName} — {t.version} {file.versionNumber}</a></li>)}</ul>}
+    {files.length === 0 ? <p>{t.empty}</p> : <ul className="flex flex-col gap-3">{files.map(file => <li key={file.id}><a className="cursor-pointer underline break-all" href={`${path}/${encodeURIComponent(file.id)}/download`}>{file.originalName} — {t.version} {file.versionNumber}</a></li>)}</ul>}
     {(page > 1 || page * 50 < total) && <nav aria-label={t.paging} className="flex flex-wrap gap-3">
       {page > 1 && <a className={buttonVariants({ variant: 'outline',  })} href={`${path}?page=${page - 1}`}>{t.previous}</a>}
       {page * 50 < total && <a className={buttonVariants({ variant: 'outline',  })} href={`${path}?page=${page + 1}`}>{t.next}</a>}

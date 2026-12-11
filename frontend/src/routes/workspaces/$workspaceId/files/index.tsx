@@ -1,3 +1,5 @@
+import { Alert } from '../../../../components/ui/alert'
+import { NativeSelect } from '../../../../components/ui/native-select'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
@@ -388,18 +390,18 @@ function FilesPage() {
       ) : null}
 
       {error ? (
-        <div ref={errorRef} tabIndex={-1} role="alert" className="alert alert-error outline-none">
+        <Alert ref={errorRef} tabIndex={-1} role="alert" variant="destructive" className="outline-none">
           <span>{error}</span>
-        </div>
+        </Alert>
       ) : null}
       {notice ? (
-        <div ref={successRef} tabIndex={-1} role="status" className="alert alert-success outline-none">
+        <Alert ref={successRef} tabIndex={-1} role="status" variant="success" className="outline-none">
           <span>{notice}</span>
-        </div>
+        </Alert>
       ) : null}
 
       {context.canUpload ? (
-        <section aria-labelledby="file-upload-heading" className="card flex flex-col gap-4 p-4">
+        <section aria-labelledby="file-upload-heading" className="flex flex-col gap-4 rounded-2xl p-4">
           <h2 id="file-upload-heading" className="text-xl font-bold">{labels.upload}</h2>
 
           {recovery && recoveryText ? (
@@ -431,10 +433,10 @@ function FilesPage() {
             <input type="hidden" name="csrf" value={csrf} />
             <input type="hidden" name="operationId" value={context.operationId ?? ''} />
             <label htmlFor="file-upload" className="font-bold">{labels.choose}</label>
-            <input id="file-upload" name="file" type="file" required className="file-input file-input-bordered w-full max-w-lg" disabled={busy} />
+            <Input id="file-upload" name="file" type="file" required className="h-auto min-h-11 w-full max-w-lg file:mr-3 file:rounded-md file:border-0 file:bg-base-200 file:px-3 file:py-1 file:font-medium" disabled={busy} />
             {busy ? (
               <>
-                <progress className="progress progress-primary w-full max-w-lg" aria-label={labels.progress} />
+                <progress className="h-2 overflow-hidden rounded-full accent-primary w-full max-w-lg" aria-label={labels.progress} />
                 <p role="status" aria-live="polite">{labels.uploading}</p>
               </>
             ) : null}
@@ -475,16 +477,16 @@ function FilesPage() {
               </div>
               <div>
                 <label htmlFor="file-match" className="block font-medium">{labels.filterLegend}</label>
-                <select id="file-match" name="match" defaultValue={context.match} className="select select-bordered mt-1 min-h-11 w-full sm:w-auto">
+                <NativeSelect id="file-match" name="match" defaultValue={context.match} className="mt-1 min-h-11 w-full sm:w-auto">
                   <option value="all">{labels.matchAll}</option>
                   <option value="any">{labels.matchAny}</option>
-                </select>
+                </NativeSelect>
               </div>
               <Button type="submit" variant="outline" className="min-h-11 w-full sm:w-auto">{labels.apply}</Button>
             </div>
             {hasFilters ? (
               <p>
-                <a className="link" href={pagePath}>{labels.clearFilters}</a>
+                <a className="underline underline-offset-2" href={pagePath}>{labels.clearFilters}</a>
               </p>
             ) : null}
           </form>
@@ -493,12 +495,12 @@ function FilesPage() {
             context.total > 0 ? (
               <p role="status" className="text-sm opacity-80">
                 {labels.rowsPastEnd.replace('{total}', String(context.total))}{' '}
-                <a className="link" href={hrefFor(pagePath, search, { page: 1 })}>{labels.firstPage}</a>
+                <a className="underline underline-offset-2" href={hrefFor(pagePath, search, { page: 1 })}>{labels.firstPage}</a>
               </p>
             ) : hasFilters ? (
               <div role="status" className="text-sm opacity-80">
                 <p>{labels.none}</p>
-                <a className="link" href={pagePath}>{labels.clearFilters}</a>
+                <a className="underline underline-offset-2" href={pagePath}>{labels.clearFilters}</a>
               </div>
             ) : (
               <div className="flex flex-col items-center gap-4 px-4 text-center">
@@ -510,8 +512,8 @@ function FilesPage() {
               </div>
             )
           ) : (
-            <div className="overflow-x-auto rounded-box">
-              <table className="table w-full" aria-label={labels.recent}>
+            <div className="overflow-x-auto rounded-2xl">
+              <table className="w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr]:border-b [&_tr]:border-base-300" aria-label={labels.recent}>
                 <thead>
                   <tr>
                     {visibleColumns.map((column) => (
@@ -581,11 +583,11 @@ function FilesPage() {
               <form method="get" action={pagePath} className="ml-auto flex items-end gap-2">
                 <div>
                   <label htmlFor="file-limit" className="block text-sm font-medium">{labels.pageSize}</label>
-                  <select id="file-limit" name="limit" defaultValue={String(limit)} className="select select-bordered mt-1 min-h-11">
+                  <NativeSelect id="file-limit" name="limit" defaultValue={String(limit)} className="mt-1 min-h-11">
                     {[10, 30, 50, 100].map((size) => (
                       <option key={size} value={size}>{size}</option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </div>
                 {search.q ? <input type="hidden" name="q" value={search.q} /> : null}
                 {search.mime ? <input type="hidden" name="mime" value={search.mime} /> : null}

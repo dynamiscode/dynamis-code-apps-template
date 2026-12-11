@@ -173,7 +173,7 @@ function WorkspaceSettingsPage() {
           <section key={group.key} aria-labelledby={`settings-${group.key}`}>
             <h2 id={`settings-${group.key}`} className="text-lg font-semibold">{labels[group.key]}</h2>
             <nav aria-label={labels[group.key]} className="mt-2">
-              <ul className="menu w-full max-w-md rounded-box bg-base-100 p-2">
+              <ul className="flex w-full max-w-md flex-col gap-1 rounded-sm bg-background p-2 [&_a]:block [&_a]:rounded-sm [&_a]:px-3 [&_a]:py-2 [&_a:hover]:bg-muted [&_a:focus-visible]:outline-2">
                 {group.sections.map((section) => {
                   const active = pathname === section.href
                   return (

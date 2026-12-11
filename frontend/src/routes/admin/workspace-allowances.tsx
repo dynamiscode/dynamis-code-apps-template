@@ -4,6 +4,8 @@ import { attestWorkspaceCreator, loadWorkspaceAllowances, setWorkspaceAllowance 
 import type { WorkspaceAllowanceResult, WorkspaceCreatorAccount } from '../../server/private-ui-types'
 import { Button } from '../../components/ui/button'
 import { Input } from '../../components/ui/input'
+import { Alert } from '../../components/ui/alert'
+import { Checkbox } from '../../components/ui/checkbox'
 
 type Locale = 'en' | 'es'
 
@@ -209,12 +211,12 @@ function WorkspaceAllowancesPage() {
           <p className="text-sm font-semibold tracking-wide uppercase opacity-70">{labels.eyebrow}</p>
           <h1 className="text-2xl font-bold">{labels.title}</h1>
         </header>
-        <div ref={deniedRef} tabIndex={-1} role="alert" className="alert alert-error outline-none">
+        <Alert ref={deniedRef} tabIndex={-1} role="alert" variant="destructive" className="outline-none">
           <span>
             {data.reason === 'mfa-required' ? labels.mfaRequired : labels.forbidden}{' '}
-            {data.reason === 'mfa-required' ? <Link className="link" to="/account/security">{labels.mfaLink}</Link> : null}
+            {data.reason === 'mfa-required' ? <Link className="underline underline-offset-2" to="/account/security">{labels.mfaLink}</Link> : null}
           </span>
-        </div>
+        </Alert>
       </div>
     )
   }
@@ -228,31 +230,31 @@ function WorkspaceAllowancesPage() {
       </header>
 
       {error || attestError ? (
-        <div ref={errorRef} tabIndex={-1} role="alert" className="alert alert-error outline-none">
+        <Alert ref={errorRef} tabIndex={-1} role="alert" variant="destructive" className="outline-none">
           <span>{error ?? attestError}</span>
-        </div>
+        </Alert>
       ) : null}
       {saved || attestDone ? (
-        <div ref={successRef} tabIndex={-1} role="status" className="alert alert-success outline-none">
+        <Alert ref={successRef} tabIndex={-1} role="status" variant="success" className="outline-none">
           <span>{attestDone && !saved ? labels.attestedDone : saved ? labels.saved : labels.attestedDone}</span>
-        </div>
+        </Alert>
       ) : null}
 
       {incomplete ? (
-        <div role="status" className="alert alert-warning">
+        <Alert role="status" variant="warning">
           <span>{labels.incomplete}</span>
-        </div>
+        </Alert>
       ) : null}
 
       {review ? (
-        <div ref={reviewRef} tabIndex={-1} role="alert" className="card bg-base-100 shadow-sm outline-none">
-          <div className="card-body p-5 sm:p-6">
+        <div ref={reviewRef} tabIndex={-1} role="alert" className="rounded-lg border bg-card text-card-foreground shadow-sm outline-none">
+          <div className="flex flex-col p-5 sm:p-6">
             <h2 className="text-lg font-semibold">{labels.reviewTitle}</h2>
             <p className="mt-1">{labels.reviewBody}</p>
             <p className="mt-2">{labels.currentCount}: {review.account.count} · {labels.allowance}: {review.account.limit === null ? labels.unlimited : review.account.limit}</p>
             <form onSubmit={(e) => void submitAllowance(e, review.account, true)}>
               <label className="mt-3 flex min-h-11 items-center gap-2" htmlFor="allowance-review-confirm">
-                <input id="allowance-review-confirm" type="checkbox" className="checkbox" checked={reviewConfirm} onChange={(e) => setReviewConfirm(e.target.checked)} disabled={savingID !== null} />
+                <Checkbox id="allowance-review-confirm" type="checkbox" checked={reviewConfirm} onChange={(e) => setReviewConfirm(e.target.checked)} disabled={savingID !== null} />
                 <span>{labels.reviewConfirm}</span>
               </label>
               <Button type="submit" className="mt-3 min-h-11" disabled={savingID !== null}>
@@ -273,15 +275,15 @@ function WorkspaceAllowancesPage() {
             const hintID = `${inputID}-hint`
             const value = drafts[account.userId] ?? (account.limit === null ? '' : String(account.limit))
             return (
-              <li key={account.userId} className="card min-w-0 bg-base-100 p-5 shadow-sm">
+              <li key={account.userId} className="flex min-w-0 flex-col rounded-lg border bg-card p-5 text-card-foreground shadow-sm">
                 <div className="flex flex-wrap items-center gap-2">
                   <strong className="min-w-0 break-all">{account.email}</strong>
                   <span className="opacity-70">#{account.userId}</span>
                 </div>
                 <p className="mt-2">{labels.count}: {account.count} · {labels.allowance}: {account.limit === null ? labels.unlimited : account.limit}</p>
                 <form className="mt-4" onSubmit={(e) => void submitAllowance(e, account, false)} aria-busy={savingID === account.userId}>
-                  <label className="form-control w-full" htmlFor={inputID}>
-                    <span className="label-text pb-1 font-semibold">{labels.allowance}</span>
+                  <label className="flex w-full flex-col" htmlFor={inputID}>
+                    <span className="pb-1 font-semibold">{labels.allowance}</span>
                     <Input
                       id={inputID}
                       name="limit"
@@ -306,25 +308,25 @@ function WorkspaceAllowancesPage() {
         </ul>
       )}
 
-      <section aria-labelledby="attest-heading" className="card bg-base-100 shadow-sm">
-        <div className="card-body p-5 sm:p-6">
+      <section aria-labelledby="attest-heading" className="rounded-lg border bg-card text-card-foreground shadow-sm">
+        <div className="flex flex-col p-5 sm:p-6">
           <h2 id="attest-heading" className="text-xl font-semibold">{labels.attestTitle}</h2>
           <p className="mt-1">{labels.attestDescription}</p>
           <form className="mt-4 flex flex-col gap-3" onSubmit={(e) => void submitAttest(e)} aria-busy={attesting}>
-            <label className="form-control w-full" htmlFor="attest-workspace-id">
-              <span className="label-text pb-1 font-semibold">{labels.workspaceId}</span>
+            <label className="flex w-full flex-col" htmlFor="attest-workspace-id">
+              <span className="pb-1 font-semibold">{labels.workspaceId}</span>
               <Input id="attest-workspace-id" name="workspaceId" type="text" inputMode="numeric" autoComplete="off" disabled={attesting} className="min-h-11 w-full" />
             </label>
-            <label className="form-control w-full" htmlFor="attest-user-id">
-              <span className="label-text pb-1 font-semibold">{labels.userId}</span>
+            <label className="flex w-full flex-col" htmlFor="attest-user-id">
+              <span className="pb-1 font-semibold">{labels.userId}</span>
               <Input id="attest-user-id" name="userId" type="text" inputMode="numeric" autoComplete="off" disabled={attesting} className="min-h-11 w-full" />
             </label>
-            <label className="form-control w-full" htmlFor="attest-reference">
-              <span className="label-text pb-1 font-semibold">{labels.reference}</span>
+            <label className="flex w-full flex-col" htmlFor="attest-reference">
+              <span className="pb-1 font-semibold">{labels.reference}</span>
               <Input id="attest-reference" name="reference" type="text" autoComplete="off" disabled={attesting} className="min-h-11 w-full" />
             </label>
             <label className="flex min-h-11 items-center gap-2" htmlFor="attest-confirmed">
-              <input id="attest-confirmed" name="attested" type="checkbox" value="yes" className="checkbox" disabled={attesting} />
+              <Checkbox id="attest-confirmed" name="attested" type="checkbox" value="yes" disabled={attesting} />
               <span>{labels.attested}</span>
             </label>
             <Button type="submit" className="min-h-11 self-start" disabled={attesting}>

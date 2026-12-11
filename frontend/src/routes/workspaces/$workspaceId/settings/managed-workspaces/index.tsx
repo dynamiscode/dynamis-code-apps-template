@@ -67,7 +67,7 @@ function ManagedWorkspacesPage() {
       <main>
         <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
         <p className="mt-2">
-          <a className="link" href="/">{labels.home}</a>
+          <a className="cursor-pointer underline" href="/">{labels.home}</a>
         </p>
       </main>
     )
@@ -86,15 +86,15 @@ function ManagedWorkspacesPage() {
   const targets = (workspace: ManagedWorkspaceSummary, direct: boolean) => (
     <>
       {' · '}
-      <a className="link" href={`${base}/${workspace.id}/connections`}>{labels.connections}</a>
+      <a className="cursor-pointer underline" href={`${base}/${workspace.id}/connections`}>{labels.connections}</a>
       {' · '}
-      <a className="link" href={`${base}/${workspace.id}/limits`}>{labels.limits}</a>
+      <a className="cursor-pointer underline" href={`${base}/${workspace.id}/limits`}>{labels.limits}</a>
       {' · '}
-      <a className="link" href={`${base}/${workspace.id}/features`}>{labels.features}</a>
+      <a className="cursor-pointer underline" href={`${base}/${workspace.id}/features`}>{labels.features}</a>
       {direct ? (
         <>
           {' · '}
-          <a className="link" href={`${base}/presets/apply/${workspace.id}`}>{labels.presetApply}</a>
+          <a className="cursor-pointer underline" href={`${base}/presets/apply/${workspace.id}`}>{labels.presetApply}</a>
         </>
       ) : null}
     </>
@@ -117,7 +117,7 @@ function ManagedWorkspacesPage() {
           <ul className="mt-2 flex flex-col gap-1">
             {overview.workspaces.map((workspace) => (
               <li key={workspace.id}>
-                <a className="link" href={`${base}/${workspace.id}/grants`}>{workspace.name}</a>
+                <a className="cursor-pointer underline" href={`${base}/${workspace.id}/grants`}>{workspace.name}</a>
                 {targets(workspace, true)}
               </li>
             ))}
@@ -129,7 +129,7 @@ function ManagedWorkspacesPage() {
             <ul className="mt-2 flex flex-col gap-1">
               {overview.descendants.map((workspace) => (
                 <li key={workspace.id}>
-                  <a className="link" href={`${base}/${workspace.id}/grants`}>{workspace.name}</a>
+                  <a className="cursor-pointer underline" href={`${base}/${workspace.id}/grants`}>{workspace.name}</a>
                   {targets(workspace, false)}
                 </li>
               ))}
@@ -146,7 +146,7 @@ function ManagedWorkspacesPage() {
           <>
             <p id="managed-invitations-scroll" className="mt-2 text-sm opacity-80">{labels.invitationsScroll}</p>
             <div className="mt-2 max-w-full overflow-x-auto" role="region" aria-label={labels.invitationsTable} aria-describedby="managed-invitations-scroll" tabIndex={0}>
-              <table className="table">
+              <table className="w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr:not(:last-child)]:border-b [&_tr]:border-base-200">
                 <thead>
                   <tr>
                     <th scope="col">{labels.email}</th>
@@ -184,13 +184,13 @@ function ManagedWorkspacesPage() {
         <p className="mt-2 text-sm opacity-80">{labels.offerExplanation}</p>
         {overview.modeEnabled ? (
           <p className="mt-2">
-            <a className="link" href={`${base}/presets/invitations/new`}>{labels.presetInvite}</a>
+            <a className="cursor-pointer underline" href={`${base}/presets/invitations/new`}>{labels.presetInvite}</a>
           </p>
         ) : null}
       </section>
 
       <p>
-        <a className="link" href={`${base}/presets`}>{labels.presets}</a>
+        <a className="cursor-pointer underline" href={`${base}/presets`}>{labels.presets}</a>
       </p>
     </div>
   )

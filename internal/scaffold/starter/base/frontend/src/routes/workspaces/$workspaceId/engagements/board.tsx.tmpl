@@ -1,3 +1,5 @@
+import { cardClass } from '../../../../components/ui/card'
+import { alertVariants } from '../../../../components/ui/alert'
 import { badgeVariants } from '../../../../components/ui/badge'
 import { NativeSelect as ShadcnNativeSelect } from '../../../../components/ui/native-select'
 import { buttonVariants } from '../../../../components/ui/button'
@@ -155,7 +157,7 @@ function EngagementBoardPage() {
     return (
       <div className="flex flex-col gap-4">
         <a className="link w-fit" href={engagementsHref}>{labels.back}</a>
-        <section className="card min-w-0 bg-base-100 p-5 shadow-xl" aria-labelledby="engagement-board-denied-heading">
+        <section className={`${cardClass} min-w-0 p-5`} aria-labelledby="engagement-board-denied-heading">
           <h1 id="engagement-board-denied-heading" className="text-2xl font-bold">{labels.denied}</h1>
           <p className="mt-2">{labels.deniedBody}</p>
         </section>
@@ -188,19 +190,19 @@ function EngagementBoardPage() {
       </nav>
 
       {saved ? (
-        <div role="status" className="alert alert-success">
+        <div role="status" className={alertVariants({ variant: 'success' })}>
           <span>{labels.saved}</span>
         </div>
       ) : null}
 
       {error ? (
-        <div ref={errorRef} id="engagement-board-error" tabIndex={-1} role="alert" className="alert alert-error outline-none">
+        <div ref={errorRef} id="engagement-board-error" tabIndex={-1} role="alert" className={alertVariants({ variant: 'destructive', className: 'outline-none' })}>
           <span>{error}</span>
         </div>
       ) : null}
 
       {pending && csrf ? (
-        <section className="card min-w-0 bg-base-100 p-5 shadow-xl" aria-labelledby="engagement-board-confirm-heading">
+        <section className={`${cardClass} min-w-0 p-5`} aria-labelledby="engagement-board-confirm-heading">
           <h2 id="engagement-board-confirm-heading" className="text-xl font-bold">{labels.confirmMove}</h2>
           <p className="mt-2">
             {labels.confirmText} <strong>{pending.item.name}</strong> → <strong>{moveTargetName(pending.stageId)}</strong>
@@ -223,7 +225,7 @@ function EngagementBoardPage() {
           {board.columns.map((column) => (
             <section
               key={column.stage.id}
-              className="card min-w-72 flex-1 bg-base-100 p-4 shadow-xl"
+              className={`${cardClass} min-w-72 flex-1 p-4`}
               aria-labelledby={`engagement-board-stage-${column.stage.id}`}
             >
               <h2 id={`engagement-board-stage-${column.stage.id}`} className="text-lg font-bold">

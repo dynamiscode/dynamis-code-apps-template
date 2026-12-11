@@ -1,3 +1,4 @@
+import { Badge } from '../../../components/ui/badge'
 import { createFileRoute, getRouteApi } from '@tanstack/react-router'
 import type { HomeActivity, WorkspaceHome } from '../../../server/private-ui-types'
 import { loadWorkspaceHome } from '../../../server/workspace-home'
@@ -60,7 +61,7 @@ function WorkspaceHomePage() {
       <main>
         <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
         <p className="mt-2">
-          <a className="link" href="/">{labels.home}</a>
+          <a className="underline underline-offset-2" href="/">{labels.home}</a>
         </p>
       </main>
     )
@@ -105,11 +106,11 @@ function WorkspaceHomePage() {
             {home.dueActions.map((action, index) => (
               <li
                 key={`${action.engagementId}-${action.dueDate}-${index}`}
-                className={`rounded-box border border-base-content/15 bg-base-100 p-3 ${index === 0 ? 'border-l-4 border-l-[#F2B544]' : ''}`}
+                className={`rounded-2xl border border-base-content/15 bg-base-100 p-3 ${index === 0 ? 'border-l-4 border-l-[#F2B544]' : ''}`}
               >
                 {index === 0 ? <span className="sr-only">{labels.highestPriority}</span> : null}
                 <p className="font-medium">
-                  <a className="link link-hover" href={`${base}/engagements/${action.engagementId}`}>{action.text}</a>
+                  <a className="no-underline hover:underline" href={`${base}/engagements/${action.engagementId}`}>{action.text}</a>
                 </p>
                 <p className="mt-1 text-sm">
                   <span className={action.overdue ? 'font-semibold text-error' : 'font-medium'}>
@@ -133,11 +134,11 @@ function WorkspaceHomePage() {
           <ul className="mt-3 flex flex-wrap gap-2">
             {home.stages.map((stage) => (
               <li key={stage.id}>
-                <a className="badge badge-outline gap-2 p-3 tabular-nums" href={`${base}/engagements`}>
+                <a href={`${base}/engagements`}><Badge variant="outline" className="gap-2 p-3 tabular-nums">
                   {stage.name}
                   {stage.count !== null ? <strong>{stage.count}</strong> : null}
                   <span className="sr-only">{labels.engagementsCount}</span>
-                </a>
+                </Badge></a>
               </li>
             ))}
           </ul>
@@ -147,10 +148,10 @@ function WorkspaceHomePage() {
       {shortcuts.length > 0 ? (
         <nav aria-label={labels.shortcuts}>
           <h2 className="text-lg font-semibold">{labels.shortcuts}</h2>
-          <ul className="menu mt-2 w-full max-w-xs rounded-box bg-base-100 p-2">
+          <ul className="mt-2 flex w-full max-w-xs flex-col rounded-2xl bg-base-100 p-2">
             {shortcuts.map((item) => (
               <li key={item.href}>
-                <a href={item.href}>{item.label}</a>
+                <a className="block rounded-lg px-4 py-2 hover:bg-base-200 focus-visible:bg-base-200" href={item.href}>{item.label}</a>
               </li>
             ))}
           </ul>
@@ -174,7 +175,7 @@ function WorkspaceHomePage() {
                   : base
               return (
                 <li key={`${event.kind}-${event.createdAt}-${index}`} className="text-sm">
-                  <a className="link link-hover" href={href}>{text}</a>
+                  <a className="no-underline hover:underline" href={href}>{text}</a>
                   <span className="opacity-80"> — {event.clientName}</span>{' '}
                   <time className="opacity-70 tabular-nums" dateTime={event.createdAt}>{event.createdAt.slice(0, 10)}</time>
                 </li>

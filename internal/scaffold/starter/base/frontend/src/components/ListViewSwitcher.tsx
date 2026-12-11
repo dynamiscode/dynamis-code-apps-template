@@ -1,3 +1,4 @@
+import { Checkbox } from './ui/checkbox'
 import { badgeVariants } from './ui/badge'
 import { Input as ShadcnInput } from './ui/input'
 import { buttonVariants } from './ui/button'
@@ -228,7 +229,7 @@ export function ListViewSwitcher({
               <div key={key} className="flex flex-wrap items-center gap-2">
                 <input type="hidden" name="column" value={key} />
                 <label className="flex min-h-11 items-center gap-2">
-                  <input className="checkbox" type="checkbox" name="visible" value={key} defaultChecked={nativeVisible[key]} />{columnLabels[key] ?? key}
+                  <Checkbox name="visible" value={key} defaultChecked={nativeVisible[key]} />{columnLabels[key] ?? key}
                 </label>
                 <button className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} type="submit" name="move" value={`up:${key}`} disabled={index === 0} aria-label={`${labels.moveUp}: ${columnLabels[key] ?? key}`}>↑</button>
                 <button className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} type="submit" name="move" value={`down:${key}`} disabled={index === nativeOrder.length - 1} aria-label={`${labels.moveDown}: ${columnLabels[key] ?? key}`}>↓</button>
@@ -240,7 +241,7 @@ export function ListViewSwitcher({
         {canSave ? <form method="post" action={actionPath} className="my-3 border-t border-base-200 pt-3">
           {common}<input type="hidden" name="action" value="create" />
           <label>{labels.name}<ShadcnInput  name="name" required maxLength={60} /></label>
-          {context?.canShare ? <label><input className="checkbox" type="checkbox" name="shared" value="1" />{labels.sharedLabel}</label> : null}
+          {context?.canShare ? <label><Checkbox name="shared" value="1" />{labels.sharedLabel}</label> : null}
           <button className={buttonVariants({ variant: 'default', className: 'min-h-11' })} type="submit">{labels.saveView}</button>
         </form> : null}
       </details>
@@ -275,9 +276,7 @@ export function ListViewSwitcher({
                       {order.map((key, index) => (
                         <li key={key} className="flex items-center gap-2">
                           <label className="flex min-h-11 flex-1 items-center gap-2">
-                            <input
-                              className="checkbox"
-                              type="checkbox"
+                            <Checkbox
                               checked={visible[key]}
                               disabled={busy}
                               onChange={(event) => void mutate('columns', undefined, {
@@ -419,7 +418,7 @@ export function ListViewSwitcher({
                   className="min-h-11 w-full"
                 />
                 <label className="flex min-h-11 items-center gap-2 text-sm">
-                  <input type="checkbox" name="view_shared" value="1" className="checkbox" disabled={!context.canShare} />
+                  <Checkbox name="view_shared" value="1" disabled={!context.canShare} />
                   {labels.sharedLabel}
                 </label>
                 <button type="submit" className={buttonVariants({ variant: 'default', className: 'min-h-11' })} disabled={busy}>

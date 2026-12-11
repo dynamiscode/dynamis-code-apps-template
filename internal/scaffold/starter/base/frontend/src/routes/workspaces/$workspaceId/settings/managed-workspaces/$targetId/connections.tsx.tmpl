@@ -1,3 +1,4 @@
+import { alertVariants } from '../../../../../../components/ui/alert'
 import { buttonVariants } from '../../../../../../components/ui/button'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
@@ -205,12 +206,12 @@ function ManagedConnectionsPage() {
       </header>
 
       {error ? (
-        <div ref={errorRef} tabIndex={-1} role="alert" className="alert alert-error outline-none">
+        <div ref={errorRef} tabIndex={-1} role="alert" className={alertVariants({ variant: 'destructive', className: 'outline-none' })}>
           <span>{error}</span>
         </div>
       ) : null}
       {notice ? (
-        <p role="status" className="alert alert-success">
+        <p role="status" className={alertVariants({ variant: 'success' })}>
           <span>{notice}</span>
         </p>
       ) : null}
@@ -226,12 +227,12 @@ function ManagedConnectionsPage() {
       </section>
 
       {view.deliveryFailed ? (
-        <p role="alert" className="alert alert-error">
+        <p role="alert" className={alertVariants({ variant: 'destructive' })}>
           <span>{labels.deliveryFailed}</span>
         </p>
       ) : null}
       {view.appliedOutdated ? (
-        <p role="status" className="alert">
+        <p role="status" className={alertVariants()}>
           <span>{labels.outdated}</span>
         </p>
       ) : null}
@@ -258,7 +259,7 @@ function ManagedConnectionsPage() {
           <p className="mt-2">{labels.fallback}</p>
           {summary(view.afterRemoval)}
           {!view.afterRemoval.configured ? (
-            <p role="alert" className="alert alert-error mt-2">
+            <p role="alert" className={alertVariants({ variant: 'destructive', className: 'mt-2' })}>
               <span>{labels.unavailable}</span>
             </p>
           ) : null}

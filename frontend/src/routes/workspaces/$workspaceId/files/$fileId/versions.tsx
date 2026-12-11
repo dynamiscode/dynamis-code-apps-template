@@ -1,7 +1,9 @@
+import { Alert } from '../../../../../components/ui/alert'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
 import { Button } from '../../../../../components/ui/button'
+import { Input } from '../../../../../components/ui/input'
 import {
   acknowledgeFileUpload,
   cancelFileUpload,
@@ -260,14 +262,14 @@ function FileVersionsPage() {
       <h1 tabIndex={-1} autoFocus className="text-2xl font-bold outline-none">{labels.title}</h1>
 
       {error ? (
-        <div ref={errorRef} tabIndex={-1} role="alert" className="alert alert-error outline-none">
+        <Alert ref={errorRef} tabIndex={-1} role="alert" variant="destructive" className="outline-none">
           <span>{error}</span>
-        </div>
+        </Alert>
       ) : null}
       {notice ? (
-        <div ref={successRef} tabIndex={-1} role="status" className="alert alert-success outline-none">
+        <Alert ref={successRef} tabIndex={-1} role="status" variant="success" className="outline-none">
           <span>{notice}</span>
-        </div>
+        </Alert>
       ) : null}
 
       <p>{data.context.name}</p>
@@ -279,7 +281,7 @@ function FileVersionsPage() {
             <li key={version.id} className="flex flex-wrap items-center gap-3">
               <Button
                 type="button"
-                variant="ghost" className="link min-h-11 content-center px-0 font-normal"
+                variant="ghost" className="underline underline-offset-2 min-h-11 content-center px-0 font-normal"
                 disabled={downloading !== null}
                 onClick={() => void download(version.id, version.originalName)}
               >
@@ -318,7 +320,7 @@ function FileVersionsPage() {
 
           <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-3">
             <label htmlFor="file-upload" className="font-bold">{labels.choose}</label>
-            <input id="file-upload" name="file" type="file" required className="file-input file-input-bordered w-full max-w-lg" disabled={busy} />
+            <Input id="file-upload" name="file" type="file" required className="h-auto min-h-11 w-full max-w-lg file:mr-3 file:rounded-md file:border-0 file:bg-base-200 file:px-3 file:py-1 file:font-medium" disabled={busy} />
             <Button type="submit" className="min-h-11 self-start" disabled={busy} aria-busy={busy}>
               {busy ? labels.uploading : labels.upload}
             </Button>

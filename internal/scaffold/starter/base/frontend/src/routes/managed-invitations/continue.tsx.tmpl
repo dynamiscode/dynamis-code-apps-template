@@ -1,3 +1,5 @@
+import { cardClass } from '../../components/ui/card'
+import { alertVariants } from '../../components/ui/alert'
 import { NativeSelect as ShadcnNativeSelect } from '../../components/ui/native-select'
 import { Input as ShadcnInput } from '../../components/ui/input'
 import { buttonVariants } from '../../components/ui/button'
@@ -171,8 +173,8 @@ function ManagedInvitationContinuationPage() {
   if (data.status === 'identity-required') {
     return (
       <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-        <section aria-labelledby="managed-heading" className="card bg-base-100 shadow-xl">
-          <div className="card-body p-6 sm:p-8">
+        <section aria-labelledby="managed-heading" className={cardClass}>
+          <div className="flex flex-col gap-2 p-6 sm:p-8">
             <h1 id="managed-heading" className="text-2xl font-bold">
               {labels.title}
             </h1>
@@ -253,8 +255,8 @@ function ManagedInvitationContinuationPage() {
 
   return (
     <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-      <section aria-labelledby="managed-heading" className="card bg-base-100 shadow-xl">
-        <div className="card-body p-6 sm:p-8">
+      <section aria-labelledby="managed-heading" className={cardClass}>
+        <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h1 id="managed-heading" className="text-2xl font-bold">
             {labels.title}
           </h1>
@@ -268,7 +270,7 @@ function ManagedInvitationContinuationPage() {
           {!offer.modeEnabled ? <p className="mt-2">{labels.singleMode}</p> : null}
 
           {error ? (
-            <div ref={errorRef} tabIndex={-1} role="alert" className="alert alert-error mt-4 outline-none">
+            <div ref={errorRef} tabIndex={-1} role="alert" className={alertVariants({ variant: 'destructive', className: 'mt-4 outline-none' })}>
               <span>{error}</span>
             </div>
           ) : null}
@@ -444,8 +446,8 @@ function refusalMessage(labels: Record<string, string>, code: string, detail: st
 function Unavailable({ labels }: { labels: Record<string, string> }) {
   return (
     <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-      <section aria-labelledby="managed-heading" className="card bg-base-100 shadow-xl">
-        <div className="card-body p-6 sm:p-8">
+      <section aria-labelledby="managed-heading" className={cardClass}>
+        <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h1 id="managed-heading" className="text-2xl font-bold">
             {labels.title}
           </h1>

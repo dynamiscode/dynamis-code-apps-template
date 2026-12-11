@@ -1,3 +1,4 @@
+import { Alert } from '../../../../../../components/ui/alert'
 import { Button } from '../../../../../../components/ui/button'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, getRouteApi } from '@tanstack/react-router'
@@ -84,7 +85,7 @@ function ManagedFeaturesPage() {
       <main>
         <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
         <p className="mt-2">
-          <a className="link" href="/">{labels.home}</a>
+          <a className="cursor-pointer underline" href="/">{labels.home}</a>
         </p>
       </main>
     )
@@ -140,7 +141,7 @@ function ManagedFeaturesPage() {
       <header>
         <h1 tabIndex={-1} className="text-2xl font-bold outline-none">{labels.title}</h1>
         <p className="mt-2">
-          <a className="link" href={`/workspaces/${workspaceId}/settings/managed-workspaces`}>{labels.managedTitle}</a>
+          <a className="cursor-pointer underline" href={`/workspaces/${workspaceId}/settings/managed-workspaces`}>{labels.managedTitle}</a>
         </p>
         {context.targetName ? (
           <p className="mt-2">{labels.workspace.replace('{{workspace}}', context.targetName)}</p>
@@ -149,14 +150,14 @@ function ManagedFeaturesPage() {
       </header>
 
       {error ? (
-        <div ref={errorRef} tabIndex={-1} role="alert" className="alert alert-error outline-none">
+        <Alert variant="destructive" ref={errorRef} tabIndex={-1} role="alert" className="outline-none">
           <span>{error}</span>
-        </div>
+        </Alert>
       ) : null}
       {notice ? (
-        <p role="status" className="alert alert-success">
+        <Alert variant="success" role="status" >
           <span>{notice}</span>
-        </p>
+        </Alert>
       ) : null}
 
       {context.features.map((feature) => (

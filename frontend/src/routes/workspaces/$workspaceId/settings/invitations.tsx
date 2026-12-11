@@ -1,3 +1,6 @@
+import { Alert } from '../../../../components/ui/alert'
+import { NativeSelect } from '../../../../components/ui/native-select'
+import { Checkbox } from '../../../../components/ui/checkbox'
 import { Button } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
@@ -311,17 +314,17 @@ function WorkspaceInvitationsPage() {
       {context ? <p className="text-sm opacity-80">{context.workspaceName}</p> : null}
 
       {error ? (
-        <div ref={errorRef} tabIndex={-1} role="alert" className="alert alert-error outline-none">
+        <Alert variant="destructive" ref={errorRef} tabIndex={-1} role="alert" className="outline-none">
           <span>{error}</span>
-        </div>
+        </Alert>
       ) : null}
       {deliveryWarning ? (
-        <div role="alert" className="alert alert-warning outline-none">
+        <Alert variant="warning" role="alert" className="outline-none">
           <span>{deliveryWarning}</span>
-        </div>
+        </Alert>
       ) : null}
       {processed ? (
-        <p role="status" className="alert alert-success outline-none"><span>{labels.processed}</span></p>
+        <Alert variant="success" role="status" className="outline-none"><span>{labels.processed}</span></Alert>
       ) : null}
       {link ? (
         <div className="flex flex-col gap-2">
@@ -339,8 +342,8 @@ function WorkspaceInvitationsPage() {
       ) : null}
 
       {context?.canCreate ? (
-        <section aria-labelledby="invitation-create-title" className="card bg-base-100 shadow-xl">
-          <div className="card-body p-6 sm:p-8">
+        <section aria-labelledby="invitation-create-title" className="flex flex-col rounded-2xl bg-base-100 shadow-xl">
+          <div className="flex flex-col gap-2 p-6 sm:p-8">
             <h2 id="invitation-create-title" className="text-lg font-semibold">{labels.create}</h2>
             {restored ? <p role="status">{labels.restored}</p> : null}
             <form
@@ -361,16 +364,16 @@ function WorkspaceInvitationsPage() {
               </div>
               <div>
                 <label htmlFor="invite-role" className="mt-1 block font-medium">{labels.membershipStatus}</label>
-                <select
+                <NativeSelect
                   id="invite-role" name="role" value={role}
                   onChange={(event) => setRole(event.target.value === 'admin' ? 'admin' : 'member')}
                   aria-invalid={fields.role ? true : undefined}
                   aria-describedby={fields.role ? 'invite-role-error' : undefined}
-                  className="select select-bordered mt-1 min-h-11 w-full max-w-md"
+                  className="mt-1 min-h-11 w-full max-w-md"
                 >
                   <option value="member">{labels.member}</option>
                   {context.canAdmin ? <option value="admin">{labels.admin}</option> : null}
-                </select>
+                </NativeSelect>
                 {fields.role ? <p id="invite-role-error" className="text-error mt-1 text-sm">{fields.role}</p> : null}
               </div>
               <fieldset aria-describedby="invitation-roles-help">
@@ -379,8 +382,8 @@ function WorkspaceInvitationsPage() {
                 <div className="mt-2 flex flex-col gap-2">
                   {context.roles.map((entry) => (
                     <label key={entry.id} className="flex min-h-11 items-center gap-2">
-                      <input
-                        type="checkbox" name="role_ids" value={entry.id} className="checkbox"
+                      <Checkbox
+                        type="checkbox" name="role_ids" value={entry.id} 
                         checked={roleIds.includes(entry.id)}
                         aria-invalid={fields.roleIds ? true : undefined}
                         aria-describedby={fields.roleIds ? 'invite-roles-error' : undefined}
@@ -397,17 +400,17 @@ function WorkspaceInvitationsPage() {
               {context.canRead && context.canDelete ? (
                 <div>
                   <label htmlFor="replace-invitation" className="mt-1 block font-medium">{labels.replace}</label>
-                  <select
+                  <NativeSelect
                     id="replace-invitation" name="replace_invitation_id" value={replaceId}
                     onChange={(event) => setReplaceId(event.target.value)}
                     aria-describedby="replace-invitation-help"
-                    className="select select-bordered mt-1 min-h-11 w-full max-w-md"
+                    className="mt-1 min-h-11 w-full max-w-md"
                   >
                     <option value="">{labels.noReplacement}</option>
                     {pendingInvitations.map((item) => (
                       <option key={item.id} value={item.id}>{item.email}</option>
                     ))}
-                  </select>
+                  </NativeSelect>
                   <p id="replace-invitation-help" className="mt-1 text-sm opacity-80">{labels.replaceHelp}</p>
                 </div>
               ) : null}
@@ -442,8 +445,8 @@ function WorkspaceInvitationsPage() {
       ) : null}
 
       {context?.canRead ? (
-        <section aria-labelledby="invitation-list-title" className="card min-w-0 bg-base-100 shadow-xl">
-          <div className="card-body p-6 sm:p-8">
+        <section aria-labelledby="invitation-list-title" className="flex flex-col rounded-2xl min-w-0 bg-base-100 shadow-xl">
+          <div className="flex flex-col gap-2 p-6 sm:p-8">
             <h2 id="invitation-list-title" className="text-lg font-semibold">{labels.title}</h2>
             {context.invitations.length === 0 ? (
               <p className="mt-4">{labels.empty}</p>
@@ -455,7 +458,7 @@ function WorkspaceInvitationsPage() {
                   tabIndex={0} role="region" aria-labelledby="invitation-list-title"
                   aria-describedby="invitation-table-scroll-help"
                 >
-                  <table className="table">
+                  <table className="w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr:not(:last-child)]:border-b [&_tr]:border-base-200">
                     <caption className="sr-only">{labels.title}</caption>
                     <thead>
                       <tr>
@@ -497,9 +500,9 @@ function WorkspaceInvitationsPage() {
                               {context.canDelete && invitation.status === 'pending' ? (
                                 <>
                                   <label className="flex min-h-11 items-center gap-2">
-                                    <input
+                                    <Checkbox
                                       data-webmcp-control=""
-                                      type="checkbox" className="checkbox"
+                                      type="checkbox" 
                                       checked={revokeConfirmed[invitation.id] === true}
                                       aria-label={`${labels.revokeConfirm} ${invitation.email}`}
                                       onChange={(event) => setRevokeConfirmed((current) => ({ ...current, [invitation.id]: event.target.checked }))}

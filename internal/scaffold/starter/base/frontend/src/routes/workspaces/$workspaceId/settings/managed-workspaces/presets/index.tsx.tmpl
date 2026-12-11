@@ -1,3 +1,4 @@
+import { alertVariants } from '../../../../../../components/ui/alert'
 import { badgeVariants } from '../../../../../../components/ui/badge'
 import { createFileRoute, getRouteApi } from '@tanstack/react-router'
 import type { ManagementPreset } from '../../../../../../server/private-ui-types'
@@ -172,7 +173,7 @@ function ManagementPresetsPage() {
       </header>
 
       {context.presetUnavailable ? (
-        <section aria-labelledby="preset-unavailable-title" className="alert alert-warning">
+        <section aria-labelledby="preset-unavailable-title" className={alertVariants({ variant: 'warning' })}>
           <div>
             <h2 id="preset-unavailable-title" className="font-semibold">{labels.unavailableTitle}</h2>
             <p>{labels.unavailableBody}</p>

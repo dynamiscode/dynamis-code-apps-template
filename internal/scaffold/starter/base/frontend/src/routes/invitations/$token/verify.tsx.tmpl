@@ -1,3 +1,5 @@
+import { cardClass } from '../../../components/ui/card'
+import { alertVariants } from '../../../components/ui/alert'
 import { Input as ShadcnInput } from '../../../components/ui/input'
 import { buttonVariants } from '../../../components/ui/button'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
@@ -26,8 +28,8 @@ function InvitationProofPage() {
 function Unavailable() {
   return (
     <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-      <section aria-labelledby="invitation-heading" className="card bg-base-100 shadow-xl">
-        <div className="card-body p-6 sm:p-8">
+      <section aria-labelledby="invitation-heading" className={cardClass}>
+        <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h1 id="invitation-heading" className="text-2xl font-bold">
             Workspace invitation
           </h1>
@@ -107,8 +109,8 @@ function ProofForm({ email }: { email: string }) {
   if (notice) {
     return (
       <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-        <section aria-labelledby="invitation-heading" className="card bg-base-100 shadow-xl">
-          <div className="card-body p-6 sm:p-8">
+        <section aria-labelledby="invitation-heading" className={cardClass}>
+          <div className="flex flex-col gap-2 p-6 sm:p-8">
             <h1 id="invitation-heading" className="text-2xl font-bold">
               You joined the workspace
             </h1>
@@ -126,15 +128,15 @@ function ProofForm({ email }: { email: string }) {
 
   return (
     <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-      <section aria-labelledby="invitation-heading" className="card bg-base-100 shadow-xl">
-        <div className="card-body p-6 sm:p-8">
+      <section aria-labelledby="invitation-heading" className={cardClass}>
+        <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h1 id="invitation-heading" className="text-2xl font-bold">
             Create account and accept
           </h1>
           {email ? <p className="mt-2">Invitation email: {email}</p> : null}
 
           {formError ? (
-            <div ref={formErrorRef} tabIndex={-1} role="alert" className="alert alert-error mt-4 outline-none">
+            <div ref={formErrorRef} tabIndex={-1} role="alert" className={alertVariants({ variant: 'destructive', className: 'mt-4 outline-none' })}>
               <span>{formError}</span>
             </div>
           ) : null}

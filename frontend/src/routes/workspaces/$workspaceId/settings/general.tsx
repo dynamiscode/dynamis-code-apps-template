@@ -1,3 +1,5 @@
+import { Alert } from '../../../../components/ui/alert'
+import { NativeSelect } from '../../../../components/ui/native-select'
 import { Button, buttonVariants } from '../../../../components/ui/button'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, useRouter } from '@tanstack/react-router'
@@ -93,7 +95,7 @@ function WorkspaceGeneralSettingsPage() {
       <main>
         <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
         <p className="mt-2">
-          <a className="link" href="/">{labels.home}</a>
+          <a className="cursor-pointer underline" href="/">{labels.home}</a>
         </p>
       </main>
     )
@@ -187,7 +189,7 @@ function WorkspaceGeneralSettingsPage() {
       </header>
 
       {saved ? (
-        <div role="status" className="alert alert-success"><span>{labels.saved}</span></div>
+        <Alert variant="success" role="status" ><span>{labels.saved}</span></Alert>
       ) : null}
 
       <div className="flex flex-wrap gap-2">
@@ -200,8 +202,8 @@ function WorkspaceGeneralSettingsPage() {
       </div>
 
       {general.catalogEnabled ? (
-        <section aria-labelledby="currency-settings-title" className="card bg-base-100 shadow-xl">
-          <div className="card-body p-6 sm:p-8">
+        <section aria-labelledby="currency-settings-title" className="flex flex-col rounded-2xl bg-base-100 shadow-xl">
+          <div className="flex flex-col gap-2 p-6 sm:p-8">
             <h2 id="currency-settings-title" className="text-lg font-semibold">{labels.currencies}</h2>
             <p className="mt-1">{labels.currenciesIntro}</p>
             <div className="mt-4">
@@ -211,18 +213,18 @@ function WorkspaceGeneralSettingsPage() {
         </section>
       ) : null}
 
-      <section aria-labelledby="workspace-locale-title" className="card bg-base-100 shadow-xl">
-        <div className="card-body p-6 sm:p-8">
+      <section aria-labelledby="workspace-locale-title" className="flex flex-col rounded-2xl bg-base-100 shadow-xl">
+        <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h2 id="workspace-locale-title" className="text-lg font-semibold">{labels.languageFallback}</h2>
           <p id="workspace-locale-help" className="mt-1">{labels.languageFallbackDescription}</p>
 
           {localeError ? (
-            <div ref={localeErrorRef} tabIndex={-1} role="alert" className="alert alert-error mt-4 outline-none"><span>{localeError}</span></div>
+            <Alert variant="destructive" ref={localeErrorRef} tabIndex={-1} role="alert" className="mt-4 outline-none"><span>{localeError}</span></Alert>
           ) : null}
 
           <form method="post" onSubmit={onLocaleSubmit} aria-busy={savingLocale}>
             <label htmlFor="workspace-locale" className="mt-4 block font-medium">{labels.language}</label>
-            <select
+            <NativeSelect
               id="workspace-locale"
               name="locale"
               value={choice}
@@ -230,12 +232,12 @@ function WorkspaceGeneralSettingsPage() {
               onChange={(event) => setChoice(event.target.value as WorkspaceLocale)}
               aria-describedby={localeError ? 'workspace-locale-help workspace-locale-error' : 'workspace-locale-help'}
               aria-invalid={localeError ? true : undefined}
-              className="select select-bordered mt-1 min-h-11 w-full max-w-md"
+              className="mt-1 min-h-11 w-full max-w-md"
             >
               {LOCALES.map((value) => (
                 <option key={value || 'choose'} value={value}>{localeOptionLabel(value)}</option>
               ))}
-            </select>
+            </NativeSelect>
             {localeError ? <p id="workspace-locale-error" className="mt-1 text-sm">{localeError}</p> : null}
             {general.canManage ? (
               <Button type="submit" disabled={savingLocale || choice === savedChoice} className="mt-6 min-h-11 w-full sm:w-auto">{savingLocale ? labels.saving : labels.save}</Button>
@@ -245,18 +247,18 @@ function WorkspaceGeneralSettingsPage() {
       </section>
 
       {general.canRead ? (
-        <section aria-labelledby="workspace-notifications-title" className="card bg-base-100 shadow-xl">
-          <div className="card-body p-6 sm:p-8">
+        <section aria-labelledby="workspace-notifications-title" className="flex flex-col rounded-2xl bg-base-100 shadow-xl">
+          <div className="flex flex-col gap-2 p-6 sm:p-8">
             <h2 id="workspace-notifications-title" className="text-lg font-semibold">{labels.notifications}</h2>
 
             {notificationError ? (
-              <div ref={notificationErrorRef} tabIndex={-1} role="alert" className="alert alert-error mt-4 outline-none"><span>{notificationError}</span></div>
+              <Alert variant="destructive" ref={notificationErrorRef} tabIndex={-1} role="alert" className="mt-4 outline-none"><span>{notificationError}</span></Alert>
             ) : null}
 
             {general.notificationPreferences.length > 0 ? (
               <ul className="mt-4 grid list-none gap-4 p-0">
                 {general.notificationPreferences.map((preference) => (
-                  <li key={`${preference.scope}-${preference.notificationType}`} className="flex flex-wrap items-center justify-between gap-2 rounded-box bg-base-200 px-4 py-3">
+                  <li key={`${preference.scope}-${preference.notificationType}`} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-base-200 px-4 py-3">
                     <span>{notificationLabel(preference.notificationType)}</span>
                     <span>{preference.enabled ? labels.enabled : labels.disabled}</span>
                   </li>
@@ -270,30 +272,30 @@ function WorkspaceGeneralSettingsPage() {
               <div className="mt-4 flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-end">
                 <div>
                   <label htmlFor="workspace-notification-type" className="block font-medium">{labels.notificationType}</label>
-                  <select
+                  <NativeSelect
                     id="workspace-notification-type"
                     name="notification_type"
                     value={notificationKind}
                     onChange={(event) => setNotificationKind(event.target.value as NotificationKind)}
-                    className="select select-bordered mt-1 min-h-11 w-full sm:w-auto"
+                    className="mt-1 min-h-11 w-full sm:w-auto"
                   >
                     {NOTIFICATION_KINDS.map((kind) => (
                       <option key={kind} value={kind}>{notificationLabel(kind)}</option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </div>
                 <div>
                   <label htmlFor="workspace-notification-enabled" className="block font-medium">{labels.notificationDelivery}</label>
-                  <select
+                  <NativeSelect
                     id="workspace-notification-enabled"
                     name="enabled"
                     value={notificationEnabled ? 'true' : 'false'}
                     onChange={(event) => setNotificationEnabled(event.target.value === 'true')}
-                    className="select select-bordered mt-1 min-h-11 w-full sm:w-auto"
+                    className="mt-1 min-h-11 w-full sm:w-auto"
                   >
                     <option value="true">{labels.enabled}</option>
                     <option value="false">{labels.disabled}</option>
-                  </select>
+                  </NativeSelect>
                 </div>
               </div>
               {notificationError ? <p id="workspace-notification-error" className="mt-1 text-sm">{notificationError}</p> : null}

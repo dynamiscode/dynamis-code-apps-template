@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
+import { Alert } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
+import { Checkbox } from '../../components/ui/checkbox'
 import { Input } from '../../components/ui/input'
 import { Textarea } from '../../components/ui/textarea'
 import { loadPublicIntake, submitPublicIntake, type IntakeFieldErrors } from '../../server/intake'
@@ -28,8 +30,8 @@ function PublicIntakePage() {
 function Unavailable() {
   return (
     <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-      <section aria-labelledby="intake-heading" className="card bg-base-100 shadow-xl">
-        <div className="card-body p-6 sm:p-8">
+      <section aria-labelledby="intake-heading" className="rounded-2xl bg-base-100 shadow-xl">
+        <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h1 id="intake-heading" className="text-2xl font-bold">
             Form unavailable
           </h1>
@@ -118,8 +120,8 @@ function IntakeForm({ consentText }: { consentText: string }) {
   if (submitted) {
     return (
       <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-        <section aria-labelledby="intake-heading" className="card bg-base-100 shadow-xl">
-          <div className="card-body p-6 sm:p-8">
+        <section aria-labelledby="intake-heading" className="rounded-2xl bg-base-100 shadow-xl">
+          <div className="flex flex-col gap-2 p-6 sm:p-8">
             <div ref={thanksRef} tabIndex={-1} className="outline-none">
               <h1 id="intake-heading" className="text-2xl font-bold">
                 Thank you. Your message has been received.
@@ -149,8 +151,8 @@ function IntakeForm({ consentText }: { consentText: string }) {
 
   return (
     <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-      <section aria-labelledby="intake-heading" className="card bg-base-100 shadow-xl">
-        <div className="card-body p-6 sm:p-8">
+      <section aria-labelledby="intake-heading" className="rounded-2xl bg-base-100 shadow-xl">
+        <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h1 id="intake-heading" className="text-2xl font-bold">
             Contact us
           </h1>
@@ -159,16 +161,16 @@ function IntakeForm({ consentText }: { consentText: string }) {
           </p>
 
           {formError ? (
-            <div ref={formErrorRef} tabIndex={-1} role="alert" className="alert alert-error mt-4 outline-none">
+            <Alert ref={formErrorRef} tabIndex={-1} role="alert" variant="destructive" className="mt-4 outline-none">
               <span>{formError}</span>
-            </div>
+            </Alert>
           ) : null}
 
           <form className="mt-4" method="post" onSubmit={onSubmit} aria-busy={submitting} noValidate>
             <input type="text" name="website" tabIndex={-1} aria-hidden="true" autoComplete="off" className="hidden" />
 
-            <label className="form-control mt-4 w-full" htmlFor="name">
-              <span className="label-text pb-1 font-semibold">Name</span>
+            <label className="mt-4 flex w-full flex-col" htmlFor="name">
+              <span className="text-sm pb-1 font-semibold">Name</span>
               <Input
                 ref={(el) => {
                   fieldRefs.current.name = el
@@ -190,8 +192,8 @@ function IntakeForm({ consentText }: { consentText: string }) {
               ) : null}
             </label>
 
-            <label className="form-control mt-4 w-full" htmlFor="phone">
-              <span className="label-text pb-1 font-semibold">Phone</span>
+            <label className="mt-4 flex w-full flex-col" htmlFor="phone">
+              <span className="text-sm pb-1 font-semibold">Phone</span>
               <Input
                 ref={(el) => {
                   fieldRefs.current.phone = el
@@ -212,8 +214,8 @@ function IntakeForm({ consentText }: { consentText: string }) {
               ) : null}
             </label>
 
-            <label className="form-control mt-4 w-full" htmlFor="email">
-              <span className="label-text pb-1 font-semibold">Email</span>
+            <label className="mt-4 flex w-full flex-col" htmlFor="email">
+              <span className="text-sm pb-1 font-semibold">Email</span>
               <Input
                 ref={(el) => {
                   fieldRefs.current.email = el
@@ -234,8 +236,8 @@ function IntakeForm({ consentText }: { consentText: string }) {
               ) : null}
             </label>
 
-            <label className="form-control mt-4 w-full" htmlFor="notes">
-              <span className="label-text pb-1 font-semibold">Notes (optional)</span>
+            <label className="mt-4 flex w-full flex-col" htmlFor="notes">
+              <span className="text-sm pb-1 font-semibold">Notes (optional)</span>
               <Textarea
                 ref={(el) => {
                   fieldRefs.current.notes = el
@@ -257,11 +259,11 @@ function IntakeForm({ consentText }: { consentText: string }) {
 
             <div className="mt-4">
               <label className="flex items-start gap-2" htmlFor="consent">
-                <input
+                <Checkbox
                   ref={(el) => {
                     fieldRefs.current.consent = el
                   }}
-                  className="checkbox mt-0.5 shrink-0"
+                  className="mt-0.5 shrink-0"
                   id="consent"
                   type="checkbox"
                   name="consent"

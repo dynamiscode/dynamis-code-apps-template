@@ -1,3 +1,4 @@
+import { Alert } from '../../../../components/ui/alert'
 import { buttonVariants } from '../../../../components/ui/button'
 import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import { createFileRoute, getRouteApi } from '@tanstack/react-router'
@@ -59,7 +60,7 @@ function WorkspaceExportSettingsPage() {
       <main>
         <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
         <p className="mt-2">
-          <a className="link" href="/">{labels.home}</a>
+          <a className="cursor-pointer underline" href="/">{labels.home}</a>
         </p>
       </main>
     )
@@ -119,13 +120,13 @@ function WorkspaceExportSettingsPage() {
 
       <p>{labels.description}</p>
 
-      <section aria-label={labels.title} className="card bg-base-100 shadow-xl">
-        <div className="card-body p-6 sm:p-8">
+      <section aria-label={labels.title} className="flex flex-col rounded-2xl bg-base-100 shadow-xl">
+        <div className="flex flex-col gap-2 p-6 sm:p-8">
           <p>{labels.slowGuidance}</p>
           {downloadError ? (
-            <div ref={errorRef} tabIndex={-1} role="alert" className="alert alert-error mt-4">
+            <Alert variant="destructive" ref={errorRef} tabIndex={-1} role="alert" className="mt-4">
               <span>{downloadError}</span>
-            </div>
+            </Alert>
           ) : null}
           <div className="mt-4">
             <a

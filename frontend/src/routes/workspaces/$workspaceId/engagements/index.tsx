@@ -1,3 +1,6 @@
+import { Badge } from '../../../../components/ui/badge'
+import { Checkbox } from '../../../../components/ui/checkbox'
+import { NativeSelect } from '../../../../components/ui/native-select'
 import { Button, buttonVariants } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
 import { useState, type FormEvent } from 'react'
@@ -169,7 +172,7 @@ function WorkspaceEngagementsPage() {
         <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
         <p className="mt-2">
           {labels.homeSignedOutBody}{' '}
-          <a className="link" href="/">
+          <a className="underline underline-offset-2" href="/">
             {labels.home}
           </a>
         </p>
@@ -297,7 +300,7 @@ function WorkspaceEngagementsPage() {
               {labels.searchButton}
             </Button>
             {hasFilters ? (
-              <a className="link min-h-11 content-center" href={pagePath}>
+              <a className="underline underline-offset-2 min-h-11 content-center" href={pagePath}>
                 {labels.clearFilters}
               </a>
             ) : null}
@@ -308,11 +311,11 @@ function WorkspaceEngagementsPage() {
               <label htmlFor="engagement-stage-filter" className="block font-medium">
                 {labels.stage}
               </label>
-              <select
+              <NativeSelect
                 id="engagement-stage-filter"
                 name="stage"
                 defaultValue={search.stage ?? ''}
-                className="select select-bordered mt-1 min-h-11 w-full sm:w-auto"
+                className="mt-1 min-h-11 w-full sm:w-auto"
               >
                 <option value="">{labels.all}</option>
                 {context.stages.map((stage) => (
@@ -320,17 +323,17 @@ function WorkspaceEngagementsPage() {
                     {stage.name}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </div>
             <div>
               <label htmlFor="engagement-assignee-filter" className="block font-medium">
                 {labels.assignee}
               </label>
-              <select
+              <NativeSelect
                 id="engagement-assignee-filter"
                 name="assignee"
                 defaultValue={search.assignee ?? ''}
-                className="select select-bordered mt-1 min-h-11 w-full sm:w-auto"
+                className="mt-1 min-h-11 w-full sm:w-auto"
               >
                 <option value="">{labels.all}</option>
                 <option value="unassigned">{labels.unassigned}</option>
@@ -339,7 +342,7 @@ function WorkspaceEngagementsPage() {
                     {member.email}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </div>
             {search.q ? <input type="hidden" name="q" value={search.q} /> : null}
             {search.sort ? <input type="hidden" name="sort" value={search.sort} /> : null}
@@ -353,30 +356,30 @@ function WorkspaceEngagementsPage() {
             <ul className="flex flex-wrap gap-2" aria-label={labels.activeFilters}>
               {search.stage ? (
                 <li className="flex items-center gap-2">
-                  <span className="badge badge-outline gap-1 py-3">
+                  <Badge variant="outline" className="gap-1 py-3">
                     {labels.stage} {stageName(search.stage)}
                     <a
-                      className="link"
+                      className="underline underline-offset-2"
                       href={hrefFor(pagePath, search, { stage: undefined, page: 1 })}
                       aria-label={`${labels.removeFilter}: ${labels.stage}`}
                     >
                       ×
                     </a>
-                  </span>
+                  </Badge>
                 </li>
               ) : null}
               {search.assignee ? (
                 <li className="flex items-center gap-2">
-                  <span className="badge badge-outline gap-1 py-3">
+                  <Badge variant="outline" className="gap-1 py-3">
                     {labels.assignee} {assigneeName(search.assignee)}
                     <a
-                      className="link"
+                      className="underline underline-offset-2"
                       href={hrefFor(pagePath, search, { assignee: undefined, page: 1 })}
                       aria-label={`${labels.removeFilter}: ${labels.assignee}`}
                     >
                       ×
                     </a>
-                  </span>
+                  </Badge>
                 </li>
               ) : null}
             </ul>
@@ -386,14 +389,14 @@ function WorkspaceEngagementsPage() {
             context.total > 0 ? (
               <p role="status" className="text-sm opacity-80">
                 {labels.rowsPastEnd.replace('{total}', String(context.total))}{' '}
-                <a className="link" href={hrefFor(pagePath, search, { page: 1 })}>
+                <a className="underline underline-offset-2" href={hrefFor(pagePath, search, { page: 1 })}>
                   {labels.firstPage}
                 </a>
               </p>
             ) : hasFilters ? (
               <div role="status" className="text-sm opacity-80">
                 <p>{labels.noMatches}</p>
-                <a className="link" href={pagePath}>
+                <a className="underline underline-offset-2" href={pagePath}>
                   {labels.clearFilters}
                 </a>
               </div>
@@ -412,12 +415,12 @@ function WorkspaceEngagementsPage() {
                     <label htmlFor="bulk-engagement-stage" className="block font-medium">
                       {labels.moveStage}
                     </label>
-                    <select
+                    <NativeSelect
                       id="bulk-engagement-stage"
                       name="stage"
                       required
                       defaultValue=""
-                      className="select select-bordered mt-1 min-h-11 w-full sm:w-auto"
+                      className="mt-1 min-h-11 w-full sm:w-auto"
                     >
                       <option value="">{labels.selectStage}</option>
                       {openStages.map((stage) => (
@@ -425,10 +428,10 @@ function WorkspaceEngagementsPage() {
                           {stage.name}
                         </option>
                       ))}
-                    </select>
+                    </NativeSelect>
                   </div>
                   <label className="flex min-h-11 items-center gap-2">
-                    <input type="checkbox" name="confirm" value="yes" required className="checkbox" />
+                    <Checkbox type="checkbox" name="confirm" value="yes" required />
                     {labels.bulkConfirm}
                   </label>
                   <Button
@@ -446,15 +449,14 @@ function WorkspaceEngagementsPage() {
                 </form>
               ) : null}
 
-              <div className="overflow-x-auto rounded-box">
-                <table className="table w-full" aria-label={labels.title}>
+              <div className="overflow-x-auto rounded-2xl">
+                <table className="w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr]:border-b [&_tr]:border-base-300" aria-label={labels.title}>
                   <thead>
                     <tr>
                       {context.selectable ? (
                         <th>
-                          <input
+                          <Checkbox
                             type="checkbox"
-                            className="checkbox"
                             aria-label={labels.bulkMoveSelected}
                             checked={movable.length > 0 && movable.every((e) => selected.includes(e.id))}
                             onChange={(event) =>
@@ -491,9 +493,8 @@ function WorkspaceEngagementsPage() {
                         {context.selectable ? (
                           <td>
                             {engagement.canUpdate ? (
-                              <input
+                              <Checkbox
                                 type="checkbox"
-                                className="checkbox"
                                 checked={selected.includes(engagement.id)}
                                 onChange={(event) =>
                                   setSelected((prev) =>
@@ -508,19 +509,19 @@ function WorkspaceEngagementsPage() {
                           </td>
                         ) : null}
                         <td>
-                          <a className="link" href={`${pagePath}/${engagement.id}`}>
+                          <a className="underline underline-offset-2" href={`${pagePath}/${engagement.id}`}>
                             {engagement.name}
                           </a>
                         </td>
                         <td>
-                          <a className="link" href={`${base}/clients/${engagement.clientId}`}>
+                          <a className="underline underline-offset-2" href={`${base}/clients/${engagement.clientId}`}>
                             {engagement.clientName}
                           </a>
                         </td>
                         <td>{itemStage(engagement.stageId)}</td>
                         <td>{itemAssignee(engagement.assigneeId)}</td>
                         <td>
-                          <a className="link" href={`${pagePath}/${engagement.id}`}>
+                          <a className="underline underline-offset-2" href={`${pagePath}/${engagement.id}`}>
                             {labels.open}
                           </a>
                         </td>

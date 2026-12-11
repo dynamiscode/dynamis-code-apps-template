@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, redirect } from '@tanstack/react-router'
+import { Alert } from '../../components/ui/alert'
 import { Button, buttonVariants } from '../../components/ui/button'
 import { Input } from '../../components/ui/input'
+import { NativeSelect } from '../../components/ui/native-select'
 import {
   acceptManagedInvitationContinuation,
   declineManagedInvitationContinuation,
@@ -170,8 +172,8 @@ function ManagedInvitationContinuationPage() {
   if (data.status === 'identity-required') {
     return (
       <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-        <section aria-labelledby="managed-heading" className="card bg-base-100 shadow-xl">
-          <div className="card-body p-6 sm:p-8">
+        <section aria-labelledby="managed-heading" className="rounded-2xl bg-base-100 shadow-xl">
+          <div className="flex flex-col gap-2 p-6 sm:p-8">
             <h1 id="managed-heading" className="text-2xl font-bold">
               {labels.title}
             </h1>
@@ -252,8 +254,8 @@ function ManagedInvitationContinuationPage() {
 
   return (
     <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-      <section aria-labelledby="managed-heading" className="card bg-base-100 shadow-xl">
-        <div className="card-body p-6 sm:p-8">
+      <section aria-labelledby="managed-heading" className="rounded-2xl bg-base-100 shadow-xl">
+        <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h1 id="managed-heading" className="text-2xl font-bold">
             {labels.title}
           </h1>
@@ -267,14 +269,14 @@ function ManagedInvitationContinuationPage() {
           {!offer.modeEnabled ? <p className="mt-2">{labels.singleMode}</p> : null}
 
           {error ? (
-            <div ref={errorRef} tabIndex={-1} role="alert" className="alert alert-error mt-4 outline-none">
+            <Alert ref={errorRef} tabIndex={-1} role="alert" variant="destructive" className="mt-4 outline-none">
               <span>{error}</span>
-            </div>
+            </Alert>
           ) : null}
 
           <form className="mt-4" method="post" onSubmit={onAccept} aria-busy={submitting}>
-            <label className="form-control mt-2 block" htmlFor="managed-name">
-              <span className="label-text">{labels.workspaceName}</span>
+            <label className="mt-2 block" htmlFor="managed-name">
+              <span className="text-sm">{labels.workspaceName}</span>
             </label>
             <Input
               id="managed-name"
@@ -285,19 +287,19 @@ function ManagedInvitationContinuationPage() {
               onChange={(event) => setName(event.target.value)}
               className="mt-1 w-full"
             />
-            <label className="form-control mt-4 block" htmlFor="managed-locale">
-              <span className="label-text">{labels.languageFallback}</span>
+            <label className="mt-4 block" htmlFor="managed-locale">
+              <span className="text-sm">{labels.languageFallback}</span>
             </label>
-            <select
+            <NativeSelect
               id="managed-locale"
               name="locale"
               value={selectedLocale}
               onChange={(event) => setSelectedLocale(event.target.value === 'es' ? 'es' : 'en')}
-              className="select select-bordered mt-1 w-full"
+              className="mt-1 w-full"
             >
               <option value="en">{labels.english}</option>
               <option value="es">{labels.spanish}</option>
-            </select>
+            </NativeSelect>
             <div className="mt-4 flex flex-wrap gap-2">
               <Button type="submit" disabled={submitting || !csrf || !offer.modeEnabled} className="min-h-11">
                 {submitting ? '…' : labels.create}
@@ -444,8 +446,8 @@ function refusalMessage(labels: Record<string, string>, code: string, detail: st
 function Unavailable({ labels }: { labels: Record<string, string> }) {
   return (
     <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-      <section aria-labelledby="managed-heading" className="card bg-base-100 shadow-xl">
-        <div className="card-body p-6 sm:p-8">
+      <section aria-labelledby="managed-heading" className="rounded-2xl bg-base-100 shadow-xl">
+        <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h1 id="managed-heading" className="text-2xl font-bold">
             {labels.title}
           </h1>

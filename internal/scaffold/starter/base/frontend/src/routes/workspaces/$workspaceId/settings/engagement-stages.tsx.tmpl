@@ -1,3 +1,6 @@
+import { cardClass } from '../../../../components/ui/card'
+import { Checkbox } from '../../../../components/ui/checkbox'
+import { alertVariants } from '../../../../components/ui/alert'
 import { badgeVariants } from '../../../../components/ui/badge'
 import { NativeSelect as ShadcnNativeSelect } from '../../../../components/ui/native-select'
 import { Input as ShadcnInput } from '../../../../components/ui/input'
@@ -273,18 +276,18 @@ function EngagementStagesPage() {
         <p className="text-sm opacity-80">{labels.setup}</p>
         <h1 className="text-2xl font-bold">{labels.title}</h1>
       </header>
-      <section className="settings-panel card min-w-0 bg-base-100 p-5 shadow-xl" aria-labelledby="engagement-stages-heading">
+      <section className={`${cardClass} settings-panel min-w-0 p-5`} aria-labelledby="engagement-stages-heading">
         <h2 id="engagement-stages-heading" className="text-xl font-bold">{labels.shortTitle}</h2>
         <p className="mt-2">{labels.help}</p>
 
         {saved ? (
-          <div role="status" className="alert alert-success mt-4">
+          <div role="status" className={alertVariants({ variant: 'success', className: 'mt-4' })}>
             <span>{labels.saved}</span>
           </div>
         ) : null}
 
         {error ? (
-          <div ref={errorRef} id="engagement-stage-error" tabIndex={-1} role="alert" className="alert alert-error mt-4 outline-none">
+          <div ref={errorRef} id="engagement-stage-error" tabIndex={-1} role="alert" className={alertVariants({ variant: 'destructive', className: 'mt-4 outline-none' })}>
             <span>{error}</span>
           </div>
         ) : null}
@@ -374,7 +377,7 @@ function EngagementStagesPage() {
         ) : null}
 
         {pendingMove ? (
-          <div role="alertdialog" aria-labelledby="confirm-stage-move-title" className="alert alert-warning mt-6 outline-none">
+          <div role="alertdialog" aria-labelledby="confirm-stage-move-title" className={alertVariants({ variant: 'warning', className: 'mt-6 outline-none' })}>
             <div className="flex w-full flex-col items-start gap-2">
             <h3 id="confirm-stage-move-title" className="text-lg font-bold">{labels.confirmMoveTitle}</h3>
             <dl className="mt-2 grid gap-1">
@@ -385,8 +388,7 @@ function EngagementStagesPage() {
             </dl>
             <p className="mt-2">{labels.moveConsequence}</p>
             <label className="mt-3 flex items-center gap-2">
-              <input
-                type="checkbox" className="checkbox"
+              <Checkbox
                 checked={moveChecked}
                 onChange={(event) => setMoveChecked(event.target.checked)}
               />
@@ -417,7 +419,7 @@ function EngagementStagesPage() {
                 <h3 id={`stage-group-${kind}`} className="text-lg font-bold">{kindLabel(kind)}</h3>
                 <ul className="mt-2 grid list-none gap-3 p-0">
                   {group.map((stage, index) => (
-                    <li key={stage.id} className="settings-record card card-compact bg-base-200 px-4 py-3">
+                    <li key={stage.id} className={`${cardClass} settings-record bg-muted px-4 py-3`}>
                       <div className="flex flex-wrap items-center justify-between gap-3">
                         <span className="min-w-0 font-medium">{stage.name}</span>
                         {stage.archived ? <span className={badgeVariants({ variant: 'secondary' })}>{labels.archived}</span> : null}
@@ -465,12 +467,11 @@ function EngagementStagesPage() {
                         </div>
                       ) : null}
                       {confirmArchiveId === stage.id && context?.canArchive && !stage.archived ? (
-                        <div role="alert" className="alert alert-warning mt-3 outline-none">
+                        <div role="alert" className={alertVariants({ variant: 'warning', className: 'mt-3 outline-none' })}>
                           <div className="flex w-full flex-col items-start gap-2">
                           <p>{labels.archiveNoRestore}</p>
                           <label className="mt-2 flex items-center gap-2">
-                            <input
-                              type="checkbox" required className="checkbox"
+                            <Checkbox required
                               checked={archiveChecked[stage.id] ?? false}
                               onChange={(event) => setArchiveChecked((current) => ({ ...current, [stage.id]: event.target.checked }))}
                             />

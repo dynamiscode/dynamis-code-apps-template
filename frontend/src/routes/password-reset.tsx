@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Outlet, createFileRoute, useMatches } from '@tanstack/react-router'
+import { Alert } from '../components/ui/alert'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { handlePasswordResetForm, requestPasswordReset } from '../server/password-reset'
@@ -81,8 +82,8 @@ function PasswordResetRequest() {
 
   return (
     <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-      <section aria-labelledby="password-reset-heading" className="card bg-base-100 shadow-xl">
-        <div className="card-body p-6 sm:p-8">
+      <section aria-labelledby="password-reset-heading" className="rounded-lg border border-input bg-background shadow-xl">
+        <div className="p-6 sm:p-8">
           <h1 id="password-reset-heading" className="text-2xl font-bold">
             Reset password
           </h1>
@@ -90,7 +91,7 @@ function PasswordResetRequest() {
             <div ref={sentRef} tabIndex={-1} className="mt-4 outline-none">
               <p className="mt-1">If an account exists, a password reset link was sent.</p>
               <p className="mt-4">
-                <a className="link" href="/login">
+                <a className="underline underline-offset-4" href="/login">
                   Return to sign in
                 </a>
               </p>
@@ -101,13 +102,13 @@ function PasswordResetRequest() {
                 Enter your email. If an account exists, we will send a password reset link.
               </p>
               {error ? (
-                <div ref={errorRef} tabIndex={-1} role="alert" className="alert alert-error mt-4 outline-none">
+                <Alert ref={errorRef} tabIndex={-1} role="alert" variant="destructive" className="mt-4 outline-none">
                   <span>{error}</span>
-                </div>
+                </Alert>
               ) : null}
               <form className="mt-4" action="/password-reset" method="post" onSubmit={onSubmit} aria-busy={submitting}>
-                <label className="form-control mt-4 w-full" htmlFor="email">
-                  <span className="label-text pb-1 font-semibold">Email</span>
+                <label className="mt-4 flex w-full flex-col" htmlFor="email">
+                  <span className="pb-1 font-semibold">Email</span>
                   <Input
                     ref={emailRef}
                     id="email"

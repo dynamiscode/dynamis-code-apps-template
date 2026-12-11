@@ -1,3 +1,5 @@
+import { Alert } from '../../../../components/ui/alert'
+import { Checkbox } from '../../../../components/ui/checkbox'
 import { Button } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
 import { useEffect, useRef, useState } from 'react'
@@ -224,20 +226,20 @@ function WorkspaceDeletionPage() {
       <h1 ref={headingRef} tabIndex={-1} className="text-2xl font-bold outline-none">{labels.title}</h1>
 
       {error ? (
-        <div ref={errorRef} tabIndex={-1} role="alert" className="alert alert-error outline-none">
+        <Alert variant="destructive" ref={errorRef} tabIndex={-1} role="alert" className="outline-none">
           <span>{error}</span>
-        </div>
+        </Alert>
       ) : null}
       {notice && !error ? (
-        <div ref={successRef} tabIndex={-1} role="status" className="alert alert-success outline-none">
+        <Alert variant="success" ref={successRef} tabIndex={-1} role="status" className="outline-none">
           <span>{notice}</span>
-        </div>
+        </Alert>
       ) : null}
 
       {data.status === 'blocked' ? (
-        <div role="note" className="alert alert-warning">
+        <Alert variant="warning" role="note" >
           <span>{labels.root}</span>
-        </div>
+        </Alert>
       ) : data.status === 'ok' ? (
         <DeletionPreview
           locale={locale}
@@ -278,7 +280,7 @@ interface DeletionPreviewProps {
 function DeletionPreview(props: DeletionPreviewProps) {
   const { locale, preview, labels } = props
   return (
-    <section className="card min-w-0 bg-base-100 p-5 shadow-sm" aria-labelledby="deletion-preview">
+    <section className="flex flex-col rounded-2xl min-w-0 bg-base-100 p-5 shadow-sm" aria-labelledby="deletion-preview">
       <h2 id="deletion-preview" className="text-lg font-semibold">
         {labels.preview}: {preview.workspaceName}
       </h2>
@@ -311,7 +313,7 @@ function DeletionPreview(props: DeletionPreviewProps) {
           {preview.controlDetails.map((detail, index) => {
             const value = controlValue(labels, detail)
             return (
-              <li key={`${detail.workspaceName}-${detail.kind}-${detail.resource}-${index}`} className="card min-w-0 bg-base-200 px-4 py-3">
+              <li key={`${detail.workspaceName}-${detail.kind}-${detail.resource}-${index}`} className="flex flex-col rounded-2xl min-w-0 bg-base-200 px-4 py-3">
                 <h4 className="font-semibold">{labels[`control_${detail.kind}`] ?? detail.kind}</h4>
                 <dl className="mt-2 grid gap-2">
                   <div>
@@ -378,10 +380,10 @@ function DeletionPreview(props: DeletionPreviewProps) {
         }}
       >
         <label className="flex min-w-0 items-start gap-2">
-          <input
+          <Checkbox
             ref={props.confirmRef}
             type="checkbox"
-            className="checkbox mt-0.5 shrink-0"
+            className="mt-0.5 shrink-0"
             required
             checked={props.confirmChecked}
             onChange={(event) => props.onConfirmChange(event.target.checked)}

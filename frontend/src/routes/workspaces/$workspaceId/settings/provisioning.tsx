@@ -1,3 +1,6 @@
+import { Alert } from '../../../../components/ui/alert'
+import { NativeSelect } from '../../../../components/ui/native-select'
+import { Checkbox } from '../../../../components/ui/checkbox'
 import { Button } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
 import { useEffect, useRef, useState } from 'react'
@@ -211,27 +214,27 @@ function WorkspaceProvisioningPage() {
       <p className="settings-intro">{labels.description}</p>
 
       {saved ? (
-        <div role="status" className="alert alert-success">
+        <Alert variant="success" role="status" >
           <span>{labels.saved}</span>
-        </div>
+        </Alert>
       ) : null}
 
       {error ? (
-        <div ref={errorRef} tabIndex={-1} role="alert" className="alert alert-error outline-none">
+        <Alert variant="destructive" ref={errorRef} tabIndex={-1} role="alert" className="outline-none">
           <span>{error}</span>
-        </div>
+        </Alert>
       ) : null}
 
-      <section aria-labelledby="scim-endpoint-heading" className="settings-panel card min-w-0 bg-base-100 p-5 shadow-xl">
-        <div className="card-body p-6 sm:p-8">
+      <section aria-labelledby="scim-endpoint-heading" className="settings-panel flex flex-col rounded-2xl min-w-0 bg-base-100 p-5 shadow-xl">
+        <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h2 id="scim-endpoint-heading" className="text-lg font-semibold">{labels.endpoint}</h2>
           <p className="mt-2">{labels.endpointDescription}</p>
           <p className="mt-2 break-all"><code className="breakable">{context.endpoint}</code></p>
         </div>
       </section>
 
-      <section aria-labelledby="scim-default-role-heading" className="settings-panel card min-w-0 bg-base-100 p-5 shadow-xl">
-        <div className="card-body p-6 sm:p-8">
+      <section aria-labelledby="scim-default-role-heading" className="settings-panel flex flex-col rounded-2xl min-w-0 bg-base-100 p-5 shadow-xl">
+        <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h2 id="scim-default-role-heading" className="text-lg font-semibold">{labels.defaultRole}</h2>
           <p className="mt-2">{labels.defaultRoleDescription}</p>
           {context.roles.length === 0 ? (
@@ -241,7 +244,7 @@ function WorkspaceProvisioningPage() {
                 <>
                   <p className="mt-2">{labels.defaultRoleRolesHelp}</p>
                   <p className="mt-2">
-                    <a className="link" href={`/workspaces/${workspaceId}/settings/roles`}>{labels.defaultRoleRolesLink}</a>
+                    <a className="cursor-pointer underline" href={`/workspaces/${workspaceId}/settings/roles`}>{labels.defaultRoleRolesLink}</a>
                   </p>
                 </>
               ) : (
@@ -263,8 +266,8 @@ function WorkspaceProvisioningPage() {
                   aria-describedby="scim-default-role-scroll"
                   tabIndex={0}
                 >
-                  <select
-                    className="select select-bordered w-auto"
+                  <NativeSelect
+                    className="w-auto"
                     id="scim-default-role" name="role_id" required
                     value={defaultRole}
                     onChange={(event) => setDefaultRole(event.target.value)}
@@ -273,7 +276,7 @@ function WorkspaceProvisioningPage() {
                     {context.roles.map((role) => (
                       <option key={role.id} value={role.id}>{role.name}</option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </div>
               </div>
               <div>
@@ -286,15 +289,15 @@ function WorkspaceProvisioningPage() {
         </div>
       </section>
 
-      <section aria-labelledby="scim-credential-heading" className="settings-panel card min-w-0 bg-base-100 p-5 shadow-xl">
-        <div className="card-body p-6 sm:p-8">
+      <section aria-labelledby="scim-credential-heading" className="settings-panel flex flex-col rounded-2xl min-w-0 bg-base-100 p-5 shadow-xl">
+        <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h2 id="scim-credential-heading" className="text-lg font-semibold">{labels.credential}</h2>
           <p className="mt-2">{labels.credentialDescription}</p>
           {secret ? (
             <>
-              <div role="status" className="alert alert-success mt-4">
+              <Alert variant="success" role="status" className="mt-4">
                 <span>{labels.secretWarning}</span>
-              </div>
+              </Alert>
               <label htmlFor="scim-secret" className="sr-only">{labels.copySecret}</label>
               <div className="mt-4 flex flex-wrap gap-2">
                 <Input
@@ -315,14 +318,14 @@ function WorkspaceProvisioningPage() {
         </div>
       </section>
 
-      <section aria-labelledby="scim-revoke-heading" className="settings-panel card min-w-0 border border-error bg-base-100 p-5 shadow-xl">
-        <div className="card-body p-6 sm:p-8">
+      <section aria-labelledby="scim-revoke-heading" className="settings-panel flex flex-col rounded-2xl min-w-0 border border-error bg-base-100 p-5 shadow-xl">
+        <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h2 id="scim-revoke-heading" className="text-lg font-semibold">{labels.revokeTitle}</h2>
           <p className="mt-2">{labels.revokeDescription}</p>
           <div className="mt-4 flex flex-wrap items-center gap-4">
             <label className="flex min-h-11 items-center gap-2">
-              <input
-                type="checkbox" className="checkbox"
+              <Checkbox
+                type="checkbox" 
                 checked={revokeConfirmed}
                 aria-label={labels.revokeConfirm}
                 onChange={(event) => setRevokeConfirmed(event.target.checked)}

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, redirect } from '@tanstack/react-router'
+import { Alert } from '../components/ui/alert'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { loadShellContext } from '../server/shell'
@@ -233,17 +234,17 @@ function MFAChallenge() {
 
   return (
     <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-      <section aria-labelledby="mfa-heading" className="card bg-base-100 shadow-xl">
-        <div className="card-body p-6 sm:p-8">
+      <section aria-labelledby="mfa-heading" className="rounded-lg border border-input bg-background shadow-xl">
+        <div className="p-6 sm:p-8">
           <h1 id="mfa-heading" className="text-2xl font-bold">
             Multi-factor authentication
           </h1>
           <p className="mt-1">Verify your identity with a passkey, authenticator code, or recovery code.</p>
 
           {error ? (
-            <div ref={errorRef} tabIndex={-1} role="alert" className="alert alert-error mt-4 outline-none">
+            <Alert ref={errorRef} tabIndex={-1} role="alert" variant="destructive" className="mt-4 outline-none">
               <span>{error}</span>
-            </div>
+            </Alert>
           ) : null}
 
           {methods.length === 0 ? (
@@ -252,7 +253,7 @@ function MFAChallenge() {
                 The verification attempt ended. It may have expired or had too many failed attempts.
               </p>
               <p className="mt-2">
-                <a className="link" href="/login?mfa=ended">
+                <a className="underline underline-offset-4" href="/login?mfa=ended">
                   Sign in again to retry
                 </a>
               </p>
@@ -285,8 +286,8 @@ function MFAChallenge() {
                 <input type="hidden" name="kind" value="totp" />
                 <input type="hidden" name="csrf" value={csrf} />
                 <input type="hidden" name="returnTo" value={returnTo} />
-                <label className="form-control mt-2 w-full" htmlFor="totp-code">
-                  <span className="label-text pb-1 font-semibold">Authenticator code</span>
+                <label className="mt-2 flex w-full flex-col" htmlFor="totp-code">
+                  <span className="pb-1 font-semibold">Authenticator code</span>
                   <Input
                     id="totp-code"
                     name="code"
@@ -318,8 +319,8 @@ function MFAChallenge() {
                 <input type="hidden" name="kind" value="recovery" />
                 <input type="hidden" name="csrf" value={csrf} />
                 <input type="hidden" name="returnTo" value={returnTo} />
-                <label className="form-control mt-2 w-full" htmlFor="recovery-code">
-                  <span className="label-text pb-1 font-semibold">Recovery code</span>
+                <label className="mt-2 flex w-full flex-col" htmlFor="recovery-code">
+                  <span className="pb-1 font-semibold">Recovery code</span>
                   <Input
                     id="recovery-code"
                     name="code"

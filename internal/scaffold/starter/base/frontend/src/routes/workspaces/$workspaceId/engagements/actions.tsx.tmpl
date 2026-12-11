@@ -1,3 +1,5 @@
+import { cardClass } from '../../../../components/ui/card'
+import { alertVariants } from '../../../../components/ui/alert'
 import { NativeSelect as ShadcnNativeSelect } from '../../../../components/ui/native-select'
 import { Input as ShadcnInput } from '../../../../components/ui/input'
 import { buttonVariants } from '../../../../components/ui/button'
@@ -175,7 +177,7 @@ function DueActionsPage() {
           {labels.back}
         </a>
         <section
-          className="card min-w-0 bg-base-100 p-5 shadow-xl"
+          className={`${cardClass} min-w-0 p-5`}
           aria-labelledby="due-actions-denied-heading"
         >
           <h1 id="due-actions-denied-heading" className="text-2xl font-bold">
@@ -238,13 +240,13 @@ function DueActionsPage() {
         </button>
       </form>
       {search.status ? (
-        <div role="status" className="alert alert-success">
+        <div role="status" className={alertVariants({ variant: 'success' })}>
           <span>{search.status === 'complete' ? labels.savedCompleted : search.status === 'reopen' ? labels.savedReopened : labels.savedRescheduled}</span>
         </div>
       ) : null}
 
 
-      <section className="card min-w-0 bg-base-100 p-5 shadow-xl" aria-label={labels.title}>
+      <section className={`${cardClass} min-w-0 p-5`} aria-label={labels.title}>
         {!queue || queue.entries.length === 0 ? (
           <div className="flex flex-col gap-3">
             {search.filter === '' && search.owner === '' ? (

@@ -1,3 +1,5 @@
+import { cardClass } from '../../components/ui/card'
+import { alertVariants } from '../../components/ui/alert'
 import { buttonVariants } from '../../components/ui/button'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Outlet, useMatches } from '@tanstack/react-router'
@@ -32,8 +34,8 @@ function InvitationLanding() {
   }
   return (
     <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-      <section aria-labelledby="invitation-heading" className="card bg-base-100 shadow-xl">
-        <div className="card-body p-6 sm:p-8">
+      <section aria-labelledby="invitation-heading" className={cardClass}>
+        <div className="flex flex-col gap-2 p-6 sm:p-8">
           <p className="eyebrow">Workspace invitation</p>
           <h1 id="invitation-heading" className="text-2xl font-bold">
             Workspace invitation
@@ -90,7 +92,7 @@ function AuthenticatedNextStep() {
   return (
     <div className="mt-6">
       {error ? (
-        <div ref={errorRef} role="alert" tabIndex={-1} className="alert alert-error mb-4">
+        <div ref={errorRef} role="alert" tabIndex={-1} className={alertVariants({ variant: 'destructive', className: 'mb-4' })}>
           <span>{error}</span>
         </div>
       ) : null}
@@ -172,7 +174,7 @@ function UnauthenticatedNextSteps({ email }: { email: string }) {
   return (
     <div className="mt-6">
       {formError ? (
-        <div ref={formErrorRef} tabIndex={-1} role="alert" className="alert alert-error outline-none">
+        <div ref={formErrorRef} tabIndex={-1} role="alert" className={alertVariants({ variant: 'destructive', className: 'outline-none' })}>
           <span>{formError}</span>
         </div>
       ) : null}
@@ -200,8 +202,8 @@ function UnauthenticatedNextSteps({ email }: { email: string }) {
 function Unavailable() {
   return (
     <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-      <section aria-labelledby="invitation-heading" className="card bg-base-100 shadow-xl">
-        <div className="card-body p-6 sm:p-8">
+      <section aria-labelledby="invitation-heading" className={cardClass}>
+        <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h1 id="invitation-heading" className="text-2xl font-bold">
             Workspace invitation
           </h1>

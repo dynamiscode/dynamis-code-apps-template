@@ -1,3 +1,6 @@
+import { NativeSelect } from '../../../../../../../components/ui/native-select'
+import { Alert } from '../../../../../../../components/ui/alert'
+import { Checkbox } from '../../../../../../../components/ui/checkbox'
 import { Button } from '../../../../../../../components/ui/button'
 import { Input } from '../../../../../../../components/ui/input'
 import { useEffect, useRef, useState } from 'react'
@@ -216,7 +219,7 @@ function PresetApplyPage() {
       <main>
         <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
         <p className="mt-2">
-          <a className="link" href="/">{labels.home}</a>
+          <a className="cursor-pointer underline" href="/">{labels.home}</a>
         </p>
       </main>
     )
@@ -228,7 +231,7 @@ function PresetApplyPage() {
         <h1 className="text-2xl font-bold">{invalid ? labels.invalidTarget : labels.denied}</h1>
         <p className="mt-2">{invalid ? labels.invalidTargetBody : labels.deniedBody}</p>
         <p className="mt-2">
-          <a className="link" href={`/workspaces/${workspaceId}/settings/managed-workspaces`}>{labels.managedTitle}</a>
+          <a className="cursor-pointer underline" href={`/workspaces/${workspaceId}/settings/managed-workspaces`}>{labels.managedTitle}</a>
         </p>
       </main>
     )
@@ -304,9 +307,9 @@ function PresetApplyPage() {
   const actionSelect = (id: string, label: string, value: Action, onChange: (action: Action) => void, setLabel: string) => (
     <div className="flex flex-col gap-1">
       <label htmlFor={id} className="font-semibold">{label}</label>
-      <select
+      <NativeSelect
         id={id}
-        className="select select-bordered w-full max-w-xs"
+        className="w-full max-w-xs"
         value={value}
         disabled={busy}
         onChange={(event) => onChange(event.target.value as Action)}
@@ -314,7 +317,7 @@ function PresetApplyPage() {
         <option value="">{labels.unchanged}</option>
         <option value="set">{setLabel}</option>
         <option value="reset">{labels.reset}</option>
-      </select>
+      </NativeSelect>
     </div>
   )
 
@@ -332,7 +335,7 @@ function PresetApplyPage() {
       <header>
         <h1 tabIndex={-1} className="text-2xl font-bold outline-none">{labels.title}</h1>
         <p className="mt-2">
-          <a className="link" href={`/workspaces/${workspaceId}/settings/managed-workspaces`}>{labels.managedTitle}</a>
+          <a className="cursor-pointer underline" href={`/workspaces/${workspaceId}/settings/managed-workspaces`}>{labels.managedTitle}</a>
         </p>
         <p className="mt-2">
           {labels.target.replace('{{workspace}}', context.targetName)}
@@ -341,14 +344,14 @@ function PresetApplyPage() {
       </header>
 
       {error ? (
-        <div ref={errorRef} tabIndex={-1} role="alert" className="alert alert-error outline-none">
+        <Alert variant="destructive" ref={errorRef} tabIndex={-1} role="alert" className="outline-none">
           <span>{error}</span>
-        </div>
+        </Alert>
       ) : null}
       {notice ? (
-        <p role="status" className="alert alert-success">
+        <Alert variant="success" role="status" >
           <span>{notice}</span>
-        </p>
+        </Alert>
       ) : null}
 
       {review ? (
@@ -422,10 +425,10 @@ function PresetApplyPage() {
 
           <form onSubmit={(event) => void submitApply(event)} className="mt-6">
             <label className="flex min-h-11 items-center gap-2" htmlFor="preset-apply-confirm">
-              <input
+              <Checkbox
                 id="preset-apply-confirm"
                 type="checkbox"
-                className="checkbox"
+                
                 checked={confirmApply}
                 disabled={busy}
                 onChange={(event) => setConfirmApply(event.target.checked)}
@@ -456,9 +459,9 @@ function PresetApplyPage() {
             <h2 id="preset-load-title" className="text-lg font-semibold">{labels.choose}</h2>
             <div className="mt-2 flex flex-col gap-3">
               <label htmlFor="preset-selected" className="font-semibold">{labels.choose}</label>
-              <select
+              <NativeSelect
                 id="preset-selected"
-                className="select select-bordered w-full max-w-xs"
+                className="w-full max-w-xs"
                 value={selectedKey}
                 disabled={busy}
                 onChange={(event) => setSelectedKey(event.target.value)}
@@ -467,12 +470,12 @@ function PresetApplyPage() {
                 {context.presets.map((preset) => (
                   <option key={preset.key} value={preset.key}>{preset.name}</option>
                 ))}
-              </select>
+              </NativeSelect>
               <label className="flex min-h-11 items-center gap-2" htmlFor="preset-replace-confirm">
-                <input
+                <Checkbox
                   id="preset-replace-confirm"
                   type="checkbox"
-                  className="checkbox"
+                  
                   checked={confirmReplace}
                   disabled={busy}
                   onChange={(event) => setConfirmReplace(event.target.checked)}
@@ -508,9 +511,9 @@ function PresetApplyPage() {
               <div className="mt-2 flex flex-col gap-3">
                 <p className="text-sm opacity-80">{labels.grantsExplanation}</p>
                 <label htmlFor="preset-grants-action" className="font-semibold">{labels.grants}</label>
-                <select
+                <NativeSelect
                   id="preset-grants-action"
-                  className="select select-bordered w-full max-w-xs"
+                  className="w-full max-w-xs"
                   value={draft.grantsAction}
                   disabled={busy}
                   onChange={(event) =>
@@ -519,17 +522,17 @@ function PresetApplyPage() {
                 >
                   <option value="">{labels.unchanged}</option>
                   <option value="set">{labels.set}</option>
-                </select>
+                </NativeSelect>
                 {GRANT_CATEGORIES.map((category) => (
-                  <fieldset key={category} className="fieldset">
-                    <legend className="fieldset-legend font-semibold">
+                  <fieldset key={category} className="grid gap-1">
+                    <legend className="py-2 text-sm font-semibold">
                       {labels[`grants${category[0].toUpperCase()}${category.slice(1)}`]}
                     </legend>
                     <label className="flex min-h-11 items-center gap-2" htmlFor={`preset-grants-${category}-exercise`}>
-                      <input
+                      <Checkbox
                         id={`preset-grants-${category}-exercise`}
                         type="checkbox"
-                        className="checkbox"
+                        
                         checked={draft.grants[category].exercise}
                         disabled={busy}
                         onChange={(event) =>
@@ -545,10 +548,10 @@ function PresetApplyPage() {
                       <span>{labels.exercise}</span>
                     </label>
                     <label className="flex min-h-11 items-center gap-2" htmlFor={`preset-grants-${category}-delegate`}>
-                      <input
+                      <Checkbox
                         id={`preset-grants-${category}-delegate`}
                         type="checkbox"
-                        className="checkbox"
+                        
                         checked={draft.grants[category].delegate}
                         disabled={busy}
                         onChange={(event) =>

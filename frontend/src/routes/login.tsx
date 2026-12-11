@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, redirect } from '@tanstack/react-router'
+import { Alert } from '../components/ui/alert'
 import { Button, buttonVariants } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { loadShellContext } from '../server/shell'
@@ -126,23 +127,23 @@ function SignIn() {
 
   return (
     <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-      <section aria-labelledby="sign-in-heading" className="card bg-base-100 shadow-xl">
-        <div className="card-body p-6 sm:p-8">
+      <section aria-labelledby="sign-in-heading" className="rounded-lg border border-input bg-background shadow-xl">
+        <div className="p-6 sm:p-8">
           <h1 id="sign-in-heading" className="text-2xl font-bold">
             Sign in
           </h1>
           <p className="mt-1">Sign in to continue to your workspace.</p>
 
           {error ? (
-            <div ref={errorRef} tabIndex={-1} role="alert" className="alert alert-error mt-4 outline-none">
+            <Alert ref={errorRef} tabIndex={-1} role="alert" variant="destructive" className="mt-4 outline-none">
               <span>{error}</span>
-            </div>
+            </Alert>
           ) : null}
 
           <form method="post" action="/login" className="mt-4" onSubmit={onSubmit} aria-busy={submitting} noValidate={false}>
             <input type="hidden" name="returnTo" value={returnTo} />
-            <label className="form-control mt-4 w-full" htmlFor="email">
-              <span className="label-text pb-1 font-semibold">Email</span>
+            <label className="mt-4 flex w-full flex-col" htmlFor="email">
+              <span className="pb-1 font-semibold">Email</span>
               <Input
                 id="email"
                 name="email"
@@ -154,8 +155,8 @@ function SignIn() {
                 className="min-h-11 w-full"
               />
             </label>
-            <label className="form-control mt-4 w-full" htmlFor="password">
-              <span className="label-text pb-1 font-semibold">Password</span>
+            <label className="mt-4 flex w-full flex-col" htmlFor="password">
+              <span className="pb-1 font-semibold">Password</span>
               <Input
                 id="password"
                 name="password"
@@ -172,7 +173,7 @@ function SignIn() {
           </form>
 
           <p className="mt-4">
-            <a className="link" href="/password-reset">
+            <a className="underline underline-offset-4" href="/password-reset">
               Forgot password?
             </a>
           </p>

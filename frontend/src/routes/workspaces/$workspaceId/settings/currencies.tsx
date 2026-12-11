@@ -1,3 +1,6 @@
+import { Alert } from '../../../../components/ui/alert'
+import { Checkbox } from '../../../../components/ui/checkbox'
+import { NativeSelect } from '../../../../components/ui/native-select'
 import { Button, buttonVariants } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
@@ -91,7 +94,7 @@ function CurrencySettingsPage() {
       <main>
         <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
         <p className="mt-2">
-          <a className="link" href="/">{labels.home}</a>
+          <a className="cursor-pointer underline" href="/">{labels.home}</a>
         </p>
       </main>
     )
@@ -189,13 +192,13 @@ function CurrencySettingsPage() {
       </header>
 
       {saved ? (
-        <div role="status" className="alert alert-success"><span>{labels.saved}</span></div>
+        <Alert variant="success" role="status" ><span>{labels.saved}</span></Alert>
       ) : null}
 
       {errorKind ? (
-        <div ref={errorRef} tabIndex={-1} role="alert" className="alert alert-error outline-none">
+        <Alert variant="destructive" ref={errorRef} tabIndex={-1} role="alert" className="outline-none">
           <span>{errorText}</span>
-        </div>
+        </Alert>
       ) : null}
 
       {errorKind === 'stale' ? (
@@ -215,14 +218,14 @@ function CurrencySettingsPage() {
           ) : null}
           <p>
             {labels.reloadNote}{' '}
-            <a className="link" href={`${base}/settings/currencies`}>{labels.reload}</a>
+            <a className="cursor-pointer underline" href={`${base}/settings/currencies`}>{labels.reload}</a>
           </p>
         </div>
       ) : null}
 
       {canWrite ? (
-        <div className="card bg-base-100 shadow-xl">
-          <div className="card-body p-6 sm:p-8">
+        <div className="flex flex-col rounded-2xl bg-base-100 shadow-xl">
+          <div className="flex flex-col gap-2 p-6 sm:p-8">
             <label htmlFor="currency-search" className="block font-medium">{labels.search}</label>
             <Input
               id="currency-search"
@@ -236,18 +239,18 @@ function CurrencySettingsPage() {
       ) : null}
 
       <form method="post" onSubmit={onSubmit} aria-busy={saving}>
-        <div className="card bg-base-100 shadow-xl">
-          <div className="card-body flex flex-col gap-4 p-6 sm:p-8">
+        <div className="flex flex-col rounded-2xl bg-base-100 shadow-xl">
+          <div className="flex flex-col gap-2 flex flex-col gap-4 p-6 sm:p-8">
             <p>{labels.defaultHelp}</p>
 
             {rows.map((row) => (
-              <fieldset key={row.code} className="rounded-box border border-base-300 p-4">
+              <fieldset key={row.code} className="rounded-2xl border border-base-300 p-4">
                 <legend className="font-semibold">{row.code}</legend>
                 <p className="mt-1">{labels.decimals}: {row.decimals}</p>
                 {row.legacy ? <p className="mt-1">{labels.legacy}</p> : null}
                 <label className="mt-3 flex min-h-11 items-center gap-2">
                   <input
-                    className="radio"
+                    className="h-6 w-6 accent-primary"
                     type="radio"
                     name="default"
                     value={row.code}
@@ -259,8 +262,8 @@ function CurrencySettingsPage() {
                 </label>
                 {canWrite ? (
                   <label className="flex min-h-11 items-center gap-2">
-                    <input
-                      className="checkbox"
+                    <Checkbox
+                      
                       type="checkbox"
                       name={`remove_${row.code}`}
                       checked={removeCodes.includes(row.code)}
@@ -274,24 +277,24 @@ function CurrencySettingsPage() {
 
             {canWrite ? (
               <>
-                <fieldset className="rounded-box border border-base-300 p-4">
+                <fieldset className="rounded-2xl border border-base-300 p-4">
                   <legend className="font-semibold">{labels.add}</legend>
                   <label htmlFor="currency-choice" className="mt-2 block font-medium">{labels.select}</label>
-                  <select
+                  <NativeSelect
                     id="currency-choice"
                     name="new_code"
                     value={newCode}
                     onChange={(event) => setNewCode(event.target.value)}
-                    className="select select-bordered mt-1 min-h-11 w-full max-w-md"
+                    className="mt-1 min-h-11 w-full max-w-md"
                   >
                     <option value="">{labels.none}</option>
                     {choices.map((choice) => (
                       <option key={choice.code} value={choice.code}>{choice.code}</option>
                     ))}
-                  </select>
+                  </NativeSelect>
                   <label className="mt-3 flex min-h-11 items-center gap-2">
                     <input
-                      className="radio"
+                      className="h-6 w-6 accent-primary"
                       type="radio"
                       name="default"
                       value="__new"

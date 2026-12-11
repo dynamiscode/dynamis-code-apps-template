@@ -1,3 +1,7 @@
+import { Alert } from '../../../../components/ui/alert'
+import { Checkbox } from '../../../../components/ui/checkbox'
+import { NativeSelect } from '../../../../components/ui/native-select'
+import { Badge } from '../../../../components/ui/badge'
 import { Button, buttonVariants } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
 import { useRef, useState, type FormEvent } from 'react'
@@ -201,7 +205,7 @@ function WorkspaceMembersPage() {
       <main>
         <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
         <p className="mt-2">
-          <a className="link" href="/">
+          <a className="cursor-pointer underline" href="/">
             {labels.home}
           </a>
         </p>
@@ -337,17 +341,17 @@ function WorkspaceMembersPage() {
           <p className="mt-1 text-sm opacity-80">{labels.subtitle}</p>
         </header>
         {blindProcessed ? (
-          <p role="status" className="alert alert-success">
+          <Alert variant="success" role="status" >
             <span>{labels.processed}</span>
-          </p>
+          </Alert>
         ) : null}
         {actionError ? (
-          <div ref={errorRef} tabIndex={-1} role="alert" className="alert alert-error outline-none">
+          <Alert variant="destructive" ref={errorRef} tabIndex={-1} role="alert" className="outline-none">
             <span>{actionError}</span>
-          </div>
+          </Alert>
         ) : null}
-        <section aria-labelledby="blind-remove-title" className="card bg-base-100 shadow-xl">
-          <div className="card-body p-6 sm:p-8">
+        <section aria-labelledby="blind-remove-title" className="flex flex-col rounded-2xl bg-base-100 shadow-xl">
+          <div className="flex flex-col gap-2 p-6 sm:p-8">
             <h2 id="blind-remove-title" className="text-lg font-semibold">
               {labels.remove}
             </h2>
@@ -371,7 +375,7 @@ function WorkspaceMembersPage() {
               />
               <p className="mt-2 text-sm opacity-80">{labels.blindConsequence}</p>
               <label className="mt-4 flex min-h-11 items-center gap-2">
-                <input type="checkbox" name="confirm_remove" value="yes" required className="checkbox" />
+                <Checkbox type="checkbox" name="confirm_remove" value="yes" required  />
                 <span>{labels.removeConfirm}</span>
               </label>
               <Button type="submit" variant="destructive" className="mt-4 min-h-11 w-full sm:w-auto">
@@ -422,14 +426,14 @@ function WorkspaceMembersPage() {
       ) : null}
 
       {actionWarning ? (
-        <p role="status" className="alert alert-warning">
+        <Alert variant="warning" role="status" >
           <span>{labels.notificationFailed}</span>
-        </p>
+        </Alert>
       ) : null}
       {actionError ? (
-        <div ref={errorRef} tabIndex={-1} role="alert" className="alert alert-error outline-none">
+        <Alert variant="destructive" ref={errorRef} tabIndex={-1} role="alert" className="outline-none">
           <span>{actionError}</span>
-        </div>
+        </Alert>
       ) : null}
 
       <p role="status" className="text-sm">
@@ -454,17 +458,17 @@ function WorkspaceMembersPage() {
           <label htmlFor="member-role-filter" className="block font-medium">
             {labels.roleFilter}
           </label>
-          <select
+          <NativeSelect
             id="member-role-filter"
             name="role"
             defaultValue={search.role ?? ''}
-            className="select select-bordered mt-1 min-h-11 w-full sm:w-auto"
+            className="mt-1 min-h-11 w-full sm:w-auto"
           >
             <option value="">{labels.allRoles}</option>
             <option value="owner">{labels.owner}</option>
             <option value="admin">{labels.admin}</option>
             <option value="member">{labels.member}</option>
-          </select>
+          </NativeSelect>
         </div>
         {search.sort ? <input type="hidden" name="sort" value={search.sort} /> : null}
         {search.limit ? <input type="hidden" name="limit" value={String(search.limit)} /> : null}
@@ -472,7 +476,7 @@ function WorkspaceMembersPage() {
           {labels.search}
         </Button>
         {search.q || search.role || search.email ? (
-          <a className="link min-h-11 content-center" href={`${pagePath}${search.sort ? `?sort=${search.sort}` : ''}`}>
+          <a className="cursor-pointer underline min-h-11 content-center" href={`${pagePath}${search.sort ? `?sort=${search.sort}` : ''}`}>
             {labels.clearFilters}
           </a>
         ) : null}
@@ -483,8 +487,8 @@ function WorkspaceMembersPage() {
           {labels.none}
         </p>
       ) : (
-        <div className="overflow-x-auto rounded-box">
-          <table className="table w-full">
+        <div className="overflow-x-auto rounded-2xl">
+          <table className="w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr:not(:last-child)]:border-b [&_tr]:border-base-200">
             <thead>
               <tr>
                 {columns.map((column) => (
@@ -529,9 +533,9 @@ function WorkspaceMembersPage() {
                             ) : (
                               <span className="flex flex-wrap gap-1">
                                 {member.workspaceRoles.map((name) => (
-                                  <span key={name} className="badge">
+                                  <Badge key={name} >
                                     {name}
-                                  </span>
+                                  </Badge>
                                 ))}
                               </span>
                             )}
@@ -544,19 +548,19 @@ function WorkspaceMembersPage() {
                             <label htmlFor={`role-${member.id}`} className="block text-sm font-medium">
                               {labels.adminStatus}
                             </label>
-                            <select
+                            <NativeSelect
                               id={`role-${member.id}`}
                               name="role"
                               defaultValue={member.role === 'admin' ? 'admin' : 'member'}
-                              className="select select-bordered mt-1 min-h-11 w-full"
+                              className="mt-1 min-h-11 w-full"
                             >
                               <option value="admin">{labels.admin}</option>
                               <option value="member">{labels.member}</option>
-                            </select>
+                            </NativeSelect>
                             <fieldset className="mt-3">
                               <legend className="text-sm">{labels.adminChangeConsequence}</legend>
                               <label className="mt-2 flex min-h-11 items-center gap-2 text-sm">
-                                <input type="checkbox" name="confirm_role" value="yes" required className="checkbox" />
+                                <Checkbox type="checkbox" name="confirm_role" value="yes" required  />
                                 <span>{labels.adminChangeConfirm}</span>
                               </label>
                               <Button type="submit" data-webmcp-control="" className="mt-2 min-h-11 w-full sm:w-auto">
@@ -576,14 +580,14 @@ function WorkspaceMembersPage() {
                               htmlFor={`confirm-remove-${member.id}`}
                               className="mt-2 flex min-h-11 items-center gap-2 text-sm"
                             >
-                              <input
+                              <Checkbox
                                 id={`confirm-remove-${member.id}`}
                                 type="checkbox"
                                 name="confirm_remove"
                                 value="yes"
                                 required
                                 aria-describedby={`remove-consequence-${member.id}`}
-                                className="checkbox"
+                                
                               />
                               <span>{labels.removeConfirm}</span>
                             </label>

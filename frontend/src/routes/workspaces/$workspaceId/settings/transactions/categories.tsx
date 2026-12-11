@@ -1,3 +1,4 @@
+import { Alert } from '../../../../../components/ui/alert'
 import { Button } from '../../../../../components/ui/button'
 import { Input } from '../../../../../components/ui/input'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
@@ -196,25 +197,25 @@ function ExpenseCategoriesPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <a className="link w-fit" href={transactionsHref}>{labels.back}</a>
+      <a className="cursor-pointer underline w-fit" href={transactionsHref}>{labels.back}</a>
       <header>
         <p className="text-sm opacity-80">{labels.setup}</p>
         <h1 className="text-2xl font-bold">{labels.title}</h1>
       </header>
-      <section className="settings-panel card min-w-0 bg-base-100 p-5 shadow-xl" aria-labelledby="transactions-categories-heading">
+      <section className="settings-panel flex flex-col rounded-2xl min-w-0 bg-base-100 p-5 shadow-xl" aria-labelledby="transactions-categories-heading">
         <h2 id="transactions-categories-heading" className="text-xl font-bold">{labels.title}</h2>
         <p className="mt-2">{labels.help}</p>
 
         {saved ? (
-          <div role="status" className="alert alert-success mt-4">
+          <Alert role="status" variant="success" className="mt-4">
             <span>{labels.saved}</span>
-          </div>
+          </Alert>
         ) : null}
 
         {error ? (
-          <div ref={errorRef} id="transactions-category-error" tabIndex={-1} role="alert" className="alert alert-error mt-4 outline-none">
+          <Alert ref={errorRef} id="transactions-category-error" tabIndex={-1} role="alert" variant="destructive" className="mt-4 outline-none">
             <span>{error}</span>
-          </div>
+          </Alert>
         ) : null}
 
         {context?.canCreate ? (
@@ -247,7 +248,7 @@ function ExpenseCategoriesPage() {
                 const failed = error !== null && errorTarget === item.id
                 const editable = !item.archived && (context.canUpdate || context.canArchive)
                 return (
-                  <li key={item.id} className="settings-record card card-compact bg-base-200 px-4 py-3">
+                  <li key={item.id} className="settings-record flex flex-col rounded-2xl  bg-base-200 px-4 py-3">
                     {item.archived ? (
                       <span>{item.name} ({labels.archived})</span>
                     ) : editable ? (
@@ -292,7 +293,7 @@ function ExpenseCategoriesPage() {
                             ) : null}
                           </div>
                           {confirmArchiveId === item.id && context.canArchive ? (
-                            <div role="alert" className="alert alert-warning outline-none">
+                            <Alert role="alert" variant="warning" className="outline-none">
                               <span>{labels.archiveConfirm}</span>
                               <Button type="button" variant="destructive" className="min-h-11" disabled={busy !== null} onClick={() => void onArchive(item)}>
                                 {labels.confirm}
@@ -300,7 +301,7 @@ function ExpenseCategoriesPage() {
                               <Button type="button" variant="outline" className="min-h-11" onClick={() => setConfirmArchiveId('')}>
                                 {labels.cancel}
                               </Button>
-                            </div>
+                            </Alert>
                           ) : null}
                         </form>
                       </details>
