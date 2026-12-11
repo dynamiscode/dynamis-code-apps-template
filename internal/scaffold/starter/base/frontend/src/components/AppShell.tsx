@@ -105,7 +105,7 @@ function Menu({ buttonLabel, children, alignEnd = false }: { buttonLabel: ReactN
       {open ? (
         <ul
           role="menu"
-          className={`absolute z-40 mt-2 w-64 max-w-[90vw] rounded-md border border-input bg-background p-2 shadow-lg [&_a]:flex [&_a]:min-h-11 [&_a]:items-center [&_a]:rounded-md [&_a]:px-3 [&_a:hover]:bg-accent [&_button]:min-h-11 [&_button]:w-full [&_button]:rounded-md [&_button]:px-3 [&_button]:text-left [&_button:hover]:bg-accent ${alignEnd ? 'right-0' : 'left-0'}`}
+          className={`absolute z-40 mt-2 w-64 max-w-[90vw] rounded-md border border-border bg-surface p-2 text-foreground shadow-lg [&_a]:flex [&_a]:min-h-11 [&_a]:items-center [&_a]:rounded-md [&_a]:px-3 [&_a:hover]:bg-muted [&_button]:min-h-11 [&_button]:w-full [&_button]:rounded-md [&_button]:px-3 [&_button]:text-left [&_button:hover]:bg-muted ${alignEnd ? 'right-0' : 'left-0'}`}
           onClick={(event) => {
             if ((event.target as HTMLElement).closest('a')) setOpen(false)
           }}
@@ -120,7 +120,7 @@ function Menu({ buttonLabel, children, alignEnd = false }: { buttonLabel: ReactN
 function NavLink({ href, active, children }: { href: string; active: boolean; children: ReactNode }) {
   return (
     <li>
-      <a href={href} aria-current={active ? 'page' : undefined} className={`flex min-h-11 items-center rounded-md px-3 hover:bg-accent ${active ? 'bg-accent font-semibold' : ''}`}>
+      <a href={href} aria-current={active ? 'page' : undefined} className={`flex min-h-11 items-center rounded-md px-3 hover:bg-muted ${active ? 'bg-muted font-semibold' : ''}`}>
         {children}
       </a>
     </li>
@@ -212,7 +212,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
       <a href="#main-content" className={buttonVariants({ size: 'sm', className: 'skip-link' })}>
         {labels.skip}
       </a>
-      <header className="sticky top-0 z-30 flex min-h-16 items-center justify-between bg-background px-3 shadow-sm">
+      <header className="sticky top-0 z-30 flex min-h-16 items-center justify-between bg-surface px-3 text-foreground shadow-sm">
         <div className="flex min-w-0 items-center gap-1">
           <button
             ref={toggleRef}
@@ -286,7 +286,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
       <div className="flex items-start">
         <aside
           id="app-sidebar"
-          className={`${sidebarOpen ? 'block' : 'hidden'} fixed inset-y-0 left-0 z-40 w-72 max-w-[85vw] overflow-y-auto bg-background pt-16 shadow-lg lg:sticky lg:top-16 lg:pt-3 lg:z-0 lg:block lg:h-[calc(100vh-4rem)] lg:w-64 lg:shrink-0 lg:shadow-none`}
+          className={`${sidebarOpen ? 'block' : 'hidden'} fixed inset-y-0 left-0 z-40 w-72 max-w-[85vw] overflow-y-auto bg-surface pt-16 text-foreground shadow-lg lg:sticky lg:top-16 lg:pt-3 lg:z-0 lg:block lg:h-[calc(100vh-4rem)] lg:w-64 lg:shrink-0 lg:shadow-none`}
         >
           <nav aria-label={labels.workspaceNav} className="p-3">
             <ul className="w-full list-none p-0">

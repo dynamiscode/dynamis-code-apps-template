@@ -6,6 +6,7 @@ import { privateUIFetch, publicOrigin, readProblem } from '../../server/private-
 import { clearSessionCookies } from '../../server/session'
 import { Button } from '../../components/ui/button'
 import { Input } from '../../components/ui/input'
+import { NativeSelect } from '../../components/ui/native-select'
 
 type Locale = 'en' | 'es'
 type NotificationType = 'security' | 'workspace' | 'system'
@@ -184,7 +185,7 @@ function AccountPage() {
         <p className="mt-1">{labels.pageDescription}</p>
       </header>
 
-      <section aria-labelledby="account-profile-heading" className="rounded-md border border-input bg-background">
+      <section aria-labelledby="account-profile-heading" className="rounded-md border border-border bg-surface text-foreground">
         <div className="p-6 sm:p-8">
           <h2 id="account-profile-heading" className="text-lg font-semibold">{labels.profile}</h2>
           <p className="mt-1">{labels.profileDescription}</p>
@@ -214,19 +215,19 @@ function AccountPage() {
             </div>
             <div className="mt-4">
               <label htmlFor="account-theme" className="mb-1 block font-medium">{labels.theme}</label>
-              <select id="account-theme" name="theme" value={theme} onChange={(e) => setTheme(e.target.value as Theme)} className="min-h-11 w-full rounded-md border border-input bg-background px-3">
+              <NativeSelect id="account-theme" name="theme" value={theme} onChange={(e) => setTheme(e.target.value as Theme)}>
                 <option value="system">{labels.themeSystem}</option>
                 <option value="light">{labels.themeLight}</option>
                 <option value="dark">{labels.themeDark}</option>
-              </select>
+              </NativeSelect>
             </div>
             <div className="mt-4">
               <label htmlFor="account-locale" className="mb-1 block font-medium">{labels.language}</label>
-              <select id="account-locale" name="locale" value={accountLocale} onChange={(e) => setAccountLocale(e.target.value as AccountLocale)} ref={localeRef} aria-invalid={localeError ? true : undefined} aria-describedby={localeDescribedBy} className="min-h-11 w-full rounded-md border border-input bg-background px-3">
+              <NativeSelect id="account-locale" name="locale" value={accountLocale} onChange={(e) => setAccountLocale(e.target.value as AccountLocale)} ref={localeRef} aria-invalid={localeError ? true : undefined} aria-describedby={localeDescribedBy}>
                 <option value="">{labels.automatic}</option>
                 <option value="en">{labels.english}</option>
                 <option value="es">{labels.spanish}</option>
-              </select>
+              </NativeSelect>
               {localeError ? <p id="locale-error" className="mt-1 text-sm">{localeError}</p> : null}
             </div>
             <Button type="submit" disabled={savingProfile} className="mt-6 min-h-11 w-full sm:w-auto">{savingProfile ? labels.saving : labels.save}</Button>
@@ -234,7 +235,7 @@ function AccountPage() {
         </div>
       </section>
 
-      <section aria-labelledby="account-notifications-heading" className="rounded-md border border-input bg-background">
+      <section aria-labelledby="account-notifications-heading" className="rounded-md border border-border bg-surface text-foreground">
         <div className="p-6 sm:p-8">
           <h2 id="account-notifications-heading" className="text-lg font-semibold">{labels.notifications}</h2>
           <p className="mt-1">{labels.notificationsDescription}</p>
