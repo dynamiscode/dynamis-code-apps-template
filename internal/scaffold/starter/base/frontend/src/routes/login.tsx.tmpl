@@ -134,7 +134,7 @@ function SignIn() {
           <p className="mt-1">Sign in to continue to your workspace.</p>
 
           {error ? (
-            <div ref={errorRef} tabIndex={-1} role="alert" className="mt-4 rounded-sm border border-destructive bg-destructive/10 p-4 text-destructive outline-none">
+            <div ref={errorRef} tabIndex={-1} role="alert" className="mt-4 rounded-sm border border-destructive bg-destructive/10 p-4 text-foreground outline-none">
               <span>{error}</span>
             </div>
           ) : null}
