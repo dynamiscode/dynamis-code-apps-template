@@ -1,6 +1,6 @@
 import { buttonVariants } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
 import { loadWorkspaceClients } from '../../../../server/clients'
 import { loadWorkspaceListViews, resolveDefaultListView } from '../../../../server/list-views'
@@ -273,6 +273,12 @@ function WorkspaceClientsPage() {
   const [builderField, setBuilderField] = useState(search.filter_field ?? 'displayName')
   const [builderOp, setBuilderOp] = useState(search.filter_op ?? 'equals')
   const [builderError, setBuilderError] = useState<string | null>(null)
+  const fieldRef = useRef<HTMLSelectElement>(null)
+  const opRef = useRef<HTMLSelectElement>(null)
+  useEffect(() => {
+    if (fieldRef.current) setBuilderField(fieldRef.current.value)
+    if (opRef.current) setBuilderOp(opRef.current.value)
+  }, [data.status])
   const [columns, setColumns] = useState<Pick<ListViewsContext, 'visible' | 'order'> | null>(
     saved?.status === 'ok' ? saved.views : null,
   )
@@ -399,24 +405,30 @@ function WorkspaceClientsPage() {
   function onAddFilter(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
+    const field = filterFields.find((item) => item.key === form.get('filter_field'))
+    const op = String(form.get('filter_op') ?? '')
+    if (!field || !opsForKind(field.kind).includes(op)) {
+      setBuilderError(labels.invalidFilter)
+      return
+    }
     const value = String(form.get('filter_value') ?? '').trim()
     const valueTo = String(form.get('filter_value_to') ?? '').trim()
     let filterValue = value
-    if (effectiveOp === 'between') {
+    if (op === 'between') {
       if (!value || !valueTo) {
         setBuilderError(labels.value)
         return
       }
       filterValue = `${value},${valueTo}`
-    } else if (effectiveOp !== 'is_empty' && !value) {
+    } else if (op !== 'is_empty' && !value) {
       setBuilderError(labels.value)
       return
     }
-    if (effectiveOp === 'is_empty') filterValue = ''
-    if (filterValue && (selectedField.key === 'createdAt' || selectedField.key === 'updatedAt')) {
+    if (op === 'is_empty') filterValue = ''
+    if (filterValue && (field.key === 'createdAt' || field.key === 'updatedAt')) {
       filterValue = filterValue.split(',').map((date) => `${date}T00:00:00Z`).join(',')
     }
-    const next = [...(search.filter ?? []), `${selectedField.key}:${effectiveOp}:${filterValue}`]
+    const next = [...(search.filter ?? []), `${field.key}:${op}:${filterValue}`]
     if (next.length > 20) {
       setBuilderError(labels.value)
       return
@@ -606,9 +618,10 @@ function WorkspaceClientsPage() {
               </label>
               <select
                 id="filter-field"
+                ref={fieldRef}
                 name="filter_field"
                 className="select select-bordered mt-1 min-h-11 w-full sm:w-auto"
-                value={selectedField.key}
+                defaultValue={selectedField.key}
                 onChange={(event) => {
                   const next = filterFields.find((field) => field.key === event.target.value)
                   setBuilderField(event.target.value)
@@ -627,10 +640,12 @@ function WorkspaceClientsPage() {
                 {labels.operator}
               </label>
               <select
+                ref={opRef}
+                key={selectedField.key}
                 id="filter-op"
                 name="filter_op"
                 className="select select-bordered mt-1 min-h-11 w-full sm:w-auto"
-                value={effectiveOp}
+                defaultValue={effectiveOp}
                 onChange={(event) => setBuilderOp(event.target.value)}
               >
                 {selectedOps.map((op) => (
@@ -691,7 +706,7 @@ function WorkspaceClientsPage() {
             </button>
             {builderError || nativeBuilderError ? (
               <p role="alert" className="text-error">
-                {nativeBuilderError ? labels.invalidFilter : labels.value}
+                {nativeBuilderError ? labels.invalidFilter : builderError}
               </p>
             ) : null}
           </form>
