@@ -8,7 +8,7 @@ import { engagementDetailOptions, handleEngagementDetailPost, mutateEngagementDe
 import { EngagementNotesDisplay, EngagementNotesInput } from '../../../../components/engagement-notes'
 import { useLocale } from '../../../../lib/locale'
 import { RoutePending, RouteError } from '../../../../lib/route-boundaries'
-import { StatePage } from '../../../../lib/state-page'
+import { DeniedScreen } from '../../../../lib/status-screen'
 import { throwSignedOut } from '../../../../lib/auth-redirects'
 
 // catch+prefault: missing/invalid -> 1 (key always present, as manual validator).
@@ -50,9 +50,9 @@ export const Route = createFileRoute('/workspaces/$workspaceId/engagements/$enga
     const es = useLocale() === 'es'
     const t = (en: string, spanish: string) => es ? spanish : en
     return (
-      <StatePage sectionClassName={null} textAlert title={t('Engagement not found.', 'Gestión no encontrada.')} text={t('The requested engagement was not found.', 'No se encontró la gestión solicitada.')}>
+      <DeniedScreen title={t('Engagement not found.', 'Gestión no encontrada.')} body={t('The requested engagement was not found.', 'No se encontró la gestión solicitada.')}>
         <p className="mt-4"><Link className="underline underline-offset-2" to="/workspaces/$workspaceId/engagements" params={{ workspaceId: params.workspaceId }}>{t('Back to engagements', 'Volver a gestiones')}</Link></p>
-      </StatePage>
+      </DeniedScreen>
     )
   },
 })

@@ -13,7 +13,6 @@ import { publicOrigin, csrfCookieName, sessionCookieName } from '../../../../ser
 import { loadShellContext } from '../../../../server/shell'
 import { createLabels, useLocale, type Locale } from '../../../../lib/locale'
 import { RoutePending } from '../../../../lib/route-boundaries'
-import { StatePage } from '../../../../lib/state-page'
 import { DeniedScreen } from '../../../../lib/status-screen'
 import { throwSignedOut } from '../../../../lib/auth-redirects'
 import { headingPageClass } from '../../../../lib/table-classes'
@@ -121,7 +120,7 @@ function NewClientPage() {
   // render via NewClientContent, whose options the loader already
   // prefetched through queryClient.query.
   if (!Number.isInteger(routeWorkspaceId) || routeWorkspaceId <= 0) {
-    return loaderData.status === 'denied' ? <StatePage sectionClassName={null} textAlert title={labels.denied} text={labels.deniedBody} /> : null
+    return loaderData.status === 'denied' ? <DeniedScreen title={labels.denied} body={labels.deniedBody} /> : null
   }
   return <NewClientContent workspaceIdNum={routeWorkspaceId} loaderData={loaderData} />
 }

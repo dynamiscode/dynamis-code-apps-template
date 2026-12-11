@@ -13,7 +13,6 @@ import { createNewEngagement, handleNewEngagementPost, newEngagementOptions, typ
 import type { NewEngagementClientOption } from '../../../../server/private-ui-types'
 import { createLabels, useLocale } from '../../../../lib/locale'
 import { RoutePending } from '../../../../lib/route-boundaries'
-import { StatePage } from '../../../../lib/state-page'
 import { DeniedScreen } from '../../../../lib/status-screen'
 import { throwSignedOut } from '../../../../lib/auth-redirects'
 import { headingPageClass } from '../../../../lib/table-classes'
@@ -120,7 +119,7 @@ function NewEngagementPage() {
   // render via NewEngagementContent, whose options the loader already
   // prefetched through queryClient.query.
   if (!Number.isInteger(routeWorkspaceId) || routeWorkspaceId <= 0) {
-    return loaderData.status === 'denied' ? <StatePage sectionClassName={null} textAlert title={labels.denied} text={labels.deniedBody} /> : null
+    return loaderData.status === 'denied' ? <DeniedScreen title={labels.denied} body={labels.deniedBody} /> : null
   }
   return <NewEngagementContent workspaceIdNum={routeWorkspaceId} loaderData={loaderData} />
 }

@@ -8,7 +8,6 @@ import { handleFileNativePost } from '../../../../../server/file-native'
 import { Button, buttonVariants } from '../../../../../components/ui/button'
 import { createLabels, useLocale } from '../../../../../lib/locale'
 import { RoutePending } from '../../../../../lib/route-boundaries'
-import { StatePage } from '../../../../../lib/state-page'
 import { DeniedScreen } from '../../../../../lib/status-screen'
 import { throwSignedOut } from '../../../../../lib/auth-redirects'
 
@@ -83,9 +82,9 @@ export const Route = createFileRoute('/workspaces/$workspaceId/files/$fileId/cop
     const locale = useLocale()
     const labels = LABELS[locale]
     return (
-      <StatePage sectionClassName={null} textAlert title={labels.notFound} text={labels.notFoundBody}>
+      <DeniedScreen title={labels.notFound} body={labels.notFoundBody}>
         <p className="mt-4"><Link className="underline underline-offset-2" to="/workspaces/$workspaceId/files" params={{ workspaceId: params.workspaceId }}>{labels.ret}</Link></p>
-      </StatePage>
+      </DeniedScreen>
     )
   },
 })
@@ -104,7 +103,7 @@ function FileCopyPage() {
   // options the loader already prefetched through queryClient.query
   // (mandatory, awaited).
   if (!Number.isInteger(workspaceIdNum) || workspaceIdNum <= 0 || params.fileId.length === 0) {
-    return loaderData.status === 'denied' ? <StatePage sectionClassName={null} textAlert title={labels.denied} text={labels.deniedBody} /> : null
+    return loaderData.status === 'denied' ? <DeniedScreen title={labels.denied} body={labels.deniedBody} /> : null
   }
   return <FileCopyContent workspaceIdNum={workspaceIdNum} loaderData={loaderData} />
 }

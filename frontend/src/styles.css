@@ -86,7 +86,10 @@ body {
   top: 0.75rem;
 }
 
-/* Marker classes used by settings and invitation pages. */
+/* Marker classes used by settings and invitation pages. These classes were
+   dead before ac79941d (no CSS definition, verified pre-change); the
+   definitions below intentionally match the sibling utility bundles
+   (.eyebrowClass etc.). Deliberate visual fix, not byte-identical. */
 .settings-panel {
   background: var(--shadcn-background);
   border-radius: 1rem;

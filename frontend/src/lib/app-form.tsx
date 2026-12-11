@@ -242,7 +242,13 @@ export function busyFormOptions<TFormData>(args: {
       try {
         await args.onSubmit(value)
       } finally {
-        args.setBusy(null)
+        // Clear only if still our key: callers pass a React Dispatch or a
+        // guard wrapper that forwards the action verbatim to one, so the
+        // functional updater runs against current state (and a blocked
+        // concurrent submit's wrapper drops the call entirely).
+        ;(args.setBusy as (action: string | null | ((prev: string | null) => string | null)) => void)(
+          (prev) => (prev === args.busyKey ? null : prev),
+        )
       }
     },
   })

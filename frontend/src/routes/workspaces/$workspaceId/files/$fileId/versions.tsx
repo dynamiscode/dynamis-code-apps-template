@@ -7,7 +7,6 @@ import { handleFileNativePost } from '../../../../../server/file-native'
 import { Input } from '../../../../../components/ui/input'
 import { createLabels, useLocale } from '../../../../../lib/locale'
 import { RoutePending } from '../../../../../lib/route-boundaries'
-import { StatePage } from '../../../../../lib/state-page'
 import { DeniedScreen } from '../../../../../lib/status-screen'
 import { throwSignedOut } from '../../../../../lib/auth-redirects'
 import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
@@ -110,9 +109,9 @@ export const Route = createFileRoute('/workspaces/$workspaceId/files/$fileId/ver
     const locale = useLocale()
     const labels = LABELS[locale]
     return (
-      <StatePage sectionClassName={null} textAlert title={labels.notFound} text={labels.notFoundBody}>
+      <DeniedScreen title={labels.notFound} body={labels.notFoundBody}>
         <p className="mt-4"><Link className="underline underline-offset-2" to="/workspaces/$workspaceId/files" params={{ workspaceId: params.workspaceId }}>{locale === 'es' ? 'Volver a archivos' : 'Back to files'}</Link></p>
-      </StatePage>
+      </DeniedScreen>
     )
   },
 })
@@ -129,7 +128,7 @@ function FileVersionsPage() {
   // whose options the loader already prefetched through
   // queryClient.query (mandatory, awaited).
   if (!Number.isInteger(workspaceIdNum) || workspaceIdNum <= 0 || params.fileId.length === 0) {
-    return loaderData.status === 'denied' ? <StatePage sectionClassName={null} textAlert title={labels.denied} text={labels.deniedBody} /> : null
+    return loaderData.status === 'denied' ? <DeniedScreen title={labels.denied} body={labels.deniedBody} /> : null
   }
   return <FileVersionsContent workspaceIdNum={workspaceIdNum} loaderData={loaderData} />
 }

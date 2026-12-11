@@ -16,6 +16,10 @@ export function createLabels<En extends Record<string, string>>(
   en: En,
   esPartial?: Partial<En>,
 ): Record<Locale, En & Record<string, string>> {
+  if (import.meta.env.DEV && esPartial) {
+    const missing = Object.keys(en).filter((key) => !(key in esPartial))
+    if (missing.length > 0) console.warn(`createLabels: es labels missing en keys: ${missing.join(', ')}`)
+  }
   return { en, es: { ...en, ...esPartial } }
 }
 

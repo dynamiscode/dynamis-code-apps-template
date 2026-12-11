@@ -157,10 +157,12 @@ export async function readProblem(response: Response): Promise<Problem | undefin
   return (await response.json()) as Problem
 }
 
-// Advisory peek (FORM-08): any failure — thrown fetch, non-OK response, or
-// unparseable body — degrades to available so the client never blocks on a
-// peek failure; submit-time validation stays authoritative. The 401 hook is
-// a callback: importing clearSessionCookies here would cycle via session.ts.
+// Advisory peek (FORM-08): network/parse failures and non-OK responses
+// degrade to available so the client never blocks on a peek failure;
+// submit-time validation stays authoritative. Config errors (missing
+// credential/origin/session setup) rethrow so deployment mistakes surface
+// instead of silently degrading. The 401 hook is a callback: importing
+// clearSessionCookies here would cycle via session.ts.
 export async function peekAvailable(
   fetchResponse: () => Promise<Response>,
   onUnauthorized?: () => void,
@@ -171,7 +173,9 @@ export async function peekAvailable(
     if (!response.ok) return { available: true }
     const result = (await response.json().catch(() => null)) as { available?: boolean } | null
     return { available: result?.available !== false }
-  } catch {
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    if (/credential|origin|PRIVATE_UI|session|configuration/i.test(message)) throw error
     return { available: true }
   }
 }
@@ -235,15 +239,39 @@ export type PrivateUIContext = {
   requestId: string | undefined
 }
 
+// JSON values: the typed branches exclude null, FormData, URLSearchParams
+// and Blob, which would otherwise silently stringify to "{}"/"null".
+// The trailing `object` branch exists only for legacy callers typed as
+// bare `object`/`Record<string, unknown>`; fetchAuthed rejects those
+// class bodies (and null) at runtime. Raw/multipart bodies keep using
+// privateUIFetch directly.
+export type JsonValue =
+  | string
+  | number
+  | boolean
+  | null
+  | JsonValue[]
+  | { [key: string]: JsonValue | undefined }
+
 export type AuthedFetchInput = {
   path: string
   method: PrivateUIRequest['method']
   csrf?: string
-  body?: string | object
+  body?: string | { [key: string]: JsonValue | undefined } | JsonValue[] | Record<string, unknown> | object
   signal?: AbortSignal
 }
 
 export function fetchAuthed(context: PrivateUIContext, input: AuthedFetchInput): Promise<Response> {
+  if (input.body !== undefined && typeof input.body === 'object') {
+    if (
+      input.body === null ||
+      (typeof FormData !== 'undefined' && input.body instanceof FormData) ||
+      (typeof Blob !== 'undefined' && input.body instanceof Blob) ||
+      input.body instanceof URLSearchParams
+    ) {
+      throw new TypeError('fetchAuthed body must be a JSON value, not null/FormData/URLSearchParams/Blob')
+    }
+  }
   return privateUIFetch({
     path: input.path,
     method: input.method,
@@ -283,7 +311,7 @@ export async function mutateAuthed<T>(
     path: string
     method?: Exclude<PrivateUIRequest['method'], 'GET'>
     csrf: string
-    body?: string | object
+    body?: string | { [key: string]: JsonValue | undefined } | JsonValue[] | Record<string, unknown> | object
   },
   options: { onUnauthorized: () => void },
 ): Promise<PrivateMutationOutcome<T>> {

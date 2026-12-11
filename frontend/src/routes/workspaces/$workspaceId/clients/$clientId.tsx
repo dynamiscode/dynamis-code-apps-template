@@ -23,7 +23,7 @@ import type { ClientDetailOutcome } from '../../../../server/client-detail'
 import type { ClientDetailValue } from '../../../../server/private-ui-types'
 import { createLabels, useLocale, type Locale } from '../../../../lib/locale'
 import { RoutePending } from '../../../../lib/route-boundaries'
-import { StatePage } from '../../../../lib/state-page'
+import { DeniedScreen } from '../../../../lib/status-screen'
 import { throwSignedOut } from '../../../../lib/auth-redirects'
 import { headingPageClass, headingSectionClass } from '../../../../lib/table-classes'
 
@@ -128,9 +128,9 @@ export const Route = createFileRoute('/workspaces/$workspaceId/clients/$clientId
     const locale = useLocale()
     const labels = LABELS[locale]
     return (
-      <StatePage sectionClassName={null} textAlert title={labels.notFound} text={labels.notFoundBody}>
+      <DeniedScreen title={labels.notFound} body={labels.notFoundBody}>
         <p className="mt-4"><Link className="underline underline-offset-2" to="/workspaces/$workspaceId/clients" params={{ workspaceId: params.workspaceId }}>{labels.back}</Link></p>
-      </StatePage>
+      </DeniedScreen>
     )
   },
 })
