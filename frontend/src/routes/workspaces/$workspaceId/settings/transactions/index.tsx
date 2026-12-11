@@ -83,7 +83,7 @@ function TransactionSettingsPage() {
       <main>
         <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
         <p className="mt-2">
-          <a className="link" href="/">{labels.home}</a>
+          <a className="underline underline-offset-4" href="/">{labels.home}</a>
         </p>
       </main>
     )
@@ -122,7 +122,7 @@ function TransactionSettingsPage() {
   return (
     <div className="flex flex-col gap-8">
       <p>
-        <a className="link" href={`${base}/transactions`}>{labels.back}</a>
+        <a className="underline underline-offset-4" href={`${base}/transactions`}>{labels.back}</a>
       </p>
       <header>
         <h1 className="text-2xl font-bold">{labels.title}</h1>
@@ -133,8 +133,8 @@ function TransactionSettingsPage() {
         <ul className="grid list-none gap-4 p-0 sm:grid-cols-2">
           {showMethods ? (
             <li>
-              <a className="card bg-base-100 shadow-xl" href={`${base}/settings/transactions/payment-methods`}>
-                <span className="card-body p-6">
+              <a className="block rounded-lg border bg-card text-card-foreground shadow-xl" href={`${base}/settings/transactions/payment-methods`}>
+                <span className="flex flex-col gap-2 p-6">
                   <span className="text-lg font-semibold">{labels.methods}</span>
                   <span>{labels.methodHelp}</span>
                 </span>
@@ -143,8 +143,8 @@ function TransactionSettingsPage() {
           ) : null}
           {showCategories ? (
             <li>
-              <a className="card bg-base-100 shadow-xl" href={`${base}/settings/transactions/categories`}>
-                <span className="card-body p-6">
+              <a className="block rounded-lg border bg-card text-card-foreground shadow-xl" href={`${base}/settings/transactions/categories`}>
+                <span className="flex flex-col gap-2 p-6">
                   <span className="text-lg font-semibold">{labels.categories}</span>
                   <span>{labels.categoryHelp}</span>
                 </span>
@@ -154,8 +154,8 @@ function TransactionSettingsPage() {
         </ul>
       ) : null}
 
-      <section aria-labelledby="transaction-permissions-heading" className="card bg-base-100 shadow-xl">
-        <div className="card-body p-6 sm:p-8">
+      <section aria-labelledby="transaction-permissions-heading" className="rounded-lg border bg-card text-card-foreground shadow-xl">
+        <div className="p-6 sm:p-8">
           <h2 id="transaction-permissions-heading" className="text-xl font-bold">{labels.permissions}</h2>
           <ul className="mt-4 flex flex-col gap-2">
             {permissionRows(settings).map((row) => (

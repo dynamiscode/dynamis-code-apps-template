@@ -1,3 +1,4 @@
+import { alertVariants } from '../components/ui/alert'
 import { NativeSelect as ShadcnNativeSelect } from '../components/ui/native-select'
 import { Input as ShadcnInput } from '../components/ui/input'
 import { buttonVariants } from '../components/ui/button'
@@ -36,7 +37,7 @@ function SetupPage() {
         <h1 className="text-2xl font-bold">Set up Dynamis Code</h1>
         <p className="mt-4">Setup is already complete. The first owner account exists, so this page is no longer available.</p>
         <p className="mt-4">
-          <a className="link" href="/login">Sign in</a>
+          <a className="underline underline-offset-4" href="/login">Sign in</a>
         </p>
       </div>
     )
@@ -179,7 +180,7 @@ function SetupForm({ setupTokenRequired, csrf, error }: { setupTokenRequired: bo
         <h1 className="text-2xl font-bold">Set up Dynamis Code</h1>
         <p className="mt-4">Setup is already complete. The first owner account exists, so this page is no longer available.</p>
         <p className="mt-4">
-          <a className="link" href="/login">Sign in</a>
+          <a className="underline underline-offset-4" href="/login">Sign in</a>
         </p>
       </div>
     )
@@ -202,7 +203,7 @@ function SetupForm({ setupTokenRequired, csrf, error }: { setupTokenRequired: bo
       <h1 className="text-2xl font-bold">Set up Dynamis Code</h1>
       <p className="mt-2">Create the first owner account and workspace.</p>
       {formError ? (
-        <div ref={errorRef} tabIndex={-1} role="alert" className="alert alert-error mt-4">
+        <div ref={errorRef} tabIndex={-1} role="alert" className={alertVariants({ variant: 'destructive', className: 'mt-4' })}>
           <span>{formError}</span>
         </div>
       ) : null}

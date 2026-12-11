@@ -15,6 +15,8 @@ import type { Problem, TOTPEnrollment } from '../../server/private-ui-types'
 import { handleSecurityForm } from '../../server/security-form'
 import { Button } from '../../components/ui/button'
 import { Input } from '../../components/ui/input'
+import { Alert } from '../../components/ui/alert'
+import { Checkbox } from '../../components/ui/checkbox'
 
 type Locale = 'en' | 'es'
 
@@ -320,8 +322,8 @@ function SecurityPage() {
   }
 
   const passwordField = (id: string) => (
-    <label className="form-control mt-2 w-full" htmlFor={id}>
-      <span className="label-text pb-1 font-semibold">{labels.passwordOptional}</span>
+    <label className="mt-2 flex w-full flex-col" htmlFor={id}>
+      <span className="pb-1 font-semibold">{labels.passwordOptional}</span>
       <Input
         id={id}
         name="password"
@@ -335,7 +337,7 @@ function SecurityPage() {
 
   const confirmField = (id: string, text: string) => (
     <label className="mt-3 flex min-h-11 items-center gap-2" htmlFor={id}>
-      <input id={id} name="confirm" type="checkbox" value="yes" className="checkbox" disabled={busy !== null} />
+      <Checkbox id={id} name="confirm" value="yes" disabled={busy !== null} />
       <span>{text}</span>
     </label>
   )
@@ -349,13 +351,13 @@ function SecurityPage() {
       </header>
 
       {error ? (
-        <div ref={errorRef} tabIndex={-1} role="alert" className="alert alert-error outline-none">
+        <Alert ref={errorRef} tabIndex={-1} role="alert" variant="destructive" className="outline-none">
           <span>{error}</span>
-        </div>
+        </Alert>
       ) : null}
 
-      <section aria-labelledby="security-mfa-heading" className="card bg-base-100 shadow-sm">
-        <div className="card-body p-5 sm:p-6">
+      <section aria-labelledby="security-mfa-heading" className="rounded-lg border bg-card text-card-foreground shadow-sm">
+        <div className="flex flex-col p-5 sm:p-6">
           <h2 id="security-mfa-heading" className="text-xl font-semibold">
             {labels.mfaTitle}
           </h2>
@@ -409,8 +411,8 @@ function SecurityPage() {
                     <input type="hidden" name="action" value="totp-complete" />
                     <input type="hidden" name="csrf" value={csrf} />
                     <input type="hidden" name="challenge" value={enrollment.challenge} />
-                    <label className="form-control w-full" htmlFor="totp-enrollment-code">
-                      <span className="label-text pb-1 font-semibold">{labels.authenticatorCode}</span>
+                    <label className="flex w-full flex-col" htmlFor="totp-enrollment-code">
+                      <span className="pb-1 font-semibold">{labels.authenticatorCode}</span>
                       <Input
                         id="totp-enrollment-code"
                         name="code"
@@ -459,7 +461,7 @@ function SecurityPage() {
                   key={passkey.id}
                   method="post"
                   action="/account/security"
-                  className="mt-6 border-t border-base-200 pt-4"
+                  className="mt-6 border-t border-border pt-4"
                   onSubmit={onRemove('passkey', passkey.id)}
                   aria-busy={busy === 'passkey-remove'}
                 >
@@ -493,7 +495,7 @@ function SecurityPage() {
                   <ul className="mt-3 grid gap-2">
                     {recoveryCodes.map((code) => (
                       <li key={code}>
-                        <code className="block rounded bg-base-200 px-3 py-2 break-all">{code}</code>
+                        <code className="block rounded bg-muted px-3 py-2 break-all">{code}</code>
                       </li>
                     ))}
                   </ul>

@@ -1,3 +1,5 @@
+import { cardClass } from '../../../../../components/ui/card'
+import { alertVariants } from '../../../../../components/ui/alert'
 import { Input as ShadcnInput } from '../../../../../components/ui/input'
 import { Switch } from '../../../../../components/ui/switch'
 import { buttonVariants } from '../../../../../components/ui/button'
@@ -190,20 +192,20 @@ function WorkspacePaymentMethodsPage() {
       <p className="text-sm opacity-80">{labels.help}</p>
 
       {saved ? (
-        <p role="status" className="alert alert-success">
+        <p role="status" className={alertVariants({ variant: 'success' })}>
           <span>{labels.saved}</span>
         </p>
       ) : null}
 
       {error ? (
-        <div ref={errorRef} id={errorId} tabIndex={-1} role="alert" className="alert alert-error outline-none">
+        <div ref={errorRef} id={errorId} tabIndex={-1} role="alert" className={alertVariants({ variant: 'destructive', className: 'outline-none' })}>
           <span>{error}</span>
         </div>
       ) : null}
 
       {context?.canCreate ? (
-        <section aria-labelledby="payment-method-create-title" className="card bg-base-100 shadow-xl">
-          <div className="card-body p-6 sm:p-8">
+        <section aria-labelledby="payment-method-create-title" className={cardClass}>
+          <div className="flex flex-col gap-2 p-6 sm:p-8">
             <h2 id="payment-method-create-title" className="text-lg font-semibold">{labels.add}</h2>
             <form className="mt-4 flex flex-col gap-4" noValidate onSubmit={(event) => void onCreate(event)}>
               <div>
@@ -237,8 +239,8 @@ function WorkspacePaymentMethodsPage() {
               const nameId = `payment-method-name-${index}`
               const enabledId = `payment-method-enabled-${index}`
               return (
-                <li key={method.id} className="card bg-base-100 shadow-xl">
-                  <div className="card-body p-6">
+                <li key={method.id} className={cardClass}>
+                  <div className="flex flex-col gap-2 p-6">
                     <h3 className="font-semibold">
                       {label} · {method.enabled ? labels.statusEnabled : labels.statusDisabled}
                     </h3>

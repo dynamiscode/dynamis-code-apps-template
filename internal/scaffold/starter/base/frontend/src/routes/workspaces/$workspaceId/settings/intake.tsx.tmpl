@@ -1,3 +1,5 @@
+import { cardClass } from '../../../../components/ui/card'
+import { alertVariants } from '../../../../components/ui/alert'
 import { Textarea } from '../../../../components/ui/textarea'
 import { Input as ShadcnInput } from '../../../../components/ui/input'
 import { buttonVariants } from '../../../../components/ui/button'
@@ -122,7 +124,7 @@ function IntakeSettingsPage() {
       <main>
         <h1 className="text-2xl font-bold">{labels.signedOut}</h1>
         <p className="mt-2">
-          <a className="link" href="/">{labels.home}</a>
+          <a className="underline underline-offset-4" href="/">{labels.home}</a>
         </p>
       </main>
     )
@@ -210,19 +212,19 @@ function IntakeSettingsPage() {
       <p>{labels.description}</p>
 
       {actionError ? (
-        <div ref={errorRef} tabIndex={-1} role="alert" className="alert alert-error outline-none"><span>{actionError}</span></div>
+        <div ref={errorRef} tabIndex={-1} role="alert" className={alertVariants({ variant: 'destructive', className: 'outline-none' })}><span>{actionError}</span></div>
       ) : null}
 
-      <section aria-labelledby="intake-readiness-title" className="card bg-base-100 shadow-xl">
-        <div className="card-body p-6 sm:p-8">
+      <section aria-labelledby="intake-readiness-title" className={cardClass}>
+        <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h2 id="intake-readiness-title" className="text-lg font-semibold">{labels.readiness}</h2>
           {saved ? (
-            <div role="status" className="alert alert-success mt-4"><span>{labels.saved}</span></div>
+            <div role="status" className={alertVariants({ variant: 'success', className: 'mt-4' })}><span>{labels.saved}</span></div>
           ) : null}
           {!context.stageAvailabilityKnown ? (
-            <div role="status" className="alert mt-4"><span>{labels.stageUnavailable}</span></div>
+            <div role="status" className={alertVariants({ className: 'mt-4' })}><span>{labels.stageUnavailable}</span></div>
           ) : !context.hasOpenStage ? (
-            <div role="status" className="alert alert-warning mt-4">
+            <div role="status" className={alertVariants({ variant: 'warning', className: 'mt-4' })}>
               <span>{labels.noOpenStage}</span>
               <a className="font-semibold underline" href={`/workspaces/${workspaceId}/settings/engagement-stages`}>{labels.stages}</a>
             </div>
@@ -235,8 +237,8 @@ function IntakeSettingsPage() {
         </div>
       </section>
 
-      <section aria-labelledby="intake-share-title" className="card bg-base-100 shadow-xl">
-        <div className="card-body p-6 sm:p-8">
+      <section aria-labelledby="intake-share-title" className={cardClass}>
+        <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h2 id="intake-share-title" className="text-lg font-semibold">{labels.share}</h2>
           {context.publicLink ? (
             <>
@@ -271,8 +273,8 @@ function IntakeSettingsPage() {
         </div>
       </section>
 
-      <section aria-labelledby="intake-consent-title" className="card bg-base-100 shadow-xl">
-        <div className="card-body p-6 sm:p-8">
+      <section aria-labelledby="intake-consent-title" className={cardClass}>
+        <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h2 id="intake-consent-title" className="text-lg font-semibold">{labels.consent}</h2>
           <form method="post" onSubmit={onSaveConsent} aria-busy={busyAction === 'consent'} className="mt-4">
             <p id="intake-consent-help">{labels.consentHelp}</p>
@@ -326,7 +328,7 @@ function IntakeSettingsPage() {
           </form>
 
           {confirmAction ? (
-            <div ref={confirmRef} tabIndex={-1} role="alert" className="alert alert-warning mt-6 outline-none">
+            <div ref={confirmRef} tabIndex={-1} role="alert" className={alertVariants({ variant: 'warning', className: 'mt-6 outline-none' })}>
               <span>{confirmAction === 'rotate' ? labels.rotateConfirm : labels.disableConfirm}</span>
               <div className="flex flex-wrap gap-3">
                 <button
@@ -366,8 +368,8 @@ function IntakeSettingsPage() {
         </div>
       </section>
 
-      <section aria-labelledby="intake-delivery-title" className="card bg-base-100 shadow-xl">
-        <div className="card-body p-6 sm:p-8">
+      <section aria-labelledby="intake-delivery-title" className={cardClass}>
+        <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h2 id="intake-delivery-title" className="text-lg font-semibold">{labels.delivery}</h2>
           <p className="mt-4">{labels.deliveryHelp}</p>
           <div className="mt-4 flex flex-wrap gap-3">

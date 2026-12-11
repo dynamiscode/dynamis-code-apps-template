@@ -1,3 +1,5 @@
+import { Alert } from '../../../../components/ui/alert'
+import { NativeSelect } from '../../../../components/ui/native-select'
 import { Button, buttonVariants } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
 import { useEffect, useState, type FormEvent } from 'react'
@@ -170,11 +172,11 @@ function DueActionsPage() {
   if (data.status === 'denied') {
     return (
       <div className="flex flex-col gap-4">
-        <a className="link w-fit" href={engagementsHref}>
+        <a className="underline underline-offset-2 w-fit" href={engagementsHref}>
           {labels.back}
         </a>
         <section
-          className="card min-w-0 bg-base-100 p-5 shadow-xl"
+          className="flex min-w-0 flex-col rounded-2xl bg-background p-5 shadow-xl"
           aria-labelledby="due-actions-denied-heading"
         >
           <h1 id="due-actions-denied-heading" className="text-2xl font-bold">
@@ -189,7 +191,7 @@ function DueActionsPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <a className="link w-fit" href={engagementsHref}>
+      <a className="underline underline-offset-2 w-fit" href={engagementsHref}>
         {labels.back}
       </a>
       <header>
@@ -217,9 +219,9 @@ function DueActionsPage() {
         <input type="hidden" name="filter" value={search.filter} />
         <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm font-medium sm:flex-none">
           {labels.owner}
-          <select
+          <NativeSelect
             name="owner"
-            className="select select-bordered min-h-11 w-full sm:w-56"
+            className="min-h-11 w-full sm:w-56"
             value={ownerDraft}
             onChange={(event) => setOwnerDraft(event.target.value)}
           >
@@ -230,20 +232,20 @@ function DueActionsPage() {
                 {member.email}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </label>
         <Button type="submit" className="min-h-11">
           {labels.apply}
         </Button>
       </form>
       {search.status ? (
-        <div role="status" className="alert alert-success">
+        <Alert role="status" variant="success">
           <span>{search.status === 'complete' ? labels.savedCompleted : search.status === 'reopen' ? labels.savedReopened : labels.savedRescheduled}</span>
-        </div>
+        </Alert>
       ) : null}
 
 
-      <section className="card min-w-0 bg-base-100 p-5 shadow-xl" aria-label={labels.title}>
+      <section className="flex min-w-0 flex-col rounded-2xl bg-background p-5 shadow-xl" aria-label={labels.title}>
         {!queue || queue.entries.length === 0 ? (
           <div className="flex flex-col gap-3">
             {search.filter === '' && search.owner === '' ? (
@@ -251,7 +253,7 @@ function DueActionsPage() {
             ) : (
               <>
                 <p>{labels.empty}</p>
-                <a className="link w-fit" href={basePath}>
+                <a className="underline underline-offset-2 w-fit" href={basePath}>
                   {labels.clearFilters}
                 </a>
               </>
@@ -271,7 +273,7 @@ function DueActionsPage() {
               const detailHref = `${engagementsHref}/${encodeURIComponent(entry.engagementId)}`
               const isCompleted = entry.historyId !== 0
               return (
-                <li key={`${entry.engagementId}:${entry.historyId}`} className="border-b border-base-300 py-4">
+                <li key={`${entry.engagementId}:${entry.historyId}`} className="border-b border-border py-4">
                   <a className={buttonVariants({ variant: 'outline', className: 'h-auto min-h-11 whitespace-normal' })} href={detailHref}>
                     {entry.actionText}
                   </a>

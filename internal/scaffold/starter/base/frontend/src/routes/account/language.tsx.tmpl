@@ -1,3 +1,6 @@
+import { Radio } from '../../components/ui/radio'
+import { cardClass } from '../../components/ui/card'
+import { alertVariants } from '../../components/ui/alert'
 import { buttonVariants } from '../../components/ui/button'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
@@ -95,16 +98,16 @@ function LanguagePage() {
         <p className="mt-1">{labels.description}</p>
       </header>
 
-      <section aria-labelledby="language-heading" className="card bg-base-100 shadow-xl">
-        <div className="card-body p-6 sm:p-8">
+      <section aria-labelledby="language-heading" className={cardClass}>
+        <div className="flex flex-col gap-2 p-6 sm:p-8">
           <h2 id="language-heading" className="text-lg font-semibold">{labels.heading}</h2>
           <p className="mt-1">{labels.current}: {optionLabel(effective)}</p>
 
           {saved ? (
-            <div role="status" className="alert alert-success mt-4"><span>{labels.saved}</span></div>
+            <div role="status" className={alertVariants({ variant: 'success', className: 'mt-4' })}><span>{labels.saved}</span></div>
           ) : null}
           {error ? (
-            <div ref={errorRef} tabIndex={-1} role="alert" className="alert alert-error mt-4 outline-none"><span>{error}</span></div>
+            <div ref={errorRef} tabIndex={-1} role="alert" className={alertVariants({ variant: 'destructive', className: 'mt-4 outline-none' })}><span>{error}</span></div>
           ) : null}
 
           <form method="post" onSubmit={onSubmit} aria-busy={saving}>
@@ -113,13 +116,12 @@ function LanguagePage() {
               <div className="flex flex-col gap-2">
                 {OPTIONS.map((value) => (
                   <label key={value || 'automatic'} className="flex min-h-11 cursor-pointer items-center gap-3">
-                    <input
-                      type="radio"
+                    <Radio
                       name="locale"
                       value={value}
                       checked={choice === value}
                       onChange={() => setChoice(value)}
-                      className="radio radio-primary min-h-6 min-w-6"
+                      className="size-6"
                     />
                     <span>
                       <span className="block font-medium">{optionLabel(value)}</span>

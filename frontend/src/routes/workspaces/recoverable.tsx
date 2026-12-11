@@ -1,3 +1,4 @@
+import { Alert } from '../../components/ui/alert'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
 import { loadRecoverableWorkspaces, restoreRecoverableWorkspace } from '../../server/recoverable-workspaces'
@@ -124,15 +125,15 @@ function RecoverablePage() {
       </header>
 
       {error ? (
-        <div ref={errorRef} tabIndex={-1} role="alert" className="alert alert-error outline-none">
+        <Alert ref={errorRef} tabIndex={-1} role="alert" variant="destructive" className="outline-none">
           <span>{error}</span>
-        </div>
+        </Alert>
       ) : null}
       {restored && !error ? (
-        <div ref={successRef} tabIndex={-1} role="status" className="alert alert-success outline-none">
+        <Alert ref={successRef} tabIndex={-1} role="status" variant="success" className="outline-none">
           <span>{labels.restored} </span>
-          <a className="link font-semibold" href={`/workspaces/${restored.id}`}>{labels.openWorkspace}: {restored.name}</a>
-        </div>
+          <a className="underline underline-offset-2 font-semibold" href={`/workspaces/${restored.id}`}>{labels.openWorkspace}: {restored.name}</a>
+        </Alert>
       ) : null}
 
       {workspaces.length === 0 ? (
@@ -146,7 +147,7 @@ function RecoverablePage() {
               : null
             const isConfirming = confirmingID === workspace.workspaceId
             return (
-              <li key={workspace.workspaceId} className="card min-w-0 bg-base-100 p-5 shadow-sm" aria-label={workspace.workspaceName}>
+              <li key={workspace.workspaceId} className="flex min-w-0 flex-col rounded-2xl bg-background p-5 shadow-sm" aria-label={workspace.workspaceName}>
                 <h2 className="text-lg font-semibold">{workspace.workspaceName}</h2>
                 <dl className="my-4 grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr))]">
                   <div>
