@@ -1,3 +1,5 @@
+import { Button, buttonVariants } from '../../../components/ui/button'
+import { Input } from '../../../components/ui/input'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
 import {
@@ -10,6 +12,7 @@ import {
   updateWorkspaceCatalogEntry,
   updateWorkspaceCatalogPrice,
 } from '../../../server/catalog'
+import { handleCatalogMutation } from '../../../server/catalog-native'
 import type {
   CatalogCurrency,
   CatalogEntry,
@@ -103,6 +106,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
 const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/workspaces/$workspaceId/catalog')({
+  server: { handlers: { POST: ({ request, params }) => handleCatalogMutation(request, params.workspaceId) } },
   head: () => ({ meta: [{ title: 'Catalog' }] }),
   validateSearch: (search: Record<string, unknown>): CatalogSearch => {
     const text = (value: unknown) =>
@@ -185,10 +189,10 @@ function CatalogPage() {
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(search.created === '1' ? labels.saved : null)
-  const [showCreate, setShowCreate] = useState(false)
   const [createName, setCreateName] = useState('')
   const [createDuration, setCreateDuration] = useState('')
   const [createAmount, setCreateAmount] = useState('')
+  const [createCurrency, setCreateCurrency] = useState('')
   const [editingEntry, setEditingEntry] = useState(false)
   const [editName, setEditName] = useState('')
   const [editDuration, setEditDuration] = useState('')
@@ -207,9 +211,8 @@ function CatalogPage() {
   const includeArchived = search.includeArchived === 'true'
 
   useEffect(() => {
-    if (context && !context.canRead && context.canCreate) setShowCreate(true)
-    // Create-only editors always land on the create form, as on the legacy page.
-  }, [context])
+    if (!createCurrency && context) setCreateCurrency(defaultCurrency(context.currencies))
+  }, [context, createCurrency])
 
   if (data.status === 'denied') {
     return (
@@ -285,7 +288,7 @@ function CatalogPage() {
             durationMinutes: duration,
             price: {
               amount: createAmount.trim() === '' ? null : createAmount.trim(),
-              currency: defaultCurrency(currencies),
+              currency: createCurrency || defaultCurrency(currencies),
               variant: 'Standard',
               eligibility: '',
             },
@@ -338,7 +341,7 @@ function CatalogPage() {
       const outcome = await deleteWorkspaceCatalogEntry({
         data: { workspaceId, entryId: entry.id, csrf, body: { confirm: true } },
       })
-      if (outcome.status === 200 && outcome.result) await router.invalidate()
+      if (outcome.status === 200 && outcome.result) window.location.assign(basePath)
       else if (outcome.problem) {
         if (outcome.problem.code === 'catalog-delete-confirmation-required') setError(labels.deleteConfirmationRequired)
         else showProblem(outcome.problem.code, outcome.status)
@@ -439,6 +442,41 @@ function CatalogPage() {
       ? labels.notSet
       : `${entry.durationMinutes} min`
 
+  const nativeFields = (action: string, entry: CatalogEntry, price?: CatalogPrice) => (
+    <>
+      <input type="hidden" name="csrf" value={csrf} />
+      <input type="hidden" name="locale" value={locale} />
+      <input type="hidden" name="action" value={action} />
+      <input type="hidden" name="entry" value={entry.id} />
+      {price ? <input type="hidden" name="price" value={price.id} /> : null}
+    </>
+  )
+
+  const nativeArchive = (entry: CatalogEntry) => (
+    (entry.archived ? canRestore : canArchive) ? (
+      <noscript><form method="post" action={basePath}>
+        {nativeFields(entry.archived ? 'restore' : 'archive', entry)}
+        <Button type="submit" variant="outline">{entry.archived ? labels.restore : labels.archive}</Button>
+      </form></noscript>
+    ) : null
+  )
+
+  const nativePriceFields = (price?: CatalogPrice) => (
+    <>
+      <label>{labels.mode} <select name="mode" defaultValue={price?.mode ?? 'manual'}>
+        <option value="manual">{labels.manual}</option><option value="fixed">{labels.fixed}</option>
+      </select></label>
+      <label>{labels.amount} <Input name="amount" defaultValue={price?.amount ?? ''} inputMode="decimal" /></label>
+      <p>{labels.priceHelp}</p>
+      <label>{labels.currency} <select name="currency" required defaultValue={price?.currency || defaultCurrency(currencies)}>
+        {currencies.map((currency) => <option key={currency.code} value={currency.code}>{currency.code} — {currency.decimals}</option>)}
+        {price?.currency && !currencies.some((currency) => currency.code === price.currency) ? <option value={price.currency}>{price.currency} — {labels.currencyUnavailable}</option> : null}
+      </select></label>
+      <label>{labels.variant} <Input name="variant" required defaultValue={price?.variant ?? ''} /></label>
+      <label>{labels.eligibility} <Input name="eligibility" defaultValue={price?.eligibility ?? ''} /></label>
+    </>
+  )
+
   const currencySelect = (props: {
     id: string
     label: string
@@ -483,11 +521,11 @@ function CatalogPage() {
       </div>
       <div>
         <label htmlFor={`${props.idPrefix}-amount`} className="mt-1 block font-medium">{props.amountLabel}</label>
-        <input
+        <Input
           id={`${props.idPrefix}-amount`} name="amount" type="text" inputMode="decimal" autoComplete="off"
           value={props.draft.amount} disabled={props.draft.mode === 'manual'}
           onChange={(event) => props.onChange({ ...props.draft, amount: event.target.value })}
-          className="input input-bordered mt-1 min-h-11 w-full max-w-md"
+          className="mt-1 min-h-11 w-full max-w-md"
         />
       </div>
       <p className="text-sm opacity-80">{labels.priceHelp}</p>
@@ -499,27 +537,28 @@ function CatalogPage() {
       })}
       <div>
         <label htmlFor={`${props.idPrefix}-variant`} className="mt-1 block font-medium">{labels.variant}</label>
-        <input
+        <Input
           id={`${props.idPrefix}-variant`} name="variant" type="text" required autoComplete="off"
           value={props.draft.variant}
           onChange={(event) => props.onChange({ ...props.draft, variant: event.target.value })}
-          className="input input-bordered mt-1 min-h-11 w-full max-w-md"
+          className="mt-1 min-h-11 w-full max-w-md"
         />
       </div>
       <div>
         <label htmlFor={`${props.idPrefix}-eligibility`} className="mt-1 block font-medium">{labels.eligibility}</label>
-        <input
+        <Input
           id={`${props.idPrefix}-eligibility`} name="eligibility" type="text" autoComplete="off"
           value={props.draft.eligibility}
           onChange={(event) => props.onChange({ ...props.draft, eligibility: event.target.value })}
-          className="input input-bordered mt-1 min-h-11 w-full max-w-md"
+          className="mt-1 min-h-11 w-full max-w-md"
         />
       </div>
     </>
   )
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="catalog-page flex flex-col gap-6">
+      <noscript><style>{'.catalog-page button[type="button"] { display: none; }'}</style></noscript>
       {search.entry ? (
         <p><a href={basePath} className="link">{labels.back}</a></p>
       ) : null}
@@ -527,7 +566,7 @@ function CatalogPage() {
       <div className="feature-list-heading flex flex-wrap items-start justify-between gap-3">
         <h1 className="text-2xl font-bold">{search.entry && detailEntry ? detailEntry.name : labels.title}</h1>
         {!search.entry && canCreate && context?.canRead ? (
-          <a className="btn btn-primary min-h-11" href={`${basePath}?create=true`}>{labels.create}</a>
+          <a className={buttonVariants({ className: "min-h-11" })} href={`${basePath}?create=true`}>{labels.create}</a>
         ) : null}
       </div>
       <p className="text-sm opacity-80">{labels.description}</p>
@@ -548,37 +587,39 @@ function CatalogPage() {
         </div>
       ) : null}
 
-      {canCreate && (showCreate || search.create === 'true') && !search.entry ? (
-        <section aria-labelledby="catalog-create-title" className="card bg-base-100 shadow-xl">
+      {canCreate && (search.create === 'true' || !context?.canRead) && !search.entry ? (
+        <section aria-labelledby="catalog-create-title" className="card bg-surface text-foreground shadow-xl">
           <div className="card-body p-6 sm:p-8">
             <h2 id="catalog-create-title" className="text-lg font-semibold">{labels.create}</h2>
-            <form className="mt-4 flex flex-col gap-4" noValidate onSubmit={(event) => void onCreate(event)}>
+            <form className="mt-4 flex flex-col gap-4" method="post" action={basePath} noValidate onSubmit={(event) => void onCreate(event)}>
+              <input type="hidden" name="csrf" value={csrf} />
+              <input type="hidden" name="locale" value={locale} />
               <h3 className="font-semibold">{labels.entryDetails}</h3>
               <div>
                 <label htmlFor="catalog-create-name" className="mt-1 block font-medium">{labels.name}</label>
-                <input
+                <Input
                   id="catalog-create-name" name="name" type="text" required autoComplete="off"
                   value={createName} onChange={(event) => setCreateName(event.target.value)}
-                  className="input input-bordered mt-1 min-h-11 w-full max-w-md"
+                  className="mt-1 min-h-11 w-full max-w-md"
                 />
               </div>
               <div>
                 <label htmlFor="catalog-create-duration" className="mt-1 block font-medium">{labels.duration}</label>
-                <input
+                <Input
                   id="catalog-create-duration" name="duration_minutes" type="number" min="1" step="1"
                   value={createDuration} onChange={(event) => setCreateDuration(event.target.value)}
-                  className="input input-bordered mt-1 min-h-11 w-full max-w-md"
+                  className="mt-1 min-h-11 w-full max-w-md"
                 />
               </div>
               <h3 className="font-semibold">{labels.firstPrice}</h3>
               <p className="text-sm opacity-80">{labels.priceHelp}</p>
               <div>
                 <label htmlFor="catalog-create-amount" className="mt-1 block font-medium">{labels.createAmount}</label>
-                <input
+                <Input
                   id="catalog-create-amount" name="amount" type="text" inputMode="decimal" autoComplete="off"
                   value={createAmount} onChange={(event) => setCreateAmount(event.target.value)}
                   aria-describedby="catalog-create-amount-help"
-                  className="input input-bordered mt-1 min-h-11 w-full max-w-md"
+                  className="mt-1 min-h-11 w-full max-w-md"
                 />
                 <p id="catalog-create-amount-help" className="mt-1 text-sm opacity-80">{labels.priceHelp}</p>
               </div>
@@ -588,18 +629,18 @@ function CatalogPage() {
                   {currencySelect({
                     id: 'catalog-create-currency',
                     label: labels.currency,
-                    value: defaultCurrency(currencies),
-                    onChange: () => undefined,
+                    value: createCurrency || defaultCurrency(currencies),
+                    onChange: setCreateCurrency,
                   })}
                   <p className="text-sm opacity-80">{labels.variant}: Standard</p>
                 </div>
               </details>
               <div className="flex flex-wrap gap-2">
-                <button type="submit" className="btn btn-primary min-h-11" disabled={busy !== null}>
+                <Button type="submit" className="min-h-11" disabled={busy !== null}>
                   {labels.createAction}
-                </button>
+                </Button>
                 {context?.canRead ? (
-                  <a className="btn btn-outline min-h-11" href={basePath}>{labels.cancel}</a>
+                  <a className={buttonVariants({ variant: "outline", className: "min-h-11" })} href={basePath}>{labels.cancel}</a>
                 ) : null}
               </div>
             </form>
@@ -630,7 +671,7 @@ function CatalogPage() {
               <option value="true">{labels.archived}</option>
             </select>
           </div>
-          <button type="submit" className="btn btn-primary min-h-11">{labels.open}</button>
+          <Button type="submit" className="min-h-11">{labels.open}</Button>
         </form>
       ) : null}
 
@@ -645,7 +686,7 @@ function CatalogPage() {
           <h2 className="text-xl font-semibold">{labels.emptyTitle}</h2>
           <p>{labels.emptyDescription}</p>
           {canCreate ? (
-            <a className="btn btn-primary min-h-11" href={`${basePath}?create=true`}>{labels.create}</a>
+            <a className={buttonVariants({ className: "min-h-11" })} href={`${basePath}?create=true`}>{labels.create}</a>
           ) : null}
         </section>
       ) : context?.canRead && !search.entry && visible.length === 0 ? (
@@ -683,16 +724,17 @@ function CatalogPage() {
                     </td>
                     <td>
                       <span className="flex flex-wrap gap-2">
-                        <a className="btn btn-outline btn-sm min-h-11" href={detailHref(entry)}>{labels.open}</a>
+                        <a className={buttonVariants({ variant: "outline", size: "sm", className: "min-h-11" })} href={detailHref(entry)}>{labels.open}</a>
+                        {nativeArchive(entry)}
                         {!entry.archived && canArchive ? (
-                          <button type="button" className="btn btn-outline btn-sm min-h-11" disabled={busy !== null} onClick={() => void onArchive(entry, true)}>
+                          <Button type="button" variant="outline" size="sm" className="min-h-11" disabled={busy !== null} onClick={() => void onArchive(entry, true)}>
                             {labels.archive}
-                          </button>
+                          </Button>
                         ) : null}
                         {entry.archived && canRestore ? (
-                          <button type="button" className="btn btn-outline btn-sm min-h-11" disabled={busy !== null} onClick={() => void onArchive(entry, false)}>
+                          <Button type="button" variant="outline" size="sm" className="min-h-11" disabled={busy !== null} onClick={() => void onArchive(entry, false)}>
                             {labels.restore}
-                          </button>
+                          </Button>
                         ) : null}
                       </span>
                     </td>
@@ -703,7 +745,7 @@ function CatalogPage() {
           </div>
           <ul className="flex flex-col gap-4 md:hidden">
             {visible.map((entry) => (
-              <li key={entry.id} className="card bg-base-100 p-4 shadow-xl">
+              <li key={entry.id} className="card bg-surface text-foreground p-4 shadow-xl">
                 <dl className="flex flex-col gap-1">
                   <dt className="text-sm opacity-70">{labels.name}</dt>
                   <dd><a href={detailHref(entry)} className="link">{entry.name}</a></dd>
@@ -719,16 +761,17 @@ function CatalogPage() {
                   </dd>
                 </dl>
                 <div className="mt-3 flex flex-wrap gap-2">
-                  <a className="btn btn-outline btn-sm min-h-11" href={detailHref(entry)}>{labels.open}</a>
+                  <a className={buttonVariants({ variant: "outline", size: "sm", className: "min-h-11" })} href={detailHref(entry)}>{labels.open}</a>
+                  {nativeArchive(entry)}
                   {!entry.archived && canArchive ? (
-                    <button type="button" className="btn btn-outline btn-sm min-h-11" disabled={busy !== null} onClick={() => void onArchive(entry, true)}>
+                    <Button type="button" variant="outline" size="sm" className="min-h-11" disabled={busy !== null} onClick={() => void onArchive(entry, true)}>
                       {labels.archive}
-                    </button>
+                    </Button>
                   ) : null}
                   {entry.archived && canRestore ? (
-                    <button type="button" className="btn btn-outline btn-sm min-h-11" disabled={busy !== null} onClick={() => void onArchive(entry, false)}>
+                    <Button type="button" variant="outline" size="sm" className="min-h-11" disabled={busy !== null} onClick={() => void onArchive(entry, false)}>
                       {labels.restore}
-                    </button>
+                    </Button>
                   ) : null}
                 </div>
               </li>
@@ -742,22 +785,48 @@ function CatalogPage() {
       ) : null}
 
       {detailEntry ? (
-        <article className="card bg-base-100 p-4 shadow-xl sm:p-6">
+        <article className="card bg-surface text-foreground p-4 shadow-xl sm:p-6">
           <h2 className="text-lg font-semibold">{labels.entryDetails}</h2>
           <div className="mt-2 flex flex-wrap items-center gap-2">
             {detailEntry.archived ? <span className="badge">{labels.archived}</span> : null}
             <p className="text-sm">{labels.durationLabel}: {durationText(detailEntry)}</p>
           </div>
+          {nativeArchive(detailEntry)}
+          <noscript>
+            {canUpdate ? <details className="mt-3"><summary>{labels.editEntry}</summary>
+              <form method="post" action={basePath}>
+                {nativeFields('edit-entry', detailEntry)}
+                <input type="hidden" name="revision" value={detailEntry.revision} />
+                <label>{labels.name} <Input name="name" required defaultValue={detailEntry.name} /></label>
+                <label>{labels.duration} <Input name="duration_minutes" type="number" min="1" step="1" defaultValue={detailEntry.durationMinutes ?? ''} /></label>
+                <Button type="submit">{labels.save}</Button>
+              </form>
+            </details> : null}
+            {canPriceCreate && !detailEntry.archived ? <details className="mt-3"><summary>{labels.addPrice}</summary>
+              <form method="post" action={basePath}>
+                {nativeFields('add-price', detailEntry)}
+                {nativePriceFields()}
+                <Button type="submit">{labels.addPrice}</Button>
+              </form>
+            </details> : null}
+            {context?.canDelete ? <details className="mt-3"><summary>{labels.delete}</summary>
+              <form method="post" action={basePath}>
+                {nativeFields('delete-entry', detailEntry)}
+                <p>{labels.deleteConfirm}</p>
+                <Button type="submit" name="confirm" value="true" variant="destructive">{labels.confirm}</Button>
+              </form>
+            </details> : null}
+          </noscript>
 
           {canUpdate && !editingEntry ? (
             <div className="mt-3">
               <p><span className="font-medium">{labels.name}:</span> {detailEntry.name}</p>
-              <button
-                type="button" className="btn btn-sm min-h-11 mt-2" disabled={busy !== null}
+              <Button
+                type="button" variant="secondary" size="sm" className="min-h-11 mt-2" disabled={busy !== null}
                 onClick={() => openEditEntry(detailEntry)}
               >
                 {labels.editEntry}
-              </button>
+              </Button>
             </div>
           ) : null}
 
@@ -765,25 +834,25 @@ function CatalogPage() {
             <form className="mt-4 flex flex-col gap-4" noValidate onSubmit={(event) => void onEditEntry(detailEntry, event)}>
               <div>
                 <label htmlFor="catalog-entry-name" className="mt-1 block font-medium">{labels.name}</label>
-                <input
+                <Input
                   id="catalog-entry-name" name="name" type="text" required autoComplete="off"
                   value={editName} onChange={(event) => setEditName(event.target.value)}
-                  className="input input-bordered mt-1 min-h-11 w-full max-w-md"
+                  className="mt-1 min-h-11 w-full max-w-md"
                 />
               </div>
               <div>
                 <label htmlFor="catalog-entry-duration" className="mt-1 block font-medium">{labels.duration}</label>
-                <input
+                <Input
                   id="catalog-entry-duration" name="duration_minutes" type="number" min="1" step="1"
                   value={editDuration} onChange={(event) => setEditDuration(event.target.value)}
-                  className="input input-bordered mt-1 min-h-11 w-full max-w-md"
+                  className="mt-1 min-h-11 w-full max-w-md"
                 />
               </div>
               <div className="flex flex-wrap gap-2">
-                <button type="submit" className="btn btn-primary min-h-11" disabled={busy !== null}>{labels.save}</button>
-                <button type="button" className="btn btn-outline min-h-11" disabled={busy !== null} onClick={() => setEditingEntry(false)}>
+                <Button type="submit" className="min-h-11" disabled={busy !== null}>{labels.save}</Button>
+                <Button type="button" variant="outline" className="min-h-11" disabled={busy !== null} onClick={() => setEditingEntry(false)}>
                   {labels.cancel}
-                </button>
+                </Button>
               </div>
             </form>
           ) : null}
@@ -791,9 +860,9 @@ function CatalogPage() {
           <h3 className="mt-6 text-lg font-semibold">{labels.prices}</h3>
           {canPriceCreate && !detailEntry.archived && !addingPrice ? (
             <div className="mt-2">
-              <button type="button" className="btn btn-sm min-h-11" disabled={busy !== null} onClick={openAddPrice}>
+              <Button type="button" variant="secondary" size="sm" className="min-h-11" disabled={busy !== null} onClick={openAddPrice}>
                 {labels.addPrice}
-              </button>
+              </Button>
             </div>
           ) : null}
 
@@ -806,13 +875,13 @@ function CatalogPage() {
                 onChange: setNewPrice,
               })}
               <div className="flex flex-wrap gap-2">
-                <button type="submit" className="btn btn-primary min-h-11" disabled={busy !== null}>{labels.addPrice}</button>
-                <button
-                  type="button" className="btn btn-outline min-h-11" disabled={busy !== null}
+                <Button type="submit" className="min-h-11" disabled={busy !== null}>{labels.addPrice}</Button>
+                <Button
+                  type="button" variant="outline" className="min-h-11" disabled={busy !== null}
                   onClick={() => { setAddingPrice(false); setNewPrice(null) }}
                 >
                   {labels.cancel}
-                </button>
+                </Button>
               </div>
             </form>
           ) : null}
@@ -821,34 +890,51 @@ function CatalogPage() {
             {detailEntry.prices.map((price) => {
               const draft = priceDrafts[price.id]
               return (
-                <li key={price.id} className="rounded-box border border-base-300 p-3">
+                <li key={price.id} className="rounded-box border border-border p-3">
+                  <noscript>
+                    {canPriceUpdate ? <details><summary>{labels.editPrice}</summary>
+                      <form method="post" action={basePath}>
+                        {nativeFields('edit-price', detailEntry, price)}
+                        <input type="hidden" name="revision" value={price.revision} />
+                        {nativePriceFields(price)}
+                        <Button type="submit">{labels.save}</Button>
+                      </form>
+                    </details> : null}
+                    {canPriceDelete ? <details><summary>{labels.deletePrice}</summary>
+                      <form method="post" action={basePath}>
+                        {nativeFields('delete-price', detailEntry, price)}
+                        <p>{labels.deletePriceConfirm}</p>
+                        <Button type="submit" name="confirm" value="true" variant="destructive">{labels.confirm}</Button>
+                      </form>
+                    </details> : null}
+                  </noscript>
                   {!draft ? <p>{priceSummary(price)}</p> : null}
                   {!draft && canPriceUpdate ? (
-                    <button
-                      type="button" className="btn btn-sm min-h-11 mt-2" disabled={busy !== null}
+                    <Button
+                      type="button" variant="secondary" size="sm" className="min-h-11 mt-2" disabled={busy !== null}
                       onClick={() => openEditPrice(price)}
                     >
                       {labels.editPrice}
-                    </button>
+                    </Button>
                   ) : null}
                   {!draft && canPriceDelete ? (
                     <>
-                      <button
-                        type="button" className="btn btn-sm btn-outline btn-error min-h-11 mt-2 ml-2"
+                      <Button
+                        type="button" variant="outline" size="sm" className="min-h-11 mt-2 ml-2 border-destructive text-destructive"
                         disabled={busy !== null} aria-expanded={confirmDeletePriceId === price.id}
                         onClick={() => setConfirmDeletePriceId(confirmDeletePriceId === price.id ? '' : price.id)}
                       >
                         {labels.deletePrice}
-                      </button>
+                      </Button>
                       {confirmDeletePriceId === price.id ? (
                         <div role="alert" className="alert alert-warning mt-3 outline-none">
                           <span>{labels.deletePriceConfirm}</span>
-                          <button type="button" className="btn btn-error min-h-11" disabled={busy !== null} onClick={() => void onDeletePrice(detailEntry, price)}>
+                          <Button type="button" variant="destructive" className="min-h-11" disabled={busy !== null} onClick={() => void onDeletePrice(detailEntry, price)}>
                             {labels.confirm}
-                          </button>
-                          <button type="button" className="btn btn-outline min-h-11" onClick={() => setConfirmDeletePriceId('')}>
+                          </Button>
+                          <Button type="button" variant="outline" className="min-h-11" onClick={() => setConfirmDeletePriceId('')}>
                             {labels.cancel}
-                          </button>
+                          </Button>
                         </div>
                       ) : null}
                     </>
@@ -863,9 +949,9 @@ function CatalogPage() {
                         onChange: (next) => setPriceDrafts((current) => ({ ...current, [price.id]: next })),
                       })}
                       <div className="flex flex-wrap gap-2">
-                        <button type="submit" className="btn btn-primary min-h-11" disabled={busy !== null}>{labels.save}</button>
-                        <button
-                          type="button" className="btn btn-outline min-h-11" disabled={busy !== null}
+                        <Button type="submit" className="min-h-11" disabled={busy !== null}>{labels.save}</Button>
+                        <Button
+                          type="button" variant="outline" className="min-h-11" disabled={busy !== null}
                           onClick={() => setPriceDrafts((current) => {
                             const next = { ...current }
                             delete next[price.id]
@@ -873,7 +959,7 @@ function CatalogPage() {
                           })}
                         >
                           {labels.cancel}
-                        </button>
+                        </Button>
                       </div>
                     </form>
                   ) : null}
@@ -885,23 +971,23 @@ function CatalogPage() {
           {(canArchive && !detailEntry.archived) || (canRestore && detailEntry.archived) || context?.canDelete ? (
             <div className="mt-6 flex flex-wrap gap-2">
               {detailEntry.archived && canRestore ? (
-                <button type="button" className="btn btn-sm min-h-11" disabled={busy !== null} onClick={() => void onArchive(detailEntry, false)}>
+                <Button type="button" variant="secondary" size="sm" className="min-h-11" disabled={busy !== null} onClick={() => void onArchive(detailEntry, false)}>
                   {labels.restore}
-                </button>
+                </Button>
               ) : null}
               {!detailEntry.archived && canArchive ? (
-                <button type="button" className="btn btn-sm min-h-11" disabled={busy !== null} onClick={() => void onArchive(detailEntry, true)}>
+                <Button type="button" variant="secondary" size="sm" className="min-h-11" disabled={busy !== null} onClick={() => void onArchive(detailEntry, true)}>
                   {labels.archive}
-                </button>
+                </Button>
               ) : null}
               {context?.canDelete ? (
-                <button
-                  type="button" className="btn btn-sm btn-outline btn-error min-h-11" disabled={busy !== null}
+                <Button
+                  type="button" variant="outline" size="sm" className="min-h-11 border-destructive text-destructive" disabled={busy !== null}
                   aria-expanded={confirmDeleteEntry}
                   onClick={() => setConfirmDeleteEntry(!confirmDeleteEntry)}
                 >
                   {labels.delete}
-                </button>
+                </Button>
               ) : null}
             </div>
           ) : null}
@@ -909,12 +995,12 @@ function CatalogPage() {
           {confirmDeleteEntry && context?.canDelete ? (
             <div role="alert" className="alert alert-warning mt-3 outline-none">
               <span>{labels.deleteConfirm}</span>
-              <button type="button" className="btn btn-error min-h-11" disabled={busy !== null} onClick={() => void onDeleteEntry(detailEntry)}>
+              <Button type="button" variant="destructive" className="min-h-11" disabled={busy !== null} onClick={() => void onDeleteEntry(detailEntry)}>
                 {labels.confirm}
-              </button>
-              <button type="button" className="btn btn-outline min-h-11" onClick={() => setConfirmDeleteEntry(false)}>
+              </Button>
+              <Button type="button" variant="outline" className="min-h-11" onClick={() => setConfirmDeleteEntry(false)}>
                 {labels.cancel}
-              </button>
+              </Button>
             </div>
           ) : null}
         </article>

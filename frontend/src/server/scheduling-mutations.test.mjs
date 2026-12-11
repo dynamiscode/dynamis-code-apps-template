@@ -1,0 +1,130 @@
+import { beforeEach, describe, expect, mock, test } from 'bun:test'
+
+const cookies = { '__Host-session': 'session', '__Host-csrf': 'token' }
+const calls = []
+let context
+let postStatus
+let problemCode
+
+mock.module('@tanstack/react-start', () => ({ createServerOnlyFn: (handler) => handler }))
+mock.module('@tanstack/react-start/server', () => ({ getCookies: () => cookies }))
+mock.module('./session', () => ({ clearSessionCookies: () => undefined }))
+mock.module('./private-ui', () => ({
+  publicOrigin: 'https://example.test',
+  readProblem: async (response) => response.json(),
+  privateUIFetch: async (request) => {
+    calls.push(request)
+    if (request.method === 'GET') return Response.json(context)
+    return postStatus === 200
+      ? Response.json({ ok: true })
+      : Response.json({ code: problemCode }, { status: postStatus })
+  },
+}))
+
+const { handleSchedulingCreate } = await import('./scheduling-form')
+const request = (fields) => new Request('https://example.test/workspaces/1/scheduling', {
+  method: 'POST',
+  headers: { origin: 'https://example.test', 'content-type': 'application/x-www-form-urlencoded' },
+  body: new URLSearchParams([['csrf', 'token'], ...fields]),
+})
+const submit = (fields) => handleSchedulingCreate(request(Object.entries(fields)), '1')
+const posts = () => calls.filter((call) => call.method === 'POST')
+
+beforeEach(() => {
+  calls.length = 0
+  cookies['__Host-session'] = 'session'
+  cookies['__Host-csrf'] = 'token'
+  postStatus = 200
+  problemCode = ''
+  context = {
+    schedulingEnabled: true,
+    canCreateResource: true,
+    canUpdateResource: true,
+    canUpdateHours: true,
+    canCreateBooking: true,
+    canUpdateBooking: true,
+    canChangeEngagement: true,
+    members: [{ id: 'member-1', email: 'member@example.test' }],
+    entries: [{ id: 'entry-1', name: 'Consultation' }],
+    engagements: [{ id: 'engagement-1', label: 'Client' }],
+  }
+})
+
+describe('native scheduling mutations', () => {
+  test('denies each mutation without its permission and never sends a write', async () => {
+    const cases = [
+      ['', 'canCreateResource'],
+      ['edit', 'canUpdateResource'],
+      ['zone', 'canUpdateHours'],
+      ['hours', 'canUpdateHours'],
+      ['book', 'canCreateBooking'],
+      ['move', 'canUpdateBooking'],
+      ['status', 'canUpdateBooking'],
+      ['engagement', 'canUpdateBooking'],
+      ['engagement', 'canChangeEngagement'],
+    ]
+    for (const [intent, permission] of cases) {
+      context[permission] = false
+      const response = await submit({ intent, resource_id: 'resource-1', booking_id: 'booking-1' })
+      expect(response.status).toBe(403)
+      expect(posts()).toHaveLength(0)
+      context[permission] = true
+    }
+    context.schedulingEnabled = false
+    expect((await submit({ intent: 'book', resource_id: 'resource-1' })).status).toBe(403)
+    expect(posts()).toHaveLength(0)
+  })
+
+  test('booking validation returns the rejected draft and permits a successful retry', async () => {
+    const fields = { intent: 'book', resource_id: 'room/1', entry_id: 'entry-1', engagement_id: 'engagement-1', start: '2026-12-10T10:30' }
+    postStatus = 422
+    problemCode = 'booking-overlap'
+    const rejected = await submit(fields)
+    expect(rejected.status).toBe(422)
+    const html = await rejected.text()
+    expect(html).toContain('overlaps another booking')
+    expect(html).toContain('name="resource_id" value="room/1"')
+    expect(html).toContain('value="entry-1" selected')
+    expect(html).toContain('value="engagement-1" selected')
+    expect(html).toContain('name="start" value="2026-12-10T10:30"')
+    expect(posts()[0].path).toBe('/_internal/ui/v1/workspaces/1/scheduling/room%2F1/bookings')
+    expect(JSON.parse(posts()[0].body)).toEqual({ entryId: 'entry-1', start: '2026-12-10T10:30', engagementId: 'engagement-1' })
+
+    postStatus = 200
+    const saved = await submit(fields)
+    expect(saved.status).toBe(303)
+    expect(saved.headers.get('location')).toBe('/workspaces/1/scheduling?saved=1')
+  })
+
+  test('working hours retain all ranges on validation failure and submit them on retry', async () => {
+    const fields = [['intent', 'hours'], ['resource_id', 'resource-1'], ['weekday', '1'], ['start', '09:00'], ['end', '12:00'], ['weekday', '2'], ['start', '13:00'], ['end', '17:00']]
+    postStatus = 422
+    problemCode = 'scheduling-invalid-hours'
+    const rejected = await handleSchedulingCreate(request(fields), '1')
+    expect(rejected.status).toBe(422)
+    const html = await rejected.text()
+    expect(html).toContain('non-overlapping ranges')
+    for (const value of ['09:00', '12:00', '13:00', '17:00']) expect(html).toContain(`value="${value}"`)
+    expect(posts()[0].path).toBe('/_internal/ui/v1/workspaces/1/scheduling/resource-1/working-hours')
+    expect(JSON.parse(posts()[0].body)).toEqual({ hours: [{ weekday: 1, start: '09:00', end: '12:00' }, { weekday: 2, start: '13:00', end: '17:00' }] })
+
+    postStatus = 200
+    const saved = await handleSchedulingCreate(request(fields), '1')
+    expect(saved.status).toBe(303)
+    expect(saved.headers.get('location')).toBe('/workspaces/1/scheduling?saved=1')
+  })
+
+  test('rejects incomplete working-hour rows without sending a write', async () => {
+    const response = await handleSchedulingCreate(request([['intent', 'hours'], ['resource_id', 'resource-1'], ['weekday', '1'], ['start', '09:00']]), '1')
+    expect(response.status).toBe(400)
+    expect(posts()).toHaveLength(0)
+  })
+
+  test('edits a resource and sends the selected member', async () => {
+    const response = await submit({ intent: 'edit', resource_id: 'resource-1', name: 'Consulting room', user_id: 'member-1' })
+    expect(response.status).toBe(303)
+    expect(response.headers.get('location')).toBe('/workspaces/1/scheduling?saved=1')
+    expect(posts()[0].path).toBe('/_internal/ui/v1/workspaces/1/scheduling/resource-1/edit')
+    expect(JSON.parse(posts()[0].body)).toEqual({ name: 'Consulting room', userId: 'member-1' })
+  })
+})
