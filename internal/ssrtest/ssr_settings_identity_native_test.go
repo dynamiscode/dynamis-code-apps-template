@@ -50,7 +50,7 @@ func TestSSRSettingsIdentityNative(t *testing.T) {
 	invitations := origin + "/workspaces/1/settings/invitations"
 	run(t, tab, chromedp.Navigate(invitations))
 	fill(t, tab, "#invite-email", "native-retry@example.com")
-	click(t, tab, `form button[type="submit"]`)
+	click(t, tab, `form:has(#invite-email) button[type="submit"]`)
 	waitVisible(t, tab, `[role="alert"]`)
 	if got := eval[string](t, tab, `document.querySelector('input[name="email"]').value`); got != "native-retry@example.com" {
 		t.Fatalf("invitation retry email = %q", got)
@@ -73,7 +73,7 @@ func TestSSRSettingsIdentityNative(t *testing.T) {
 
 	tokens := origin + "/workspaces/1/settings/tokens"
 	run(t, tab, chromedp.Navigate(tokens))
-	csrf := eval[string](t, tab, `document.querySelector('input[name="csrf"]').value`)
+	csrf := eval[string](t, tab, `document.querySelector('form:has(#token-name) input[name="csrf"]').value`)
 	cookies := call(t, tab, network.GetCookies, network.GetCookiesParams{URLs: []string{origin}})
 	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	for _, endpoint := range []string{"invitations", "members", "tokens", "member-tokens", "provisioning"} {
@@ -118,7 +118,7 @@ func TestSSRSettingsIdentityNative(t *testing.T) {
 		}
 	}
 	fill(t, tab, "#token-name", "native-retry-token")
-	click(t, tab, `form button[type="submit"]`)
+	click(t, tab, `form:has(#token-name) button[type="submit"]`)
 	waitVisible(t, tab, `[role="alert"]`)
 	if got := eval[string](t, tab, `document.querySelector('input[name="name"]').value`); got != "native-retry-token" {
 		t.Fatalf("token retry name = %q", got)
