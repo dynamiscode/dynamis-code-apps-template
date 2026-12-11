@@ -1,7 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
-import type { FilesListContext, FileVersionUploadResult, Problem } from './private-ui-types'
+import type { FileItem, FilesListContext, FileVersionUploadResult, Problem } from './private-ui-types'
 import { privateUIFetch, readProblem, csrfCookieName, sessionCookieName } from './private-ui'
 import { clearSessionCookies } from './session'
 
@@ -63,9 +63,29 @@ export const loadFiles = createServerFn({ method: 'GET' })
     }
   })
 
-// QUERY-07/14: shared key+fn for loader prefetch and component useQuery.
-// Key carries workspaceId + validated list identity only; the query input
-// holds no session/CSRF/token values (those stay server-side in the fn).
+// QUERY-11: component-facing shape after select. The cache stores the raw
+// load result; select derives this on every read (loader query() and
+// useSuspenseQuery alike), so server and client render the same view.
+// signed-out/denied/not-found stay bare discriminants: no
+// FilesListContext exists for them, so none is fabricated; guards above
+// each use stay as they were.
+export type FilesView =
+  | {
+      status: 'ok'
+      context: FilesListContext
+      csrf: string | null
+      files: FileItem[]
+      total: number
+      page: number
+      limit: number
+    }
+  | { status: 'signed-out' }
+  | { status: 'denied' }
+  | { status: 'not-found' }
+
+// QUERY-07/14: shared key+fn for loader prefetch and component suspense
+// read. Key carries workspaceId + validated list identity only; the query
+// input holds no session/CSRF/token values (those stay server-side in the fn).
 export function workspaceFilesOptions(query: FilesQuery) {
   return queryOptions({
     // staleTime 0: loader prefetches carry authorized data; never serve the
@@ -86,6 +106,18 @@ export function workspaceFilesOptions(query: FilesQuery) {
       },
     ] as const,
     queryFn: () => loadFiles({ data: query }),
+    select: (result): FilesView =>
+      result.status === 'ok'
+        ? {
+            status: 'ok',
+            context: result.context,
+            csrf: result.csrf,
+            files: result.context.files,
+            total: result.context.total,
+            page: result.context.page,
+            limit: result.context.limit,
+          }
+        : result,
   })
 }
 

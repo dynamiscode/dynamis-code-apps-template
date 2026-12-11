@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
+import { createFileRoute, getRouteApi, redirect } from '@tanstack/react-router'
 import { sessionsOptions, revokeSession } from '../../server/sessions'
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { tableFeatures, useTable, type ColumnDef } from '@tanstack/react-table'
 import { useServerFn } from '@tanstack/react-start'
 import type { AccountSession } from '../../server/private-ui-types'
@@ -100,7 +100,7 @@ function SessionsPage() {
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
-  const router = useRouter()
+  const queryClient = useQueryClient()
   const csrf = data.csrf ?? ''
   const now = Date.now()
 
@@ -132,11 +132,11 @@ function SessionsPage() {
         // the cookies); send the browser to sign-in.
         if (result.result.currentSessionRevoked) { window.location.href = LOGIN_RETURN; return }
         setRevoked(true)
-        await router.invalidate()
+        await queryClient.invalidateQueries({ queryKey: ['account-sessions'] })
         return
       }
       setError(result.problem?.code === 'session-unavailable' ? labels.revokeUnavailable : labels.unableRevoke)
-      await router.invalidate()
+      await queryClient.invalidateQueries({ queryKey: ['account-sessions'] })
     } catch {
       setError(labels.unableRevoke)
     }

@@ -5,7 +5,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { useAppForm } from '../../../../lib/app-form'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
 import { z } from 'zod'
-import { keepPreviousData, useQuery, type QueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { mutateDueAction, workspaceDueActionsOptions, type DueActionsFilter, type WorkspaceDueActionsQuery } from '../../../../server/engagement-actions'
 import { submitDueActionForm } from '../../../../server/engagement-actions-form'
 
@@ -147,7 +147,7 @@ function RescheduleForm({ engagementId, version, initialDueDate, actionText, csr
   labels: DueActionLabels
   onSaved: () => void
 }) {
-  const router = useRouter()
+  const queryClient = useQueryClient()
   const [error, setError] = useState<string | null>(null)
   const form = useAppForm({
     defaultValues: { dueDate: initialDueDate },
@@ -161,10 +161,10 @@ function RescheduleForm({ engagementId, version, initialDueDate, actionText, csr
           onSaved()
           return
         }
-        if (outcome.status === 409) { setError(labels.stale); void router.invalidate(); return }
+        if (outcome.status === 409) { setError(labels.stale); void queryClient.invalidateQueries({ queryKey: ['workspace-due-actions', { workspaceId }] }); return }
         if (outcome.status === 422) { setError(labels.invalidDate); return }
         if (outcome.status === 403) { setError(labels.deniedAction); return }
-        if (outcome.status === 404) { setError(labels.notAvailable); void router.invalidate(); return }
+        if (outcome.status === 404) { setError(labels.notAvailable); void queryClient.invalidateQueries({ queryKey: ['workspace-due-actions', { workspaceId }] }); return }
         setError(labels.failure)
       } catch {
         setError(labels.failure)

@@ -1,7 +1,7 @@
 import { alertVariants } from '../../../components/ui/alert'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createFileRoute, getRouteApi, Link, redirect, useRouter } from '@tanstack/react-router'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSelector } from '@tanstack/react-form'
 import { z } from 'zod'
 import { Button, buttonVariants } from '../../../components/ui/button'
@@ -169,6 +169,7 @@ function SchedulingPage() {
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
   const router = useRouter()
+  const queryClient = useQueryClient()
   const errorRef = useRef<HTMLDivElement>(null)
 
   const [busy, setBusy] = useState<string | null>(null)
@@ -254,11 +255,11 @@ function SchedulingPage() {
     if (code === 'booking-outside-hours') { setError(labels.outsideHours); return }
     if (code === 'booking-no-duration') { setError(labels.noDuration); return }
     if (code === 'booking-invalid') { setError(labels.invalidBooking); return }
-    if (code === 'booking-invalid-transition') { setError(labels.invalidTransition); void router.invalidate(); return }
+    if (code === 'booking-invalid-transition') { setError(labels.invalidTransition); void queryClient.invalidateQueries({ queryKey: ['workspace-scheduling', { workspaceId }] }); return }
     if (code === 'scheduling-invalid-zone') { setError(labels.invalidZone); return }
     if (code === 'scheduling-invalid-hours') { setError(labels.invalidHours); return }
     if (code === 'scheduling-invalid') { setError(labels.invalid); return }
-    if (code === 'scheduling-not-found') { setError(labels.notFound); void router.invalidate(); return }
+    if (code === 'scheduling-not-found') { setError(labels.notFound); void queryClient.invalidateQueries({ queryKey: ['workspace-scheduling', { workspaceId }] }); return }
     if (code === 'forbidden' || code === 'workspace-forbidden' || status === 403) { setError(labels.forbidden); return }
     if (status === 401) { void router.invalidate(); return }
     setError(labels.failure)
@@ -271,7 +272,7 @@ function SchedulingPage() {
       const outcome = await action()
       if (outcome.status >= 200 && outcome.status < 300) {
         setNotice(labels.saved)
-        void router.invalidate()
+        void queryClient.invalidateQueries({ queryKey: ['workspace-scheduling', { workspaceId }] })
       } else {
         setNotice(null)
         showProblem(outcome.problem?.code, outcome.status)

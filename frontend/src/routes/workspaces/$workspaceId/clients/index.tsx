@@ -242,6 +242,10 @@ export const Route = createFileRoute('/workspaces/$workspaceId/clients/')({
     // QUERY-17: clients is critical page data, so await (no .catch noop);
     // a failed load propagates to the error boundary as before.
     const clientsOpts = workspaceClientsOptions(clientsQueryFor(workspaceId, deps))
+    // ROUTER-43: start independent ListViews alongside page query; builder
+    // probe below stays sequential on page. Gate(s) below discard it.
+    const savedPromise = loadWorkspaceListViews({ data: { workspaceId, list: 'clients' } })
+    savedPromise.catch(() => {})
     const page = await context.queryClient.query(clientsOpts)
     let builderError = false
     if (page.status === 'ok' && deps.filter_action === 'add') {
@@ -278,7 +282,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/clients/')({
         builderError = true
       }
     }
-    const saved = page.status === 'ok' ? await loadWorkspaceListViews({ data: { workspaceId, list: 'clients' } }) : null
+    const saved = page.status === 'ok' ? await savedPromise : null
     const resolved = resolveDefaultListView(saved, location.searchStr)
     if (resolved.redirectQuery) throw redirect({ href: `/workspaces/${workspaceId}/clients?${resolved.redirectQuery}` })
     return { page, saved: resolved.result, builderError }

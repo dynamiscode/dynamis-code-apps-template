@@ -3,9 +3,9 @@ import { Button } from '../../../../../../components/ui/button'
 import { useEffect, useRef, useState } from 'react'
 import { useSelector } from '@tanstack/react-form'
 import { useAppForm } from '../../../../../../lib/app-form'
-import { createFileRoute, getRouteApi, Link, useRouter } from '@tanstack/react-router'
+import { createFileRoute, getRouteApi, Link } from '@tanstack/react-router'
 import type { ManagementGrants, ManagementRight } from '../../../../../../server/private-ui-types'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { applyManagedGrants, managedGrantsOptions, previewManagedGrants } from '../../../../../../server/managed-grants'
 import { handleManagedControlsForm } from '../../../../../../server/managed-controls-form'
 
@@ -163,7 +163,7 @@ function ManagedGrantsPage() {
     enabled: Number.isInteger(workspaceId) && workspaceId > 0 && Number.isInteger(targetId) && targetId > 0,
   })
   const data = queryData ?? loaderData
-  const router = useRouter()
+  const queryClient = useQueryClient()
 
   const [reviewToken, setReviewToken] = useState<string | null>(null)
   const [impact, setImpact] = useState<ManagementGrants | null>(null)
@@ -184,7 +184,7 @@ function ManagedGrantsPage() {
     setImpact(null)
     if (code === 'grants-stale') {
       setError(labels.stale)
-      void router.invalidate()
+      void queryClient.invalidateQueries({ queryKey: ['managed-grants', { workspaceId, targetId }] })
     } else {
       setError(labels.failed)
     }
@@ -226,7 +226,7 @@ function ManagedGrantsPage() {
       setImpact(null)
       if (outcome.result) {
         setNotice(outcome.result.status === 'pending-approval' ? labels.requested : labels.updated)
-        void router.invalidate()
+        void queryClient.invalidateQueries({ queryKey: ['managed-grants', { workspaceId, targetId }] })
       } else {
         failWith(outcome.problem?.code)
       }

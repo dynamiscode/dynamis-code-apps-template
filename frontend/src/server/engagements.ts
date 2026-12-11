@@ -5,6 +5,7 @@ import type {
   BulkMoveEngagementsRequest,
   BulkMoveEngagementsResult,
   EngagementsContext,
+  EngagementItem,
   Problem,
 } from './private-ui-types'
 import { privateUIFetch, readProblem } from './private-ui'
@@ -62,9 +63,27 @@ export const loadWorkspaceEngagements = createServerFn({ method: 'GET' }).middle
     }
   })
 
-// QUERY-07/14: shared key+fn for loader prefetch and component useQuery.
-// Key carries workspaceId + validated list identity only; the query input
-// holds no session/CSRF/token values (those stay server-side in the fn).
+// QUERY-11: component-facing shape after select. The cache stores the raw
+// load result; select derives this on every read (loader query() and
+// useSuspenseQuery alike), so server and client render the same view.
+// signed-out/denied stay bare discriminants: no EngagementsContext exists
+// for them, so none is fabricated; guards above each use stay as they were.
+export type WorkspaceEngagementsView =
+  | {
+      status: 'ok'
+      context: EngagementsContext
+      csrf: string | null
+      rows: EngagementItem[]
+      total: number
+      page: number
+      limit: number
+    }
+  | { status: 'signed-out' }
+  | { status: 'denied' }
+
+// QUERY-07/14: shared key+fn for loader prefetch and component suspense
+// read. Key carries workspaceId + validated list identity only; the query
+// input holds no session/CSRF/token values (those stay server-side in the fn).
 export function workspaceEngagementsOptions(query: WorkspaceEngagementsQuery) {
   return queryOptions({
     // staleTime 0: loader prefetches carry authorized data; never serve the
@@ -83,6 +102,18 @@ export function workspaceEngagementsOptions(query: WorkspaceEngagementsQuery) {
       },
     ] as const,
     queryFn: () => loadWorkspaceEngagements({ data: query }),
+    select: (result): WorkspaceEngagementsView =>
+      result.status === 'ok'
+        ? {
+            status: 'ok',
+            context: result.engagements,
+            csrf: result.csrf,
+            rows: result.engagements.engagements,
+            total: result.engagements.total,
+            page: result.engagements.page,
+            limit: result.engagements.limit,
+          }
+        : result,
   })
 }
 

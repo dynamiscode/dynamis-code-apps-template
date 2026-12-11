@@ -5,8 +5,8 @@ import { Button } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
 import { useAppForm } from '../../../../lib/app-form'
 import { useRef, useState } from 'react'
-import { createFileRoute, getRouteApi, Link, useRouter } from '@tanstack/react-router'
-import { useQuery, type QueryClient } from '@tanstack/react-query'
+import { createFileRoute, getRouteApi, Link } from '@tanstack/react-router'
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import {
   createWorkspaceMemberToken,
   workspaceMemberTokensOptions,
@@ -132,7 +132,7 @@ function MemberTokensPage() {
     workspaceMemberTokensOptions({ workspaceId: Number(params.workspaceId), memberId: search.member_id }),
   )
   const data = queryData ?? loaderData
-  const router = useRouter()
+  const queryClient = useQueryClient()
   const [secret, setSecret] = useState<string | null>(null)
   const [savedKind, setSavedKind] = useState<'saved' | 'processed' | null>(null)
   const [actionError, setActionError] = useState<{ action: MemberTokenAction; text: string } | null>(
@@ -191,7 +191,7 @@ function MemberTokensPage() {
       setActionError(null)
       if (result.result?.secret) setSecret(result.result.secret)
       setSavedKind(ctx?.blind ? 'processed' : 'saved')
-      await router.invalidate()
+      await queryClient.invalidateQueries({ queryKey: ['workspace-member-tokens', { workspaceId: Number(params.workspaceId), memberId: search.member_id }] })
     } catch {
       showError(action, actionErrorText(action))
     }

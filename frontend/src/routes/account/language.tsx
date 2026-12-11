@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useSelector } from '@tanstack/react-form'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { accountOptions, updateAccountLocale } from '../../server/account'
 import { useAppForm } from '../../lib/app-form'
 import { Alert } from '../../components/ui/alert'
@@ -62,6 +62,7 @@ function LanguagePage() {
   const effective: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[effective]
   const router = useRouter()
+  const queryClient = useQueryClient()
 
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
@@ -84,6 +85,7 @@ function LanguagePage() {
           return
         }
         setSaved(true)
+        await queryClient.invalidateQueries({ queryKey: ['account'] })
         await router.invalidate()
       } catch {
         setError(labels.unable)

@@ -3,9 +3,9 @@ import { Checkbox } from '../../../../../components/ui/checkbox'
 import { Button, buttonVariants } from '../../../../../components/ui/button'
 import { Input } from '../../../../../components/ui/input'
 import { useEffect, useRef, useState } from 'react'
-import { Link, createFileRoute, getRouteApi, useRouter } from '@tanstack/react-router'
+import { Link, createFileRoute, getRouteApi } from '@tanstack/react-router'
 import { useSelector } from '@tanstack/react-form'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAppForm } from '../../../../../lib/app-form'
 import { applyRoleChange, previewRoleChange, roleDetailOptions } from '../../../../../server/role-detail'
 import type {
@@ -189,7 +189,7 @@ function RoleDetailPage() {
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
-  const router = useRouter()
+  const queryClient = useQueryClient()
 
   const context: RoleDetailContext | null = data.status === 'ok' ? data.context : null
   const isCreate = context?.roleId === 'new'
@@ -337,7 +337,7 @@ function RoleDetailPage() {
         setErrorKind(kind2)
         if (kind2 === 'stale') {
           setImpact(null)
-          await router.invalidate()
+          await queryClient.invalidateQueries({ queryKey: ['role-detail', { workspaceId: workspaceIdNum, roleId: params.roleId }] })
         }
         return
       }
@@ -373,7 +373,7 @@ function RoleDetailPage() {
         if (kind2 === 'stale') {
           setImpact(null)
           setConfirm(false)
-          await router.invalidate()
+          await queryClient.invalidateQueries({ queryKey: ['role-detail', { workspaceId: workspaceIdNum, roleId: params.roleId }] })
         }
         return
       }
@@ -385,7 +385,7 @@ function RoleDetailPage() {
         setImpactSearch('')
         setImpactPage(1)
         setSaved(true)
-        await router.invalidate()
+        await queryClient.invalidateQueries({ queryKey: ['role-detail', { workspaceId: workspaceIdNum, roleId: params.roleId }] })
       } else {
         allowExit.current = true
         window.location.assign(`${base}/settings/roles`)

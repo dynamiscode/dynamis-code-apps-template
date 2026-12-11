@@ -175,10 +175,12 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/members'
     const workspaceId = Number(params.workspaceId)
     // QUERY-17: members is critical page data, so await (no .catch noop);
     // a failed load propagates to the error boundary as before.
+    // ROUTER-43: start independent ListViews alongside page query; gate
+    // below (ok/!blind) discards it.
+    const savedPromise = loadWorkspaceListViews({ data: { workspaceId, list: 'members' } })
+    savedPromise.catch(() => {})
     const page = await context.queryClient.query(workspaceMembersOptions(membersQueryFor(workspaceId, deps)))
-    const saved = page.status === 'ok' && !page.members.blind
-      ? await loadWorkspaceListViews({ data: { workspaceId, list: 'members' } })
-      : null
+    const saved = page.status === 'ok' && !page.members.blind ? await savedPromise : null
     const resolved = resolveDefaultListView(saved, location.searchStr)
     if (resolved.redirectQuery) throw redirect({ href: `/workspaces/${workspaceId}/settings/members?${resolved.redirectQuery}` })
     return { page, saved: resolved.result }

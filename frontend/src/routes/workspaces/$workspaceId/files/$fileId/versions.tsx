@@ -1,11 +1,11 @@
 import { Alert } from '../../../../../components/ui/alert'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { createFileRoute, getRouteApi, Link, notFound, redirect, useRouter } from '@tanstack/react-router'
+import { createFileRoute, getRouteApi, Link, notFound, redirect } from '@tanstack/react-router'
 import { Button, buttonVariants } from '../../../../../components/ui/button'
 import { handleFileNativePost } from '../../../../../server/file-native'
 import { Input } from '../../../../../components/ui/input'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   acknowledgeFileUpload,
   cancelFileUpload,
@@ -132,7 +132,7 @@ function FileVersionsPage() {
   // Loader already throws on signed-out/not-found; a client refetch that
   // returns either keeps the loader page instead of widening past it.
   const data = queryData && queryData.status !== 'signed-out' && queryData.status !== 'not-found' ? queryData : loaderData
-  const router = useRouter()
+  const queryClient = useQueryClient()
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
@@ -210,7 +210,7 @@ function FileVersionsPage() {
       if (outcome.status === 200 && outcome.result) {
         setNotice(labels.success)
         form.reset()
-        await router.invalidate()
+        await queryClient.invalidateQueries({ queryKey: ['file-versions', { workspaceId: workspaceIdNum, fileId: params.fileId }] })
         return
       }
       setError(uploadError(outcome.problem?.code))
@@ -237,7 +237,7 @@ function FileVersionsPage() {
         setError(uploadError(outcome.problem?.code))
         return
       }
-      await router.invalidate()
+      await queryClient.invalidateQueries({ queryKey: ['file-versions', { workspaceId: workspaceIdNum, fileId: params.fileId }] })
     } catch {
       setError(labels.unknown)
     } finally {

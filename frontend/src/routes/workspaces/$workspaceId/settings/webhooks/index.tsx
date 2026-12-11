@@ -5,7 +5,7 @@ import { Button, buttonVariants } from '../../../../../components/ui/button'
 import { Input } from '../../../../../components/ui/input'
 import { useEffect, useRef, useState } from 'react'
 import { useForm, useSelector } from '@tanstack/react-form'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
 import {
   createWorkspaceWebhook,
@@ -137,6 +137,7 @@ function WorkspaceWebhooksPage() {
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
   const router = useRouter()
+  const queryClient = useQueryClient()
   const errorRef = useRef<HTMLDivElement>(null)
   const secretRef = useRef<HTMLInputElement>(null)
 
@@ -184,7 +185,7 @@ function WorkspaceWebhooksPage() {
           if (code === 'webhook-token-invalid') { setError(labels.checkFields); return { fields: { tokenId: labels.tokenInvalid } } }
           if (code === 'webhook-secret-key-missing') setError(labels.secretKeyMissing)
           else if (code === 'webhook-limit-reached') setError(labels.limitReached)
-          else if (code === 'webhook-not-found') { setError(labels.notFound); void router.invalidate() }
+          else if (code === 'webhook-not-found') { setError(labels.notFound); void queryClient.invalidateQueries({ queryKey: ['workspace-webhooks', { workspaceId }] }) }
           else if (outcome.status === 401) void router.invalidate()
           else setError(labels.failure)
           return undefined
@@ -204,7 +205,7 @@ function WorkspaceWebhooksPage() {
       form.setFieldValue('url', '')
       form.setFieldValue('tokenId', '')
       form.setFieldValue('events', [])
-      await router.invalidate()
+      await queryClient.invalidateQueries({ queryKey: ['workspace-webhooks', { workspaceId }] })
     },
   })
   const creating = useSelector(form.store, (state) => state.isSubmitting)
@@ -240,7 +241,7 @@ function WorkspaceWebhooksPage() {
     if (code === 'webhook-token-invalid') { setFields({ tokenId: labels.tokenInvalid }); setError(labels.checkFields); return }
     if (code === 'webhook-secret-key-missing') { setError(labels.secretKeyMissing); return }
     if (code === 'webhook-limit-reached') { setError(labels.limitReached); return }
-    if (code === 'webhook-not-found') { setError(labels.notFound); void router.invalidate(); return }
+    if (code === 'webhook-not-found') { setError(labels.notFound); void queryClient.invalidateQueries({ queryKey: ['workspace-webhooks', { workspaceId }] }); return }
     if (status === 401) { void router.invalidate(); return }
     setError(labels.failure)
   }
@@ -251,7 +252,7 @@ function WorkspaceWebhooksPage() {
       const outcome = await rotateWorkspaceWebhookSecret({ data: { workspaceId, webhookId: item.id, csrf } })
       if (outcome.status === 200 && outcome.result) {
         setSecret(outcome.result.secret)
-        await router.invalidate()
+        await queryClient.invalidateQueries({ queryKey: ['workspace-webhooks', { workspaceId }] })
       } else if (outcome.problem) {
         showProblem(outcome.problem.code, outcome.status)
       } else {
@@ -269,7 +270,7 @@ function WorkspaceWebhooksPage() {
     try {
       const outcome = await deleteWorkspaceWebhook({ data: { workspaceId, webhookId: item.id, confirm: true, csrf } })
       if (outcome.status === 200 && outcome.result) {
-        await router.invalidate()
+        await queryClient.invalidateQueries({ queryKey: ['workspace-webhooks', { workspaceId }] })
       } else if (outcome.problem) {
         if (outcome.problem.code === 'webhook-delete-confirmation-required') {
           setError(labels.deleteConfirmationRequired)

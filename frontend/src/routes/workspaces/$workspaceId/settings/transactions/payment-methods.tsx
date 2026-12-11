@@ -3,7 +3,7 @@ import { busyFormOptions, useAppForm } from '../../../../../lib/app-form'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   checkWorkspacePaymentMethod,
   saveWorkspacePaymentMethod,
@@ -97,6 +97,7 @@ function WorkspacePaymentMethodsPage() {
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
   const router = useRouter()
+  const queryClient = useQueryClient()
   const errorRef = useRef<HTMLDivElement>(null)
 
   const [busy, setBusy] = useState<string | null>(null)
@@ -120,7 +121,7 @@ function WorkspacePaymentMethodsPage() {
         if ((outcome.status === 200 || outcome.status === 201) && outcome.result) {
           createForm.setFieldValue('name', '')
           setSaved(true)
-          await router.invalidate()
+          await queryClient.invalidateQueries({ queryKey: ['workspace-payment-methods', { workspaceId }] })
         } else if (outcome.problem) {
           showProblem(outcome.problem.code, outcome.status, '')
         } else {
@@ -170,7 +171,7 @@ function WorkspacePaymentMethodsPage() {
       })
       if (outcome.status === 200 && outcome.result) {
         setSaved(true)
-        await router.invalidate()
+        await queryClient.invalidateQueries({ queryKey: ['workspace-payment-methods', { workspaceId }] })
       } else if (outcome.problem) {
         showProblem(outcome.problem.code, outcome.status, method.id)
       } else {

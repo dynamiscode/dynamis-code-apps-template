@@ -4,8 +4,8 @@ import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { createFileRoute, getRouteApi, redirect } from '@tanstack/react-router'
 import { z } from 'zod'
-import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
-import { uploadFile, workspaceFilesOptions, type FilesQuery } from '../../../../server/files'
+import { useSuspenseQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { uploadFile, workspaceFilesOptions, type FilesQuery, type FilesView } from '../../../../server/files'
 import { acknowledgeFileUpload, cancelFileUpload } from '../../../../server/file-versions'
 import { loadWorkspaceListViews, resolveDefaultListView } from '../../../../server/list-views'
 import { ListViewSwitcher } from '../../../../components/ListViewSwitcher'
@@ -175,6 +175,35 @@ function filesQueryFor(workspaceId: number, search: FilesSearch): FilesQuery {
 
 const rootApi = getRouteApi('__root__')
 
+// ROUTER-16 (transactions/clients pattern): rendered inside the root
+// shell/layout, so chrome survives while this leaf suspends on a
+// search-key change or its loader fails — the root boundary would drop
+// the shell.
+function RoutePending() {
+  return (
+    <div aria-busy="true" className="mx-auto max-w-xl p-6">
+      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <span className="sr-only">Loading…</span>
+    </div>
+  )
+}
+
+function RouteError({ error, reset }: { error: unknown; reset?: () => void }) {
+  const message = error instanceof Error && error.message ? error.message : 'Unable to load this page. Please try again.'
+  return (
+    <div role="alert" className="mx-auto max-w-xl p-6">
+      <h1 className="text-2xl font-bold">Something went wrong</h1>
+      <p className="mt-2">{message}</p>
+      {reset ? (
+        <button type="button" className={`mt-4 ${buttonVariants()}`} onClick={reset}>
+          Try again
+        </button>
+      ) : null}
+    </div>
+  )
+}
+
 export const Route = createFileRoute('/workspaces/$workspaceId/files/')({
   head: () => ({ meta: [{ title: 'Files' }] }),
   validateSearch: filesSearchSchema,
@@ -183,19 +212,25 @@ export const Route = createFileRoute('/workspaces/$workspaceId/files/')({
     const workspaceId = Number(params.workspaceId)
     const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/files`
     if (!Number.isInteger(workspaceId) || workspaceId <= 0) return { page: { status: 'denied' as const }, saved: null }
-    // QUERY-17: files is critical page data, so await (no .catch noop);
-    // a failed load propagates to the error boundary as before.
+    // QUERY-10/17: mandatory awaited query() prefetch (no .catch noop);
+    // files is critical page data and a failed load propagates to the
+    // error boundary as before. The suspense read in the component
+    // resolves synchronously from this entry on SSR and client nav alike.
+    // ROUTER-43: start independent ListViews alongside page query; gates
+    // below (signed-out, ok/canRead) discard it.
+    const savedPromise = loadWorkspaceListViews({ data: { workspaceId, list: 'files' } })
+    savedPromise.catch(() => {})
     const page = await context.queryClient.query(workspaceFilesOptions(filesQueryFor(workspaceId, deps)))
     if (page.status === 'signed-out') {
       throw redirect({ href: `/login?return_to=${encodeURIComponent(returnTo)}` })
     }
-    const saved = page.status === 'ok' && page.context.canRead
-      ? await loadWorkspaceListViews({ data: { workspaceId, list: 'files' } })
-      : null
+    const saved = page.status === 'ok' && page.context.canRead ? await savedPromise : null
     const resolved = resolveDefaultListView(saved, location.searchStr)
     if (resolved.redirectQuery) throw redirect({ href: `${returnTo}?${resolved.redirectQuery}` })
     return { page, saved: resolved.result }
   },
+  pendingComponent: RoutePending,
+  errorComponent: RouteError,
   component: FilesPage,
 })
 
@@ -247,20 +282,54 @@ function columnFiltersFromSearch(search: FilesSearch): ColumnFilter[] {
 
 
 
+function FilesStatusView({ data }: { data: FilesView }) {
+  const rootData = rootApi.useLoaderData()
+  const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
+  const labels = LABELS[locale]
+  const notFound = data.status === 'not-found'
+  return (
+    <main role="alert">
+      <h1 className="text-2xl font-bold">{notFound ? labels.notFound : labels.denied}</h1>
+      <p className="mt-2">{notFound ? labels.notFoundBody : labels.deniedBody}</p>
+    </main>
+  )
+}
+
 function FilesPage() {
-  const search: FilesSearch = Route.useSearch()
-  const { page: loaderPage, saved } = Route.useLoaderData()
+  const { page: loaderPage } = Route.useLoaderData()
   const params = Route.useParams()
-  // QUERY-08 (this route): same options the loader prefetched, so the
-  // dehydrated cache entry renders identically; loader page is only the
-  // pre-hydration fallback. Search params stay the source of truth above.
-  // Invalid workspace ids never fetch (loader returns denied pre-fetch).
   const workspaceIdNum = Number(params.workspaceId)
-  const { data: queryPage } = useQuery({
-    ...workspaceFilesOptions(filesQueryFor(workspaceIdNum, search)),
-    enabled: Number.isInteger(workspaceIdNum) && workspaceIdNum > 0,
-  })
-  const data = queryPage ?? loaderPage
+  // QUERY-10 (audit pattern): useSuspenseQuery has no `enabled`, so the
+  // invalid-id case (never prefetched by the loader) branches to the
+  // loader-provided denied view here instead of querying. Valid ids
+  // render via FilesContent, whose options the loader already
+  // prefetched through queryClient.query.
+  if (!Number.isInteger(workspaceIdNum) || workspaceIdNum <= 0) {
+    return <FilesStatusView data={loaderPage} />
+  }
+  return <FilesContent workspaceIdNum={workspaceIdNum} />
+}
+
+function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
+  const search: FilesSearch = Route.useSearch()
+  const { saved } = Route.useLoaderData()
+  const params = Route.useParams()
+  // QUERY-10: useSuspenseQuery over the same options the loader prefetched
+  // via queryClient.query (mandatory, awaited). Hydration-safe by
+  // construction: on SSR the loader await fills the dehydrated entry before
+  // hydration, and on client navigation the loader awaits the same key
+  // before this component commits — so the suspense read resolves
+  // synchronously in both paths and never suspends cold (no mismatch, no
+  // loader-page fallback needed; the old useQuery + loaderPage fallback
+  // is dropped). Suspend-on-keychange can only occur if the cache entry
+  // is absent at commit (e.g. evicted), which the route pendingComponent
+  // above covers inside the shell. signed-out/denied/not-found arrive as
+  // resolved values, not throws, so the branches below render them
+  // unchanged; only a failed load throws, to RouteError/the loader await.
+  // Search params stay the source of truth above.
+  const { data } = useSuspenseQuery(
+    workspaceFilesOptions(filesQueryFor(workspaceIdNum, search)),
+  )
   const queryClient = useQueryClient()
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
@@ -329,9 +398,9 @@ function FilesPage() {
   const seededColumnFilters = columnFiltersFromSearch(search)
   const seededPagination: PaginationState = {
     pageIndex:
-      data.status === 'ok' ? Math.max(0, data.context.page - 1) : Math.max(0, (search.page ?? 1) - 1),
+      data.status === 'ok' ? Math.max(0, data.page - 1) : Math.max(0, (search.page ?? 1) - 1),
     // Go limit is 1..100 (default 50); no Infinity/"all rows" spelling here.
-    pageSize: search.limit ?? (data.status === 'ok' ? data.context.limit : 50),
+    pageSize: search.limit ?? (data.status === 'ok' ? data.limit : 50),
   }
   // State is seeded from URL search and synced back to the same params.
   // Native <a> sort/pagination links and GET filter forms stay primary
@@ -341,8 +410,8 @@ function FilesPage() {
   }
   const table = useServerTable({
     columns: tableColumns,
-    data: data.status === 'ok' ? data.context.files : [],
-    rowCount: data.status === 'ok' ? data.context.total : 0,
+    data: data.status === 'ok' ? data.files : [],
+    rowCount: data.status === 'ok' ? data.total : 0,
     sorting: seededSorting,
     columnFilters: seededColumnFilters,
     globalFilter: search.q || undefined,
@@ -383,15 +452,9 @@ function FilesPage() {
 
 
   // 'signed-out' cannot arrive here from the loader (it redirects), but a
-  // client refetch can surface it via useQuery; fail closed to denied copy.
+  // client refetch can surface it; fail closed to denied copy.
   if (data.status !== 'ok') {
-    const notFound = data.status === 'not-found'
-    return (
-      <main role="alert">
-        <h1 className="text-2xl font-bold">{notFound ? labels.notFound : labels.denied}</h1>
-        <p className="mt-2">{notFound ? labels.notFoundBody : labels.deniedBody}</p>
-      </main>
-    )
+    return <FilesStatusView data={data} />
   }
 
   const context = data.context

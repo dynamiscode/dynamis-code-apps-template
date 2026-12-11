@@ -1,9 +1,9 @@
 import { Button, buttonVariants } from '../../../../components/ui/button'
 import { useRef, useState } from 'react'
 import { useAppForm } from '../../../../lib/app-form'
-import { createFileRoute, getRouteApi, Link, notFound, redirect, useRouter } from '@tanstack/react-router'
+import { createFileRoute, getRouteApi, Link, notFound, redirect } from '@tanstack/react-router'
 import { z } from 'zod'
-import { useQuery, type QueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { engagementDetailOptions, handleEngagementDetailPost, mutateEngagementDetail } from '../../../../server/engagement-detail'
 import { EngagementNotesDisplay, EngagementNotesInput } from '../../../../components/engagement-notes'
 
@@ -62,7 +62,7 @@ function EngagementDetailPage() {
     engagementDetailOptions({ workspaceId: Number(params.workspaceId), engagementId: params.engagementId, activityPage: search.activity_page, agreementPage: search.agreement_page }),
   )
   const data = queryData?.status === 'ok' ? queryData : loaderData
-  const router = useRouter()
+  const queryClient = useQueryClient()
   const [error, setError] = useState('')
   const [saved, setSaved] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -78,7 +78,7 @@ function EngagementDetailPage() {
     setBusy(true); setError(''); setSaved(false)
     try {
       const outcome = await mutateEngagementDetail({ data: { workspaceId: Number(params.workspaceId), engagementId: params.engagementId, csrf, mutation } })
-      if (outcome.status >= 200 && outcome.status < 300) { setSaved(true); await router.invalidate() }
+      if (outcome.status >= 200 && outcome.status < 300) { setSaved(true); await queryClient.invalidateQueries({ queryKey: ['engagement-detail', { workspaceId: Number(params.workspaceId), engagementId: params.engagementId }] }) }
       else if (outcome.status === 409) setError(t('This record changed. Your draft was not saved. Reload and review the current values before trying again.', 'Este registro cambió. No se guardó el borrador. Recarga y revisa los valores actuales antes de volver a intentarlo.'))
       else setError(outcome.problem?.detail ?? t('Unable to save. Check your entries and try again.', 'No se pudo guardar. Revisa los datos e inténtalo de nuevo.'))
     } catch { setError(t('Unable to save. Try again.', 'No se pudo guardar. Inténtalo de nuevo.')) }
@@ -121,7 +121,7 @@ function EngagementDetailPage() {
     <p><Link className="underline underline-offset-2" to="/workspaces/$workspaceId/clients/$clientId" params={{ workspaceId: params.workspaceId, clientId: String(item.clientId) }}>{item.clientName}</Link></p>
     <h1>{item.name}</h1>
     {saved && <p role="status">{t('Engagement saved.', 'Gestión guardada.')}</p>}
-    {error && <div role="alert"><p>{error}</p><Button variant="secondary" type="button" onClick={() => router.invalidate()}>{t('Reload current values', 'Recargar valores actuales')}</Button></div>}
+    {error && <div role="alert"><p>{error}</p><Button variant="secondary" type="button" onClick={() => void queryClient.invalidateQueries({ queryKey: ['engagement-detail', { workspaceId: Number(params.workspaceId), engagementId: params.engagementId }] })}>{t('Reload current values', 'Recargar valores actuales')}</Button></div>}
     {context.canUpdate && <details><summary>{t('Edit name', 'Editar nombre')}</summary><form method="post" onSubmit={(event) => { event.preventDefault(); void nameForm.handleSubmit() }}><nameForm.AppField name="name">{(field) => <field.TextField label={t('Name', 'Nombre')} maxLength={200} required />}</nameForm.AppField>{button(t('Save', 'Guardar'))}</form></details>}
     <section><h2>{t('Next action', 'Próxima acción')}</h2><p className="break-words">{item.nextAction.text || t('No next action', 'Sin próxima acción')} {item.nextAction.dueDate}</p>{item.nextAction.text && <p>{t('Owner', 'Responsable')}: {member(item.nextAction.ownerId)}</p>}
       {context.canUpdate && <details><summary>{t('Edit next action', 'Editar próxima acción')}</summary><form method="post" onSubmit={(event) => { event.preventDefault(); void nextActionForm.handleSubmit() }}><nextActionForm.AppField name="text">{(field) => <field.TextField label={t('Action', 'Acción')} maxLength={5000} />}</nextActionForm.AppField><nextActionForm.AppField name="dueDate">{(field) => <field.TextField label={t('Due date', 'Fecha límite')} type="date" />}</nextActionForm.AppField><nextActionForm.AppField name="ownerId">{(field) => <field.NativeSelectField label={t('Owner', 'Responsable')}>{members}</field.NativeSelectField>}</nextActionForm.AppField>{button(t('Save action', 'Guardar acción'))}</form></details>}

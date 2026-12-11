@@ -15,7 +15,7 @@ import type { Problem, SecurityPasskey, TOTPEnrollment } from '../../server/priv
 import { handleSecurityForm } from '../../server/security-form'
 import { Button } from '../../components/ui/button'
 import { Alert } from '../../components/ui/alert'
-import { useAppForm } from '../../lib/app-form'
+import { busyFormOptions, useAppForm } from '../../lib/app-form'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 
 type Locale = 'en' | 'es'
@@ -197,9 +197,16 @@ function SecurityPage() {
     }
   }
 
-  const passkeyForm = useAppForm({
+  // busyFormOptions set/clear goes through this so a blocked concurrent
+  // submit cannot overwrite or clear the in-flight action's busy key;
+  // runBusy inside each form still owns the ref guard, error clearing,
+  // and generic-error catch.
+  const setBusyKey = (key: string | null) => { if (!busyRef.current) setBusy(key as BusyAction | null) }
+
+  const passkeyForm = useAppForm(busyFormOptions({
+    busyKey: 'passkey-start', setBusy: setBusyKey,
     defaultValues: { password: '' },
-    onSubmit: async ({ value }) => {
+    onSubmit: async (value) => {
       if (busyRef.current) return
       await runBusy('passkey-start', async () => {
         const started = await startPasskeyEnrollment({ data: { password: value.password, csrf } })
@@ -261,7 +268,7 @@ function SecurityPage() {
         if (!result.problem) passkeyForm.setFieldValue('password', '')
       })
     },
-  })
+  }))
 
   function handleComplete(result: CompleteTOTPResult | CompletePasskeyResult) {
     if (result.problem || !result.data) {
@@ -273,9 +280,10 @@ function SecurityPage() {
     void queryClient.invalidateQueries({ queryKey: ['account-security'] })
   }
 
-  const totpStartForm = useAppForm({
+  const totpStartForm = useAppForm(busyFormOptions({
+    busyKey: 'totp-start', setBusy: setBusyKey,
     defaultValues: { password: '' },
-    onSubmit: async ({ value }) => {
+    onSubmit: async (value) => {
       if (busyRef.current) return
       await runBusy('totp-start', async () => {
         const result = await startTOTPEnrollment({ data: { password: value.password, csrf } })
@@ -289,11 +297,12 @@ function SecurityPage() {
         totpStartForm.setFieldValue('password', '')
       })
     },
-  })
+  }))
 
-  const totpCompleteForm = useAppForm({
+  const totpCompleteForm = useAppForm(busyFormOptions({
+    busyKey: 'totp-complete', setBusy: setBusyKey,
     defaultValues: { code: '' },
-    onSubmit: async ({ value }) => {
+    onSubmit: async (value) => {
       if (busyRef.current || !enrollment) return
       await runBusy('totp-complete', async () => {
         const result = await completeTOTPEnrollment({
@@ -306,11 +315,12 @@ function SecurityPage() {
         }
       })
     },
-  })
+  }))
 
-  const totpRemoveForm = useAppForm({
+  const totpRemoveForm = useAppForm(busyFormOptions({
+    busyKey: 'totp-remove', setBusy: setBusyKey,
     defaultValues: { password: '', confirm: false },
-    onSubmit: async ({ value }) => {
+    onSubmit: async (value) => {
       if (busyRef.current) return
       if (!value.confirm) {
         setError(labels.confirmationRequired!)
@@ -327,7 +337,7 @@ function SecurityPage() {
         window.location.href = '/login'
       })
     },
-  })
+  }))
 
   function onRemovePasskey(passkeyId: string, password: string, confirm: boolean) {
     if (busyRef.current) return

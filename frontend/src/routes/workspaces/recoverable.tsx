@@ -1,7 +1,7 @@
 import { Alert } from '../../components/ui/alert'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, getRouteApi, Link, redirect, useRouter } from '@tanstack/react-router'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { recoverableWorkspacesOptions, restoreRecoverableWorkspace } from '../../server/recoverable-workspaces'
 import type { RecoverableWorkspace } from '../../server/private-ui-types'
 import { Button, buttonVariants } from '../../components/ui/button'
@@ -76,6 +76,7 @@ function RecoverablePage() {
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
   const router = useRouter()
+  const queryClient = useQueryClient()
   const csrf = data.csrf ?? ''
 
   const [confirmingID, setConfirmingID] = useState<number | null>(null)
@@ -106,12 +107,13 @@ function RecoverablePage() {
       if (result.result) {
         setConfirmingID(null)
         setRestored({ id: workspace.workspaceId, name: workspace.workspaceName })
+        await queryClient.invalidateQueries({ queryKey: ['recoverable-workspaces'] })
         await router.invalidate()
         return
       }
       setError(result.problem?.code === 'workspace-recovery-unavailable' ? labels.restoreUnavailable : labels.restoreFailed)
       setConfirmingID(null)
-      await router.invalidate()
+      await queryClient.invalidateQueries({ queryKey: ['recoverable-workspaces'] })
     } catch {
       setError(labels.restoreFailed)
       setConfirmingID(null)

@@ -7,7 +7,7 @@ import { useState } from 'react'
 import { useAppForm } from '../../../../lib/app-form'
 import { createFileRoute, getRouteApi, Link } from '@tanstack/react-router'
 import { z } from 'zod'
-import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { useSuspenseQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import {
   columnFilteringFeature,
   globalFilteringFeature,
@@ -151,16 +151,49 @@ function engagementsQueryFor(workspaceId: number, search: EngagementsSearch): Wo
 
 const rootApi = getRouteApi('__root__')
 
+// ROUTER-16 (clients/transactions pattern): rendered inside the root
+// shell/layout, so chrome survives while this leaf suspends on a
+// search-key change or its loader fails — the root boundary would drop
+// the shell.
+function RoutePending() {
+  return (
+    <div aria-busy="true" className="mx-auto max-w-xl p-6">
+      <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
+      <span className="sr-only">Loading…</span>
+    </div>
+  )
+}
+
+function RouteError({ error, reset }: { error: unknown; reset?: () => void }) {
+  const message = error instanceof Error && error.message ? error.message : 'Unable to load this page. Please try again.'
+  return (
+    <div role="alert" className="mx-auto max-w-xl p-6">
+      <h1 className="text-2xl font-bold">Something went wrong</h1>
+      <p className="mt-2">{message}</p>
+      {reset ? (
+        <button type="button" className={`mt-4 ${buttonVariants()}`} onClick={reset}>
+          Try again
+        </button>
+      ) : null}
+    </div>
+  )
+}
+
 export const Route = createFileRoute('/workspaces/$workspaceId/engagements/')({
   validateSearch: engagementsSearchSchema,
   loaderDeps: ({ search }: { search: EngagementsSearch }) => search,
   loader: async ({ params, deps, context }: { params: { workspaceId: string }; deps: EngagementsSearch; context: { queryClient: QueryClient } }) => {
-    // QUERY-17: engagements is critical page data, so await (no .catch noop);
-    // a failed load propagates to the error boundary as before.
+    // QUERY-10/17: mandatory awaited query() prefetch (no .catch noop);
+    // engagements is critical page data and a failed load propagates to
+    // the error boundary as before. The suspense read in the component
+    // resolves synchronously from this entry on SSR and client nav alike.
     return context.queryClient.query(
       workspaceEngagementsOptions(engagementsQueryFor(Number(params.workspaceId), deps)),
     )
   },
+  pendingComponent: RoutePending,
+  errorComponent: RouteError,
   component: WorkspaceEngagementsPage,
 })
 
@@ -230,23 +263,31 @@ type EngagementsTableFeatures = typeof engagementsTableFeatures
 
 function WorkspaceEngagementsPage() {
   const search: EngagementsSearch = Route.useSearch()
-  const loaderData = Route.useLoaderData()
   const rootData = rootApi.useLoaderData()
   const { workspaceId: routeWorkspaceId } = Route.useParams()
-  // QUERY-08 (this route): same options the loader prefetched, so the
-  // dehydrated cache entry renders identically; loader data is only the
-  // pre-hydration fallback. Search params stay the source of truth above.
-  const { data: queryData } = useQuery(
+  // QUERY-10: useSuspenseQuery over the same options the loader prefetched
+  // via queryClient.query (mandatory, awaited). Hydration-safe by
+  // construction: on SSR the loader await fills the dehydrated entry before
+  // hydration, and on client navigation the loader awaits the same key
+  // before this component commits — so the suspense read resolves
+  // synchronously in both paths and never suspends cold (no mismatch, no
+  // loader-page fallback needed; the old useQuery + loaderData fallback
+  // is dropped). Suspend-on-keychange can only occur if the cache entry
+  // is absent at commit (e.g. evicted), which the route pendingComponent
+  // above covers inside the shell. signed-out/denied arrive as resolved
+  // values, not throws, so the branches below render them unchanged;
+  // only a failed load throws, to RouteError/the loader await. Search
+  // params stay the source of truth above.
+  const { data } = useSuspenseQuery(
     workspaceEngagementsOptions(engagementsQueryFor(Number(routeWorkspaceId), search)),
   )
-  const data = queryData ?? loaderData
   const queryClient = useQueryClient()
   const locale: Locale = rootData?.shell?.user?.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
   const [rowSelection, setRowSelection] = useState<RowSelectionState>({})
   const [moveError, setMoveError] = useState<string | null>(null)
   const navigate = Route.useNavigate()
-  const okContext = data.status === 'ok' ? data.engagements : null
+  const okContext = data.status === 'ok' ? data.context : null
   const stageName = (id: string) => okContext?.stages.find((s) => s.id === id)?.name ?? ''
   const assigneeName = (id: string) =>
     id === 'unassigned' ? labels.unassigned : (okContext?.members.find((m) => m.id === id)?.email ?? id)
@@ -416,7 +457,7 @@ function WorkspaceEngagementsPage() {
     )
   }
 
-  const context = data.engagements
+  const context = data.context
   const csrfToken = data.csrf
   const workspaceId = context.workspaceId
   const base = `/workspaces/${workspaceId}`

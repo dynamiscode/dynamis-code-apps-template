@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { accountOptions, updateAccountProfile, updateNotificationPreference } from '../../server/account'
 import { getCookies } from '@tanstack/react-start/server'
 import { privateUIFetch, publicOrigin, readProblem, csrfCookieName, sessionCookieName } from '../../server/private-ui'
@@ -94,6 +94,7 @@ function AccountPage() {
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
   const router = useRouter()
+  const queryClient = useQueryClient()
   const user = data.account.user
 
   const initialPrefs = (): Record<NotificationType, boolean> => {
@@ -139,6 +140,7 @@ function AccountPage() {
           profileForm.setFieldValue('theme', result.user.theme === 'light' || result.user.theme === 'dark' ? result.user.theme : 'system')
           profileForm.setFieldValue('locale', result.user.locale === 'es' || result.user.locale === 'en' ? result.user.locale : '')
           setSaved(true)
+          await queryClient.invalidateQueries({ queryKey: ['account'] })
           await router.invalidate()
           return
         }
@@ -167,12 +169,12 @@ function AccountPage() {
           if (result.status === 401) { window.location.href = '/login?return_to=%2Faccount'; return }
           if (!result.problem && result.status < 400) continue
           setNotifError(result.problem?.code === 'notification-preference-invalid' ? labels.notificationInvalid : labels.unableNotifications)
-          await router.invalidate()
+          await queryClient.invalidateQueries({ queryKey: ['account'] })
           return
         }
         setSavedPrefs({ ...value })
         setNotifSaved(true)
-        await router.invalidate()
+        await queryClient.invalidateQueries({ queryKey: ['account'] })
       } catch {
         setNotifError(labels.unableNotifications)
       }

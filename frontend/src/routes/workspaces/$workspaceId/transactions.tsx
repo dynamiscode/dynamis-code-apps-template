@@ -307,10 +307,12 @@ export const Route = createFileRoute('/workspaces/$workspaceId/transactions')({
       // transactions is critical page data and a failed load propagates to
       // the error boundary as before. The suspense read in the component
       // resolves synchronously from this entry on SSR and client nav alike.
+      // ROUTER-43: start independent ListViews alongside page query; gate
+      // below (ok/mode) discards it.
+      const savedPromise = loadWorkspaceListViews({ data: { workspaceId, list: 'transactions' } })
+      savedPromise.catch(() => {})
       const page = await context.queryClient.query(workspaceTransactionsOptions(transactionsQueryFor(workspaceId, deps)))
-      const saved = page.status === 'ok' && page.context.mode !== 'create-only'
-        ? await loadWorkspaceListViews({ data: { workspaceId, list: 'transactions' } })
-        : null
+      const saved = page.status === 'ok' && page.context.mode !== 'create-only' ? await savedPromise : null
       const resolved = resolveDefaultListView(saved, location.searchStr)
       if (resolved.redirectQuery) throw redirect({ href: `/workspaces/${workspaceId}/transactions?${resolved.redirectQuery}` })
       return { page, saved: resolved.result }

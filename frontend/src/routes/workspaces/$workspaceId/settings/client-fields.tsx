@@ -5,7 +5,7 @@ import { useAppForm } from '../../../../lib/app-form'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, getRouteApi, Link, redirect, useRouter } from '@tanstack/react-router'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { clientFieldsOptions, createClientFieldBatch, createClientFieldOption } from '../../../../server/client-fields'
 import type { ClientSettingsFieldItem } from '../../../../server/private-ui-types'
 
@@ -117,6 +117,7 @@ function ClientFieldsPage() {
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
   const router = useRouter()
+  const queryClient = useQueryClient()
   const errorRef = useRef<HTMLDivElement>(null)
 
   const [optionDrafts, setOptionDrafts] = useState<Record<string, string>>({})
@@ -172,7 +173,7 @@ function ClientFieldsPage() {
     if (code === 'field-not-archived') { setError(labels.errorNotArchived); return }
     if (code === 'field-archived') { setError(labels.errorFieldArchived); return }
     if (code === 'field-not-found') {
-      setError(labels.failure); void router.invalidate(); return
+      setError(labels.failure); void queryClient.invalidateQueries({ queryKey: ['client-fields', { workspaceId }] }); return
     }
     if (status === 401) { void router.invalidate(); return }
     setError(labels.failure)
@@ -189,7 +190,7 @@ function ClientFieldsPage() {
       const outcome = await action()
       if ((outcome.status === 200 || outcome.status === 201) && outcome.result) {
         setSaved(true)
-        await router.invalidate()
+        await queryClient.invalidateQueries({ queryKey: ['client-fields', { workspaceId }] })
         return true
       } else if (outcome.problem) {
         showProblem(outcome.problem.code, outcome.status, busyKey)

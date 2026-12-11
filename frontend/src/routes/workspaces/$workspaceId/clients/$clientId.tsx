@@ -6,8 +6,8 @@ import { Input } from '../../../../components/ui/input'
 import { Textarea } from '../../../../components/ui/textarea'
 import { useEffect, useRef, useState } from 'react'
 import { useAppForm } from '../../../../lib/app-form'
-import { createFileRoute, getRouteApi, Link, notFound, redirect, useRouter } from '@tanstack/react-router'
-import { useQuery } from '@tanstack/react-query'
+import { createFileRoute, getRouteApi, Link, notFound, redirect } from '@tanstack/react-router'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { z } from 'zod'
 import {
   addClientTimelineEntry,
@@ -184,7 +184,7 @@ function ClientDetailPage() {
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
-  const router = useRouter()
+  const queryClient = useQueryClient()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [confirmArchive, setConfirmArchive] = useState(false)
@@ -203,7 +203,7 @@ function ClientDetailPage() {
   const version = context.client.version
   const base = `/workspaces/${encodeURIComponent(params.workspaceId)}`
   const native: NativeFormProps = { actionPath: `${base}/clients/${encodeURIComponent(clientId)}`, csrf, locale, version }
-  const refresh = () => router.invalidate()
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ['client-detail', { workspaceId, clientId }] })
 
   async function run<T>(action: () => Promise<ClientDetailOutcome<T>>, kind: 'field' | 'value' | 'timeline'): Promise<boolean> {
     setBusy(true)

@@ -4,7 +4,7 @@ import { busyFormOptions, useAppForm } from '../../../../../lib/app-form'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
 import { Link, createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   archiveExpenseCategory,
   checkExpenseCategory,
@@ -92,6 +92,7 @@ function ExpenseCategoriesPage() {
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
   const router = useRouter()
+  const queryClient = useQueryClient()
   const errorRef = useRef<HTMLDivElement>(null)
 
   const [busy, setBusy] = useState<string | null>(null)
@@ -113,7 +114,7 @@ function ExpenseCategoriesPage() {
         if ((outcome.status === 200 || outcome.status === 201) && outcome.result) {
           createForm.setFieldValue('name', '')
           setSaved(true)
-          await router.invalidate()
+          await queryClient.invalidateQueries({ queryKey: ['expense-categories', { workspaceId }] })
         } else if (outcome.problem) {
           showProblem(outcome.problem.code, outcome.status, 'new')
         } else {
@@ -147,7 +148,7 @@ function ExpenseCategoriesPage() {
       setError(labels.duplicate); setErrorTarget(target); return
     }
     if (code === 'category-not-found') {
-      setError(labels.invalid); setErrorTarget(target); void router.invalidate(); return
+      setError(labels.invalid); setErrorTarget(target); void queryClient.invalidateQueries({ queryKey: ['expense-categories', { workspaceId }] }); return
     }
     if (status === 401) { void router.invalidate(); return }
     setError(labels.failure)
@@ -166,7 +167,7 @@ function ExpenseCategoriesPage() {
       })
       if (outcome.status === 200 && outcome.result) {
         setSaved(true)
-        await router.invalidate()
+        await queryClient.invalidateQueries({ queryKey: ['expense-categories', { workspaceId }] })
       } else if (outcome.problem) {
         showProblem(outcome.problem.code, outcome.status, item.id)
       } else {
@@ -186,7 +187,7 @@ function ExpenseCategoriesPage() {
       const outcome = await archiveExpenseCategory({ data: { workspaceId, categoryId: item.id, csrf } })
       if (outcome.status === 200 && outcome.result) {
         setSaved(true)
-        await router.invalidate()
+        await queryClient.invalidateQueries({ queryKey: ['expense-categories', { workspaceId }] })
       } else if (outcome.problem) {
         showProblem(outcome.problem.code, outcome.status, item.id)
       } else {
