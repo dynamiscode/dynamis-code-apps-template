@@ -10,6 +10,7 @@ import {
   updateWorkspaceCatalogEntry,
   updateWorkspaceCatalogPrice,
 } from '../../../server/catalog'
+import { handleCatalogCreate } from '../../../server/catalog-native'
 import type {
   CatalogCurrency,
   CatalogEntry,
@@ -103,6 +104,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
 const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/workspaces/$workspaceId/catalog')({
+  server: { handlers: { POST: ({ request, params }) => handleCatalogCreate(request, params.workspaceId) } },
   head: () => ({ meta: [{ title: 'Catalog' }] }),
   validateSearch: (search: Record<string, unknown>): CatalogSearch => {
     const text = (value: unknown) =>
@@ -185,10 +187,10 @@ function CatalogPage() {
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(search.created === '1' ? labels.saved : null)
-  const [showCreate, setShowCreate] = useState(false)
   const [createName, setCreateName] = useState('')
   const [createDuration, setCreateDuration] = useState('')
   const [createAmount, setCreateAmount] = useState('')
+  const [createCurrency, setCreateCurrency] = useState('')
   const [editingEntry, setEditingEntry] = useState(false)
   const [editName, setEditName] = useState('')
   const [editDuration, setEditDuration] = useState('')
@@ -207,9 +209,8 @@ function CatalogPage() {
   const includeArchived = search.includeArchived === 'true'
 
   useEffect(() => {
-    if (context && !context.canRead && context.canCreate) setShowCreate(true)
-    // Create-only editors always land on the create form, as on the legacy page.
-  }, [context])
+    if (!createCurrency && context) setCreateCurrency(defaultCurrency(context.currencies))
+  }, [context, createCurrency])
 
   if (data.status === 'denied') {
     return (
@@ -285,7 +286,7 @@ function CatalogPage() {
             durationMinutes: duration,
             price: {
               amount: createAmount.trim() === '' ? null : createAmount.trim(),
-              currency: defaultCurrency(currencies),
+              currency: createCurrency || defaultCurrency(currencies),
               variant: 'Standard',
               eligibility: '',
             },
@@ -548,11 +549,13 @@ function CatalogPage() {
         </div>
       ) : null}
 
-      {canCreate && (showCreate || search.create === 'true') && !search.entry ? (
+      {canCreate && (search.create === 'true' || !context?.canRead) && !search.entry ? (
         <section aria-labelledby="catalog-create-title" className="card bg-base-100 shadow-xl">
           <div className="card-body p-6 sm:p-8">
             <h2 id="catalog-create-title" className="text-lg font-semibold">{labels.create}</h2>
-            <form className="mt-4 flex flex-col gap-4" noValidate onSubmit={(event) => void onCreate(event)}>
+            <form className="mt-4 flex flex-col gap-4" method="post" action={basePath} noValidate onSubmit={(event) => void onCreate(event)}>
+              <input type="hidden" name="csrf" value={csrf} />
+              <input type="hidden" name="locale" value={locale} />
               <h3 className="font-semibold">{labels.entryDetails}</h3>
               <div>
                 <label htmlFor="catalog-create-name" className="mt-1 block font-medium">{labels.name}</label>
@@ -588,8 +591,8 @@ function CatalogPage() {
                   {currencySelect({
                     id: 'catalog-create-currency',
                     label: labels.currency,
-                    value: defaultCurrency(currencies),
-                    onChange: () => undefined,
+                    value: createCurrency || defaultCurrency(currencies),
+                    onChange: setCreateCurrency,
                   })}
                   <p className="text-sm opacity-80">{labels.variant}: Standard</p>
                 </div>

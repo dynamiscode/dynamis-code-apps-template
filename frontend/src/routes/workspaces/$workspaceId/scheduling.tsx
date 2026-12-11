@@ -16,6 +16,7 @@ import type {
   SchedulingWorkingHours,
   WorkspaceSchedulingContext,
 } from '../../../server/private-ui-types'
+import { handleSchedulingCreate } from '../../../server/scheduling-form'
 
 type Locale = 'en' | 'es'
 
@@ -98,6 +99,8 @@ const LABELS: Record<Locale, Record<string, string>> = {
 const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/workspaces/$workspaceId/scheduling')({
+  server: { handlers: { POST: ({ request, params }) => handleSchedulingCreate(request, params.workspaceId) } },
+  validateSearch: (search: Record<string, unknown>): { saved?: string } => ({ saved: search.saved === '1' ? '1' : undefined }),
   head: () => ({ meta: [{ title: 'Bookable resources' }] }),
   loader: ({ params }) => {
     const workspaceId = Number(params.workspaceId)
@@ -118,6 +121,7 @@ type HoursRow = { weekday: string; start: string; end: string }
 function SchedulingPage() {
   const data = Route.useLoaderData()
   const params = Route.useParams()
+  const search = Route.useSearch()
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
@@ -126,7 +130,7 @@ function SchedulingPage() {
 
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(search.saved ? labels.saved : null)
   const [zoneDraft, setZoneDraft] = useState('')
   const [createName, setCreateName] = useState('')
   const [createUser, setCreateUser] = useState('')
@@ -150,7 +154,7 @@ function SchedulingPage() {
   useEffect(() => {
     if (context) setZoneDraft(context.timeZone)
   }, [context?.timeZone])
-  useEffect(() => { setError(null); setNotice(null) }, [workspaceId])
+  useEffect(() => { setError(null); setNotice(search.saved ? labels.saved : null) }, [workspaceId, search.saved, labels.saved])
 
   if (data.status === 'denied') {
     return (
@@ -380,7 +384,8 @@ function SchedulingPage() {
         <section aria-labelledby="scheduling-create-title" className="card bg-base-100 shadow-xl max-w-xl">
           <div className="card-body p-6">
             <h2 id="scheduling-create-title" className="text-lg font-semibold">{labels.create}</h2>
-            <form className="mt-4 flex flex-col gap-4" noValidate onSubmit={onCreate}>
+            <form method="post" action={`/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`} className="mt-4 flex flex-col gap-4" noValidate onSubmit={onCreate}>
+              <input type="hidden" name="csrf" value={csrf} />
               <div>
                 <label htmlFor="scheduling-create-name" className="mt-1 block font-medium">{labels.name}</label>
                 <input

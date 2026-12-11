@@ -14,6 +14,7 @@ import type {
   TransactionMethod,
 } from '../../../server/private-ui-types'
 import { ListViewSwitcher } from '../../../components/ListViewSwitcher'
+import { handleTransactionForm } from '../../../server/transaction-form'
 
 type Locale = 'en' | 'es'
 
@@ -216,6 +217,7 @@ type TransactionsSearch = {
 const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/workspaces/$workspaceId/transactions')({
+  server: { handlers: { POST: ({ request, params }) => handleTransactionForm(request, params.workspaceId) } },
   validateSearch: (search: Record<string, unknown>): TransactionsSearch => {
     const text = (value: unknown) => (typeof value === 'string' && value !== '' ? value : undefined)
     const num = (value: unknown, max: number) => {
@@ -1129,13 +1131,17 @@ function WorkspaceTransactionsPage() {
                 </button>
               </p>
             ) : null}
-            <form method="post" onSubmit={(e) => void onCreate(e)} className="grid gap-4 sm:grid-cols-2">
+            <form method="post" action={basePath} onSubmit={(e) => void onCreate(e)} className="grid gap-4 sm:grid-cols-2">
+              <input type="hidden" name="csrf" value={csrfToken} />
+              <input type="hidden" name="replacesEntryId" value={formDraft.replacesEntryId} />
+              <input type="hidden" name="refundOfEntryId" value={formDraft.refundOfEntryId} />
               <div>
                 <label htmlFor="create-description" className="block font-medium">
                   {labels.description}
                 </label>
                 <input
                   id="create-description"
+                  name="description"
                   required
                   value={formDraft.description}
                   onChange={(e) => setDraft({ ...formDraft, description: e.target.value })}
@@ -1148,6 +1154,7 @@ function WorkspaceTransactionsPage() {
                 </label>
                 <select
                   id="create-direction"
+                  name="direction"
                   required
                   value={formDraft.direction}
                   onChange={(e) => setDraft({ ...formDraft, direction: e.target.value })}
@@ -1163,6 +1170,7 @@ function WorkspaceTransactionsPage() {
                 </label>
                 <input
                   id="create-amount"
+                  name="amount"
                   required
                   inputMode="decimal"
                   value={formDraft.amount}
@@ -1177,6 +1185,7 @@ function WorkspaceTransactionsPage() {
                 </label>
                 <select
                   id="create-amount-mode"
+                  name="amountMode"
                   value={formDraft.amountMode}
                   onChange={(e) => setDraft({ ...formDraft, amountMode: e.target.value })}
                   className={selectCls}
@@ -1191,6 +1200,7 @@ function WorkspaceTransactionsPage() {
                 </label>
                 <select
                   id="create-currency"
+                  name="currency"
                   required
                   value={formDraft.currency}
                   onChange={(e) => setDraft({ ...formDraft, currency: e.target.value })}
@@ -1209,6 +1219,7 @@ function WorkspaceTransactionsPage() {
                 </label>
                 <select
                   id="create-method"
+                  name="paymentMethod"
                   required
                   value={formDraft.paymentMethod}
                   onChange={(e) => setDraft({ ...formDraft, paymentMethod: e.target.value })}
@@ -1230,6 +1241,7 @@ function WorkspaceTransactionsPage() {
                 </label>
                 <input
                   id="create-date"
+                  name="occurredOn"
                   type="date"
                   required
                   value={formDraft.occurredOn}
@@ -1243,8 +1255,8 @@ function WorkspaceTransactionsPage() {
                 </label>
                 <select
                   id="create-category"
+                  name="categoryId"
                   value={formDraft.categoryId}
-                  disabled={formDraft.direction !== 'out'}
                   onChange={(e) => setDraft({ ...formDraft, categoryId: e.target.value })}
                   className={selectCls}
                 >
@@ -1265,6 +1277,7 @@ function WorkspaceTransactionsPage() {
                 </label>
                 <select
                   id="create-client"
+                  name="clientId"
                   value={formDraft.clientId}
                   onChange={(e) => setDraft({ ...formDraft, clientId: e.target.value })}
                   className={selectCls}
@@ -1311,6 +1324,7 @@ function WorkspaceTransactionsPage() {
                 </label>
                 <input
                   id="create-note"
+                  name="note"
                   value={formDraft.note}
                   onChange={(e) => setDraft({ ...formDraft, note: e.target.value })}
                   className={inputCls}
