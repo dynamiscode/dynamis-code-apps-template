@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { createFileRoute, getRouteApi, Link, redirect, useRouter } from '@tanstack/react-router'
-import { useQuery } from '@tanstack/react-query'
+import { createFileRoute, getRouteApi, Link, redirect } from '@tanstack/react-router'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useServerFn } from '@tanstack/react-start'
 import { attestWorkspaceCreator, handleWorkspaceAllowanceNative, setWorkspaceAllowance, workspaceAllowancesOptions } from '../../server/workspace-allowances'
-import type { WorkspaceAllowanceResult, WorkspaceCreatorAccount } from '../../server/private-ui-types'
+import type { AttestWorkspaceCreatorRequest, SetWorkspaceAllowanceRequest, WorkspaceAllowanceResult, WorkspaceCreatorAccount } from '../../server/private-ui-types'
 import { Button } from '../../components/ui/button'
 import { Alert } from '../../components/ui/alert'
 import { Checkbox } from '../../components/ui/checkbox'
@@ -87,21 +88,19 @@ function WorkspaceAllowancesPage() {
   const loaderData = Route.useLoaderData()
   // QUERY-08 (this route): same options the loader prefetched, so the
   // dehydrated cache entry renders identically; loader data is only the
-  // pre-hydration fallback. Attest/review flows and local drafts stay
-  // untouched (QUERY-24 candidate, not wired here).
+  // pre-hydration fallback. Local drafts stay untouched (QUERY-24
+  // candidate, not wired here).
   const { data: queryData } = useQuery(workspaceAllowancesOptions())
   const data = queryData ?? loaderData
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
-  const router = useRouter()
+  const queryClient = useQueryClient()
 
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
   const [attestError, setAttestError] = useState<string | null>(null)
   const [attestDone, setAttestDone] = useState(false)
-  const [savingID, setSavingID] = useState<number | null>(null)
-  const [attesting, setAttesting] = useState(false)
   const [drafts, setDrafts] = useState<Record<number, string>>({})
   const [review, setReview] = useState<(WorkspaceAllowanceResult & { requestedLimit: number | null }) | null>(null)
   const [reviewConfirm, setReviewConfirm] = useState(false)
@@ -113,6 +112,24 @@ function WorkspaceAllowancesPage() {
   const accounts: WorkspaceCreatorAccount[] = data.status === 'ok' ? data.allowances.accounts : []
   const incomplete = data.status === 'ok' ? data.allowances.incomplete : false
   const csrf = data.status === 'ok' ? (data.csrf ?? '') : ''
+
+  // QUERY-21: JS-enhancement mutations over the existing server fns via
+  // useServerFn (same {data} call shape as the direct calls they replace);
+  // forms keep native method/action so no-JS submit is unchanged. Busy
+  // derives from mutation state. Outcome branching (401/review/403) stays
+  // in the handlers below; refresh is QUERY-19 invalidateQueries on the
+  // query-owned allowances key.
+  const setAllowanceFn = useServerFn(setWorkspaceAllowance)
+  const allowanceMutation = useMutation({
+    mutationFn: (vars: { userId: number; body: SetWorkspaceAllowanceRequest }) =>
+      setAllowanceFn({ data: { userId: vars.userId, csrf, body: vars.body } }),
+  })
+  const attestFn = useServerFn(attestWorkspaceCreator)
+  const attestMutation = useMutation({
+    mutationFn: (body: AttestWorkspaceCreatorRequest) => attestFn({ data: { body, csrf } }),
+  })
+  const savingID = allowanceMutation.isPending ? (allowanceMutation.variables?.userId ?? null) : null
+  const attesting = attestMutation.isPending
 
   useEffect(() => { if (error) errorRef.current?.focus() }, [error])
   useEffect(() => { if (attestError) errorRef.current?.focus() }, [attestError])
@@ -129,11 +146,11 @@ function WorkspaceAllowancesPage() {
     setReview(null)
     setSaved(true)
     setDrafts((d) => ({ ...d, [account.userId]: account.limit === null ? '' : String(account.limit) }))
-    await router.invalidate()
+    await queryClient.invalidateQueries({ queryKey: ['workspace-allowances'] })
   }
 
   async function runSave(account: WorkspaceCreatorAccount, raw: string, confirmed: boolean) {
-    if (savingID !== null) return
+    if (allowanceMutation.isPending) return
     setError(null)
     setSaved(false)
     setAttestDone(false)
@@ -155,28 +172,22 @@ function WorkspaceAllowancesPage() {
       setError(labels.reviewConfirm)
       return
     }
-    setSavingID(account.userId)
     try {
-      const res = await setWorkspaceAllowance({
-        data: {
-          userId: account.userId,
-          csrf,
-          body: confirmed && review
-            ? { limit, confirm: true, reviewCount: review.account.count, reviewIncomplete: review.incomplete }
-            : { limit },
-        },
+      const res = await allowanceMutation.mutateAsync({
+        userId: account.userId,
+        body: confirmed && review
+          ? { limit, confirm: true, reviewCount: review.account.count, reviewIncomplete: review.incomplete }
+          : { limit },
       })
       if (res.status === 401) { window.location.href = LOGIN_RETURN; return }
       if (res.result) {
         await applyResult(res.result, res.result.account, limit)
         return
       }
-      if (res.status === 403) { await router.invalidate(); return }
+      if (res.status === 403) { await queryClient.invalidateQueries({ queryKey: ['workspace-allowances'] }); return }
       setError(res.problem?.code === 'allowance-invalid' ? labels.allowanceInvalid : (res.problem?.detail ?? labels.unable))
     } catch {
       setError(labels.unable)
-    } finally {
-      setSavingID(null)
     }
   }
 
@@ -193,7 +204,7 @@ function WorkspaceAllowancesPage() {
   const attestForm = useAppForm({
     defaultValues: { workspaceId: '', userId: '', reference: '', attested: false },
     onSubmit: async ({ value }) => {
-      if (attesting) return
+      if (attestMutation.isPending) return
       setAttestError(null)
       setAttestDone(false)
       setSaved(false)
@@ -205,22 +216,19 @@ function WorkspaceAllowancesPage() {
         setAttestError(labels.attestInvalid)
         return
       }
-      setAttesting(true)
       try {
-        const res = await attestWorkspaceCreator({ data: { body: { workspaceId, userId, reference, attested }, csrf } })
+        const res = await attestMutation.mutateAsync({ workspaceId, userId, reference, attested })
         if (res.status === 401) { window.location.href = LOGIN_RETURN; return }
         if (res.recorded) {
           setAttestDone(true)
           attestForm.reset()
-          await router.invalidate()
+          await queryClient.invalidateQueries({ queryKey: ['workspace-allowances'] })
           return
         }
-        if (res.status === 403) { await router.invalidate(); return }
+        if (res.status === 403) { await queryClient.invalidateQueries({ queryKey: ['workspace-allowances'] }); return }
         setAttestError(res.problem?.code === 'creator-evidence-invalid' ? labels.attestInvalid : (res.problem?.detail ?? labels.attestUnable))
       } catch {
         setAttestError(labels.attestUnable)
-      } finally {
-        setAttesting(false)
       }
     },
   })

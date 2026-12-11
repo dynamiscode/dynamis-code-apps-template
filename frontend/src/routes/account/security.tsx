@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
+import { createFileRoute, getRouteApi, redirect } from '@tanstack/react-router'
 import {
   completePasskeyEnrollment,
   completeTOTPEnrollment,
@@ -16,7 +16,7 @@ import { handleSecurityForm } from '../../server/security-form'
 import { Button } from '../../components/ui/button'
 import { Alert } from '../../components/ui/alert'
 import { useAppForm } from '../../lib/app-form'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 
 type Locale = 'en' | 'es'
 
@@ -140,7 +140,7 @@ function SecurityPage() {
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
-  const router = useRouter()
+  const queryClient = useQueryClient()
   const csrf = data.csrf ?? ''
   const status = data.security.status
   const passkeys = data.security.passkeys ?? []
@@ -270,7 +270,7 @@ function SecurityPage() {
       return
     }
     if (result.data.recoveryCodes.length > 0) setRecoveryCodes(result.data.recoveryCodes)
-    void router.invalidate()
+    void queryClient.invalidateQueries({ queryKey: ['account-security'] })
   }
 
   const totpStartForm = useAppForm({

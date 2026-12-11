@@ -5,8 +5,8 @@ import { Input } from '../../../../components/ui/input'
 import { useAppForm } from '../../../../lib/app-form'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
-import { createFileRoute, getRouteApi, Link, redirect, useRouter } from '@tanstack/react-router'
-import { useQuery } from '@tanstack/react-query'
+import { createFileRoute, getRouteApi, Link, redirect } from '@tanstack/react-router'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   createProvisioningCredential,
   workspaceProvisioningOptions,
@@ -118,7 +118,7 @@ function WorkspaceProvisioningPage() {
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
-  const router = useRouter()
+  const queryClient = useQueryClient()
   const errorRef = useRef<HTMLDivElement>(null)
   const secretRef = useRef<HTMLInputElement>(null)
 
@@ -158,7 +158,7 @@ function WorkspaceProvisioningPage() {
       else if (kind === 'create') setError(labels.createFailed)
       else if (kind === 'revoke') setError(labels.revokeFailed)
       else setError(labels.invalidAction)
-      await router.invalidate()
+      await queryClient.invalidateQueries({ queryKey: ['workspace-provisioning', { workspaceId: routeWorkspaceId }] })
     } catch {
       setError(kind === 'create' ? labels.createFailed : kind === 'revoke' ? labels.revokeFailed : labels.invalidAction)
     } finally {
@@ -173,7 +173,7 @@ function WorkspaceProvisioningPage() {
     await applyOutcome(createProvisioningCredential({ data: { workspaceId, body: {}, csrf } }), 'create', async (result) => {
       setSecret(result.secret ?? '')
       setCopied(false)
-      await router.invalidate()
+      await queryClient.invalidateQueries({ queryKey: ['workspace-provisioning', { workspaceId: routeWorkspaceId }] })
     })
   }
 
@@ -184,7 +184,7 @@ function WorkspaceProvisioningPage() {
     await applyOutcome(revokeProvisioningCredential({ data: { workspaceId, body: { confirm: revokeConfirmed }, csrf } }), 'revoke', async () => {
       setRevokeConfirmed(false)
       setSecret('')
-      await router.invalidate()
+      await queryClient.invalidateQueries({ queryKey: ['workspace-provisioning', { workspaceId: routeWorkspaceId }] })
     })
   }
 
@@ -195,7 +195,7 @@ function WorkspaceProvisioningPage() {
       setBusy('role')
       await applyOutcome(setProvisioningDefaultRole({ data: { workspaceId, body: { roleId: value.roleId }, csrf } }), 'role', async () => {
         setSaved(true)
-        await router.invalidate()
+        await queryClient.invalidateQueries({ queryKey: ['workspace-provisioning', { workspaceId: routeWorkspaceId }] })
       })
     },
   })

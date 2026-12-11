@@ -3,9 +3,9 @@ import { buttonVariants } from '../../../../components/ui/button'
 import { useAppForm } from '../../../../lib/app-form'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
-import { createFileRoute, getRouteApi, Link, useRouter } from '@tanstack/react-router'
+import { createFileRoute, getRouteApi, Link } from '@tanstack/react-router'
 import { z } from 'zod'
-import { useQuery, type QueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { updateWorkspaceEmailSettings, workspaceEmailSettingsOptions } from '../../../../server/workspace-email'
 
 type Locale = 'en' | 'es'
@@ -129,7 +129,7 @@ function WorkspaceEmailSettingsPage() {
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
-  const router = useRouter()
+  const queryClient = useQueryClient()
 
   const email = data.status === 'ok' ? data.email : null
   const initialProvider: Provider = email?.provider === 'resend' || email?.provider === 'postmark' ? email.provider : 'smtp'
@@ -178,7 +178,7 @@ function WorkspaceEmailSettingsPage() {
           form.setFieldValue('port', next.provider === 'smtp' && next.port ? String(next.port) : '587')
           form.setFieldValue('username', next.provider === 'smtp' ? next.username : '')
         }
-        await router.invalidate()
+        await queryClient.invalidateQueries({ queryKey: ['workspace-email-settings', { workspaceId: routeWorkspaceId }] })
       } catch { setError(labels.unableSave) }
     },
   })

@@ -6,7 +6,7 @@ import { useSelector } from '@tanstack/react-form'
 import { Toggle } from '@ui-sdk/react/toggle'
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, getRouteApi, Link, redirect, useRouter } from '@tanstack/react-router'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   archiveEngagementStage,
   createEngagementStage,
@@ -131,6 +131,7 @@ function EngagementStagesPage() {
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
   const router = useRouter()
+  const queryClient = useQueryClient()
   const errorRef = useRef<HTMLDivElement>(null)
 
   const [showArchived, setShowArchived] = useState(false)
@@ -160,7 +161,7 @@ function EngagementStagesPage() {
         if (outcome.status === 200 && outcome.result) {
           labelForm.setFieldValue('label', outcome.result.label)
           setSaved(true)
-          await router.invalidate()
+          await queryClient.invalidateQueries({ queryKey: ['engagement-stages', { workspaceId: routeWorkspaceId }] })
         } else if (outcome.problem) {
           showProblem(outcome.problem.code, outcome.status, 'label')
         } else {
@@ -183,7 +184,7 @@ function EngagementStagesPage() {
         if ((outcome.status === 200 || outcome.status === 201) && outcome.result) {
           createForm.setFieldValue('name', '')
           setSaved(true)
-          await router.invalidate()
+          await queryClient.invalidateQueries({ queryKey: ['engagement-stages', { workspaceId: routeWorkspaceId }] })
         } else if (outcome.problem) {
           showProblem(outcome.problem.code, outcome.status, 'new')
         } else {
@@ -208,7 +209,7 @@ function EngagementStagesPage() {
         if (outcome.status === 200 && outcome.result) {
           setConfirmArchiveId('')
           setSaved(true)
-          await router.invalidate()
+          await queryClient.invalidateQueries({ queryKey: ['engagement-stages', { workspaceId: routeWorkspaceId }] })
         } else if (outcome.problem) {
           showProblem(outcome.problem.code, outcome.status, stage.id)
         } else {
@@ -240,7 +241,7 @@ function EngagementStagesPage() {
           } else {
             setPendingMove(null)
             setSaved(true)
-            await router.invalidate()
+            await queryClient.invalidateQueries({ queryKey: ['engagement-stages', { workspaceId: routeWorkspaceId }] })
           }
         } else if (outcome.problem) {
           showProblem(outcome.problem.code, outcome.status, stage.id)
@@ -292,10 +293,10 @@ function EngagementStagesPage() {
       setError(labels.invalidLabel); setErrorTarget('label'); return
     }
     if (code === 'engagement-stages-stale') {
-      setError(labels.stale); void router.invalidate(); return
+      setError(labels.stale); void queryClient.invalidateQueries({ queryKey: ['engagement-stages', { workspaceId: routeWorkspaceId }] }); return
     }
     if (code === 'invalid-stage-move') {
-      setError(labels.invalidMove); void router.invalidate(); return
+      setError(labels.invalidMove); void queryClient.invalidateQueries({ queryKey: ['engagement-stages', { workspaceId: routeWorkspaceId }] }); return
     }
     if (code === 'archive-confirmation-required') {
       setError(labels.archiveConfirmationRequired); return

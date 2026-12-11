@@ -5,7 +5,7 @@ import { Button, buttonVariants } from '../../../components/ui/button'
 import { Input } from '../../../components/ui/input'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
-import { useMutation, useQuery, type QueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useSelector, type AppFieldExtendedReactFormApi, type FormValidateOrFn, type FormAsyncValidateOrFn } from '@tanstack/react-form'
 import { useAppForm, TextField, NativeSelectField, CheckboxField, SubmitButton } from '../../../lib/app-form'
 import { useServerFn } from '@tanstack/react-start'
@@ -197,8 +197,8 @@ export const Route = createFileRoute('/workspaces/$workspaceId/catalog')({
   server: { handlers: { POST: ({ request, params }) => handleCatalogMutation(request, params.workspaceId) } },
   head: () => ({ meta: [{ title: 'Catalog' }] }),
   validateSearch: catalogSearchSchema,
-  // Reference data (entries/currencies/prices): bounded 30s freshness; mutations call
-  // router.invalidate(), so catalog edits never wait out the window. Once stale, reload blocks.
+  // Reference data (entries/currencies/prices): bounded 30s freshness; mutations invalidate
+  // the catalog query, so catalog edits never wait out the window. Once stale, reload blocks.
   staleTime: 30_000,
   loader: {
     staleReloadMode: 'blocking',
@@ -653,6 +653,7 @@ function CatalogPage() {
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
   const router = useRouter()
+  const queryClient = useQueryClient()
   const navigate = Route.useNavigate()
   const errorRef = useRef<HTMLDivElement>(null)
 
@@ -836,8 +837,10 @@ function CatalogPage() {
   // QUERY-21/23 + START-06: JS mutations over the catalog server fns via
   // useServerFn (same {data} call shape as the direct calls they replace);
   // native POST forms / <noscript> fallbacks below are untouched. onError
-  // covers thrown failures only; onSettled returns router.invalidate() so
-  // the refresh (success, 409 conflict, 401) is part of the pending span.
+  // covers thrown failures only; onSettled returns the catalog query
+  // invalidation (success, 409 conflict) so the refresh is part of the
+  // pending span. 401 keeps router.invalidate(): rerunning the loader is
+  // what redirects a signed-out session to /login.
   const createEntryFn = useServerFn(createWorkspaceCatalogEntry)
   const updateEntryFn = useServerFn(updateWorkspaceCatalogEntry)
   const archiveEntryFn = useServerFn(archiveWorkspaceCatalogEntry)
@@ -846,14 +849,18 @@ function CatalogPage() {
   const updatePriceFn = useServerFn(updateWorkspaceCatalogPrice)
   const deletePriceFn = useServerFn(deleteWorkspaceCatalogPrice)
   const onCatalogMutationError = () => { setError(labels.failure) }
-  const onCatalogSettled = () => router.invalidate()
+  const onCatalogSettled = (outcome?: { status: number }) =>
+    outcome?.status === 401
+      ? router.invalidate()
+      : queryClient.invalidateQueries({ queryKey: ['workspace-catalog', { workspaceId: routeWorkspaceId }] })
 
   const createMutation = useMutation({
     mutationFn: (data: { workspaceId: number; csrf: string; body: CreateCatalogEntryRequest }) =>
       createEntryFn({ data }),
     onSuccess: (outcome) =>
       settleCatalogOutcome(outcome, outcome.status === 201 || outcome.status === 200, () => {
-        window.location.href = `${basePath}?created=1`
+        setNotice(labels.saved)
+        void navigate({ search: () => ({ includeArchived: undefined, entry: undefined, create: undefined, sort: undefined, direction: undefined, created: '1' }) })
       }),
     onError: onCatalogMutationError,
     onSettled: onCatalogSettled,
@@ -881,7 +888,14 @@ function CatalogPage() {
         setError(labels.deleteConfirmationRequired)
         return
       }
-      settleCatalogOutcome(outcome, outcome.status === 200, () => window.location.assign(basePath))
+      settleCatalogOutcome(outcome, outcome.status === 200, () => {
+        setEditingEntry(false)
+        setAddingPrice(false)
+        setEditingPrices({})
+        setConfirmDeleteEntry(false)
+        setConfirmDeletePriceId('')
+        void navigate({ search: () => ({ includeArchived: undefined, entry: undefined, create: undefined, sort: undefined, direction: undefined, created: undefined }) })
+      })
     },
     onError: onCatalogMutationError,
     onSettled: onCatalogSettled,

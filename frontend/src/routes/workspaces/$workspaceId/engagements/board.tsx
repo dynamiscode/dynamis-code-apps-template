@@ -3,7 +3,7 @@ import { Badge } from '../../../../components/ui/badge'
 import { Button, buttonVariants } from '../../../../components/ui/button'
 import { useEffect, useRef, useState } from 'react'
 import { useAppForm } from '../../../../lib/app-form'
-import { createFileRoute, getRouteApi, Link, redirect, useRouter } from '@tanstack/react-router'
+import { createFileRoute, getRouteApi, Link, redirect } from '@tanstack/react-router'
 import { z } from 'zod'
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { engagementBoardOptions, moveEngagementBoardItem, type EngagementBoardKind, type EngagementBoardLoadResult } from '../../../../server/engagement-board'
@@ -155,7 +155,6 @@ function EngagementBoardPage() {
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
-  const router = useRouter()
   const errorRef = useRef<HTMLDivElement>(null)
   const workspaceId = Number(params.workspaceId)
   const kind = search.kind
@@ -185,10 +184,10 @@ function EngagementBoardPage() {
   const engagementsHref = `/workspaces/${encodeURIComponent(params.workspaceId)}/engagements`
 
   function showProblem(code: string | undefined, status: number) {
-    if (status === 409 || code === 'engagement-board-stale') { setError(labels.stale); void router.invalidate(); return }
+    if (status === 409 || code === 'engagement-board-stale') { setError(labels.stale); void queryClient.invalidateQueries({ queryKey: boardOptions.queryKey }); return }
     if (status === 422 || code === 'engagement-board-invalid') { setError(labels.invalidMove); return }
     if (status === 403 || code === 'engagement-board-denied') { setError(labels.deniedMove); return }
-    if (status === 404 || code === 'engagement-board-not-found') { setError(labels.notAvailable); void router.invalidate(); return }
+    if (status === 404 || code === 'engagement-board-not-found') { setError(labels.notAvailable); void queryClient.invalidateQueries({ queryKey: boardOptions.queryKey }); return }
     setError(labels.failure)
   }
 
@@ -267,7 +266,7 @@ function EngagementBoardPage() {
       if (outcome.status === 200 && outcome.result) {
         setPending(null)
         setSaved(true)
-        await router.invalidate()
+        await queryClient.invalidateQueries({ queryKey: boardOptions.queryKey })
       } else if (outcome.problem) {
         setPending(null)
         showProblem(outcome.problem.code, outcome.status)

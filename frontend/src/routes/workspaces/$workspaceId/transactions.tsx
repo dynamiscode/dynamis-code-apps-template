@@ -3,7 +3,7 @@ import { badgeVariants } from '../../../components/ui/badge'
 import { alertVariants } from '../../../components/ui/alert'
 import { useRef, useState } from 'react'
 import { createFileRoute, getRouteApi, Link, redirect } from '@tanstack/react-router'
-import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { useSuspenseQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { z } from 'zod'
 import {
   createWorkspaceTransaction,
@@ -303,10 +303,12 @@ export const Route = createFileRoute('/workspaces/$workspaceId/transactions')({
     staleReloadMode: 'blocking',
     handler: async ({ params, deps, location, context }: { params: { workspaceId: string }; deps: TransactionsSearch; location: { searchStr: string }; context: { queryClient: QueryClient } }) => {
       const workspaceId = Number(params.workspaceId)
-      // QUERY-17: transactions is critical page data, so await (no .catch
-      // noop); a failed load propagates to the error boundary as before.
+      // QUERY-10/17: mandatory awaited query() prefetch (no .catch noop);
+      // transactions is critical page data and a failed load propagates to
+      // the error boundary as before. The suspense read in the component
+      // resolves synchronously from this entry on SSR and client nav alike.
       const page = await context.queryClient.query(workspaceTransactionsOptions(transactionsQueryFor(workspaceId, deps)))
-      const saved = page.status === 'ok' && page.transactions.mode !== 'create-only'
+      const saved = page.status === 'ok' && page.context.mode !== 'create-only'
         ? await loadWorkspaceListViews({ data: { workspaceId, list: 'transactions' } })
         : null
       const resolved = resolveDefaultListView(saved, location.searchStr)
@@ -569,15 +571,25 @@ function columnFiltersFromSearch(search: TransactionsSearch): ColumnFilter[] {
 
 function WorkspaceTransactionsPage() {
   const search: TransactionsSearch = Route.useSearch()
-  const { page: loaderPage, saved } = Route.useLoaderData()
+  const { saved } = Route.useLoaderData()
   const { workspaceId: routeWorkspaceId } = Route.useParams()
-  // QUERY-08 (this route): same options the loader prefetched, so the
-  // dehydrated cache entry renders identically; loader page is only the
-  // pre-hydration fallback. Search params stay the source of truth above.
-  const { data: queryPage } = useQuery(
+  // QUERY-10: useSuspenseQuery over the same options the loader prefetched
+  // via queryClient.query (mandatory, awaited). Hydration-safe by
+  // construction: on SSR the loader await fills the dehydrated entry before
+  // hydration, and on client navigation the loader (blocking reload) awaits
+  // the same key before this component commits — so the suspense read
+  // resolves synchronously in both paths and never suspends cold (no
+  // mismatch, no loader-page fallback needed; the old useQuery +
+  // loaderPage fallback is dropped). Suspend-on-keychange can only occur
+  // if the cache entry is absent at commit (e.g. evicted), which the
+  // route's existing RoutePending covers inside the AppShell (verified:
+  // root renders per-route pending inside <Outlet/> within AppShell).
+  // signed-out/denied arrive as resolved values, not throws, so the
+  // branches below render them unchanged; only a failed load throws, to
+  // RouteError/the loader await. Search params stay the source of truth.
+  const { data } = useSuspenseQuery(
     workspaceTransactionsOptions(transactionsQueryFor(Number(routeWorkspaceId), search)),
   )
-  const data = queryPage ?? loaderPage
   const queryClient = useQueryClient()
   const navigate = Route.useNavigate()
   const [actionError, setActionError] = useState<string | null>(null)
@@ -588,9 +600,9 @@ function WorkspaceTransactionsPage() {
   const locale: Locale = rootData?.shell?.user?.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
 
-  // Create-form defaults derive from loader/query txns when available
+  // Create-form defaults derive from query txns when available
   // (signed-out/denied renders return below before the form mounts).
-  const txnsForForm = data.status === 'ok' ? data.transactions : null
+  const txnsForForm = data.status === 'ok' ? data.context : null
   const createWorkspaceId = txnsForForm?.workspaceId ?? Number(routeWorkspaceId)
   const createCsrf = data.status === 'ok' ? (data.csrf ?? '') : ''
   const createBasePath = `/workspaces/${createWorkspaceId}/transactions`
@@ -720,10 +732,10 @@ function WorkspaceTransactionsPage() {
   const seededPagination: PaginationState = {
     pageIndex:
       data.status === 'ok'
-        ? Math.max(0, data.transactions.page - 1)
+        ? Math.max(0, data.page - 1)
         : Math.max(0, (search.page ?? 1) - 1),
     // Loader defaults limit to 25 (max 100); keep that effective size.
-    pageSize: search.limit ?? (data.status === 'ok' ? data.transactions.limit : 25),
+    pageSize: search.limit ?? (data.status === 'ok' ? data.limit : 25),
   }
   // State is seeded from URL search and synced back to the same params.
   // Sort/pagination Links (SSR-rendered anchors) and the GET filter form
@@ -733,8 +745,8 @@ function WorkspaceTransactionsPage() {
   }
   const table = useServerTable({
     columns: tableColumns,
-    data: data.status === 'ok' ? data.transactions.entries : [],
-    rowCount: data.status === 'ok' ? data.transactions.total : 0,
+    data: data.status === 'ok' ? data.entries : [],
+    rowCount: data.status === 'ok' ? data.total : 0,
     sorting: sortingFromSearch(search),
     columnFilters: columnFiltersFromSearch(search),
     globalFilter: search.q || undefined,
@@ -801,7 +813,7 @@ function WorkspaceTransactionsPage() {
     )
   }
 
-  const txns = data.transactions
+  const txns = data.context
   const csrfToken = data.csrf ?? ''
   const workspaceId = txns.workspaceId
   const basePath = `/workspaces/${workspaceId}/transactions`

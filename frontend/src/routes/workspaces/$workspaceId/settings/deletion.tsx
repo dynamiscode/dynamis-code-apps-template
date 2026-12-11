@@ -2,8 +2,8 @@ import { Alert } from '../../../../components/ui/alert'
 import { Button } from '../../../../components/ui/button'
 import { useEffect, useRef, useState } from 'react'
 import { useAppForm } from '../../../../lib/app-form'
-import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
-import { useQuery } from '@tanstack/react-query'
+import { createFileRoute, getRouteApi, redirect } from '@tanstack/react-router'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   cancelWorkspaceDeletion,
   deleteWorkspace,
@@ -136,7 +136,7 @@ function WorkspaceDeletionPage() {
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
-  const router = useRouter()
+  const queryClient = useQueryClient()
   const headingRef = useRef<HTMLHeadingElement>(null)
   const errorRef = useRef<HTMLDivElement>(null)
   const successRef = useRef<HTMLDivElement>(null)
@@ -188,7 +188,7 @@ function WorkspaceDeletionPage() {
       else if (code === 'workspace-deletion-root') setError(labels.root)
       else if (code === 'invalid-deletion' || code === 'confirmation-required') setError(labels.invalid)
       else setError(labels.failure)
-      await router.invalidate()
+      await queryClient.invalidateQueries({ queryKey: ['workspace-deletion', { workspaceId: routeWorkspaceId }] })
       return false
     } catch {
       setNotice(null)
@@ -222,7 +222,7 @@ function WorkspaceDeletionPage() {
       }),
       async () => {
         setNotice(labels.scheduledOk)
-        await router.invalidate()
+        await queryClient.invalidateQueries({ queryKey: ['workspace-deletion', { workspaceId: routeWorkspaceId }] })
       },
     )
   }
@@ -232,7 +232,7 @@ function WorkspaceDeletionPage() {
     setBusy('cancel')
     setNotice(null)
     await applyOutcome(cancelWorkspaceDeletion({ data: { workspaceId, csrf } }), async () => {
-      await router.invalidate()
+      await queryClient.invalidateQueries({ queryKey: ['workspace-deletion', { workspaceId: routeWorkspaceId }] })
     })
   }
 
@@ -288,16 +288,19 @@ interface DeletionPreviewProps {
   onCancel: () => void
 }
 
+type DeletionOperation = 'delete' | 'schedule'
+
 function DeletionPreview(props: DeletionPreviewProps) {
   const { locale, preview, labels } = props
-  const operationRef = useRef<'delete' | 'schedule'>('delete')
   const form = useAppForm({
     defaultValues: { confirm: false, scheduled_at: '' },
-    onSubmit: async ({ value }) => {
-      const result = operationRef.current === 'schedule'
+    onSubmitMeta: 'delete' as DeletionOperation,
+    onSubmit: async ({ value, meta }) => {
+      const operation: DeletionOperation = meta === 'schedule' ? 'schedule' : 'delete'
+      const result = operation === 'schedule'
         ? await props.onSchedule(value.confirm, value.scheduled_at)
         : await props.onDelete(value.confirm)
-      if (result === false || (operationRef.current === 'schedule' && result === true)) form.setFieldValue('confirm', false)
+      if (result === false || (operation === 'schedule' && result === true)) form.setFieldValue('confirm', false)
     },
   })
   return (
@@ -411,8 +414,8 @@ function DeletionPreview(props: DeletionPreviewProps) {
         onSubmit={(event) => {
           event.preventDefault()
           const submitter = (event.nativeEvent as SubmitEvent).submitter
-          operationRef.current = submitter instanceof HTMLElement && submitter.getAttribute('name') === 'operation' && submitter.getAttribute('value') === 'schedule' ? 'schedule' : 'delete'
-          void form.handleSubmit()
+          const operation: DeletionOperation = submitter instanceof HTMLElement && submitter.getAttribute('name') === 'operation' && submitter.getAttribute('value') === 'schedule' ? 'schedule' : 'delete'
+          void form.handleSubmit(operation)
         }}
       >
         <input type="hidden" name="csrf" value={props.csrf} />

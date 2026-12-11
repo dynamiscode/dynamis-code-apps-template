@@ -3,8 +3,8 @@ import { Button } from '../../../../components/ui/button'
 import { useEffect, useRef, useState } from 'react'
 import { useSelector } from '@tanstack/react-form'
 import { useAppForm } from '../../../../lib/app-form'
-import { createFileRoute, getRouteApi, Link, redirect, useRouter } from '@tanstack/react-router'
-import { useQuery } from '@tanstack/react-query'
+import { createFileRoute, getRouteApi, Link, redirect } from '@tanstack/react-router'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   acceptOwnership,
   beginOwnershipOIDC,
@@ -164,7 +164,7 @@ function OwnershipPage() {
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
-  const router = useRouter()
+  const queryClient = useQueryClient()
   const headingRef = useRef<HTMLHeadingElement>(null)
   const errorRef = useRef<HTMLDivElement>(null)
 
@@ -247,7 +247,7 @@ function OwnershipPage() {
         return
       }
       failWith(result.problem?.code)
-      await router.invalidate()
+      await queryClient.invalidateQueries({ queryKey: ['workspace-ownership', { workspaceId: routeWorkspaceId }] })
     } catch {
       failWith(undefined)
     } finally {
@@ -265,7 +265,7 @@ function OwnershipPage() {
         setNotificationFailed(failed)
         form.setFieldValue('password', '')
         form.setFieldValue('confirm', false)
-        await router.invalidate()
+        await queryClient.invalidateQueries({ queryKey: ['workspace-ownership', { workspaceId: routeWorkspaceId }] })
       },
     )
   }

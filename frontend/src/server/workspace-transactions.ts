@@ -89,9 +89,27 @@ export const loadWorkspaceTransactions = createServerFn({ method: 'GET' }).middl
     }
   })
 
-// QUERY-07/14: shared key+fn for loader prefetch and component useQuery.
-// Key carries workspaceId + validated list identity only; the query input
-// holds no session/CSRF/token values (those stay server-side in the fn).
+// QUERY-11: component-facing shape after select. The cache stores the raw
+// load result; select derives this on every read (loader query() and
+// useSuspenseQuery alike), so server and client render the same view.
+// signed-out/denied stay bare discriminants: no TransactionsContext exists
+// for them, so none is fabricated; guards above each use stay as they were.
+export type WorkspaceTransactionsView =
+  | {
+      status: 'ok'
+      context: TransactionsContext
+      csrf: string | null
+      entries: TransactionsContext['entries']
+      total: number
+      page: number
+      limit: number
+    }
+  | { status: 'signed-out' }
+  | { status: 'denied' }
+
+// QUERY-07/14: shared key+fn for loader prefetch and component suspense
+// read. Key carries workspaceId + validated list identity only; the query
+// input holds no session/CSRF/token values (those stay server-side in the fn).
 export function workspaceTransactionsOptions(query: WorkspaceTransactionsQuery) {
   return queryOptions({
     // staleTime 0: loader prefetches carry authorized data; never serve the
@@ -120,6 +138,18 @@ export function workspaceTransactionsOptions(query: WorkspaceTransactionsQuery) 
       },
     ] as const,
     queryFn: () => loadWorkspaceTransactions({ data: query }),
+    select: (result): WorkspaceTransactionsView =>
+      result.status === 'ok'
+        ? {
+            status: 'ok',
+            context: result.transactions,
+            csrf: result.csrf,
+            entries: result.transactions.entries,
+            total: result.transactions.total,
+            page: result.transactions.page,
+            limit: result.transactions.limit,
+          }
+        : result,
   })
 }
 
